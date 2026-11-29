@@ -23,7 +23,6 @@ from database.repositories.requirement_repository import (
 )
 from database.repositories.requirement_analysis_question_repository import (
     list_question_resolutions,
-    save_question_resolution,
 )
 from core.requirement_analyzer import analyze_requirement
 from core.time_utils import format_local_datetime
@@ -485,43 +484,6 @@ def _question_identity(item) -> str:
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:24]
 
 
-def _question_resolution_status(status: str) -> tuple[str, str]:
-    labels = {
-        "pending": ("待确认", "warning"),
-        "confirmed": ("已确认", "success"),
-        "modified": ("已修正", "info"),
-    }
-    return labels.get(status, ("待确认", "warning"))
-
-
-@st.dialog("修改待确认问题", width="large")
-def _edit_question_dialog(analysis_id: str, question_id: str, original_body: str, resolution_record: dict) -> None:
-    """在弹窗中编辑并确认待确认问题。"""
-    with st.form(key=f"edit_question_dialog_{analysis_id}_{question_id}"):
-        revised_content = st.text_area(
-            "确认后的正确内容",
-            value=str(resolution_record.get("resolution") or original_body),
-            height=150,
-            help="保存后将保留 AI 原始问题，并单独记录人工修正内容。",
-        )
-        submitted = st.form_submit_button("保存并确认", type="primary", width="stretch")
-    if submitted:
-        if not revised_content.strip():
-            st.error("确认内容不能为空。")
-        else:
-            try:
-                save_question_resolution(
-                    analysis_id=analysis_id,
-                    question_id=question_id,
-                    status="modified",
-                    resolution=revised_content.strip(),
-                )
-                st.toast("修正内容已保存并确认。", icon="✅")
-                st.rerun()
-            except Exception as exc:
-                st.error(f"保存修正内容失败：{exc}")
-
-
 def render_requirement_analysis(document: dict, section_title: str = "需求结构化分析") -> None:
     """以可筛选的工作台形式展示当前文档版本已保存的分析结果。"""
     document_id = str(document.get("id") or "").strip()
@@ -692,16 +654,16 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                     body = body or "暂无问题描述"
                     question_id = _question_identity(item)
                     resolution_record = question_resolutions.get(question_id, {})
-                    resolution_status = resolution_record.get("status", "pending")
+                    resolution = str(resolution_record.get("resolution") or "").strip()
                     all_questions.append({
                         "index": idx,
                         "body": body,
                         "question_id": question_id,
-                        "resolution": str(resolution_record.get("resolution") or ""),
-                        "status": resolution_status,
+                        "resolution": resolution,
+                        "status": "confirmed" if resolution else "pending",
                     })
 
-                pending_count = sum(1 for row in all_questions if row["status"] not in ("confirmed", "modified"))
+                pending_count = sum(1 for row in all_questions if not row["resolution"])
                 st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
                 header_cols = st.columns([1.0, 4.2, 4.8], gap="small")
                 for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容"]):
