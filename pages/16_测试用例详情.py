@@ -1939,8 +1939,6 @@ def main():
     with action_columns[1]:
         with st.expander("批量 AI Reviewer 人工复核", expanded=False):
             show_batch_reviewer_confirmation(candidates, batch_id)
-    st.divider()
-    st.caption(f"当前批次共 {len(candidates)} 条有效候选")
 
     search_col, filter_col = st.columns(
         [12, 1], vertical_alignment="center", gap="small"
