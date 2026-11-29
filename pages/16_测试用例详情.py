@@ -1909,16 +1909,6 @@ def main():
             st.switch_page("pages/11_AI测试用例生成.py")
         return
 
-    render_section("批次概况")
-    batch_columns = st.columns(3)
-    with batch_columns[0]:
-        render_info_card("批次状态", get_status_label(batch.get("status")))
-    with batch_columns[1]:
-        render_info_card("测试点数量", batch.get("total_points", 0))
-    with batch_columns[2]:
-        render_info_card("候选数量", batch.get("total_candidates", 0))
-    st.caption(f"创建时间：{format_time(batch.get('created_at'))}")
-
     candidates = [
         item for item in list_candidates_by_batch(batch_id)
         if not item.get("is_deleted", False)
