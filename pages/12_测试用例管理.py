@@ -923,7 +923,7 @@ def edit_candidate_form(candidate):
     content = get_candidate_content(candidate)
     steps = content.get("steps", [])
 
-    with st.form("edit_candidate_form"):
+    with st.form(f"edit_candidate_form_{candidate['id']}"):
         title = st.text_input(
             "用例标题",
             value=content.get("title", ""),
