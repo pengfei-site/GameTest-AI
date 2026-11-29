@@ -1701,9 +1701,9 @@ try:
                 project_id=selected_project_id,
                 document_id=selected_document_id,
                 include_deleted=include_deleted,
-                requirement_analysis_id=requirement_analysis_id,
+                requirement_analysis_id=analysis_filter_id,
             )
-            if requirement_analysis_id
+            if analysis_filter_id
             else []
         )
     else:
