@@ -1949,10 +1949,18 @@ def main():
             postconditions_text or "-",
         ]
 
-        row_columns = st.columns(column_widths, gap="small")
-        for column, value in zip(row_columns, row_values):
-            with column:
-                st.text(value)
+        with st.container(border=True):
+            row_columns = st.columns(column_widths, gap="small")
+            for column, value in zip(row_columns, row_values):
+                with column:
+                    safe_value = html.escape(str(value)).replace("\\n", "<br>")
+                    st.html(
+                        "<div style='font-size:13px; line-height:1.55; "
+                        "white-space:normal; overflow-wrap:anywhere; "
+                        "min-height:28px;'>"
+                        f"{safe_value or '&nbsp;'}"
+                        "</div>"
+                    )
 
         status_label = get_status_label(item.get("manual_review_status"))
         st.caption(
