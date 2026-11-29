@@ -228,6 +228,7 @@ div[data-testid="stMetricValue"] {
 .stDownloadButton button[data-testid="stBaseButton-primary"] *,
 .stFormSubmitButton button[data-testid="stBaseButton-primary"] *,
 .stButton button[kind="primary"] *,
+.stDownloadButton button[kind="primary"] *,
 .stFormSubmitButton button[kind="primary"] * {
     color: #FFFFFF !important;
 }
