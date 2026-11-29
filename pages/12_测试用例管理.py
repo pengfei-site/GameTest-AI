@@ -1962,12 +1962,6 @@ def main():
                         "</div>"
                     )
 
-        status_label = get_status_label(item.get("manual_review_status"))
-        st.caption(
-            f"审核状态：{status_label} · "
-            f"版本：V{get_candidate_version(item)}"
-        )
-
         if index < len(filtered_candidates) - 1:
             st.divider()
 
