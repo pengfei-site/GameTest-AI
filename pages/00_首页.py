@@ -576,7 +576,7 @@ features = [
     {
         "title": "测试用例中心",
         "description": "生成和管理结构化游戏测试用例。",
-        "path": "pages/11_AI测试用例生成.py",
+        "path": "pages/12_测试用例中心.py",
         "icon": "📋",
     },
 ]
