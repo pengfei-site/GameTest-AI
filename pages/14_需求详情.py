@@ -504,7 +504,7 @@ def _edit_question_dialog(analysis_id: str, question_id: str, original_body: str
             height=150,
             help="保存后将保留 AI 原始问题，并单独记录人工修正内容。",
         )
-         submitted = st.form_submit_button("保存并确认", type="primary", width="stretch")
+        submitted = st.form_submit_button("保存并确认", type="primary", width="stretch")
     if submitted:
         if not revised_content.strip():
             st.error("确认内容不能为空。")
@@ -515,7 +515,7 @@ def _edit_question_dialog(analysis_id: str, question_id: str, original_body: str
                     question_id=question_id,
                     status="modified",
                     resolution=revised_content.strip(),
-                 )
+                )
                 st.toast("修正内容已保存并确认。", icon="✅")
                 st.rerun()
             except Exception as exc:
