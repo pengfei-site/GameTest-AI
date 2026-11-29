@@ -9,6 +9,7 @@ from components.header import render_header
 from pydantic import ValidationError
 
 from database.repositories.project_repository import list_projects
+from database.repositories.document_repository import list_documents
 from database.repositories.requirement_repository import (
     list_requirement_analyses,
 )
@@ -1773,7 +1774,192 @@ def main():
         )
     project = project_options[selected_project_name]
     project_id = project["id"]
+
+    # ========================================================
+    # 需求列表：复用测试点中心的需求分组、有效版本及分析记录展示规则
+    # ========================================================
+    try:
+        project_documents = list_documents(
+            project_id=project_id,
+            include_deleted=True,
+        )
+    except Exception as exc:
+        st.error(f"读取项目需求列表失败：{exc}")
+        return
+
     analyses = list_requirement_analyses(project_id)
+
+    analysis_record_numbers = {}
+    active_analysis_by_document = {}
+    document_analysis_counts = {}
+
+    # 与测试点中心保持一致：按分析记录返回顺序编号，并定位当前有效分析记录。
+    for item in analyses:
+        document_id = str(item.get("document_id") or "")
+        if not document_id:
+            continue
+
+        document_analysis_counts[document_id] = (
+            document_analysis_counts.get(document_id, 0) + 1
+        )
+        analysis_id = str(item.get("id") or "")
+        analysis_record_numbers[analysis_id] = document_analysis_counts[document_id]
+
+        if item.get("is_active"):
+            active_analysis_by_document[document_id] = item
+
+    requirement_groups = {}
+    for item in project_documents:
+        requirement_groups.setdefault(
+            item.get("document_key") or item.get("id"),
+            [],
+        ).append(item)
+
+    requirement_items = []
+    for key, versions in requirement_groups.items():
+        active_versions = [
+            item for item in versions
+            if item.get("is_active") and not item.get("is_deleted")
+        ]
+        available_versions = [
+            item for item in versions
+            if not item.get("is_deleted")
+        ]
+        display_version = (
+            active_versions[0]
+            if active_versions
+            else available_versions[0] if available_versions else versions[0]
+        )
+        requirement_items.append({
+            "document": display_version,
+            "active": bool(active_versions),
+        })
+
+    render_section("需求列表")
+    st.caption("集中查看当前项目的需求文档及其当前分析记录。")
+
+    search_col, filter_col = st.columns(
+        [12, 1],
+        vertical_alignment="center",
+        gap="small",
+    )
+    with search_col:
+        requirement_search = st.text_input(
+            "搜索需求文档",
+            placeholder="搜索需求名称…",
+            key=f"testcase_requirement_search_{project_id}",
+            label_visibility="collapsed",
+            width="stretch",
+        )
+    with filter_col:
+        with st.popover(
+            "筛选",
+            icon=":material/filter_list:",
+            help="筛选需求文档",
+            width="stretch",
+        ):
+            st.markdown("**文档状态**")
+            requirement_filter = st.radio(
+                "需求文档状态筛选",
+                options=["全部状态", "有效版本", "暂无有效版本"],
+                key=f"testcase_requirement_filter_{project_id}",
+                label_visibility="collapsed",
+            )
+
+    search_text = requirement_search.strip().casefold()
+    filtered_requirements = []
+    for entry in requirement_items:
+        document = entry["document"]
+        matches_search = (
+            not search_text
+            or search_text in str(document.get("document_name") or "").casefold()
+            or search_text in str(document.get("document_key") or "").casefold()
+        )
+        matches_filter = (
+            requirement_filter == "全部状态"
+            or (requirement_filter == "有效版本" and entry["active"])
+            or (requirement_filter == "暂无有效版本" and not entry["active"])
+        )
+        if matches_search and matches_filter:
+            filtered_requirements.append(entry)
+
+    if not filtered_requirements:
+        st.info("暂无符合条件的需求文档。")
+    else:
+        table_rows = []
+        for entry in filtered_requirements:
+            document = entry["document"]
+            document_id = str(document.get("id") or "")
+            document_name = str(document.get("document_name") or "未命名需求")
+            active_analysis = active_analysis_by_document.get(document_id)
+            analysis_label = (
+                f"分析记录 {analysis_record_numbers.get(str(active_analysis.get('id') or ''), '')}"
+                if active_analysis
+                else "暂无有效分析记录"
+            )
+            table_rows.append(
+                "<tr>"
+                f'<td class="gt-tapd-name">{html.escape(document_name)}</td>'
+                f'<td class="gt-tapd-type">{html.escape(analysis_label)}</td>'
+                "</tr>"
+            )
+
+        st.html("""
+        <style>
+        .gt-tapd-wrap {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid #E5E7EB;
+            border-radius: 8px;
+            background: #FFFFFF;
+        }
+        .gt-tapd-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            table-layout: fixed;
+            color: #303133;
+            font-size: 13px;
+        }
+        .gt-tapd-table thead th {
+            height: 42px;
+            padding: 0 14px;
+            text-align: left;
+            white-space: nowrap;
+            color: #606266;
+            background: #F5F7FA;
+            border-bottom: 1px solid #E4E7ED;
+            font-weight: 600;
+        }
+        .gt-tapd-table tbody td {
+            height: 48px;
+            padding: 7px 14px;
+            border-bottom: 1px solid #EBEEF5;
+            vertical-align: middle;
+            background: #FFFFFF;
+        }
+        .gt-tapd-table tbody tr:last-child td { border-bottom: 0; }
+        .gt-tapd-table tbody tr:hover td { background: #F8FAFD; }
+        .gt-tapd-table thead th:nth-child(1),
+        .gt-tapd-table tbody td:nth-child(1) { width: 65%; }
+        .gt-tapd-table thead th:nth-child(2),
+        .gt-tapd-table tbody td:nth-child(2) { width: 35%; color: #606266; }
+        .gt-tapd-table .gt-tapd-name {
+            color: #303133;
+            font-weight: 500;
+        }
+        @media (max-width: 640px) {
+            .gt-tapd-table { min-width: 560px; }
+        }
+        </style>
+        """)
+        table_html = (
+            '<div class="gt-tapd-wrap"><table class="gt-tapd-table">'
+            '<thead><tr><th>需求名称</th><th>当前分析记录</th></tr></thead>'
+            '<tbody>' + "".join(table_rows) + '</tbody></table></div>'
+        )
+        st.html(table_html)
+
     if not analyses:
         st.warning("当前项目没有需求分析记录")
         return
