@@ -186,7 +186,7 @@ def list_generation_batches(
                 )
                 THEN 'effective'
                 ELSE 'obsolete'
-            END AS batch_status
+            END AS computed_batch_status
         FROM generation_batches AS gb
         JOIN requirement_analyses AS ra
             ON ra.id = gb.requirement_analysis_id
