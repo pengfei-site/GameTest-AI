@@ -1818,8 +1818,6 @@ def main():
     if message:
         st.success(f"✓ {message}", icon="✅")
 
-    if st.button("← 返回需求列表", width="content"):
-        st.switch_page("pages/12_测试用例管理.py")
 
     analyses = list_requirement_analyses(project_id)
     active_analysis = next(
