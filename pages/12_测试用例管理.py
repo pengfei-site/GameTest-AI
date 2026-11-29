@@ -1793,6 +1793,15 @@ def main():
     )
     if not batches:
         st.warning("当前需求分析尚无测试用例生成批次")
+        if st.button(
+            "生成测试用例",
+            type="primary",
+            key=f"start_testcase_generation_{analysis['id']}",
+            width="stretch",
+        ):
+            st.session_state["ai_generation_project_id"] = project_id
+            st.session_state["ai_generation_analysis_id"] = analysis["id"]
+            st.switch_page("pages/11_AI测试用例生成.py")
         return
 
     batch_options = {
