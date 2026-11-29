@@ -1,4 +1,4 @@
-"""测试点生成批次有效状态 Repository 测试。"""
+"""测试点生成批次自动有效状态 Repository 测试。"""
 
 import sqlite3
 import tempfile
@@ -86,12 +86,9 @@ class TestGenerationBatchEffectiveStatus(unittest.TestCase):
             requirement_analysis_id=analysis_id,
         )
 
-    def test_setting_effective_batch_obsoletes_previous_batch_for_same_version(self):
+    def test_new_batch_is_effective_and_previous_batch_becomes_history(self):
         first = self._create_batch("analysis-v1-a")
         second = self._create_batch("analysis-v1-b")
-
-        batch_repository.set_generation_batch_effective(first["id"])
-        batch_repository.set_generation_batch_effective(second["id"])
 
         first_after = batch_repository.get_generation_batch(first["id"])
         second_after = batch_repository.get_generation_batch(second["id"])
@@ -99,15 +96,29 @@ class TestGenerationBatchEffectiveStatus(unittest.TestCase):
         self.assertEqual(first_after["batch_status"], "obsolete")
         self.assertEqual(second_after["batch_status"], "effective")
 
-    def test_effective_status_is_isolated_between_document_versions(self):
-        version_one = self._create_batch("analysis-v1-a")
-        version_two = self._create_batch("analysis-v2")
+    def test_latest_batch_is_effective_across_analyses_of_same_document(self):
+        first = self._create_batch("analysis-v1-a")
+        second = self._create_batch("analysis-v1-b")
 
-        batch_repository.set_generation_batch_effective(version_one["id"])
-        batch_repository.set_generation_batch_effective(version_two["id"])
+        listed = {
+            item["id"]: item
+            for item in batch_repository.list_generation_batches("project-1")
+        }
+
+        self.assertEqual(listed[first["id"]]["batch_status"], "obsolete")
+        self.assertEqual(listed[second["id"]]["batch_status"], "effective")
+
+    def test_each_document_version_has_its_own_latest_effective_batch(self):
+        version_one_first = self._create_batch("analysis-v1-a")
+        version_two = self._create_batch("analysis-v2")
+        version_one_latest = self._create_batch("analysis-v1-b")
 
         self.assertEqual(
-            batch_repository.get_generation_batch(version_one["id"])["batch_status"],
+            batch_repository.get_generation_batch(version_one_first["id"])["batch_status"],
+            "obsolete",
+        )
+        self.assertEqual(
+            batch_repository.get_generation_batch(version_one_latest["id"])["batch_status"],
             "effective",
         )
         self.assertEqual(
@@ -115,47 +126,41 @@ class TestGenerationBatchEffectiveStatus(unittest.TestCase):
             "effective",
         )
 
-    def test_database_rejects_two_effective_batches_for_same_version(self):
+    def test_effective_status_is_computed_without_manual_database_flags(self):
         first = self._create_batch("analysis-v1-a")
         second = self._create_batch("analysis-v1-b")
 
-        batch_repository.set_generation_batch_effective(first["id"])
-
-        with self.assertRaises(sqlite3.IntegrityError):
-            with self._get_connection() as conn:
-                conn.execute(
-                    """
-                    UPDATE generation_batches
-                    SET batch_status = 'effective'
-                    WHERE id = ?
-                    """,
-                    (second["id"],),
-                )
+        with self._get_connection() as conn:
+            conn.execute(
+                "UPDATE generation_batches SET batch_status = 'effective' WHERE id = ?",
+                (first["id"],),
+            )
+            conn.execute(
+                "UPDATE generation_batches SET batch_status = 'obsolete' WHERE id = ?",
+                (second["id"],),
+            )
 
         self.assertEqual(
             batch_repository.get_generation_batch(first["id"])["batch_status"],
-            "effective",
+            "obsolete",
         )
         self.assertEqual(
             batch_repository.get_generation_batch(second["id"])["batch_status"],
-            "obsolete",
+            "effective",
         )
 
-    def test_setting_batch_obsolete_unchecks_its_effective_status(self):
-        batch = self._create_batch("analysis-v1-a")
-        batch_repository.set_generation_batch_effective(batch["id"])
+    def test_latest_batch_order_uses_insertion_order_when_generated_at_ties(self):
+        first = self._create_batch("analysis-v1-a")
+        second = self._create_batch("analysis-v1-a")
 
-        result = batch_repository.set_generation_batch_obsolete(batch["id"])
-
-        self.assertEqual(result["batch_status"], "obsolete")
         self.assertEqual(
-            batch_repository.get_generation_batch(batch["id"])["batch_status"],
+            batch_repository.get_generation_batch(first["id"])["batch_status"],
             "obsolete",
         )
-
-    def test_missing_batch_cannot_be_set_effective(self):
-        with self.assertRaises(ValueError):
-            batch_repository.set_generation_batch_effective("missing-batch")
+        self.assertEqual(
+            batch_repository.get_generation_batch(second["id"])["batch_status"],
+            "effective",
+        )
 
 
 if __name__ == "__main__":
