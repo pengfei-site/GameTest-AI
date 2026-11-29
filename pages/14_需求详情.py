@@ -693,8 +693,8 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
 
             elif selected_key == "open_questions":
                 # 表头与数据行使用相同列宽，操作按钮直接放在对应问题行内。
-                header_cols = st.columns([1.2, 5.0, 2.8], gap="small")
-                for col, label in zip(header_cols, ["问题编号", "待确认问题", "操作"]):
+                header_cols = st.columns([1.0, 3.8, 3.0, 2.8], gap="small")
+                for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容", "操作"]):
                     with col:
                         st.markdown(
                             f'<div style="background:#F5F7FA;color:#606266;font-size:13px;font-weight:600;padding:12px 10px;border-bottom:1px solid #E4E7ED;">{label}</div>',
@@ -709,7 +709,7 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                     resolution_status = resolution_record.get("status", "pending")
                     status_label, _ = _question_resolution_status(resolution_status)
 
-                    number_col, content_col, operation_col = st.columns([1.2, 5.0, 2.8], gap="small")
+                    number_col, content_col, resolution_col, operation_col = st.columns([1.0, 3.8, 3.0, 2.8], gap="small")
                     with number_col:
                         st.markdown(
                             f'<div style="padding:14px 10px;border-bottom:1px solid #EBEEF5;color:#5D50A8;font-size:13px;font-weight:600;">Q-{idx:03d}</div>',
@@ -718,6 +718,16 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                     with content_col:
                         st.markdown(
                             f'<div style="padding:14px 10px;border-bottom:1px solid #EBEEF5;color:#303133;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;">{html.escape(body)}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with resolution_col:
+                        resolution_text = (
+                            str(resolution_record.get("resolution") or body)
+                            if resolution_status in ("confirmed", "modified")
+                            else "待确认"
+                        )
+                        st.markdown(
+                            f'<div style="padding:14px 10px;border-bottom:1px solid #EBEEF5;color:#303133;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;">{html.escape(resolution_text)}</div>',
                             unsafe_allow_html=True,
                         )
                     with operation_col:
@@ -754,10 +764,8 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                                     resolution_record,
                                 )
 
-                    if resolution_status in ("confirmed", "modified"):
-                        st.caption(f"Q-{idx:03d} · {status_label} · 确认内容：{resolution_record.get('resolution') or body}")
-                        if resolution_record.get("comment"):
-                            st.caption(f"补充说明：{resolution_record['comment']}")
+                    if resolution_status in ("confirmed", "modified") and resolution_record.get("comment"):
+                        st.caption(f"Q-{idx:03d} · {status_label} · 补充说明：{resolution_record['comment']}")
 
             for idx, item in enumerate(values, start=1):
                 if selected_key == "open_questions":
