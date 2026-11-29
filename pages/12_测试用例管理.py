@@ -1767,6 +1767,18 @@ def main():
         st.warning("当前没有项目，请先创建项目")
         return
 
+    # 需求列表 HTML 表格链接通过查询参数定位需求，再跳转到用例详情页。
+    open_project_id = st.query_params.get("open_testcase_detail_project")
+    open_document_id = st.query_params.get("open_testcase_detail_document")
+    if open_project_id and open_document_id:
+        valid_project_ids = {str(item.get("id") or "") for item in projects}
+        if str(open_project_id) in valid_project_ids:
+            st.session_state["testcase_detail_project_id"] = str(open_project_id)
+            st.session_state["testcase_detail_document_id"] = str(open_document_id)
+            del st.query_params["open_testcase_detail_project"]
+            del st.query_params["open_testcase_detail_document"]
+            st.switch_page("pages/16_测试用例详情.py")
+
     project_options = {get_project_name(item): item for item in projects}
     selected_project_name = st.selectbox(
         "项目",
@@ -1867,56 +1879,7 @@ def main():
         st.info("暂无符合条件的需求文档。")
         return
 
-    st.html("""
-    <style>
-    .gt-requirement-list-head {
-        display: grid;
-        grid-template-columns: 65% 35%;
-        padding: 12px 14px;
-        color: #606266;
-        background: #F5F7FA;
-        border: 1px solid #E4E7ED;
-        border-radius: 8px 8px 0 0;
-        font-size: 13px;
-        font-weight: 600;
-    }
-    div[data-testid="stHorizontalBlock"]:has(.gt-requirement-name) {
-        gap: 0.5rem;
-        padding: 0 14px;
-        border-left: 1px solid #E5E7EB;
-        border-right: 1px solid #E5E7EB;
-        border-bottom: 1px solid #EBEEF5;
-        background: #FFFFFF;
-        align-items: center;
-    }
-    div[data-testid="stHorizontalBlock"]:has(.gt-requirement-name):hover {
-        background: #F8FAFD;
-    }
-    .gt-requirement-name button {
-        border: 0 !important;
-        background: transparent !important;
-        color: #303133 !important;
-        font-size: 13px !important;
-        font-weight: 500 !important;
-        padding: 0.55rem 0 !important;
-        text-align: left !important;
-        justify-content: flex-start !important;
-    }
-    .gt-requirement-name button:hover {
-        color: #5D50A8 !important;
-        background: transparent !important;
-    }
-    .gt-requirement-batch {
-        color: #606266;
-        font-size: 13px;
-    }
-    </style>
-    """)
-    st.html(
-        '<div class="gt-requirement-list-head">'
-        '<span>需求名称</span><span>当前批次</span></div>'
-    )
-
+    table_rows = []
     for entry in filtered_requirements:
         document = entry["document"]
         document_id = str(document.get("id") or "")
@@ -1938,31 +1901,81 @@ def main():
             if current_batch
             else "暂无当前批次"
         )
-
-        name_col, batch_col = st.columns(
-            [65, 35],
-            vertical_alignment="center",
+        detail_url = (
+            "?open_testcase_detail_project="
+            + __import__("urllib.parse", fromlist=["quote"]).quote(str(project_id))
+            + "&open_testcase_detail_document="
+            + __import__("urllib.parse", fromlist=["quote"]).quote(document_id)
         )
-        with name_col:
-            st.markdown(
-                '<div class="gt-requirement-name">',
-                unsafe_allow_html=True,
-            )
-            if st.button(
-                document_name,
-                key=f"open_testcase_detail_{document_id}",
-                width="stretch",
-                type="tertiary",
-            ):
-                st.session_state["testcase_detail_project_id"] = project_id
-                st.session_state["testcase_detail_document_id"] = document_id
-                st.switch_page("pages/16_测试用例详情.py")
-            st.markdown("</div>", unsafe_allow_html=True)
-        with batch_col:
-            st.markdown(
-                f'<div class="gt-requirement-batch">{html.escape(batch_label)}</div>',
-                unsafe_allow_html=True,
-            )
+        table_rows.append(
+            "<tr>"
+            f'<td class="gt-tapd-name"><a href="{html.escape(detail_url, quote=True)}" '
+            f'title="查看该需求对应的测试用例详情">{html.escape(document_name)}</a></td>'
+            f'<td class="gt-tapd-type">{html.escape(batch_label)}</td>'
+            "</tr>"
+        )
+
+    # 与「测试点中心」使用完全相同的 HTML 表格结构和样式。
+    st.html("""
+    <style>
+    .gt-tapd-wrap {
+        width: 100%;
+        overflow-x: auto;
+        border: 1px solid #E5E7EB;
+        border-radius: 8px;
+        background: #FFFFFF;
+    }
+    .gt-tapd-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
+        color: #303133;
+        font-size: 13px;
+    }
+    .gt-tapd-table thead th {
+        height: 42px;
+        padding: 0 14px;
+        text-align: left;
+        white-space: nowrap;
+        color: #606266;
+        background: #F5F7FA;
+        border-bottom: 1px solid #E4E7ED;
+        font-weight: 600;
+    }
+    .gt-tapd-table tbody td {
+        height: 48px;
+        padding: 7px 14px;
+        border-bottom: 1px solid #EBEEF5;
+        vertical-align: middle;
+        background: #FFFFFF;
+    }
+    .gt-tapd-table tbody tr:last-child td { border-bottom: 0; }
+    .gt-tapd-table tbody tr:hover td { background: #F8FAFD; }
+    .gt-tapd-table thead th:nth-child(1),
+    .gt-tapd-table tbody td:nth-child(1) { width: 65%; }
+    .gt-tapd-table thead th:nth-child(2),
+    .gt-tapd-table tbody td:nth-child(2) { width: 35%; color: #606266; }
+    .gt-tapd-table .gt-tapd-name a {
+        color: #303133;
+        text-decoration: none;
+        font-weight: 500;
+    }
+    .gt-tapd-table .gt-tapd-name a:hover {
+        color: #6D5CE7;
+        text-decoration: underline;
+    }
+    @media (max-width: 640px) {
+        .gt-tapd-table { min-width: 560px; }
+    }
+    </style>
+    """)
+    table_html = (
+        '<div class="gt-tapd-wrap"><table class="gt-tapd-table">'
+        '<thead><tr><th>需求名称</th><th>当前批次</th></tr></thead>'
+        '<tbody>' + "".join(table_rows) + '</tbody></table></div>'
+    )
+    st.html(table_html)
 
 
 
