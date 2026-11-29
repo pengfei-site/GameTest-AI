@@ -8,6 +8,7 @@ from database.repositories.project_repository import list_projects
 from database.repositories.document_repository import list_documents
 from database.repositories.requirement_repository import list_requirement_analyses
 from database.repositories.test_case_generation_batch_repository import list_generation_batches
+from database.repositories.test_case_candidate_repository import list_candidates_by_batch
 
 
 def get_status_label(status):
@@ -61,20 +62,137 @@ def main():
     if open_project_id and open_document_id:
         valid_project_ids = {str(item.get("id") or "") for item in projects}
         if str(open_project_id) in valid_project_ids:
+            st.session_state["testcase_management_project"] = str(open_project_id)
             st.session_state["testcase_detail_project_id"] = str(open_project_id)
             st.session_state["testcase_detail_document_id"] = str(open_document_id)
             del st.query_params["open_testcase_detail_project"]
             del st.query_params["open_testcase_detail_document"]
             st.switch_page("pages/16_测试用例详情.py")
 
-    project_options = {get_project_name(item): item for item in projects}
-    selected_project_name = st.selectbox(
-        "项目",
-        list(project_options.keys()),
-        key="testcase_management_project",
+    project_options = {
+        str(item.get("id")): item
+        for item in projects
+        if item.get("id")
+    }
+    project_ids = list(project_options)
+    if st.session_state.get("testcase_management_project") not in project_options:
+        st.session_state["testcase_management_project"] = project_ids[0]
+    project_id = str(st.session_state["testcase_management_project"])
+    project = project_options[project_id]
+
+    project_name = html.escape(str(
+        project.get("project_name") or project.get("name") or "未命名项目"
+    ))
+    project_description = html.escape(str(
+        project.get("description") or "暂无项目描述"
+    ))
+    project_status = project.get("status", "active")
+    status_label = "已归档" if project_status == "archived" else "进行中"
+    status_color, status_bg = (
+        ("#64748B", "#F1F5F9")
+        if project_status == "archived"
+        else ("#15803D", "#DCFCE7")
     )
-    project = project_options[selected_project_name]
-    project_id = project["id"]
+
+    # 统计当前项目全部生成批次中的有效候选用例。
+    project_batches = list_generation_batches(project_id)
+    project_candidates = []
+    for batch_item in project_batches:
+        project_candidates.extend(
+            candidate
+            for candidate in list_candidates_by_batch(batch_item["id"])
+            if not candidate.get("is_deleted", False)
+        )
+    testcase_total = len(project_candidates)
+    testcase_pending = sum(
+        1 for candidate in project_candidates
+        if candidate.get("manual_review_status") == "pending"
+    )
+
+    st.html("""
+    <style>
+    div[data-testid="stVerticalBlock"].st-key-testcase_management_project_picker_shell {
+        position:relative!important;height:132px!important;min-height:132px!important;
+        max-height:132px!important;box-sizing:border-box;overflow:visible!important;
+        background:#fff!important;border:1px solid #E7EAF1!important;border-radius:12px!important;
+        padding:12px 18px!important;box-shadow:0 2px 8px rgba(23,32,51,.04);
+        transition:border-color .15s,box-shadow .15s;
+    }
+    div[data-testid="stVerticalBlock"].st-key-testcase_management_project_picker_shell:hover {
+        border-color:#C9C4E8!important;box-shadow:0 3px 10px rgba(23,32,51,.06);
+    }
+    div[data-testid="stVerticalBlock"].st-key-testcase_management_project_picker_shell::after {
+        content:"⌄";position:absolute;right:16px;bottom:12px;z-index:3;
+        color:#8490A3;font-size:20px;line-height:1;font-weight:600;pointer-events:none;
+    }
+    div[data-testid="stVerticalBlock"].st-key-testcase_management_project_picker_shell [data-testid="stPopover"] {
+        position:static!important;z-index:2!important;
+    }
+    div[data-testid="stVerticalBlock"].st-key-testcase_management_project_picker_shell [data-testid="stPopover"] button[aria-haspopup="dialog"] {
+        position:absolute!important;inset:0!important;z-index:5!important;display:block!important;
+        width:100%!important;height:132px!important;min-height:132px!important;max-height:132px!important;
+        max-width:none!important;margin:0!important;padding:0!important;opacity:0!important;
+        color:transparent!important;background:transparent!important;border:0!important;
+        box-shadow:none!important;cursor:pointer!important;
+    }
+    </style>
+    """)
+
+    project_col, stats_col = st.columns(
+        [1.15, 1.85], gap="medium", vertical_alignment="center"
+    )
+    with project_col:
+        with st.container(key="testcase_management_project_picker_shell"):
+            st.html(
+                f'<div style="color:#172033;padding:2px 2px 18px;min-height:92px;box-sizing:border-box">'
+                f'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">'
+                f'<strong>🎮 {project_name}</strong>'
+                f'<span style="border-radius:20px;padding:3px 8px;color:{status_color};background:{status_bg};font-size:11px">● {status_label}</span>'
+                f'</div><div style="color:#64748B;font-size:12px;margin-top:8px">{project_description}</div>'
+                f'<div style="color:#94A3B8;font-size:10px;margin-top:7px">项目 ID：{html.escape(project_id)}</div></div>'
+            )
+            with st.popover("切换项目", width="stretch"):
+                for option_project_id in project_ids:
+                    option_project = project_options[option_project_id]
+                    name = html.escape(str(
+                        option_project.get("project_name")
+                        or option_project.get("name")
+                        or "未命名项目"
+                    ))
+                    desc = html.escape(str(
+                        option_project.get("description") or "暂无项目描述"
+                    ))
+                    current = option_project_id == project_id
+                    color, bg = (
+                        ("#64748B", "#F1F5F9")
+                        if option_project.get("status") == "archived"
+                        else ("#15803D", "#DCFCE7")
+                    )
+                    with st.container():
+                        st.html(
+                            f'<div style="border:1px solid {"#8B7CF6" if current else "#E5E7EB"};'
+                            f'background:{"#F8F7FF" if current else "#FFF"};border-radius:11px;'
+                            f'padding:13px 15px;margin:5px 0"><strong>🎮 {name}</strong>'
+                            f'<span style="float:right;color:{color};background:{bg};padding:3px 8px;'
+                            f'border-radius:20px;font-size:11px">'
+                            f'{"已归档" if option_project.get("status") == "archived" else "进行中"}'
+                            f'</span><div style="color:#64748B;font-size:12px;margin-top:7px">{desc}</div>'
+                            f'<div style="color:#94A3B8;font-size:10px;margin-top:7px">'
+                            f'项目 ID：{html.escape(option_project_id)}</div></div>'
+                        )
+                        if not current and st.button(
+                            "选择此项目",
+                            key=f"choose_testcase_project_{option_project_id}",
+                            width="stretch",
+                        ):
+                            st.session_state["testcase_management_project"] = option_project_id
+                            st.rerun()
+    with stats_col:
+        total_col, review_col = st.columns(2, gap="medium")
+        with total_col:
+            st.metric("测试用例数量", testcase_total)
+        with review_col:
+            st.metric("待审核", testcase_pending)
 
     try:
         project_documents = list_documents(
