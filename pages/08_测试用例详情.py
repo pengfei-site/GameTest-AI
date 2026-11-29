@@ -1844,8 +1844,8 @@ def main():
         st.session_state["testcase_detail_document_id"] = str(document_id)
 
     if not project_id or not document_id:
-        st.warning("缺少需求文档定位信息，请从「测试用例管理」需求列表进入。")
-        if st.button("返回测试用例管理", type="primary"):
+        st.warning("缺少需求文档定位信息，请从「测试用例中心」需求列表进入。")
+        if st.button("返回测试用例中心", type="primary"):
             st.switch_page("pages/04_测试用例中心.py")
         return
 
@@ -1871,7 +1871,7 @@ def main():
     render_header(
         title="用例详情",
         description="查看当前需求对应的测试用例生成批次、候选统计及用例内容。",
-        breadcrumb=["工作空间", "AI 测试中心", "测试用例管理", "用例详情"],
+        breadcrumb=["工作空间", "测试用例中心", "用例详情"],
     )
 
     message = st.session_state.pop("testcase_management_message", None)
