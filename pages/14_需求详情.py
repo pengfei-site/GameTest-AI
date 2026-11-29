@@ -555,6 +555,10 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
             label_visibility="collapsed",
             width="stretch",
         )
+        # segmented_control 在部分 Streamlit 版本或旧 session_state 状态下可能返回 None，
+        # 先校验当前选择，避免 None 被传入 list.index() 导致页面崩溃。
+        if selected_label not in nav_labels:
+            selected_label = nav_labels[0]
         selected_key = available[nav_labels.index(selected_label)]
         st.markdown(
             f'<div class="gt-analysis-group-title">{category_labels[selected_key]}</div>',
