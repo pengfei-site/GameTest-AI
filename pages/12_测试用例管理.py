@@ -1898,10 +1898,15 @@ def main():
         st.info("暂无符合条件的测试用例。")
         return
 
-    # 列表采用逐行展示，每条用例的详情独立展开。
-    header_columns = st.columns([1.25, 3.6, 0.75, 0.9, 1.1, 1.0])
-    headers = ["用例编号", "用例名称", "版本", "优先级", "审核状态", "详情"]
-    for column, label in zip(header_columns, headers):
+    # 列表字段与 Excel「测试用例」工作表保持一致。
+    export_headers = [
+        "用例编号", "用例标题", "测试目的", "优先级",
+        "前置条件", "测试步骤", "预期结果", "后置条件",
+    ]
+    column_widths = [0.9, 1.8, 1.8, 0.55, 1.35, 1.8, 1.8, 1.35]
+
+    header_columns = st.columns(column_widths, gap="small")
+    for column, label in zip(header_columns, export_headers):
         with column:
             st.caption(f"**{label}**")
 
@@ -1910,25 +1915,50 @@ def main():
     for index, item in enumerate(filtered_candidates):
         item_content = get_candidate_content(item)
         candidate_id = item["id"]
-        row_columns = st.columns(
-            [1.25, 3.6, 0.75, 0.9, 1.1, 1.0],
-            vertical_alignment="center",
+        steps = item_content.get("steps", []) or []
+
+        actions_text = "\\n".join(
+            f"{step.get('step_no', step_index + 1)}. {step.get('action', '')}"
+            for step_index, step in enumerate(steps)
+        )
+        expected_text = "\\n".join(
+            f"{step.get('step_no', step_index + 1)}. {step.get('expected_result', '')}"
+            for step_index, step in enumerate(steps)
+        )
+        preconditions_text = "\\n".join(
+            f"{condition_index}. {condition}"
+            for condition_index, condition in enumerate(
+                item_content.get("preconditions", []) or [], start=1
+            )
+        )
+        postconditions_text = "\\n".join(
+            f"{condition_index}. {condition}"
+            for condition_index, condition in enumerate(
+                item_content.get("postconditions", []) or [], start=1
+            )
         )
 
-        with row_columns[0]:
-            st.text(str(item.get("candidate_no") or "-"))
-        with row_columns[1]:
-            st.markdown(
-                f"**{item_content.get('title') or '未命名用例'}**"
-            )
-        with row_columns[2]:
-            st.text(f"V{get_candidate_version(item)}")
-        with row_columns[3]:
-            st.text(str(item_content.get("priority") or "-"))
-        with row_columns[4]:
-            st.text(get_status_label(item.get("manual_review_status")))
-        with row_columns[5]:
-            st.caption("展开下方详情")
+        row_values = [
+            str(item.get("candidate_no") or "-"),
+            str(item_content.get("title") or "未命名用例"),
+            str(item_content.get("objective") or "-"),
+            str(item_content.get("priority") or "-"),
+            preconditions_text or "-",
+            actions_text or "-",
+            expected_text or "-",
+            postconditions_text or "-",
+        ]
+
+        row_columns = st.columns(column_widths, gap="small")
+        for column, value in zip(row_columns, row_values):
+            with column:
+                st.text(value)
+
+        status_label = get_status_label(item.get("manual_review_status"))
+        st.caption(
+            f"审核状态：{status_label} · "
+            f"版本：V{get_candidate_version(item)}"
+        )
 
         with st.expander(
             f"查看详情 · {item.get('candidate_no') or candidate_id[:8]}",
