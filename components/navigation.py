@@ -19,7 +19,7 @@ def get_pages():
                 url_path="project-center",
             ),
             st.Page(
-                "pages/05_需求文档.py",
+                "pages/02_需求中心.py",
                 title="需求中心",
                 icon="📄",
                 url_path="requirement-center",
