@@ -1429,8 +1429,25 @@ batch_count = len({
 has_generation_batches = bool(current_generation_batches)
 
 batch_filter_options = {}
+
+# 先以生成批次记录构建筛选项，确保零条测试点的批次也能被选中。
+batch_point_counts = {
+    str(batch_id): len(batch_points)
+    for batch_id, batch_points in document_batch_points.items()
+    if batch_id not in (None, "")
+}
+for batch in current_generation_batches:
+    batch_id = str(batch.get("id") or "")
+    if not batch_id or batch_id in batch_filter_options.values():
+        continue
+    batch_label = f"批次 {batch_id}（{batch_point_counts.get(batch_id, 0)} 条）"
+    batch_filter_options[batch_label] = batch_id
+
+# 兼容没有关联生成批次的历史测试点。
 for batch_id, batch_points in document_batch_points.items():
     batch_key = str(batch_id) if batch_id not in (None, "") else "__NO_BATCH__"
+    if batch_key in batch_filter_options.values():
+        continue
     batch_label = (
         "未关联批次"
         if batch_key == "__NO_BATCH__"
@@ -1445,6 +1462,20 @@ if not batch_filter_options:
 batch_filter_widget_key = f"test_point_batch_filter_{selected_document_id}"
 if st.session_state.get(batch_filter_widget_key) not in batch_filter_options:
     st.session_state.pop(batch_filter_widget_key, None)
+
+# 生成成功后优先选中本次新建的批次，而不是沿用此前的筛选选择。
+pending_batch_id_key = f"test_point_pending_batch_id_{selected_document_id}"
+pending_batch_id = str(st.session_state.pop(pending_batch_id_key, "") or "")
+if pending_batch_id:
+    pending_batch_label = next(
+        (
+            label for label, batch_key in batch_filter_options.items()
+            if batch_key == pending_batch_id
+        ),
+        None,
+    )
+    if pending_batch_label:
+        st.session_state[batch_filter_widget_key] = pending_batch_label
 
 with st.container(key="tp-scope-summary-card"):
     scope_title_col, batch_filter_col = st.columns(
@@ -1516,6 +1547,9 @@ if not has_generation_batches:
                     f"测试点生成完成，已生成 {generation_result.get('generated_count', 0)} 条，"
                     f"成功保存 {generation_result.get('saved_count', 0)} 条。"
                 )
+                st.session_state[
+                    f"test_point_pending_batch_id_{selected_document_id}"
+                ] = str(generation_result.get("batch_id") or "")
                 st.rerun()
             except Exception as exc:
                 st.error(f"测试点生成失败：{exc}")
