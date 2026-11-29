@@ -485,15 +485,16 @@ def _question_identity(item) -> str:
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:24]
 
 
-def _save_question_resolution_from_editor(analysis_id: str, question_id: str, widget_key: str) -> None:
-    """确认内容编辑框变更后自动保存。"""
+def _save_question_resolution(analysis_id: str, question_id: str, resolution: str) -> None:
+    """保存待确认问题的确认内容。"""
     try:
         save_question_resolution(
             analysis_id=analysis_id,
             question_id=question_id,
-            resolution=str(st.session_state.get(widget_key) or "").strip(),
+            resolution=resolution.strip(),
         )
-        st.toast("确认内容已自动保存。", icon="✅")
+        st.toast("确认内容已保存。", icon="✅")
+        st.rerun()
     except Exception as exc:
         st.error(f"保存确认内容失败：{exc}")
 
@@ -702,21 +703,26 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                             unsafe_allow_html=True,
                         )
                     with resolution_col:
-                        editor_key = f"question_resolution_editor_{analysis.get('id')}_{row['question_id']}"
-                        st.text_area(
-                            "确认内容",
-                            value=row["resolution"],
-                            key=editor_key,
-                            height=86,
-                            placeholder="填写确认内容，编辑完成后自动保存",
-                            label_visibility="collapsed",
-                            on_change=_save_question_resolution_from_editor,
-                            args=(
-                                str(analysis.get("id") or ""),
-                                row["question_id"],
-                                editor_key,
-                            ),
-                        )
+                        analysis_id = str(analysis.get("id") or "")
+                        question_id = row["question_id"]
+                        with st.popover(
+                            row["resolution"] or "-",
+                            key=f"question_resolution_popover_{analysis_id}_{question_id}",
+                        ):
+                            with st.form(key=f"question_resolution_form_{analysis_id}_{question_id}"):
+                                edited_resolution = st.text_area(
+                                    "确认内容",
+                                    value=row["resolution"],
+                                    height=130,
+                                    placeholder="请输入确认内容",
+                                )
+                                submitted = st.form_submit_button("保存", type="primary", width="stretch")
+                            if submitted:
+                                _save_question_resolution(
+                                    analysis_id,
+                                    question_id,
+                                    edited_resolution,
+                                )
 
             for idx, item in enumerate(values, start=1):
                 if selected_key == "open_questions":
