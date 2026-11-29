@@ -929,7 +929,6 @@ else:
         document = entry["document"]
         document_id = str(document.get("id") or "")
         document_name = str(document.get("document_name") or "未命名需求")
-        version_label = f"Ver. {document.get('version') or 1}"
         active_analysis = active_analysis_by_document.get(document_id)
         analysis_label = (
             f"分析记录 {analysis_record_numbers.get(str(active_analysis.get('id') or ''), '')}"
@@ -949,7 +948,6 @@ else:
         table_rows.append(
             "<tr>"
             f'<td class="gt-tapd-name"><a href="{html.escape(detail_url, quote=True)}" title="查看该需求版本下的测试点">{html.escape(document_name)}</a></td>'
-            f'<td class="gt-tapd-version">{html.escape(version_label)}</td>'
             f'<td class="gt-tapd-type">{html.escape(analysis_label)}</td>'
             "</tr>"
         )
@@ -991,11 +989,9 @@ else:
     .gt-tapd-table tbody tr:last-child td { border-bottom: 0; }
     .gt-tapd-table tbody tr:hover td { background: #F8FAFD; }
     .gt-tapd-table thead th:nth-child(1),
-    .gt-tapd-table tbody td:nth-child(1) { width: 55%; }
+    .gt-tapd-table tbody td:nth-child(1) { width: 65%; }
     .gt-tapd-table thead th:nth-child(2),
-    .gt-tapd-table tbody td:nth-child(2) { width: 18%; color: #606266; }
-    .gt-tapd-table thead th:nth-child(3),
-    .gt-tapd-table tbody td:nth-child(3) { width: 27%; color: #606266; }
+    .gt-tapd-table tbody td:nth-child(2) { width: 35%; color: #606266; }
     .gt-tapd-table .gt-tapd-name a {
         color: #303133;
         text-decoration: none;
@@ -1012,7 +1008,7 @@ else:
     """)
     table_html = (
         '<div class="gt-tapd-wrap"><table class="gt-tapd-table">'
-        '<thead><tr><th>需求名称</th><th>当前版本</th><th>当前分析记录</th></tr></thead>'
+        '<thead><tr><th>需求名称</th><th>当前分析记录</th></tr></thead>'
         '<tbody>' + "".join(table_rows) + '</tbody></table></div>'
     )
     st.html(table_html)
