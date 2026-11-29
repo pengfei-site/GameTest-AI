@@ -252,33 +252,13 @@ def main():
             "active": bool(active_versions),
         })
 
-    search_col, filter_col = st.columns(
-        [12, 1],
-        vertical_alignment="center",
-        gap="small",
+    requirement_search = st.text_input(
+        "搜索需求文档",
+        placeholder="搜索需求名称…",
+        key=f"testcase_requirement_search_{project_id}",
+        label_visibility="collapsed",
+        width="stretch",
     )
-    with search_col:
-        requirement_search = st.text_input(
-            "搜索需求文档",
-            placeholder="搜索需求名称…",
-            key=f"testcase_requirement_search_{project_id}",
-            label_visibility="collapsed",
-            width="stretch",
-        )
-    with filter_col:
-        with st.popover(
-            "筛选",
-            icon=":material/filter_list:",
-            help="筛选需求文档",
-            width="stretch",
-        ):
-            st.markdown("**文档状态**")
-            requirement_filter = st.radio(
-                "需求文档状态筛选",
-                options=["全部状态", "有效版本", "暂无有效版本"],
-                key=f"testcase_requirement_filter_{project_id}",
-                label_visibility="collapsed",
-            )
 
     search_text = requirement_search.strip().casefold()
     filtered_requirements = []
@@ -289,12 +269,7 @@ def main():
             or search_text in str(document.get("document_name") or "").casefold()
             or search_text in str(document.get("document_key") or "").casefold()
         )
-        matches_filter = (
-            requirement_filter == "全部状态"
-            or (requirement_filter == "有效版本" and entry["active"])
-            or (requirement_filter == "暂无有效版本" and not entry["active"])
-        )
-        if matches_search and matches_filter:
+        if matches_search:
             filtered_requirements.append(entry)
 
     if not filtered_requirements:
