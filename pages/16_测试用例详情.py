@@ -1885,10 +1885,10 @@ def main():
             st.html(
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
             )
-            st.caption(
-                f"文档标识：{document.get('document_key') or document.get('id')}"
-            )
             batch_id = batch["id"]
+        st.caption(
+            f"文档标识：{document.get('document_key') or document.get('id')}"
+        )
     else:
         with st.container(key="tc-scope-summary-card"):
             st.html(
@@ -1902,9 +1902,9 @@ def main():
             st.html(
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
             )
-            st.caption(
-                f"文档标识：{document.get('document_key') or document.get('id')}"
-            )
+        st.caption(
+            f"文档标识：{document.get('document_key') or document.get('id')}"
+        )
         st.info("当前需求暂无测试用例生成批次。")
         if st.button(
             "生成测试用例",
