@@ -200,7 +200,7 @@ def format_batch(batch):
         status or "未知状态",
     )
 
-    batch_status_label = "有效" if batch.get("batch_status") == "effective" else "废弃"
+    batch_status_label = "最新有效" if batch.get("batch_status") == "effective" else "历史"
 
     return f"{created_at} | {batch_status_label} | {status_label} | {batch_id}"
 
@@ -534,7 +534,7 @@ for batch in batches:
         ),
         "批次 ID": batch_id,
         "需求分析 ID": batch.get("requirement_analysis_id", "-"),
-        "批次有效状态": "有效" if batch.get("batch_status") == "effective" else "废弃",
+        "批次版本状态": "最新有效" if batch.get("batch_status") == "effective" else "历史",
         "生成状态": show_status(status),
         "有效测试点": statistics.get("point_count", 0),
         "待审核": (
@@ -637,8 +637,8 @@ with basic_col2:
     )
 
     render_info_card(
-        "批次有效状态",
-        "有效" if selected_batch.get("batch_status") == "effective" else "废弃",
+        "批次版本状态",
+        "最新有效" if selected_batch.get("batch_status") == "effective" else "历史",
     )
 
     render_info_card(
