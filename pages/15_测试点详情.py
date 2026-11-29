@@ -1470,6 +1470,9 @@ with st.container(key="tp-scope-summary-card"):
     st.html(f"""
     <div class="tp-scope-summary-value">所属项目：{project_name}　·　{version_label}　·　批次状态：{batch_status_label}　·　创建时间：{document_created_at}　·　测试点批次数：{batch_count} 个</div>
     """)
+st.caption(
+    f"文档标识：{selected_document.get('document_key') or selected_document.get('id')}"
+)
 
 # 卡片下方快捷入口：查看测试用例直接进入测试用例管理页面。
 with st.container():
