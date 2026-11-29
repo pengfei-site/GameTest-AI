@@ -445,15 +445,18 @@ def _render_analysis_card(title: str, body: str, status: str = "", source: str =
 
 
 def render_unanalyzed_requirement(document: dict) -> None:
-    """当前文档版本没有分析记录时显示提示。"""
+    """当前文档版本没有有效分析记录时显示明确提示。"""
     document_id = str(document.get("id") or "").strip()
     content = str(document.get("parsed_content") or "")
     if not document_id:
         st.warning("当前文档版本缺少关联 ID，无法执行结构化需求分析。")
         return
     if not content.strip():
-        st.warning("当前文档版本没有可用于分析的解析文本。")
+        st.warning("当前文档版本没有可用于分析的解析文本，请检查原始文档内容。")
         return
+    st.warning(
+        "当前需求版本暂无有效的需求分析，请点击页面上方的「开始结构化分析」生成需求分析结果。"
+    )
 
 def _question_identity(item) -> str:
     """为分析记录中的待确认点生成稳定标识，不修改 AI 原始数据。"""
