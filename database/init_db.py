@@ -686,7 +686,8 @@ def init_db():
         }
         if "is_active" not in analysis_columns:
             conn.execute("ALTER TABLE requirement_analyses ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1))")
-        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_requirement_analyses_single_active ON requirement_analyses(document_id) WHERE is_active = 1")
+        # 有效分析由最新创建时间动态计算，不再依赖手动维护的 is_active 唯一索引。
+        conn.execute("DROP INDEX IF EXISTS idx_requirement_analyses_single_active")
 
 
         # 兼容已有数据库：增加测试点生成批次的有效状态。
