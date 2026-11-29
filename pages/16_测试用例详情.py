@@ -1759,6 +1759,7 @@ def show_export(batch_id):
             result = export_approved_testcases(
                 batch_id,
                 str(temp_file),
+                include_unreviewed=not TESTCASE_REVIEW_ENABLED,
             )
 
             if not result.get("success"):
@@ -1779,7 +1780,7 @@ def show_export(batch_id):
             st.download_button(
                 label="下载 Excel",
                 data=excel_data,
-                file_name=f"approved_testcases_{batch_id[:8]}.xlsx",
+                file_name=f"testcases_{batch_id[:8]}.xlsx",
                 mime=(
                     "application/vnd.openxmlformats-officedocument."
                     "spreadsheetml.sheet"
