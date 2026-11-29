@@ -1930,7 +1930,6 @@ def main():
         st.info("当前批次没有测试用例候选")
         return
 
-    render_section("候选用例统计")
     show_candidate_statistics(candidates)
 
     action_columns = st.columns(2)
@@ -1941,7 +1940,6 @@ def main():
         with st.expander("批量 AI Reviewer 人工复核", expanded=False):
             show_batch_reviewer_confirmation(candidates, batch_id)
     st.divider()
-    render_section("测试用例列表")
     st.caption(f"当前批次共 {len(candidates)} 条有效候选")
 
     search_col, filter_col = st.columns(
