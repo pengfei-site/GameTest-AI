@@ -660,7 +660,6 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                         "body": body,
                         "question_id": question_id,
                         "resolution": resolution,
-                        "status": "confirmed" if resolution else "pending",
                     })
 
                 pending_count = sum(1 for row in all_questions if not row["resolution"])
