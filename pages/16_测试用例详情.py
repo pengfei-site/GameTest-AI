@@ -1780,8 +1780,19 @@ def show_export(batch_id):
 def main():
     render_page_styles()
 
-    project_id = st.session_state.get("testcase_detail_project_id")
-    document_id = st.session_state.get("testcase_detail_document_id")
+    # 优先从 URL 恢复定位信息，兼容页面刷新或重新打开详情页。
+    project_id = (
+        st.query_params.get("testcase_project_id")
+        or st.session_state.get("testcase_detail_project_id")
+    )
+    document_id = (
+        st.query_params.get("testcase_document_id")
+        or st.session_state.get("testcase_detail_document_id")
+    )
+
+    if project_id and document_id:
+        st.session_state["testcase_detail_project_id"] = str(project_id)
+        st.session_state["testcase_detail_document_id"] = str(document_id)
 
     if not project_id or not document_id:
         st.warning("缺少需求文档定位信息，请从「测试用例管理」需求列表进入。")
