@@ -808,21 +808,6 @@ analysis_record_numbers = {}
 active_analysis_by_document = {}
 document_analysis_counts = {}
 
-# 仅当当前有效分析记录下已创建生成批次时，需求名称才允许跳转。
-try:
-    project_generation_batches = list_generation_batches(
-        project_id=selected_project_id,
-    )
-except Exception as exc:
-    st.error(f"读取项目生成批次失败：{exc}")
-    st.stop()
-
-analysis_ids_with_batches = {
-    str(batch.get("requirement_analysis_id") or "")
-    for batch in project_generation_batches
-    if batch.get("requirement_analysis_id")
-}
-
 # 与需求详情页保持一致：按分析记录创建时间倒序编号，最新记录为分析记录 1。
 for analysis in project_analyses:
     document_id = str(analysis.get("document_id") or "")
@@ -909,33 +894,13 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-search_col, filter_col = st.columns(
-    [12, 1],
-    vertical_alignment="center",
-    gap="small",
+requirement_search = st.text_input(
+    "搜索需求文档",
+    placeholder="搜索需求名称…",
+    key="test_point_center_requirement_search",
+    label_visibility="collapsed",
+    width="stretch",
 )
-with search_col:
-    requirement_search = st.text_input(
-        "搜索需求文档",
-        placeholder="搜索需求名称…",
-        key="test_point_center_requirement_search",
-        label_visibility="collapsed",
-        width="stretch",
-    )
-with filter_col:
-    with st.popover(
-        "筛选",
-        icon=":material/filter_list:",
-        help="筛选需求文档",
-        width="stretch",
-    ):
-        st.markdown("**文档状态**")
-        requirement_filter = st.radio(
-            "需求文档状态筛选",
-            options=["全部状态", "有效版本", "暂无有效版本"],
-            key="test_point_center_requirement_filter",
-            label_visibility="collapsed",
-        )
 
 search_text = requirement_search.strip().lower()
 filtered_requirements = []
@@ -946,12 +911,7 @@ for entry in requirement_items:
         or search_text in str(document.get("document_name") or "").lower()
         or search_text in str(document.get("document_key") or "").lower()
     )
-    matches_filter = (
-        requirement_filter == "全部状态"
-        or (requirement_filter == "有效版本" and entry["active"])
-        or (requirement_filter == "暂无有效版本" and not entry["active"])
-    )
-    if matches_search and matches_filter:
+    if matches_search:
         filtered_requirements.append(entry)
 
 if not filtered_requirements:
@@ -978,11 +938,7 @@ else:
             + "&open_test_points_analysis="
             + __import__("urllib.parse", fromlist=["quote"]).quote(active_analysis_id)
         )
-        has_current_batch = (
-            bool(active_analysis_id)
-            and active_analysis_id in analysis_ids_with_batches
-        )
-        if has_current_batch:
+        if active_analysis:
             document_name_cell = (
                 f'<a href="{html.escape(detail_url, quote=True)}" '
                 f'title="查看该需求版本下的测试点">{html.escape(document_name)}</a>'
