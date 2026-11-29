@@ -1718,62 +1718,59 @@ def show_candidate_statistics(candidates):
 # ============================================================
 
 def show_export(batch_id):
-    # 按照需求详情页底部操作区的布局，按钮放在右侧操作列并铺满列宽。
-    _, export_col = st.columns([5, 1.5], vertical_alignment="center")
-    with export_col:
-        if st.button(
-            "生成已通过用例 Excel",
-            type="primary",
-            width="stretch",
-        ):
-            temp_file = None
+    if st.button(
+        "生成已通过用例 Excel",
+        type="primary",
+        width="stretch",
+    ):
+        temp_file = None
 
-            try:
-                with tempfile.NamedTemporaryFile(
-                    suffix=".xlsx",
-                    delete=False,
-                ) as file:
-                    temp_file = Path(file.name)
+        try:
+            with tempfile.NamedTemporaryFile(
+                suffix=".xlsx",
+                delete=False,
+            ) as file:
+                temp_file = Path(file.name)
 
-                result = export_approved_testcases(
-                    batch_id,
-                    str(temp_file),
-                )
+            result = export_approved_testcases(
+                batch_id,
+                str(temp_file),
+            )
 
-                if not result.get("success"):
-                    st.error(result.get("error", "导出失败"))
-                    return
+            if not result.get("success"):
+                st.error(result.get("error", "导出失败"))
+                return
 
-                if not temp_file.exists():
-                    st.error("导出服务未生成 Excel 文件")
-                    return
+            if not temp_file.exists():
+                st.error("导出服务未生成 Excel 文件")
+                return
 
-                with open(temp_file, "rb") as file:
-                    excel_data = file.read()
+            with open(temp_file, "rb") as file:
+                excel_data = file.read()
 
-                st.success(
-                    f"导出成功，共 {result.get('exported_count', 0)} 条用例"
-                )
+            st.success(
+                f"导出成功，共 {result.get('exported_count', 0)} 条用例"
+            )
 
-                st.download_button(
-                    label="下载 Excel",
-                    data=excel_data,
-                    file_name=f"approved_testcases_{batch_id[:8]}.xlsx",
-                    mime=(
-                        "application/vnd.openxmlformats-officedocument."
-                        "spreadsheetml.sheet"
-                    ),
-                )
+            st.download_button(
+                label="下载 Excel",
+                data=excel_data,
+                file_name=f"approved_testcases_{batch_id[:8]}.xlsx",
+                mime=(
+                    "application/vnd.openxmlformats-officedocument."
+                    "spreadsheetml.sheet"
+                ),
+            )
 
-            except Exception as exc:
-                st.error(f"导出异常：{exc}")
+        except Exception as exc:
+            st.error(f"导出异常：{exc}")
 
-            finally:
-                if temp_file and temp_file.exists():
-                    try:
-                        temp_file.unlink()
-                    except OSError:
-                        pass
+        finally:
+            if temp_file and temp_file.exists():
+                try:
+                    temp_file.unlink()
+                except OSError:
+                    pass
 
 
 # ============================================================
@@ -1886,9 +1883,15 @@ def main():
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
             )
             batch_id = batch["id"]
-        st.caption(
-            f"文档标识：{document.get('document_key') or document.get('id')}"
+        document_id_col, export_col = st.columns(
+            [5, 1.5], vertical_alignment="center"
         )
+        with document_id_col:
+            st.caption(
+                f"文档标识：{document.get('document_key') or document.get('id')}"
+            )
+        with export_col:
+            show_export(batch_id)
     else:
         with st.container(key="tc-scope-summary-card"):
             st.html(
@@ -1917,8 +1920,7 @@ def main():
             st.switch_page("pages/11_AI测试用例生成.py")
         return
 
-    # 导出按钮位于需求卡片外部，靠右对齐。
-    show_export(batch_id)
+    # 导出按钮已与文档标识放在同一行。
 
     candidates = [
         item for item in list_candidates_by_batch(batch_id)
