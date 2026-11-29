@@ -119,7 +119,7 @@ st.html("""
     border: 1px solid #E7EAF1;
     border-radius: 12px;
     padding: 20px 22px;
-    margin: 8px 0 20px;
+    margin: 8px 0 16px;
     box-shadow: 0 2px 8px rgba(31,41,55,.04);
     box-sizing: border-box;
 }
@@ -129,7 +129,7 @@ st.html("""
     border: 1px solid #E7EAF1;
     border-radius: 12px;
     padding: 20px 22px;
-    margin: 8px 0 20px;
+    margin: 8px 0 16px;
     box-shadow: 0 2px 8px rgba(31,41,55,.04);
     box-sizing: border-box;
 }
