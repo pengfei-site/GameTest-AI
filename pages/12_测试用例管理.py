@@ -58,6 +58,9 @@ def main():
             st.session_state["testcase_management_project"] = str(open_project_id)
             st.session_state["testcase_detail_project_id"] = str(open_project_id)
             st.session_state["testcase_detail_document_id"] = str(open_document_id)
+            # 将详情页定位信息写入 URL，确保刷新后仍可恢复当前需求。
+            st.query_params["testcase_project_id"] = str(open_project_id)
+            st.query_params["testcase_document_id"] = str(open_document_id)
             del st.query_params["open_testcase_detail_project"]
             del st.query_params["open_testcase_detail_document"]
             st.switch_page("pages/16_测试用例详情.py")
