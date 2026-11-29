@@ -195,9 +195,9 @@ current_analyses = list_requirement_analyses(
     project_id=str(project_id), document_id=str(current.get("id"))
 )
 with analysis_action_col:
-    analysis_button_label = "重新结构化分析" if current_analyses else "开始结构化分析"
-    if st.button(
-        analysis_button_label,
+    # 当前需求版本已有分析记录时，不再展示重新结构化分析入口。
+    if not current_analyses and st.button(
+        "开始结构化分析",
         type="primary",
         width="stretch",
         key=f"detail_run_analysis_{current.get('id')}",
