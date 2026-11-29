@@ -1885,6 +1885,9 @@ def main():
             st.html(
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
             )
+            st.caption(
+                f"文档标识：{document.get('document_key') or document.get('id')}"
+            )
             batch_id = batch["id"]
     else:
         with st.container(key="tc-scope-summary-card"):
