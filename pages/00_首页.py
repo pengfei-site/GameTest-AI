@@ -570,13 +570,13 @@ features = [
     {
         "title": "测试点中心",
         "description": "生成、审核和管理 AI 测试点及批次。",
-        "path": "pages/08_测试点中心.py",
+        "path": "pages/03_测试点中心.py",
         "icon": "🎯",
     },
     {
         "title": "测试用例中心",
         "description": "生成和管理结构化游戏测试用例。",
-        "path": "pages/12_测试用例中心.py",
+        "path": "pages/04_测试用例中心.py",
         "icon": "📋",
     },
 ]
