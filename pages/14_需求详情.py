@@ -703,8 +703,8 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
 
                 pending_count = sum(1 for row in all_questions if row["status"] not in ("confirmed", "modified"))
                 st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
-                header_cols = st.columns([1.0, 3.8, 3.0, 2.8], gap="small")
-                for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容", "操作"]):
+                header_cols = st.columns([1.0, 4.2, 4.8], gap="small")
+                for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容"]):
                     with col:
                         st.markdown(
                             f'<div style="background:#F5F7FA;color:#606266;font-size:13px;font-weight:600;padding:12px 10px;border-bottom:1px solid #E4E7ED;">{label}</div>',
@@ -714,10 +714,8 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                 if not all_questions:
                     st.info("当前没有待确认问题。")
                 for row in all_questions:
-                    question_id = row["question_id"]
                     body = row["body"]
-                    is_resolved = row["status"] in ("confirmed", "modified")
-                    number_col, content_col, resolution_col, operation_col = st.columns([1.0, 3.8, 3.0, 2.8], gap="small")
+                    number_col, content_col, resolution_col = st.columns([1.0, 4.2, 4.8], gap="small")
                     with number_col:
                         st.markdown(
                             f'<div style="padding:14px 10px;border-bottom:1px solid #EBEEF5;color:#5D50A8;font-size:13px;font-weight:600;">Q-{row["index"]:03d}</div>',
@@ -735,36 +733,6 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                             f'<div style="padding:14px 10px;border-bottom:1px solid #EBEEF5;color:{resolution_color};font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;">{html.escape(resolution_text)}</div>',
                             unsafe_allow_html=True,
                         )
-                    with operation_col:
-                        if is_resolved:
-                            status_label = "已修正" if row["status"] == "modified" else "已确认"
-                            st.markdown(
-                                f'<div style="padding:14px 10px;color:#24734B;font-size:13px;font-weight:600;">{status_label}</div>',
-                                unsafe_allow_html=True,
-                            )
-                        else:
-                            confirm_col, edit_col = st.columns(2, gap="small")
-                            with confirm_col:
-                                if st.button("确认原分析", key=f"confirm_question_{analysis.get('id')}_{question_id}", type="primary", width="stretch"):
-                                    try:
-                                        save_question_resolution(
-                                            analysis_id=str(analysis.get("id") or ""),
-                                            question_id=question_id,
-                                            status="confirmed",
-                                            resolution=body,
-                                        )
-                                        st.toast("已确认该问题。", icon="✅")
-                                        st.rerun()
-                                    except Exception as exc:
-                                        st.error(f"保存确认结果失败：{exc}")
-                            with edit_col:
-                                if st.button("修改后确认", key=f"edit_question_{analysis.get('id')}_{question_id}", width="stretch"):
-                                    _edit_question_dialog(
-                                        str(analysis.get("id") or ""),
-                                        question_id,
-                                        body,
-                                        question_resolutions.get(question_id, {}),
-                                    )
 
             for idx, item in enumerate(values, start=1):
                 if selected_key == "open_questions":
