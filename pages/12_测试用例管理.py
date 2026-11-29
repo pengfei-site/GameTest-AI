@@ -1898,40 +1898,32 @@ def main():
         st.info("暂无符合条件的测试用例。")
         return
 
-    # 列表字段与 Excel「测试用例」工作表保持一致。
+    # 列表字段与 Excel「测试用例」工作表保持一致，采用需求列表的表格样式。
     export_headers = [
         "用例编号", "用例标题", "测试目的", "优先级",
         "前置条件", "测试步骤", "预期结果", "后置条件",
     ]
-    column_widths = [0.9, 1.8, 1.8, 0.55, 1.35, 1.8, 1.8, 1.35]
 
-    header_columns = st.columns(column_widths, gap="small")
-    for column, label in zip(header_columns, export_headers):
-        with column:
-            st.caption(f"**{label}**")
-
-    st.divider()
-
-    for index, item in enumerate(filtered_candidates):
+    table_rows = []
+    for item in filtered_candidates:
         item_content = get_candidate_content(item)
-        candidate_id = item["id"]
         steps = item_content.get("steps", []) or []
 
-        actions_text = "\n".join(
+        actions_text = "\\n".join(
             f"{step.get('step_no', step_index + 1)}. {step.get('action', '')}"
             for step_index, step in enumerate(steps)
         )
-        expected_text = "\n".join(
+        expected_text = "\\n".join(
             f"{step.get('step_no', step_index + 1)}. {step.get('expected_result', '')}"
             for step_index, step in enumerate(steps)
         )
-        preconditions_text = "\n".join(
+        preconditions_text = "\\n".join(
             f"{condition_index}. {condition}"
             for condition_index, condition in enumerate(
                 item_content.get("preconditions", []) or [], start=1
             )
         )
-        postconditions_text = "\n".join(
+        postconditions_text = "\\n".join(
             f"{condition_index}. {condition}"
             for condition_index, condition in enumerate(
                 item_content.get("postconditions", []) or [], start=1
@@ -1948,22 +1940,74 @@ def main():
             expected_text or "-",
             postconditions_text or "-",
         ]
+        cells = "".join(
+            f'<td class="gt-tc-cell gt-tc-cell-{cell_index + 1}">'
+            f'{html.escape(value).replace(chr(10), "<br>")}</td>'
+            for cell_index, value in enumerate(row_values)
+        )
+        table_rows.append(f"<tr>{cells}</tr>")
 
-        with st.container(border=True):
-            row_columns = st.columns(column_widths, gap="small")
-            for column, value in zip(row_columns, row_values):
-                with column:
-                    safe_value = html.escape(str(value)).replace("\n", "<br>")
-                    st.html(
-                        "<div style='font-size:13px; line-height:1.65; "
-                        "white-space:normal; overflow-wrap:anywhere; "
-                        "min-height:28px; vertical-align:top;'>"
-                        f"{safe_value or '&nbsp;'}"
-                        "</div>"
-                    )
-
-        if index < len(filtered_candidates) - 1:
-            st.divider()
+    st.html("""
+    <style>
+    .gt-tc-list-wrap {
+        width: 100%;
+        overflow-x: auto;
+        border: 1px solid #E5E7EB;
+        border-radius: 8px;
+        background: #FFFFFF;
+    }
+    .gt-tc-list-table {
+        width: 100%;
+        min-width: 1280px;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
+        color: #303133;
+        font-size: 13px;
+    }
+    .gt-tc-list-table thead th {
+        height: 42px;
+        padding: 0 12px;
+        text-align: left;
+        white-space: nowrap;
+        color: #606266;
+        background: #F5F7FA;
+        border-bottom: 1px solid #E4E7ED;
+        font-weight: 600;
+        vertical-align: middle;
+    }
+    .gt-tc-list-table tbody td {
+        padding: 11px 12px;
+        border-bottom: 1px solid #EBEEF5;
+        vertical-align: top;
+        background: #FFFFFF;
+        line-height: 1.7;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+    .gt-tc-list-table tbody tr:last-child td { border-bottom: 0; }
+    .gt-tc-list-table tbody tr:hover td { background: #F8FAFD; }
+    .gt-tc-list-table th:nth-child(1), .gt-tc-list-table td:nth-child(1) { width: 9%; }
+    .gt-tc-list-table th:nth-child(2), .gt-tc-list-table td:nth-child(2) { width: 14%; }
+    .gt-tc-list-table th:nth-child(3), .gt-tc-list-table td:nth-child(3) { width: 14%; }
+    .gt-tc-list-table th:nth-child(4), .gt-tc-list-table td:nth-child(4) { width: 7%; }
+    .gt-tc-list-table th:nth-child(5), .gt-tc-list-table td:nth-child(5) { width: 13%; }
+    .gt-tc-list-table th:nth-child(6), .gt-tc-list-table td:nth-child(6) { width: 15%; }
+    .gt-tc-list-table th:nth-child(7), .gt-tc-list-table td:nth-child(7) { width: 15%; }
+    .gt-tc-list-table th:nth-child(8), .gt-tc-list-table td:nth-child(8) { width: 13%; }
+    .gt-tc-list-table td:first-child { color: #606266; }
+    </style>
+    """)
+    table_html = (
+        '<div class="gt-tc-list-wrap"><table class="gt-tc-list-table">'
+        '<thead><tr>'
+        + "".join(f"<th>{html.escape(label)}</th>" for label in export_headers)
+        + "</tr></thead><tbody>"
+        + "".join(table_rows)
+        + "</tbody></table></div>"
+    )
+    st.html(table_html)
 
 
 
