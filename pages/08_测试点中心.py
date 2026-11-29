@@ -159,10 +159,16 @@ def format_project(project):
     return f"{name}（{project.get('id', '')}）"
 
 
+def format_batch_id(batch_id):
+    """将 UUID 批次 ID 缩短为便于识别的展示标识。"""
+    value = str(batch_id or "").strip()
+    return f"#{value[:8]}" if value else "未知批次"
+
+
 def format_batch(batch):
     return (
         f"{format_local_datetime(batch.get('generated_at'))} | "
-        f"{batch.get('id', '')}"
+        f"{format_batch_id(batch.get('id'))}"
     )
 
 
