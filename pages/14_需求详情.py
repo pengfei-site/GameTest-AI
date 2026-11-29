@@ -596,8 +596,6 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                         "<tr>"
                         f'<td class="gt-rule-table-id">{html.escape(rule_id)}</td>'
                         f'<td class="gt-rule-table-content">{html.escape(body or "暂无规则内容")}</td>'
-                        f'<td class="gt-rule-table-source">{html.escape(source or "—")}</td>'
-                        f'<td class="gt-rule-table-status">{html.escape(rule_status or "—")}</td>'
                         "</tr>"
                     )
 
@@ -641,13 +639,9 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                 .gt-rule-tapd-table tbody tr:last-child td { border-bottom:0; }
                 .gt-rule-tapd-table tbody tr:hover td { background:#F8FAFD; }
                 .gt-rule-tapd-table thead th:nth-child(1),
-                .gt-rule-tapd-table tbody td:nth-child(1) { width:14%; color:#606266; }
+                .gt-rule-tapd-table tbody td:nth-child(1) { width:16%; color:#606266; }
                 .gt-rule-tapd-table thead th:nth-child(2),
-                .gt-rule-tapd-table tbody td:nth-child(2) { width:43%; }
-                .gt-rule-tapd-table thead th:nth-child(3),
-                .gt-rule-tapd-table tbody td:nth-child(3) { width:33%; color:#606266; }
-                .gt-rule-tapd-table thead th:nth-child(4),
-                .gt-rule-tapd-table tbody td:nth-child(4) { width:10%; color:#606266; }
+                .gt-rule-tapd-table tbody td:nth-child(2) { width:84%; }
                 .gt-rule-tapd-table .gt-rule-table-id { font-weight:600; color:#5D50A8; }
                 @media(max-width:760px) {
                     .gt-rule-tapd-table { min-width:760px; }
@@ -656,7 +650,7 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                 """)
                 table_html = (
                     '<div class="gt-rule-tapd-wrap"><table class="gt-rule-tapd-table">'
-                    '<thead><tr><th>规则编号</th><th>业务规则</th><th>需求依据</th><th>状态</th></tr></thead>'
+                    '<thead><tr><th>规则编号</th><th>业务规则</th></tr></thead>'
                     '<tbody>' + "".join(table_rows) + '</tbody></table></div>'
                 )
                 st.html(table_html)
