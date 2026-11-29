@@ -26,7 +26,6 @@ def get_pages():
             ),
         ],
 
-        "AI 测试中心": [
             st.Page(
                 "pages/08_测试点中心.py",
                 title="测试点中心",
