@@ -1879,7 +1879,7 @@ def main():
         show_export(batch_id)
 
     # --------------------------------------------------------
-    # 3. 左侧用例列表：即时搜索与筛选
+    # 3. 左侧用例列表：需求中心列表式表格
     # --------------------------------------------------------
     st.divider()
     render_section("测试用例工作区")
@@ -1890,29 +1890,46 @@ def main():
         st.markdown("#### 测试用例列表")
         st.caption(f"当前批次共 {len(candidates)} 条有效候选")
 
-        search_keyword = st.text_input(
-            "搜索用例",
-            placeholder="输入用例编号或标题",
-            key=f"candidate_search_{batch_id}",
-            label_visibility="collapsed",
+        search_col, filter_col = st.columns(
+            [12, 1], vertical_alignment="center", gap="small"
         )
+        with search_col:
+            search_keyword = st.text_input(
+                "搜索测试用例",
+                placeholder="搜索用例编号或标题…",
+                key=f"candidate_search_{batch_id}",
+                label_visibility="collapsed",
+                width="stretch",
+            )
 
-        status_filter = st.selectbox(
-            "审核状态",
-            ["全部", "pending", "approved", "rejected"],
-            format_func=lambda value: (
-                "全部状态" if value == "全部"
-                else get_status_label(value)
-            ),
-            key=f"candidate_status_filter_{batch_id}",
-        )
+        with filter_col:
+            with st.popover(
+                "筛选",
+                icon=":material/filter_list:",
+                help="按人工审核状态筛选测试用例",
+                width="stretch",
+            ):
+                st.markdown("**审核状态**")
+                status_filter = st.radio(
+                    "测试用例审核状态",
+                    options=["全部状态", "待审核", "已通过", "已驳回"],
+                    key=f"candidate_status_filter_{batch_id}",
+                    label_visibility="collapsed",
+                )
 
+        status_value_map = {
+            "全部状态": None,
+            "待审核": "pending",
+            "已通过": "approved",
+            "已驳回": "rejected",
+        }
+        selected_status = status_value_map[status_filter]
         filtered_candidates = candidates
 
-        if status_filter != "全部":
+        if selected_status:
             filtered_candidates = [
                 item for item in filtered_candidates
-                if item.get("manual_review_status") == status_filter
+                if item.get("manual_review_status") == selected_status
             ]
 
         keyword = search_keyword.strip().casefold()
@@ -1925,10 +1942,10 @@ def main():
                 ).casefold()
             ]
 
-        st.caption(f"找到 {len(filtered_candidates)} 条用例")
+        st.caption(f"共找到 {len(filtered_candidates)} 条测试用例")
 
         if not filtered_candidates:
-            st.info("没有符合当前搜索和筛选条件的用例")
+            st.info("暂无符合条件的测试用例。")
             return
 
         candidate_ids = [item["id"] for item in filtered_candidates]
@@ -1937,23 +1954,93 @@ def main():
         if st.session_state.get(selection_key) not in candidate_ids:
             st.session_state[selection_key] = candidate_ids[0]
 
-        candidate_labels = {
-            item["id"]: (
-                f"{item.get('candidate_no', '-') } | "
-                f"{get_candidate_content(item).get('title', '未命名用例')}\n"
-                f"{get_status_label(item.get('manual_review_status'))} · "
-                f"{get_candidate_content(item).get('priority', '-')}"
-            )
-            for item in filtered_candidates
+        # 表头沿用需求中心列表的浅灰底、紧凑列布局。
+        st.html("""
+        <style>
+        .tc-list-header {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 58px 54px 66px;
+            gap: 6px;
+            align-items: center;
+            min-height: 38px;
+            padding: 0 9px;
+            color: #606266;
+            background: #F5F7FA;
+            border: 1px solid #E4E7ED;
+            border-radius: 7px 7px 0 0;
+            font-size: 11px;
+            font-weight: 600;
+            white-space: nowrap;
         }
+        .tc-list-status {
+            display: inline-block;
+            border-radius: 12px;
+            padding: 3px 6px;
+            font-size: 10px;
+            line-height: 1.35;
+            white-space: nowrap;
+        }
+        </style>
+        <div class="tc-list-header">
+            <span>用例名称</span><span>版本</span><span>优先级</span><span>审核状态</span>
+        </div>
+        """)
 
-        selected_candidate_id = st.radio(
-            "选择测试用例",
-            options=candidate_ids,
-            format_func=lambda candidate_id: candidate_labels[candidate_id],
-            key=selection_key,
-            label_visibility="collapsed",
-        )
+        for item in filtered_candidates:
+            candidate_id = item["id"]
+            item_content = get_candidate_content(item)
+            title = str(item_content.get("title") or "未命名用例")
+            candidate_no = str(item.get("candidate_no") or "-")
+            version_text = f"V{get_candidate_version(item)}"
+            priority = str(item_content.get("priority") or "-")
+            review_status = item.get("manual_review_status")
+            status_text = get_status_label(review_status)
+            is_selected = candidate_id == st.session_state[selection_key]
+
+            status_styles = {
+                "pending": ("#B45309", "#FEF3C7"),
+                "approved": ("#15803D", "#DCFCE7"),
+                "rejected": ("#B91C1C", "#FEE2E2"),
+            }
+            status_color, status_background = status_styles.get(
+                review_status, ("#64748B", "#F1F5F9")
+            )
+
+            row_columns = st.columns(
+                [1, 0.18, 0.18, 0.22],
+                gap="small",
+                vertical_alignment="center",
+            )
+            with row_columns[0]:
+                button_label = f"{candidate_no}  ·  {title}"
+                if st.button(
+                    button_label,
+                    key=f"select_candidate_{batch_id}_{candidate_id}",
+                    type="primary" if is_selected else "secondary",
+                    width="stretch",
+                    help=title,
+                ):
+                    st.session_state[selection_key] = candidate_id
+                    st.rerun()
+            with row_columns[1]:
+                st.markdown(
+                    f"<div style='font-size:11px;color:#606266;padding-top:5px'>{html.escape(version_text)}</div>",
+                    unsafe_allow_html=True,
+                )
+            with row_columns[2]:
+                st.markdown(
+                    f"<div style='font-size:11px;color:#606266;padding-top:5px'>{html.escape(priority)}</div>",
+                    unsafe_allow_html=True,
+                )
+            with row_columns[3]:
+                st.markdown(
+                    f"<div style='padding-top:3px'><span class='tc-list-status' "
+                    f"style='color:{status_color};background:{status_background}'>"
+                    f"{html.escape(status_text)}</span></div>",
+                    unsafe_allow_html=True,
+                )
+
+        selected_candidate_id = st.session_state[selection_key]
 
     # --------------------------------------------------------
     # 4. 右侧详情：顶部 Tab 导航
