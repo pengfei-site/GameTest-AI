@@ -214,8 +214,10 @@ div[data-testid="stMetricValue"] {
 /* Primary 按钮 */
 
 .stButton button[data-testid="stBaseButton-primary"],
+.stDownloadButton button[data-testid="stBaseButton-primary"],
 .stFormSubmitButton button[data-testid="stBaseButton-primary"],
 .stButton button[kind="primary"],
+.stDownloadButton button[kind="primary"],
 .stFormSubmitButton button[kind="primary"] {
     background: var(--gt-primary) !important;
     border: 1px solid var(--gt-primary) !important;
@@ -223,6 +225,7 @@ div[data-testid="stMetricValue"] {
 }
 
 .stButton button[data-testid="stBaseButton-primary"] *,
+.stDownloadButton button[data-testid="stBaseButton-primary"] *,
 .stFormSubmitButton button[data-testid="stBaseButton-primary"] *,
 .stButton button[kind="primary"] *,
 .stFormSubmitButton button[kind="primary"] * {
@@ -230,8 +233,10 @@ div[data-testid="stMetricValue"] {
 }
 
 .stButton button[data-testid="stBaseButton-primary"]:hover,
+.stDownloadButton button[data-testid="stBaseButton-primary"]:hover,
 .stFormSubmitButton button[data-testid="stBaseButton-primary"]:hover,
 .stButton button[kind="primary"]:hover,
+.stDownloadButton button[kind="primary"]:hover,
 .stFormSubmitButton button[kind="primary"]:hover {
     background: var(--gt-primary-hover) !important;
     border-color: var(--gt-primary-hover) !important;
