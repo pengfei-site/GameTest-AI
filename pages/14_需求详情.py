@@ -86,7 +86,7 @@ st.html(f"""
 .gt-detail-current-version {{ flex-shrink:0; color:#5D50A8; background:#F1EFFF; border:1px solid #E6E1FF; border-radius:999px; padding:6px 12px; font-size:12px; font-weight:700; white-space:nowrap; }}
 .gt-detail-sub {{ color:#8490A3; font-size:12px; line-height:1.7; margin-top:10px; }}
 .gt-detail-version {{ border:1px solid #E7EAF1; border-radius:10px; padding:12px 14px; margin:7px 0; background:#fff; }}
-[class*="st-key-question_resolution_display_"] button {{ width:100%; display:flex !important; justify-content:flex-start !important; align-items:flex-start !important; text-align:left !important; white-space:pre-wrap; overflow-wrap:anywhere; color:#303133 !important; background:transparent !important; border:0 !important; box-shadow:none !important; border-radius:0 !important; padding:14px 10px !important; min-height:0 !important; height:auto !important; font-size:13px !important; font-weight:400 !important; line-height:1.65 !important; border-bottom:1px solid #EBEEF5 !important; }}
+[class*="st-key-question_resolution_display_"] button {{ width:100%; display:flex !important; justify-content:flex-start !important; align-items:flex-start !important; text-align:left !important; white-space:pre-wrap; overflow-wrap:anywhere; color:#303133 !important; background:#FFFFFF !important; border:0 !important; box-shadow:none !important; border-radius:0 !important; padding:11px 14px !important; min-height:0 !important; height:auto !important; font-size:13px !important; font-weight:400 !important; line-height:1.65 !important; border-bottom:1px solid #EBEEF5 !important; }}
 [class*="st-key-question_resolution_display_"] button > div {{ width:100% !important; flex:1 1 100% !important; text-align:left !important; justify-content:flex-start !important; }}
 [class*="st-key-question_resolution_display_"] button p {{ width:100% !important; text-align:left !important; margin:0 !important; }}\n[class*="st-key-question_resolution_display_"] button:hover {{ color:#5D50A8 !important; background:#F8FAFD !important; }}\n.gt-analysis-module {{ display:flex; align-items:center; gap:10px; height:42px; box-sizing:border-box; font-size:15px !important; line-height:20px !important; font-weight:700; color:#37316F; background:transparent; border:0; border-radius:0; padding:0 10px; margin:0; }}
 .gt-analysis-index {{ position:static; display:inline-flex; align-items:center; margin-left:0; transform:none; font-size:15px; line-height:20px; color:#85899A; font-weight:500; }}
@@ -107,6 +107,9 @@ st.html(f"""
 .gt-analysis-item {{ background:#fff; border:1px solid #E8ECF3; border-radius:10px; padding:14px 16px; margin:9px 0; box-shadow:0 1px 3px rgba(31,41,55,.025); }}
 .gt-analysis-item-head {{ display:flex; align-items:center; gap:9px; flex-wrap:wrap; color:#30364A; font-size:13px; }}
 .gt-rule-id {{ color:#5D50A8; background:#F1EFFF; border:1px solid #E6E1FF; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:750; letter-spacing:.2px; }}
+.gt-question-table-head {{ height:42px; box-sizing:border-box; padding:0 14px; display:flex; align-items:center; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; }}
+.gt-question-table-cell {{ box-sizing:border-box; min-height:48px; padding:11px 14px; color:#303133; background:#FFFFFF; border-bottom:1px solid #EBEEF5; font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }}
+.gt-question-table-number {{ color:#5D50A8; font-weight:600; }}
 .gt-analysis-tag {{ color:#24734B; background:#EAF7EF; border:1px solid #D8F0E1; border-radius:20px; padding:3px 9px; font-size:11px; font-weight:650; white-space:nowrap; }}
 .gt-analysis-tag-warning {{ color:#9A5A0B; background:#FFF4E2; border-color:#F7E4C2; }}
 .gt-analysis-item-body {{ color:#394256; line-height:1.85; margin-top:10px; white-space:pre-wrap; font-size:13px; overflow-wrap:anywhere; }}
@@ -654,11 +657,12 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
 
                 pending_count = sum(1 for row in all_questions if not row["resolution"])
                 st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
+                # 待确认问题列表沿用业务规则表格的表头、边框、单元格间距和文字样式。
                 header_cols = st.columns([1.0, 4.2, 4.8], gap="small")
                 for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容"]):
                     with col:
                         st.markdown(
-                            f'<div style="background:#F5F7FA;color:#606266;font-size:13px;font-weight:600;padding:12px 10px;border-bottom:1px solid #E4E7ED;">{label}</div>',
+                            f'<div class="gt-question-table-head">{label}</div>',
                             unsafe_allow_html=True,
                         )
 
@@ -669,12 +673,12 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                     number_col, content_col, resolution_col = st.columns([1.0, 4.2, 4.8], gap="small")
                     with number_col:
                         st.markdown(
-                            f'<div style="padding:14px 10px;border-bottom:1px solid #EBEEF5;color:#5D50A8;font-size:13px;font-weight:600;">Q-{row["index"]:03d}</div>',
+                            f'<div class="gt-question-table-cell gt-question-table-number">Q-{row["index"]:03d}</div>',
                             unsafe_allow_html=True,
                         )
                     with content_col:
                         st.markdown(
-                            f'<div style="padding:14px 10px;border-bottom:1px solid #EBEEF5;color:#303133;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;">{html.escape(body)}</div>',
+                            f'<div class="gt-question-table-cell">{html.escape(body)}</div>',
                             unsafe_allow_html=True,
                         )
                     with resolution_col:
