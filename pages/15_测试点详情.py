@@ -631,8 +631,6 @@ def render_delete_test_point_dialog(test_point_id, point_label):
         st.session_state["test_point_delete_success_message"] = (
             f"测试点 {point_label} 已逻辑删除，操作历史已保存。"
         )
-        if st.session_state.get("expanded_test_point_id") == test_point_id:
-            st.session_state.pop("expanded_test_point_id", None)
         st.rerun()
 
 
