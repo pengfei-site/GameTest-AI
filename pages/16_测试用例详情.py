@@ -2038,21 +2038,6 @@ def main():
                     st.json(generation_result["errors"])
         return
 
-    # 按当前需求的全部用例生成批次建立统一展示编号。
-    # 包含已删除记录参与编号计算，避免删除用例后后续编号发生变化。
-    candidate_display_numbers = {}
-    next_display_number = 1
-    for requirement_batch in reversed(batches):
-        requirement_batch_id = str(requirement_batch.get("id") or "")
-        if not requirement_batch_id:
-            continue
-        for requirement_candidate in list_candidates_by_batch(requirement_batch_id):
-            candidate_id = str(requirement_candidate.get("id") or "")
-            if not candidate_id:
-                continue
-            candidate_display_numbers[candidate_id] = next_display_number
-            next_display_number += 1
-
     # 导出按钮已与文档标识放在同一行。
 
     candidates = [
@@ -2115,7 +2100,7 @@ def main():
     if keyword:
         filtered_candidates = [
             item for item in filtered_candidates
-            if keyword in str(candidate_display_numbers.get(str(item.get("id") or ""), "")).casefold()
+            if keyword in str(item.get("candidate_no", "")).casefold()
             or keyword in str(get_candidate_content(item).get("title", "")).casefold()
         ]
 
@@ -2150,7 +2135,7 @@ def main():
             for condition_index, condition in enumerate(item_content.get("postconditions", []) or [], start=1)
         )
         row_values = [
-            str(candidate_display_numbers.get(str(item.get("id") or ""), "-")),
+            str(item.get("candidate_no") or "-"),
             str(item_content.get("title") or "未命名用例"),
             str(item_content.get("objective") or "-"),
             str(item_content.get("priority") or "-"),
