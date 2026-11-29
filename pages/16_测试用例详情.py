@@ -58,6 +58,10 @@ from core.testcase_manual_review_service import (
 from core.testcase_export_service import export_approved_testcases
 
 
+# 暂时关闭测试用例人工审核及 AI Reviewer 人工确认入口。
+TESTCASE_REVIEW_ENABLED = False
+
+
 # ============================================================
 # 页面专属 UI
 # ============================================================
@@ -446,6 +450,10 @@ def get_manual_review_history(candidate_id):
 # ============================================================
 
 def show_reviewer_confirmation(record):
+    if not TESTCASE_REVIEW_ENABLED:
+        st.info("测试用例审核流程已暂时关闭。")
+        return
+
     reviewer_record_id = record.get("id")
     candidate_id = record.get("candidate_id")
     candidate_version_id = record.get("candidate_version_id")
@@ -1080,6 +1088,10 @@ def edit_candidate_form(candidate):
 # ============================================================
 
 def show_manual_review_actions(candidate):
+    if not TESTCASE_REVIEW_ENABLED:
+        st.info("测试用例人工审核流程已暂时关闭。")
+        return
+
     render_section("人工审核")
 
     status = candidate.get("manual_review_status")
@@ -1168,6 +1180,10 @@ def show_manual_review_actions(candidate):
 # ============================================================
 
 def show_batch_manual_review(candidates, batch_id):
+    if not TESTCASE_REVIEW_ENABLED:
+        st.info("测试用例人工审核流程已暂时关闭。")
+        return
+
     render_section("批量人工审核")
 
     pending_candidates = [
@@ -1320,6 +1336,10 @@ def show_batch_manual_review(candidates, batch_id):
 # ============================================================
 
 def show_batch_reviewer_confirmation(candidates, batch_id):
+    if not TESTCASE_REVIEW_ENABLED:
+        st.info("AI Reviewer 人工复核流程已暂时关闭。")
+        return
+
     render_section("批量 AI Reviewer 人工复核")
 
     st.caption(
@@ -2057,13 +2077,16 @@ def main():
 
     show_candidate_statistics(candidates)
 
-    action_columns = st.columns(2)
-    with action_columns[0]:
-        with st.expander("批量人工审核", expanded=False):
-            show_batch_manual_review(candidates, batch_id)
-    with action_columns[1]:
-        with st.expander("批量 AI Reviewer 人工复核", expanded=False):
-            show_batch_reviewer_confirmation(candidates, batch_id)
+    if TESTCASE_REVIEW_ENABLED:
+        action_columns = st.columns(2)
+        with action_columns[0]:
+            with st.expander("批量人工审核", expanded=False):
+                show_batch_manual_review(candidates, batch_id)
+        with action_columns[1]:
+            with st.expander("批量 AI Reviewer 人工复核", expanded=False):
+                show_batch_reviewer_confirmation(candidates, batch_id)
+    else:
+        st.info("测试用例审核功能已暂时关闭，当前可正常查看、搜索和导出测试用例。")
 
     search_col, filter_col = st.columns(
         [12, 1], vertical_alignment="center", gap="small"
