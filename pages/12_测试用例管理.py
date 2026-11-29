@@ -7,7 +7,12 @@ from components.header import render_header
 from database.repositories.project_repository import list_projects
 from database.repositories.document_repository import list_documents
 from database.repositories.requirement_repository import list_requirement_analyses
-from database.repositories.test_case_generation_batch_repository import list_generation_batches
+from database.repositories.test_case_generation_batch_repository import (
+    list_generation_batches as list_test_case_generation_batches,
+)
+from database.repositories.generation_batch_repository import (
+    list_generation_batches as list_test_point_generation_batches,
+)
 from database.repositories.test_case_candidate_repository import list_candidates_by_batch
 
 
@@ -24,6 +29,10 @@ def get_status_label(status):
         "confirmed_passed": "人工确认通过",
         "confirmed_issues": "人工确认有问题",
         "recheck_required": "要求重新复核",
+        "ready_for_manual_review": "待人工审核",
+        "needs_manual_review": "需要人工审核",
+        "review_failed": "审核失败",
+        "validation_failed": "校验失败",
     }
     return labels.get(status, status or "-")
 
@@ -75,7 +84,7 @@ def main():
     )
 
     # 统计当前项目全部生成批次中的有效候选用例。
-    project_batches = list_generation_batches(project_id)
+    project_batches = list_test_case_generation_batches(project_id)
     project_candidates = []
     for batch_item in project_batches:
         project_candidates.extend(
@@ -207,11 +216,26 @@ def main():
         return
 
     analyses = list_requirement_analyses(project_id)
-    active_analysis_by_document = {
-        str(item.get("document_id") or ""): item
+    analysis_by_id = {
+        str(item.get("id") or ""): item
         for item in analyses
-        if item.get("document_id") and item.get("is_active")
+        if item.get("id")
     }
+    # 需求列表的“当前批次”以测试点批次的动态有效状态为准，
+    # 不要求该批次必须关联最新一条需求分析记录。
+    effective_test_point_batch_by_document = {}
+    for batch in list_test_point_generation_batches(project_id):
+        if batch.get("batch_status") != "effective":
+            continue
+        analysis = analysis_by_id.get(
+            str(batch.get("requirement_analysis_id") or "")
+        )
+        document_id = str((analysis or {}).get("document_id") or "")
+        if document_id and document_id not in effective_test_point_batch_by_document:
+            effective_test_point_batch_by_document[document_id] = {
+                **batch,
+                "module": (analysis or {}).get("module"),
+            }
 
     requirement_groups = {}
     for item in project_documents:
@@ -269,19 +293,10 @@ def main():
         document = entry["document"]
         document_id = str(document.get("id") or "")
         document_name = str(document.get("document_name") or "未命名需求")
-        active_analysis = active_analysis_by_document.get(document_id)
-        current_batches = (
-            list_generation_batches(
-                project_id,
-                requirement_analysis_id=active_analysis["id"],
-            )
-            if active_analysis and active_analysis.get("id")
-            else []
-        )
-        current_batch = current_batches[0] if current_batches else None
+        current_batch = effective_test_point_batch_by_document.get(document_id)
         batch_label = (
             f"{current_batch.get('module') or '未命名批次'} | "
-            f"{get_status_label(current_batch.get('status'))} | "
+            f"{get_status_label(current_batch.get('final_status'))} | "
             f"{str(current_batch.get('id') or '')[:8]}"
             if current_batch
             else "暂无当前批次"
