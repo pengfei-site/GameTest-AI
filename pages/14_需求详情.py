@@ -678,61 +678,61 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                             st.caption(f"补充说明：{resolution_record['comment']}")
 
                     action_col, edit_col = st.columns([1, 1])
-                        with action_col:
-                            if st.button(
-                                "确认原分析",
-                                key=f"confirm_question_{analysis.get('id')}_{question_id}",
-                                type="primary" if resolution_status == "pending" else "secondary",
-                                width="stretch",
+                    with action_col:
+                        if st.button(
+                            "确认原分析",
+                            key=f"confirm_question_{analysis.get('id')}_{question_id}",
+                            type="primary" if resolution_status == "pending" else "secondary",
+                            width="stretch",
+                        ):
+                            try:
+                                save_question_resolution(
+                                    analysis_id=str(analysis.get("id") or ""),
+                                    question_id=question_id,
+                                    status="confirmed",
+                                    resolution=body,
+                                )
+                                st.toast("已确认该待确认点。", icon="✅")
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(f"保存确认结果失败：{exc}")
+                    with edit_col:
+                        with st.expander("修改后确认", expanded=False):
+                            with st.form(
+                                key=f"edit_question_form_{analysis.get('id')}_{question_id}"
                             ):
-                                try:
-                                    save_question_resolution(
-                                        analysis_id=str(analysis.get("id") or ""),
-                                        question_id=question_id,
-                                        status="confirmed",
-                                        resolution=body,
-                                    )
-                                    st.toast("已确认该待确认点。", icon="✅")
-                                    st.rerun()
-                                except Exception as exc:
-                                    st.error(f"保存确认结果失败：{exc}")
-                        with edit_col:
-                            with st.expander("修改后确认", expanded=False):
-                                with st.form(
-                                    key=f"edit_question_form_{analysis.get('id')}_{question_id}"
-                                ):
-                                    revised_content = st.text_area(
-                                        "确认后的正确内容",
-                                        value=str(resolution_record.get("resolution") or body),
-                                        height=110,
-                                        help="保存后将保留 AI 原始问题，并单独记录人工修正内容。",
-                                    )
-                                    resolution_comment = st.text_area(
-                                        "补充说明（选填）",
-                                        value=str(resolution_record.get("comment") or ""),
-                                        height=70,
-                                    )
-                                    submitted = st.form_submit_button(
-                                        "保存并确认",
-                                        type="primary",
-                                        width="stretch",
-                                    )
-                                if submitted:
-                                    if not revised_content.strip():
-                                        st.error("确认内容不能为空。")
-                                    else:
-                                        try:
-                                            save_question_resolution(
-                                                analysis_id=str(analysis.get("id") or ""),
-                                                question_id=question_id,
-                                                status="modified",
-                                                resolution=revised_content.strip(),
-                                                comment=resolution_comment.strip(),
-                                            )
-                                            st.toast("修正内容已保存并确认。", icon="✅")
-                                            st.rerun()
-                                        except Exception as exc:
-                                            st.error(f"保存修正内容失败：{exc}")
+                                revised_content = st.text_area(
+                                    "确认后的正确内容",
+                                    value=str(resolution_record.get("resolution") or body),
+                                    height=110,
+                                    help="保存后将保留 AI 原始问题，并单独记录人工修正内容。",
+                                )
+                                resolution_comment = st.text_area(
+                                    "补充说明（选填）",
+                                    value=str(resolution_record.get("comment") or ""),
+                                    height=70,
+                                )
+                                submitted = st.form_submit_button(
+                                    "保存并确认",
+                                    type="primary",
+                                    width="stretch",
+                                )
+                            if submitted:
+                                if not revised_content.strip():
+                                    st.error("确认内容不能为空。")
+                                else:
+                                    try:
+                                        save_question_resolution(
+                                            analysis_id=str(analysis.get("id") or ""),
+                                            question_id=question_id,
+                                            status="modified",
+                                            resolution=revised_content.strip(),
+                                            comment=resolution_comment.strip(),
+                                        )
+                                        st.toast("修正内容已保存并确认。", icon="✅")
+                                        st.rerun()
+                                    except Exception as exc:
+                                        st.error(f"保存修正内容失败：{exc}")
                     continue
 
                 title = (
