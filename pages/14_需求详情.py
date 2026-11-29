@@ -110,10 +110,13 @@ st.html(f"""
 .gt-question-table-head {{ height:42px; box-sizing:border-box; padding:0 14px; display:flex; align-items:center; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; }}
 .gt-question-table-cell {{ box-sizing:border-box; min-height:48px; padding:11px 14px; color:#303133; background:#FFFFFF; border-bottom:1px solid #EBEEF5; font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }}
 .gt-question-table-number {{ color:#5D50A8; font-weight:600; }}
-/* 仅压缩待确认问题表格内部的列间距和行间距，不影响页面其他区域。 */
-.st-key-pending-question-table .stVerticalBlock:has(.gt-question-table-cell) {{ gap:0 !important; }}
-.st-key-pending-question-table .stHorizontalBlock:has(.gt-question-table-cell) {{ gap:0 !important; margin:0 !important; }}
-.st-key-pending-question-table .stVerticalBlock:has(.gt-question-table-cell) [class*="st-key-question_resolution_display_"] {{ margin:0 !important; padding:0 !important; }}
+/* 仅压缩待确认问题容器内部的 Streamlit 布局间距，避免每行 columns/markdown 自带额外留白。 */
+.st-key-pending-question-table [data-testid="stVerticalBlock"] {{ gap:0 !important; }}
+.st-key-pending-question-table [data-testid="stHorizontalBlock"] {{ gap:0 !important; margin:0 !important; padding:0 !important; }}
+.st-key-pending-question-table [data-testid="column"] {{ padding:0 !important; }}
+.st-key-pending-question-table [data-testid="stMarkdown"] {{ margin:0 !important; padding:0 !important; }}
+.st-key-pending-question-table [class*="st-key-question_resolution_display_"] {{ margin:0 !important; padding:0 !important; }}
+.st-key-pending-question-table [class*="st-key-question_resolution_display_"] [data-testid="stVerticalBlock"] {{ gap:0 !important; }}
 
 .gt-analysis-tag {{ color:#24734B; background:#EAF7EF; border:1px solid #D8F0E1; border-radius:20px; padding:3px 9px; font-size:11px; font-weight:650; white-space:nowrap; }}
 .gt-analysis-tag-warning {{ color:#9A5A0B; background:#FFF4E2; border-color:#F7E4C2; }}
