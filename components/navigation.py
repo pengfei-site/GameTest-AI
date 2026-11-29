@@ -1,10 +1,9 @@
- 
 import streamlit as st
 
 
 def get_pages():
     pages = {
-        "" : [
+        "": [
             st.Page(
                 "pages/00_首页.py",
                 title="首页",
@@ -24,8 +23,6 @@ def get_pages():
                 icon="📄",
                 url_path="requirement-center",
             ),
-        ],
-
             st.Page(
                 "pages/08_测试点中心.py",
                 title="测试点中心",
@@ -39,7 +36,6 @@ def get_pages():
                 url_path="test-case-management",
             ),
         ],
-
         "隐藏页面": [
             st.Page(
                 "pages/14_需求详情.py",
