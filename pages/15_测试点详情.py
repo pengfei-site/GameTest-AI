@@ -481,136 +481,6 @@ def render_test_point_meta_cards(point):
     </div>
     """)
 
-def render_structured_test_point_content(content, point_id):
-    """以紧凑的结构化卡片展示测试点业务内容，不展示原始 JSON。"""
-
-    if not isinstance(content, dict):
-        content = {}
-
-    category_labels = {
-        "positive": "正向测试",
-        "negative": "反向测试",
-        "boundary": "边界测试",
-        "exception": "异常测试",
-        "state": "状态测试",
-        "data": "数据测试",
-    }
-
-    def display_value(value):
-        if value is None or not str(value).strip():
-            return "暂无内容"
-        return html.escape(str(value)).replace("\n", "<br>")
-
-    category = str(content.get("category") or "").strip()
-    priority = str(content.get("priority") or "").strip()
-    category_label = category_labels.get(category, category or "未分类")
-    priority_label = priority or "未设置"
-    title = display_value(content.get("title"))
-    objective = display_value(content.get("test_objective"))
-    coverage = display_value(content.get("coverage_description"))
-    source_rule = display_value(content.get("source_rule"))
-    requirement_id = display_value(content.get("requirement_id"))
-    safe_point_id = html.escape(str(point_id or "未知编号"))
-
-    st.html(f"""
-    <style>
-    .tp-content-card {{
-        color: #303133;
-        font-size: 13px;
-        line-height: 1.65;
-    }}
-    .tp-content-heading {{
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 7px;
-        margin-bottom: 5px;
-    }}
-    .tp-content-tag {{
-        display: inline-block;
-        padding: 2px 8px;
-        border-radius: 4px;
-        background: #EEF2FF;
-        color: #5145A5;
-        font-size: 11px;
-        font-weight: 600;
-    }}
-    .tp-content-tag-priority {{
-        background: #FFF4E5;
-        color: #A15C00;
-    }}
-    .tp-content-id {{
-        color: #909399;
-        font-size: 11px;
-    }}
-    .tp-content-title {{
-        color: #25243A;
-        font-size: 17px;
-        font-weight: 700;
-        line-height: 1.45;
-        overflow-wrap: anywhere;
-        margin-bottom: 12px;
-    }}
-    .tp-content-section {{
-        padding: 9px 11px;
-        margin-top: 7px;
-        border: 1px solid #ECEBF2;
-        border-radius: 7px;
-        background: #FFFFFF;
-    }}
-    .tp-content-section-label {{
-        color: #77758B;
-        font-size: 11px;
-        font-weight: 650;
-        margin-bottom: 3px;
-    }}
-    .tp-content-section-value {{
-        color: #303133;
-        overflow-wrap: anywhere;
-        white-space: normal;
-    }}
-    .tp-content-footer {{
-        display: flex;
-        justify-content: flex-end;
-        align-items: center;
-        gap: 6px;
-        padding-top: 9px;
-        margin-top: 9px;
-        border-top: 1px solid #ECEBF2;
-        color: #77758B;
-        font-size: 11px;
-    }}
-    .tp-content-footer strong {{
-        color: #4B4860;
-        font-weight: 600;
-    }}
-    </style>
-    <div class="tp-content-card">
-        <div class="tp-content-heading">
-            <span class="tp-content-tag">{html.escape(category_label)}</span>
-            <span class="tp-content-tag tp-content-tag-priority">{html.escape(priority_label)}</span>
-            <span class="tp-content-id">{safe_point_id}</span>
-        </div>
-        <div class="tp-content-title">{title}</div>
-        <div class="tp-content-section">
-            <div class="tp-content-section-label">测试目标</div>
-            <div class="tp-content-section-value">{objective}</div>
-        </div>
-        <div class="tp-content-section">
-            <div class="tp-content-section-label">覆盖描述</div>
-            <div class="tp-content-section-value">{coverage}</div>
-        </div>
-        <div class="tp-content-section">
-            <div class="tp-content-section-label">来源规则</div>
-            <div class="tp-content-section-value">{source_rule}</div>
-        </div>
-        <div class="tp-content-footer">
-            <span>需求编号</span>
-            <strong>{requirement_id}</strong>
-        </div>
-    </div>
-    """)
-
 def calculate_statistics(points):
     """
     根据测试点实际记录计算统计数据。
@@ -1851,14 +1721,6 @@ else:
         gap: 0 !important;
     }
     .tp-list-id-cell { color: #606266; white-space: nowrap; }
-    .tp-list-expand-arrow {
-        display: inline-block;
-        width: 18px;
-        color: #909399;
-        font-size: 12px;
-        text-align: center;
-        margin-right: 4px;
-    }
     [class*="st-key-tp-list-row-"] {
         position: relative;
         border-bottom: 1px solid #EBEEF5;
@@ -1871,34 +1733,8 @@ else:
     [class*="st-key-tp-list-row-"] [data-testid="stHorizontalBlock"] {
         align-items: center;
         gap: 0.35rem;
-        position: relative;
-        /* 整行内容容器必须高于透明展开按钮；否则子级操作按钮的 z-index
-           会被父级层叠上下文限制，无法真正覆盖透明点击层。 */
-        z-index: 3;
-        pointer-events: none;
     }
-    /* 透明点击层只覆盖列表行，不覆盖下方展开内容。 */
-    [class*="st-key-tp-list-row-"] [class*="st-key-expand-test-point-"] {
-        position: absolute !important;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 48px;
-        z-index: 2;
-        pointer-events: auto;
-    }
-    [class*="st-key-tp-list-row-"] [class*="st-key-expand-test-point-"] button {
-        width: 100%;
-        min-height: 48px;
-        height: 48px;
-        padding: 0;
-        opacity: 0;
-        border: 0;
-        background: transparent;
-        box-shadow: none;
-        cursor: pointer;
-    }
-    /* 操作列按钮整体提升到透明点击层上方，确保编辑、查看历史和删除均可点击。 */
+    /* 操作列按钮保持正常可点击。 */
     [class*="st-key-tp-list-row-"] [class*="st-key-open_edit_test_point_"],
     [class*="st-key-tp-list-row-"] [class*="st-key-edit_test_point_disabled_"],
     [class*="st-key-tp-list-row-"] [class*="st-key-open_test_point_history_"],
@@ -1955,8 +1791,6 @@ else:
             with col:
                 st.html(f'<div class="tp-list-header-cell">{label}</div>')
 
-        expanded_test_point_id = st.session_state.get("expanded_test_point_id")
-
         for point in test_points:
             point_internal_id = point.get("id")
             point_id = html.escape(str(point.get("point_id") or "未知编号"))
@@ -1978,27 +1812,11 @@ else:
 
             is_deleted = bool(point.get("is_deleted"))
 
-            is_expanded = expanded_test_point_id == point_internal_id
-            arrow = "▾" if is_expanded else "▸"
-
             with st.container(key=f"tp-list-row-{point_internal_id}"):
-                if st.button(
-                    "展开/收起测试点内容",
-                    key=f"expand-test-point-{point_internal_id}",
-                    help="点击此行展开或收起测试点内容",
-                    width="stretch",
-                ):
-                    if is_expanded:
-                        st.session_state.pop("expanded_test_point_id", None)
-                    else:
-                        st.session_state["expanded_test_point_id"] = point_internal_id
-                    st.rerun()
-
                 row_cols = st.columns(list_column_widths, gap="small")
                 with row_cols[0]:
                     st.html(
-                        f'<div class="tp-list-row-cell tp-list-id-cell">'
-                        f'<span class="tp-list-expand-arrow">{arrow}</span>{point_id}</div>'
+                        f'<div class="tp-list-row-cell tp-list-id-cell">{point_id}</div>'
                     )
                 with row_cols[1]:
                     st.html(
@@ -2094,12 +1912,3 @@ else:
                                 point.get("point_id") or point_internal_id,
                             )
 
-                if is_expanded:
-                    with st.container(border=True):
-                        render_structured_test_point_content(
-                            point.get("current_content"),
-                            point.get("point_id"),
-                        )
-
-                        st.divider()
-                        render_test_point_meta_cards(point)
