@@ -265,6 +265,7 @@ def main():
     # 使用 Streamlit 原生页面链接直接进入详情页，定位参数由目标页面 URL 接收。
     st.html("""
     <style>
+    /* 与测试点中心需求列表保持一致的表头、行高、边框、留白和悬停效果。 */
     .gt-requirement-list-header {
         display: grid;
         grid-template-columns: 65% 35%;
@@ -274,13 +275,14 @@ def main():
         color: #606266;
         background: #F5F7FA;
         border: 1px solid #E4E7ED;
-        border-bottom: 0;
+        border-bottom: 1px solid #E4E7ED;
         border-radius: 8px 8px 0 0;
         font-size: 13px;
         font-weight: 600;
     }
     div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows {
         border: 1px solid #E5E7EB;
+        border-top: 0;
         border-radius: 0 0 8px 8px;
         overflow: hidden;
         background: #FFFFFF;
@@ -288,8 +290,13 @@ def main():
     div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows [data-testid="stHorizontalBlock"] {
         min-height: 48px;
         align-items: center;
-        padding: 0 14px;
+        padding: 7px 14px;
         border-bottom: 1px solid #EBEEF5;
+        background: #FFFFFF;
+        box-sizing: border-box;
+    }
+    div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows [data-testid="stHorizontalBlock"]:hover {
+        background: #F8FAFD;
     }
     div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows [data-testid="stHorizontalBlock"]:last-child {
         border-bottom: 0;
@@ -301,10 +308,15 @@ def main():
         font-weight: 500;
         padding: 0;
         min-height: 0;
+        background: transparent;
     }
     div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows a[data-testid="stPageLink-NavLink"]:hover {
         color: #6D5CE7;
         text-decoration: underline;
+    }
+    div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows [data-testid="stMarkdownContainer"] {
+        font-size: 13px;
+        color: #606266;
     }
     </style>
     """)
