@@ -1401,13 +1401,18 @@ with action_col:
         type="primary",
         width="stretch",
     ):
-        st.query_params["testcase_project_id"] = str(selected_project_id)
-        st.query_params["testcase_document_id"] = str(selected_document_id)
-        st.query_params["testcase_source_point_batch_id"] = (
+        source_point_batch_id = (
             ""
             if selected_batch_key == "__NO_BATCH__"
             else str(selected_batch_key)
         )
+        # 页面切换时同时通过 session_state 和 URL 传递定位信息，避免 query_params 丢失。
+        st.session_state["testcase_detail_project_id"] = str(selected_project_id)
+        st.session_state["testcase_detail_document_id"] = str(selected_document_id)
+        st.session_state["testcase_detail_source_point_batch_id"] = source_point_batch_id
+        st.query_params["testcase_project_id"] = str(selected_project_id)
+        st.query_params["testcase_document_id"] = str(selected_document_id)
+        st.query_params["testcase_source_point_batch_id"] = source_point_batch_id
         st.switch_page("pages/16_测试用例详情.py")
 
 # 无测试点生成批次时保留测试点生成入口。
