@@ -335,13 +335,12 @@ if not is_active:
     st.info("该项目已归档，当前详情仅供查看。恢复项目后可继续进行管理操作。")
 else:
     action_items = [
-        ("📄 需求文档", "查看和维护项目需求文档", "进入需求文档", "detail_documents"),
+        ("📄 需求中心", "查看和维护项目需求", "进入需求中心", "detail_documents"),
         ("🎯 测试点管理", "生成、审核和管理测试点", "进入测试点管理", "detail_test_points"),
         ("📋 测试用例管理", "查看和管理测试用例", "进入测试用例管理", "detail_test_cases"),
     ]
     destinations = {
         "detail_documents": ("document_project_id", "pages/02_需求中心.py"),
-        "detail_analysis": ("analysis_project_selector", "pages/06_结构化需求分析.py"),
         "detail_test_points": ("test_point_list_project", "pages/03_测试点中心.py"),
         "detail_test_cases": (None, "pages/04_测试用例中心.py"),
     }
