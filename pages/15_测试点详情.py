@@ -1362,9 +1362,34 @@ document_created_at = html.escape(str(
     format_local_datetime(selected_document.get("created_at")) or "暂无"
 ))
 
+# 当前需求版本的有效分析记录，用于测试点查询和生成。
+try:
+    current_analyses = list_requirement_analyses(
+        project_id=selected_project_id,
+        document_id=selected_document_id,
+    )
+except Exception as exc:
+    st.error(f"读取当前需求版本的分析记录失败：{exc}")
+    st.stop()
+
+active_analysis = next(
+    (item for item in current_analyses if item.get("is_active")),
+    None,
+)
+active_analysis_id = str(active_analysis.get("id") or "") if active_analysis else ""
+
 # ============================================================
 # 2. 查询当前需求版本的全部测试点
 # ============================================================
+
+# 从需求详情等入口进入时，URL 可能保留旧分析记录 ID。
+# 当前页面的生成入口使用有效分析记录，因此列表查询也应与之保持一致，
+# 避免新批次已生成却被旧 analysis_id 过滤掉。
+analysis_filter_id = (
+    active_analysis_id
+    if filter_by_analysis and active_analysis_id
+    else requirement_analysis_id
+)
 
 try:
     if filter_by_analysis:
@@ -1373,9 +1398,9 @@ try:
                 project_id=selected_project_id,
                 document_id=selected_document_id,
                 include_deleted=True,
-                requirement_analysis_id=requirement_analysis_id,
+                requirement_analysis_id=analysis_filter_id,
             )
-            if requirement_analysis_id
+            if analysis_filter_id
             else []
         )
     else:
@@ -1393,22 +1418,6 @@ except Exception as exc:
 document_batch_points = {}
 for point in all_document_points:
     document_batch_points.setdefault(point.get("batch_id"), []).append(point)
-
-# 当前需求版本的有效分析记录，用于跳转到测试点生成流程。
-try:
-    current_analyses = list_requirement_analyses(
-        project_id=selected_project_id,
-        document_id=selected_document_id,
-    )
-except Exception as exc:
-    st.error(f"读取当前需求版本的分析记录失败：{exc}")
-    st.stop()
-
-active_analysis = next(
-    (item for item in current_analyses if item.get("is_active")),
-    None,
-)
-active_analysis_id = str(active_analysis.get("id") or "") if active_analysis else ""
 
 # 查询当前需求版本下所有分析记录关联的生成批次，避免旧分析批次存在时重复显示生成入口。
 current_generation_batches = []
