@@ -110,6 +110,11 @@ st.html(f"""
 .gt-question-table-head {{ height:42px; box-sizing:border-box; padding:0 14px; display:flex; align-items:center; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; }}
 .gt-question-table-cell {{ box-sizing:border-box; min-height:48px; padding:11px 14px; color:#303133; background:#FFFFFF; border-bottom:1px solid #EBEEF5; font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }}
 .gt-question-table-number {{ color:#5D50A8; font-weight:600; }}
+/* 问题列表使用紧凑表格布局：去除 Streamlit columns 默认列间距和行间距。 */
+.stVerticalBlock:has(.gt-question-table-cell) {{ gap:0 !important; }}
+.stHorizontalBlock:has(.gt-question-table-cell) {{ gap:0 !important; margin:0 !important; }}
+.stVerticalBlock:has(.gt-question-table-cell) [class*="st-key-question_resolution_display_"] {{ margin:0 !important; padding:0 !important; }}
+
 .gt-analysis-tag {{ color:#24734B; background:#EAF7EF; border:1px solid #D8F0E1; border-radius:20px; padding:3px 9px; font-size:11px; font-weight:650; white-space:nowrap; }}
 .gt-analysis-tag-warning {{ color:#9A5A0B; background:#FFF4E2; border-color:#F7E4C2; }}
 .gt-analysis-item-body {{ color:#394256; line-height:1.85; margin-top:10px; white-space:pre-wrap; font-size:13px; overflow-wrap:anywhere; }}
@@ -658,7 +663,7 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                 pending_count = sum(1 for row in all_questions if not row["resolution"])
                 st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
                 # 待确认问题列表沿用业务规则表格的表头、边框、单元格间距和文字样式。
-                header_cols = st.columns([1.0, 4.2, 4.8], gap="small")
+                header_cols = st.columns([1.0, 4.2, 4.8], gap=None)
                 for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容"]):
                     with col:
                         st.markdown(
@@ -670,7 +675,7 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                     st.info("当前没有待确认问题。")
                 for row in all_questions:
                     body = row["body"]
-                    number_col, content_col, resolution_col = st.columns([1.0, 4.2, 4.8], gap="small")
+                    number_col, content_col, resolution_col = st.columns([1.0, 4.2, 4.8], gap=None)
                     with number_col:
                         st.markdown(
                             f'<div class="gt-question-table-cell gt-question-table-number">Q-{row["index"]:03d}</div>',
