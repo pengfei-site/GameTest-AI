@@ -177,6 +177,28 @@ def render_page_styles():
         border-radius: 12px;
     }
 
+    /* 下载按钮沿用页面原有 primary 按钮的视觉样式。 */
+    div[data-testid="stDownloadButton"] button {
+        background-color: var(--primary-color) !important;
+        color: white !important;
+        border: 1px solid var(--primary-color) !important;
+        border-radius: 0.5rem !important;
+        min-height: 2.5rem !important;
+        padding: 0.25rem 0.75rem !important;
+        font-weight: 400 !important;
+        box-shadow: none !important;
+    }
+    div[data-testid="stDownloadButton"] button:hover {
+        color: white !important;
+        border-color: var(--primary-color) !important;
+        filter: brightness(0.92);
+    }
+    div[data-testid="stDownloadButton"] button:focus:not(:active) {
+        border-color: var(--primary-color) !important;
+        color: white !important;
+        box-shadow: 0 0 0 0.2rem rgba(49, 51, 63, 0.16) !important;
+    }
+
     @media (max-width: 768px) {
         .tc-manage-hero {
             padding: 18px;
