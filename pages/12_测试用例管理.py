@@ -292,7 +292,7 @@ def main():
                 "testcase_project_id": str(project_id),
                 "testcase_document_id": document_id,
             })
-            detail_url = f"/16_测试用例详情?{detail_query}"
+            detail_url = f"/test-case-detail?{detail_query}"
             document_name_cell = (
                 f'<a href="{html.escape(detail_url, quote=True)}" '
                 f'title="查看该需求对应的测试用例详情">'
