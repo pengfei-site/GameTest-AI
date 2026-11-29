@@ -142,7 +142,7 @@ st.html("""
 }
 .tp-scope-summary-value {
     color: #8490A3;
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.7;
     margin-top: 10px;
 }
