@@ -686,28 +686,23 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                 _render_tapd_table(["编号", label], table_rows, ["16%", "84%"])
 
             elif selected_key == "open_questions":
-                pending_questions = []
-                confirmed_questions = []
-
+                all_questions = []
                 for idx, item in enumerate(values, start=1):
                     body = _analysis_text(item, "question", "text", "description") if isinstance(item, dict) else str(item)
                     body = body or "暂无问题描述"
                     question_id = _question_identity(item)
                     resolution_record = question_resolutions.get(question_id, {})
                     resolution_status = resolution_record.get("status", "pending")
-                    row = {
+                    all_questions.append({
                         "index": idx,
                         "body": body,
                         "question_id": question_id,
-                        "resolution": str(resolution_record.get("resolution") or body),
-                    }
-                    if resolution_status in ("confirmed", "modified"):
-                        confirmed_questions.append(row)
-                    else:
-                        pending_questions.append(row)
+                        "resolution": str(resolution_record.get("resolution") or ""),
+                        "status": resolution_status,
+                    })
 
-                st.markdown("**待确认问题**")
-                st.caption(f"还有 {len(pending_questions)} 条问题待确认")
+                pending_count = sum(1 for row in all_questions if row["status"] not in ("confirmed", "modified"))
+                st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
                 header_cols = st.columns([1.0, 3.8, 3.0, 2.8], gap="small")
                 for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容", "操作"]):
                     with col:
@@ -716,11 +711,12 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                             unsafe_allow_html=True,
                         )
 
-                if not pending_questions:
+                if not all_questions:
                     st.info("当前没有待确认问题。")
-                for row in pending_questions:
+                for row in all_questions:
                     question_id = row["question_id"]
                     body = row["body"]
+                    is_resolved = row["status"] in ("confirmed", "modified")
                     number_col, content_col, resolution_col, operation_col = st.columns([1.0, 3.8, 3.0, 2.8], gap="small")
                     with number_col:
                         st.markdown(
@@ -733,41 +729,42 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                             unsafe_allow_html=True,
                         )
                     with resolution_col:
+                        resolution_text = row["resolution"] or "—"
+                        resolution_color = "#303133" if row["resolution"] else "#909399"
                         st.markdown(
-                            '<div style="padding:14px 10px;border-bottom:1px solid #EBEEF5;color:#909399;font-size:13px;">—</div>',
+                            f'<div style="padding:14px 10px;border-bottom:1px solid #EBEEF5;color:{resolution_color};font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;">{html.escape(resolution_text)}</div>',
                             unsafe_allow_html=True,
                         )
                     with operation_col:
-                        confirm_col, edit_col = st.columns(2, gap="small")
-                        with confirm_col:
-                            if st.button("确认原分析", key=f"confirm_question_{analysis.get('id')}_{question_id}", type="primary", width="stretch"):
-                                try:
-                                    save_question_resolution(
-                                        analysis_id=str(analysis.get("id") or ""),
-                                        question_id=question_id,
-                                        status="confirmed",
-                                        resolution=body,
+                        if is_resolved:
+                            status_label = "已修正" if row["status"] == "modified" else "已确认"
+                            st.markdown(
+                                f'<div style="padding:14px 10px;color:#24734B;font-size:13px;font-weight:600;">{status_label}</div>',
+                                unsafe_allow_html=True,
+                            )
+                        else:
+                            confirm_col, edit_col = st.columns(2, gap="small")
+                            with confirm_col:
+                                if st.button("确认原分析", key=f"confirm_question_{analysis.get('id')}_{question_id}", type="primary", width="stretch"):
+                                    try:
+                                        save_question_resolution(
+                                            analysis_id=str(analysis.get("id") or ""),
+                                            question_id=question_id,
+                                            status="confirmed",
+                                            resolution=body,
+                                        )
+                                        st.toast("已确认该问题。", icon="✅")
+                                        st.rerun()
+                                    except Exception as exc:
+                                        st.error(f"保存确认结果失败：{exc}")
+                            with edit_col:
+                                if st.button("修改后确认", key=f"edit_question_{analysis.get('id')}_{question_id}", width="stretch"):
+                                    _edit_question_dialog(
+                                        str(analysis.get("id") or ""),
+                                        question_id,
+                                        body,
+                                        question_resolutions.get(question_id, {}),
                                     )
-                                    st.toast("已确认该问题。", icon="✅")
-                                    st.rerun()
-                                except Exception as exc:
-                                    st.error(f"保存确认结果失败：{exc}")
-                        with edit_col:
-                            if st.button("修改后确认", key=f"edit_question_{analysis.get('id')}_{question_id}", width="stretch"):
-                                _edit_question_dialog(
-                                    str(analysis.get("id") or ""),
-                                    question_id,
-                                    body,
-                                    question_resolutions.get(question_id, {}),
-                                )
-
-                st.markdown("**已确认问题**")
-                st.caption(f"已确认 {len(confirmed_questions)} 条")
-                confirmed_rows = [
-                    [f'Q-{row["index"]:03d}', row["body"], row["resolution"]]
-                    for row in confirmed_questions
-                ]
-                _render_tapd_table(["问题编号", "原待确认问题", "确认内容"], confirmed_rows, ["12%", "44%", "44%"])
 
             for idx, item in enumerate(values, start=1):
                 if selected_key == "open_questions":
