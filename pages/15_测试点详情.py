@@ -1385,11 +1385,32 @@ with st.container(key="tp-scope-summary-card"):
     st.html(f"""
     <div class="tp-scope-summary-value">所属项目：{project_name}　·　{version_label}　·　批次状态：{batch_status_label}　·　创建时间：{document_created_at}　·　测试点批次数：{batch_count} 个</div>
     """)
-st.caption(
-    f"文档标识：{selected_document.get('document_key') or selected_document.get('id')}"
+# 文档标识与快捷入口放在同一行，查看测试用例按钮右对齐。
+document_id_col, action_col = st.columns(
+    [5, 1.5],
+    vertical_alignment="center",
 )
+with document_id_col:
+    st.caption(
+        f"文档标识：{selected_document.get('document_key') or selected_document.get('id')}"
+    )
+with action_col:
+    if st.button(
+        "查看测试用例",
+        key=f"open_testcase_detail_{selected_document_id}",
+        type="primary",
+        width="stretch",
+    ):
+        st.query_params["testcase_project_id"] = str(selected_project_id)
+        st.query_params["testcase_document_id"] = str(selected_document_id)
+        st.query_params["testcase_source_point_batch_id"] = (
+            ""
+            if selected_batch_key == "__NO_BATCH__"
+            else str(selected_batch_key)
+        )
+        st.switch_page("pages/16_测试用例详情.py")
 
-# 卡片下方快捷入口：无测试点生成批次时提供生成入口。
+# 无测试点生成批次时保留测试点生成入口。
 generation_message = st.session_state.pop(
     "test_point_generation_success_message",
     None,
@@ -1398,54 +1419,36 @@ if generation_message:
     st.success(generation_message)
 
 if not has_generation_batches:
-    generation_col, testcase_col = st.columns([1, 1], gap="medium")
-    with generation_col:
-        if st.button(
-            "测试点生成",
-            key=f"generate_test_points_{selected_document_id}",
-            type="primary",
-            width="stretch",
-            disabled=not active_analysis_id or selected_project.get("status") != "active",
-            help=(
-                "请先完成当前需求版本的结构化分析。"
-                if not active_analysis_id
-                else "归档项目不能生成新的测试点批次。"
-                if selected_project.get("status") != "active"
-                else None
-            ),
-        ):
-            try:
-                with st.spinner("AI 正在生成测试点，请稍候..."):
-                    generation_result = run_testpoint_generation(
-                        project_id=selected_project_id,
-                        requirement_analysis_id=active_analysis_id,
-                    )
-                st.session_state["test_point_generation_success_message"] = (
-                    f"测试点生成完成，已生成 {generation_result.get('generated_count', 0)} 条，"
-                    f"成功保存 {generation_result.get('saved_count', 0)} 条。"
-                )
-                st.session_state[
-                    f"test_point_pending_batch_id_{selected_document_id}"
-                ] = str(generation_result.get("batch_id") or "")
-                st.rerun()
-            except Exception as exc:
-                st.error(f"测试点生成失败：{exc}")
-    with testcase_col:
-        if st.button(
-            "查看测试用例",
-            key=f"open_testcase_management_{selected_document_id}",
-            type="primary",
-            width="stretch",
-        ):
-            st.switch_page("pages/12_测试用例管理.py")
-else:
     if st.button(
-        "查看测试用例",
-        key=f"open_testcase_management_{selected_document_id}",
+        "测试点生成",
+        key=f"generate_test_points_{selected_document_id}",
         type="primary",
         width="stretch",
+        disabled=not active_analysis_id or selected_project.get("status") != "active",
+        help=(
+            "请先完成当前需求版本的结构化分析。"
+            if not active_analysis_id
+            else "归档项目不能生成新的测试点批次。"
+            if selected_project.get("status") != "active"
+            else None
+        ),
     ):
-        st.switch_page("pages/12_测试用例管理.py")
+        try:
+            with st.spinner("AI 正在生成测试点，请稍候..."):
+                generation_result = run_testpoint_generation(
+                    project_id=selected_project_id,
+                    requirement_analysis_id=active_analysis_id,
+                )
+            st.session_state["test_point_generation_success_message"] = (
+                f"测试点生成完成，已生成 {generation_result.get('generated_count', 0)} 条，"
+                f"成功保存 {generation_result.get('saved_count', 0)} 条。"
+            )
+            st.session_state[
+                f"test_point_pending_batch_id_{selected_document_id}"
+            ] = str(generation_result.get("batch_id") or "")
+            st.rerun()
+        except Exception as exc:
+            st.error(f"测试点生成失败：{exc}")
 
 selected_batch_points = [
     point for point in all_document_points
