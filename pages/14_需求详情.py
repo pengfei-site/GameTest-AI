@@ -16,8 +16,6 @@ from database.repositories.document_repository import (
 from database.repositories.requirement_repository import (
     list_requirement_analyses,
     create_requirement_analysis,
-    set_active_requirement_analysis,
-    deactivate_requirement_analysis,
 )
 from database.repositories.requirement_analysis_question_repository import (
     list_question_resolutions,
@@ -457,14 +455,6 @@ def render_unanalyzed_requirement(document: dict) -> None:
         st.warning("当前文档版本没有可用于分析的解析文本。")
         return
 
-def _save_analysis_checkbox_state(analysis_id: str, checkbox_key: str) -> None:
-    """将复选框状态写入数据库；该文档版本同一时刻最多一条有效记录。"""
-    if st.session_state.get(checkbox_key):
-        set_active_requirement_analysis(analysis_id)
-    else:
-        deactivate_requirement_analysis(analysis_id)
-
-
 def _question_identity(item) -> str:
     """为分析记录中的待确认点生成稳定标识，不修改 AI 原始数据。"""
     if isinstance(item, dict):
@@ -542,24 +532,13 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
             for key, value in groups.items()
         }
 
-        header_cols = st.columns([6, 1.2], vertical_alignment="center")
-        with header_cols[0]:
-            st.markdown(
-                    f'<div class="gt-analysis-module"><span class="gt-analysis-index">分析记录 {record_index}</span></div>',
-                unsafe_allow_html=True,
-            )
-        with header_cols[1]:
-            checkbox_key = f"analysis_active_checkbox_{analysis['id']}"
-            # Streamlit 会保留 widget 的旧值；每次渲染前按数据库同步，
-            # 避免切换有效记录后旧记录仍显示为勾选。
-            st.session_state[checkbox_key] = analysis_is_active
-            st.checkbox(
-                    "设置使用中",
-                key=checkbox_key,
-                    disabled=not bool(current.get("is_active")) or bool(current.get("is_deleted")),
-                on_change=_save_analysis_checkbox_state,
-                args=(analysis["id"], checkbox_key),
-            )
+        status_label = "当前最新有效分析" if analysis_is_active else "历史分析记录"
+        status_color = "#24734B" if analysis_is_active else "#85899A"
+        st.markdown(
+            f'<div class="gt-analysis-module"><span class="gt-analysis-index">分析记录 {record_index}</span>'
+            f'<span style="margin-left:auto;color:{status_color};font-size:12px;font-weight:600;">{status_label}</span></div>',
+            unsafe_allow_html=True,
+        )
         metric_cols = st.columns(4)
         metric_items = [
             ("open_questions", "待确认问题"),
