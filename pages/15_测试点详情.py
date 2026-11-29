@@ -133,6 +133,14 @@ st.html("""
     box-shadow: 0 2px 8px rgba(31,41,55,.04);
     box-sizing: border-box;
 }
+.st-key-tp-scope-summary-card [data-testid="stVerticalBlock"] {
+    gap: 10px !important;
+    row-gap: 10px !important;
+}
+.st-key-tp-scope-summary-card [data-testid="stElementContainer"] {
+    margin-block: 0 !important;
+    padding-block: 0 !important;
+}
 .tp-scope-summary-label {
     color: #302D50;
     font-size: 20px;
@@ -144,7 +152,7 @@ st.html("""
     color: #8490A3;
     font-size: 14px;
     line-height: 1.7;
-    margin-top: 10px;
+    margin: 0;
 }
 .tp-scope-active, .tp-scope-history {
     padding: 2px 8px;
