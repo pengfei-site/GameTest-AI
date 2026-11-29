@@ -424,7 +424,7 @@ with stats_col:
 st.markdown("""
 <div class="gt-section">
     <div class="gt-section-title">需求列表</div>
-    <div class="gt-section-desc">集中查看当前项目的需求文档，支持关键词检索和状态筛选。</div>
+    <div class="gt-section-desc">集中查看当前项目的需求文档，支持关键词检索。</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -445,31 +445,13 @@ for key, versions in requirement_groups.items():
         "has_available": bool(available_versions),
     })
 
-search_col, filter_col = st.columns(
-    [12, 1], vertical_alignment="center", gap="small"
+requirement_search = st.text_input(
+    "搜索需求文档",
+    placeholder="搜索文档名称…",
+    key="requirement_list_search",
+    label_visibility="collapsed",
+    width="stretch",
 )
-with search_col:
-    requirement_search = st.text_input(
-        "搜索需求文档",
-        placeholder="搜索文档名称…",
-        key="requirement_list_search",
-        label_visibility="collapsed",
-        width="stretch",
-    )
-with filter_col:
-    with st.popover(
-        "筛选",
-        icon=":material/filter_list:",
-        help="筛选需求文档",
-        width="stretch",
-    ):
-        st.markdown("**文档状态**")
-        requirement_filter = st.radio(
-            "需求文档状态筛选",
-            options=["全部状态", "有效版本", "暂无有效版本"],
-            key="requirement_list_filter",
-            label_visibility="collapsed",
-        )
 search_text = requirement_search.strip().lower()
 filtered_requirements = []
 for entry in requirement_items:
@@ -478,12 +460,7 @@ for entry in requirement_items:
         not search_text
         or search_text in str(doc.get("document_name") or "").lower()
     )
-    matches_filter = (
-        requirement_filter == "全部状态"
-        or (requirement_filter == "有效版本" and entry["active"])
-        or (requirement_filter == "暂无有效版本" and not entry["active"])
-    )
-    if matches_search and matches_filter:
+    if matches_search:
         filtered_requirements.append(entry)
 
 if not filtered_requirements:
