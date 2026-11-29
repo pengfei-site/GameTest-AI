@@ -115,6 +115,7 @@ st.html(f"""
 .st-key-pending-question-table[data-testid="stVerticalBlock"],
 .st-key-pending-question-table [data-testid="stVerticalBlock"] {{ gap:0 !important; row-gap:0 !important; }}
 .st-key-pending-question-table [data-testid="stHorizontalBlock"] {{ gap:0 !important; column-gap:0 !important; margin:0 !important; padding:0 !important; }}
+.st-key-pending-question-table [data-testid="stHorizontalBlock"]:has(.gt-question-table-head) {{ margin-bottom:8px !important; }}
 .st-key-pending-question-table [data-testid="column"] {{ padding:0 !important; margin:0 !important; }}
 .st-key-pending-question-table [data-testid="stElementContainer"],
 .st-key-pending-question-table [data-testid="stMarkdown"] {{ margin-block:0 !important; padding-block:0 !important; }}
@@ -679,8 +680,6 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                                 f'<div class="gt-question-table-head">{label}</div>',
                                 unsafe_allow_html=True,
                             )
-                    # 表头与首行之间保留少量间距，避免紧凑布局下视觉粘连。
-                    st.markdown('<div style="height:8px"></div>', unsafe_allow_html=True)
     
                     if not all_questions:
                         st.info("当前没有待确认问题。")
