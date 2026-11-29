@@ -15,7 +15,6 @@ from database.repositories.requirement_repository import (
 from database.repositories.generation_batch_repository import (
     get_generation_batch,
     list_generation_batches,
-    set_generation_batch_effective,
 )
 
 from database.repositories.test_point_repository import (
@@ -652,25 +651,13 @@ with basic_col2:
 
 
 # ============================================================
-# 8.1 批次有效状态管理
+# 8.1 批次有效状态说明
 # ============================================================
 
 if selected_batch.get("batch_status") == "effective":
-    st.success("当前批次为该需求版本的有效批次。")
+    st.success("当前批次为该需求版本下最新生成的批次，系统自动作为有效批次。")
 else:
-    st.caption("将当前批次设为有效后，同一需求版本下原有效批次会自动变为废弃。")
-    if st.button(
-        "设为有效批次",
-        key=f"set_generation_batch_effective_{selected_batch_id}",
-        type="primary",
-    ):
-        try:
-            set_generation_batch_effective(selected_batch_id)
-        except Exception as exc:
-            st.error(f"设置有效批次失败：{exc}")
-        else:
-            st.success("已设置为有效批次，同一需求版本下原有效批次已自动废弃。")
-            st.rerun()
+    st.caption("当前为历史批次。每个需求版本下最新生成的批次自动作为有效批次。")
 
 
 # ============================================================
