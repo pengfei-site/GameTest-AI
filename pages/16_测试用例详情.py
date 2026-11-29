@@ -98,6 +98,29 @@ def render_page_styles():
         margin: 8px 0 14px 0;
         border-bottom: 1px solid #eceaf3;
     }
+
+    /* 用例统计卡片：补齐统计卡片容器、标题和数值样式。 */
+    .tc-manage-stat {
+        background: linear-gradient(145deg, #ffffff, #f8f7ff);
+        border: 1px solid #e9e6f5;
+        border-radius: 13px;
+        padding: 15px 17px;
+        min-height: 100px;
+        box-sizing: border-box;
+    }
+
+    .tc-manage-stat-label {
+        color: #77758b;
+        font-size: 0.82rem;
+        margin-bottom: 8px;
+    }
+
+    .tc-manage-stat-value {
+        color: #302b50;
+        font-size: 1.8rem;
+        font-weight: 750;
+        line-height: 1.2;
+    }
     /* 需求信息卡片：沿用测试点详情页的标题、版本筛选和元信息布局。 */
     .st-key-tc-scope-summary-card {
         background: #FFFFFF;
