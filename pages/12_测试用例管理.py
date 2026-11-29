@@ -1953,11 +1953,11 @@ def main():
             row_columns = st.columns(column_widths, gap="small")
             for column, value in zip(row_columns, row_values):
                 with column:
-                    safe_value = html.escape(str(value)).replace("\\n", "<br>")
+                    safe_value = html.escape(str(value)).replace("\n", "<br>")
                     st.html(
-                        "<div style='font-size:13px; line-height:1.55; "
+                        "<div style='font-size:13px; line-height:1.65; "
                         "white-space:normal; overflow-wrap:anywhere; "
-                        "min-height:28px;'>"
+                        "min-height:28px; vertical-align:top;'>"
                         f"{safe_value or '&nbsp;'}"
                         "</div>"
                     )
