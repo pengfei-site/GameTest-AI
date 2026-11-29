@@ -1926,7 +1926,7 @@ def main():
             st.caption(
                 f"文档标识：{document.get('document_key') or document.get('id')}"
             )
-        generation_panel_key = f"show_inline_testcase_generation_{active_analysis['id']}"
+        generation_result_key = f"inline_testcase_generation_result_{active_analysis['id']}"
         with generation_col:
             if st.button(
                 "测试用例生成",
@@ -1934,110 +1934,60 @@ def main():
                 key=f"start_testcase_generation_{active_analysis['id']}",
                 width="stretch",
             ):
-                st.session_state[generation_panel_key] = True
-
-        st.info("当前需求暂无测试用例生成批次。")
-
-        if st.session_state.get(generation_panel_key):
-            st.divider()
-            st.subheader("测试用例生成")
-            st.caption("在当前用例详情界面完成测试点批次选择、审核检查和生成，无需跳转页面。")
-
-            point_batches = list_test_point_generation_batches(
-                project_id,
-                requirement_analysis_id=active_analysis["id"],
-            )
-
-            if not point_batches:
-                st.warning("当前有效需求分析记录暂无测试点生成批次，请先完成测试点生成。")
-            else:
-                point_batch_options = {
-                    item["id"]: item
-                    for item in point_batches
-                    if item.get("id")
-                }
-                selected_point_batch_id = st.selectbox(
-                    "测试点生成批次",
-                    options=list(point_batch_options.keys()),
-                    format_func=lambda point_batch_id: (
-                        f"{get_status_label(point_batch_options[point_batch_id].get('final_status'))} | "
-                        f"{point_batch_options[point_batch_id].get('generated_at', '')} | "
-                        f"{point_batch_id[:8]}"
-                    ),
-                    key=f"inline_point_batch_{active_analysis['id']}",
+                point_batches = list_test_point_generation_batches(
+                    project_id,
+                    requirement_analysis_id=active_analysis["id"],
                 )
-                approved_points = list_test_points(
-                    batch_id=selected_point_batch_id,
-                    include_deleted=False,
-                    manual_review_status="approved",
-                ) or []
-                st.metric("人工审核通过的测试点数量", len(approved_points))
 
-                if approved_points:
-                    with st.expander(f"查看待生成测试点（{len(approved_points)} 个）"):
-                        for point_index, point in enumerate(approved_points, start=1):
-                            point_content = point.get("current_content") or {}
-                            point_title = (
-                                point_content.get("title")
-                                or point_content.get("name")
-                                or point.get("point_id")
-                                or "未命名测试点"
-                            ) if isinstance(point_content, dict) else point.get("point_id", "未命名测试点")
-                            st.markdown(f"{point_index}. **{html.escape(str(point_title))}**")
+                if not point_batches:
+                    st.warning("当前有效需求分析记录暂无测试点生成批次，请先完成测试点生成。")
                 else:
-                    st.warning("当前批次没有未删除且人工审核通过的测试点，暂时不能生成测试用例。")
+                    # 批次列表按生成时间倒序，直接使用最新测试点批次。
+                    latest_point_batch = point_batches[0]
+                    selected_point_batch_id = latest_point_batch.get("id")
+                    approved_points = list_test_points(
+                        batch_id=selected_point_batch_id,
+                        include_deleted=False,
+                        manual_review_status="approved",
+                    ) or []
 
-                confirmed = st.checkbox(
-                    "我已确认，将处理当前批次内全部人工审核通过的测试点，并允许调用 AI 接口生成测试用例。",
-                    key=f"inline_confirm_generation_{active_analysis['id']}_{selected_point_batch_id}",
-                    disabled=not approved_points,
-                )
-                if st.button(
-                    "开始生成测试用例",
-                    type="primary",
-                    width="stretch",
-                    key=f"inline_run_generation_{active_analysis['id']}_{selected_point_batch_id}",
-                    disabled=not confirmed or not approved_points,
-                ):
-                    try:
-                        from core.testcase_generation_service import run_testcase_generation
-
-                        with st.spinner("AI 正在生成测试用例，请耐心等待。"):
-                            generation_result = run_testcase_generation(
-                                project_id=project_id,
-                                requirement_analysis_id=active_analysis["id"],
-                                test_point_batch_id=selected_point_batch_id,
-                            )
-                        st.session_state[
-                            f"inline_testcase_generation_result_{active_analysis['id']}"
-                        ] = {
-                            "source_batch_id": selected_point_batch_id,
-                            "result": generation_result,
-                        }
-                    except Exception as exc:
-                        st.error(f"测试用例生成执行异常：{exc}")
-
-                saved_generation = st.session_state.get(
-                    f"inline_testcase_generation_result_{active_analysis['id']}"
-                )
-                if (
-                    saved_generation
-                    and saved_generation.get("source_batch_id") == selected_point_batch_id
-                ):
-                    generation_result = saved_generation.get("result") or {}
-                    if generation_result.get("success"):
-                        st.success("测试用例生成流程执行成功。")
+                    if not approved_points:
+                        st.warning("最新测试点批次没有未删除且人工审核通过的测试点，暂时不能生成测试用例。")
                     else:
-                        st.error("测试用例生成流程未能全部成功。")
-                    result_cols = st.columns(3)
-                    result_cols[0].metric("成功处理测试点", generation_result.get("successful_points", 0))
-                    result_cols[1].metric("生成候选用例数", generation_result.get("total_candidates", 0))
-                    result_cols[2].metric("失败测试点", generation_result.get("failed_points", 0))
-                    if generation_result.get("batch_id"):
-                        st.caption(f"测试用例生成批次 ID：{generation_result['batch_id']}")
-                    if generation_result.get("errors"):
-                        with st.expander("查看生成错误详情"):
-                            st.json(generation_result["errors"])
+                        try:
+                            from core.testcase_generation_service import run_testcase_generation
+
+                            with st.spinner(
+                                f"正在使用最新测试点批次（{selected_point_batch_id[:8]}）生成测试用例，请耐心等待。"
+                            ):
+                                generation_result = run_testcase_generation(
+                                    project_id=project_id,
+                                    requirement_analysis_id=active_analysis["id"],
+                                    test_point_batch_id=selected_point_batch_id,
+                                )
+                            st.session_state[generation_result_key] = {
+                                "source_batch_id": selected_point_batch_id,
+                                "result": generation_result,
+                            }
+                        except Exception as exc:
+                            st.error(f"测试用例生成执行异常：{exc}")
+
+        saved_generation = st.session_state.get(generation_result_key)
+        if saved_generation:
+            generation_result = saved_generation.get("result") or {}
+            if generation_result.get("success"):
+                st.success("测试用例生成流程执行成功。")
+            else:
+                st.error("测试用例生成流程未能全部成功。")
+            result_cols = st.columns(3)
+            result_cols[0].metric("成功处理测试点", generation_result.get("successful_points", 0))
+            result_cols[1].metric("生成候选用例数", generation_result.get("total_candidates", 0))
+            result_cols[2].metric("失败测试点", generation_result.get("failed_points", 0))
+            if generation_result.get("batch_id"):
+                st.caption(f"测试用例生成批次 ID：{generation_result['batch_id']}")
+            if generation_result.get("errors"):
+                with st.expander("查看生成错误详情"):
+                    st.json(generation_result["errors"])
         return
 
     # 导出按钮已与文档标识放在同一行。
