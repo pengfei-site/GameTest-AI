@@ -670,8 +670,8 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                 with st.container(key="pending-question-table"):
                     pending_count = sum(1 for row in all_questions if not row["resolution"])
                     st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
-                    # 外层紧凑布局会清除默认纵向间距，显式增加提示文字与表头之间的距离。
-                    st.markdown('<div style="height:20px"></div>', unsafe_allow_html=True)
+                    # 外层紧凑布局会清除默认纵向间距，显式留出提示文字与表头之间的距离。
+                    st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
                     # 待确认问题列表沿用业务规则表格的表头、边框、单元格间距和文字样式。
                     header_cols = st.columns([1.0, 4.2, 4.8], gap=None)
                     for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容"]):
