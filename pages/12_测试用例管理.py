@@ -1,4 +1,5 @@
 import html
+from urllib.parse import urlencode
 
 import streamlit as st
 from components.header import render_header
@@ -262,113 +263,111 @@ def main():
         st.info("暂无符合条件的需求文档。")
         return
 
-    # 使用 Streamlit 原生页面链接直接进入详情页，定位参数由目标页面 URL 接收。
+    # 需求列表使用与测试点中心相同的 HTML 表格结构和样式。
+    table_rows = []
+    for entry in filtered_requirements:
+        document = entry["document"]
+        document_id = str(document.get("id") or "")
+        document_name = str(document.get("document_name") or "未命名需求")
+        active_analysis = active_analysis_by_document.get(document_id)
+        current_batches = (
+            list_generation_batches(
+                project_id,
+                requirement_analysis_id=active_analysis["id"],
+            )
+            if active_analysis and active_analysis.get("id")
+            else []
+        )
+        current_batch = current_batches[0] if current_batches else None
+        batch_label = (
+            f"{current_batch.get('module') or '未命名批次'} | "
+            f"{get_status_label(current_batch.get('status'))} | "
+            f"{str(current_batch.get('id') or '')[:8]}"
+            if current_batch
+            else "暂无当前批次"
+        )
+
+        if current_batch:
+            detail_query = urlencode({
+                "testcase_project_id": str(project_id),
+                "testcase_document_id": document_id,
+            })
+            detail_url = f"/16_测试用例详情?{detail_query}"
+            document_name_cell = (
+                f'<a href="{html.escape(detail_url, quote=True)}" '
+                f'title="查看该需求对应的测试用例详情">'
+                f'{html.escape(document_name)}</a>'
+            )
+        else:
+            document_name_cell = html.escape(document_name)
+
+        table_rows.append(
+            "<tr>"
+            f'<td class="gt-tapd-name">{document_name_cell}</td>'
+            f'<td class="gt-tapd-type">{html.escape(batch_label)}</td>'
+            "</tr>"
+        )
+
     st.html("""
     <style>
-    /* 与测试点中心需求列表保持一致的表头、行高、边框、留白和悬停效果。 */
-    .gt-requirement-list-header {
-        display: grid;
-        grid-template-columns: 65% 35%;
-        align-items: center;
+    .gt-tapd-wrap {
+        width: 100%;
+        overflow-x: auto;
+        border: 1px solid #E5E7EB;
+        border-radius: 8px;
+        background: #FFFFFF;
+    }
+    .gt-tapd-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
+        color: #303133;
+        font-size: 13px;
+    }
+    .gt-tapd-table thead th {
         height: 42px;
         padding: 0 14px;
+        text-align: left;
+        white-space: nowrap;
         color: #606266;
         background: #F5F7FA;
-        border: 1px solid #E4E7ED;
         border-bottom: 1px solid #E4E7ED;
-        border-radius: 8px 8px 0 0;
-        font-size: 13px;
         font-weight: 600;
     }
-    div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows {
-        border: 1px solid #E5E7EB;
-        border-top: 0;
-        border-radius: 0 0 8px 8px;
-        overflow: hidden;
-        background: #FFFFFF;
-    }
-    div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows [data-testid="stHorizontalBlock"] {
-        min-height: 48px;
-        align-items: center;
+    .gt-tapd-table tbody td {
+        height: 48px;
         padding: 7px 14px;
         border-bottom: 1px solid #EBEEF5;
+        vertical-align: middle;
         background: #FFFFFF;
-        box-sizing: border-box;
     }
-    div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows [data-testid="stHorizontalBlock"]:hover {
-        background: #F8FAFD;
-    }
-    div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows [data-testid="stHorizontalBlock"]:last-child {
-        border-bottom: 0;
-    }
-    div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows a[data-testid="stPageLink-NavLink"] {
+    .gt-tapd-table tbody tr:last-child td { border-bottom: 0; }
+    .gt-tapd-table tbody tr:hover td { background: #F8FAFD; }
+    .gt-tapd-table thead th:nth-child(1),
+    .gt-tapd-table tbody td:nth-child(1) { width: 65%; }
+    .gt-tapd-table thead th:nth-child(2),
+    .gt-tapd-table tbody td:nth-child(2) { width: 35%; color: #606266; }
+    .gt-tapd-table .gt-tapd-name a {
         color: #303133;
         text-decoration: none;
-        font-size: 13px;
         font-weight: 500;
-        padding: 0;
-        min-height: 0;
-        background: transparent;
     }
-    div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows a[data-testid="stPageLink-NavLink"]:hover {
+    .gt-tapd-table .gt-tapd-name a:hover {
         color: #6D5CE7;
         text-decoration: underline;
     }
-    div[data-testid="stVerticalBlock"].st-key-testcase_requirement_rows [data-testid="stMarkdownContainer"] {
-        font-size: 13px;
-        color: #606266;
+    @media (max-width: 640px) {
+        .gt-tapd-table { min-width: 560px; }
     }
     </style>
     """)
-    st.html(
-        '<div class="gt-requirement-list-header">'
-        '<span>需求名称</span><span>当前批次</span></div>'
+    table_html = (
+        '<div class="gt-tapd-wrap"><table class="gt-tapd-table">'
+        '<thead><tr><th>需求名称</th><th>当前批次</th></tr></thead>'
+        '<tbody>' + "".join(table_rows) + '</tbody></table></div>'
     )
-    with st.container(key="testcase_requirement_rows"):
-        for entry in filtered_requirements:
-            document = entry["document"]
-            document_id = str(document.get("id") or "")
-            document_name = str(document.get("document_name") or "未命名需求")
-            active_analysis = active_analysis_by_document.get(document_id)
-            current_batches = (
-                list_generation_batches(
-                    project_id,
-                    requirement_analysis_id=active_analysis["id"],
-                )
-                if active_analysis and active_analysis.get("id")
-                else []
-            )
-            current_batch = current_batches[0] if current_batches else None
-            batch_label = (
-                f"{current_batch.get('module') or '未命名批次'} | "
-                f"{get_status_label(current_batch.get('status'))} | "
-                f"{str(current_batch.get('id') or '')[:8]}"
-                if current_batch
-                else "暂无当前批次"
-            )
-            name_col, batch_col = st.columns([65, 35], gap="small")
-            with name_col:
-                if current_batch:
-                    st.page_link(
-                        "pages/16_测试用例详情.py",
-                        label=document_name,
-                        query_params={
-                            "testcase_project_id": str(project_id),
-                            "testcase_document_id": document_id,
-                        },
-                    )
-                else:
-                    st.markdown(
-                        f'<span style="color:#303133;font-size:13px">'
-                        f'{html.escape(document_name)}</span>',
-                        unsafe_allow_html=True,
-                    )
-            with batch_col:
-                st.markdown(
-                    f'<span style="color:#606266;font-size:13px">'
-                    f'{html.escape(batch_label)}</span>',
-                    unsafe_allow_html=True,
-                )
+    st.html(table_html)
 
 
 
