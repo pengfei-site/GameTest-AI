@@ -1835,7 +1835,9 @@ else:
         padding: 7px 10px;
         color: #303133;
         font-size: 13px;
-        overflow-wrap: anywhere;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
     /* 保留原有行间距压缩规则，避免测试点记录之间的距离变大。 */
     [class*="st-key-tp-list-row-"] {
@@ -1934,10 +1936,19 @@ else:
 
     # 表头与所有测试点行放在同一容器中，使用与需求列表相同的零间距布局。
     with st.container(key="tp-list-shell"):
-        header_cols = st.columns([16, 34, 20, 30], gap="small")
+        list_column_widths = [10, 14, 16, 16, 16, 8, 20]
+        header_cols = st.columns(list_column_widths, gap="small")
         for col, label in zip(
             header_cols,
-            ("测试点编号", "测试点名称", "AI审核状态", "操作"),
+            (
+                "测试点编号",
+                "测试点名称",
+                "测试目标",
+                "覆盖描述",
+                "来源规则",
+                "AI审核状态",
+                "操作",
+            ),
         ):
             with col:
                 st.html(f'<div class="tp-list-header-cell">{label}</div>')
@@ -1948,6 +1959,21 @@ else:
             point_internal_id = point.get("id")
             point_id = html.escape(str(point.get("point_id") or "未知编号"))
             point_title = html.escape(str(get_point_title(point)))
+            point_content = point.get("current_content") or {}
+            if not isinstance(point_content, dict):
+                point_content = {}
+
+            objective_text = str(point_content.get("test_objective") or "").strip()
+            coverage_text = str(point_content.get("coverage_description") or "").strip()
+            source_rule_text = str(point_content.get("source_rule") or "").strip()
+
+            objective_display = html.escape(objective_text or "暂无")
+            coverage_display = html.escape(coverage_text or "暂无")
+            source_rule_display = html.escape(source_rule_text or "暂无")
+            objective_title = html.escape(objective_text or "暂无")
+            coverage_title = html.escape(coverage_text or "暂无")
+            source_rule_title = html.escape(source_rule_text or "暂无")
+
             is_deleted = bool(point.get("is_deleted"))
 
             is_expanded = expanded_test_point_id == point_internal_id
@@ -1966,15 +1992,33 @@ else:
                         st.session_state["expanded_test_point_id"] = point_internal_id
                     st.rerun()
 
-                row_cols = st.columns([16, 34, 20, 30], gap="small")
+                row_cols = st.columns(list_column_widths, gap="small")
                 with row_cols[0]:
                     st.html(
                         f'<div class="tp-list-row-cell tp-list-id-cell">'
                         f'<span class="tp-list-expand-arrow">{arrow}</span>{point_id}</div>'
                     )
                 with row_cols[1]:
-                    st.html(f'<div class="tp-list-row-cell">{point_title}</div>')
+                    st.html(
+                        f'<div class="tp-list-row-cell" title="{point_title}">'
+                        f'{point_title}</div>'
+                    )
                 with row_cols[2]:
+                    st.html(
+                        f'<div class="tp-list-row-cell" title="{objective_title}">'
+                        f'{objective_display}</div>'
+                    )
+                with row_cols[3]:
+                    st.html(
+                        f'<div class="tp-list-row-cell" title="{coverage_title}">'
+                        f'{coverage_display}</div>'
+                    )
+                with row_cols[4]:
+                    st.html(
+                        f'<div class="tp-list-row-cell" title="{source_rule_title}">'
+                        f'{source_rule_display}</div>'
+                    )
+                with row_cols[5]:
                     ai_review_status = str(point.get("ai_review_status") or "").strip()
                     ai_status_labels = {
                         "approved": ("通过", "tp-list-tag-success"),
@@ -1991,7 +2035,7 @@ else:
                         f'<span class="tp-list-tag {ai_status_class}">'
                         f'{html.escape(ai_status_label)}</span></div>'
                     )
-                with row_cols[3]:
+                with row_cols[6]:
                     action_cols = st.columns(3, gap="small")
                     with action_cols[0]:
                         if is_deleted:
