@@ -23,7 +23,9 @@ from core.time_utils import format_local_datetime
 from core.testpoint_edit_service import edit_test_point
 from database.repositories.generation_batch_repository import (
     get_generation_batch,
+    list_generation_batches,
 )
+from core.testpoint_generation_service import run_testpoint_generation
 
 from core.testpoint_review_service import (
     MANUAL_REVIEW_ENABLED,
@@ -1414,13 +1416,17 @@ active_analysis = next(
 )
 active_analysis_id = str(active_analysis.get("id") or "") if active_analysis else ""
 
-# 仅当当前分析范围内存在未逻辑删除、且关联生成批次的测试点时，
-# 才认为当前界面存在可展示的测试点批次。
-has_displayable_batches = any(
-    not point.get("is_deleted")
-    and point.get("batch_id") not in (None, "")
-    for point in all_document_points
+# 按当前有效需求分析记录查询真实生成批次，避免仅根据测试点记录误判批次是否存在。
+current_generation_batches = (
+    list_generation_batches(
+        project_id=selected_project_id,
+        requirement_analysis_id=active_analysis_id,
+    )
+    if active_analysis_id
+    else []
 )
+has_generation_batches = bool(current_generation_batches)
+
 batch_filter_options = {}
 for batch_id, batch_points in document_batch_points.items():
     batch_key = str(batch_id) if batch_id not in (None, "") else "__NO_BATCH__"
@@ -1474,8 +1480,53 @@ st.caption(
     f"文档标识：{selected_document.get('document_key') or selected_document.get('id')}"
 )
 
-# 卡片下方快捷入口：查看测试用例直接进入测试用例管理页面。
-with st.container():
+# 卡片下方快捷入口：无测试点生成批次时提供生成入口。
+generation_message = st.session_state.pop(
+    "test_point_generation_success_message",
+    None,
+)
+if generation_message:
+    st.success(generation_message)
+
+if not has_generation_batches:
+    generation_col, testcase_col = st.columns([1, 1], gap="medium")
+    with generation_col:
+        if st.button(
+            "测试点生成",
+            key=f"generate_test_points_{selected_document_id}",
+            type="primary",
+            width="stretch",
+            disabled=not active_analysis_id or selected_project.get("status") != "active",
+            help=(
+                "请先完成当前需求版本的结构化分析。"
+                if not active_analysis_id
+                else "归档项目不能生成新的测试点批次。"
+                if selected_project.get("status") != "active"
+                else None
+            ),
+        ):
+            try:
+                with st.spinner("AI 正在生成测试点，请稍候..."):
+                    generation_result = run_testpoint_generation(
+                        project_id=selected_project_id,
+                        requirement_analysis_id=active_analysis_id,
+                    )
+                st.session_state["test_point_generation_success_message"] = (
+                    f"测试点生成完成，已生成 {generation_result.get('generated_count', 0)} 条，"
+                    f"成功保存 {generation_result.get('saved_count', 0)} 条。"
+                )
+                st.rerun()
+            except Exception as exc:
+                st.error(f"测试点生成失败：{exc}")
+    with testcase_col:
+        if st.button(
+            "查看测试用例",
+            key=f"open_testcase_management_{selected_document_id}",
+            type="primary",
+            width="stretch",
+        ):
+            st.switch_page("pages/12_测试用例管理.py")
+else:
     if st.button(
         "查看测试用例",
         key=f"open_testcase_management_{selected_document_id}",
