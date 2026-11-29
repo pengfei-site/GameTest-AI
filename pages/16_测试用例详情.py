@@ -1918,18 +1918,25 @@ def main():
             st.html(
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
             )
-        st.caption(
-            f"文档标识：{document.get('document_key') or document.get('id')}"
+        document_id_col, generation_col = st.columns(
+            [5, 1.5],
+            vertical_alignment="center",
         )
-        st.info("当前需求暂无测试用例生成批次。")
+        with document_id_col:
+            st.caption(
+                f"文档标识：{document.get('document_key') or document.get('id')}"
+            )
         generation_panel_key = f"show_inline_testcase_generation_{active_analysis['id']}"
-        if st.button(
-            "测试用例生成",
-            type="primary",
-            key=f"start_testcase_generation_{active_analysis['id']}",
-            width="stretch",
-        ):
-            st.session_state[generation_panel_key] = True
+        with generation_col:
+            if st.button(
+                "测试用例生成",
+                type="primary",
+                key=f"start_testcase_generation_{active_analysis['id']}",
+                width="stretch",
+            ):
+                st.session_state[generation_panel_key] = True
+
+        st.info("当前需求暂无测试用例生成批次。")
 
         if st.session_state.get(generation_panel_key):
             st.divider()
