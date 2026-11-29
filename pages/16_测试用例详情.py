@@ -1885,7 +1885,6 @@ def main():
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
             )
             batch_id = batch["id"]
-            show_export(batch_id)
     else:
         with st.container(key="tc-scope-summary-card"):
             st.html(
@@ -1910,6 +1909,9 @@ def main():
             st.session_state["ai_generation_analysis_id"] = active_analysis["id"]
             st.switch_page("pages/11_AI测试用例生成.py")
         return
+
+    # 导出按钮位于需求卡片外部，靠右对齐。
+    show_export(batch_id)
 
     candidates = [
         item for item in list_candidates_by_batch(batch_id)
