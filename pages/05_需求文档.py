@@ -436,7 +436,8 @@ requirement_items = []
 for key, versions in requirement_groups.items():
     active_versions = [item for item in versions if item.get("is_active") and not item["is_deleted"]]
     available_versions = [item for item in versions if not item["is_deleted"]]
-    display_version = active_versions[0] if active_versions else (available_versions[0] if available_versions else versions[0])
+    # 需求列表始终展示未删除版本中版本号最高的版本，不受手动设定的有效版本影响。
+    display_version = max(available_versions or versions, key=lambda item: int(item.get("version") or 0))
     requirement_items.append({
         "document": display_version,
         "version_count": len(versions),
