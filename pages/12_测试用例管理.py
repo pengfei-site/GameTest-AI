@@ -1907,24 +1907,14 @@ def main():
         st.info("暂无符合条件的测试用例。")
         return
 
-    # 列表字段与 Excel「测试用例」工作表保持一致，首列提供多选能力。
+    # 列表字段与 Excel「测试用例」工作表保持一致，采用需求列表的表格样式。
     export_headers = [
         "用例编号", "用例标题", "测试目的", "优先级",
         "前置条件", "测试步骤", "预期结果", "后置条件",
     ]
-    column_widths = [0.55, 1.0, 1.55, 1.55, 0.7, 1.45, 1.65, 1.65, 1.45]
 
-    # 表头
-    header_columns = st.columns(column_widths, gap="small")
-    with header_columns[0]:
-        st.markdown("**选择**")
-    for column, label in zip(header_columns[1:], export_headers):
-        with column:
-            st.markdown(f"**{label}**")
-
-    selected_candidate_ids = []
+    table_rows = []
     for item in filtered_candidates:
-        candidate_id = item["id"]
         item_content = get_candidate_content(item)
         steps = item_content.get("steps", []) or []
 
@@ -1959,137 +1949,74 @@ def main():
             expected_text or "-",
             postconditions_text or "-",
         ]
-
-        row_columns = st.columns(column_widths, gap="small")
-        with row_columns[0]:
-            if st.checkbox(
-                "选择",
-                key=f"testcase_row_select_{batch_id}_{candidate_id}",
-                label_visibility="collapsed",
-            ):
-                selected_candidate_ids.append(candidate_id)
-
-        for column, value in zip(row_columns[1:], row_values):
-            with column:
-                safe_value = html.escape(value).replace("\n", "<br>")
-                st.html(
-                    '<div class="gt-tc-list-cell">'
-                    f'{safe_value}'
-                    '</div>'
-                )
-
-        st.html('<div class="gt-tc-list-row-divider"></div>')
+        cells = "".join(
+            f'<td class="gt-tc-cell gt-tc-cell-{cell_index + 1}">'
+            f'{html.escape(value).replace(chr(10), "<br>")}</td>'
+            for cell_index, value in enumerate(row_values)
+        )
+        table_rows.append(f"<tr>{cells}</tr>")
 
     st.html("""
     <style>
-    .gt-tc-list-cell {
-        min-height: 42px;
-        padding: 11px 8px;
+    .gt-tc-list-wrap {
+        width: 100%;
+        overflow-x: auto;
+        border: 1px solid #E5E7EB;
+        border-radius: 8px;
+        background: #FFFFFF;
+    }
+    .gt-tc-list-table {
+        width: 100%;
+        min-width: 1280px;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
         color: #303133;
         font-size: 13px;
+    }
+    .gt-tc-list-table thead th {
+        height: 42px;
+        padding: 0 12px;
+        text-align: left;
+        white-space: nowrap;
+        color: #606266;
+        background: #F5F7FA;
+        border-bottom: 1px solid #E4E7ED;
+        font-weight: 600;
+        vertical-align: middle;
+    }
+    .gt-tc-list-table tbody td {
+        padding: 11px 12px;
+        border-bottom: 1px solid #EBEEF5;
+        vertical-align: top;
+        background: #FFFFFF;
         line-height: 1.7;
+        white-space: normal;
         overflow-wrap: anywhere;
         word-break: break-word;
-        border-bottom: 1px solid #EBEEF5;
     }
-    .gt-tc-list-row-divider {
-        border-bottom: 1px solid #EBEEF5;
-        margin: 0 0 4px 0;
-    }
-    div[data-testid="stCheckbox"] {
-        padding-top: 8px;
-    }
+    .gt-tc-list-table tbody tr:last-child td { border-bottom: 0; }
+    .gt-tc-list-table tbody tr:hover td { background: #F8FAFD; }
+    .gt-tc-list-table th:nth-child(1), .gt-tc-list-table td:nth-child(1) { width: 9%; }
+    .gt-tc-list-table th:nth-child(2), .gt-tc-list-table td:nth-child(2) { width: 14%; }
+    .gt-tc-list-table th:nth-child(3), .gt-tc-list-table td:nth-child(3) { width: 14%; }
+    .gt-tc-list-table th:nth-child(4), .gt-tc-list-table td:nth-child(4) { width: 7%; }
+    .gt-tc-list-table th:nth-child(5), .gt-tc-list-table td:nth-child(5) { width: 13%; }
+    .gt-tc-list-table th:nth-child(6), .gt-tc-list-table td:nth-child(6) { width: 15%; }
+    .gt-tc-list-table th:nth-child(7), .gt-tc-list-table td:nth-child(7) { width: 15%; }
+    .gt-tc-list-table th:nth-child(8), .gt-tc-list-table td:nth-child(8) { width: 13%; }
+    .gt-tc-list-table td:first-child { color: #606266; }
     </style>
     """)
-
-    # 对当前筛选结果提供全选与批量人工审核操作。
-    select_all_key = f"testcase_select_all_{batch_id}"
-    if st.checkbox(
-        "全选当前筛选结果",
-        key=select_all_key,
-    ):
-        selected_candidate_ids = [
-            item["id"] for item in filtered_candidates
-        ]
-
-    selected_pending_ids = [
-        item["id"] for item in filtered_candidates
-        if item["id"] in selected_candidate_ids
-        and item.get("manual_review_status") == "pending"
-    ]
-    st.caption(
-        f"已选择 {len(selected_candidate_ids)} 条；"
-        f"其中待审核 {len(selected_pending_ids)} 条可执行批量审核。"
+    table_html = (
+        '<div class="gt-tc-list-wrap"><table class="gt-tc-list-table">'
+        '<thead><tr>'
+        + "".join(f"<th>{html.escape(label)}</th>" for label in export_headers)
+        + "</tr></thead><tbody>"
+        + "".join(table_rows)
+        + "</tbody></table></div>"
     )
-
-    if selected_candidate_ids:
-        bulk_columns = st.columns([1, 1, 2])
-        with bulk_columns[0]:
-            if st.button(
-                "批量审核通过",
-                key=f"selected_batch_approve_{batch_id}",
-                type="primary",
-                disabled=not selected_pending_ids,
-            ):
-                try:
-                    with st.spinner("正在逐条执行审核通过..."):
-                        result = batch_approve_candidates(selected_pending_ids)
-                    st.session_state[f"selected_batch_review_result_{batch_id}"] = {
-                        "action": "approve",
-                        "result": result,
-                    }
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"批量审核通过执行失败：{exc}")
-
-        with bulk_columns[1]:
-            reject_reason = st.text_input(
-                "批量驳回原因",
-                key=f"selected_batch_reject_reason_{batch_id}",
-                placeholder="填写驳回原因",
-                label_visibility="collapsed",
-            )
-            if st.button(
-                "批量驳回",
-                key=f"selected_batch_reject_{batch_id}",
-                disabled=not selected_pending_ids,
-            ):
-                if not reject_reason.strip():
-                    st.warning("请先填写批量驳回原因")
-                else:
-                    try:
-                        with st.spinner("正在逐条执行驳回..."):
-                            result = batch_reject_candidates(
-                                selected_pending_ids,
-                                reason=reject_reason.strip(),
-                            )
-                        st.session_state[f"selected_batch_review_result_{batch_id}"] = {
-                            "action": "reject",
-                            "result": result,
-                        }
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"批量驳回执行失败：{exc}")
-
-    saved_selected_result = st.session_state.get(
-        f"selected_batch_review_result_{batch_id}"
-    )
-    if isinstance(saved_selected_result, dict):
-        result = saved_selected_result.get("result") or {}
-        st.markdown("#### 最近一次所选用例批量审核结果")
-        metric1, metric2, metric3 = st.columns(3)
-        metric1.metric("处理总数", result.get("total", 0))
-        metric2.metric("成功", result.get("succeeded", 0))
-        metric3.metric("失败", result.get("failed", 0))
-        for result_item in result.get("results", []):
-            if result_item.get("success"):
-                st.success(f"候选 {result_item.get('candidate_id', '-')[:8]}：处理成功")
-            else:
-                st.error(
-                    f"候选 {result_item.get('candidate_id', '-')[:8]}：处理失败。"
-                    f"原因：{result_item.get('error') or '未知错误'}"
-                )
-
+    st.html(table_html)
 
 
 
