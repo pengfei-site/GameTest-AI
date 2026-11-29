@@ -1,8 +1,6 @@
 from database.connection import get_connection
 
 
-VALID_RESOLUTION_STATUSES = {"pending", "confirmed", "modified"}
-
 
 def list_question_resolutions(analysis_id: str) -> dict:
     """查询指定需求分析记录下的人工确认结果，以 question_id 为键。"""
@@ -22,24 +20,19 @@ def list_question_resolutions(analysis_id: str) -> dict:
 def save_question_resolution(
     analysis_id: str,
     question_id: str,
-    status: str,
     resolution: str = "",
     comment: str = "",
 ) -> dict:
-    """保存待确认点的人工确认结果，不修改 requirement_analyses.analysis_json。"""
-    if status not in VALID_RESOLUTION_STATUSES:
-        raise ValueError("不支持的待确认点处理状态。")
+    """保存待确认点确认内容；状态由确认内容是否为空自动决定。"""
 
     analysis_id = str(analysis_id or "").strip()
     question_id = str(question_id or "").strip()
     resolution = str(resolution or "").strip()
     comment = str(comment or "").strip()
+    status = "confirmed" if resolution else "pending"
 
     if not analysis_id or not question_id:
         raise ValueError("缺少需求分析记录或待确认点标识。")
-    if status in {"confirmed", "modified"} and not resolution:
-        raise ValueError("确认内容不能为空。")
-
     with get_connection(write=True) as conn:
         analysis = conn.execute(
             "SELECT id FROM requirement_analyses WHERE id = ?",
