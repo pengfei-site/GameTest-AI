@@ -84,7 +84,7 @@ st.html(f"""
 .gt-detail-hero {{ background:#FFFFFF; border:1px solid #E7EAF1; border-radius:12px; padding:20px 22px; margin:8px 0 20px; box-shadow:0 2px 8px rgba(31,41,55,.04); }}
 .gt-detail-title {{ color:#302D50; font-size:20px; line-height:1.45; font-weight:750; }}
 .gt-detail-current-version {{ flex-shrink:0; color:#5D50A8; background:#F1EFFF; border:1px solid #E6E1FF; border-radius:999px; padding:6px 12px; font-size:12px; font-weight:700; white-space:nowrap; }}
-.gt-detail-sub {{ color:#8490A3; font-size:12px; line-height:1.7; margin-top:10px; }}
+.gt-detail-sub {{ color:#8490A3; font-size:14px; line-height:1.7; margin:0; }}
 .gt-detail-version {{ border:1px solid #E7EAF1; border-radius:10px; padding:12px 14px; margin:7px 0; background:#fff; }}
 [class*="st-key-question_resolution_display_"] button {{ width:100%; display:flex !important; justify-content:flex-start !important; align-items:flex-start !important; text-align:left !important; white-space:pre-wrap; overflow-wrap:anywhere; color:#303133 !important; background:#FFFFFF !important; border:0 !important; box-shadow:none !important; border-radius:0 !important; padding:11px 14px !important; min-height:0 !important; height:auto !important; font-size:13px !important; font-weight:400 !important; line-height:1.65 !important; border-bottom:1px solid #EBEEF5 !important; }}
 [class*="st-key-question_resolution_display_"] button > div {{ width:100% !important; flex:1 1 100% !important; text-align:left !important; justify-content:flex-start !important; }}
@@ -143,6 +143,12 @@ st.html(f"""
 }}
 .st-key-requirement-detail-card [data-testid="stVerticalBlock"] {{
   background: transparent !important;
+  gap: 10px !important;
+  row-gap: 10px !important;
+}}
+.st-key-requirement-detail-card [data-testid="stElementContainer"] {{
+  margin-block: 0 !important;
+  padding-block: 0 !important;
 }}
 /* 分类导航改用 Streamlit segmented_control，不再渲染 Radio 圆点 */
 div[data-testid="stSegmentedControl"] [role="group"] {{
@@ -184,9 +190,11 @@ with st.container(border=True, key="requirement-detail-card"):
         else "当前有效版本" if current.get("is_active")
         else "历史版本"
     )
-    st.caption(
-        f"所属项目：{project_name}　·　版本状态：{current_version_status}　·　创建时间：{current.get('created_at') or '暂无'}　·　历史版本：{len(versions)} 个"
+    summary_text = (
+        f"所属项目：{project_name}　·　版本状态：{current_version_status}　·　"
+        f"创建时间：{current.get('created_at') or '暂无'}　·　历史版本：{len(versions)} 个"
     )
+    st.html(f'<div class="gt-detail-sub">{html.escape(summary_text)}</div>')
 
 doc_id_col, analysis_action_col, test_point_action_col, original_action_col = st.columns([5, 2, 1.3, 1.5], vertical_alignment="center")
 with doc_id_col:
