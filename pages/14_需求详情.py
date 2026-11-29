@@ -545,13 +545,6 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
             for key, value in groups.items()
         }
 
-        status_label = "当前最新有效分析" if analysis_is_active else "历史分析记录"
-        status_color = "#24734B" if analysis_is_active else "#85899A"
-        st.markdown(
-            f'<div class="gt-analysis-module"><span class="gt-analysis-index">分析记录 {record_index}</span>'
-            f'<span style="margin-left:auto;color:{status_color};font-size:12px;font-weight:600;">{status_label}</span></div>',
-            unsafe_allow_html=True,
-        )
         metric_cols = st.columns(4)
         metric_items = [
             ("open_questions", "待确认问题"),
