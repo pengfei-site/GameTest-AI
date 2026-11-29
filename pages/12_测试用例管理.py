@@ -1789,23 +1789,12 @@ def main():
 
     analyses = list_requirement_analyses(project_id)
 
-    analysis_record_numbers = {}
     active_analysis_by_document = {}
-    document_analysis_counts = {}
 
-    # 与测试点中心保持一致：按分析记录返回顺序编号，并定位当前有效分析记录。
+    # 定位每份需求文档当前有效的分析记录。
     for item in analyses:
         document_id = str(item.get("document_id") or "")
-        if not document_id:
-            continue
-
-        document_analysis_counts[document_id] = (
-            document_analysis_counts.get(document_id, 0) + 1
-        )
-        analysis_id = str(item.get("id") or "")
-        analysis_record_numbers[analysis_id] = document_analysis_counts[document_id]
-
-        if item.get("is_active"):
+        if document_id and item.get("is_active"):
             active_analysis_by_document[document_id] = item
 
     requirement_groups = {}
@@ -1836,7 +1825,7 @@ def main():
         })
 
     render_section("需求列表")
-    st.caption("集中查看当前项目的需求文档及其当前分析记录。")
+    st.caption("集中查看当前项目的需求文档及其当前测试用例生成批次。")
 
     search_col, filter_col = st.columns(
         [12, 1],
@@ -1892,15 +1881,26 @@ def main():
             document_id = str(document.get("id") or "")
             document_name = str(document.get("document_name") or "未命名需求")
             active_analysis = active_analysis_by_document.get(document_id)
-            analysis_label = (
-                f"分析记录 {analysis_record_numbers.get(str(active_analysis.get('id') or ''), '')}"
-                if active_analysis
-                else "暂无有效分析记录"
+            current_batches = (
+                list_generation_batches(
+                    project_id,
+                    requirement_analysis_id=active_analysis["id"],
+                )
+                if active_analysis and active_analysis.get("id")
+                else []
+            )
+            current_batch = current_batches[0] if current_batches else None
+            batch_label = (
+                f"{current_batch.get('module') or '未命名批次'} | "
+                f"{get_status_label(current_batch.get('status'))} | "
+                f"{str(current_batch.get('id') or '')[:8]}"
+                if current_batch
+                else "暂无当前批次"
             )
             table_rows.append(
                 "<tr>"
                 f'<td class="gt-tapd-name">{html.escape(document_name)}</td>'
-                f'<td class="gt-tapd-type">{html.escape(analysis_label)}</td>'
+                f'<td class="gt-tapd-type">{html.escape(batch_label)}</td>'
                 "</tr>"
             )
 
@@ -1955,7 +1955,7 @@ def main():
         """)
         table_html = (
             '<div class="gt-tapd-wrap"><table class="gt-tapd-table">'
-            '<thead><tr><th>需求名称</th><th>当前分析记录</th></tr></thead>'
+            '<thead><tr><th>需求名称</th><th>当前批次</th></tr></thead>'
             '<tbody>' + "".join(table_rows) + '</tbody></table></div>'
         )
         st.html(table_html)
