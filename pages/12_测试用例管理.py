@@ -304,10 +304,17 @@ def main():
             + "&open_testcase_detail_document="
             + __import__("urllib.parse", fromlist=["quote"]).quote(document_id)
         )
+        if current_batch:
+            document_name_cell = (
+                f'<a href="{html.escape(detail_url, quote=True)}" '
+                f'title="查看该需求对应的测试用例详情">{html.escape(document_name)}</a>'
+            )
+        else:
+            document_name_cell = html.escape(document_name)
+
         table_rows.append(
             "<tr>"
-            f'<td class="gt-tapd-name"><a href="{html.escape(detail_url, quote=True)}" '
-            f'title="查看该需求对应的测试用例详情">{html.escape(document_name)}</a></td>'
+            f'<td class="gt-tapd-name">{document_name_cell}</td>'
             f'<td class="gt-tapd-type">{html.escape(batch_label)}</td>'
             "</tr>"
         )
