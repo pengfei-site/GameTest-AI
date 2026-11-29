@@ -1928,21 +1928,21 @@ def main():
         item_content = get_candidate_content(item)
         steps = item_content.get("steps", []) or []
 
-        actions_text = "\\n".join(
+        actions_text = "\n".join(
             f"{step.get('step_no', step_index + 1)}. {step.get('action', '')}"
             for step_index, step in enumerate(steps)
         )
-        expected_text = "\\n".join(
+        expected_text = "\n".join(
             f"{step.get('step_no', step_index + 1)}. {step.get('expected_result', '')}"
             for step_index, step in enumerate(steps)
         )
-        preconditions_text = "\\n".join(
+        preconditions_text = "\n".join(
             f"{condition_index}. {condition}"
             for condition_index, condition in enumerate(
                 item_content.get("preconditions", []) or [], start=1
             )
         )
-        postconditions_text = "\\n".join(
+        postconditions_text = "\n".join(
             f"{condition_index}. {condition}"
             for condition_index, condition in enumerate(
                 item_content.get("postconditions", []) or [], start=1
@@ -1971,7 +1971,7 @@ def main():
 
         for column, value in zip(row_columns[1:], row_values):
             with column:
-                safe_value = html.escape(value).replace("\\n", "<br>")
+                safe_value = html.escape(value).replace("\n", "<br>")
                 st.html(
                     '<div class="gt-tc-list-cell">'
                     f'{safe_value}'
