@@ -86,7 +86,28 @@ def init_db():
         )
         """,
 
-        # 4. AI 测试点生成批次
+        # 4. 需求分析待确认点人工处理结果
+        """
+        CREATE TABLE IF NOT EXISTS requirement_analysis_question_resolutions (
+            id TEXT PRIMARY KEY,
+            analysis_id TEXT NOT NULL,
+            question_id TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'confirmed', 'modified')),
+            resolution TEXT NOT NULL DEFAULT '',
+            comment TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+            FOREIGN KEY (analysis_id)
+                REFERENCES requirement_analyses(id)
+                ON DELETE RESTRICT,
+
+            UNIQUE (analysis_id, question_id)
+        )
+        """,
+
+        # 5. AI 测试点生成批次
         """
         CREATE TABLE IF NOT EXISTS generation_batches (
             id TEXT PRIMARY KEY,
@@ -116,7 +137,7 @@ def init_db():
         )
         """,
 
-        # 5. 测试点
+        # 6. 测试点
         """
         CREATE TABLE IF NOT EXISTS test_points (
             id TEXT PRIMARY KEY,
@@ -161,7 +182,7 @@ def init_db():
         )
         """,
 
-        # 6. 测试点操作历史
+        # 7. 测试点操作历史
         """
         CREATE TABLE IF NOT EXISTS test_point_history (
             id TEXT PRIMARY KEY,
@@ -201,7 +222,7 @@ def init_db():
         # 二、MVP-1 测试用例生成及管理数据表
         # ============================================================
 
-        # 7. 测试用例生成批次
+        # 8. 测试用例生成批次
         """
         CREATE TABLE IF NOT EXISTS test_case_generation_batches (
             id TEXT PRIMARY KEY,
@@ -242,7 +263,7 @@ def init_db():
         )
         """,
 
-        # 8. 测试用例生成批次选点
+        # 9. 测试用例生成批次选点
         """
         CREATE TABLE IF NOT EXISTS test_case_generation_batch_points (
             id TEXT PRIMARY KEY,
@@ -266,7 +287,7 @@ def init_db():
         )
         """,
 
-        # 9. AI 候选测试用例
+        # 10. AI 候选测试用例
         """
         CREATE TABLE IF NOT EXISTS test_case_candidates (
             id TEXT PRIMARY KEY,
@@ -305,7 +326,7 @@ def init_db():
         )
         """,
 
-        # 10. 候选测试用例版本
+        # 11. 候选测试用例版本
         """
         CREATE TABLE IF NOT EXISTS test_case_candidate_versions (
             id TEXT PRIMARY KEY,
@@ -336,7 +357,7 @@ def init_db():
         )
         """,
 
-        # 11. Python 自动校验记录
+        # 12. Python 自动校验记录
         """
         CREATE TABLE IF NOT EXISTS test_case_validation_records (
             id TEXT PRIMARY KEY,
@@ -364,7 +385,7 @@ def init_db():
         )
         """,
 
-        # 12. AI Reviewer 审查记录
+        # 13. AI Reviewer 审查记录
         """
         CREATE TABLE IF NOT EXISTS test_case_reviewer_records (
             id TEXT PRIMARY KEY,
@@ -394,7 +415,7 @@ def init_db():
         )
         """,
 
-        # 13. 人工审核记录
+        # 14. 人工审核记录
         """
         CREATE TABLE IF NOT EXISTS test_case_manual_reviews (
             id TEXT PRIMARY KEY,
@@ -427,7 +448,7 @@ def init_db():
         )
         """,
 
-        # 14. AI Reviewer 人工确认记录
+        # 15. AI Reviewer 人工确认记录
         """
         CREATE TABLE IF NOT EXISTS test_case_reviewer_confirmations (
             id TEXT PRIMARY KEY,
@@ -494,6 +515,11 @@ def init_db():
         """
         CREATE INDEX IF NOT EXISTS idx_requirement_analyses_document
         ON requirement_analyses(document_id)
+        """,
+
+        """
+        CREATE INDEX IF NOT EXISTS idx_requirement_question_resolutions_analysis
+        ON requirement_analysis_question_resolutions(analysis_id, status)
         """,
 
         """
@@ -624,7 +650,7 @@ def init_db():
 
     with get_connection() as conn:
 
-        # 创建全部十四张数据表
+        # 创建全部十五张数据表
         for sql in tables:
             conn.execute(sql)
 
@@ -742,7 +768,7 @@ def init_db():
     print("GameTest AI 数据库初始化完成！")
     print("核心数据表：6 张")
     print("MVP-1 新增数据表：8 张")
-    print("业务数据表总计：14 张")
+    print("业务数据表总计：15 张")
     print("数据库索引：初始化完成")
 
 
