@@ -9,7 +9,6 @@ from database.repositories.document_repository import (
     get_document,
     soft_delete_document,
     restore_document,
-    set_active_document_version,
 )
 
 
@@ -308,7 +307,7 @@ with overview_stats_col:
         for col, value, label in zip(
             stat_cols,
             [total_document_count, total_active_versions, total_history_versions],
-            ["需求文档", "有效版本", "历史版本"],
+            ["需求文档", "当前有效版本", "历史版本"],
         ):
             with col:
                 st.metric(label, value)
@@ -337,7 +336,7 @@ with left_col:
     )
     document_status_filter = st.selectbox(
         "版本显示范围",
-        options=["有效版本", "全部版本"],
+        options=["当前有效版本", "全部版本"],
         index=1,
         key="version_status_filter",
     )
@@ -346,7 +345,7 @@ with left_col:
     keyword = search_keyword.strip().lower()
     for key, all_versions in document_groups.items():
         active_versions = [doc for doc in all_versions if doc.get("is_active") and not doc["is_deleted"]]
-        visible_versions = active_versions if document_status_filter == "有效版本" else all_versions
+        visible_versions = active_versions if document_status_filter == "当前有效版本" else all_versions
         if not visible_versions:
             continue
         display_document = active_versions[0] if active_versions else all_versions[0]
@@ -371,7 +370,7 @@ with left_col:
 
     for key, versions, all_versions, active_versions, display_document in filtered_groups:
         is_selected = key == selected_key
-        latest_label = f"V{active_versions[0]['version']}" if active_versions else "暂无有效版本"
+        latest_label = f"V{active_versions[0]['version']}" if active_versions else "暂无未删除版本"
         doc_name = html.escape(str(display_document.get("document_name") or "未命名文档"))
         doc_key = html.escape(str(key))
         card_class = "gt-version-doc gt-version-doc-active" if is_selected else "gt-version-doc"
@@ -434,22 +433,15 @@ with right_col:
     version_meta = st.columns(3)
     version_meta[0].metric("版本号", f"V{selected_version['version']}")
     version_meta[1].metric("创建时间", format_local_datetime(selected_version.get("created_at")))
-    version_state = "已删除" if selected_version["is_deleted"] else ("有效" if selected_version.get("is_active") else "已废弃")
+    version_state = "已删除" if selected_version["is_deleted"] else ("当前有效" if selected_version.get("is_active") else "历史版本")
     version_meta[2].metric("状态", version_state)
 
     st.markdown("#### 版本管理")
     if not selected_version["is_deleted"]:
         if selected_version.get("is_active"):
-            st.success(f"V{selected_version['version']} · 有效版本")
+            st.success(f"V{selected_version['version']} · 当前最新有效版本")
         else:
-            st.info(f"V{selected_version['version']} · 已废弃")
-            if st.button("设为有效版本", key=f"activate_version_{selected_version_id}", type="primary", width="stretch"):
-                try:
-                    set_active_document_version(selected_version_id)
-                    st.session_state["document_version_action_message"] = f"V{selected_version['version']} 已设为有效版本，原有效版本已废弃。"
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"设定有效版本失败：{exc}")
+            st.info(f"V{selected_version['version']} · 历史版本（非当前有效版本）")
         confirm_delete = st.checkbox(
             f"确认逻辑删除 V{selected_version['version']}？",
             key=f"confirm_version_delete_{selected_version_id}",
