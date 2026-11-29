@@ -1681,7 +1681,7 @@ def show_candidate_statistics(candidates):
 # Excel 导出
 # ============================================================
 
-def show_export(batch_id):
+def build_export_excel_data(batch_id):
     temp_file = None
 
     try:
@@ -1698,33 +1698,13 @@ def show_export(batch_id):
         )
 
         if not result.get("success"):
-            st.error(result.get("error", "导出失败"))
-            return
+            raise RuntimeError(result.get("error", "导出失败"))
 
         if not temp_file.exists():
-            st.error("导出服务未生成 Excel 文件")
-            return
+            raise RuntimeError("导出服务未生成 Excel 文件")
 
         with open(temp_file, "rb") as file:
-            excel_data = file.read()
-
-        # 使用 Streamlit 原生主按钮主题，不额外覆盖下载按钮样式。
-        st.download_button(
-            label="导出用例",
-            data=excel_data,
-            file_name=f"testcases_{batch_id[:8]}.xlsx",
-            mime=(
-                "application/vnd.openxmlformats-officedocument."
-                "spreadsheetml.sheet"
-            ),
-            key="tc-export-button",
-            type="primary",
-            width="stretch",
-            on_click="ignore",
-        )
-
-    except Exception as exc:
-        st.error(f"导出异常：{exc}")
+            return file.read()
 
     finally:
         if temp_file and temp_file.exists():
@@ -1732,6 +1712,77 @@ def show_export(batch_id):
                 temp_file.unlink()
             except OSError:
                 pass
+
+
+@st.dialog("确认导出测试用例")
+def show_export_confirmation_dialog(batch_id):
+    export_data_key = f"tc_export_data_{batch_id}"
+
+    st.write("确定要导出当前批次的测试用例吗？")
+    st.caption("确认后将生成 Excel 文件，你可以在弹窗中下载。")
+
+    export_data = st.session_state.get(export_data_key)
+
+    if export_data is None:
+        confirm_col, cancel_col = st.columns(2)
+
+        with confirm_col:
+            if st.button(
+                "确认导出",
+                key=f"tc_export_confirm_{batch_id}",
+                type="primary",
+                width="stretch",
+            ):
+                try:
+                    with st.spinner("正在生成 Excel 文件..."):
+                        st.session_state[export_data_key] = (
+                            build_export_excel_data(batch_id)
+                        )
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"导出失败：{exc}")
+
+        with cancel_col:
+            if st.button(
+                "取消",
+                key=f"tc_export_cancel_{batch_id}",
+                width="stretch",
+            ):
+                st.session_state.pop(export_data_key, None)
+                st.rerun()
+    else:
+        st.success("Excel 文件已准备完成。")
+        st.download_button(
+            label="下载 Excel",
+            data=export_data,
+            file_name=f"testcases_{batch_id[:8]}.xlsx",
+            mime=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
+            key=f"tc_export_download_{batch_id}",
+            type="primary",
+            width="stretch",
+            on_click="ignore",
+        )
+
+        if st.button(
+            "关闭",
+            key=f"tc_export_close_{batch_id}",
+            width="stretch",
+        ):
+            st.session_state.pop(export_data_key, None)
+            st.rerun()
+
+
+def show_export(batch_id):
+    if st.button(
+        "导出用例",
+        key=f"tc-export-button-{batch_id}",
+        type="primary",
+        width="stretch",
+    ):
+        show_export_confirmation_dialog(batch_id)
 
 
 # ============================================================
