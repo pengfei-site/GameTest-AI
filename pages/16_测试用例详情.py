@@ -1793,6 +1793,10 @@ def main():
         st.query_params.get("testcase_document_id")
         or st.session_state.get("testcase_detail_document_id")
     )
+    # 从测试点详情页进入时，按来源测试点批次定位对应的用例生成批次。
+    source_point_batch_id = str(
+        st.query_params.get("testcase_source_point_batch_id") or ""
+    ).strip()
 
     if project_id and document_id:
         st.session_state["testcase_detail_project_id"] = str(project_id)
@@ -1868,6 +1872,26 @@ def main():
             f"{item.get('module', '未命名批次')} | {get_status_label(item.get('status'))} | {str(item.get('id') or '')[:8]}": item
             for item in batches
         }
+        batch_widget_key = f"testcase_detail_batch_{document_id}"
+        if source_point_batch_id:
+            matched_batch_name = next(
+                (
+                    name
+                    for name, item in batch_options.items()
+                    if str(
+                        (item.get("generation_config") or {}).get(
+                            "source_test_point_batch_id"
+                        ) or ""
+                    ) == source_point_batch_id
+                ),
+                None,
+            )
+            if matched_batch_name is None:
+                st.warning("当前选中的测试点批次暂无对应的测试用例生成批次。")
+                return
+            # 显式设置本次进入详情页时的批次，避免沿用此前页面的筛选状态。
+            st.session_state[batch_widget_key] = matched_batch_name
+
         with st.container(key="tc-scope-summary-card"):
             scope_title_col, batch_filter_col = st.columns(
                 [5, 1.5],
@@ -1882,7 +1906,7 @@ def main():
                 selected_batch_name = st.selectbox(
                     "测试用例生成批次",
                     list(batch_options.keys()),
-                    key=f"testcase_detail_batch_{document_id}",
+                    key=batch_widget_key,
                     label_visibility="collapsed",
                 )
             batch = batch_options[selected_batch_name]
