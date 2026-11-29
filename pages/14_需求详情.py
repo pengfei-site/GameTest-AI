@@ -12,8 +12,6 @@ from components.header import render_header
 from database.repositories.project_repository import list_projects
 from database.repositories.document_repository import (
     list_documents,
-    set_active_document_version,
-    deactivate_document_version,
 )
 from database.repositories.requirement_repository import (
     list_requirement_analyses,
@@ -63,11 +61,16 @@ if not versions:
     st.warning("未找到对应的需求文档版本。")
     st.stop()
 
-active_versions = [item for item in versions if item.get("is_active") and not item.get("is_deleted")]
-default_version = active_versions[0] if active_versions else versions[0]
+available_versions = [item for item in versions if not item.get("is_deleted")]
+default_version = available_versions[0] if available_versions else versions[0]
 version_map = {
-    f"Ver.{item.get('version', 1)} · 当前使用" if item.get("is_active") and not item.get("is_deleted")
-    else f"Ver.{item.get('version', 1)}": item
+    (
+        f"Ver.{item.get('version', 1)} · 当前有效版本"
+        if item.get("is_active") and not item.get("is_deleted")
+        else f"Ver.{item.get('version', 1)} · 已删除"
+        if item.get("is_deleted")
+        else f"Ver.{item.get('version', 1)} · 历史版本"
+    ): item
     for item in versions
 }
 default_version_label = next(
@@ -77,11 +80,6 @@ default_version_label = next(
 project_name = str(project.get("name") or "未命名项目")
 
 
-def _save_document_version_checkbox_state(document_id: str, checkbox_key: str) -> None:
-    if st.session_state.get(checkbox_key):
-        set_active_document_version(document_id)
-    else:
-        deactivate_document_version(document_id)
 
 st.html(f"""
 <style>
@@ -168,24 +166,14 @@ with st.container(border=True, key="requirement-detail-card"):
         )
     current = version_map[selected_version_label]
     name = str(current.get("document_name") or "未命名文档")
-    info_col, state_col = st.columns([5, 1], vertical_alignment="bottom")
-    with info_col:
-        st.caption(
-            f"所属项目：{project_name}　·　版本状态：{'有效' if current.get('is_active') else ('已删除' if current.get('is_deleted') else '已废弃')}　·　创建时间：{current.get('created_at') or '暂无'}　·　历史版本：{len(versions)} 个"
-        )
-    with state_col:
-        state_spacer, state_checkbox_col = st.columns([0.55, 1])
-        with state_checkbox_col:
-            status_key = f"document_version_status_{current['id']}"
-            is_current_active = bool(current.get("is_active")) and not bool(current.get("is_deleted"))
-            st.session_state[status_key] = is_current_active
-            st.checkbox(
-                "设置使用中",
-                disabled=bool(current.get("is_deleted")),
-                key=status_key,
-                on_change=_save_document_version_checkbox_state,
-                args=(str(current["id"]), status_key),
-            )
+    current_version_status = (
+        "已删除" if current.get("is_deleted")
+        else "当前有效版本" if current.get("is_active")
+        else "历史版本"
+    )
+    st.caption(
+        f"所属项目：{project_name}　·　版本状态：{current_version_status}　·　创建时间：{current.get('created_at') or '暂无'}　·　历史版本：{len(versions)} 个"
+    )
 
 doc_id_col, analysis_action_col, test_point_action_col, original_action_col = st.columns([5, 2, 1.3, 1.5], vertical_alignment="center")
 with doc_id_col:
