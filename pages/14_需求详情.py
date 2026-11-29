@@ -107,17 +107,23 @@ st.html(f"""
 .gt-analysis-item {{ background:#fff; border:1px solid #E8ECF3; border-radius:10px; padding:14px 16px; margin:9px 0; box-shadow:0 1px 3px rgba(31,41,55,.025); }}
 .gt-analysis-item-head {{ display:flex; align-items:center; gap:9px; flex-wrap:wrap; color:#30364A; font-size:13px; }}
 .gt-rule-id {{ color:#5D50A8; background:#F1EFFF; border:1px solid #E6E1FF; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:750; letter-spacing:.2px; }}
-.gt-question-table-head {{ height:42px; box-sizing:border-box; padding:0 14px; display:flex; align-items:center; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; }}
-.gt-question-table-cell {{ box-sizing:border-box; min-height:48px; padding:11px 14px; color:#303133; background:#FFFFFF; border-bottom:1px solid #EBEEF5; font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }}
-.gt-question-table-number {{ color:#5D50A8; font-weight:600; }}
-/* Streamlit 会把 key 加在容器自身，而非一定加在其父节点；同时压缩根容器和内部布局块。 */
-.st-key-pending-question-table {{ gap:0 !important; margin:0 !important; padding:0 !important; }}
+.gt-tapd-table-head {{ height:42px; box-sizing:border-box; padding:0 14px; display:flex; align-items:center; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; }}
+.gt-tapd-table-cell {{ box-sizing:border-box; min-height:48px; padding:11px 14px; color:#303133; background:#FFFFFF; border-bottom:1px solid #EBEEF5; font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }}
+.gt-tapd-table-number {{ color:#5D50A8; font-weight:600; }}
+/* 两类表格共用同一套列布局、单元格样式和边框。 */
+.st-key-tapd-table,
+.st-key-pending-question-table {{ border:1px solid #E5E7EB !important; border-radius:8px !important; overflow:hidden !important; background:#FFFFFF !important; gap:0 !important; margin:0 !important; padding:0 !important; }}
+.st-key-tapd-table[data-testid="stVerticalBlock"],
 .st-key-pending-question-table[data-testid="stVerticalBlock"],
+.st-key-tapd-table [data-testid="stVerticalBlock"],
 .st-key-pending-question-table [data-testid="stVerticalBlock"] {{ gap:0 !important; row-gap:0 !important; }}
+.st-key-tapd-table [data-testid="stHorizontalBlock"],
 .st-key-pending-question-table [data-testid="stHorizontalBlock"] {{ gap:0 !important; column-gap:0 !important; margin:0 !important; padding:0 !important; }}
-.st-key-pending-question-table [data-testid="stHorizontalBlock"]:has(.gt-question-table-head) {{ margin-bottom:8px !important; }}
+.st-key-tapd-table [data-testid="column"],
 .st-key-pending-question-table [data-testid="column"] {{ padding:0 !important; margin:0 !important; }}
+.st-key-tapd-table [data-testid="stElementContainer"],
 .st-key-pending-question-table [data-testid="stElementContainer"],
+.st-key-tapd-table [data-testid="stMarkdown"],
 .st-key-pending-question-table [data-testid="stMarkdown"] {{ margin-block:0 !important; padding-block:0 !important; }}
 .st-key-pending-question-table [class*="st-key-question_resolution_display_"] {{ margin:0 !important; padding:0 !important; }}
 .st-key-pending-question-table [class*="st-key-question_resolution_display_"] [data-testid="stVerticalBlock"] {{ gap:0 !important; row-gap:0 !important; }}
@@ -401,40 +407,33 @@ def _analysis_text(item, *keys) -> str:
 
 
 def _render_tapd_table(headers: list[str], rows: list[list[str]], widths: list[str] | None = None) -> None:
-    """使用业务规则统一的 TAPD 风格表格展示分析内容。"""
+    """使用与待确认问题相同的 Streamlit 列布局渲染 TAPD 风格表格。"""
     if not rows:
         st.info("暂无可展示内容。")
         return
-    header_html = "".join(f"<th>{html.escape(str(header))}</th>" for header in headers)
-    body_html = "".join(
-        "<tr>" + "".join(
-            f'<td class="gt-rule-table-cell">{html.escape(str(cell or ""))}</td>'
-            for cell in row
-        ) + "</tr>"
-        for row in rows
+
+    ratios = (
+        [float(str(width).replace("%", "")) for width in widths]
+        if widths else [1.0] * len(headers)
     )
-    colgroup = ""
-    if widths:
-        colgroup = "<colgroup>" + "".join(
-            f'<col style="width:{width}">' for width in widths
-        ) + "</colgroup>"
-    st.html("""
-    <style>
-    .gt-rule-tapd-wrap { width:100%; overflow-x:auto; border:1px solid #E5E7EB; border-radius:8px; background:#FFFFFF; }
-    .gt-rule-tapd-table { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; color:#303133; font-size:13px; }
-    .gt-rule-tapd-table thead th { height:42px; padding:0 14px; text-align:left; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-weight:600; }
-    .gt-rule-tapd-table tbody td { padding:11px 14px; border-bottom:1px solid #EBEEF5; vertical-align:top; background:#FFFFFF; line-height:1.65; overflow-wrap:anywhere; white-space:pre-wrap; }
-    .gt-rule-tapd-table tbody tr:last-child td { border-bottom:0; }
-    .gt-rule-tapd-table tbody tr:hover td { background:#F8FAFD; }
-    .gt-rule-tapd-table tbody td:first-child { color:#5D50A8; font-weight:600; }
-    @media(max-width:760px) { .gt-rule-tapd-table { min-width:680px; } }
-    </style>
-    """)
-    st.html(
-        '<div class="gt-rule-tapd-wrap"><table class="gt-rule-tapd-table">'
-        + colgroup + "<thead><tr>" + header_html + "</tr></thead>"
-        + "<tbody>" + body_html + "</tbody></table></div>"
-    )
+    with st.container(key="tapd-table"):
+        header_cols = st.columns(ratios, gap=None)
+        for col, label in zip(header_cols, headers):
+            with col:
+                st.markdown(
+                    f'<div class="gt-tapd-table-head">{html.escape(str(label))}</div>',
+                    unsafe_allow_html=True,
+                )
+
+        for row in rows:
+            row_cols = st.columns(ratios, gap=None)
+            for index, (col, value) in enumerate(zip(row_cols, row)):
+                with col:
+                    cell_class = "gt-tapd-table-cell gt-tapd-table-number" if index == 0 else "gt-tapd-table-cell"
+                    st.markdown(
+                        f'<div class="{cell_class}">{html.escape(str(value or ""))}</div>',
+                        unsafe_allow_html=True,
+                    )
 
 
 def _render_analysis_card(title: str, body: str, status: str = "", source: str = "", prefix: str = "") -> None:
@@ -667,20 +666,18 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                         "resolution": resolution,
                     })
 
+                pending_count = sum(1 for row in all_questions if not row["resolution"])
+                st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
+                st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
                 with st.container(key="pending-question-table"):
-                    pending_count = sum(1 for row in all_questions if not row["resolution"])
-                    st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
-                    # 外层紧凑布局会清除默认纵向间距，显式留出提示文字与表头之间的距离。
-                    st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
-                    # 待确认问题列表沿用业务规则表格的表头、边框、单元格间距和文字样式。
                     header_cols = st.columns([1.0, 4.2, 4.8], gap=None)
                     for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容"]):
                         with col:
                             st.markdown(
-                                f'<div class="gt-question-table-head">{label}</div>',
+                                f'<div class="gt-tapd-table-head">{html.escape(label)}</div>',
                                 unsafe_allow_html=True,
                             )
-    
+
                     if not all_questions:
                         st.info("当前没有待确认问题。")
                     for row in all_questions:
@@ -688,12 +685,12 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                         number_col, content_col, resolution_col = st.columns([1.0, 4.2, 4.8], gap=None)
                         with number_col:
                             st.markdown(
-                                f'<div class="gt-question-table-cell gt-question-table-number">Q-{row["index"]:03d}</div>',
+                                f'<div class="gt-tapd-table-cell gt-tapd-table-number">Q-{row["index"]:03d}</div>',
                                 unsafe_allow_html=True,
                             )
                         with content_col:
                             st.markdown(
-                                f'<div class="gt-question-table-cell">{html.escape(body)}</div>',
+                                f'<div class="gt-tapd-table-cell">{html.escape(body)}</div>',
                                 unsafe_allow_html=True,
                             )
                         with resolution_col:
