@@ -1750,37 +1750,21 @@ def main():
 
     render_header(
         title="测试用例管理",
-        description=(
-            "管理 AI 生成的测试用例候选，执行质量复检、"
-            "AI Reviewer 人工确认、人工编辑、审核和 Excel 导出。"
-        ),
+        description="集中管理测试用例、审核状态与质量报告。",
         breadcrumb=["工作空间", "AI 测试中心", "测试用例管理"],
     )
-
-    st.html("""
-    <div class="tc-manage-hero">
-        <div class="tc-manage-hero-title">测试用例工作台</div>
-        <div class="tc-manage-hero-desc">
-            集中查看生成批次、候选用例和质量报告。
-            通过独立的审核与复检区域管理用例质量及版本。
-        </div>
-    </div>
-    """)
 
     message = st.session_state.pop(
         "testcase_management_message",
         None,
     )
-
     if message:
         st.success(f"✓ {message}", icon="✅")
 
     # --------------------------------------------------------
-    # 1. 项目选择
+    # 1. 工作上下文
     # --------------------------------------------------------
-
     render_section("工作上下文")
-
     projects = list_projects()
 
     if not projects:
@@ -1791,19 +1775,17 @@ def main():
         get_project_name(project): project
         for project in projects
     }
+    context_columns = st.columns(3)
 
-    selected_project_name = st.selectbox(
-        "选择项目",
-        list(project_options.keys()),
-    )
+    with context_columns[0]:
+        selected_project_name = st.selectbox(
+            "项目",
+            list(project_options.keys()),
+            key="testcase_management_project",
+        )
 
     project = project_options[selected_project_name]
     project_id = project["id"]
-
-    # --------------------------------------------------------
-    # 2. 需求分析选择
-    # --------------------------------------------------------
-
     analyses = list_requirement_analyses(project_id)
 
     if not analyses:
@@ -1812,24 +1794,20 @@ def main():
 
     analysis_options = {
         (
-            f"{item.get('module', '未命名模块')} "
-            f"| {item.get('created_at', '')} "
-            f"| {item['id'][:8]}"
+            f"{item.get('module', '未命名模块')} | "
+            f"{item.get('created_at', '')} | {item['id'][:8]}"
         ): item
         for item in analyses
     }
 
-    selected_analysis_name = st.selectbox(
-        "选择需求分析",
-        list(analysis_options.keys()),
-    )
+    with context_columns[1]:
+        selected_analysis_name = st.selectbox(
+            "需求分析",
+            list(analysis_options.keys()),
+            key=f"testcase_management_analysis_{project_id}",
+        )
 
     analysis = analysis_options[selected_analysis_name]
-
-    # --------------------------------------------------------
-    # 3. 测试用例生成批次
-    # --------------------------------------------------------
-
     batches = list_generation_batches(
         project_id,
         requirement_analysis_id=analysis["id"],
@@ -1841,288 +1819,233 @@ def main():
 
     batch_options = {
         (
-            f"{item.get('module', '未命名模块')} "
-            f"| {get_status_label(item.get('status'))} "
-            f"| {item['id'][:8]}"
+            f"{item.get('module', '未命名模块')} | "
+            f"{get_status_label(item.get('status'))} | {item['id'][:8]}"
         ): item
         for item in batches
     }
 
-    selected_batch_name = st.selectbox(
-        "选择测试用例生成批次",
-        list(batch_options.keys()),
-    )
+    with context_columns[2]:
+        selected_batch_name = st.selectbox(
+            "测试用例生成批次",
+            list(batch_options.keys()),
+            key=f"testcase_management_batch_{analysis['id']}",
+        )
 
     batch = batch_options[selected_batch_name]
     batch_id = batch["id"]
 
     # --------------------------------------------------------
-    # 4. 批次信息
+    # 2. 批次概况与常用操作
     # --------------------------------------------------------
-
-    st.divider()
-    render_section("生成批次信息")
-
+    render_section("批次概况")
     batch_columns = st.columns(3)
 
     with batch_columns[0]:
-        render_info_card(
-            "批次状态",
-            get_status_label(batch.get("status")),
-        )
-
+        render_info_card("批次状态", get_status_label(batch.get("status")))
     with batch_columns[1]:
-        render_info_card(
-            "测试点数量",
-            batch.get("total_points", 0),
-        )
-
+        render_info_card("测试点数量", batch.get("total_points", 0))
     with batch_columns[2]:
-        render_info_card(
-            "候选数量",
-            batch.get("total_candidates", 0),
-        )
+        render_info_card("候选数量", batch.get("total_candidates", 0))
 
-    st.caption(
-        f"创建时间：{format_time(batch.get('created_at'))}"
-    )
-
-    # --------------------------------------------------------
-    # 5. 候选数据
-    # --------------------------------------------------------
+    st.caption(f"创建时间：{format_time(batch.get('created_at'))}")
 
     candidates = list_candidates_by_batch(batch_id)
-
-    if not candidates:
-        st.info("当前批次没有测试用例候选")
-        show_export(batch_id)
-        return
-
     candidates = [
         item for item in candidates
         if not item.get("is_deleted", False)
     ]
 
-    st.divider()
+    if not candidates:
+        st.info("当前批次没有测试用例候选")
+        with st.expander("已通过用例导出"):
+            show_export(batch_id)
+        return
+
     render_section("候选用例统计")
     show_candidate_statistics(candidates)
 
-    # --------------------------------------------------------
-    # 6. 批量 AI Reviewer 人工复核
-    # --------------------------------------------------------
+    # 批量操作仍然以整个当前批次为范围，不受左侧搜索和筛选影响。
+    action_columns = st.columns(2)
+    with action_columns[0]:
+        with st.expander("批量人工审核", expanded=False):
+            show_batch_manual_review(candidates, batch_id)
 
-    with st.expander("批量 AI Reviewer 人工复核", expanded=True):
-        show_batch_reviewer_confirmation(
-            candidates,
-            batch_id,
-        )
+    with action_columns[1]:
+        with st.expander("批量 AI Reviewer 人工复核", expanded=False):
+            show_batch_reviewer_confirmation(candidates, batch_id)
 
-    # --------------------------------------------------------
-    # 7. 候选筛选
-    # --------------------------------------------------------
-
-    st.divider()
-    render_section("候选用例列表")
-
-    status_options = [
-        "全部",
-        "pending",
-        "approved",
-        "rejected",
-    ]
-
-    selected_status = st.selectbox(
-        "人工审核状态筛选",
-        status_options,
-        format_func=lambda value: (
-            "全部" if value == "全部"
-            else get_status_label(value)
-        ),
-    )
-
-    filtered_candidates = candidates
-
-    if selected_status != "全部":
-        filtered_candidates = [
-            item for item in candidates
-            if item.get("manual_review_status") == selected_status
-        ]
-
-    if not filtered_candidates:
-        st.info("当前筛选条件下没有候选用例")
+    with st.expander("已通过用例导出", expanded=False):
         show_export(batch_id)
-        return
 
     # --------------------------------------------------------
-    # 8. 批量人工审核
+    # 3. 左侧用例列表：即时搜索与筛选
     # --------------------------------------------------------
-
-    with st.expander("批量人工审核", expanded=True):
-        show_batch_manual_review(
-            candidates,
-            batch_id,
-        )
-
-    candidate_options = {
-        (
-            f"{item.get('candidate_no', '-')}"
-            f" | {get_candidate_content(item).get('title', '未命名用例')}"
-            f" | {get_status_label(item.get('manual_review_status'))}"
-        ): item
-        for item in filtered_candidates
-    }
-
-    selected_candidate_name = st.selectbox(
-        "选择候选用例",
-        list(candidate_options.keys()),
-    )
-
-    selected_candidate = candidate_options[
-        selected_candidate_name
-    ]
-
-    # --------------------------------------------------------
-    # 9. 刷新候选详情
-    # --------------------------------------------------------
-
-    candidate = get_candidate_by_id(
-        selected_candidate["id"]
-    )
-
-    if not candidate:
-        st.error("候选用例不存在")
-        return
-
     st.divider()
-    render_section("候选用例详情")
+    render_section("测试用例工作区")
 
-    detail_columns = st.columns(3)
+    left_column, right_column = st.columns([0.34, 0.66], gap="large")
 
-    with detail_columns[0]:
-        render_info_card(
-            "候选编号",
-            candidate.get("candidate_no", "-"),
+    with left_column:
+        st.markdown("#### 测试用例列表")
+        st.caption(f"当前批次共 {len(candidates)} 条有效候选")
+
+        search_keyword = st.text_input(
+            "搜索用例",
+            placeholder="输入用例编号或标题",
+            key=f"candidate_search_{batch_id}",
+            label_visibility="collapsed",
         )
 
-    with detail_columns[1]:
-        render_info_card(
-            "当前版本",
-            f"V{get_candidate_version(candidate)}",
-        )
-
-    with detail_columns[2]:
-        render_info_card(
+        status_filter = st.selectbox(
             "审核状态",
-            get_status_label(candidate.get("manual_review_status")),
+            ["全部", "pending", "approved", "rejected"],
+            format_func=lambda value: (
+                "全部状态" if value == "全部"
+                else get_status_label(value)
+            ),
+            key=f"candidate_status_filter_{batch_id}",
         )
 
-    show_candidate_content(
-        get_candidate_content(candidate)
-    )
+        filtered_candidates = candidates
+
+        if status_filter != "全部":
+            filtered_candidates = [
+                item for item in filtered_candidates
+                if item.get("manual_review_status") == status_filter
+            ]
+
+        keyword = search_keyword.strip().casefold()
+        if keyword:
+            filtered_candidates = [
+                item for item in filtered_candidates
+                if keyword in str(item.get("candidate_no", "")).casefold()
+                or keyword in str(
+                    get_candidate_content(item).get("title", "")
+                ).casefold()
+            ]
+
+        st.caption(f"找到 {len(filtered_candidates)} 条用例")
+
+        if not filtered_candidates:
+            st.info("没有符合当前搜索和筛选条件的用例")
+            return
+
+        candidate_ids = [item["id"] for item in filtered_candidates]
+        selection_key = f"selected_candidate_{batch_id}"
+
+        if st.session_state.get(selection_key) not in candidate_ids:
+            st.session_state[selection_key] = candidate_ids[0]
+
+        candidate_labels = {
+            item["id"]: (
+                f"{item.get('candidate_no', '-') } | "
+                f"{get_candidate_content(item).get('title', '未命名用例')}\n"
+                f"{get_status_label(item.get('manual_review_status'))} · "
+                f"{get_candidate_content(item).get('priority', '-')}"
+            )
+            for item in filtered_candidates
+        }
+
+        selected_candidate_id = st.radio(
+            "选择测试用例",
+            options=candidate_ids,
+            format_func=lambda candidate_id: candidate_labels[candidate_id],
+            key=selection_key,
+            label_visibility="collapsed",
+        )
 
     # --------------------------------------------------------
-    # 10. 来源测试点
+    # 4. 右侧详情：顶部 Tab 导航
     # --------------------------------------------------------
+    selected_candidate = get_candidate_by_id(selected_candidate_id)
 
-    st.divider()
-    show_source_point(candidate)
+    if not selected_candidate:
+        with right_column:
+            st.error("候选用例不存在或已被删除")
+        return
 
-    # --------------------------------------------------------
-    # 11. 当前版本质量报告及 Reviewer 历史
-    # --------------------------------------------------------
+    candidate = selected_candidate
+    content = get_candidate_content(candidate)
 
-    st.divider()
-
-    current_version = get_current_version_record(
-        candidate["id"],
-        candidate,
-    )
-
-    version_id = None
-
-    if current_version:
-        version_id = current_version.get("id")
-
-        if version_id:
-            show_quality_reports(
-                candidate["id"],
-                version_id,
+    with right_column:
+        header_left, header_right = st.columns([0.76, 0.24])
+        with header_left:
+            st.markdown(f"### {content.get('title', '未命名用例')}")
+            st.caption(
+                f"{candidate.get('candidate_no', '-')} · "
+                f"当前版本 V{get_candidate_version(candidate)} · "
+                f"优先级 {content.get('priority', '-')}"
+            )
+        with header_right:
+            st.markdown("")
+            st.markdown(
+                f"**{get_status_label(candidate.get('manual_review_status'))}**"
             )
 
-            with st.expander(
-                "查看当前版本 Reviewer 复核历史"
-            ):
-                show_reviewer_history(
-                    candidate["id"],
-                    version_id,
+        detail_tab, quality_tab, review_tab, history_tab = st.tabs([
+            "用例详情",
+            "质量检查",
+            "审核操作",
+            "历史记录",
+        ])
+
+        with detail_tab:
+            show_candidate_content(content)
+            st.divider()
+            show_source_point(candidate)
+
+        with quality_tab:
+            current_version = get_current_version_record(
+                candidate["id"],
+                candidate,
+            )
+            version_id = (
+                current_version.get("id")
+                if current_version
+                else None
+            )
+
+            if version_id:
+                show_quality_reports(candidate["id"], version_id)
+                st.divider()
+                show_reviewer_recheck(candidate)
+                st.divider()
+                show_quality_recheck(candidate)
+            else:
+                st.warning(
+                    "当前版本记录不存在或不唯一，无法读取质量报告或执行复核"
                 )
-        else:
-            st.warning("当前版本记录缺少版本 ID")
-    else:
-        st.warning(
-            "当前版本记录不存在或不唯一，无法读取质量报告"
-        )
 
-    # --------------------------------------------------------
-    # 12. 独立 AI Reviewer 复核
-    # --------------------------------------------------------
+        with review_tab:
+            with st.expander("编辑测试用例", expanded=True):
+                edit_candidate_form(candidate)
 
-    st.divider()
+            st.divider()
+            show_manual_review_actions(candidate)
 
-    if version_id:
-        show_reviewer_recheck(candidate)
-    else:
-        st.warning(
-            "无法确认当前版本，暂不可执行 Reviewer 复核"
-        )
+        with history_tab:
+            current_version = get_current_version_record(
+                candidate["id"],
+                candidate,
+            )
+            version_id = (
+                current_version.get("id")
+                if current_version
+                else None
+            )
 
-    # --------------------------------------------------------
-    # 13. 完整质量复检
-    # --------------------------------------------------------
+            if version_id:
+                with st.expander("AI Reviewer 复核历史", expanded=False):
+                    show_reviewer_history(candidate["id"], version_id)
+            else:
+                st.info("当前版本记录不可用，无法读取 Reviewer 历史")
 
-    st.divider()
-    show_quality_recheck(candidate)
+            with st.expander("版本历史", expanded=False):
+                show_version_history(candidate["id"])
 
-    # --------------------------------------------------------
-    # 14. 编辑
-    # --------------------------------------------------------
-
-    st.divider()
-
-    with st.expander("编辑测试用例"):
-        edit_candidate_form(candidate)
-
-    # --------------------------------------------------------
-    # 15. 人工审核
-    # --------------------------------------------------------
-
-    st.divider()
-    show_manual_review_actions(candidate)
-
-    # --------------------------------------------------------
-    # 16. 版本历史
-    # --------------------------------------------------------
-
-    st.divider()
-
-    with st.expander("查看版本历史"):
-        show_version_history(candidate["id"])
-
-    # --------------------------------------------------------
-    # 17. 人工审核历史
-    # --------------------------------------------------------
-
-    st.divider()
-
-    with st.expander("查看人工审核历史"):
-        show_manual_review_history(candidate["id"])
-
-    # --------------------------------------------------------
-    # 18. Excel 导出
-    # --------------------------------------------------------
-
-    st.divider()
-    show_export(batch_id)
+            with st.expander("人工审核历史", expanded=False):
+                show_manual_review_history(candidate["id"])
 
 
 if __name__ == "__main__":
