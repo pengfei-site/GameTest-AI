@@ -136,36 +136,6 @@ def get_requirement_analysis(
     return result
 
 
-def set_active_requirement_analysis(analysis_id: str) -> bool:
-    """在同一需求文档版本的分析记录中设定唯一有效记录。"""
-    with get_connection(write=True) as conn:
-        row = conn.execute(
-            "SELECT id, document_id FROM requirement_analyses WHERE id = ?",
-            (analysis_id,),
-        ).fetchone()
-        if row is None:
-            raise ValueError("需求分析记录不存在")
-        conn.execute(
-            "UPDATE requirement_analyses SET is_active = 0 WHERE document_id = ?",
-            (row["document_id"],),
-        )
-        conn.execute(
-            "UPDATE requirement_analyses SET is_active = 1 WHERE id = ?",
-            (analysis_id,),
-        )
-    return True
-
-
-def deactivate_requirement_analysis(analysis_id: str) -> bool:
-    """取消指定分析记录的有效状态，不自动启用其他记录。"""
-    with get_connection(write=True) as conn:
-        cursor = conn.execute(
-            "UPDATE requirement_analyses SET is_active = 0 WHERE id = ? AND is_active = 1",
-            (analysis_id,),
-        )
-    return cursor.rowcount > 0
-
-
 def list_requirement_analyses(
     project_id: str,
     document_id: str | None = None,
@@ -189,16 +159,23 @@ def list_requirement_analyses(
         sql += " AND document_id = ?"
         params.append(document_id)
 
-    sql += " ORDER BY created_at DESC, id DESC"
+    sql += " ORDER BY created_at DESC, rowid DESC"
 
     with get_connection() as conn:
         rows = conn.execute(sql, params).fetchall()
 
     results = []
+    latest_analysis_documents = set()
 
+    # 每个需求文档版本仅以最新创建的分析记录作为当前有效分析。
+    # rowid 用于在 created_at 精度相同的情况下保证后写入的记录优先。
     for row in rows:
         item = dict(row)
         item["analysis_data"] = json.loads(item["analysis_json"])
+        document_key = str(item.get("document_id") or "")
+        item["is_active"] = document_key not in latest_analysis_documents
+        if item["is_active"]:
+            latest_analysis_documents.add(document_key)
         results.append(item)
 
     return results
