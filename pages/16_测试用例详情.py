@@ -1742,60 +1742,54 @@ def show_candidate_statistics(candidates):
 # ============================================================
 
 def show_export(batch_id):
-    if st.button(
-        "导出用例",
-        type="primary",
-        width="stretch",
-    ):
-        temp_file = None
+    temp_file = None
 
-        try:
-            with tempfile.NamedTemporaryFile(
-                suffix=".xlsx",
-                delete=False,
-            ) as file:
-                temp_file = Path(file.name)
+    try:
+        with tempfile.NamedTemporaryFile(
+            suffix=".xlsx",
+            delete=False,
+        ) as file:
+            temp_file = Path(file.name)
 
-            result = export_approved_testcases(
-                batch_id,
-                str(temp_file),
-                include_unreviewed=not TESTCASE_REVIEW_ENABLED,
-            )
+        result = export_approved_testcases(
+            batch_id,
+            str(temp_file),
+            include_unreviewed=not TESTCASE_REVIEW_ENABLED,
+        )
 
-            if not result.get("success"):
-                st.error(result.get("error", "导出失败"))
-                return
+        if not result.get("success"):
+            st.error(result.get("error", "导出失败"))
+            return
 
-            if not temp_file.exists():
-                st.error("导出服务未生成 Excel 文件")
-                return
+        if not temp_file.exists():
+            st.error("导出服务未生成 Excel 文件")
+            return
 
-            with open(temp_file, "rb") as file:
-                excel_data = file.read()
+        with open(temp_file, "rb") as file:
+            excel_data = file.read()
 
-            st.success(
-                f"导出成功，共 {result.get('exported_count', 0)} 条用例"
-            )
+        st.download_button(
+            label="导出用例",
+            data=excel_data,
+            file_name=f"testcases_{batch_id[:8]}.xlsx",
+            mime=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
+            type="primary",
+            width="stretch",
+            on_click="ignore",
+        )
 
-            st.download_button(
-                label="下载 Excel",
-                data=excel_data,
-                file_name=f"testcases_{batch_id[:8]}.xlsx",
-                mime=(
-                    "application/vnd.openxmlformats-officedocument."
-                    "spreadsheetml.sheet"
-                ),
-            )
+    except Exception as exc:
+        st.error(f"导出异常：{exc}")
 
-        except Exception as exc:
-            st.error(f"导出异常：{exc}")
-
-        finally:
-            if temp_file and temp_file.exists():
-                try:
-                    temp_file.unlink()
-                except OSError:
-                    pass
+    finally:
+        if temp_file and temp_file.exists():
+            try:
+                temp_file.unlink()
+            except OSError:
+                pass
 
 
 # ============================================================
