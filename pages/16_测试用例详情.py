@@ -2047,7 +2047,7 @@ def main():
     # 同一个测试用例生成批次内，跨所有来源测试点连续编号。
     # 编号仅用于当前批次展示，不修改数据库原始 candidate_no。
     candidate_display_numbers = {
-        str(item.get("id") or ""): display_no
+        str(item.get("id") or ""): f"TC-{display_no:03d}"
         for display_no, item in enumerate(candidates, start=1)
         if item.get("id")
     }
