@@ -1394,12 +1394,6 @@ document_batch_points = {}
 for point in all_document_points:
     document_batch_points.setdefault(point.get("batch_id"), []).append(point)
 
-batch_count = len({
-    str(point.get("batch_id"))
-    for point in all_document_points
-    if point.get("batch_id") not in (None, "")
-})
-
 # 当前需求版本的有效分析记录，用于跳转到测试点生成流程。
 try:
     current_analyses = list_requirement_analyses(
@@ -1416,15 +1410,22 @@ active_analysis = next(
 )
 active_analysis_id = str(active_analysis.get("id") or "") if active_analysis else ""
 
-# 按当前有效需求分析记录查询真实生成批次，避免仅根据测试点记录误判批次是否存在。
-current_generation_batches = (
-    list_generation_batches(
-        project_id=selected_project_id,
-        requirement_analysis_id=active_analysis_id,
-    )
-    if active_analysis_id
-    else []
-)
+# 查询当前需求版本下所有分析记录关联的生成批次，避免旧分析批次存在时重复显示生成入口。
+current_generation_batches = []
+for analysis in current_analyses:
+    analysis_id = str(analysis.get("id") or "")
+    if analysis_id:
+        current_generation_batches.extend(
+            list_generation_batches(
+                project_id=selected_project_id,
+                requirement_analysis_id=analysis_id,
+            )
+        )
+batch_count = len({
+    str(batch.get("id"))
+    for batch in current_generation_batches
+    if batch.get("id")
+})
 has_generation_batches = bool(current_generation_batches)
 
 batch_filter_options = {}
