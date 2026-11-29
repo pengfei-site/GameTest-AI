@@ -90,6 +90,38 @@ def render_page_styles():
         margin: 8px 0 14px 0;
         border-bottom: 1px solid #eceaf3;
     }
+    /* 需求信息卡片：沿用测试点详情页的标题、版本筛选和元信息布局。 */
+    .st-key-tc-scope-summary-card {
+        background: #FFFFFF;
+        border: 1px solid #E7EAF1;
+        border-radius: 12px;
+        padding: 20px 22px;
+        margin: 8px 0 20px;
+        box-shadow: 0 2px 8px rgba(31,41,55,.04);
+        box-sizing: border-box;
+    }
+    .st-key-tc-scope-summary-card [data-testid="stVerticalBlock"] {
+        gap: 10px !important;
+        row-gap: 10px !important;
+    }
+    .st-key-tc-scope-summary-card [data-testid="stElementContainer"] {
+        margin-block: 0 !important;
+        padding-block: 0 !important;
+    }
+    .tc-scope-summary-label {
+        color: #302D50;
+        font-size: 20px;
+        line-height: 1.45;
+        font-weight: 750;
+        overflow-wrap: anywhere;
+    }
+    .tc-scope-summary-value {
+        color: #8490A3;
+        font-size: 14px;
+        line-height: 1.7;
+        margin: 0;
+    }
+
 
     .tc-manage-stat {
         padding: 16px 18px;
@@ -1787,12 +1819,8 @@ def main():
     if message:
         st.success(f"✓ {message}", icon="✅")
 
-    back_col, name_col = st.columns([1, 5], vertical_alignment="center")
-    with back_col:
-        if st.button("← 返回需求列表", width="stretch"):
-            st.switch_page("pages/12_测试用例管理.py")
-    with name_col:
-        st.markdown(f"**需求名称：{html.escape(str(document.get('document_name') or '未命名需求'))}**")
+    if st.button("← 返回需求列表", width="content"):
+        st.switch_page("pages/12_测试用例管理.py")
 
     analyses = list_requirement_analyses(project_id)
     active_analysis = next(
@@ -1812,7 +1840,63 @@ def main():
         project_id,
         requirement_analysis_id=active_analysis["id"],
     )
-    if not batches:
+    projects = list_projects()
+    current_project = next(
+        (item for item in projects if str(item.get("id") or "") == str(project_id)),
+        None,
+    )
+    project_name = get_project_name(current_project or {"id": project_id})
+    document_name = str(document.get("document_name") or "未命名需求")
+    document_version = document.get("version")
+    version_label = f"当前版本：Ver. {document_version}" if document_version is not None else "当前需求版本"
+    document_created_at = format_time(document.get("created_at"))
+
+    if batches:
+        batch_options = {
+            f"{item.get('module', '未命名批次')} | {get_status_label(item.get('status'))} | {str(item.get('id') or '')[:8]}": item
+            for item in batches
+        }
+        with st.container(key="tc-scope-summary-card"):
+            scope_title_col, batch_filter_col = st.columns(
+                [5, 1.5],
+                vertical_alignment="center",
+                gap="medium",
+            )
+            with scope_title_col:
+                st.html(
+                    f'<div class="tc-scope-summary-label">▤&nbsp;{html.escape(document_name)}</div>'
+                )
+            with batch_filter_col:
+                selected_batch_name = st.selectbox(
+                    "测试用例生成批次",
+                    list(batch_options.keys()),
+                    key=f"testcase_detail_batch_{document_id}",
+                    label_visibility="collapsed",
+                )
+            batch = batch_options[selected_batch_name]
+            batch_status_label = get_status_label(batch.get("status"))
+            summary_text = (
+                f"所属项目：{project_name}　·　{version_label}　·　"
+                f"批次状态：{batch_status_label}　·　创建时间：{document_created_at}　·　"
+                f"测试用例批次数：{len(batches)} 个"
+            )
+            st.html(
+                f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
+            )
+        batch_id = batch["id"]
+    else:
+        with st.container(key="tc-scope-summary-card"):
+            st.html(
+                f'<div class="tc-scope-summary-label">▤&nbsp;{html.escape(document_name)}</div>'
+            )
+            summary_text = (
+                f"所属项目：{project_name}　·　{version_label}　·　"
+                f"批次状态：暂无批次　·　创建时间：{document_created_at}　·　"
+                "测试用例批次数：0 个"
+            )
+            st.html(
+                f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
+            )
         st.info("当前需求暂无测试用例生成批次。")
         if st.button(
             "生成测试用例",
@@ -1824,18 +1908,6 @@ def main():
             st.session_state["ai_generation_analysis_id"] = active_analysis["id"]
             st.switch_page("pages/11_AI测试用例生成.py")
         return
-
-    batch_options = {
-        f"{item.get('module', '未命名批次')} | {get_status_label(item.get('status'))} | {str(item.get('id') or '')[:8]}": item
-        for item in batches
-    }
-    selected_batch_name = st.selectbox(
-        "测试用例生成批次",
-        list(batch_options.keys()),
-        key=f"testcase_detail_batch_{document_id}",
-    )
-    batch = batch_options[selected_batch_name]
-    batch_id = batch["id"]
 
     render_section("批次概况")
     batch_columns = st.columns(3)
