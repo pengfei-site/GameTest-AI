@@ -138,114 +138,32 @@ def create_generation_batch(
 
 
 
-def set_generation_batch_effective(batch_id: str) -> dict:
-    """将批次设为所属需求版本的唯一有效批次，原有效批次自动废弃。"""
-
-    with get_connection(write=True) as conn:
-        # 先获取 SQLite 写锁，避免并发设置时出现多个有效批次。
-        conn.execute("BEGIN IMMEDIATE")
-
-        batch = conn.execute(
-            """
-            SELECT
-                gb.id,
-                gb.requirement_analysis_id,
-                ra.document_id
-            FROM generation_batches AS gb
-            JOIN requirement_analyses AS ra
-                ON ra.id = gb.requirement_analysis_id
-            WHERE gb.id = ?
-            """,
-            (batch_id,),
-        ).fetchone()
-
-        if batch is None:
-            raise ValueError("生成批次不存在，或关联的需求版本不存在")
-
-        # 同一策划文档版本（document_id）下，先将所有批次设为废弃。
-        conn.execute(
-            """
-            UPDATE generation_batches
-            SET batch_status = 'obsolete'
-            WHERE requirement_analysis_id IN (
-                SELECT id
-                FROM requirement_analyses
-                WHERE document_id = ?
-            )
-            """,
-            (batch["document_id"],),
-        )
-
-        conn.execute(
-            """
-            UPDATE generation_batches
-            SET batch_status = 'effective'
-            WHERE id = ?
-            """,
-            (batch_id,),
-        )
-
-        row = conn.execute(
-            """
-            SELECT *
-            FROM generation_batches
-            WHERE id = ?
-            """,
-            (batch_id,),
-        ).fetchone()
-
-    return _parse_batch(row)
-
-
-
-def set_generation_batch_obsolete(batch_id: str) -> dict:
-    """将指定批次设为已废弃，允许所属需求版本暂时没有有效批次。"""
-
-    with get_connection(write=True) as conn:
-        conn.execute("BEGIN IMMEDIATE")
-
-        batch = conn.execute(
-            """
-            SELECT id
-            FROM generation_batches
-            WHERE id = ?
-            """,
-            (batch_id,),
-        ).fetchone()
-
-        if batch is None:
-            raise ValueError("生成批次不存在")
-
-        conn.execute(
-            """
-            UPDATE generation_batches
-            SET batch_status = 'obsolete'
-            WHERE id = ?
-            """,
-            (batch_id,),
-        )
-
-        row = conn.execute(
-            """
-            SELECT *
-            FROM generation_batches
-            WHERE id = ?
-            """,
-            (batch_id,),
-        ).fetchone()
-
-    return _parse_batch(row)
-
-
 def get_generation_batch(batch_id: str) -> dict | None:
     """根据批次 ID 查询单条生成批次。"""
 
     with get_connection() as conn:
         row = conn.execute(
             """
-            SELECT *
-            FROM generation_batches
-            WHERE id = ?
+            SELECT
+                gb.*,
+                CASE
+                    WHEN gb.rowid = (
+                        SELECT latest_batch.rowid
+                        FROM generation_batches AS latest_batch
+                        JOIN requirement_analyses AS latest_analysis
+                            ON latest_analysis.id = latest_batch.requirement_analysis_id
+                        WHERE latest_analysis.document_id = ra.document_id
+                        ORDER BY latest_batch.generated_at DESC,
+                                 latest_batch.rowid DESC
+                        LIMIT 1
+                    )
+                    THEN 'effective'
+                    ELSE 'obsolete'
+                END AS batch_status
+            FROM generation_batches AS gb
+            JOIN requirement_analyses AS ra
+                ON ra.id = gb.requirement_analysis_id
+            WHERE gb.id = ?
             """,
             (batch_id,)
         ).fetchone()
@@ -260,9 +178,26 @@ def list_generation_batches(
     """查询项目的生成批次，可按需求分析记录筛选。"""
 
     sql = """
-        SELECT *
-        FROM generation_batches
-        WHERE project_id = ?
+        SELECT
+            gb.*,
+            CASE
+                WHEN gb.rowid = (
+                    SELECT latest_batch.rowid
+                    FROM generation_batches AS latest_batch
+                    JOIN requirement_analyses AS latest_analysis
+                        ON latest_analysis.id = latest_batch.requirement_analysis_id
+                    WHERE latest_analysis.document_id = ra.document_id
+                    ORDER BY latest_batch.generated_at DESC,
+                             latest_batch.rowid DESC
+                    LIMIT 1
+                )
+                THEN 'effective'
+                ELSE 'obsolete'
+            END AS batch_status
+        FROM generation_batches AS gb
+        JOIN requirement_analyses AS ra
+            ON ra.id = gb.requirement_analysis_id
+        WHERE gb.project_id = ?
     """
 
     params = [project_id]
@@ -271,7 +206,7 @@ def list_generation_batches(
         sql += " AND requirement_analysis_id = ?"
         params.append(requirement_analysis_id)
 
-    sql += " ORDER BY generated_at DESC, id DESC"
+    sql += " ORDER BY generated_at DESC, rowid DESC"
 
     with get_connection() as conn:
         rows = conn.execute(sql, params).fetchall()
