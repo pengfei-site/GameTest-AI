@@ -30,8 +30,8 @@ def get_pages():
                 url_path="test-point-list",
             ),
             st.Page(
-                "pages/12_测试用例管理.py",
-                title="测试用例管理",
+                "pages/12_测试用例中心.py",
+                title="测试用例中心",
                 icon="📋",
                 url_path="test-case-management",
             ),
