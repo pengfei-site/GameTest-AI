@@ -1463,31 +1463,8 @@ with st.container(key="tp-scope-summary-card"):
     <div class="tp-scope-summary-value">所属项目：{project_name}　·　{version_label}　·　批次状态：{batch_status_label}　·　创建时间：{document_created_at}　·　测试点批次数：{batch_count} 个</div>
     """)
 
-# 卡片下方快捷入口：生成/重新生成沿用现有 AI 测试点生成页面；
-# 查看测试用例直接进入测试用例管理页面。
-generation_action_col, testcase_action_col = st.columns(2, gap="medium")
-with generation_action_col:
-    generation_button_label = (
-        "重新生成测试点" if has_displayable_batches else "测试点生成"
-    )
-    if st.button(
-        generation_button_label,
-        key=f"open_testpoint_generation_{selected_document_id}",
-        type="primary",
-        width="stretch",
-        disabled=not active_analysis_id,
-        help=(
-            "基于当前版本的有效需求分析记录重新生成测试点"
-            if has_displayable_batches
-            else "基于当前版本的有效需求分析记录生成测试点"
-        ) if active_analysis_id else "当前需求版本没有有效分析记录，无法生成测试点",
-    ):
-        st.session_state["testpoint_generation_project"] = selected_project_id
-        st.session_state[
-            f"testpoint_generation_analysis_{selected_project_id}"
-        ] = active_analysis_id
-        st.switch_page("pages/09_AI测试点生成.py")
-with testcase_action_col:
+# 卡片下方快捷入口：查看测试用例直接进入测试用例管理页面。
+with st.container():
     if st.button(
         "查看测试用例",
         key=f"open_testcase_management_{selected_document_id}",
