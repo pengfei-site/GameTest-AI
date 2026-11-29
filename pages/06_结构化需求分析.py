@@ -261,7 +261,7 @@ st.markdown("""
 <div class="gt-section">
     <div class="gt-section-title">二、选择需求文档</div>
     <div class="gt-section-desc">
-        仅读取每个文档标识下由用户手动设定的有效版本。
+        自动读取每个文档标识下版本号最新且未删除的需求版本。
     </div>
 </div>
 """, unsafe_allow_html=True)
@@ -271,7 +271,7 @@ try:
         project_id=selected_project_id
     )
 
-    documents = [doc for doc in all_documents if doc.get("is_active")]
+    documents = [doc for doc in all_documents if doc.get("is_active") and not doc.get("is_deleted")]
 
 except Exception as e:
     st.error("读取项目文档列表失败")
@@ -280,7 +280,7 @@ except Exception as e:
 
 if not documents:
     st.info(
-        "当前项目没有已设为有效的需求版本，请前往「需求版本管理」设定有效版本。"
+        "当前项目没有可用的需求文档版本，请先上传需求文档或恢复已删除版本。"
     )
     st.stop()
 
