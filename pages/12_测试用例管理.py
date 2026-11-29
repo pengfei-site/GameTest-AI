@@ -2,7 +2,6 @@ import json
 import sqlite3
 import tempfile
 import html
-import pandas as pd
 from pathlib import Path
 
 import streamlit as st
@@ -1899,117 +1898,115 @@ def main():
         st.info("暂无符合条件的测试用例。")
         return
 
-    selection_key = f"selected_candidate_{batch_id}"
-    candidate_ids = [item["id"] for item in filtered_candidates]
-    if st.session_state.get(selection_key) not in candidate_ids:
-        st.session_state[selection_key] = candidate_ids[0]
+    # 列表采用逐行展示，每条用例的详情独立展开。
+    header_columns = st.columns([1.25, 3.6, 0.75, 0.9, 1.1, 1.0])
+    headers = ["用例编号", "用例名称", "版本", "优先级", "审核状态", "详情"]
+    for column, label in zip(header_columns, headers):
+        with column:
+            st.caption(f"**{label}**")
 
-    table_rows = []
-    for item in filtered_candidates:
-        item_content = get_candidate_content(item)
-        table_rows.append({
-            "用例编号": str(item.get("candidate_no") or "-"),
-            "用例名称": str(item_content.get("title") or "未命名用例"),
-            "版本": f"V{get_candidate_version(item)}",
-            "优先级": str(item_content.get("priority") or "-"),
-            "审核状态": get_status_label(item.get("manual_review_status")),
-        })
-
-    display_df = pd.DataFrame(
-        table_rows,
-        columns=["用例编号", "用例名称", "版本", "优先级", "审核状态"],
-    )
-    table_key = (
-        f"candidate_table_{batch_id}_"
-        f"{status_filter}_{search_keyword.strip()}"
-    )
-    table_event = st.dataframe(
-        display_df,
-        key=table_key,
-        on_select="rerun",
-        selection_mode="single-row",
-        hide_index=True,
-        width="stretch",
-        height=min(460, 42 + 36 * len(display_df)),
-        column_config={
-            "用例编号": st.column_config.TextColumn("用例编号", width="small"),
-            "用例名称": st.column_config.TextColumn("用例名称", width="large"),
-            "版本": st.column_config.TextColumn("版本", width="small"),
-            "优先级": st.column_config.TextColumn("优先级", width="small"),
-            "审核状态": st.column_config.TextColumn("审核状态", width="small"),
-        },
-    )
-
-    selected_rows = table_event.selection.rows
-    if selected_rows:
-        selected_row_index = selected_rows[0]
-        if 0 <= selected_row_index < len(filtered_candidates):
-            st.session_state[selection_key] = filtered_candidates[
-                selected_row_index
-            ]["id"]
-
-    selected_candidate_id = st.session_state[selection_key]
-
-    # 点击表格行后，在表格下方展示对应候选详情。
     st.divider()
-    render_section("用例详情")
-    selected_candidate = get_candidate_by_id(selected_candidate_id)
-    if not selected_candidate:
-        st.error("候选用例不存在或已被删除")
-        return
 
-    candidate = selected_candidate
-    content = get_candidate_content(candidate)
-    header_left, header_right = st.columns([0.76, 0.24])
-    with header_left:
-        st.markdown(f"### {content.get('title', '未命名用例')}")
-        st.caption(
-            f"{candidate.get('candidate_no', '-')} · "
-            f"当前版本 V{get_candidate_version(candidate)} · "
-            f"优先级 {content.get('priority', '-')}"
+    for index, item in enumerate(filtered_candidates):
+        item_content = get_candidate_content(item)
+        candidate_id = item["id"]
+        row_columns = st.columns(
+            [1.25, 3.6, 0.75, 0.9, 1.1, 1.0],
+            vertical_alignment="center",
         )
-    with header_right:
-        st.markdown(f"**{get_status_label(candidate.get('manual_review_status'))}**")
 
-    detail_tab, quality_tab, review_tab, history_tab = st.tabs([
-        "用例详情", "质量检查", "审核操作", "历史记录",
-    ])
+        with row_columns[0]:
+            st.text(str(item.get("candidate_no") or "-"))
+        with row_columns[1]:
+            st.markdown(
+                f"**{item_content.get('title') or '未命名用例'}**"
+            )
+        with row_columns[2]:
+            st.text(f"V{get_candidate_version(item)}")
+        with row_columns[3]:
+            st.text(str(item_content.get("priority") or "-"))
+        with row_columns[4]:
+            st.text(get_status_label(item.get("manual_review_status")))
+        with row_columns[5]:
+            st.caption("展开下方详情")
 
-    with detail_tab:
-        show_candidate_content(content)
-        st.divider()
-        show_source_point(candidate)
+        with st.expander(
+            f"查看详情 · {item.get('candidate_no') or candidate_id[:8]}",
+            expanded=False,
+        ):
+            candidate = get_candidate_by_id(candidate_id)
+            if not candidate:
+                st.warning("候选用例不存在或已被删除")
+                continue
 
-    with quality_tab:
-        current_version = get_current_version_record(candidate["id"], candidate)
-        version_id = current_version.get("id") if current_version else None
-        if version_id:
-            show_quality_reports(candidate["id"], version_id)
+            content = get_candidate_content(candidate)
+            detail_header_left, detail_header_right = st.columns([0.78, 0.22])
+            with detail_header_left:
+                st.markdown(f"### {content.get('title', '未命名用例')}")
+                st.caption(
+                    f"{candidate.get('candidate_no', '-')} · "
+                    f"当前版本 V{get_candidate_version(candidate)} · "
+                    f"优先级 {content.get('priority', '-')}"
+                )
+            with detail_header_right:
+                st.markdown(
+                    f"**{get_status_label(candidate.get('manual_review_status'))}**"
+                )
+
+            detail_tab, quality_tab, review_tab, history_tab = st.tabs([
+                "用例详情", "质量检查", "审核操作", "历史记录",
+            ])
+
+            with detail_tab:
+                show_candidate_content(content)
+                st.divider()
+                show_source_point(candidate)
+
+            with quality_tab:
+                current_version = get_current_version_record(
+                    candidate["id"], candidate
+                )
+                version_id = (
+                    current_version.get("id") if current_version else None
+                )
+                if version_id:
+                    show_quality_reports(candidate["id"], version_id)
+                    st.divider()
+                    show_reviewer_recheck(candidate)
+                    st.divider()
+                    show_quality_recheck(candidate)
+                else:
+                    st.warning(
+                        "当前版本记录不存在或不唯一，"
+                        "无法读取质量报告或执行复核"
+                    )
+
+            with review_tab:
+                with st.expander("编辑测试用例", expanded=False):
+                    edit_candidate_form(candidate)
+                st.divider()
+                show_manual_review_actions(candidate)
+
+            with history_tab:
+                current_version = get_current_version_record(
+                    candidate["id"], candidate
+                )
+                version_id = (
+                    current_version.get("id") if current_version else None
+                )
+                if version_id:
+                    with st.expander("AI Reviewer 复核历史", expanded=False):
+                        show_reviewer_history(candidate["id"], version_id)
+                else:
+                    st.info("当前版本记录不可用，无法读取 Reviewer 历史")
+                with st.expander("版本历史", expanded=False):
+                    show_version_history(candidate["id"])
+                with st.expander("人工审核历史", expanded=False):
+                    show_manual_review_history(candidate["id"])
+
+        if index < len(filtered_candidates) - 1:
             st.divider()
-            show_reviewer_recheck(candidate)
-            st.divider()
-            show_quality_recheck(candidate)
-        else:
-            st.warning("当前版本记录不存在或不唯一，无法读取质量报告或执行复核")
 
-    with review_tab:
-        with st.expander("编辑测试用例", expanded=True):
-            edit_candidate_form(candidate)
-        st.divider()
-        show_manual_review_actions(candidate)
-
-    with history_tab:
-        current_version = get_current_version_record(candidate["id"], candidate)
-        version_id = current_version.get("id") if current_version else None
-        if version_id:
-            with st.expander("AI Reviewer 复核历史", expanded=False):
-                show_reviewer_history(candidate["id"], version_id)
-        else:
-            st.info("当前版本记录不可用，无法读取 Reviewer 历史")
-        with st.expander("版本历史", expanded=False):
-            show_version_history(candidate["id"])
-        with st.expander("人工审核历史", expanded=False):
-            show_manual_review_history(candidate["id"])
 
 
 if __name__ == "__main__":
