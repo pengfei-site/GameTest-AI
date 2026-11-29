@@ -564,7 +564,7 @@ features = [
     {
         "title": "需求中心",
         "description": "管理需求文档、结构化需求分析和版本。",
-        "path": "pages/05_需求文档.py",
+        "path": "pages/02_需求中心.py",
         "icon": "📄",
     },
     {
