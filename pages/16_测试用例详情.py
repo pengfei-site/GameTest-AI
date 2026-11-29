@@ -1718,60 +1718,61 @@ def show_candidate_statistics(candidates):
 # ============================================================
 
 def show_export(batch_id):
-    render_section("已通过用例导出")
+    _, export_col = st.columns([5, 1.5])
+    with export_col:
+        if st.button(
+            "生成已通过用例 Excel",
+            type="primary",
+            width="content",
+        ):
+            temp_file = None
 
-    if st.button(
-        "生成已通过用例 Excel",
-        type="primary",
-    ):
-        temp_file = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    suffix=".xlsx",
+                    delete=False,
+                ) as file:
+                    temp_file = Path(file.name)
 
-        try:
-            with tempfile.NamedTemporaryFile(
-                suffix=".xlsx",
-                delete=False,
-            ) as file:
-                temp_file = Path(file.name)
+                result = export_approved_testcases(
+                    batch_id,
+                    str(temp_file),
+                )
 
-            result = export_approved_testcases(
-                batch_id,
-                str(temp_file),
-            )
+                if not result.get("success"):
+                    st.error(result.get("error", "导出失败"))
+                    return
 
-            if not result.get("success"):
-                st.error(result.get("error", "导出失败"))
-                return
+                if not temp_file.exists():
+                    st.error("导出服务未生成 Excel 文件")
+                    return
 
-            if not temp_file.exists():
-                st.error("导出服务未生成 Excel 文件")
-                return
+                with open(temp_file, "rb") as file:
+                    excel_data = file.read()
 
-            with open(temp_file, "rb") as file:
-                excel_data = file.read()
+                st.success(
+                    f"导出成功，共 {result.get('exported_count', 0)} 条用例"
+                )
 
-            st.success(
-                f"导出成功，共 {result.get('exported_count', 0)} 条用例"
-            )
+                st.download_button(
+                    label="下载 Excel",
+                    data=excel_data,
+                    file_name=f"approved_testcases_{batch_id[:8]}.xlsx",
+                    mime=(
+                        "application/vnd.openxmlformats-officedocument."
+                        "spreadsheetml.sheet"
+                    ),
+                )
 
-            st.download_button(
-                label="下载 Excel",
-                data=excel_data,
-                file_name=f"approved_testcases_{batch_id[:8]}.xlsx",
-                mime=(
-                    "application/vnd.openxmlformats-officedocument."
-                    "spreadsheetml.sheet"
-                ),
-            )
+            except Exception as exc:
+                st.error(f"导出异常：{exc}")
 
-        except Exception as exc:
-            st.error(f"导出异常：{exc}")
-
-        finally:
-            if temp_file and temp_file.exists():
-                try:
-                    temp_file.unlink()
-                except OSError:
-                    pass
+            finally:
+                if temp_file and temp_file.exists():
+                    try:
+                        temp_file.unlink()
+                    except OSError:
+                        pass
 
 
 # ============================================================
@@ -1883,7 +1884,8 @@ def main():
             st.html(
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
             )
-        batch_id = batch["id"]
+            batch_id = batch["id"]
+            show_export(batch_id)
     else:
         with st.container(key="tc-scope-summary-card"):
             st.html(
@@ -1915,8 +1917,6 @@ def main():
     ]
     if not candidates:
         st.info("当前批次没有测试用例候选")
-        with st.expander("已通过用例导出", expanded=False):
-            show_export(batch_id)
         return
 
     render_section("候选用例统计")
@@ -1929,9 +1929,6 @@ def main():
     with action_columns[1]:
         with st.expander("批量 AI Reviewer 人工复核", expanded=False):
             show_batch_reviewer_confirmation(candidates, batch_id)
-    with st.expander("已通过用例导出", expanded=False):
-        show_export(batch_id)
-
     st.divider()
     render_section("测试用例列表")
     st.caption(f"当前批次共 {len(candidates)} 条有效候选")
