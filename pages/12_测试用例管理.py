@@ -1755,7 +1755,13 @@ def main():
         breadcrumb=["工作空间", "AI 测试中心", "测试用例管理"],
     )
 
-    render_section("需求列表")
+    st.markdown("""
+    <div class="gt-section">
+        <div class="gt-section-title">需求列表</div>
+        <div class="gt-section-desc">集中查看当前项目的需求文档，点击需求名称进入对应需求的用例详情。</div>
+    </div>
+    """, unsafe_allow_html=True)
+
     projects = list_projects()
     if not projects:
         st.warning("当前没有项目，请先创建项目")
@@ -1811,8 +1817,6 @@ def main():
             "document": display_version,
             "active": bool(active_versions),
         })
-
-    st.caption("点击需求名称，查看该需求对应的测试用例批次、候选统计及用例列表。")
 
     search_col, filter_col = st.columns(
         [12, 1],
@@ -1878,11 +1882,21 @@ def main():
     }
     div[data-testid="stHorizontalBlock"]:has(.gt-requirement-name) {
         gap: 0.5rem;
+        padding: 0 14px;
+        border-left: 1px solid #E5E7EB;
+        border-right: 1px solid #E5E7EB;
+        border-bottom: 1px solid #EBEEF5;
+        background: #FFFFFF;
+        align-items: center;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.gt-requirement-name):hover {
+        background: #F8FAFD;
     }
     .gt-requirement-name button {
         border: 0 !important;
         background: transparent !important;
         color: #303133 !important;
+        font-size: 13px !important;
         font-weight: 500 !important;
         padding: 0.55rem 0 !important;
         text-align: left !important;
@@ -1890,7 +1904,11 @@ def main():
     }
     .gt-requirement-name button:hover {
         color: #5D50A8 !important;
-        background: #F8FAFD !important;
+        background: transparent !important;
+    }
+    .gt-requirement-batch {
+        color: #606266;
+        font-size: 13px;
     }
     </style>
     """)
@@ -1921,9 +1939,15 @@ def main():
             else "暂无当前批次"
         )
 
-        name_col, batch_col = st.columns([65, 35], vertical_alignment="center")
+        name_col, batch_col = st.columns(
+            [65, 35],
+            vertical_alignment="center",
+        )
         with name_col:
-            st.markdown('<div class="gt-requirement-name">', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="gt-requirement-name">',
+                unsafe_allow_html=True,
+            )
             if st.button(
                 document_name,
                 key=f"open_testcase_detail_{document_id}",
@@ -1935,7 +1959,11 @@ def main():
                 st.switch_page("pages/16_测试用例详情.py")
             st.markdown("</div>", unsafe_allow_html=True)
         with batch_col:
-            st.write(batch_label)
+            st.markdown(
+                f'<div class="gt-requirement-batch">{html.escape(batch_label)}</div>',
+                unsafe_allow_html=True,
+            )
+
 
 
 if __name__ == "__main__":
