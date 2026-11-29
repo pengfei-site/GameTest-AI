@@ -75,6 +75,13 @@ coverage_overlap：测试点覆盖重叠
 missing_coverage：重要测试场景遗漏
 requirement_conflict：与原始需求冲突
 
+【问题严重程度】
+
+severity 只能使用以下三个英文值，不得使用 high、medium、low 等其他等级：
+- critical：致命问题，明确导致核心功能不可用、严重数据错误或与核心需求直接冲突。
+- major：重要问题，存在明确的逻辑错误、无依据推断或重要覆盖缺失。
+- minor：一般问题，存在轻微描述不清、覆盖重叠或需要补充说明的情况。
+
 【输出要求】
 
 只输出符合指定 JSON Schema 的 JSON 对象。
@@ -162,6 +169,16 @@ def review_testpoints(
         "coverage_overlap": "minor",
     }
 
+    # 兼容 AI 偶尔返回的非标准严重程度，并统一为模型允许的三个等级。
+    severity_alias_map = {
+        "critical": "critical",
+        "high": "critical",
+        "major": "major",
+        "medium": "major",
+        "minor": "minor",
+        "low": "minor",
+    }
+
     issues = data.get("issues", [])
 
     for issue in issues:
@@ -176,6 +193,12 @@ def review_testpoints(
             issue["severity"] = severity_map.get(
                 issue["issue_type"],
                 "minor",
+            )
+        else:
+            severity = str(issue["severity"]).strip().lower()
+            issue["severity"] = severity_alias_map.get(
+                severity,
+                severity_map.get(issue["issue_type"], "minor"),
             )
 
         if "description" not in issue:
