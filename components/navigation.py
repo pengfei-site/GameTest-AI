@@ -34,12 +34,6 @@ def get_pages():
                 url_path="test-point-list",
             ),
             st.Page(
-                "pages/11_AI测试用例生成.py",
-                title="AI测试用例生成",
-                icon="🤖",
-                url_path="ai-test-case-generation",
-            ),
-            st.Page(
                 "pages/12_测试用例管理.py",
                 title="测试用例管理",
                 icon="📋",
