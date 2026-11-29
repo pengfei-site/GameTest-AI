@@ -1718,12 +1718,13 @@ def show_candidate_statistics(candidates):
 # ============================================================
 
 def show_export(batch_id):
-    _, export_col = st.columns([5, 1.5])
+    # 按照需求详情页底部操作区的布局，按钮放在右侧操作列并铺满列宽。
+    _, export_col = st.columns([5, 1.5], vertical_alignment="center")
     with export_col:
         if st.button(
             "生成已通过用例 Excel",
             type="primary",
-            width="content",
+            width="stretch",
         ):
             temp_file = None
 
