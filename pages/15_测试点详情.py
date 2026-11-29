@@ -1827,17 +1827,19 @@ else:
     }
     /* 不额外上移第一条记录，避免与表头发生重叠。 */
     .tp-list-row-cell {
-        height: 48px;
         min-height: 48px;
+        height: auto;
         box-sizing: border-box;
         display: flex;
         align-items: center;
         padding: 7px 10px;
         color: #303133;
         font-size: 13px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        white-space: normal;
+        overflow: visible;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        line-height: 1.5;
     }
     /* 保留原有行间距压缩规则，避免测试点记录之间的距离变大。 */
     [class*="st-key-tp-list-row-"] {
