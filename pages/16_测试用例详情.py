@@ -1926,6 +1926,7 @@ def main():
             st.caption(
                 f"文档标识：{document.get('document_key') or document.get('id')}"
             )
+        st.info("当前需求暂无测试用例生成批次。")
         generation_result_key = f"inline_testcase_generation_result_{active_analysis['id']}"
         with generation_col:
             if st.button(
