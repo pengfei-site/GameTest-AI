@@ -589,8 +589,77 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
             st.caption(f"显示 {len(matched_rules)} / {len(rules)} 条业务规则")
             if not matched_rules:
                 st.info("没有找到符合条件的业务规则。")
-            for rule_id, body, source, rule_status in matched_rules:
-                _render_analysis_card(rule_id, body, rule_status, source, rule_id)
+            else:
+                table_rows = []
+                for rule_id, body, source, rule_status in matched_rules:
+                    table_rows.append(
+                        "<tr>"
+                        f'<td class="gt-rule-table-id">{html.escape(rule_id)}</td>'
+                        f'<td class="gt-rule-table-content">{html.escape(body or "暂无规则内容")}</td>'
+                        f'<td class="gt-rule-table-source">{html.escape(source or "—")}</td>'
+                        f'<td class="gt-rule-table-status">{html.escape(rule_status or "—")}</td>'
+                        "</tr>"
+                    )
+
+                st.html("""
+                <style>
+                .gt-rule-tapd-wrap {
+                    width:100%;
+                    overflow-x:auto;
+                    border:1px solid #E5E7EB;
+                    border-radius:8px;
+                    background:#FFFFFF;
+                }
+                .gt-rule-tapd-table {
+                    width:100%;
+                    border-collapse:separate;
+                    border-spacing:0;
+                    table-layout:fixed;
+                    color:#303133;
+                    font-size:13px;
+                }
+                .gt-rule-tapd-table thead th {
+                    height:42px;
+                    padding:0 14px;
+                    text-align:left;
+                    white-space:nowrap;
+                    color:#606266;
+                    background:#F5F7FA;
+                    border-bottom:1px solid #E4E7ED;
+                    font-weight:600;
+                }
+                .gt-rule-tapd-table tbody td {
+                    min-height:48px;
+                    padding:11px 14px;
+                    border-bottom:1px solid #EBEEF5;
+                    vertical-align:top;
+                    background:#FFFFFF;
+                    line-height:1.65;
+                    overflow-wrap:anywhere;
+                    white-space:pre-wrap;
+                }
+                .gt-rule-tapd-table tbody tr:last-child td { border-bottom:0; }
+                .gt-rule-tapd-table tbody tr:hover td { background:#F8FAFD; }
+                .gt-rule-tapd-table thead th:nth-child(1),
+                .gt-rule-tapd-table tbody td:nth-child(1) { width:14%; color:#606266; }
+                .gt-rule-tapd-table thead th:nth-child(2),
+                .gt-rule-tapd-table tbody td:nth-child(2) { width:43%; }
+                .gt-rule-tapd-table thead th:nth-child(3),
+                .gt-rule-tapd-table tbody td:nth-child(3) { width:33%; color:#606266; }
+                .gt-rule-tapd-table thead th:nth-child(4),
+                .gt-rule-tapd-table tbody td:nth-child(4) { width:10%; color:#606266; }
+                .gt-rule-tapd-table .gt-rule-table-id { font-weight:600; color:#5D50A8; }
+                @media(max-width:760px) {
+                    .gt-rule-tapd-table { min-width:760px; }
+                }
+                </style>
+                """)
+                table_html = (
+                    '<div class="gt-rule-tapd-wrap"><table class="gt-rule-tapd-table">'
+                    '<thead><tr><th>规则编号</th><th>业务规则</th><th>需求依据</th><th>状态</th></tr></thead>'
+                    '<tbody>' + "".join(table_rows) + '</tbody></table></div>'
+                )
+                st.html(table_html)
 
         elif selected_key == "numeric_constraints":
             rows = []
