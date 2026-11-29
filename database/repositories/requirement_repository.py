@@ -96,15 +96,29 @@ def create_requirement_analysis(
 
         row = conn.execute(
             """
-            SELECT *
-            FROM requirement_analyses
-            WHERE id = ?
+            SELECT
+                current_analysis.*,
+                CASE WHEN NOT EXISTS (
+                    SELECT 1
+                    FROM requirement_analyses AS newer_analysis
+                    WHERE newer_analysis.document_id = current_analysis.document_id
+                      AND (
+                          newer_analysis.created_at > current_analysis.created_at
+                          OR (
+                              newer_analysis.created_at = current_analysis.created_at
+                              AND newer_analysis.rowid > current_analysis.rowid
+                          )
+                      )
+                ) THEN 1 ELSE 0 END AS is_active
+            FROM requirement_analyses AS current_analysis
+            WHERE current_analysis.id = ?
             """,
             (analysis_id,)
         ).fetchone()
 
     result = dict(row)
     result["analysis_data"] = json.loads(result["analysis_json"])
+    result["is_active"] = True
 
     return result
 
