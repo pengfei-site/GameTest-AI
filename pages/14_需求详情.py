@@ -705,24 +705,48 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                     with resolution_col:
                         analysis_id = str(analysis.get("id") or "")
                         question_id = row["question_id"]
-                        with st.popover(
-                            row["resolution"] or "-",
-                            key=f"question_resolution_popover_{analysis_id}_{question_id}",
-                        ):
-                            with st.form(key=f"question_resolution_form_{analysis_id}_{question_id}"):
-                                edited_resolution = st.text_area(
-                                    "确认内容",
-                                    value=row["resolution"],
-                                    height=130,
-                                    placeholder="请输入确认内容",
-                                )
-                                submitted = st.form_submit_button("保存", type="primary", width="stretch")
-                            if submitted:
-                                _save_question_resolution(
-                                    analysis_id,
-                                    question_id,
-                                    edited_resolution,
-                                )
+                        edit_key = f"question_resolution_editing_{analysis_id}_{question_id}"
+                        if not st.session_state.get(edit_key, False):
+                            with st.container(key=f"question_resolution_display_{analysis_id}_{question_id}"):
+                                if st.button(
+                                    row["resolution"] or "-",
+                                    key=f"question_resolution_click_{analysis_id}_{question_id}",
+                                    width="stretch",
+                                    type="tertiary",
+                                ):
+                                    st.session_state[edit_key] = True
+                                    st.rerun()
+                        else:
+                            edited_resolution = st.text_area(
+                                "确认内容",
+                                value=row["resolution"],
+                                key=f"question_resolution_input_{analysis_id}_{question_id}",
+                                height=110,
+                                placeholder="请输入确认内容",
+                                label_visibility="collapsed",
+                            )
+                            save_col, cancel_col = st.columns(2, gap="small")
+                            with save_col:
+                                if st.button(
+                                    "保存",
+                                    key=f"question_resolution_save_{analysis_id}_{question_id}",
+                                    type="primary",
+                                    width="stretch",
+                                ):
+                                    _save_question_resolution(
+                                        analysis_id,
+                                        question_id,
+                                        edited_resolution,
+                                    )
+                                    st.session_state[edit_key] = False
+                            with cancel_col:
+                                if st.button(
+                                    "取消",
+                                    key=f"question_resolution_cancel_{analysis_id}_{question_id}",
+                                    width="stretch",
+                                ):
+                                    st.session_state[edit_key] = False
+                                    st.rerun()
 
             for idx, item in enumerate(values, start=1):
                 if selected_key == "open_questions":
