@@ -39,6 +39,24 @@ from core.testpoint_review_service import (
 
 st.html("""
 <style>
+/* 需求列表标题与说明文字沿用需求中心样式。 */
+.gt-section {
+    margin: 1.5rem 0 0.8rem 0;
+}
+
+.gt-section-title {
+    font-size: 1.05rem;
+    font-weight: 650;
+    color: #292746;
+    margin-bottom: 0.25rem;
+}
+
+.gt-section-desc {
+    font-size: 0.85rem;
+    color: #85839a;
+    margin-bottom: 0.8rem;
+}
+
 .tp-page-intro {
     color: #77758b;
     font-size: 0.88rem;
