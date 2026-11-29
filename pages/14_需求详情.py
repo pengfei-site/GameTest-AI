@@ -23,6 +23,7 @@ from database.repositories.requirement_repository import (
 )
 from database.repositories.requirement_analysis_question_repository import (
     list_question_resolutions,
+    save_question_resolution,
 )
 from core.requirement_analyzer import analyze_requirement
 from core.time_utils import format_local_datetime
@@ -484,29 +485,17 @@ def _question_identity(item) -> str:
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:24]
 
 
-@st.dialog("编辑确认内容", width="large")
-def _edit_question_resolution_dialog(analysis_id: str, question_id: str, current_resolution: str) -> None:
-    """编辑并保存待确认问题的确认内容。"""
-    with st.form(key=f"edit_question_resolution_{analysis_id}_{question_id}"):
-        resolution = st.text_area(
-            "确认内容",
-            value=current_resolution,
-            height=180,
-            placeholder="请输入确认后的内容；清空后保存将恢复为待确认状态。",
+def _save_question_resolution_from_editor(analysis_id: str, question_id: str, widget_key: str) -> None:
+    """确认内容编辑框变更后自动保存。"""
+    try:
+        save_question_resolution(
+            analysis_id=analysis_id,
+            question_id=question_id,
+            resolution=str(st.session_state.get(widget_key) or "").strip(),
         )
-        submitted = st.form_submit_button("保存", type="primary", width="stretch")
-
-    if submitted:
-        try:
-            save_question_resolution(
-                analysis_id=analysis_id,
-                question_id=question_id,
-                resolution=resolution.strip(),
-            )
-            st.toast("确认内容已保存。", icon="✅")
-            st.rerun()
-        except Exception as exc:
-            st.error(f"保存确认内容失败：{exc}")
+        st.toast("确认内容已自动保存。", icon="✅")
+    except Exception as exc:
+        st.error(f"保存确认内容失败：{exc}")
 
 
 def render_requirement_analysis(document: dict, section_title: str = "需求结构化分析") -> None:
@@ -713,18 +702,21 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                             unsafe_allow_html=True,
                         )
                     with resolution_col:
-                        resolution_label = row["resolution"] or "点击填写确认内容"
-                        if st.button(
-                            resolution_label,
-                            key=f"edit_question_resolution_{analysis.get('id')}_{row['question_id']}",
-                            width="stretch",
-                            type="secondary",
-                        ):
-                            _edit_question_resolution_dialog(
+                        editor_key = f"question_resolution_editor_{analysis.get('id')}_{row['question_id']}"
+                        st.text_area(
+                            "确认内容",
+                            value=row["resolution"],
+                            key=editor_key,
+                            height=86,
+                            placeholder="填写确认内容，编辑完成后自动保存",
+                            label_visibility="collapsed",
+                            on_change=_save_question_resolution_from_editor,
+                            args=(
                                 str(analysis.get("id") or ""),
                                 row["question_id"],
-                                row["resolution"],
-                            )
+                                editor_key,
+                            ),
+                        )
 
             for idx, item in enumerate(values, start=1):
                 if selected_key == "open_questions":
