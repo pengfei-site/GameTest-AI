@@ -44,13 +44,6 @@ def main():
         breadcrumb=["工作空间", "AI 测试中心", "测试用例管理"],
     )
 
-    st.markdown("""
-    <div class="gt-section">
-        <div class="gt-section-title">需求列表</div>
-        <div class="gt-section-desc">集中查看当前项目的需求文档，点击需求名称进入对应需求的用例详情。</div>
-    </div>
-    """, unsafe_allow_html=True)
-
     projects = list_projects()
     if not projects:
         st.warning("当前没有项目，请先创建项目")
@@ -193,6 +186,13 @@ def main():
             st.metric("测试用例数量", testcase_total)
         with review_col:
             st.metric("待审核", testcase_pending)
+
+    st.markdown("""
+    <div class="gt-section">
+        <div class="gt-section-title">需求列表</div>
+        <div class="gt-section-desc">集中查看当前项目的需求文档，点击需求名称进入对应需求的用例详情。</div>
+    </div>
+    """, unsafe_allow_html=True)
 
     try:
         project_documents = list_documents(
