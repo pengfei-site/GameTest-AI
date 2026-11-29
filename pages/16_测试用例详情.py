@@ -1719,7 +1719,7 @@ def show_candidate_statistics(candidates):
 
 def show_export(batch_id):
     if st.button(
-        "生成已通过用例 Excel",
+        "导出用例",
         type="primary",
         width="stretch",
     ):
