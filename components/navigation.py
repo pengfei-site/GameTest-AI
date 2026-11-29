@@ -61,6 +61,13 @@ def get_pages():
                 url_path="project-detail",
             ),
             st.Page(
+                "pages/16_测试用例详情.py",
+                title="用例详情",
+                icon="📋",
+                url_path="test-case-detail",
+                visibility="hidden",
+            ),
+            st.Page(
                 "pages/15_测试点详情.py",
                 title="测试点详情",
                 icon="🎯",
