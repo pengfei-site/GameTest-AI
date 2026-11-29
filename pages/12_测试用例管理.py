@@ -1751,33 +1751,25 @@ def main():
 
     render_header(
         title="测试用例管理",
-        description="集中管理测试用例、审核状态与质量报告。",
+        description="选择需求文档，进入对应的测试用例详情。",
         breadcrumb=["工作空间", "AI 测试中心", "测试用例管理"],
     )
 
-    message = st.session_state.pop("testcase_management_message", None)
-    if message:
-        st.success(f"✓ {message}", icon="✅")
-
-    render_section("工作上下文")
+    render_section("需求列表")
     projects = list_projects()
     if not projects:
         st.warning("当前没有项目，请先创建项目")
         return
 
     project_options = {get_project_name(item): item for item in projects}
-    context_columns = st.columns(3)
-    with context_columns[0]:
-        selected_project_name = st.selectbox(
-            "项目", list(project_options.keys()),
-            key="testcase_management_project",
-        )
+    selected_project_name = st.selectbox(
+        "项目",
+        list(project_options.keys()),
+        key="testcase_management_project",
+    )
     project = project_options[selected_project_name]
     project_id = project["id"]
 
-    # ========================================================
-    # 需求列表：复用测试点中心的需求分组、有效版本及分析记录展示规则
-    # ========================================================
     try:
         project_documents = list_documents(
             project_id=project_id,
@@ -1788,14 +1780,11 @@ def main():
         return
 
     analyses = list_requirement_analyses(project_id)
-
-    active_analysis_by_document = {}
-
-    # 定位每份需求文档当前有效的分析记录。
-    for item in analyses:
-        document_id = str(item.get("document_id") or "")
-        if document_id and item.get("is_active"):
-            active_analysis_by_document[document_id] = item
+    active_analysis_by_document = {
+        str(item.get("document_id") or ""): item
+        for item in analyses
+        if item.get("document_id") and item.get("is_active")
+    }
 
     requirement_groups = {}
     for item in project_documents:
@@ -1805,14 +1794,13 @@ def main():
         ).append(item)
 
     requirement_items = []
-    for key, versions in requirement_groups.items():
+    for versions in requirement_groups.values():
         active_versions = [
             item for item in versions
             if item.get("is_active") and not item.get("is_deleted")
         ]
         available_versions = [
-            item for item in versions
-            if not item.get("is_deleted")
+            item for item in versions if not item.get("is_deleted")
         ]
         display_version = (
             active_versions[0]
@@ -1824,8 +1812,7 @@ def main():
             "active": bool(active_versions),
         })
 
-    render_section("需求列表")
-    st.caption("集中查看当前项目的需求文档及其当前测试用例生成批次。")
+    st.caption("点击需求名称，查看该需求对应的测试用例批次、候选统计及用例列表。")
 
     search_col, filter_col = st.columns(
         [12, 1],
@@ -1874,336 +1861,81 @@ def main():
 
     if not filtered_requirements:
         st.info("暂无符合条件的需求文档。")
-    else:
-        table_rows = []
-        for entry in filtered_requirements:
-            document = entry["document"]
-            document_id = str(document.get("id") or "")
-            document_name = str(document.get("document_name") or "未命名需求")
-            active_analysis = active_analysis_by_document.get(document_id)
-            current_batches = (
-                list_generation_batches(
-                    project_id,
-                    requirement_analysis_id=active_analysis["id"],
-                )
-                if active_analysis and active_analysis.get("id")
-                else []
-            )
-            current_batch = current_batches[0] if current_batches else None
-            batch_label = (
-                f"{current_batch.get('module') or '未命名批次'} | "
-                f"{get_status_label(current_batch.get('status'))} | "
-                f"{str(current_batch.get('id') or '')[:8]}"
-                if current_batch
-                else "暂无当前批次"
-            )
-            table_rows.append(
-                "<tr>"
-                f'<td class="gt-tapd-name">{html.escape(document_name)}</td>'
-                f'<td class="gt-tapd-type">{html.escape(batch_label)}</td>'
-                "</tr>"
-            )
-
-        st.html("""
-        <style>
-        .gt-tapd-wrap {
-            width: 100%;
-            overflow-x: auto;
-            border: 1px solid #E5E7EB;
-            border-radius: 8px;
-            background: #FFFFFF;
-        }
-        .gt-tapd-table {
-            width: 100%;
-            border-collapse: separate;
-            border-spacing: 0;
-            table-layout: fixed;
-            color: #303133;
-            font-size: 13px;
-        }
-        .gt-tapd-table thead th {
-            height: 42px;
-            padding: 0 14px;
-            text-align: left;
-            white-space: nowrap;
-            color: #606266;
-            background: #F5F7FA;
-            border-bottom: 1px solid #E4E7ED;
-            font-weight: 600;
-        }
-        .gt-tapd-table tbody td {
-            height: 48px;
-            padding: 7px 14px;
-            border-bottom: 1px solid #EBEEF5;
-            vertical-align: middle;
-            background: #FFFFFF;
-        }
-        .gt-tapd-table tbody tr:last-child td { border-bottom: 0; }
-        .gt-tapd-table tbody tr:hover td { background: #F8FAFD; }
-        .gt-tapd-table thead th:nth-child(1),
-        .gt-tapd-table tbody td:nth-child(1) { width: 65%; }
-        .gt-tapd-table thead th:nth-child(2),
-        .gt-tapd-table tbody td:nth-child(2) { width: 35%; color: #606266; }
-        .gt-tapd-table .gt-tapd-name {
-            color: #303133;
-            font-weight: 500;
-        }
-        @media (max-width: 640px) {
-            .gt-tapd-table { min-width: 560px; }
-        }
-        </style>
-        """)
-        table_html = (
-            '<div class="gt-tapd-wrap"><table class="gt-tapd-table">'
-            '<thead><tr><th>需求名称</th><th>当前批次</th></tr></thead>'
-            '<tbody>' + "".join(table_rows) + '</tbody></table></div>'
-        )
-        st.html(table_html)
-
-    if not analyses:
-        st.warning("当前项目没有需求分析记录")
         return
-
-    analysis_options = {
-        f"{item.get('module', '未命名模块')} | {item.get('created_at', '')} | {item['id'][:8]}": item
-        for item in analyses
-    }
-    with context_columns[1]:
-        selected_analysis_name = st.selectbox(
-            "需求分析", list(analysis_options.keys()),
-            key=f"testcase_management_analysis_{project_id}",
-        )
-    analysis = analysis_options[selected_analysis_name]
-    batches = list_generation_batches(
-        project_id, requirement_analysis_id=analysis["id"]
-    )
-    if not batches:
-        st.warning("当前需求分析尚无测试用例生成批次")
-        if st.button(
-            "生成测试用例",
-            type="primary",
-            key=f"start_testcase_generation_{analysis['id']}",
-            width="stretch",
-        ):
-            st.session_state["ai_generation_project_id"] = project_id
-            st.session_state["ai_generation_analysis_id"] = analysis["id"]
-            st.switch_page("pages/11_AI测试用例生成.py")
-        return
-
-    batch_options = {
-        f"{item.get('module', '未命名模块')} | {get_status_label(item.get('status'))} | {item['id'][:8]}": item
-        for item in batches
-    }
-    with context_columns[2]:
-        selected_batch_name = st.selectbox(
-            "测试用例生成批次", list(batch_options.keys()),
-            key=f"testcase_management_batch_{analysis['id']}",
-        )
-    batch = batch_options[selected_batch_name]
-    batch_id = batch["id"]
-
-    render_section("批次概况")
-    batch_columns = st.columns(3)
-    with batch_columns[0]:
-        render_info_card("批次状态", get_status_label(batch.get("status")))
-    with batch_columns[1]:
-        render_info_card("测试点数量", batch.get("total_points", 0))
-    with batch_columns[2]:
-        render_info_card("候选数量", batch.get("total_candidates", 0))
-    st.caption(f"创建时间：{format_time(batch.get('created_at'))}")
-
-    candidates = [
-        item for item in list_candidates_by_batch(batch_id)
-        if not item.get("is_deleted", False)
-    ]
-    if not candidates:
-        st.info("当前批次没有测试用例候选")
-        with st.expander("已通过用例导出", expanded=False):
-            show_export(batch_id)
-        return
-
-    render_section("候选用例统计")
-    show_candidate_statistics(candidates)
-
-    action_columns = st.columns(2)
-    with action_columns[0]:
-        with st.expander("批量人工审核", expanded=False):
-            show_batch_manual_review(candidates, batch_id)
-    with action_columns[1]:
-        with st.expander("批量 AI Reviewer 人工复核", expanded=False):
-            show_batch_reviewer_confirmation(candidates, batch_id)
-    with st.expander("已通过用例导出", expanded=False):
-        show_export(batch_id)
-
-    # 标准全宽表格：搜索、筛选位于表格上方。
-    st.divider()
-    render_section("测试用例列表")
-    st.caption(f"当前批次共 {len(candidates)} 条有效候选")
-
-    search_col, filter_col = st.columns(
-        [12, 1], vertical_alignment="center", gap="small"
-    )
-    with search_col:
-        search_keyword = st.text_input(
-            "搜索测试用例",
-            placeholder="搜索用例编号或标题…",
-            key=f"candidate_search_{batch_id}",
-            label_visibility="collapsed",
-            width="stretch",
-        )
-    with filter_col:
-        with st.popover(
-            "筛选", icon=":material/filter_list:",
-            help="按人工审核状态筛选测试用例", width="stretch",
-        ):
-            st.markdown("**审核状态**")
-            status_filter = st.radio(
-                "测试用例审核状态",
-                options=["全部状态", "待审核", "已通过", "已驳回"],
-                key=f"candidate_status_filter_{batch_id}",
-                label_visibility="collapsed",
-            )
-
-    status_value_map = {
-        "全部状态": None,
-        "待审核": "pending",
-        "已通过": "approved",
-        "已驳回": "rejected",
-    }
-    selected_status = status_value_map[status_filter]
-    filtered_candidates = candidates
-    if selected_status:
-        filtered_candidates = [
-            item for item in filtered_candidates
-            if item.get("manual_review_status") == selected_status
-        ]
-
-    keyword = search_keyword.strip().casefold()
-    if keyword:
-        filtered_candidates = [
-            item for item in filtered_candidates
-            if keyword in str(item.get("candidate_no", "")).casefold()
-            or keyword in str(
-                get_candidate_content(item).get("title", "")
-            ).casefold()
-        ]
-
-    st.caption(f"共找到 {len(filtered_candidates)} 条测试用例")
-    if not filtered_candidates:
-        st.info("暂无符合条件的测试用例。")
-        return
-
-    # 列表字段与 Excel「测试用例」工作表保持一致，采用需求列表的表格样式。
-    export_headers = [
-        "用例编号", "用例标题", "测试目的", "优先级",
-        "前置条件", "测试步骤", "预期结果", "后置条件",
-    ]
-
-    table_rows = []
-    for item in filtered_candidates:
-        item_content = get_candidate_content(item)
-        steps = item_content.get("steps", []) or []
-
-        actions_text = "\n".join(
-            f"{step.get('step_no', step_index + 1)}. {step.get('action', '')}"
-            for step_index, step in enumerate(steps)
-        )
-        expected_text = "\n".join(
-            f"{step.get('step_no', step_index + 1)}. {step.get('expected_result', '')}"
-            for step_index, step in enumerate(steps)
-        )
-        preconditions_text = "\n".join(
-            f"{condition_index}. {condition}"
-            for condition_index, condition in enumerate(
-                item_content.get("preconditions", []) or [], start=1
-            )
-        )
-        postconditions_text = "\n".join(
-            f"{condition_index}. {condition}"
-            for condition_index, condition in enumerate(
-                item_content.get("postconditions", []) or [], start=1
-            )
-        )
-
-        row_values = [
-            str(item.get("candidate_no") or "-"),
-            str(item_content.get("title") or "未命名用例"),
-            str(item_content.get("objective") or "-"),
-            str(item_content.get("priority") or "-"),
-            preconditions_text or "-",
-            actions_text or "-",
-            expected_text or "-",
-            postconditions_text or "-",
-        ]
-        cells = "".join(
-            f'<td class="gt-tc-cell gt-tc-cell-{cell_index + 1}">'
-            f'{html.escape(value).replace(chr(10), "<br>")}</td>'
-            for cell_index, value in enumerate(row_values)
-        )
-        table_rows.append(f"<tr>{cells}</tr>")
 
     st.html("""
     <style>
-    .gt-tc-list-wrap {
-        width: 100%;
-        overflow-x: auto;
-        border: 1px solid #E5E7EB;
-        border-radius: 8px;
-        background: #FFFFFF;
-    }
-    .gt-tc-list-table {
-        width: 100%;
-        min-width: 1280px;
-        border-collapse: separate;
-        border-spacing: 0;
-        table-layout: fixed;
-        color: #303133;
-        font-size: 13px;
-    }
-    .gt-tc-list-table thead th {
-        height: 42px;
-        padding: 0 12px;
-        text-align: left;
-        white-space: nowrap;
+    .gt-requirement-list-head {
+        display: grid;
+        grid-template-columns: 65% 35%;
+        padding: 12px 14px;
         color: #606266;
         background: #F5F7FA;
-        border-bottom: 1px solid #E4E7ED;
+        border: 1px solid #E4E7ED;
+        border-radius: 8px 8px 0 0;
+        font-size: 13px;
         font-weight: 600;
-        vertical-align: middle;
     }
-    .gt-tc-list-table tbody td {
-        padding: 11px 12px;
-        border-bottom: 1px solid #EBEEF5;
-        vertical-align: top;
-        background: #FFFFFF;
-        line-height: 1.7;
-        white-space: normal;
-        overflow-wrap: anywhere;
-        word-break: break-word;
+    div[data-testid="stHorizontalBlock"]:has(.gt-requirement-name) {
+        gap: 0.5rem;
     }
-    .gt-tc-list-table tbody tr:last-child td { border-bottom: 0; }
-    .gt-tc-list-table tbody tr:hover td { background: #F8FAFD; }
-    .gt-tc-list-table th:nth-child(1), .gt-tc-list-table td:nth-child(1) { width: 9%; }
-    .gt-tc-list-table th:nth-child(2), .gt-tc-list-table td:nth-child(2) { width: 14%; }
-    .gt-tc-list-table th:nth-child(3), .gt-tc-list-table td:nth-child(3) { width: 14%; }
-    .gt-tc-list-table th:nth-child(4), .gt-tc-list-table td:nth-child(4) { width: 7%; }
-    .gt-tc-list-table th:nth-child(5), .gt-tc-list-table td:nth-child(5) { width: 13%; }
-    .gt-tc-list-table th:nth-child(6), .gt-tc-list-table td:nth-child(6) { width: 15%; }
-    .gt-tc-list-table th:nth-child(7), .gt-tc-list-table td:nth-child(7) { width: 15%; }
-    .gt-tc-list-table th:nth-child(8), .gt-tc-list-table td:nth-child(8) { width: 13%; }
-    .gt-tc-list-table td:first-child { color: #606266; }
+    .gt-requirement-name button {
+        border: 0 !important;
+        background: transparent !important;
+        color: #303133 !important;
+        font-weight: 500 !important;
+        padding: 0.55rem 0 !important;
+        text-align: left !important;
+        justify-content: flex-start !important;
+    }
+    .gt-requirement-name button:hover {
+        color: #5D50A8 !important;
+        background: #F8FAFD !important;
+    }
     </style>
     """)
-    table_html = (
-        '<div class="gt-tc-list-wrap"><table class="gt-tc-list-table">'
-        '<thead><tr>'
-        + "".join(f"<th>{html.escape(label)}</th>" for label in export_headers)
-        + "</tr></thead><tbody>"
-        + "".join(table_rows)
-        + "</tbody></table></div>"
+    st.html(
+        '<div class="gt-requirement-list-head">'
+        '<span>需求名称</span><span>当前批次</span></div>'
     )
-    st.html(table_html)
 
+    for entry in filtered_requirements:
+        document = entry["document"]
+        document_id = str(document.get("id") or "")
+        document_name = str(document.get("document_name") or "未命名需求")
+        active_analysis = active_analysis_by_document.get(document_id)
+        current_batches = (
+            list_generation_batches(
+                project_id,
+                requirement_analysis_id=active_analysis["id"],
+            )
+            if active_analysis and active_analysis.get("id")
+            else []
+        )
+        current_batch = current_batches[0] if current_batches else None
+        batch_label = (
+            f"{current_batch.get('module') or '未命名批次'} | "
+            f"{get_status_label(current_batch.get('status'))} | "
+            f"{str(current_batch.get('id') or '')[:8]}"
+            if current_batch
+            else "暂无当前批次"
+        )
+
+        name_col, batch_col = st.columns([65, 35], vertical_alignment="center")
+        with name_col:
+            st.markdown('<div class="gt-requirement-name">', unsafe_allow_html=True)
+            if st.button(
+                document_name,
+                key=f"open_testcase_detail_{document_id}",
+                width="stretch",
+                type="tertiary",
+            ):
+                st.session_state["testcase_detail_project_id"] = project_id
+                st.session_state["testcase_detail_document_id"] = document_id
+                st.switch_page("pages/16_测试用例详情.py")
+            st.markdown("</div>", unsafe_allow_html=True)
+        with batch_col:
+            st.write(batch_label)
 
 
 if __name__ == "__main__":
