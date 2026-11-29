@@ -397,6 +397,43 @@ def _analysis_text(item, *keys) -> str:
     return ""
 
 
+def _render_tapd_table(headers: list[str], rows: list[list[str]], widths: list[str] | None = None) -> None:
+    """使用业务规则统一的 TAPD 风格表格展示分析内容。"""
+    if not rows:
+        st.info("暂无可展示内容。")
+        return
+    header_html = "".join(f"<th>{html.escape(str(header))}</th>" for header in headers)
+    body_html = "".join(
+        "<tr>" + "".join(
+            f'<td class="gt-rule-table-cell">{html.escape(str(cell or ""))}</td>'
+            for cell in row
+        ) + "</tr>"
+        for row in rows
+    )
+    colgroup = ""
+    if widths:
+        colgroup = "<colgroup>" + "".join(
+            f'<col style="width:{width}">' for width in widths
+        ) + "</colgroup>"
+    st.html("""
+    <style>
+    .gt-rule-tapd-wrap { width:100%; overflow-x:auto; border:1px solid #E5E7EB; border-radius:8px; background:#FFFFFF; }
+    .gt-rule-tapd-table { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; color:#303133; font-size:13px; }
+    .gt-rule-tapd-table thead th { height:42px; padding:0 14px; text-align:left; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-weight:600; }
+    .gt-rule-tapd-table tbody td { padding:11px 14px; border-bottom:1px solid #EBEEF5; vertical-align:top; background:#FFFFFF; line-height:1.65; overflow-wrap:anywhere; white-space:pre-wrap; }
+    .gt-rule-tapd-table tbody tr:last-child td { border-bottom:0; }
+    .gt-rule-tapd-table tbody tr:hover td { background:#F8FAFD; }
+    .gt-rule-tapd-table tbody td:first-child { color:#5D50A8; font-weight:600; }
+    @media(max-width:760px) { .gt-rule-tapd-table { min-width:680px; } }
+    </style>
+    """)
+    st.html(
+        '<div class="gt-rule-tapd-wrap"><table class="gt-rule-tapd-table">'
+        + colgroup + "<thead><tr>" + header_html + "</tr></thead>"
+        + "<tbody>" + body_html + "</tbody></table></div>"
+    )
+
+
 def _render_analysis_card(title: str, body: str, status: str = "", source: str = "", prefix: str = "") -> None:
     status_html = (
         f'<span class="gt-analysis-tag">{html.escape(status)}</span>'
@@ -584,94 +621,26 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                 rule_id = _analysis_text(rule, "rule_id") or f"BR-{idx:03d}"
                 body = _analysis_text(rule, "rule_text", "description", "text") if isinstance(rule, dict) else str(rule)
                 source = _analysis_text(rule, "source_text")
-                rule_status = _analysis_text(rule, "status")
-                haystack = f"{rule_id} {body} {source}".lower()
-                if keyword and keyword not in haystack:
+                if keyword and keyword not in f"{rule_id} {body} {source}".lower():
                     continue
-                matched_rules.append((rule_id, body, source, rule_status))
+                matched_rules.append([rule_id, body or "暂无规则内容"])
 
             st.caption(f"显示 {len(matched_rules)} / {len(rules)} 条业务规则")
-            if not matched_rules:
-                st.info("没有找到符合条件的业务规则。")
-            else:
-                table_rows = []
-                for rule_id, body, source, rule_status in matched_rules:
-                    table_rows.append(
-                        "<tr>"
-                        f'<td class="gt-rule-table-id">{html.escape(rule_id)}</td>'
-                        f'<td class="gt-rule-table-content">{html.escape(body or "暂无规则内容")}</td>'
-                        "</tr>"
-                    )
-
-                st.html("""
-                <style>
-                .gt-rule-tapd-wrap {
-                    width:100%;
-                    overflow-x:auto;
-                    border:1px solid #E5E7EB;
-                    border-radius:8px;
-                    background:#FFFFFF;
-                }
-                .gt-rule-tapd-table {
-                    width:100%;
-                    border-collapse:separate;
-                    border-spacing:0;
-                    table-layout:fixed;
-                    color:#303133;
-                    font-size:13px;
-                }
-                .gt-rule-tapd-table thead th {
-                    height:42px;
-                    padding:0 14px;
-                    text-align:left;
-                    white-space:nowrap;
-                    color:#606266;
-                    background:#F5F7FA;
-                    border-bottom:1px solid #E4E7ED;
-                    font-weight:600;
-                }
-                .gt-rule-tapd-table tbody td {
-                    min-height:48px;
-                    padding:11px 14px;
-                    border-bottom:1px solid #EBEEF5;
-                    vertical-align:top;
-                    background:#FFFFFF;
-                    line-height:1.65;
-                    overflow-wrap:anywhere;
-                    white-space:pre-wrap;
-                }
-                .gt-rule-tapd-table tbody tr:last-child td { border-bottom:0; }
-                .gt-rule-tapd-table tbody tr:hover td { background:#F8FAFD; }
-                .gt-rule-tapd-table thead th:nth-child(1),
-                .gt-rule-tapd-table tbody td:nth-child(1) { width:16%; color:#606266; }
-                .gt-rule-tapd-table thead th:nth-child(2),
-                .gt-rule-tapd-table tbody td:nth-child(2) { width:84%; }
-                .gt-rule-tapd-table .gt-rule-table-id { font-weight:600; color:#5D50A8; }
-                @media(max-width:760px) {
-                    .gt-rule-tapd-table { min-width:760px; }
-                }
-                </style>
-                """)
-                table_html = (
-                    '<div class="gt-rule-tapd-wrap"><table class="gt-rule-tapd-table">'
-                    '<thead><tr><th>规则编号</th><th>业务规则</th></tr></thead>'
-                    '<tbody>' + "".join(table_rows) + '</tbody></table></div>'
-                )
-                st.html(table_html)
+            _render_tapd_table(["规则编号", "业务规则"], matched_rules, ["16%", "84%"])
 
         elif selected_key == "numeric_constraints":
             rows = []
-            for item in groups[selected_key]:
+            for idx, item in enumerate(groups[selected_key], start=1):
                 if isinstance(item, dict):
-                    rows.append({
-                        "参数": _analysis_text(item, "name") or "未命名约束",
-                        "数值": _display_value(item.get("value", "")),
-                        "单位": _analysis_text(item, "unit"),
-                        "说明": _analysis_text(item, "description"),
-                    })
+                    rows.append([
+                        _analysis_text(item, "name") or f"NC-{idx:03d}",
+                        _display_value(item.get("value", "")),
+                        _analysis_text(item, "unit"),
+                        _analysis_text(item, "description"),
+                    ])
                 else:
-                    rows.append({"参数": _display_value(item), "数值": "", "单位": "", "说明": ""})
-            st.dataframe(rows, hide_index=True, width="stretch")
+                    rows.append([f"NC-{idx:03d}", _display_value(item), "", ""])
+            _render_tapd_table(["参数", "数值", "单位", "说明"], rows, ["22%", "16%", "12%", "50%"])
 
         else:
             values = groups[selected_key]
@@ -679,37 +648,36 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                 list_question_resolutions(str(analysis.get("id") or ""))
                 if selected_key == "open_questions" else {}
             )
+            if selected_key == "preconditions" or selected_key == "states" or selected_key == "exception_cases":
+                prefix = {"preconditions": "PRE", "states": "ST", "exception_cases": "EX"}[selected_key]
+                label = {"preconditions": "前置条件", "states": "涉及状态", "exception_cases": "异常状态"}[selected_key]
+                table_rows = []
+                for idx, item in enumerate(values, start=1):
+                    body = _analysis_text(item, "rule_text", "description", "text", "name", "question") if isinstance(item, dict) else str(item)
+                    table_rows.append([f"{prefix}-{idx:03d}", body or "暂无内容"])
+                _render_tapd_table(["编号", label], table_rows, ["16%", "84%"])
+
+            elif selected_key == "open_questions":
+                question_rows = []
+                for idx, item in enumerate(values, start=1):
+                    body = _analysis_text(item, "question", "text", "description") if isinstance(item, dict) else str(item)
+                    question_rows.append([f"Q-{idx:03d}", body or "暂无问题描述"])
+                _render_tapd_table(["问题编号", "待确认问题"], question_rows, ["16%", "84%"])
+
             for idx, item in enumerate(values, start=1):
                 if selected_key == "open_questions":
                     body = _analysis_text(item, "question", "text", "description") if isinstance(item, dict) else str(item)
-                    source = _analysis_text(item, "source_text")
                     question_id = _question_identity(item)
                     resolution_record = question_resolutions.get(question_id, {})
                     resolution_status = resolution_record.get("status", "pending")
                     status_label, status_color = _question_resolution_status(resolution_status)
+                    st.caption(f"Q-{idx:03d} · {status_label}")
+                    if resolution_status in ("confirmed", "modified"):
+                        st.caption("确认内容：" + str(resolution_record.get("resolution") or body))
+                        if resolution_record.get("comment"):
+                            st.caption(f"补充说明：{resolution_record['comment']}")
 
-                    with st.container(border=True):
-                        status_col, number_col = st.columns([5, 1], vertical_alignment="center")
-                        with status_col:
-                            st.markdown(f"**待确认点 {idx}**")
-                        with number_col:
-                            if status_color == "success":
-                                st.success(status_label)
-                            elif status_color == "info":
-                                st.info(status_label)
-                            else:
-                                st.warning(status_label)
-                        st.markdown(body or "暂无问题描述")
-                        if source:
-                            st.caption(f"需求依据：{source}")
-                        if resolution_status in ("confirmed", "modified"):
-                            st.caption(
-                                "确认内容：" + str(resolution_record.get("resolution") or body)
-                            )
-                            if resolution_record.get("comment"):
-                                st.caption(f"补充说明：{resolution_record['comment']}")
-
-                        action_col, edit_col = st.columns([1, 1])
+                    action_col, edit_col = st.columns([1, 1])
                         with action_col:
                             if st.button(
                                 "确认原分析",
