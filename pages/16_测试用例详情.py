@@ -2044,6 +2044,13 @@ def main():
         item for item in list_candidates_by_batch(batch_id)
         if not item.get("is_deleted", False)
     ]
+    # 同一个测试用例生成批次内，跨所有来源测试点连续编号。
+    # 编号仅用于当前批次展示，不修改数据库原始 candidate_no。
+    candidate_display_numbers = {
+        str(item.get("id") or ""): display_no
+        for display_no, item in enumerate(candidates, start=1)
+        if item.get("id")
+    }
     if not candidates:
         st.info("当前批次没有测试用例候选")
         return
@@ -2100,7 +2107,7 @@ def main():
     if keyword:
         filtered_candidates = [
             item for item in filtered_candidates
-            if keyword in str(item.get("candidate_no", "")).casefold()
+            if keyword in str(candidate_display_numbers.get(str(item.get("id") or ""), "")).casefold()
             or keyword in str(get_candidate_content(item).get("title", "")).casefold()
         ]
 
@@ -2135,7 +2142,7 @@ def main():
             for condition_index, condition in enumerate(item_content.get("postconditions", []) or [], start=1)
         )
         row_values = [
-            str(item.get("candidate_no") or "-"),
+            str(candidate_display_numbers.get(str(item.get("id") or ""), "-")),
             str(item_content.get("title") or "未命名用例"),
             str(item_content.get("objective") or "-"),
             str(item_content.get("priority") or "-"),
