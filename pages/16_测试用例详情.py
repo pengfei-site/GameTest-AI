@@ -1749,6 +1749,7 @@ def show_export_confirmation_dialog(batch_id):
                 width="stretch",
             ):
                 st.session_state.pop(export_data_key, None)
+                st.session_state[f"tc_export_dialog_open_{batch_id}"] = False
                 st.rerun()
     else:
         st.success("Excel 文件已准备完成。")
@@ -1772,16 +1773,22 @@ def show_export_confirmation_dialog(batch_id):
             width="stretch",
         ):
             st.session_state.pop(export_data_key, None)
+            st.session_state[f"tc_export_dialog_open_{batch_id}"] = False
             st.rerun()
 
 
 def show_export(batch_id):
+    dialog_open_key = f"tc_export_dialog_open_{batch_id}"
+
     if st.button(
         "导出用例",
         key=f"tc-export-button-{batch_id}",
         type="primary",
         width="stretch",
     ):
+        st.session_state[dialog_open_key] = True
+
+    if st.session_state.get(dialog_open_key):
         show_export_confirmation_dialog(batch_id)
 
 
