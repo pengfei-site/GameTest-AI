@@ -109,7 +109,7 @@ def create_requirement_analysis(
                               AND newer_analysis.rowid > current_analysis.rowid
                           )
                       )
-                ) THEN 1 ELSE 0 END AS is_active
+                ) THEN 1 ELSE 0 END AS computed_is_active
             FROM requirement_analyses AS current_analysis
             WHERE current_analysis.id = ?
             """,
@@ -146,6 +146,7 @@ def get_requirement_analysis(
 
     result = dict(row)
     result["analysis_data"] = json.loads(result["analysis_json"])
+    result["is_active"] = bool(result.pop("computed_is_active"))
 
     return result
 
