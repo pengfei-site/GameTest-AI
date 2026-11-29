@@ -278,10 +278,16 @@ def format_project(project):
 
     return f"{name}（{project.get('id', '')}）"
 
+def format_batch_id(batch_id):
+    """将 UUID 批次 ID 缩短为便于识别的展示标识。"""
+    value = str(batch_id or "").strip()
+    return f"#{value[:8]}" if value else "未知批次"
+
+
 def format_batch(batch):
     return (
         f"{format_local_datetime(batch.get('generated_at'))} | "
-        f"{batch.get('id', '')}"
+        f"{format_batch_id(batch.get('id'))}"
     )
 
 def format_test_point(point):
@@ -351,7 +357,7 @@ def render_test_point_meta_cards(point):
     basic_items = [
         ("内部 ID", point.get("id")),
         ("测试点编号", point.get("point_id")),
-        ("所属批次", point.get("batch_id")),
+        ("所属批次", format_batch_id(point.get("batch_id"))),
         ("创建时间", format_local_datetime(point.get("created_at"))),
         ("更新时间", format_local_datetime(point.get("updated_at"))),
     ]
@@ -1421,7 +1427,7 @@ for batch_id, batch_points in document_batch_points.items():
     batch_label = (
         "未关联批次"
         if batch_key == "__NO_BATCH__"
-        else f"批次 {batch_key}（{len(batch_points)} 条）"
+        else f"批次 {format_batch_id(batch_key)}（{len(batch_points)} 条）"
     )
     batch_filter_options[batch_label] = batch_key
 
@@ -1460,6 +1466,10 @@ with st.container(key="tp-scope-summary-card"):
         selected_batch and selected_batch.get("batch_status") == "effective"
     )
     batch_status_label = "使用中" if batch_is_effective else "已废弃"
+
+    if selected_batch_key != "__NO_BATCH__":
+        with st.expander("查看完整批次 ID"):
+            st.code(selected_batch_key, language=None)
 
     status_col, effective_checkbox_col = st.columns(
         [8, 1.2],
