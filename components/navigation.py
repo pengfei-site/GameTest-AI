@@ -24,13 +24,13 @@ def get_pages():
                 url_path="requirement-center",
             ),
             st.Page(
-                "pages/08_测试点中心.py",
+                "pages/03_测试点中心.py",
                 title="测试点中心",
                 icon="🎯",
                 url_path="test-point-list",
             ),
             st.Page(
-                "pages/12_测试用例中心.py",
+                "pages/04_测试用例中心.py",
                 title="测试用例中心",
                 icon="📋",
                 url_path="test-case-management",
@@ -38,26 +38,26 @@ def get_pages():
         ],
         "隐藏页面": [
             st.Page(
-                "pages/14_需求详情.py",
+                "pages/06_需求详情.py",
                 title="需求详情",
                 icon="📄",
                 url_path="requirement-detail",
             ),
             st.Page(
-                "pages/13_项目详情.py",
+                "pages/05_项目详情.py",
                 title="项目详情",
                 icon="📊",
                 url_path="project-detail",
             ),
             st.Page(
-                "pages/16_测试用例详情.py",
+                "pages/08_测试用例详情.py",
                 title="用例详情",
                 icon="📋",
                 url_path="test-case-detail",
                 visibility="hidden",
             ),
             st.Page(
-                "pages/15_测试点详情.py",
+                "pages/07_测试点详情.py",
                 title="测试点详情",
                 icon="🎯",
                 url_path="test-point-list-detail",
