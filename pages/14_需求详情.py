@@ -1,5 +1,7 @@
 import base64
+import hashlib
 import html
+import json
 from io import BytesIO
 from pathlib import Path
 import streamlit as st
@@ -18,6 +20,10 @@ from database.repositories.requirement_repository import (
     create_requirement_analysis,
     set_active_requirement_analysis,
     deactivate_requirement_analysis,
+)
+from database.repositories.requirement_analysis_question_repository import (
+    list_question_resolutions,
+    save_question_resolution,
 )
 from core.requirement_analyzer import analyze_requirement
 from core.time_utils import format_local_datetime
@@ -432,6 +438,25 @@ def _save_analysis_checkbox_state(analysis_id: str, checkbox_key: str) -> None:
         deactivate_requirement_analysis(analysis_id)
 
 
+def _question_identity(item) -> str:
+    """为分析记录中的待确认点生成稳定标识，不修改 AI 原始数据。"""
+    if isinstance(item, dict):
+        explicit_id = item.get("question_id") or item.get("id")
+        if explicit_id:
+            return str(explicit_id)
+    serialized = json.dumps(item, ensure_ascii=False, sort_keys=True, default=str)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:24]
+
+
+def _question_resolution_status(status: str) -> tuple[str, str]:
+    labels = {
+        "pending": ("待确认", "warning"),
+        "confirmed": ("已确认", "success"),
+        "modified": ("已修正", "info"),
+    }
+    return labels.get(status, ("待确认", "warning"))
+
+
 def render_requirement_analysis(document: dict, section_title: str = "需求结构化分析") -> None:
     """以可筛选的工作台形式展示当前文档版本已保存的分析结果。"""
     document_id = str(document.get("id") or "").strip()
@@ -583,14 +608,96 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
 
         else:
             values = groups[selected_key]
+            question_resolutions = (
+                list_question_resolutions(str(analysis.get("id") or ""))
+                if selected_key == "open_questions" else {}
+            )
             for idx, item in enumerate(values, start=1):
                 if selected_key == "open_questions":
                     body = _analysis_text(item, "question", "text", "description") if isinstance(item, dict) else str(item)
                     source = _analysis_text(item, "source_text")
-                    st.markdown(
-                        f'<div class="gt-analysis-question"><span class="gt-analysis-tag gt-analysis-tag-warning">待确认</span><div>{html.escape(body)}</div></div>',
-                        unsafe_allow_html=True,
-                    )
+                    question_id = _question_identity(item)
+                    resolution_record = question_resolutions.get(question_id, {})
+                    resolution_status = resolution_record.get("status", "pending")
+                    status_label, status_color = _question_resolution_status(resolution_status)
+
+                    with st.container(border=True):
+                        status_col, number_col = st.columns([5, 1], vertical_alignment="center")
+                        with status_col:
+                            st.markdown(f"**待确认点 {idx}**")
+                        with number_col:
+                            if status_color == "success":
+                                st.success(status_label)
+                            elif status_color == "info":
+                                st.info(status_label)
+                            else:
+                                st.warning(status_label)
+                        st.markdown(body or "暂无问题描述")
+                        if source:
+                            st.caption(f"需求依据：{source}")
+                        if resolution_status in ("confirmed", "modified"):
+                            st.caption(
+                                "确认内容：" + str(resolution_record.get("resolution") or body)
+                            )
+                            if resolution_record.get("comment"):
+                                st.caption(f"补充说明：{resolution_record['comment']}")
+
+                        action_col, edit_col = st.columns([1, 1])
+                        with action_col:
+                            if st.button(
+                                "确认原分析",
+                                key=f"confirm_question_{analysis.get('id')}_{question_id}",
+                                type="primary" if resolution_status == "pending" else "secondary",
+                                width="stretch",
+                            ):
+                                try:
+                                    save_question_resolution(
+                                        analysis_id=str(analysis.get("id") or ""),
+                                        question_id=question_id,
+                                        status="confirmed",
+                                        resolution=body,
+                                    )
+                                    st.toast("已确认该待确认点。", icon="✅")
+                                    st.rerun()
+                                except Exception as exc:
+                                    st.error(f"保存确认结果失败：{exc}")
+                        with edit_col:
+                            with st.expander("修改后确认", expanded=False):
+                                with st.form(
+                                    key=f"edit_question_form_{analysis.get('id')}_{question_id}"
+                                ):
+                                    revised_content = st.text_area(
+                                        "确认后的正确内容",
+                                        value=str(resolution_record.get("resolution") or body),
+                                        height=110,
+                                        help="保存后将保留 AI 原始问题，并单独记录人工修正内容。",
+                                    )
+                                    resolution_comment = st.text_area(
+                                        "补充说明（选填）",
+                                        value=str(resolution_record.get("comment") or ""),
+                                        height=70,
+                                    )
+                                    submitted = st.form_submit_button(
+                                        "保存并确认",
+                                        type="primary",
+                                        width="stretch",
+                                    )
+                                if submitted:
+                                    if not revised_content.strip():
+                                        st.error("确认内容不能为空。")
+                                    else:
+                                        try:
+                                            save_question_resolution(
+                                                analysis_id=str(analysis.get("id") or ""),
+                                                question_id=question_id,
+                                                status="modified",
+                                                resolution=revised_content.strip(),
+                                                comment=resolution_comment.strip(),
+                                            )
+                                            st.toast("修正内容已保存并确认。", icon="✅")
+                                            st.rerun()
+                                        except Exception as exc:
+                                            st.error(f"保存修正内容失败：{exc}")
                     continue
 
                 title = (
