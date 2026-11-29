@@ -110,10 +110,10 @@ st.html(f"""
 .gt-question-table-head {{ height:42px; box-sizing:border-box; padding:0 14px; display:flex; align-items:center; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; }}
 .gt-question-table-cell {{ box-sizing:border-box; min-height:48px; padding:11px 14px; color:#303133; background:#FFFFFF; border-bottom:1px solid #EBEEF5; font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }}
 .gt-question-table-number {{ color:#5D50A8; font-weight:600; }}
-/* 问题列表使用紧凑表格布局：去除 Streamlit columns 默认列间距和行间距。 */
-.stVerticalBlock:has(.gt-question-table-cell) {{ gap:0 !important; }}
-.stHorizontalBlock:has(.gt-question-table-cell) {{ gap:0 !important; margin:0 !important; }}
-.stVerticalBlock:has(.gt-question-table-cell) [class*="st-key-question_resolution_display_"] {{ margin:0 !important; padding:0 !important; }}
+/* 仅压缩待确认问题表格内部的列间距和行间距，不影响页面其他区域。 */
+.st-key-pending-question-table .stVerticalBlock:has(.gt-question-table-cell) {{ gap:0 !important; }}
+.st-key-pending-question-table .stHorizontalBlock:has(.gt-question-table-cell) {{ gap:0 !important; margin:0 !important; }}
+.st-key-pending-question-table .stVerticalBlock:has(.gt-question-table-cell) [class*="st-key-question_resolution_display_"] {{ margin:0 !important; padding:0 !important; }}
 
 .gt-analysis-tag {{ color:#24734B; background:#EAF7EF; border:1px solid #D8F0E1; border-radius:20px; padding:3px 9px; font-size:11px; font-weight:650; white-space:nowrap; }}
 .gt-analysis-tag-warning {{ color:#9A5A0B; background:#FFF4E2; border-color:#F7E4C2; }}
@@ -660,81 +660,82 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                         "resolution": resolution,
                     })
 
-                pending_count = sum(1 for row in all_questions if not row["resolution"])
-                st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
-                # 外层紧凑布局会清除默认纵向间距，显式留出提示文字与表头之间的距离。
-                st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
-                # 待确认问题列表沿用业务规则表格的表头、边框、单元格间距和文字样式。
-                header_cols = st.columns([1.0, 4.2, 4.8], gap=None)
-                for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容"]):
-                    with col:
-                        st.markdown(
-                            f'<div class="gt-question-table-head">{label}</div>',
-                            unsafe_allow_html=True,
-                        )
-                # 表头与首行之间保留少量间距，避免紧凑布局下视觉粘连。
-                st.markdown('<div style="height:8px"></div>', unsafe_allow_html=True)
-
-                if not all_questions:
-                    st.info("当前没有待确认问题。")
-                for row in all_questions:
-                    body = row["body"]
-                    number_col, content_col, resolution_col = st.columns([1.0, 4.2, 4.8], gap=None)
-                    with number_col:
-                        st.markdown(
-                            f'<div class="gt-question-table-cell gt-question-table-number">Q-{row["index"]:03d}</div>',
-                            unsafe_allow_html=True,
-                        )
-                    with content_col:
-                        st.markdown(
-                            f'<div class="gt-question-table-cell">{html.escape(body)}</div>',
-                            unsafe_allow_html=True,
-                        )
-                    with resolution_col:
-                        analysis_id = str(analysis.get("id") or "")
-                        question_id = row["question_id"]
-                        edit_key = f"question_resolution_editing_{analysis_id}_{question_id}"
-                        if not st.session_state.get(edit_key, False):
-                            with st.container(key=f"question_resolution_display_{analysis_id}_{question_id}"):
-                                if st.button(
-                                    row["resolution"] or "-",
-                                    key=f"question_resolution_click_{analysis_id}_{question_id}",
-                                    width="stretch",
-                                    type="tertiary",
-                                ):
-                                    st.session_state[edit_key] = True
-                                    st.rerun()
-                        else:
-                            edited_resolution = st.text_area(
-                                "确认内容",
-                                value=row["resolution"],
-                                key=f"question_resolution_input_{analysis_id}_{question_id}",
-                                height=110,
-                                placeholder="请输入确认内容",
-                                label_visibility="collapsed",
+                with st.container(key="pending-question-table"):
+                    pending_count = sum(1 for row in all_questions if not row["resolution"])
+                    st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
+                    # 外层紧凑布局会清除默认纵向间距，显式留出提示文字与表头之间的距离。
+                    st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
+                    # 待确认问题列表沿用业务规则表格的表头、边框、单元格间距和文字样式。
+                    header_cols = st.columns([1.0, 4.2, 4.8], gap=None)
+                    for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容"]):
+                        with col:
+                            st.markdown(
+                                f'<div class="gt-question-table-head">{label}</div>',
+                                unsafe_allow_html=True,
                             )
-                            save_col, cancel_col = st.columns(2, gap="small")
-                            with save_col:
-                                if st.button(
-                                    "保存",
-                                    key=f"question_resolution_save_{analysis_id}_{question_id}",
-                                    type="primary",
-                                    width="stretch",
-                                ):
-                                    _save_question_resolution(
-                                        analysis_id,
-                                        question_id,
-                                        edited_resolution,
-                                    )
-                                    st.session_state[edit_key] = False
-                            with cancel_col:
-                                if st.button(
-                                    "取消",
-                                    key=f"question_resolution_cancel_{analysis_id}_{question_id}",
-                                    width="stretch",
-                                ):
-                                    st.session_state[edit_key] = False
-                                    st.rerun()
+                    # 表头与首行之间保留少量间距，避免紧凑布局下视觉粘连。
+                    st.markdown('<div style="height:8px"></div>', unsafe_allow_html=True)
+    
+                    if not all_questions:
+                        st.info("当前没有待确认问题。")
+                    for row in all_questions:
+                        body = row["body"]
+                        number_col, content_col, resolution_col = st.columns([1.0, 4.2, 4.8], gap=None)
+                        with number_col:
+                            st.markdown(
+                                f'<div class="gt-question-table-cell gt-question-table-number">Q-{row["index"]:03d}</div>',
+                                unsafe_allow_html=True,
+                            )
+                        with content_col:
+                            st.markdown(
+                                f'<div class="gt-question-table-cell">{html.escape(body)}</div>',
+                                unsafe_allow_html=True,
+                            )
+                        with resolution_col:
+                            analysis_id = str(analysis.get("id") or "")
+                            question_id = row["question_id"]
+                            edit_key = f"question_resolution_editing_{analysis_id}_{question_id}"
+                            if not st.session_state.get(edit_key, False):
+                                with st.container(key=f"question_resolution_display_{analysis_id}_{question_id}"):
+                                    if st.button(
+                                        row["resolution"] or "-",
+                                        key=f"question_resolution_click_{analysis_id}_{question_id}",
+                                        width="stretch",
+                                        type="tertiary",
+                                    ):
+                                        st.session_state[edit_key] = True
+                                        st.rerun()
+                            else:
+                                edited_resolution = st.text_area(
+                                    "确认内容",
+                                    value=row["resolution"],
+                                    key=f"question_resolution_input_{analysis_id}_{question_id}",
+                                    height=110,
+                                    placeholder="请输入确认内容",
+                                    label_visibility="collapsed",
+                                )
+                                save_col, cancel_col = st.columns(2, gap="small")
+                                with save_col:
+                                    if st.button(
+                                        "保存",
+                                        key=f"question_resolution_save_{analysis_id}_{question_id}",
+                                        type="primary",
+                                        width="stretch",
+                                    ):
+                                        _save_question_resolution(
+                                            analysis_id,
+                                            question_id,
+                                            edited_resolution,
+                                        )
+                                        st.session_state[edit_key] = False
+                                with cancel_col:
+                                    if st.button(
+                                        "取消",
+                                        key=f"question_resolution_cancel_{analysis_id}_{question_id}",
+                                        width="stretch",
+                                    ):
+                                        st.session_state[edit_key] = False
+                                        st.rerun()
 
             for idx, item in enumerate(values, start=1):
                 if selected_key in {"open_questions", "preconditions", "states", "exception_cases"}:
