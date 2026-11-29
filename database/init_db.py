@@ -768,6 +768,7 @@ def init_db():
     print("GameTest AI 数据库初始化完成！")
     print("核心数据表：6 张")
     print("MVP-1 新增数据表：8 张")
+    print("需求分析确认结果表：1 张")
     print("业务数据表总计：15 张")
     print("数据库索引：初始化完成")
 
