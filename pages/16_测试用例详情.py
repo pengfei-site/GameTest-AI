@@ -1923,6 +1923,24 @@ def main():
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
             )
             batch_id = batch["id"]
+
+        # 生成完成后刷新批次列表；刷新后在新批次详情中展示本次生成结果。
+        generation_result_key = f"inline_testcase_generation_result_{active_analysis['id']}"
+        saved_generation = st.session_state.pop(generation_result_key, None)
+        if saved_generation:
+            generation_result = saved_generation.get("result") or {}
+            if generation_result.get("success"):
+                st.success("测试用例生成流程执行成功，已刷新当前需求的用例批次。")
+            else:
+                st.warning("测试用例生成流程已结束，但部分测试点处理失败。")
+            result_cols = st.columns(3)
+            result_cols[0].metric("成功处理测试点", generation_result.get("successful_points", 0))
+            result_cols[1].metric("生成候选用例数", generation_result.get("total_candidates", 0))
+            result_cols[2].metric("失败测试点", generation_result.get("failed_points", 0))
+            if generation_result.get("errors"):
+                with st.expander("查看生成错误详情"):
+                    st.json(generation_result["errors"])
+
         document_id_col, export_col = st.columns(
             [5, 1.5], vertical_alignment="center"
         )
@@ -1997,6 +2015,8 @@ def main():
                                 "source_batch_id": selected_point_batch_id,
                                 "result": generation_result,
                             }
+                            # 重新执行 main()，重新读取刚创建的用例生成批次并进入列表展示分支。
+                            st.rerun()
                         except Exception as exc:
                             st.error(f"测试用例生成执行异常：{exc}")
 
