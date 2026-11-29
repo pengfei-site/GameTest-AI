@@ -350,6 +350,6 @@ else:
                             st.session_state["project_detail_target_id"] = str(
                                 project["id"]
                             )
-                            st.switch_page("pages/13_项目详情.py")
+                            st.switch_page("pages/05_项目详情.py")
 
 
