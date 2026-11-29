@@ -1,5 +1,4 @@
 import html
-from urllib.parse import quote
 
 import streamlit as st
 from components.header import render_header
