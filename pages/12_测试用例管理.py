@@ -104,6 +104,22 @@ def main():
 
     st.html("""
     <style>
+    /* 需求列表标题与说明文字沿用需求中心样式。 */
+    .gt-section {
+        margin: 1.5rem 0 0.8rem 0;
+    }
+    .gt-section-title {
+        font-size: 1.05rem;
+        font-weight: 650;
+        color: #292746;
+        margin-bottom: 0.25rem;
+    }
+    .gt-section-desc {
+        font-size: 0.85rem;
+        color: #85839a;
+        margin-bottom: 0.8rem;
+    }
+
     div[data-testid="stVerticalBlock"].st-key-testcase_management_project_picker_shell {
         position:relative!important;height:132px!important;min-height:132px!important;
         max-height:132px!important;box-sizing:border-box;overflow:visible!important;
