@@ -502,10 +502,15 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
         render_unanalyzed_requirement(document)
         return
 
-    if not any(bool(item.get("is_active")) for item in analyses):
+    # 需求详情仅展示当前最新有效分析，不展示历史分析记录。
+    active_analyses = [item for item in analyses if bool(item.get("is_active"))]
+    if not active_analyses:
         st.warning(
-            "当前需求版本暂无有效的需求分析，以下仅为历史分析记录。请重新执行结构化分析，生成当前有效的分析结果。"
+            "当前需求版本暂无有效的需求分析，请点击页面上方的「重新结构化分析」生成当前有效的分析结果。"
         )
+        return
+
+    analyses = active_analyses[:1]
 
     category_labels = {
         "summary": "需求概述",
