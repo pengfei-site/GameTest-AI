@@ -751,7 +751,7 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                                     st.rerun()
 
             for idx, item in enumerate(values, start=1):
-                if selected_key == "open_questions":
+                if selected_key in {"open_questions", "preconditions", "states", "exception_cases"}:
                     continue
 
                 title = (
