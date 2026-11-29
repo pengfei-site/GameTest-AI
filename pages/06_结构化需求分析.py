@@ -16,7 +16,6 @@ from core.requirement_analyzer import analyze_requirement
 
 from database.repositories.requirement_repository import (
     create_requirement_analysis,
-    set_active_requirement_analysis,
 )
 
 
@@ -729,12 +728,7 @@ if is_current_analysis:
                 f"**创建时间：** "
                 f"{format_local_datetime(st.session_state.saved_analysis_created_at)}"
             )
-            if st.button("将此分析记录设为有效", key=f"activate_saved_analysis_{st.session_state.saved_analysis_id}"):
-                try:
-                    set_active_requirement_analysis(st.session_state.saved_analysis_id)
-                    st.success("已设为该需求版本的有效分析记录；原有效记录已废弃。")
-                except Exception as e:
-                    st.error(f"设定有效分析记录失败：{e}")
+            st.caption("当前分析记录已自动作为该需求版本的最新有效分析记录。")
 
     else:
 
