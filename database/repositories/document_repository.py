@@ -190,7 +190,17 @@ def list_documents(
     with get_connection() as conn:
         rows = conn.execute(sql, params).fetchall()
 
-    return [dict(row) for row in rows]
+    # 每个需求标识下，最新的未删除版本自动生效，不再由用户手动维护。
+    documents = [dict(row) for row in rows]
+    latest_active_keys = set()
+    for document in documents:
+        key = (str(document.get("project_id")), str(document.get("document_key")))
+        is_latest_available = not document.get("is_deleted") and key not in latest_active_keys
+        document["is_active"] = is_latest_available
+        if is_latest_available:
+            latest_active_keys.add(key)
+
+    return documents
 
 
 def soft_delete_document(document_id: str) -> bool:
