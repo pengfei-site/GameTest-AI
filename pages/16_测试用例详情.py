@@ -130,6 +130,30 @@ def render_page_styles():
         margin: 0;
     }
 
+    /* 仅统一导出按钮外观，不影响页面其他下载按钮。 */
+    .st-key-tc-export-button [data-testid="stDownloadButton"] button {
+        min-height: 2.5rem;
+        padding: 0.25rem 1rem;
+        color: #FFFFFF !important;
+        background-color: var(--st-primary-color) !important;
+        border: 1px solid var(--st-primary-color) !important;
+        border-radius: 0.5rem !important;
+        font-weight: 600 !important;
+        box-shadow: none !important;
+    }
+    .st-key-tc-export-button [data-testid="stDownloadButton"] button:hover {
+        color: #FFFFFF !important;
+        filter: brightness(0.92);
+        border-color: var(--st-primary-color) !important;
+    }
+    .st-key-tc-export-button [data-testid="stDownloadButton"] button:active {
+        filter: brightness(0.84);
+    }
+    .st-key-tc-export-button [data-testid="stDownloadButton"] button:focus-visible {
+        outline: 2px solid var(--st-primary-color);
+        outline-offset: 2px;
+    }
+
 
     .tc-manage-stat {
         padding: 16px 18px;
@@ -1769,18 +1793,20 @@ def show_export(batch_id):
         with open(temp_file, "rb") as file:
             excel_data = file.read()
 
-        st.download_button(
-            label="导出用例",
-            data=excel_data,
-            file_name=f"testcases_{batch_id[:8]}.xlsx",
-            mime=(
-                "application/vnd.openxmlformats-officedocument."
-                "spreadsheetml.sheet"
-            ),
-            type="primary",
-            width="stretch",
-            on_click="ignore",
-        )
+        # 下载组件使用独立容器，按测试点详情页「查看测试用例」主按钮的主题样式呈现。
+        with st.container(key="tc-export-button"):
+            st.download_button(
+                label="导出用例",
+                data=excel_data,
+                file_name=f"testcases_{batch_id[:8]}.xlsx",
+                mime=(
+                    "application/vnd.openxmlformats-officedocument."
+                    "spreadsheetml.sheet"
+                ),
+                type="primary",
+                width="stretch",
+                on_click="ignore",
+            )
 
     except Exception as exc:
         st.error(f"导出异常：{exc}")
