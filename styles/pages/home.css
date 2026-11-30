@@ -126,3 +126,30 @@
   .metric-value { font-size: 24px; }
   .workflow-card { min-height: 0; padding: 16px; }
 }
+
+
+/* Home */
+[data-theme="dark"] .metric-card,
+[data-theme="dark"] .workflow-card {
+    background: var(--gt-surface) !important;
+    border-color: var(--gt-border) !important;
+    box-shadow: var(--gt-shadow-sm);
+}
+[data-theme="dark"] .section-title,
+[data-theme="dark"] .metric-value,
+[data-theme="dark"] .workflow-name,
+[data-theme="dark"] .feature-name {
+    color: var(--gt-text) !important;
+}
+[data-theme="dark"] .section-desc,
+[data-theme="dark"] .metric-label,
+[data-theme="dark"] .workflow-desc,
+[data-theme="dark"] .feature-desc,
+[data-theme="dark"] .home-footer {
+    color: var(--gt-text-secondary) !important;
+}
+[data-theme="dark"] .metric-card:hover,
+[data-theme="dark"] .workflow-card:hover {
+    border-color: var(--gt-border-strong) !important;
+    box-shadow: var(--gt-shadow-md);
+}
