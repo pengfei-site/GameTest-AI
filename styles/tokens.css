@@ -1,7 +1,7 @@
 /* GameTest AI — Design tokens
    Shared semantic tokens. Theme-specific values live in themes.css. */
+/* The active color scheme is controlled by Streamlit's Light/Dark theme. */
 :root {
-  color-scheme: light;
   --gt-brand: #356FE5;
   --gt-brand-hover: #285CC7;
   --gt-brand-soft: #EAF1FF;
