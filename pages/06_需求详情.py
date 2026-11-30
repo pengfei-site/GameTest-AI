@@ -90,6 +90,29 @@ st.html(f"""
 .gt-detail-current-version {{ flex-shrink:0; color:#5D50A8; background:#F1EFFF; border:1px solid #E6E1FF; border-radius:999px; padding:6px 12px; font-size:12px; font-weight:700; white-space:nowrap; }}
 .gt-detail-sub {{ color:#8490A3; font-size:14px; line-height:1.7; margin:0; }}
 .gt-detail-version {{ border:1px solid #E7EAF1; border-radius:10px; padding:12px 14px; margin:7px 0; background:#fff; }}
+/* 将页面链接「查看测试点」统一为与主按钮一致的尺寸和主题色 */
+div[data-testid="stPageLink"] a {{
+  width:100% !important;
+  min-height:2.5rem !important;
+  box-sizing:border-box !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  gap:0.5rem !important;
+  padding:0.25rem 0.75rem !important;
+  color:#FFFFFF !important;
+  background:var(--primary-color) !important;
+  border:1px solid var(--primary-color) !important;
+  border-radius:0.5rem !important;
+  text-decoration:none !important;
+  font-weight:600 !important;
+}}
+div[data-testid="stPageLink"] a:hover {{
+  color:#FFFFFF !important;
+  filter:brightness(0.94);
+  border-color:var(--primary-color) !important;
+}}
+
 [class*="st-key-question_resolution_display_"] button {{ width:100%; display:flex !important; justify-content:flex-start !important; align-items:flex-start !important; text-align:left !important; white-space:pre-wrap; overflow-wrap:anywhere; color:#303133 !important; background:#FFFFFF !important; border:0 !important; box-shadow:none !important; border-radius:0 !important; padding:11px 14px !important; min-height:0 !important; height:auto !important; font-size:13px !important; font-weight:400 !important; line-height:1.65 !important; border-bottom:1px solid #EBEEF5 !important; }}
 [class*="st-key-question_resolution_display_"] button > div {{ width:100% !important; flex:1 1 100% !important; text-align:left !important; justify-content:flex-start !important; }}
 [class*="st-key-question_resolution_display_"] button p {{ width:100% !important; text-align:left !important; margin:0 !important; }}\n[class*="st-key-question_resolution_display_"] button:hover {{ color:#5D50A8 !important; background:#F8FAFD !important; }}\n.gt-analysis-module {{ display:flex; align-items:center; gap:10px; height:42px; box-sizing:border-box; font-size:15px !important; line-height:20px !important; font-weight:700; color:#37316F; background:transparent; border:0; border-radius:0; padding:0 10px; margin:0; }}
@@ -200,7 +223,7 @@ with st.container(border=True, key="requirement-detail-card"):
     )
     st.html(f'<div class="gt-detail-sub">{html.escape(summary_text)}</div>')
 
-doc_id_col, analysis_action_col, test_point_action_col, original_action_col = st.columns([5, 2, 1.3, 1.5], vertical_alignment="center")
+doc_id_col, analysis_action_col, test_point_action_col, original_action_col = st.columns([5, 2, 1.5, 1.5], vertical_alignment="center")
 with doc_id_col:
     st.caption(f"文档标识：{document_key}")
 current_analyses = list_requirement_analyses(
