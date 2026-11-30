@@ -172,8 +172,12 @@ div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"]:d
 .st-key-pending-question-table[data-testid="stVerticalBlock"],
 .st-key-pending-question-table [data-testid="stVerticalBlock"] {{ gap:0 !important; row-gap:0 !important; }}
 .st-key-pending-question-table [data-testid="stHorizontalBlock"] {{ gap:0 !important; column-gap:0 !important; margin:0 !important; padding:0 !important; }}
-.st-key-pending-question-table [data-testid="stHorizontalBlock"]:has(.gt-question-table-head) {{ margin-bottom:8px !important; }}
 .st-key-pending-question-table [data-testid="column"] {{ padding:0 !important; margin:0 !important; }}
+.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] {{ gap:0 !important; margin:0 !important; padding:0 !important; border-bottom:1px solid #EBEEF5 !important; }}
+.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] [data-testid="stVerticalBlock"] {{ gap:0 !important; row-gap:0 !important; }}
+.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] [data-testid="stHorizontalBlock"] {{ gap:0 !important; column-gap:0 !important; margin:0 !important; padding:0 !important; align-items:stretch !important; }}
+.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] [data-testid="column"] {{ padding:0 !important; margin:0 !important; }}
+.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"]:hover {{ background:#F8FAFD !important; }}
 .st-key-pending-question-table [data-testid="stElementContainer"],
 .st-key-pending-question-table [data-testid="stMarkdown"] {{ margin-block:0 !important; padding-block:0 !important; }}
 .st-key-pending-question-table [class*="st-key-question_resolution_display_"] {{ margin:0 !important; padding:0 !important; }}
@@ -943,42 +947,41 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                         if not all_questions:
                             st.info("当前没有待确认问题。")
                         for row in all_questions:
-                            body = row["body"]
                             analysis_id = str(analysis.get("id") or "")
                             question_id = row["question_id"]
-                            number_col, content_col, resolution_col, action_col = st.columns(
-                                [1.0, 4.0, 4.5, 1.2],
-                                gap=None,
-                            )
-                            with number_col:
-                                st.markdown(
-                                    f'<div class="gt-question-table-cell gt-question-table-number">Q-{row["index"]:03d}</div>',
-                                    unsafe_allow_html=True,
+                            with st.container(key=f"pending-question-row-{question_id}"):
+                                number_col, content_col, resolution_col, action_col = st.columns(
+                                    [1.0, 4.0, 4.5, 1.2],
+                                    gap=0,
+                                    vertical_alignment="center",
                                 )
-                            with content_col:
-                                st.markdown(
-                                    f'<div class="gt-question-table-cell">{html.escape(body)}</div>',
-                                    unsafe_allow_html=True,
-                                )
-                            with resolution_col:
-                                resolution_text = html.escape(row["resolution"] or "-").replace(
-                                    "\n", "<br>"
-                                )
-                                st.markdown(
-                                    f'<div class="gt-question-table-cell">{resolution_text}</div>',
-                                    unsafe_allow_html=True,
-                                )
-                            with action_col:
-                                if st.button(
-                                    "编辑",
-                                    key=f"question_resolution_edit_{analysis_id}_{question_id}",
-                                    width="stretch",
-                                ):
-                                    edit_question_resolution_dialog(
-                                        analysis_id,
-                                        question_id,
-                                        row["resolution"],
+                                with number_col:
+                                    st.markdown(
+                                        f'<div class="gt-question-table-cell gt-question-table-number">Q-{row["index"]:03d}</div>',
+                                        unsafe_allow_html=True,
                                     )
+                                with content_col:
+                                    st.markdown(
+                                        f'<div class="gt-question-table-cell">{html.escape(row["body"])}</div>',
+                                        unsafe_allow_html=True,
+                                    )
+                                with resolution_col:
+                                    resolution_text = html.escape(row["resolution"] or "-").replace("\n", "<br>")
+                                    st.markdown(
+                                        f'<div class="gt-question-table-cell">{resolution_text}</div>',
+                                        unsafe_allow_html=True,
+                                    )
+                                with action_col:
+                                    if st.button(
+                                        "编辑",
+                                        key=f"question_resolution_edit_{analysis_id}_{question_id}",
+                                        width="stretch",
+                                    ):
+                                        edit_question_resolution_dialog(
+                                            analysis_id,
+                                            question_id,
+                                            row["resolution"],
+                                        )
 
 
             for idx, item in enumerate(values, start=1):
