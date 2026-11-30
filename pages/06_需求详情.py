@@ -260,7 +260,7 @@ def run_requirement_analysis_dialog(document_id: str, job_id: str, content: str)
     }
     </style>
     <div class="gt-ai-loading">
-      <div class="gt-ai-orbit"><span class="gt-ai-brain">✦</span></div>
+      <div class="gt-ai-orbit"><span class="gt-ai-brain">🧠</span></div>
       <div class="gt-ai-title">AI 正在分析需求</div>
       <div class="gt-ai-desc">正在理解需求文档、识别业务逻辑并提取关键规则，请稍候...</div>
       <div class="gt-ai-dots"><span></span><span></span><span></span></div>
