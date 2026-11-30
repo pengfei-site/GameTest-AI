@@ -1,20 +1,15 @@
 /* GameTest AI — Theme mappings
-   The app supports Streamlit's theme variables and explicit data-theme attributes. */
+   Theme mode is detected from Streamlit's actual app-root background.
+   Palette tokens live on <html data-gt-theme="light|dark"> and inherit
+   into the complete Streamlit app, including native widgets and custom cards. */
 
-/* Follow Streamlit's active palette when no explicit data-theme attribute is present. */
+/* Safe first-paint fallback; the runtime detector replaces this immediately. */
 :root {
-  --gt-bg: var(--st-background-color, #F5F7FB);
-  --gt-surface: var(--st-secondary-background-color, #FFFFFF);
-  --gt-surface-soft: var(--st-secondary-background-color, #F8FAFD);
-  --gt-text: var(--st-text-color, #172033);
-  --gt-brand: var(--st-primary-color, #356FE5);
+  color-scheme: light;
 }
 
-/* Light theme defaults */
-html[data-theme="light"],
-body[data-theme="light"],
-[data-testid="stAppViewContainer"][data-theme="light"],
-.stApp[data-theme="light"] {
+/* Light workspace palette */
+:root[data-gt-theme="light"] {
   color-scheme: light;
   --gt-bg: #F5F7FB;
   --gt-surface: #FFFFFF;
@@ -31,17 +26,20 @@ body[data-theme="light"],
   --gt-brand-hover: #285CC7;
   --gt-brand-soft: #EAF1FF;
   --gt-brand-subtle: rgba(53,111,229,.10);
+  --gt-sidebar-bg: #FFFFFF;
+  --gt-sidebar-surface: #F8FAFD;
+  --gt-sidebar-text: #344054;
+  --gt-sidebar-muted: #748198;
+  --gt-sidebar-border: #E4EAF2;
+  --gt-sidebar-active: rgba(53,111,229,.10);
+  --gt-sidebar-hover: rgba(23,32,51,.045);
   --gt-shadow-sm: 0 1px 3px rgba(23,32,51,.04), 0 2px 8px rgba(23,32,51,.03);
   --gt-shadow-md: 0 4px 14px rgba(23,32,51,.07);
   --gt-shadow-lg: 0 12px 32px rgba(23,32,51,.10);
 }
 
-/* Dark theme: use the same semantic names, never invert colors mechanically. */
-[data-theme="dark"],
-html[data-theme="dark"],
-body[data-theme="dark"],
-[data-testid="stAppViewContainer"][data-theme="dark"],
-.stApp[data-theme="dark"] {
+/* Dark workspace palette */
+:root[data-gt-theme="dark"] {
   color-scheme: dark;
   --gt-bg: #111824;
   --gt-surface: #192333;
@@ -76,141 +74,254 @@ body[data-theme="dark"],
   --gt-sidebar-muted: #9BAAC0;
   --gt-sidebar-border: rgba(255,255,255,.08);
   --gt-sidebar-active: rgba(120,165,255,.20);
+  --gt-sidebar-hover: rgba(255,255,255,.08);
   --gt-shadow-sm: 0 1px 3px rgba(0,0,0,.16);
   --gt-shadow-md: 0 4px 14px rgba(0,0,0,.22);
   --gt-shadow-lg: 0 12px 32px rgba(0,0,0,.28);
   --gt-focus-ring: 0 0 0 3px rgba(120,165,255,.24);
 }
 
-/* Streamlit theme bridge
-   Resolve semantic design tokens inside .stApp so they inherit the active
-   Streamlit palette. Defining these on :root is unreliable because Streamlit
-   may scope its theme variables to the app container. */
-.stApp {
-  --gt-bg: var(--st-background-color, #F5F7FB);
-  --gt-surface: var(--st-secondary-background-color, #FFFFFF);
-  --gt-surface-soft: color-mix(in srgb, var(--st-secondary-background-color, #FFFFFF) 88%, var(--st-text-color, #172033) 12%);
-  --gt-surface-hover: color-mix(in srgb, var(--st-secondary-background-color, #FFFFFF) 80%, var(--st-text-color, #172033) 20%);
-  --gt-surface-raised: var(--st-secondary-background-color, #FFFFFF);
-  --gt-text: var(--st-text-color, #172033);
-  --gt-text-secondary: color-mix(in srgb, var(--st-text-color, #172033) 76%, transparent);
-  --gt-text-muted: color-mix(in srgb, var(--st-text-color, #172033) 56%, transparent);
-  --gt-border: var(--st-border-color, color-mix(in srgb, var(--st-text-color, #172033) 14%, transparent));
-  --gt-border-strong: color-mix(in srgb, var(--st-border-color, #E4EAF2) 65%, var(--st-text-color, #172033) 35%);
-  --gt-divider: var(--st-border-color, #E4EAF2);
-  --gt-brand: var(--st-primary-color, #356FE5);
-  --gt-brand-hover: color-mix(in srgb, var(--st-primary-color, #356FE5) 82%, var(--st-text-color, #172033) 18%);
-  --gt-brand-soft: color-mix(in srgb, var(--st-primary-color, #356FE5) 18%, var(--st-secondary-background-color, #FFFFFF) 82%);
-  --gt-brand-subtle: color-mix(in srgb, var(--st-primary-color, #356FE5) 12%, transparent);
-  --gt-success: color-mix(in srgb, #16845B 60%, var(--gt-text) 40%);
-  --gt-success-bg: color-mix(in srgb, #16845B 14%, var(--gt-surface) 86%);
-  --gt-success-border: color-mix(in srgb, #16845B 42%, var(--gt-border) 58%);
-  --gt-warning: color-mix(in srgb, #A96812 60%, var(--gt-text) 40%);
-  --gt-warning-bg: color-mix(in srgb, #A96812 14%, var(--gt-surface) 86%);
-  --gt-warning-border: color-mix(in srgb, #A96812 42%, var(--gt-border) 58%);
-  --gt-danger: color-mix(in srgb, #C74646 60%, var(--gt-text) 40%);
-  --gt-danger-bg: color-mix(in srgb, #C74646 14%, var(--gt-surface) 86%);
-  --gt-danger-border: color-mix(in srgb, #C74646 42%, var(--gt-border) 58%);
-  --gt-info: var(--st-primary-color, #356FE5);
-  --gt-info-bg: color-mix(in srgb, var(--st-primary-color, #356FE5) 14%, var(--gt-surface) 86%);
-  --gt-info-border: color-mix(in srgb, var(--st-primary-color, #356FE5) 42%, var(--gt-border) 58%);
-  --gt-shadow-sm: 0 1px 3px color-mix(in srgb, var(--st-text-color, #172033) 8%, transparent), 0 2px 8px transparent;
-  --gt-shadow-md: 0 4px 14px color-mix(in srgb, var(--st-text-color, #172033) 12%, transparent);
-  --gt-shadow-lg: 0 12px 32px color-mix(in srgb, var(--st-text-color, #172033) 16%, transparent);
-  --gt-focus-ring: 0 0 0 3px color-mix(in srgb, var(--st-primary-color, #356FE5) 24%, transparent);
+/* App canvas and typography use the same inherited palette as custom UI. */
+html,
+body,
+[data-testid="stApp"],
+.stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"],
+[data-testid="stHeader"] {
   background-color: var(--gt-bg) !important;
   color: var(--gt-text);
 }
-.stApp [data-testid="stAppViewContainer"] {
-  background-color: var(--gt-bg);
-}
+
 [data-testid="stMain"],
 [data-testid="stMainBlockContainer"] {
   color: var(--gt-text);
 }
 
+[data-testid="stApp"] p,
+[data-testid="stApp"] label,
+[data-testid="stApp"] li,
+[data-testid="stApp"] h1,
+[data-testid="stApp"] h2,
+[data-testid="stApp"] h3,
+[data-testid="stApp"] h4,
+[data-testid="stApp"] h5,
+[data-testid="stApp"] h6 {
+  color: var(--gt-text);
+}
+
+[data-testid="stApp"] [data-testid="stMarkdownContainer"] p,
+[data-testid="stApp"] [data-testid="stMarkdownContainer"] li {
+  color: var(--gt-text-secondary);
+}
+
+/* Native Streamlit surfaces */
+[data-testid="stMetric"],
+[data-testid="stExpander"],
+[data-testid="stPopover"],
+[data-testid="stVerticalBlockBorderWrapper"],
+[data-testid="stForm"],
+[data-testid="stDataFrame"],
+[data-testid="stTable"] {
+  background-color: var(--gt-surface);
+  border-color: var(--gt-border);
+  color: var(--gt-text);
+  box-shadow: var(--gt-shadow-sm);
+}
+
+[data-testid="stMetricLabel"],
+[data-testid="stMetricValue"],
+[data-testid="stExpander"] summary,
+[data-testid="stCaptionContainer"] {
+  color: var(--gt-text-secondary);
+}
+
+/* Inputs and selectors */
+.stTextInput input,
+.stTextArea textarea,
+.stNumberInput input,
+.stDateInput input,
+[data-baseweb="select"] > div,
+[data-baseweb="input"] > div,
+[data-baseweb="textarea"] {
+  background-color: var(--gt-surface-soft);
+  color: var(--gt-text);
+  border-color: var(--gt-border-strong);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--gt-text-muted);
+}
+
+[data-baseweb="select"] *,
+[data-baseweb="popover"],
+[role="listbox"],
+[role="option"] {
+  color: var(--gt-text);
+}
+
+/* Buttons, tabs and native form controls */
+.stButton button:not([kind="primary"]),
+.stDownloadButton button:not([kind="primary"]) {
+  background: var(--gt-surface-soft);
+  border-color: var(--gt-border-strong);
+  color: var(--gt-text);
+}
+
+[data-baseweb="tab-list"],
+[data-baseweb="tab"] {
+  color: var(--gt-text-secondary);
+}
+
+[role="radiogroup"] label,
+[data-testid="stCheckbox"] label {
+  color: var(--gt-text);
+}
+
+input,
+textarea,
+select {
+  color-scheme: inherit;
+}
+
+/* Sidebar is intentionally light in Light mode and graphite in Dark mode. */
+[data-testid="stSidebar"] {
+  background: var(--gt-sidebar-bg) !important;
+  border-right: 1px solid var(--gt-sidebar-border);
+}
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] label,
+[data-testid="stSidebar"] a,
+[data-testid="stSidebar"] span {
+  color: var(--gt-sidebar-text);
+}
+
+/* Plotly chart text follows the active theme where the renderer permits it. */
+.js-plotly-plot,
+.plot-container {
+  color: var(--gt-text);
+}
+
+/* Custom data tables */
+.gt-tapd-table,
+.tp-list-table,
+.gt-tc-list-table {
+  background: var(--gt-surface);
+  color: var(--gt-text);
+  border-color: var(--gt-border);
+}
+.gt-tapd-table th,
+.tp-list-table th,
+.gt-tc-list-table th {
+  background: var(--gt-surface-soft);
+  color: var(--gt-text-secondary);
+  border-color: var(--gt-border);
+}
+.gt-tapd-table td,
+.tp-list-table td,
+.gt-tc-list-table td {
+  background: var(--gt-surface);
+  color: var(--gt-text);
+  border-color: var(--gt-border);
+}
+
+/* Dark-specific native control refinements */
+:root[data-gt-theme="dark"] [data-baseweb="tab-list"],
+:root[data-gt-theme="dark"] [data-baseweb="tab"] {
+  color: var(--gt-text-secondary);
+}
+:root[data-gt-theme="dark"] input,
+:root[data-gt-theme="dark"] textarea,
+:root[data-gt-theme="dark"] select {
+  color-scheme: dark;
+}
+:root[data-gt-theme="dark"] .js-plotly-plot,
+:root[data-gt-theme="dark"] .plot-container {
+  color: var(--gt-text) !important;
+}
 
 /* Native Streamlit dark-mode adapters */
 /* App canvas and typography */
-[data-theme="dark"] .stApp,
-[data-theme="dark"] [data-testid="stAppViewContainer"],
-[data-theme="dark"] [data-testid="stHeader"] {
+[data-gt-theme="dark"] .stApp,
+[data-gt-theme="dark"] [data-testid="stAppViewContainer"],
+[data-gt-theme="dark"] [data-testid="stHeader"] {
     background-color: var(--gt-bg) !important;
     color: var(--gt-text);
 }
 
-[data-theme="dark"] .stApp p,
-[data-theme="dark"] .stApp label,
-[data-theme="dark"] .stApp li,
-[data-theme="dark"] .stApp h1,
-[data-theme="dark"] .stApp h2,
-[data-theme="dark"] .stApp h3,
-[data-theme="dark"] .stApp h4,
-[data-theme="dark"] .stApp h5,
-[data-theme="dark"] .stApp h6 {
+[data-gt-theme="dark"] .stApp p,
+[data-gt-theme="dark"] .stApp label,
+[data-gt-theme="dark"] .stApp li,
+[data-gt-theme="dark"] .stApp h1,
+[data-gt-theme="dark"] .stApp h2,
+[data-gt-theme="dark"] .stApp h3,
+[data-gt-theme="dark"] .stApp h4,
+[data-gt-theme="dark"] .stApp h5,
+[data-gt-theme="dark"] .stApp h6 {
     color: var(--gt-text);
 }
 
-[data-theme="dark"] .stApp [data-testid="stMarkdownContainer"] p,
-[data-theme="dark"] .stApp [data-testid="stMarkdownContainer"] li {
+[data-gt-theme="dark"] .stApp [data-testid="stMarkdownContainer"] p,
+[data-gt-theme="dark"] .stApp [data-testid="stMarkdownContainer"] li {
     color: var(--gt-text-secondary);
 }
 
 /* Common Streamlit surfaces */
-[data-theme="dark"] div[data-testid="stMetric"],
-[data-theme="dark"] [data-testid="stExpander"],
-[data-theme="dark"] [data-testid="stPopover"],
-[data-theme="dark"] [data-testid="stVerticalBlockBorderWrapper"],
-[data-theme="dark"] [data-testid="stForm"],
-[data-theme="dark"] [data-testid="stDataFrame"],
-[data-theme="dark"] [data-testid="stTable"] {
+[data-gt-theme="dark"] div[data-testid="stMetric"],
+[data-gt-theme="dark"] [data-testid="stExpander"],
+[data-gt-theme="dark"] [data-testid="stPopover"],
+[data-gt-theme="dark"] [data-testid="stVerticalBlockBorderWrapper"],
+[data-gt-theme="dark"] [data-testid="stForm"],
+[data-gt-theme="dark"] [data-testid="stDataFrame"],
+[data-gt-theme="dark"] [data-testid="stTable"] {
     background-color: var(--gt-surface) !important;
     border-color: var(--gt-border) !important;
     color: var(--gt-text);
     box-shadow: var(--gt-shadow-sm);
 }
 
-[data-theme="dark"] [data-testid="stMetricLabel"],
-[data-theme="dark"] [data-testid="stMetricValue"],
-[data-theme="dark"] [data-testid="stExpander"] summary,
-[data-theme="dark"] [data-testid="stCaptionContainer"] {
+[data-gt-theme="dark"] [data-testid="stMetricLabel"],
+[data-gt-theme="dark"] [data-testid="stMetricValue"],
+[data-gt-theme="dark"] [data-testid="stExpander"] summary,
+[data-gt-theme="dark"] [data-testid="stCaptionContainer"] {
     color: var(--gt-text) !important;
 }
 
 /* Inputs and selectors */
-[data-theme="dark"] .stTextInput input,
-[data-theme="dark"] .stTextArea textarea,
-[data-theme="dark"] .stNumberInput input,
-[data-theme="dark"] .stDateInput input,
-[data-theme="dark"] [data-baseweb="select"] > div,
-[data-theme="dark"] [data-baseweb="input"] > div,
-[data-theme="dark"] [data-baseweb="textarea"] {
+[data-gt-theme="dark"] .stTextInput input,
+[data-gt-theme="dark"] .stTextArea textarea,
+[data-gt-theme="dark"] .stNumberInput input,
+[data-gt-theme="dark"] .stDateInput input,
+[data-gt-theme="dark"] [data-baseweb="select"] > div,
+[data-gt-theme="dark"] [data-baseweb="input"] > div,
+[data-gt-theme="dark"] [data-baseweb="textarea"] {
     background-color: var(--gt-surface-soft) !important;
     color: var(--gt-text) !important;
     border-color: var(--gt-border-strong) !important;
 }
 
-[data-theme="dark"] input::placeholder,
-[data-theme="dark"] textarea::placeholder {
+[data-gt-theme="dark"] input::placeholder,
+[data-gt-theme="dark"] textarea::placeholder {
     color: var(--gt-text-muted) !important;
 }
 
-[data-theme="dark"] [data-baseweb="select"] *,
-[data-theme="dark"] [data-baseweb="popover"],
-[data-theme="dark"] [role="listbox"],
-[data-theme="dark"] [role="option"] {
+[data-gt-theme="dark"] [data-baseweb="select"] *,
+[data-gt-theme="dark"] [data-baseweb="popover"],
+[data-gt-theme="dark"] [role="listbox"],
+[data-gt-theme="dark"] [role="option"] {
     color: var(--gt-text) !important;
 }
 
 /* Buttons */
-[data-theme="dark"] .stButton button,
-[data-theme="dark"] .stDownloadButton button,
-[data-theme="dark"] .stFormSubmitButton button {
+[data-gt-theme="dark"] .stButton button,
+[data-gt-theme="dark"] .stDownloadButton button,
+[data-gt-theme="dark"] .stFormSubmitButton button {
     border-color: var(--gt-border-strong);
 }
 
-[data-theme="dark"] .stButton button:not([kind="primary"]),
-[data-theme="dark"] .stDownloadButton button:not([kind="primary"]) {
+[data-gt-theme="dark"] .stButton button:not([kind="primary"]),
+[data-gt-theme="dark"] .stDownloadButton button:not([kind="primary"]) {
     background: var(--gt-surface-soft);
     color: var(--gt-text);
 }
@@ -219,20 +330,20 @@ body[data-theme="dark"],
 
 /* Native Streamlit tabs, radio, checkbox and form controls */
 /* Native Streamlit tabs and radio controls */
-[data-theme="dark"] [data-baseweb="tab-list"],
-[data-theme="dark"] [data-baseweb="tab"] {
+[data-gt-theme="dark"] [data-baseweb="tab-list"],
+[data-gt-theme="dark"] [data-baseweb="tab"] {
     color: var(--gt-text-secondary);
 }
 
-[data-theme="dark"] [role="radiogroup"] label,
-[data-theme="dark"] [data-testid="stCheckbox"] label {
+[data-gt-theme="dark"] [role="radiogroup"] label,
+[data-gt-theme="dark"] [data-testid="stCheckbox"] label {
     color: var(--gt-text) !important;
 }
 
 /* Ensure the browser's native form controls follow the selected theme */
-[data-theme="dark"] input,
-[data-theme="dark"] textarea,
-[data-theme="dark"] select {
+[data-gt-theme="dark"] input,
+[data-gt-theme="dark"] textarea,
+[data-gt-theme="dark"] select {
     color-scheme: dark;
 }
 
@@ -240,8 +351,8 @@ body[data-theme="dark"],
 
 
 /* Dark theme: Plotly chart containers inherit the active application text color */
-[data-theme="dark"] .js-plotly-plot,
-[data-theme="dark"] .plot-container {
+[data-gt-theme="dark"] .js-plotly-plot,
+[data-gt-theme="dark"] .plot-container {
     color: var(--gt-text) !important;
 }
 
