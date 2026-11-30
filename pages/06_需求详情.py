@@ -206,7 +206,7 @@ with doc_id_col:
 current_analyses = list_requirement_analyses(
     project_id=str(project_id), document_id=str(current.get("id"))
 )
-@st.dialog(" ", width="small")
+@st.dialog(" ", width="small", dismissible=False)
 def run_requirement_analysis_dialog(document_id: str, job_id: str, content: str) -> None:
     """在居中弹窗中展示 AI 分析动效，并执行当前需求版本的结构化分析。"""
     st.html("""
