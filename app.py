@@ -24,8 +24,7 @@ st.set_page_config(
 BASE_DIR = Path(__file__).parent
 STYLE_DIR = BASE_DIR / "styles"
 
-# main.css 保留尚未迁移的全局布局、按钮及项目卡片样式。
-# 主题变量、原生控件、共享组件和页面样式由后续样式文件统一管理。
+# main.css 仅保留旧版样式入口；全局设计系统统一由 components.css 管理。
 CSS_FILES = [
     "main.css",
     "tokens.css",
