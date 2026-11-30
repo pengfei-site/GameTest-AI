@@ -1486,17 +1486,16 @@ if statistics["total"] > 0:
 
 include_deleted_key = f"test_point_include_deleted_{selected_document_id}"
 include_deleted = bool(st.session_state.get(include_deleted_key, False))
-has_visible_batch_points = any(
+has_batch_points = any(
     (
         str(point.get("batch_id"))
         if point.get("batch_id") not in (None, "")
         else "__NO_BATCH__"
     ) == selected_batch_key
-    and (include_deleted or not point.get("is_deleted"))
     for point in all_document_points
 )
 
-if has_visible_batch_points:
+if has_batch_points:
     if MANUAL_REVIEW_ENABLED:
         search_col, filter_col = st.columns(
             [12, 1],
@@ -1657,21 +1656,22 @@ if MANUAL_REVIEW_ENABLED:
                 batch_id,
             )
     
-statistics_cols = st.columns([10.8, 1.2], vertical_alignment="center")
-with statistics_cols[0]:
-    st.caption(
-        f"当前筛选结果：{len(test_points)} 条 | "
-        f"当前需求版本有效总数：{statistics['total']} 条 | "
-        f"已删除总数：{statistics['deleted']} 条"
-    )
-with statistics_cols[1]:
-    st.checkbox(
-        "显示已删除",
-        key=include_deleted_key,
-    )
+if has_batch_points:
+    statistics_cols = st.columns([10.8, 1.2], vertical_alignment="center")
+    with statistics_cols[0]:
+        st.caption(
+            f"当前筛选结果：{len(test_points)} 条 | "
+            f"当前需求版本有效总数：{statistics['total']} 条 | "
+            f"已删除总数：{statistics['deleted']} 条"
+        )
+    with statistics_cols[1]:
+        st.checkbox(
+            "显示已删除",
+            key=include_deleted_key,
+        )
 
-if include_deleted:
-    st.info("当前已开启逻辑删除记录展示。")
+    if include_deleted:
+        st.info("当前已开启逻辑删除记录展示。")
 
 # ============================================================
 # 6. 测试点列表展示
@@ -1688,7 +1688,7 @@ if not test_points:
             st.session_state.get(generation_confirm_key, False)
         )
         if st.button(
-            "测试点生成",
+            "AI 测试点生成",
             key=f"generate_test_points_{selected_document_id}",
             type="primary",
             width="stretch",
@@ -1714,7 +1714,7 @@ if not test_points:
             )
 
         st.checkbox(
-            "我已确认当前需求版本内容，确认使用此版本启动 AI 测试点生成",
+            "已核验当前需求分析记录内容，并确认以此版本启动 AI 测试点生成。",
             key=generation_confirm_key,
         )
 
