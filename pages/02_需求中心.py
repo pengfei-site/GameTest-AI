@@ -116,199 +116,7 @@ render_header(
 # 页面专属样式
 # ============================================================
 
-st.html("""
-<style>
-
-/* 页面区块 */
-.gt-section {
-    margin: 1.5rem 0 0.8rem 0;
-}
-
-.gt-section-title {
-    font-size: 1.05rem;
-    font-weight: 650;
-    color: #292746;
-    margin-bottom: 0.25rem;
-}
-
-.gt-section-desc {
-    font-size: 0.85rem;
-    color: #85839a;
-    margin-bottom: 0.8rem;
-}
-
-/* 通用卡片 */
-.gt-panel {
-    background: #ffffff;
-    border: 1px solid #eeeafd;
-    border-radius: 14px;
-    padding: 1.2rem 1.35rem;
-    margin-bottom: 1rem;
-}
-
-.gt-panel-title {
-    font-size: 0.95rem;
-    font-weight: 650;
-    color: #302d50;
-    margin-bottom: 0.45rem;
-}
-
-.gt-panel-desc {
-    color: #85839a;
-    font-size: 0.82rem;
-    line-height: 1.6;
-}
-
-/* 文件信息 */
-.gt-file-info {
-    background: #f8f7ff;
-    border: 1px solid #eae7fc;
-    border-radius: 12px;
-    padding: 0.9rem 1rem;
-    margin-top: 0.7rem;
-}
-
-.gt-file-name {
-    color: #39345f;
-    font-weight: 650;
-    font-size: 0.92rem;
-    overflow-wrap: anywhere;
-}
-
-.gt-file-meta {
-    color: #85839a;
-    font-size: 0.8rem;
-    margin-top: 0.3rem;
-}
-
-/* 结果统计 */
-.gt-stat-card {
-    background: #ffffff;
-    border: 1px solid #eeeafd;
-    border-radius: 12px;
-    padding: 0.9rem 1rem;
-    min-height: 92px;
-}
-
-.gt-stat-label {
-    font-size: 0.78rem;
-    color: #85839a;
-    margin-bottom: 0.4rem;
-}
-
-.gt-stat-value {
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: #39345f;
-    overflow-wrap: anywhere;
-}
-
-/* 状态说明 */
-.gt-status-panel {
-    background: #f6f4ff;
-    border: 1px solid #e9e5ff;
-    border-radius: 12px;
-    padding: 1rem 1.15rem;
-    margin: 0.8rem 0;
-}
-
-.gt-status-title {
-    color: #5143a3;
-    font-weight: 650;
-    font-size: 0.92rem;
-    margin-bottom: 0.25rem;
-}
-
-.gt-status-desc {
-    color: #77728f;
-    font-size: 0.83rem;
-    line-height: 1.6;
-}
-
-
-/* 项目选择与概览：与需求版本管理页面保持一致 */
-.gt-version-project-picker {
-    position: relative;
-    box-sizing: border-box;
-    width: 100%;
-}
-.gt-version-project-title { color:#172033; font-size:19px; line-height:1.45; font-weight:750; margin-bottom:5px; }
-.gt-version-project-desc { color:#64748B; font-size:13px; line-height:1.6; }
-.gt-version-project-id { display:inline-block; margin-top:8px; padding:4px 9px; color:#64748B; background:#F3F5F9; border-radius:6px; font-size:11px; }
-
-/* 项目选择卡片与测试点列表保持一致。 */
-div[data-testid="stVerticalBlock"].st-key-document_project_picker_shell {
-    position: relative !important;
-    height: 132px !important;
-    min-height: 132px !important;
-    max-height: 132px !important;
-    box-sizing: border-box;
-    overflow: visible !important;
-    background: #fff !important;
-    border: 1px solid #E7EAF1 !important;
-    border-radius: 12px !important;
-    padding: 12px 18px !important;
-    box-shadow: 0 2px 8px rgba(23,32,51,.04);
-    transition: border-color .15s,box-shadow .15s;
-}
-div[data-testid="stVerticalBlock"].st-key-document_project_picker_shell:hover {
-    border-color: #C9C4E8 !important;
-    box-shadow: 0 3px 10px rgba(23,32,51,.06);
-}
-div[data-testid="stVerticalBlock"].st-key-document_project_picker_shell::after {
-    content: "⌄"; position:absolute; right:16px; bottom:12px; z-index:3;
-    color:#8490A3; font-size:20px; line-height:1; font-weight:600; pointer-events:none;
-}
-div[data-testid="stVerticalBlock"].st-key-document_project_picker_shell > div {
-    gap: 0;
-}
-.gt-version-project-title { color:#172033; font-size:19px; line-height:1.45; font-weight:750; margin-bottom:5px; }
-.gt-version-project-desc { color:#64748B; font-size:13px; line-height:1.6; }
-.gt-version-project-id { display:inline-block; margin-top:8px; padding:4px 9px; color:#64748B; background:#F3F5F9; border-radius:6px; font-size:11px; }
-
-/* 项目卡片整卡透明点击层：不显示独立的“切换项目”按钮。 */
-div[data-testid="stVerticalBlock"].st-key-document_project_picker_shell {
-    position: relative !important;
-    overflow: visible !important;
-    z-index: 1;
-}
-div[data-testid="stVerticalBlock"].st-key-document_project_picker_shell [data-testid="stPopover"] {
-    position: static !important;
-    z-index: 2 !important;
-}
-div[data-testid="stVerticalBlock"].st-key-document_project_picker_shell [data-testid="stPopover"] button[aria-haspopup="dialog"] {
-    position: absolute !important;
-    inset: 0 !important;
-    z-index: 5 !important;
-    display: block !important;
-    width: 100% !important;
-    height: 132px !important;
-    min-height: 132px !important;
-    max-height: 132px !important;
-    max-width: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    opacity: 0 !important;
-    color: transparent !important;
-    background: transparent !important;
-    border: 0 !important;
-    box-shadow: none !important;
-    cursor: pointer !important;
-}
-div[data-testid="stVerticalBlock"].st-key-document_project_picker_shell [data-testid="stPopover"] [data-baseweb="popover"],
-div[data-testid="stVerticalBlock"].st-key-document_project_picker_shell [data-testid="stPopover"] [role="dialog"] {
-    position: relative !important;
-    z-index: 1000 !important;
-}
-
-/* 小屏适配 */
-@media (max-width: 768px) {
-    .gt-panel {
-        padding: 1rem;
-    }
-}
-</style>
-""")
+# 页面样式由 styles/pages/requirements.css 统一管理。
 
 
 # ============================================================
@@ -359,17 +167,15 @@ project_name = html.escape(str(selected_project.get("name") or "未命名项目"
 project_description = html.escape(str(selected_project.get("description") or "暂无项目描述"))
 project_status = selected_project.get("status", "active")
 status_label = "已归档" if project_status == "archived" else "进行中"
-status_color = "#64748B" if project_status == "archived" else "#15803D"
-status_bg = "#F1F5F9" if project_status == "archived" else "#DCFCE7"
 
 project_col, stats_col = st.columns([1.15, 1.85], gap="medium", vertical_alignment="center")
 with project_col:
     with st.container(key="document_project_picker_shell"):
         st.html(f"""
         <div class="gt-version-project-picker">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
+            <div class="gt-version-project-heading">
                 <div class="gt-version-project-title">🎮 {project_name}</div>
-                <span style="white-space:nowrap;border-radius:20px;padding:3px 8px;color:{status_color};background:{status_bg};font-size:11px;">● {status_label}</span>
+                <span class="gt-project-status {'archived' if project_status == 'archived' else 'active'}">● {status_label}</span>
             </div>
             <div class="gt-version-project-desc">{project_description}</div>
             <div class="gt-version-project-id">项目 ID：{html.escape(str(selected_project_id))}</div>
@@ -383,19 +189,15 @@ with project_col:
                 option_desc = html.escape(str(project.get("description") or "暂无项目描述"))
                 option_id = html.escape(str(project_id))
                 option_status = "已归档" if project.get("status") == "archived" else "进行中"
-                option_color = "#64748B" if project.get("status") == "archived" else "#15803D"
-                option_bg = "#F1F5F9" if project.get("status") == "archived" else "#DCFCE7"
-                border = "#8B7CF6" if is_current else "#E5E7EB"
-                bg = "#F8F7FF" if is_current else "#FFFFFF"
                 with st.container():
                     st.html(f"""
-                    <div style="border:1px solid {border};background:{bg};border-radius:11px;padding:13px 15px 10px;margin:5px 0 0;">
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-                            <strong style="font-size:14px;color:#172033;">🎮 {option_name}</strong>
-                            <span style="white-space:nowrap;border-radius:20px;padding:3px 8px;color:{option_color};background:{option_bg};font-size:11px;">{option_status}</span>
+                    <div class="gt-project-option {'is-current' if is_current else ''}">
+                        <div class="gt-project-option-heading">
+                            <strong>🎮 {option_name}</strong>
+                            <span class="gt-project-status {'archived' if project.get('status') == 'archived' else 'active'}">{option_status}</span>
                         </div>
-                        <div style="color:#64748B;font-size:12px;line-height:1.55;margin-top:7px;">{option_desc}</div>
-                        <div style="color:#94A3B8;font-size:10px;margin-top:7px;">项目 ID：{option_id}</div>
+                        <div class="gt-project-option-desc">{option_desc}</div>
+                        <div class="gt-project-option-id">项目 ID：{option_id}</div>
                     </div>
                     """)
                     if not is_current and st.button("选择此项目", key=f"choose_document_project_{project_id}", width="stretch"):
@@ -487,64 +289,6 @@ else:
             "</tr>"
         )
 
-    st.html("""
-    <style>
-    .gt-tapd-wrap {
-        width: 100%;
-        overflow-x: auto;
-        border: 1px solid #E5E7EB;
-        border-radius: 8px;
-        background: #FFFFFF;
-    }
-    .gt-tapd-table {
-        width: 100%;
-        border-collapse: separate;
-        border-spacing: 0;
-        table-layout: fixed;
-        color: #303133;
-        font-size: 13px;
-    }
-    .gt-tapd-table thead th {
-        height: 42px;
-        padding: 0 14px;
-        text-align: left;
-        white-space: nowrap;
-        color: #606266;
-        background: #F5F7FA;
-        border-bottom: 1px solid #E4E7ED;
-        font-weight: 600;
-    }
-    .gt-tapd-table tbody td {
-        height: 48px;
-        padding: 7px 14px;
-        border-bottom: 1px solid #EBEEF5;
-        vertical-align: middle;
-        background: #FFFFFF;
-    }
-    .gt-tapd-table tbody tr:last-child td { border-bottom: 0; }
-    .gt-tapd-table tbody tr:hover td { background: #F8FAFD; }
-    .gt-tapd-table thead th:nth-child(1),
-    .gt-tapd-table tbody td:nth-child(1) { width: 55%; }
-    .gt-tapd-table thead th:nth-child(2),
-    .gt-tapd-table tbody td:nth-child(2) { width: 18%; color: #606266; }
-    .gt-tapd-table thead th:nth-child(3),
-    .gt-tapd-table tbody td:nth-child(3) { width: 22%; color: #606266; }
-    .gt-tapd-table thead th:nth-child(4),
-    .gt-tapd-table tbody td:nth-child(4) { width: 15%; color: #606266; }
-    .gt-tapd-table .gt-tapd-name a {
-        color: #303133;
-        text-decoration: none;
-        font-weight: 500;
-    }
-    .gt-tapd-table .gt-tapd-name a:hover {
-        color: #6D5CE7;
-        text-decoration: underline;
-    }
-    @media (max-width: 640px) {
-        .gt-tapd-table { min-width: 560px; }
-    }
-    </style>
-    """)
     table_html = (
         '<div class="gt-tapd-wrap"><table class="gt-tapd-table">'
         '<thead><tr><th>需求名称</th><th>当前版本</th><th>创建时间</th><th>历史版本数量</th></tr></thead>'
