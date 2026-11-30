@@ -121,7 +121,7 @@ st.html("""
   window.addEventListener("pageshow", scheduleSync);
 })();
 </script>
-""")
+""", unsafe_allow_javascript=True)
 
 
 # ============================================================
