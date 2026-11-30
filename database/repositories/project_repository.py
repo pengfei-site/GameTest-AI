@@ -71,22 +71,154 @@ def list_projects(include_archived: bool = False) -> list[dict]:
 
     with get_connection() as conn:
 
+        project_activity_cte = """
+            WITH project_activity AS (
+                SELECT project_id, MAX(activity_at) AS latest_activity_at
+                FROM (
+                    -- 需求文档上传新版本、删除或恢复前的记录时间。
+                    SELECT project_id, created_at AS activity_at
+                    FROM documents
+                    UNION ALL
+                    SELECT project_id, deleted_at AS activity_at
+                    FROM documents
+                    WHERE deleted_at IS NOT NULL
+
+                    -- 需求分析执行及分析结果。
+                    UNION ALL
+                    SELECT project_id, created_at AS activity_at
+                    FROM requirement_analysis_jobs
+                    UNION ALL
+                    SELECT project_id, updated_at AS activity_at
+                    FROM requirement_analysis_jobs
+                    UNION ALL
+                    SELECT project_id, completed_at AS activity_at
+                    FROM requirement_analysis_jobs
+                    WHERE completed_at IS NOT NULL
+                    UNION ALL
+                    SELECT project_id, created_at AS activity_at
+                    FROM requirement_analyses
+                    UNION ALL
+                    SELECT ra.project_id, qar.created_at AS activity_at
+                    FROM requirement_analysis_question_resolutions AS qar
+                    JOIN requirement_analyses AS ra ON ra.id = qar.analysis_id
+                    UNION ALL
+                    SELECT ra.project_id, qar.updated_at AS activity_at
+                    FROM requirement_analysis_question_resolutions AS qar
+                    JOIN requirement_analyses AS ra ON ra.id = qar.analysis_id
+
+                    -- 测试点生成批次、测试点编辑及操作历史。
+                    UNION ALL
+                    SELECT project_id, generated_at AS activity_at
+                    FROM generation_batches
+                    UNION ALL
+                    SELECT project_id, created_at AS activity_at
+                    FROM generation_batches
+                    UNION ALL
+                    SELECT gb.project_id, tp.created_at AS activity_at
+                    FROM test_points AS tp
+                    JOIN generation_batches AS gb ON gb.id = tp.batch_id
+                    UNION ALL
+                    SELECT gb.project_id, tp.updated_at AS activity_at
+                    FROM test_points AS tp
+                    JOIN generation_batches AS gb ON gb.id = tp.batch_id
+                    UNION ALL
+                    SELECT gb.project_id, tp.deleted_at AS activity_at
+                    FROM test_points AS tp
+                    JOIN generation_batches AS gb ON gb.id = tp.batch_id
+                    WHERE tp.deleted_at IS NOT NULL
+                    UNION ALL
+                    SELECT gb.project_id, tph.created_at AS activity_at
+                    FROM test_point_history AS tph
+                    JOIN generation_batches AS gb ON gb.id = tph.batch_id
+
+                    -- 测试用例生成批次及用例内容变更。
+                    UNION ALL
+                    SELECT project_id, created_at AS activity_at
+                    FROM test_case_generation_batches
+                    UNION ALL
+                    SELECT project_id, started_at AS activity_at
+                    FROM test_case_generation_batches
+                    WHERE started_at IS NOT NULL
+                    UNION ALL
+                    SELECT project_id, completed_at AS activity_at
+                    FROM test_case_generation_batches
+                    WHERE completed_at IS NOT NULL
+                    UNION ALL
+                    SELECT tcb.project_id, tbp.created_at AS activity_at
+                    FROM test_case_generation_batch_points AS tbp
+                    JOIN test_case_generation_batches AS tcb ON tcb.id = tbp.batch_id
+                    UNION ALL
+                    SELECT tcb.project_id, tcc.created_at AS activity_at
+                    FROM test_case_candidates AS tcc
+                    JOIN test_case_generation_batches AS tcb ON tcb.id = tcc.batch_id
+                    UNION ALL
+                    SELECT tcb.project_id, tcc.updated_at AS activity_at
+                    FROM test_case_candidates AS tcc
+                    JOIN test_case_generation_batches AS tcb ON tcb.id = tcc.batch_id
+                    UNION ALL
+                    SELECT tcb.project_id, tcv.created_at AS activity_at
+                    FROM test_case_candidate_versions AS tcv
+                    JOIN test_case_candidates AS tcc ON tcc.id = tcv.candidate_id
+                    JOIN test_case_generation_batches AS tcb ON tcb.id = tcc.batch_id
+                    UNION ALL
+                    SELECT tcb.project_id, tvr.created_at AS activity_at
+                    FROM test_case_validation_records AS tvr
+                    JOIN test_case_candidates AS tcc ON tcc.id = tvr.candidate_id
+                    JOIN test_case_generation_batches AS tcb ON tcb.id = tcc.batch_id
+                    UNION ALL
+                    SELECT tcb.project_id, trr.created_at AS activity_at
+                    FROM test_case_reviewer_records AS trr
+                    JOIN test_case_candidates AS tcc ON tcc.id = trr.candidate_id
+                    JOIN test_case_generation_batches AS tcb ON tcb.id = tcc.batch_id
+                    UNION ALL
+                    SELECT tcb.project_id, tmr.created_at AS activity_at
+                    FROM test_case_manual_reviews AS tmr
+                    JOIN test_case_candidates AS tcc ON tcc.id = tmr.candidate_id
+                    JOIN test_case_generation_batches AS tcb ON tcb.id = tcc.batch_id
+                    UNION ALL
+                    SELECT tcb.project_id, trc.confirmed_at AS activity_at
+                    FROM test_case_reviewer_confirmations AS trc
+                    JOIN test_case_generation_batches AS tcb ON tcb.id = (
+                        SELECT tcc.batch_id
+                        FROM test_case_candidates AS tcc
+                        WHERE tcc.id = trc.candidate_id
+                    )
+                ) AS activity_events
+                WHERE activity_at IS NOT NULL
+                GROUP BY project_id
+            )
+        """
+
         if include_archived:
             rows = conn.execute(
-                """
-                SELECT *
+                project_activity_cte + """
+                SELECT
+                    projects.*,
+                    COALESCE(
+                        project_activity.latest_activity_at,
+                        projects.updated_at
+                    ) AS activity_updated_at
                 FROM projects
-                ORDER BY updated_at DESC
+                LEFT JOIN project_activity
+                    ON project_activity.project_id = projects.id
+                ORDER BY activity_updated_at DESC
                 """
             ).fetchall()
 
         else:
             rows = conn.execute(
-                """
-                SELECT *
+                project_activity_cte + """
+                SELECT
+                    projects.*,
+                    COALESCE(
+                        project_activity.latest_activity_at,
+                        projects.updated_at
+                    ) AS activity_updated_at
                 FROM projects
-                WHERE status = 'active'
-                ORDER BY updated_at DESC
+                LEFT JOIN project_activity
+                    ON project_activity.project_id = projects.id
+                WHERE projects.status = 'active'
+                ORDER BY activity_updated_at DESC
                 """
             ).fetchall()
 
