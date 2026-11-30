@@ -213,11 +213,6 @@ render_header(
     breadcrumb=["工作空间", "项目中心", "项目详情"],
 )
 
-st.markdown(
-    '<div class="detail-section-title">📁 项目基本信息</div>'
-    '<div class="detail-section-desc">项目身份信息、基础描述与当前状态</div>',
-    unsafe_allow_html=True,
-)
 status_class = "status-active" if is_active else "status-archived"
 created_at = html.escape(str(project.get("created_at") or "-"))
 updated_at = html.escape(str(project.get("updated_at") or "-"))
