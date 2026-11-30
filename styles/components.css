@@ -230,7 +230,7 @@
 .gt-alert-success {
     background: var(--gt-success-bg);
     border-color: var(--gt-success-border);
-    border-left-color: #16A34A;
+    border-left-color: var(--gt-success);
 }
 
 .gt-alert-success .gt-alert-title,
