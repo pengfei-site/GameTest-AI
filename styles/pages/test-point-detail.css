@@ -28,13 +28,6 @@
     margin-bottom: 8px;
 }
 
-.tp-stat-value {
-    color: var(--gt-text);
-    font-size: 1.8rem;
-    font-weight: 750;
-    line-height: 1.2;
-}
-
 .tp-panel {
     background: var(--gt-surface);
     border: 1px solid var(--gt-border);
@@ -62,12 +55,6 @@
     color: var(--gt-text-muted);
     font-size: 0.8rem;
     margin-bottom: 3px;
-}
-
-.tp-detail-value {
-    color: var(--gt-text);
-    font-weight: 600;
-    overflow-wrap: anywhere;
 }
 .tp-record {border:1px solid var(--gt-border);border-radius:12px;padding:14px 16px;margin:8px 0;background:var(--gt-surface);}
 .tp-record-title {font-size:1rem;font-weight:700;color:var(--gt-text);}
