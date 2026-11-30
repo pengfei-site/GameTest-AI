@@ -51,13 +51,7 @@
 .stApp button {
   transition: background-color var(--gt-transition), border-color var(--gt-transition), color var(--gt-transition);
 }
-.stApp .stButton button,
-.stApp .stDownloadButton button,
-.stApp .stFormSubmitButton button {
-  min-height: 38px;
-  border-radius: var(--gt-radius-sm);
-  font-weight: 600;
-}
+
 .stApp button:focus-visible,
 .stApp a:focus-visible {
   outline: 2px solid var(--gt-brand);
@@ -85,10 +79,6 @@
   background: var(--gt-surface);
   border-color: var(--gt-border);
 }
-.gt-status-success { color: var(--gt-success); background: var(--gt-success-bg); border-color: var(--gt-success-border); }
-.gt-status-warning { color: var(--gt-warning); background: var(--gt-warning-bg); border-color: var(--gt-warning-border); }
-.gt-status-danger { color: var(--gt-danger); background: var(--gt-danger-bg); border-color: var(--gt-danger-border); }
-.gt-status-info { color: var(--gt-info); background: var(--gt-info-bg); border-color: var(--gt-info-border); }
 
 
 /* ============================================================
