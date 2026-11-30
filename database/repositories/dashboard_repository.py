@@ -75,7 +75,7 @@ def get_homepage_chart_data() -> dict:
     统计规则：
     1. 项目总数：统计 projects 表中的全部项目记录。
     2. 需求文档：排除逻辑删除记录，按 project_id + document_key 去重。
-    3. 有效测试点：排除逻辑删除记录。
+    3. 测试点数量：统计 test_points 表中的全部记录，包含逻辑删除记录。
     4. 测试用例：统计候选本体，不统计历史版本。
     5. 工作流：分别统计需求分析记录、测试点生成批次、用例生成批次。
     """
@@ -94,8 +94,7 @@ def get_homepage_chart_data() -> dict:
              )) AS document_count,
 
             (SELECT COUNT(*)
-             FROM test_points
-             WHERE is_deleted = 0) AS test_point_count,
+             FROM test_points) AS test_point_count,
 
             (SELECT COUNT(*)
              FROM test_case_candidates) AS test_case_count
