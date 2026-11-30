@@ -136,7 +136,7 @@ def edit_project_dialog(current_project: dict) -> None:
 
 
 def load_project_statistics(project_id: str) -> dict:
-    """按项目真实外键关系统计需求分析、测试点和审核通过的测试用例。"""
+    """按项目真实外键关系统计需求分析、测试点和测试用例。"""
     with get_connection() as conn:
         requirement_count = conn.execute(
             "SELECT COUNT(*) FROM requirement_analyses WHERE project_id = ?",
@@ -151,12 +151,12 @@ def load_project_statistics(project_id: str) -> dict:
             """,
             (project_id,),
         ).fetchone()[0]
-        approved_case_count = conn.execute(
+        test_case_count = conn.execute(
             """
             SELECT COUNT(*)
             FROM test_case_candidates tc
             JOIN test_case_generation_batches cb ON cb.id = tc.batch_id
-            WHERE cb.project_id = ? AND tc.manual_review_status = 'approved'
+            WHERE cb.project_id = ?
             """,
             (project_id,),
         ).fetchone()[0]
@@ -182,7 +182,7 @@ def load_project_statistics(project_id: str) -> dict:
     return {
         "requirements": requirement_count,
         "test_points": test_point_count,
-        "approved_cases": approved_case_count,
+        "test_cases": test_case_count,
         "case_analyses": case_analysis_count,
         "linked_test_points": linked_test_point_count,
     }
@@ -258,13 +258,13 @@ except Exception as exc:
 
 st.markdown(
     '<div class="detail-section-title">📊 项目测试资产</div>'
-    '<div class="detail-section-desc">当前项目已沉淀的需求分析、测试点与审核通过的测试用例</div>',
+    '<div class="detail-section-desc">当前项目已沉淀的需求分析、测试点与测试用例</div>',
     unsafe_allow_html=True,
 )
 metric_items = [
     ("需求分析记录数", stats["requirements"], "📄"),
     ("测试点数", stats["test_points"], "🎯"),
-    ("审核通过的测试用例数", stats["approved_cases"], "📋"),
+    ("测试用例数量", stats["test_cases"], "📋"),
 ]
 metric_cols = st.columns(3)
 for col, (label, value, icon) in zip(metric_cols, metric_items):
@@ -280,7 +280,7 @@ for col, (label, value, icon) in zip(metric_cols, metric_items):
         """)
 st.caption(
     "统计口径：需求按分析记录计数；测试点统计当前项目全部记录（包含逻辑删除记录）；"
-    "测试用例按当前审核通过的候选记录计数，不重复计算版本历史。"
+    "测试用例按当前项目全部候选记录计数，不重复计算版本历史。"
 )
 
 st.markdown(
