@@ -1,0 +1,50 @@
+/* Typography scale */
+.stApp,
+.stApp p,
+.stApp label,
+.stApp li,
+.stApp input,
+.stApp textarea,
+.stApp button,
+.stApp select {
+  font-family: var(--gt-font-sans);
+}
+.stApp p,
+.stApp li {
+  line-height: var(--gt-line-height);
+}
+.stApp h1 {
+  color: var(--gt-text);
+  font-size: var(--gt-font-size-2xl);
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -.55px;
+}
+.stApp h2 {
+  color: var(--gt-text);
+  font-size: 21px;
+  font-weight: 620;
+  line-height: 1.4;
+  letter-spacing: -.25px;
+}
+.stApp h3 {
+  color: var(--gt-text);
+  font-size: var(--gt-font-size-xl);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.stApp small,
+.stApp [data-testid="stCaptionContainer"] {
+  color: var(--gt-text-muted);
+  font-size: var(--gt-font-size-xs);
+}
+.gt-page-title {
+  color: var(--gt-text) !important;
+  font-size: var(--gt-font-size-2xl) !important;
+  font-weight: 650 !important;
+  letter-spacing: -.55px !important;
+}
+.gt-page-description,
+.gt-section-description {
+  color: var(--gt-text-secondary);
+}
