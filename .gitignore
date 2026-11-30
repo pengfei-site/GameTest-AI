@@ -1,10 +1,28 @@
 .idea
-.env
-.venv/
+backups/
+
+# Python 缓存
 __pycache__/
 *.py[cod]
+
+# Python 虚拟环境
+.venv/
+venv/
+
+# 环境变量及密钥
+.env
+.env.*
+
+# Streamlit 缓存
 .streamlit/secrets.toml
-backups/
+
+# IDE 配置
+.vscode/
+.idea/
+
+# 系统文件
+.DS_Store
+Thumbs.db
 
 # SQLite 数据库及本地数据
 data/
