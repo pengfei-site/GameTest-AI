@@ -472,24 +472,24 @@ div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"]:
 /* Test point and test case detail hero / scope blocks */
 
 /* Dark theme: test-point scope summary */
-[data-theme="dark"] .tp-scope-summary,
-[data-theme="dark"] .st-key-tp-scope-summary-card {
+[data-gt-theme="dark"] .tp-scope-summary,
+[data-gt-theme="dark"] .st-key-tp-scope-summary-card {
     background: var(--gt-surface) !important;
     border-color: var(--gt-border) !important;
     color: var(--gt-text) !important;
 }
-[data-theme="dark"] .tp-scope-summary-value {
+[data-gt-theme="dark"] .tp-scope-summary-value {
     color: var(--gt-text) !important;
 }
-[data-theme="dark"] .tp-scope-summary-label,
-[data-theme="dark"] .tp-scope-summary-hint {
+[data-gt-theme="dark"] .tp-scope-summary-label,
+[data-gt-theme="dark"] .tp-scope-summary-hint {
     color: var(--gt-text-secondary) !important;
 }
-[data-theme="dark"] .tp-scope-active {
+[data-gt-theme="dark"] .tp-scope-active {
     background: var(--gt-success-bg) !important;
     color: var(--gt-success) !important;
 }
-[data-theme="dark"] .tp-scope-history {
+[data-gt-theme="dark"] .tp-scope-history {
     background: var(--gt-surface-soft) !important;
     color: var(--gt-text-secondary) !important;
 }
