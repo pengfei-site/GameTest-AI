@@ -70,7 +70,7 @@ def get_dashboard_statistics() -> dict:
 
 def get_homepage_chart_data() -> dict:
     """
-    获取首页顶部统计、审核进度及四张图表所需的真实数据。
+    获取首页四项核心统计及非审核类图表所需的真实数据。
 
     统计规则：
     1. 项目总数：active 和 archived 项目。
@@ -141,43 +141,6 @@ def get_homepage_chart_data() -> dict:
         FROM test_case_candidates
     """
 
-    test_point_review_sql = """
-        SELECT
-            p.id AS project_id,
-            p.name AS project_name,
-            COALESCE(tp.manual_review_status, 'unknown') AS review_status,
-            COUNT(*) AS count
-        FROM test_points tp
-        JOIN generation_batches gb
-            ON tp.batch_id = gb.id
-        JOIN projects p
-            ON gb.project_id = p.id
-        WHERE tp.is_deleted = 0
-        GROUP BY
-            p.id,
-            p.name,
-            COALESCE(tp.manual_review_status, 'unknown')
-        ORDER BY p.name, review_status
-    """
-
-    test_case_review_sql = """
-        SELECT
-            p.id AS project_id,
-            p.name AS project_name,
-            COALESCE(tc.manual_review_status, 'unknown') AS review_status,
-            COUNT(*) AS count
-        FROM test_case_candidates tc
-        JOIN test_case_generation_batches cb
-            ON tc.batch_id = cb.id
-        JOIN projects p
-            ON cb.project_id = p.id
-        GROUP BY
-            p.id,
-            p.name,
-            COALESCE(tc.manual_review_status, 'unknown')
-        ORDER BY p.name, review_status
-    """
-
     workflow_distribution_sql = """
         SELECT
             '需求分析记录' AS workflow_type,
@@ -214,16 +177,6 @@ def get_homepage_chart_data() -> dict:
             for row in conn.execute(asset_statistics_sql).fetchall()
         ]
 
-        test_point_review = [
-            dict(row)
-            for row in conn.execute(test_point_review_sql).fetchall()
-        ]
-
-        test_case_review = [
-            dict(row)
-            for row in conn.execute(test_case_review_sql).fetchall()
-        ]
-
         workflow_distribution = [
             dict(row)
             for row in conn.execute(workflow_distribution_sql).fetchall()
@@ -233,10 +186,6 @@ def get_homepage_chart_data() -> dict:
         "statistics": statistics,
         "project_status": project_status,
         "asset_statistics": asset_statistics,
-        "review_progress": {
-            "test_points": test_point_review,
-            "test_cases": test_case_review,
-        },
         "workflow_distribution": workflow_distribution,
     }
 
