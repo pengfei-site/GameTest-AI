@@ -20,16 +20,8 @@
   box-sizing: border-box;
   min-height: 108px;
   height: 100%;
-  padding: 18px 17px;
-  border: 1px solid var(--gt-border);
-  border-radius: var(--gt-radius-md);
-  background: var(--gt-surface);
-  box-shadow: var(--gt-shadow-sm);
-  transition: border-color var(--gt-transition), box-shadow var(--gt-transition), transform var(--gt-transition);
 }
 .detail-metric-card:hover {
-  border-color: var(--gt-brand);
-  box-shadow: var(--gt-shadow-md);
   transform: translateY(-2px);
 }
 .detail-metric-icon {
@@ -87,11 +79,6 @@
 
 .relation-card {
   min-height: 145px;
-  padding: 18px;
-  border: 1px solid var(--gt-border);
-  border-radius: var(--gt-radius-md);
-  background: var(--gt-surface);
-  box-shadow: var(--gt-shadow-sm);
 }
 .relation-title {
   margin-bottom: 12px;
@@ -128,7 +115,6 @@ div[data-testid="stVerticalBlockBorderWrapper"]:has([class*="st-key-project_deta
 }
 
 @media (max-width: 700px) {
-  .detail-metric-card { padding: 15px; }
   .detail-metric-value { font-size: 25px; }
   .detail-metric-icon {
     flex-basis: 40px;
