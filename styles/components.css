@@ -1026,3 +1026,32 @@
   font-size: var(--gt-font-size-sm);
   font-weight: 550;
 }
+
+
+/* Theme-aware semantic states are shared; only tokens change between modes. */
+.status-active,
+.project-status-active,
+.gt-status-success {
+  color: var(--gt-success);
+  background: var(--gt-success-bg);
+  border-color: var(--gt-success-border);
+}
+.status-archived,
+.project-status-archived,
+.gt-status-neutral {
+  color: var(--gt-text-secondary);
+  background: var(--gt-surface-soft);
+  border-color: var(--gt-border);
+}
+.tp-scope-active {
+  color: var(--gt-success);
+  background: var(--gt-success-bg);
+  border: 1px solid var(--gt-success-border);
+  border-radius: var(--gt-radius-pill);
+}
+.tp-scope-history {
+  color: var(--gt-text-secondary);
+  background: var(--gt-surface-soft);
+  border: 1px solid var(--gt-border);
+  border-radius: var(--gt-radius-pill);
+}
