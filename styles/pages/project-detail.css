@@ -1,0 +1,138 @@
+/* Project detail — page-specific theme-aware styles. */
+
+.detail-section-title {
+  margin: 0 0 5px;
+  color: var(--gt-text);
+  font-size: 18px;
+  font-weight: 700;
+}
+.detail-section-desc {
+  margin-bottom: 16px;
+  color: var(--gt-text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.detail-metric-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  min-height: 108px;
+  height: 100%;
+  padding: 18px 17px;
+  border: 1px solid var(--gt-border);
+  border-radius: var(--gt-radius-md);
+  background: var(--gt-surface);
+  box-shadow: var(--gt-shadow-sm);
+  transition: border-color var(--gt-transition), box-shadow var(--gt-transition), transform var(--gt-transition);
+}
+.detail-metric-card:hover {
+  border-color: var(--gt-brand);
+  box-shadow: var(--gt-shadow-md);
+  transform: translateY(-2px);
+}
+.detail-metric-icon {
+  display: flex;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--gt-radius-md);
+  background: var(--gt-brand-soft);
+  color: var(--gt-brand);
+  font-size: 21px;
+}
+.detail-metric-content { min-width: 0; }
+.detail-metric-label {
+  margin-bottom: 8px;
+  color: var(--gt-text-secondary);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.detail-metric-value {
+  color: var(--gt-text);
+  font-size: 29px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.pd-project-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pd-project-title {
+  margin: 0;
+  color: var(--gt-text);
+  font-size: 22px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.pd-project-description {
+  margin-top: 12px;
+  color: var(--gt-text-secondary);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.pd-project-meta {
+  color: var(--gt-text-secondary);
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+.relation-card {
+  min-height: 145px;
+  padding: 18px;
+  border: 1px solid var(--gt-border);
+  border-radius: var(--gt-radius-md);
+  background: var(--gt-surface);
+  box-shadow: var(--gt-shadow-sm);
+}
+.relation-title {
+  margin-bottom: 12px;
+  color: var(--gt-text);
+  font-size: 14px;
+  font-weight: 750;
+}
+.relation-value {
+  margin-bottom: 5px;
+  color: var(--gt-text);
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.relation-note {
+  color: var(--gt-text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* Project information card, including Streamlit's bordered wrapper. */
+div[data-testid="stVerticalBlockBorderWrapper"]:has([class*="st-key-project_detail_card_"]),
+[class*="st-key-project_detail_card_"] {
+  padding: 18px 20px !important;
+  border: 1px solid var(--gt-border) !important;
+  border-radius: var(--gt-radius-md) !important;
+  background: var(--gt-surface) !important;
+  box-shadow: var(--gt-shadow-sm) !important;
+}
+div[data-testid="stVerticalBlockBorderWrapper"]:has([class*="st-key-project_detail_card_"]) > div,
+[class*="st-key-project_detail_card_"] > div,
+[class*="st-key-project_detail_card_"] [data-testid="stVerticalBlock"] {
+  background: var(--gt-surface) !important;
+}
+
+@media (max-width: 700px) {
+  .detail-metric-card { padding: 15px; }
+  .detail-metric-value { font-size: 25px; }
+  .detail-metric-icon {
+    flex-basis: 40px;
+    width: 40px;
+    height: 40px;
+  }
+}
