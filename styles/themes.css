@@ -1,0 +1,88 @@
+/* GameTest AI — Theme mappings
+   The app supports Streamlit's theme variables and explicit data-theme attributes. */
+
+/* Light theme defaults */
+:root,
+html[data-theme="light"],
+body[data-theme="light"],
+[data-testid="stAppViewContainer"][data-theme="light"],
+.stApp[data-theme="light"] {
+  color-scheme: light;
+  --gt-bg: #F5F7FB;
+  --gt-surface: #FFFFFF;
+  --gt-surface-soft: #F8FAFD;
+  --gt-surface-hover: #F0F4FA;
+  --gt-surface-raised: #FFFFFF;
+  --gt-text: #172033;
+  --gt-text-secondary: #5F6F85;
+  --gt-text-muted: #8794A7;
+  --gt-border: #E4EAF2;
+  --gt-border-strong: #CFD8E5;
+  --gt-divider: #E9EEF5;
+  --gt-brand: #356FE5;
+  --gt-brand-hover: #285CC7;
+  --gt-brand-soft: #EAF1FF;
+  --gt-brand-subtle: rgba(53,111,229,.10);
+  --gt-shadow-sm: 0 1px 3px rgba(23,32,51,.04), 0 2px 8px rgba(23,32,51,.03);
+  --gt-shadow-md: 0 4px 14px rgba(23,32,51,.07);
+  --gt-shadow-lg: 0 12px 32px rgba(23,32,51,.10);
+}
+
+/* Dark theme: use the same semantic names, never invert colors mechanically. */
+[data-theme="dark"],
+html[data-theme="dark"],
+body[data-theme="dark"],
+[data-testid="stAppViewContainer"][data-theme="dark"],
+.stApp[data-theme="dark"] {
+  color-scheme: dark;
+  --gt-bg: #111824;
+  --gt-surface: #192333;
+  --gt-surface-soft: #202C3D;
+  --gt-surface-hover: #26354A;
+  --gt-surface-raised: #1D293A;
+  --gt-text: #E8EEF7;
+  --gt-text-secondary: #B0BDCE;
+  --gt-text-muted: #8999AE;
+  --gt-border: #2B394D;
+  --gt-border-strong: #40516A;
+  --gt-divider: #2A384B;
+  --gt-brand: #78A5FF;
+  --gt-brand-hover: #94B7FF;
+  --gt-brand-soft: #233B60;
+  --gt-brand-subtle: rgba(120,165,255,.16);
+  --gt-success: #72D6A2;
+  --gt-success-bg: #193B30;
+  --gt-success-border: #285B48;
+  --gt-warning: #F2C36F;
+  --gt-warning-bg: #45371F;
+  --gt-warning-border: #6B542D;
+  --gt-danger: #F08D8D;
+  --gt-danger-bg: #48292D;
+  --gt-danger-border: #713B42;
+  --gt-info: #91B8FF;
+  --gt-info-bg: #203A5D;
+  --gt-info-border: #365985;
+  --gt-sidebar-bg: #101927;
+  --gt-sidebar-surface: #192638;
+  --gt-sidebar-text: #E8EEF7;
+  --gt-sidebar-muted: #9BAAC0;
+  --gt-sidebar-border: rgba(255,255,255,.08);
+  --gt-sidebar-active: rgba(120,165,255,.20);
+  --gt-shadow-sm: 0 1px 3px rgba(0,0,0,.16);
+  --gt-shadow-md: 0 4px 14px rgba(0,0,0,.22);
+  --gt-shadow-lg: 0 12px 32px rgba(0,0,0,.28);
+  --gt-focus-ring: 0 0 0 3px rgba(120,165,255,.24);
+}
+
+/* Streamlit theme bridge: native variables are fallbacks, not the design-system source. */
+.stApp {
+  background-color: var(--gt-bg) !important;
+  color: var(--gt-text);
+}
+.stApp [data-testid="stAppViewContainer"] {
+  background-color: var(--gt-bg);
+}
+[data-testid="stMain"],
+[data-testid="stMainBlockContainer"] {
+  color: var(--gt-text);
+}
