@@ -1728,26 +1728,9 @@ def build_export_excel_data(batch_id, output_file):
     return export_data
 
 
-def prepare_export_excel(batch_id, output_file):
-    """在下载按钮点击回调中生成 Excel，成功后显示 Toast。"""
-    try:
-        build_export_excel_data(batch_id, output_file)
-        st.toast("测试用例导出成功！", icon="✅")
-    except Exception as exc:
-        st.session_state[f"tc_export_error_{batch_id}"] = str(exc)
-
-
-def read_export_excel(output_file):
-    """读取已生成的 Excel，供下载按钮直接下载。"""
-    output_file = Path(output_file)
-    if not output_file.exists():
-        raise RuntimeError("Excel 文件生成失败，请重试或查看页面错误提示。")
-
-    export_data = output_file.read_bytes()
-    if not export_data:
-        raise RuntimeError("生成的 Excel 文件为空")
-
-    return export_data
+def mark_export_downloaded(batch_id):
+    """记录下载按钮已点击，在本轮页面执行中显示成功 Toast。"""
+    st.session_state[f"tc_export_downloaded_{batch_id}"] = True
 
 
 def show_export(batch_id):
@@ -1759,11 +1742,43 @@ def show_export(batch_id):
     )
     file_name = f"testcases_{batch_id[:8]}_{timestamp}.xlsx"
     output_file = export_dir / file_name
+    export_data_key = f"tc_export_data_{batch_id}"
+    export_error_key = f"tc_export_error_{batch_id}"
+
+    # Streamlit 的下载数据必须在按钮渲染前准备好。
+    # 因此先生成并缓存文件，按钮点击时直接下载缓存的二进制数据。
+    if export_data_key not in st.session_state and export_error_key not in st.session_state:
+        try:
+            with st.spinner("正在准备 Excel 文件..."):
+                export_bytes = build_export_excel_data(batch_id, output_file)
+            st.session_state[export_data_key] = {
+                "data": export_bytes,
+                "file_name": file_name,
+                "output_path": str(output_file),
+            }
+        except Exception as exc:
+            st.session_state[export_error_key] = str(exc)
+
+    export_error = st.session_state.get(export_error_key)
+    if export_error:
+        st.error(f"导出失败：{export_error}")
+        if st.button(
+            "重新生成 Excel",
+            key=f"tc-export-retry-{batch_id}",
+            width="stretch",
+        ):
+            st.session_state.pop(export_error_key, None)
+            st.rerun()
+        return
+
+    export_data = st.session_state.get(export_data_key)
+    if not export_data:
+        return
 
     st.download_button(
         label="导出用例",
-        data=lambda: read_export_excel(output_file),
-        file_name=file_name,
+        data=export_data["data"],
+        file_name=export_data["file_name"],
         mime=(
             "application/vnd.openxmlformats-officedocument."
             "spreadsheetml.sheet"
@@ -1771,16 +1786,17 @@ def show_export(batch_id):
         key=f"tc-export-button-{batch_id}",
         type="primary",
         width="stretch",
-        on_click=prepare_export_excel,
-        args=(batch_id, str(output_file)),
-        help="点击后直接生成并下载 Excel，同时保存到服务器项目 exports 文件夹。",
+        on_click=mark_export_downloaded,
+        args=(batch_id,),
+        help="点击后直接下载已准备好的 Excel 文件。",
     )
 
-    export_error = st.session_state.pop(f"tc_export_error_{batch_id}", None)
-    if export_error:
-        st.error(f"导出失败：{export_error}")
+    if st.session_state.pop(f"tc_export_downloaded_{batch_id}", False):
+        st.toast("测试用例导出成功！", icon="✅")
 
-    st.caption("点击「导出用例」后将直接下载 Excel，并在服务器 exports 文件夹保留一份。")
+    st.caption(
+        f"Excel 已准备就绪，点击「导出用例」即可下载。服务器保存位置：{export_data['output_path']}"
+    )
 
 
 # ============================================================
