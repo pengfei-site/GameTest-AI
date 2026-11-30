@@ -288,7 +288,9 @@ else:
             )
             project_id = html.escape(str(project.get("id", "未知")))
             created_at = html.escape(str(project.get("created_at", "未知")))
-            updated_at = html.escape(str(project.get("updated_at", "未知")))
+            updated_at = html.escape(
+                str(project.get("activity_updated_at") or project.get("updated_at") or "未知")
+            )
 
             if is_active:
                 status_html = """
