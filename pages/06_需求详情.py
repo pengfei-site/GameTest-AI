@@ -241,8 +241,8 @@ with analysis_action_col:
                         module=analysis_data.get("module") or "未命名模块",
                         summary=analysis_data.get("summary") or "",
                         analysis_data=analysis_data,
+                        job_id=job_id,
                     )
-                    finish_requirement_analysis_job(job_id, status="completed")
 
                 st.toast("需求分析结果已成功保存。", icon="✅")
                 st.rerun()
