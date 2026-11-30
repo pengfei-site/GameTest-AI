@@ -67,97 +67,9 @@ TESTCASE_REVIEW_ENABLED = False
 # ============================================================
 
 def render_page_styles():
-    st.html("""
-    <style>
-    .tc-manage-hero {
-        padding: 22px 26px;
-        margin: 8px 0 24px 0;
-        border: 1px solid #e8e5f5;
-        border-radius: 16px;
-        background: linear-gradient(120deg, #f5f3ff 0%, #ffffff 85%);
-    }
+    """页面样式由 styles/pages/test-case-detail.css 统一加载。"""
+    return
 
-    .tc-manage-hero-title {
-        font-size: 22px;
-        font-weight: 700;
-        color: #302b55;
-        margin-bottom: 7px;
-    }
-
-    .tc-manage-hero-desc {
-        font-size: 14px;
-        line-height: 1.7;
-        color: #77728c;
-    }
-
-    .tc-manage-section {
-        font-size: 18px;
-        font-weight: 700;
-        color: #302b55;
-        padding: 4px 0 10px 0;
-        margin: 8px 0 14px 0;
-        border-bottom: 1px solid #eceaf3;
-    }
-
-    /* 需求信息卡片：沿用测试点详情页的标题、版本筛选和元信息布局。 */
-    .st-key-tc-scope-summary-card {
-        background: #FFFFFF;
-        border: 1px solid #E7EAF1;
-        border-radius: 12px;
-        padding: 20px 22px;
-        margin: 0;
-        box-shadow: 0 2px 8px rgba(31,41,55,.04);
-        box-sizing: border-box;
-    }
-    .st-key-tc-scope-summary-card [data-testid="stVerticalBlock"] {
-        gap: 10px !important;
-        row-gap: 10px !important;
-    }
-    .st-key-tc-scope-summary-card [data-testid="stElementContainer"] {
-        margin-block: 0 !important;
-        padding-block: 0 !important;
-    }
-    .tc-scope-summary-label {
-        color: #302D50;
-        font-size: 20px;
-        line-height: 1.45;
-        font-weight: 750;
-        overflow-wrap: anywhere;
-    }
-    .tc-scope-summary-value {
-        color: #8490A3;
-        font-size: 14px;
-        line-height: 1.7;
-        margin: 0;
-    }
-
-    /* AI 测试用例生成按钮使用红色强调，并保持禁用态可辨识。 */
-    div[class*="st-key-start_testcase_generation_"] button,
-    div[class*="st-key-start_testcase_generation_"] [data-testid="stBaseButton-primary"] {
-        color: #FFFFFF !important;
-        background: #D92D20 !important;
-        background-color: #D92D20 !important;
-        border: 1px solid #D92D20 !important;
-        box-shadow: none !important;
-    }
-    div[class*="st-key-start_testcase_generation_"] button:hover:not(:disabled),
-    div[class*="st-key-start_testcase_generation_"] [data-testid="stBaseButton-primary"]:hover:not(:disabled) {
-        color: #FFFFFF !important;
-        background: #B42318 !important;
-        background-color: #B42318 !important;
-        border-color: #B42318 !important;
-    }
-    div[class*="st-key-start_testcase_generation_"] button:disabled,
-    div[class*="st-key-start_testcase_generation_"] [data-testid="stBaseButton-primary"]:disabled {
-        color: #FFFFFF !important;
-        background: #EFA39D !important;
-        background-color: #EFA39D !important;
-        border-color: #EFA39D !important;
-        opacity: 1 !important;
-    }
-
-    </style>
-    """)
 
 
 def render_info_card(label, value):
@@ -1695,22 +1607,7 @@ def confirm_export_dialog(batch_id):
         st.rerun()
 
     # 与项目内 AI Loading 弹窗保持一致，确保确认窗口在视口中居中。
-    st.html("""
-    <style>
-    [data-testid="stDialog"] {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        min-height: 100vh;
-    }
-    [data-testid="stDialog"] [role="dialog"] {
-        margin: auto !important;
-    }
-    [data-testid="stDialog"] [data-testid="stDialogContent"] {
-        padding-top: 1.25rem;
-    }
-    </style>
-    """)
+    # 弹窗布局样式由 styles/pages/test-case-detail.css 统一管理。
 
     st.write("确定要重新生成并导出当前批次的最新测试用例吗？")
     st.caption("确认后将生成一份新的 Excel，保存到服务器 exports 文件夹，并开始下载。")
@@ -1777,64 +1674,7 @@ def run_testcase_generation_dialog(
 ) -> None:
     """使用统一的 AI Loading 弹窗执行测试用例生成。"""
     st.html("""
-    <style>
-    [data-testid="stDialog"] {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        min-height: 100vh;
-    }
-    [data-testid="stDialog"] [role="dialog"] {
-        margin: auto !important;
-    }
-    [data-testid="stDialog"] [data-testid="stDialogContent"] {
-        padding-top: 1.25rem;
-    }
-    .gt-ai-loading {
-        display:flex; flex-direction:column; align-items:center;
-        text-align:center; padding:12px 8px 18px; gap:12px;
-    }
-    .gt-ai-orbit {
-        width:76px; height:76px; border-radius:24px;
-        display:flex; align-items:center; justify-content:center;
-        position:relative; color:#FFFFFF;
-        background:linear-gradient(145deg,#347FCB,#6858C8);
-        box-shadow:0 10px 28px rgba(72,105,190,.25);
-        animation:gt-ai-breathe 2.2s ease-in-out infinite;
-    }
-    .gt-ai-orbit:before, .gt-ai-orbit:after {
-        content:""; position:absolute; border:1px solid rgba(82,137,214,.35);
-        border-radius:50%; inset:-8px;
-        animation:gt-ai-orbit 3.2s linear infinite;
-    }
-    .gt-ai-orbit:after {
-        inset:-15px; border-color:rgba(126,104,211,.2);
-        animation-direction:reverse; animation-duration:4.5s;
-    }
-    .gt-ai-brain { font-size:34px; line-height:1; }
-    .gt-ai-title { color:#273449; font-size:18px; font-weight:750; letter-spacing:.2px; }
-    .gt-ai-desc { color:#7B8798; font-size:13px; line-height:1.75; max-width:330px; }
-    .gt-ai-dots { display:flex; align-items:center; gap:6px; padding:2px 0 4px; }
-    .gt-ai-dots span {
-        width:6px; height:6px; border-radius:50%; background:#6688D4;
-        animation:gt-ai-dot 1.2s ease-in-out infinite;
-    }
-    .gt-ai-dots span:nth-child(2) { animation-delay:.16s; }
-    .gt-ai-dots span:nth-child(3) { animation-delay:.32s; }
-    .gt-ai-note {
-        color:#929BAB; font-size:11px; background:#F5F7FB;
-        border-radius:7px; padding:7px 12px; width:100%; box-sizing:border-box;
-    }
-    @keyframes gt-ai-breathe {
-        0%,100% { transform:translateY(0) scale(1); box-shadow:0 10px 28px rgba(72,105,190,.22); }
-        50% { transform:translateY(-3px) scale(1.035); box-shadow:0 14px 34px rgba(72,105,190,.32); }
-    }
-    @keyframes gt-ai-orbit { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
-    @keyframes gt-ai-dot { 0%,60%,100% { opacity:.35; transform:translateY(0); } 30% { opacity:1; transform:translateY(-4px); } }
-    @media(prefers-reduced-motion:reduce) {
-        .gt-ai-orbit, .gt-ai-orbit:before, .gt-ai-orbit:after, .gt-ai-dots span { animation:none; }
-    }
-    </style>
+    
     <div class="gt-ai-loading">
       <div class="gt-ai-orbit"><span class="gt-ai-brain">🧠</span></div>
       <div class="gt-ai-title">AI 正在生成测试用例</div>
@@ -2206,58 +2046,7 @@ def main():
         )
         table_rows.append(f"<tr>{cells}</tr>")
 
-    st.html("""
-    <style>
-    .gt-tc-list-wrap {
-        width: 100%;
-        overflow-x: auto;
-        border: 1px solid #E5E7EB;
-        border-radius: 8px;
-        background: #FFFFFF;
-    }
-    .gt-tc-list-table {
-        width: 100%;
-        min-width: 1280px;
-        border-collapse: separate;
-        border-spacing: 0;
-        table-layout: fixed;
-        color: #303133;
-        font-size: 13px;
-    }
-    .gt-tc-list-table thead th {
-        height: 42px;
-        padding: 0 12px;
-        text-align: left;
-        white-space: nowrap;
-        color: #606266;
-        background: #F5F7FA;
-        border-bottom: 1px solid #E4E7ED;
-        font-weight: 600;
-        vertical-align: middle;
-    }
-    .gt-tc-list-table tbody td {
-        padding: 11px 12px;
-        border-bottom: 1px solid #EBEEF5;
-        vertical-align: top;
-        background: #FFFFFF;
-        line-height: 1.7;
-        white-space: normal;
-        overflow-wrap: anywhere;
-        word-break: break-word;
-    }
-    .gt-tc-list-table tbody tr:last-child td { border-bottom: 0; }
-    .gt-tc-list-table tbody tr:hover td { background: #F8FAFD; }
-    .gt-tc-list-table th:nth-child(1), .gt-tc-list-table td:nth-child(1) { width: 9%; }
-    .gt-tc-list-table th:nth-child(2), .gt-tc-list-table td:nth-child(2) { width: 14%; }
-    .gt-tc-list-table th:nth-child(3), .gt-tc-list-table td:nth-child(3) { width: 14%; }
-    .gt-tc-list-table th:nth-child(4), .gt-tc-list-table td:nth-child(4) { width: 7%; }
-    .gt-tc-list-table th:nth-child(5), .gt-tc-list-table td:nth-child(5) { width: 13%; }
-    .gt-tc-list-table th:nth-child(6), .gt-tc-list-table td:nth-child(6) { width: 15%; }
-    .gt-tc-list-table th:nth-child(7), .gt-tc-list-table td:nth-child(7) { width: 15%; }
-    .gt-tc-list-table th:nth-child(8), .gt-tc-list-table td:nth-child(8) { width: 13%; }
-    .gt-tc-list-table td:first-child { color: #606266; }
-    </style>
-    """)
+    # 测试用例列表样式由 styles/pages/test-case-detail.css 统一管理。
     table_html = (
         '<div class="gt-tc-list-wrap"><table class="gt-tc-list-table">'
         '<thead><tr>'
