@@ -206,3 +206,46 @@ div[data-testid="stSegmentedControl"] button {
 }
 .gt-analysis-spacer { height: 16px; }
 
+
+
+/* Requirement detail analysis cards */
+[data-theme="dark"] .gt-detail-hero,
+[data-theme="dark"] .gt-detail-version,
+[data-theme="dark"] .gt-analysis-banner,
+[data-theme="dark"] .gt-analysis-summary,
+[data-theme="dark"] .gt-analysis-item,
+[data-theme="dark"] .gt-analysis-metric,
+[data-theme="dark"] .gt-analysis-source {
+    background: var(--gt-surface) !important;
+    border-color: var(--gt-border) !important;
+    color: var(--gt-text) !important;
+}
+[data-theme="dark"] .gt-detail-title,
+[data-theme="dark"] .gt-analysis-banner-title,
+[data-theme="dark"] .gt-analysis-group-title,
+[data-theme="dark"] .gt-analysis-item-head,
+[data-theme="dark"] .gt-analysis-metric strong {
+    color: var(--gt-text) !important;
+}
+[data-theme="dark"] .gt-detail-sub,
+[data-theme="dark"] .gt-analysis-banner-desc,
+[data-theme="dark"] .gt-analysis-item-body,
+[data-theme="dark"] .gt-analysis-metric span,
+[data-theme="dark"] .gt-ai-desc {
+    color: var(--gt-text-secondary) !important;
+}
+[data-theme="dark"] .gt-analysis-question {
+    background: var(--gt-warning-bg) !important;
+    border-color: var(--gt-warning-border) !important;
+    color: var(--gt-warning) !important;
+}
+[data-theme="dark"] .gt-analysis-tag {
+    background: var(--gt-success-bg) !important;
+    border-color: var(--gt-success-border) !important;
+    color: var(--gt-success) !important;
+}
+[data-theme="dark"] .gt-analysis-tag-warning {
+    background: var(--gt-warning-bg) !important;
+    border-color: var(--gt-warning-border) !important;
+    color: var(--gt-warning) !important;
+}
