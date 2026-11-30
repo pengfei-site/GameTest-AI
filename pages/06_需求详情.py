@@ -83,125 +83,7 @@ project_name = str(project.get("name") or "未命名项目")
 
 
 
-st.html(f"""
-<style>
-.gt-detail-hero {{ background:#FFFFFF; border:1px solid #E7EAF1; border-radius:12px; padding:20px 22px; margin:8px 0 20px; box-shadow:0 2px 8px rgba(31,41,55,.04); }}
-.gt-detail-title {{ color:#302D50; font-size:20px; line-height:1.45; font-weight:750; }}
-.gt-detail-current-version {{ flex-shrink:0; color:#5D50A8; background:#F1EFFF; border:1px solid #E6E1FF; border-radius:999px; padding:6px 12px; font-size:12px; font-weight:700; white-space:nowrap; }}
-.gt-detail-sub {{ color:#8490A3; font-size:14px; line-height:1.7; margin:0; }}
-.gt-detail-version {{ border:1px solid #E7EAF1; border-radius:10px; padding:12px 14px; margin:7px 0; background:#fff; }}
-/* 需求分析统计卡片：与用例详情页保持一致。 */
-.gt-analysis-stat {{
-    background: linear-gradient(145deg, #ffffff, #f8f7ff);
-    border: 1px solid #e9e6f5;
-    border-radius: 13px;
-    padding: 15px 17px;
-    min-height: 100px;
-    box-sizing: border-box;
-}}
-.gt-analysis-stat-label {{
-    color: #77758b;
-    font-size: 0.82rem;
-    margin-bottom: 8px;
-}}
-.gt-analysis-stat-value {{
-    color: #302b50;
-    font-size: 1.8rem;
-    font-weight: 750;
-    line-height: 1.2;
-}}
-/* 当前需求版本的 AI 结构化分析启动按钮固定使用红色，不随 primary 主题状态变蓝 */
-div[class*="st-key-detail_run_analysis_"] button,
-div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"] {{
-  color:#FFFFFF !important;
-  background:#D92D20 !important;
-  background-color:#D92D20 !important;
-  border:1px solid #D92D20 !important;
-  box-shadow:none !important;
-}}
-div[class*="st-key-detail_run_analysis_"] button:hover:not(:disabled),
-div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"]:hover:not(:disabled) {{
-  color:#FFFFFF !important;
-  background:#B42318 !important;
-  background-color:#B42318 !important;
-  border-color:#B42318 !important;
-}}
-div[class*="st-key-detail_run_analysis_"] button:disabled,
-div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"]:disabled {{
-  color:#FFFFFF !important;
-  background:#EFA39D !important;
-  background-color:#EFA39D !important;
-  border-color:#EFA39D !important;
-  opacity:1 !important;
-}}
-
-[class*="st-key-question_resolution_display_"] button {{ width:100%; display:flex !important; justify-content:flex-start !important; align-items:flex-start !important; text-align:left !important; white-space:pre-wrap; overflow-wrap:anywhere; color:#303133 !important; background:#FFFFFF !important; border:0 !important; box-shadow:none !important; border-radius:0 !important; padding:11px 14px !important; min-height:0 !important; height:auto !important; font-size:13px !important; font-weight:400 !important; line-height:1.65 !important; border-bottom:1px solid #EBEEF5 !important; }}
-[class*="st-key-question_resolution_display_"] button > div {{ width:100% !important; flex:1 1 100% !important; text-align:left !important; justify-content:flex-start !important; }}
-[class*="st-key-question_resolution_display_"] button p {{ width:100% !important; text-align:left !important; margin:0 !important; }}\n[class*="st-key-question_resolution_display_"] button:hover {{ color:#5D50A8 !important; background:#F8FAFD !important; }}\n.gt-analysis-module {{ display:flex; align-items:center; gap:10px; height:42px; box-sizing:border-box; font-size:15px !important; line-height:20px !important; font-weight:700; color:#37316F; background:transparent; border:0; border-radius:0; padding:0 10px; margin:0; }}
-.gt-analysis-index {{ position:static; display:inline-flex; align-items:center; margin-left:0; transform:none; font-size:15px; line-height:20px; color:#85899A; font-weight:500; }}
-.gt-analysis-title {{ position:relative; top:-6px; }}
-.gt-analysis-index {{ position:relative; top:-6px; }}
-.stHorizontalBlock:has(.gt-analysis-module) {{ min-height:48px; box-sizing:border-box; background:linear-gradient(110deg,#F7F5FF,#FCFBFF); border:1px solid #E7E2FF; border-radius:10px; padding:2px 0 2px 12px; margin:2px 0 14px; box-shadow:0 1px 3px rgba(55,49,111,.04); }}
-.stHorizontalBlock:has(.gt-analysis-module) [data-testid="column"] {{ align-self:center !important; }}
-.stHorizontalBlock:has(.gt-analysis-module) [data-testid="stCheckbox"] {{ margin:0 !important; transform:translateX(36px); }}
-.stHorizontalBlock:has(.gt-analysis-module) [data-testid="column"]:last-child [data-testid="stCheckbox"] {{ width:100%; display:flex; justify-content:flex-end; transform:translateX(10px); }}
-.stHorizontalBlock:has(.gt-analysis-module) [data-testid="column"]:last-child [data-testid="stCheckbox"] label {{ margin-left:auto !important; }}
-.stHorizontalBlock:has(.gt-analysis-module) [data-testid="stCheckbox"] label {{ display:flex !important; align-items:center !important; gap:7px; margin:0 !important; }}
-.stHorizontalBlock:has(.gt-analysis-module) [data-testid="stCheckbox"] label p {{ font-size:13px !important; line-height:18px !important; font-weight:650 !important; color:#4B5563; margin:0 !important; }}
-.stHorizontalBlock:has(.gt-analysis-module) .gt-analysis-module {{ border:0 !important; background:transparent; padding:0 4px 0 10px; margin:0; }}
-.gt-analysis-banner {{ background:linear-gradient(120deg,#F4F1FF 0%,#FAF9FF 100%); border:1px solid #E9E4FF; border-radius:14px; padding:20px 22px; margin:12px 0 16px; }}
-.gt-analysis-banner-title {{ color:#433B83; font-size:16px; font-weight:750; margin-bottom:7px; }}
-.gt-analysis-banner-desc {{ color:#77728F; font-size:13px; line-height:1.8; }}
-.gt-analysis-summary {{ background:#F8FAFF; border:1px solid #E5EAF5; border-radius:10px; padding:16px 18px; line-height:1.9; color:#30384B; font-size:14px; }}
-.gt-analysis-item {{ background:#fff; border:1px solid #E8ECF3; border-radius:10px; padding:14px 16px; margin:9px 0; box-shadow:0 1px 3px rgba(31,41,55,.025); }}
-.gt-analysis-item-head {{ display:flex; align-items:center; gap:9px; flex-wrap:wrap; color:#30364A; font-size:13px; }}
-.gt-rule-id {{ color:#5D50A8; background:#F1EFFF; border:1px solid #E6E1FF; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:750; letter-spacing:.2px; }}
-
-.gt-analysis-tag {{ color:#24734B; background:#EAF7EF; border:1px solid #D8F0E1; border-radius:20px; padding:3px 9px; font-size:11px; font-weight:650; white-space:nowrap; }}
-.gt-analysis-tag-warning {{ color:#9A5A0B; background:#FFF4E2; border-color:#F7E4C2; }}
-.gt-analysis-item-body {{ color:#394256; line-height:1.85; margin-top:10px; white-space:pre-wrap; font-size:13px; overflow-wrap:anywhere; }}
-.gt-analysis-source {{ color:#7B8496; font-size:12px; line-height:1.75; margin-top:10px; background:#F8F9FC; border-radius:7px; padding:8px 10px; overflow-wrap:anywhere; }}
-.gt-analysis-question {{ display:flex; align-items:flex-start; gap:10px; background:#FFFAF1; border:1px solid #F3E4C8; border-radius:10px; padding:13px 15px; margin:9px 0; line-height:1.8; color:#65491F; font-size:13px; }}
-.gt-analysis-group-title {{ display:flex; align-items:center; gap:8px; color:#343653; font-size:13px; font-weight:750; margin:20px 0 9px; padding-bottom:8px; border-bottom:1px solid #EEF0F5; }}
-.gt-analysis-group-title:before {{ content:""; width:4px; height:15px; border-radius:4px; background:#8175D5; display:inline-block; }}
-.gt-analysis-metrics {{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:0 0 14px; }}
-.gt-analysis-metric {{ background:#FAFAFE; border:1px solid #ECEBF5; border-radius:9px; padding:10px 12px; }}
-.gt-analysis-metric strong {{ display:block; color:#39356B; font-size:19px; line-height:1.3; }}
-.gt-analysis-metric span {{ color:#85899A; font-size:11px; }}
-/* 需求详情顶部信息卡片：固定白色背景与卡片边界 */
-.st-key-requirement-detail-card {{
-  background: #FFFFFF !important;
-  border: 1px solid #E7EAF1 !important;
-  border-radius: 12px !important;
-  padding: 20px 22px !important;
-  box-shadow: 0 2px 8px rgba(31,41,55,.04) !important;
-}}
-.st-key-requirement-detail-card [data-testid="stVerticalBlock"] {{
-  background: transparent !important;
-  gap: 10px !important;
-  row-gap: 10px !important;
-}}
-.st-key-requirement-detail-card [data-testid="stElementContainer"] {{
-  margin-block: 0 !important;
-  padding-block: 0 !important;
-}}
-/* 分类导航改用 Streamlit segmented_control，不再渲染 Radio 圆点 */
-div[data-testid="stSegmentedControl"] [role="group"] {{
-  display:flex !important;
-  flex-wrap:nowrap !important;
-  width:100% !important;
-  gap:4px !important;
-}}
-div[data-testid="stSegmentedControl"] button {{
-  flex:1 1 auto !important;
-  min-width:0 !important;
-  white-space:nowrap !important;
-  padding-left:8px !important;
-  padding-right:8px !important;
-}}
-@media(max-width:700px) {{ .gt-analysis-metrics {{ grid-template-columns:repeat(2,minmax(0,1fr)); }} }}
-</style>
-""")
+# 页面样式由 styles/pages/requirement-detail.css 统一管理。
 
 with st.container(border=True, key="requirement-detail-card"):
     st.html(
@@ -230,62 +112,7 @@ with doc_id_col:
 @st.dialog(" ", width="small", dismissible=False)
 def run_requirement_analysis_dialog(document_id: str, job_id: str, content: str) -> None:
     """在居中弹窗中展示 AI 分析动效，并执行当前需求版本的结构化分析。"""
-    st.html("""
-    <style>
-    /* 使用 Streamlit 原生弹窗定位，避免全局覆盖其他弹窗布局。 */
-    .gt-ai-loading {
-        display:flex; flex-direction:column; align-items:center;
-        text-align:center; padding:12px 8px 18px; gap:12px;
-    }
-    .gt-ai-orbit {
-        width:76px; height:76px; border-radius:24px;
-        display:flex; align-items:center; justify-content:center;
-        position:relative; color:#FFFFFF;
-        background:linear-gradient(145deg,#347FCB,#6858C8);
-        box-shadow:0 10px 28px rgba(72,105,190,.25);
-        animation:gt-ai-breathe 2.2s ease-in-out infinite;
-    }
-    .gt-ai-orbit:before, .gt-ai-orbit:after {
-        content:""; position:absolute; border:1px solid rgba(82,137,214,.35);
-        border-radius:50%; inset:-8px;
-        animation:gt-ai-orbit 3.2s linear infinite;
-    }
-    .gt-ai-orbit:after {
-        inset:-15px; border-color:rgba(126,104,211,.2);
-        animation-direction:reverse; animation-duration:4.5s;
-    }
-    .gt-ai-brain { font-size:34px; line-height:1; }
-    .gt-ai-title { color:#273449; font-size:18px; font-weight:750; letter-spacing:.2px; }
-    .gt-ai-desc { color:#7B8798; font-size:13px; line-height:1.75; max-width:330px; }
-    .gt-ai-dots { display:flex; align-items:center; gap:6px; padding:2px 0 4px; }
-    .gt-ai-dots span {
-        width:6px; height:6px; border-radius:50%; background:#6688D4;
-        animation:gt-ai-dot 1.2s ease-in-out infinite;
-    }
-    .gt-ai-dots span:nth-child(2) { animation-delay:.16s; }
-    .gt-ai-dots span:nth-child(3) { animation-delay:.32s; }
-    .gt-ai-note {
-        color:#929BAB; font-size:11px; background:#F5F7FB;
-        border-radius:7px; padding:7px 12px; width:100%; box-sizing:border-box;
-    }
-    @keyframes gt-ai-breathe {
-        0%,100% { transform:translateY(0) scale(1); box-shadow:0 10px 28px rgba(72,105,190,.22); }
-        50% { transform:translateY(-3px) scale(1.035); box-shadow:0 14px 34px rgba(72,105,190,.32); }
-    }
-    @keyframes gt-ai-orbit { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
-    @keyframes gt-ai-dot { 0%,60%,100% { opacity:.35; transform:translateY(0); } 30% { opacity:1; transform:translateY(-4px); } }
-    @media(prefers-reduced-motion:reduce) {
-        .gt-ai-orbit, .gt-ai-orbit:before, .gt-ai-orbit:after, .gt-ai-dots span { animation:none; }
-    }
-    </style>
-    <div class="gt-ai-loading">
-      <div class="gt-ai-orbit"><span class="gt-ai-brain">🧠</span></div>
-      <div class="gt-ai-title">AI 正在分析需求</div>
-      <div class="gt-ai-desc">正在理解需求文档、识别业务逻辑并提取关键规则，请稍候...</div>
-      <div class="gt-ai-dots"><span></span><span></span><span></span></div>
-      <div class="gt-ai-note">分析过程中请勿重复提交 · 完成后将自动保存结果</div>
-    </div>
-    """)
+    # 页面样式由 styles/pages/requirement-detail.css 统一管理。
 
     try:
         result = analyze_requirement(content)
@@ -411,7 +238,7 @@ def render_original_preview(document: dict, key_suffix: str) -> None:
             encoded = base64.b64encode(original_bytes).decode("ascii")
             st.components.v1.html(
                 f'<iframe src="data:application/pdf;base64,{encoded}" '
-                'width="100%" height="850" style="border:1px solid #E5E7EB;border-radius:8px;"></iframe>',
+                'width="100%" height="850" class="gt-pdf-preview"></iframe>',
                 height=870,
                 scrolling=True,
             )
@@ -431,8 +258,7 @@ def render_original_preview(document: dict, key_suffix: str) -> None:
                 preview_html = result.value
                 st.components.v1.html(
                     f"""
-                    <div style="font-family:Arial,'Microsoft YaHei',sans-serif;color:#242424;
-                                line-height:1.75;padding:24px;background:#fff;">
+                    <div class="gt-docx-preview">
                     <style>
                       h1,h2,h3,h4 {{ color:#222; margin:1.2em 0 .55em; }}
                       p {{ margin:.55em 0; }}
@@ -543,42 +369,7 @@ def _render_analysis_list(headers, rows, widths, list_key, on_action=None):
         st.info("暂无可展示内容。")
         return
 
-    st.html("""
-    <style>
-    .tp-list-header-cell { min-height:42px; display:flex; align-items:center; padding:0 10px; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; white-space:nowrap; }
-    [class*="st-key-analysis-list-"] [data-testid="stVerticalBlock"] { gap:0 !important; row-gap:0 !important; }
-    [class*="st-key-analysis-list-"] [data-testid="stElementContainer"] { margin-block:0 !important; }
-    [class*="st-key-analysis-list-"] [data-testid="stElementContainer"]:has(.tp-list-header-cell) { margin-bottom:-1rem !important; padding-bottom:0 !important; }
-    .tp-list-row-cell { min-height:48px; height:auto; box-sizing:border-box; display:flex; align-items:center; padding:7px 10px; color:#303133; font-size:13px; white-space:normal; overflow:visible; overflow-wrap:anywhere; word-break:break-word; line-height:1.5; }
-    /* 与测试点详情列表保持完全相同的行间距压缩规则。 */
-    [class*="st-key-analysis-list-"][class*="-row-"] {
-        margin-bottom: -1rem !important;
-        padding-top: 0 !important;
-        padding-bottom: 0 !important;
-    }
-    [class*="st-key-analysis-list-"][class*="-row-"] > div[data-testid="stVerticalBlock"] {
-        gap: 0 !important;
-    }
-    [class*="st-key-analysis-list-"][class*="-row-"] {
-        position: relative;
-        border-bottom: 1px solid #EBEEF5;
-        background: #FFFFFF;
-        padding: 0 2px;
-    }
-    [class*="st-key-analysis-list-"][class*="-row-"]:hover {
-        background: #F8FAFD;
-    }
-    [class*="st-key-analysis-list-"][class*="-row-"] [data-testid="stHorizontalBlock"] {
-        align-items: center;
-        gap: 0.35rem;
-    }
-    [class*="st-key-analysis-list-"][class*="-row-"] [data-testid="stButton"] button:not([kind="secondary"]) {
-        min-height: 30px;
-        padding: 0 10px;
-        font-size: 12px;
-    }
-    </style>
-    """)
+    # 页面样式由 styles/pages/requirement-detail.css 统一管理。
 
     with st.container(key=f"{list_key}-shell"):
         header_cols = st.columns(widths, gap="small")
@@ -817,7 +608,7 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
         available = [key for key in category_labels if counts[key] > 0]
         if not available:
             st.info("该分析记录暂无可展示内容。")
-            st.markdown('<div style="height:16px"></div>', unsafe_allow_html=True)
+            st.markdown('<div class="gt-analysis-spacer"></div>', unsafe_allow_html=True)
             continue
 
         nav_labels = [category_labels[key] for key in available]
@@ -940,7 +731,7 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                 on_action=_edit_question,
             )
 
-        st.markdown('<div style="height:16px"></div>', unsafe_allow_html=True)
+        st.markdown('<div class="gt-analysis-spacer"></div>', unsafe_allow_html=True)
 
 
 
