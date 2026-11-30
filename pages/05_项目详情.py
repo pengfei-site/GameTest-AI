@@ -1,6 +1,7 @@
 import html
 import streamlit as st
 
+from components.header import render_header
 from database.connection import get_connection
 from database.repositories.project_repository import get_project, update_project, archive_project, restore_project
 
@@ -206,17 +207,11 @@ status_label = "进行中" if is_active else "已归档"
 project_name = html.escape(str(project.get("name") or "未命名项目"))
 project_description = html.escape(str(project.get("description") or "暂无项目描述"))
 
-top_left, top_right = st.columns(
-    [5, 1],
-    vertical_alignment="center",
+render_header(
+    title="项目详情",
+    description="查看项目基本信息、测试资产统计及需求与测试资产关联情况。",
+    breadcrumb=["工作空间", "项目中心", "项目详情"],
 )
-with top_left:
-    st.html("""
-    <div class="gt-breadcrumb">
-        项目中心<span class="gt-breadcrumb-separator">/</span>项目列表
-        <span class="gt-breadcrumb-separator">/</span>项目详情
-    </div>
-    """)
 
 st.markdown(
     '<div class="detail-section-title">📁 项目基本信息</div>'
