@@ -99,24 +99,3 @@
 [data-testid="stPopoverBody"] {
   color: var(--gt-text);
 }
-
-
-/* Project list and project switcher cards */
-[data-gt-theme="dark"] .project-card-title,
-[data-gt-theme="dark"] .gt-version-project-title {
-    color: var(--gt-text) !important;
-}
-[data-gt-theme="dark"] .project-card-description,
-[data-gt-theme="dark"] .project-card-meta,
-[data-gt-theme="dark"] .gt-version-project-desc {
-    color: var(--gt-text-secondary) !important;
-}
-[data-gt-theme="dark"] .gt-version-project-id {
-    color: var(--gt-text-muted) !important;
-    background: var(--gt-surface-soft) !important;
-}
-[data-gt-theme="dark"] .stApp [class*="st-key-project_card_"],
-[data-gt-theme="dark"] .stApp [class*="st-key-project_detail_card_"] {
-    background: var(--gt-surface) !important;
-    border-color: var(--gt-border) !important;
-}
