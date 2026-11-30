@@ -1,7 +1,7 @@
 import json
 import sqlite3
-import tempfile
 import html
+from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
@@ -1705,36 +1705,34 @@ def show_candidate_statistics(candidates):
 # ============================================================
 
 def build_export_excel_data(batch_id):
-    temp_file = None
+    """生成 Excel，并将文件永久保存在项目根目录的 exports 文件夹。"""
+    export_dir = Path(__file__).resolve().parent.parent / "exports"
+    export_dir.mkdir(parents=True, exist_ok=True)
 
-    try:
-        with tempfile.NamedTemporaryFile(
-            suffix=".xlsx",
-            delete=False,
-        ) as file:
-            temp_file = Path(file.name)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    file_name = f"testcases_{batch_id[:8]}_{timestamp}.xlsx"
+    output_file = export_dir / file_name
 
-        result = export_approved_testcases(
-            batch_id,
-            str(temp_file),
-            include_unreviewed=not TESTCASE_REVIEW_ENABLED,
-        )
+    result = export_approved_testcases(
+        batch_id,
+        str(output_file),
+        include_unreviewed=not TESTCASE_REVIEW_ENABLED,
+    )
 
-        if not result.get("success"):
-            raise RuntimeError(result.get("error", "导出失败"))
+    if not result.get("success"):
+        raise RuntimeError(result.get("error", "导出失败"))
 
-        if not temp_file.exists():
-            raise RuntimeError("导出服务未生成 Excel 文件")
+    if not output_file.exists():
+        raise RuntimeError("导出服务未生成 Excel 文件")
 
-        with open(temp_file, "rb") as file:
-            return file.read()
+    with open(output_file, "rb") as file:
+        export_data = file.read()
 
-    finally:
-        if temp_file and temp_file.exists():
-            try:
-                temp_file.unlink()
-            except OSError:
-                pass
+    return {
+        "data": export_data,
+        "file_name": file_name,
+        "output_path": str(output_file),
+    }
 
 
 @st.dialog("确认导出测试用例")
@@ -1756,7 +1754,7 @@ def show_export_confirmation_dialog(batch_id):
     export_data_key = f"tc_export_data_{batch_id}"
 
     st.write("确定要导出当前批次的测试用例吗？")
-    st.caption("确认后将生成 Excel 文件，你可以在弹窗中下载。")
+    st.caption("确认后将生成 Excel 文件，保存到项目根目录 exports 文件夹，并可在弹窗中下载。")
 
     export_data = st.session_state.get(export_data_key)
 
@@ -1789,11 +1787,12 @@ def show_export_confirmation_dialog(batch_id):
                 st.session_state[f"tc_export_dialog_open_{batch_id}"] = False
                 st.rerun()
     else:
-        st.success("Excel 文件已准备完成。")
+        st.success("Excel 文件已生成并保存到项目 exports 文件夹。")
+        st.caption(f"服务器保存位置：{export_data['output_path']}")
         st.download_button(
             label="下载 Excel",
-            data=export_data,
-            file_name=f"testcases_{batch_id[:8]}.xlsx",
+            data=export_data["data"],
+            file_name=export_data["file_name"],
             mime=(
                 "application/vnd.openxmlformats-officedocument."
                 "spreadsheetml.sheet"
