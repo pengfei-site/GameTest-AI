@@ -573,28 +573,28 @@ def _render_analysis_list(headers, rows, widths, list_key, on_action=None):
     [class*="st-key-analysis-list-"] [data-testid="stElementContainer"]:has(.tp-list-header-cell) { margin-bottom:-1rem !important; padding-bottom:0 !important; }
     .tp-list-row-cell { min-height:48px; height:auto; box-sizing:border-box; display:flex; align-items:center; padding:7px 10px; color:#303133; font-size:13px; white-space:normal; overflow:visible; overflow-wrap:anywhere; word-break:break-word; line-height:1.5; }
     /* 与测试点详情列表保持完全相同的行间距压缩规则。 */
-    [class*="st-key-analysis-list-"] [class*="-row-"] {
+    [class*="st-key-analysis-list-"][class*="-row-"] {
         margin-bottom: -1rem !important;
         padding-top: 0 !important;
         padding-bottom: 0 !important;
     }
-    [class*="st-key-analysis-list-"] [class*="-row-"] > div[data-testid="stVerticalBlock"] {
+    [class*="st-key-analysis-list-"][class*="-row-"] > div[data-testid="stVerticalBlock"] {
         gap: 0 !important;
     }
-    [class*="st-key-analysis-list-"] [class*="-row-"] {
+    [class*="st-key-analysis-list-"][class*="-row-"] {
         position: relative;
         border-bottom: 1px solid #EBEEF5;
         background: #FFFFFF;
         padding: 0 2px;
     }
-    [class*="st-key-analysis-list-"] [class*="-row-"]:hover {
+    [class*="st-key-analysis-list-"][class*="-row-"]:hover {
         background: #F8FAFD;
     }
-    [class*="st-key-analysis-list-"] [class*="-row-"] [data-testid="stHorizontalBlock"] {
+    [class*="st-key-analysis-list-"][class*="-row-"] [data-testid="stHorizontalBlock"] {
         align-items: center;
         gap: 0.35rem;
     }
-    [class*="st-key-analysis-list-"] [class*="-row-"] [data-testid="stButton"] button:not([kind="secondary"]) {
+    [class*="st-key-analysis-list-"][class*="-row-"] [data-testid="stButton"] button:not([kind="secondary"]) {
         min-height: 30px;
         padding: 0 10px;
         font-size: 12px;
