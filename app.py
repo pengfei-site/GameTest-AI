@@ -33,7 +33,6 @@ CSS_FILES = [
     "reset.css",
     "typography.css",
     "layout.css",
-    "components.css",
     "navigation.css",
     "pages/home.css",
     "pages/projects.css",
@@ -44,6 +43,9 @@ CSS_FILES = [
     "pages/requirement-detail.css",
     "pages/test-point-detail.css",
     "pages/test-case-detail.css",
+    # Shared component layer loads last so common component appearance
+    # remains consistent across every page.
+    "components.css",
 ]
 
 css_parts = []
