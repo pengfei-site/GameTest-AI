@@ -976,56 +976,98 @@ div[data-testid="stMetricValue"] {
 
 
 /* ============================================================
-   Sidebar Navigation - Typography & Spacing Refresh
+   Sidebar Navigation - Modern Graphite SaaS
    ============================================================ */
 
-/* 导航项整体放大，增加留白，让侧边栏更清晰、稳重 */
-[data-testid="stSidebar"] [data-testid="stPageLink"] {
-    min-height: 50px;
-    margin: 5px 0;
-    padding: 7px 12px;
-    border-radius: 10px;
-    display: flex;
-    align-items: center;
-    transition: background 0.18s ease, border-color 0.18s ease;
-}
-
-/* 导航文字 */
-[data-testid="stSidebar"] [data-testid="stPageLink"] p {
-    color: #E2E8F0 !important;
-    font-size: 16px !important;
-    font-weight: 650 !important;
-    line-height: 1.5;
-    letter-spacing: 0.2px;
-}
-
-/* 导航图标 */
-[data-testid="stSidebar"] [data-testid="stPageLink"] svg {
-    width: 20px;
-    height: 20px;
-    color: #AFC0D5 !important;
-}
-
-/* 当前页面：更明确的蓝色选中状态 */
-[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] {
-    background: rgba(59, 130, 246, 0.30);
-    border: 1px solid rgba(96, 165, 250, 0.38);
-    box-shadow: inset 3px 0 0 #60A5FA;
-}
-
-[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] p,
-[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] svg {
-    color: #FFFFFF !important;
-}
-
-[data-testid="stSidebar"] [data-testid="stPageLink"]:hover {
-    background: rgba(255, 255, 255, 0.11);
+/* 侧边栏：石墨蓝底色，降低传统深蓝渐变的厚重感 */
+[data-testid="stSidebar"] {
+    background: #18212F !important;
+    border-right: 1px solid rgba(148, 163, 184, 0.10);
 }
 
 /* 导航分组标题 */
 [data-testid="stSidebar"] .gt-sidebar-group-title {
-    padding: 16px 10px 9px;
-    font-size: 12px;
+    padding: 18px 12px 9px;
+    color: #8291A6 !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+}
+
+/* 导航项 */
+[data-testid="stSidebar"] [data-testid="stPageLink"] {
+    min-height: 46px;
+    margin: 4px 0;
+    padding: 6px 11px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+/* 导航文字 */
+[data-testid="stSidebar"] [data-testid="stPageLink"] p {
+    color: #C3CDDA !important;
+    font-size: 15px !important;
+    font-weight: 550 !important;
+    line-height: 1.5;
+    letter-spacing: 0.1px;
+}
+
+/* 导航图标 */
+[data-testid="stSidebar"] [data-testid="stPageLink"] svg {
+    width: 19px;
+    height: 19px;
+    color: #8796AA !important;
+    transition: color 0.16s ease;
+}
+
+/* 悬停：轻微提亮，不使用明显发光 */
+[data-testid="stSidebar"] [data-testid="stPageLink"]:hover {
+    background: rgba(148, 163, 184, 0.10);
+    border-color: rgba(148, 163, 184, 0.08);
+}
+
+[data-testid="stSidebar"] [data-testid="stPageLink"]:hover p,
+[data-testid="stSidebar"] [data-testid="stPageLink"]:hover svg {
+    color: #F1F5F9 !important;
+}
+
+/* 当前页面：低饱和蓝灰选中态 */
+[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] {
+    background: #26374D;
+    border: 1px solid rgba(96, 165, 250, 0.16);
+    box-shadow: inset 3px 0 0 #60A5FA;
+}
+
+[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] p {
+    color: #F8FAFC !important;
+    font-weight: 650 !important;
+}
+
+[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] svg {
+    color: #93C5FD !important;
+}
+
+/* 分隔线弱化，保持整体干净 */
+[data-testid="stSidebar"] hr {
+    border-color: rgba(148, 163, 184, 0.12) !important;
+}
+
+/* 品牌区域与导航之间保持舒适留白 */
+.gt-sidebar-brand {
+    padding: 16px 8px 25px;
+}
+
+.gt-sidebar-brand-title {
+    color: #F8FAFC;
+    font-size: 23px;
     font-weight: 750;
-    letter-spacing: 1px;
+    letter-spacing: -0.6px;
+}
+
+.gt-sidebar-brand-subtitle {
+    color: #9AA9BC;
+    font-size: 12px;
 }
