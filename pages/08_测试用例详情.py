@@ -1733,9 +1733,33 @@ def mark_export_downloaded(batch_id):
     st.session_state[f"tc_export_downloaded_{batch_id}"] = True
 
 
-@st.dialog("确认导出", width="small")
+@st.dialog("确认导出", width="small", dismissible=False)
 def confirm_export_dialog(batch_id):
     """二次确认后，重新生成最新 Excel 并直接下载。"""
+    downloaded_key = f"tc_export_downloaded_{batch_id}"
+
+    # 下载按钮回调标记完成后，触发整页 rerun 以关闭确认弹窗。
+    if st.session_state.get(downloaded_key, False):
+        st.rerun()
+
+    # 与项目内 AI Loading 弹窗保持一致，确保确认窗口在视口中居中。
+    st.html("""
+    <style>
+    [data-testid="stDialog"] {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        min-height: 100vh;
+    }
+    [data-testid="stDialog"] [role="dialog"] {
+        margin: auto !important;
+    }
+    [data-testid="stDialog"] [data-testid="stDialogContent"] {
+        padding-top: 1.25rem;
+    }
+    </style>
+    """)
+
     st.write("确定要重新生成并导出当前批次的最新测试用例吗？")
     st.caption("确认后将生成一份新的 Excel，保存到服务器 exports 文件夹，并开始下载。")
 
