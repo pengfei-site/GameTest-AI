@@ -58,6 +58,68 @@ if css_parts:
         unsafe_allow_html=True,
     )
 
+# Streamlit's native theme is applied by its frontend and does not expose a
+# stable global data-theme attribute. Detect the actual app-root background
+# and publish a single app-wide theme attribute for our semantic CSS tokens.
+st.html("""
+<script>
+(() => {
+  const html = document.documentElement;
+  const appSelector = '[data-testid="stApp"]';
+
+  const syncTheme = () => {
+    const appRoot = document.querySelector(appSelector);
+    if (!appRoot) return;
+
+    const background = getComputedStyle(appRoot).backgroundColor;
+    const channels = background.match(/[\\d.]+/g);
+    if (!channels || channels.length < 3) return;
+
+    const [r, g, b] = channels.slice(0, 3).map(Number);
+    const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    const theme = luminance < 0.45 ? "dark" : "light";
+
+    if (html.dataset.gtTheme !== theme) {
+      html.dataset.gtTheme = theme;
+    }
+  };
+
+  let scheduled = false;
+  const scheduleSync = () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      syncTheme();
+    });
+  };
+
+  syncTheme();
+
+  // Streamlit updates its Emotion-generated app-root styles when the user
+  // switches Appearance. Observe stylesheet and app-root mutations so the
+  // semantic palette follows without relying on undocumented data-theme attrs.
+  const headObserver = new MutationObserver(scheduleSync);
+  if (document.head) {
+    headObserver.observe(document.head, {
+      attributes: true,
+      childList: true,
+      characterData: true,
+      subtree: true
+    });
+  }
+
+  const appRoot = document.querySelector(appSelector);
+  if (appRoot) {
+    const appObserver = new MutationObserver(scheduleSync);
+    appObserver.observe(appRoot, { attributes: true });
+  }
+
+  window.addEventListener("pageshow", scheduleSync);
+})();
+</script>
+""")
+
 
 # ============================================================
 # 三、注册页面路由
