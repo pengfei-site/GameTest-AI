@@ -181,3 +181,25 @@ body[data-theme="dark"],
     color: var(--gt-text);
 }
 
+
+
+/* Native Streamlit tabs, radio, checkbox and form controls */
+/* Native Streamlit tabs and radio controls */
+[data-theme="dark"] [data-baseweb="tab-list"],
+[data-theme="dark"] [data-baseweb="tab"] {
+    color: var(--gt-text-secondary);
+}
+
+[data-theme="dark"] [role="radiogroup"] label,
+[data-theme="dark"] [data-testid="stCheckbox"] label {
+    color: var(--gt-text) !important;
+}
+
+/* Ensure the browser's native form controls follow the selected theme */
+[data-theme="dark"] input,
+[data-theme="dark"] textarea,
+[data-theme="dark"] select {
+    color-scheme: dark;
+}
+
+
