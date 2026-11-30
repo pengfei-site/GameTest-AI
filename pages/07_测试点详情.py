@@ -1456,27 +1456,29 @@ selected_batch_points = [
 ]
 statistics = calculate_statistics(selected_batch_points)
 
-if MANUAL_REVIEW_ENABLED:
-    if statistics["other"] > 0:
-        st.warning(
-            f"发现 {statistics['other']} 条其他人工审核状态的测试点，"
-            "请检查数据库中的 manual_review_status。"
-        )
+# 当前批次没有有效测试点时，不展示统计卡片，避免出现全为 0 的指标。
+if statistics["total"] > 0:
+    if MANUAL_REVIEW_ENABLED:
+        if statistics["other"] > 0:
+            st.warning(
+                f"发现 {statistics['other']} 条其他人工审核状态的测试点，"
+                "请检查数据库中的 manual_review_status。"
+            )
 
-    metric_cols = st.columns(5, gap="small")
-    for col, label, value in zip(
-        metric_cols,
-        ("测试点总数", "待审核", "已通过", "已驳回", "待复核"),
-        ("total", "pending", "approved", "rejected", "ai_needs_review"),
-    ):
-        with col:
-            col.metric(label, statistics.get(value, 0))
-else:
-    metric_cols = st.columns(2, gap="small")
-    with metric_cols[0]:
-        st.metric("测试点总数", statistics["total"])
-    with metric_cols[1]:
-        st.metric("待复核测试点", statistics["ai_needs_review"])
+        metric_cols = st.columns(5, gap="small")
+        for col, label, value in zip(
+            metric_cols,
+            ("测试点总数", "待审核", "已通过", "已驳回", "待复核"),
+            ("total", "pending", "approved", "rejected", "ai_needs_review"),
+        ):
+            with col:
+                col.metric(label, statistics.get(value, 0))
+    else:
+        metric_cols = st.columns(2, gap="small")
+        with metric_cols[0]:
+            st.metric("测试点总数", statistics["total"])
+        with metric_cols[1]:
+            st.metric("待复核测试点", statistics["ai_needs_review"])
 
 # ============================================================
 # 5. 测试点筛选
