@@ -206,6 +206,97 @@ with doc_id_col:
 current_analyses = list_requirement_analyses(
     project_id=str(project_id), document_id=str(current.get("id"))
 )
+@st.dialog(" ", width="small")
+def run_requirement_analysis_dialog(document_id: str, job_id: str, content: str) -> None:
+    """在居中弹窗中展示 AI 分析动效，并执行当前需求版本的结构化分析。"""
+    st.html("""
+    <style>
+    [data-testid="stDialog"] [data-testid="stDialogContent"] {
+        padding-top: 1.25rem;
+    }
+    .gt-ai-loading {
+        display:flex; flex-direction:column; align-items:center;
+        text-align:center; padding:12px 8px 18px; gap:12px;
+    }
+    .gt-ai-orbit {
+        width:76px; height:76px; border-radius:24px;
+        display:flex; align-items:center; justify-content:center;
+        position:relative; color:#FFFFFF;
+        background:linear-gradient(145deg,#347FCB,#6858C8);
+        box-shadow:0 10px 28px rgba(72,105,190,.25);
+        animation:gt-ai-breathe 2.2s ease-in-out infinite;
+    }
+    .gt-ai-orbit:before, .gt-ai-orbit:after {
+        content:""; position:absolute; border:1px solid rgba(82,137,214,.35);
+        border-radius:50%; inset:-8px;
+        animation:gt-ai-orbit 3.2s linear infinite;
+    }
+    .gt-ai-orbit:after {
+        inset:-15px; border-color:rgba(126,104,211,.2);
+        animation-direction:reverse; animation-duration:4.5s;
+    }
+    .gt-ai-brain { font-size:34px; line-height:1; }
+    .gt-ai-title { color:#273449; font-size:18px; font-weight:750; letter-spacing:.2px; }
+    .gt-ai-desc { color:#7B8798; font-size:13px; line-height:1.75; max-width:330px; }
+    .gt-ai-dots { display:flex; align-items:center; gap:6px; padding:2px 0 4px; }
+    .gt-ai-dots span {
+        width:6px; height:6px; border-radius:50%; background:#6688D4;
+        animation:gt-ai-dot 1.2s ease-in-out infinite;
+    }
+    .gt-ai-dots span:nth-child(2) { animation-delay:.16s; }
+    .gt-ai-dots span:nth-child(3) { animation-delay:.32s; }
+    .gt-ai-note {
+        color:#929BAB; font-size:11px; background:#F5F7FB;
+        border-radius:7px; padding:7px 12px; width:100%; box-sizing:border-box;
+    }
+    @keyframes gt-ai-breathe {
+        0%,100% { transform:translateY(0) scale(1); box-shadow:0 10px 28px rgba(72,105,190,.22); }
+        50% { transform:translateY(-3px) scale(1.035); box-shadow:0 14px 34px rgba(72,105,190,.32); }
+    }
+    @keyframes gt-ai-orbit { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+    @keyframes gt-ai-dot { 0%,60%,100% { opacity:.35; transform:translateY(0); } 30% { opacity:1; transform:translateY(-4px); } }
+    @media(prefers-reduced-motion:reduce) {
+        .gt-ai-orbit, .gt-ai-orbit:before, .gt-ai-orbit:after, .gt-ai-dots span { animation:none; }
+    }
+    </style>
+    <div class="gt-ai-loading">
+      <div class="gt-ai-orbit"><span class="gt-ai-brain">✦</span></div>
+      <div class="gt-ai-title">AI 正在分析需求</div>
+      <div class="gt-ai-desc">正在理解需求文档、识别业务逻辑并提取关键规则，请稍候...</div>
+      <div class="gt-ai-dots"><span></span><span></span><span></span></div>
+      <div class="gt-ai-note">分析过程中请勿重复提交 · 完成后将自动保存结果</div>
+    </div>
+    """)
+
+    try:
+        result = analyze_requirement(content)
+        analysis_data = result.model_dump(mode="json")
+        if not isinstance(analysis_data, dict):
+            raise ValueError("分析结果格式异常，未生成有效的结构化数据。")
+
+        create_requirement_analysis(
+            project_id=str(project_id),
+            document_id=document_id,
+            module=analysis_data.get("module") or "未命名模块",
+            summary=analysis_data.get("summary") or "",
+            analysis_data=analysis_data,
+            job_id=job_id,
+        )
+        st.toast("需求分析结果已成功保存。", icon="✅")
+        st.rerun()
+    except Exception as exc:
+        try:
+            finish_requirement_analysis_job(
+                job_id,
+                status="failed",
+                error_message=str(exc),
+            )
+        except Exception:
+            pass
+        st.error(f"需求分析或自动保存失败：{exc}")
+        st.caption("本次任务已释放，可以关闭窗口后重新尝试。")
+
+
 with analysis_action_col:
     # 真正的并发互斥由 SQLite 任务表及部分唯一索引保证。
     if not current_analyses:
@@ -217,7 +308,6 @@ with analysis_action_col:
             disabled=not str(current.get("parsed_content") or "").strip(),
         ):
             document_id = str(current.get("id") or "")
-            job_id = None
             try:
                 job_id = acquire_requirement_analysis_job(
                     project_id=str(project_id),
@@ -225,37 +315,14 @@ with analysis_action_col:
                 )
                 if not job_id:
                     st.warning("当前需求版本已有分析任务正在执行，请稍后刷新页面查看结果。")
-                    st.stop()
-
-                with st.spinner("AI 正在分析当前版本的策划需求，请稍候..."):
-                    result = analyze_requirement(str(current.get("parsed_content") or ""))
-                    analysis_data = result.model_dump(mode="json")
-                    if not isinstance(analysis_data, dict):
-                        raise ValueError("分析结果格式异常，未生成有效的结构化数据。")
-
-                with st.spinner("分析成功，正在自动保存结果..."):
-                    create_requirement_analysis(
-                        project_id=str(project_id),
+                else:
+                    run_requirement_analysis_dialog(
                         document_id=document_id,
-                        module=analysis_data.get("module") or "未命名模块",
-                        summary=analysis_data.get("summary") or "",
-                        analysis_data=analysis_data,
                         job_id=job_id,
+                        content=str(current.get("parsed_content") or ""),
                     )
-
-                st.toast("需求分析结果已成功保存。", icon="✅")
-                st.rerun()
             except Exception as exc:
-                if job_id:
-                    try:
-                        finish_requirement_analysis_job(
-                            job_id,
-                            status="failed",
-                            error_message=str(exc),
-                        )
-                    except Exception:
-                        pass
-                st.error(f"需求分析或自动保存失败：{exc}")
+                st.error(f"无法启动需求分析任务：{exc}")
 with test_point_action_col:
     active_analysis = next(
         (item for item in current_analyses if item.get("is_active")),
