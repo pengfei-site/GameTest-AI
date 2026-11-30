@@ -1326,37 +1326,36 @@ has_valid_batch_points = any(
     for point in all_document_points
 )
 
-# 文档标识与快捷入口放在同一行，查看测试用例按钮右对齐。
-document_id_col, action_col = st.columns(
-    [5, 1.3],
-    vertical_alignment="center",
-)
-with document_id_col:
+# 当前批次存在有效测试点时显示查看测试用例入口；无有效内容时仅显示文档标识。
+if has_valid_batch_points:
+    document_id_col, action_col = st.columns(
+        [5, 1.3],
+        vertical_alignment="center",
+    )
+    with document_id_col:
+        st.caption(
+            f"文档标识：{selected_document.get('document_key') or selected_document.get('id')}"
+        )
+    with action_col:
+        source_point_batch_id = (
+            ""
+            if selected_batch_key == "__NO_BATCH__"
+            else str(selected_batch_key)
+        )
+        st.page_link(
+            "pages/08_测试用例详情.py",
+            label="查看测试用例",
+            icon=":material/list_alt:",
+            width="stretch",
+            query_params={
+                "testcase_project_id": str(selected_project_id),
+                "testcase_document_id": str(selected_document_id),
+                "testcase_source_point_batch_id": source_point_batch_id,
+            },
+        )
+else:
     st.caption(
         f"文档标识：{selected_document.get('document_key') or selected_document.get('id')}"
-    )
-with action_col:
-    source_point_batch_id = (
-        ""
-        if selected_batch_key == "__NO_BATCH__"
-        else str(selected_batch_key)
-    )
-    st.page_link(
-        "pages/08_测试用例详情.py",
-        label="查看测试用例",
-        icon=":material/list_alt:",
-        width="stretch",
-        disabled=not has_valid_batch_points,
-        help=(
-            None
-            if has_valid_batch_points
-            else "当前批次暂无有效测试点，暂不可查看测试用例。"
-        ),
-        query_params={
-            "testcase_project_id": str(selected_project_id),
-            "testcase_document_id": str(selected_document_id),
-            "testcase_source_point_batch_id": source_point_batch_id,
-        },
     )
 
 # 无测试点生成批次时保留测试点生成入口。
@@ -1705,7 +1704,7 @@ if not test_points:
             st.session_state.get(generation_confirm_key, False)
         )
         if st.button(
-            "AI 测试点生成",
+            "开始 AI 测试点生成",
             key=f"generate_test_points_{selected_document_id}",
             type="primary",
             width="stretch",
