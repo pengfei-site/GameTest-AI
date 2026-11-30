@@ -1497,7 +1497,7 @@ selected_batch_points = [
 statistics = calculate_statistics(selected_batch_points)
 
 # ============================================================
-# 5. 测试点筛选
+# 5. 测试点列表搜索
 # ============================================================
 
 include_deleted_key = f"test_point_include_deleted_{selected_document_id}"
@@ -1512,87 +1512,15 @@ has_batch_points = any(
 )
 
 if has_batch_points:
-    if MANUAL_REVIEW_ENABLED:
-        search_col, filter_col = st.columns(
-            [12, 1],
-            vertical_alignment="center",
-            gap="small",
-        )
-        with search_col:
-            test_point_search = st.text_input(
-                "搜索测试点",
-                placeholder="搜索测试点编号或名称…",
-                key=f"test_point_list_search_{selected_document_id}",
-                label_visibility="collapsed",
-                width="stretch",
-            )
-
-        status_options = {
-            "全部": None,
-            "待审核": "pending",
-            "已通过": "approved",
-            "已驳回": "rejected",
-        }
-        with filter_col:
-            with st.popover(
-                "筛选",
-                icon=":material/filter_list:",
-                help="筛选测试点",
-                width="stretch",
-            ):
-                st.markdown("**人工审核状态**")
-                selected_status_label = st.radio(
-                    "人工审核状态筛选",
-                    options=list(status_options.keys()),
-                    key=f"test_point_status_filter_v2_{selected_document_id}",
-                    label_visibility="collapsed",
-                )
-
-        selected_status = status_options[selected_status_label]
-    else:
-        search_col, filter_col = st.columns(
-            [12, 1],
-            vertical_alignment="center",
-            gap="small",
-        )
-        with search_col:
-            test_point_search = st.text_input(
-                "搜索测试点",
-                placeholder="搜索测试点编号或名称…",
-                key=f"test_point_list_search_{selected_document_id}",
-                label_visibility="collapsed",
-                width="stretch",
-            )
-
-        ai_status_options = {
-            "全部": None,
-            "通过": "passed",
-            "待复核": "needs_review",
-            "失败": "failed",
-        }
-        with filter_col:
-            with st.popover(
-                "筛选",
-                icon=":material/filter_list:",
-                help="按 AI 审核状态筛选测试点",
-                width="stretch",
-            ):
-                st.markdown("**AI审核状态**")
-                selected_ai_status_label = st.radio(
-                    "AI审核状态筛选",
-                    options=list(ai_status_options.keys()),
-                    key=f"test_point_ai_status_filter_{selected_document_id}",
-                    label_visibility="collapsed",
-                )
-
-        selected_status = None
-        selected_ai_status = ai_status_options[selected_ai_status_label]
-
+    test_point_search = st.text_input(
+        "搜索测试点",
+        placeholder="搜索测试点编号或名称…",
+        key=f"test_point_list_search_{selected_document_id}",
+        label_visibility="collapsed",
+        width="stretch",
+    )
 else:
-    # 当前批次没有可显示的测试点时，隐藏搜索和筛选控件。
     test_point_search = ""
-    selected_status = None
-    selected_ai_status = None
 
 try:
     if filter_by_analysis:
@@ -1627,22 +1555,13 @@ for point in test_points:
         or search_text in point_id_text.lower()
         or search_text in str(point_name).lower()
     )
-    matches_status = (
-        selected_status is None
-        or point.get("manual_review_status") == selected_status
-    )
-    matches_ai_status = (
-        MANUAL_REVIEW_ENABLED
-        or selected_ai_status is None
-        or point.get("ai_review_status") == selected_ai_status
-    )
     point_batch_key = (
         str(point.get("batch_id"))
         if point.get("batch_id") not in (None, "")
         else "__NO_BATCH__"
     )
     matches_batch = point_batch_key == selected_batch_key
-    if matches_search and matches_status and matches_ai_status and matches_batch:
+    if matches_search and matches_batch:
         filtered_test_points.append(point)
 
 test_points = filtered_test_points
