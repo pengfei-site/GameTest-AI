@@ -89,3 +89,264 @@
 .gt-status-warning { color: var(--gt-warning); background: var(--gt-warning-bg); border-color: var(--gt-warning-border); }
 .gt-status-danger { color: var(--gt-danger); background: var(--gt-danger-bg); border-color: var(--gt-danger-border); }
 .gt-status-info { color: var(--gt-info); background: var(--gt-info-bg); border-color: var(--gt-info-border); }
+
+
+/* ============================================================
+   STEP 13.3 - Unified Basic UI Components
+   ============================================================ */
+
+
+/* ------------------------------------------------------------
+   1. Info 信息卡片
+   ------------------------------------------------------------ */
+
+.gt-info-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 18px 20px;
+    background: var(--gt-surface);
+    border: 1px solid var(--gt-border);
+    border-radius: var(--gt-radius-md);
+    box-shadow: var(--gt-shadow-sm);
+}
+
+.gt-info-card-title {
+    color: var(--gt-text);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.gt-info-card-description {
+    color: var(--gt-text-secondary);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.gt-info-card-value {
+    color: var(--gt-text);
+    font-size: 24px;
+    font-weight: 650;
+    line-height: 1.4;
+}
+
+.gt-info-card-footer {
+    padding-top: 10px;
+    border-top: 1px solid var(--gt-border);
+    color: var(--gt-text-muted);
+    font-size: 12px;
+}
+
+
+/* ------------------------------------------------------------
+   2. Status 状态标签
+   ------------------------------------------------------------ */
+
+.gt-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 4px 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.gt-status-success {
+    color: var(--gt-success);
+    background: var(--gt-success-bg);
+    border-color: var(--gt-success-border);
+}
+
+.gt-status-warning {
+    color: var(--gt-warning);
+    background: var(--gt-warning-bg);
+    border-color: var(--gt-warning-border);
+}
+
+.gt-status-danger {
+    color: var(--gt-danger);
+    background: var(--gt-danger-bg);
+    border-color: var(--gt-danger-border);
+}
+
+.gt-status-info {
+    color: var(--gt-info);
+    background: var(--gt-info-bg);
+    border-color: var(--gt-info-border);
+}
+
+.gt-status-neutral {
+    color: var(--gt-text-secondary);
+    background: var(--gt-surface-soft);
+    border-color: var(--gt-border);
+}
+
+
+/* ------------------------------------------------------------
+   3. Alert 提示区域
+   ------------------------------------------------------------ */
+
+.gt-alert {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px;
+    border: 1px solid var(--gt-border);
+    border-left-width: 4px;
+    border-radius: var(--gt-radius-md);
+    background: var(--gt-surface);
+}
+
+.gt-alert-title {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.gt-alert-description {
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.gt-alert-info {
+    background: var(--gt-info-bg);
+    border-color: var(--gt-info-border);
+    border-left-color: var(--gt-info);
+}
+
+.gt-alert-info .gt-alert-title,
+.gt-alert-info .gt-alert-description {
+    color: var(--gt-info);
+}
+
+.gt-alert-success {
+    background: var(--gt-success-bg);
+    border-color: var(--gt-success-border);
+    border-left-color: #16A34A;
+}
+
+.gt-alert-success .gt-alert-title,
+.gt-alert-success .gt-alert-description {
+    color: var(--gt-success);
+}
+
+.gt-alert-warning {
+    background: var(--gt-warning-bg);
+    border-color: var(--gt-warning-border);
+    border-left-color: var(--gt-warning);
+}
+
+.gt-alert-warning .gt-alert-title,
+.gt-alert-warning .gt-alert-description {
+    color: var(--gt-warning);
+}
+
+.gt-alert-danger {
+    background: var(--gt-danger-bg);
+    border-color: var(--gt-danger-border);
+    border-left-color: var(--gt-danger);
+}
+
+.gt-alert-danger .gt-alert-title,
+.gt-alert-danger .gt-alert-description {
+    color: var(--gt-danger);
+}
+
+
+/* ------------------------------------------------------------
+   4. Section 区域标题
+   ------------------------------------------------------------ */
+
+.gt-section {
+    margin-top: 28px;
+    margin-bottom: 18px;
+}
+
+.gt-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.gt-section-title {
+    color: var(--gt-text);
+    font-size: 18px;
+    font-weight: 750;
+    letter-spacing: -0.3px;
+    line-height: 1.5;
+}
+
+.gt-section-description {
+    margin-top: 4px;
+    color: var(--gt-text-secondary);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.gt-section-divider {
+    width: 100%;
+    height: 1px;
+    margin: 14px 0;
+    background: var(--gt-border);
+}
+
+
+/* ------------------------------------------------------------
+   5. 通用卡片增强
+   ------------------------------------------------------------ */
+
+.gt-card {
+    margin-bottom: 12px;
+}
+
+.gt-card-title {
+    margin-bottom: 10px;
+    color: var(--gt-text);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.gt-card-description {
+    color: var(--gt-text-secondary);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+
+/* ------------------------------------------------------------
+   6. 响应式适配
+   ------------------------------------------------------------ */
+
+@media (max-width: 600px) {
+    .gt-info-card {
+        padding: 15px;
+    }
+
+    .gt-section {
+        margin-top: 22px;
+        margin-bottom: 14px;
+    }
+
+    .gt-section-title {
+        font-size: 16px;
+    }
+
+    .gt-alert {
+        padding: 12px;
+    }
+}
+
+
+
