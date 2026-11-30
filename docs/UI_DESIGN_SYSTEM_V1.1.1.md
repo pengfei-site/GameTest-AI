@@ -200,6 +200,50 @@ Layout targets:
 - Toasts and inline alerts use semantic status tokens.
 - Popovers must remain readable and layered correctly in both themes.
 
+### CSS ownership and component reuse
+
+The stylesheet responsibilities are intentionally separated:
+
+| File | Responsibility | Must not contain |
+|---|---|---|
+| `tokens.css` | Shared semantic variables, spacing, typography, radius and elevation scales | Page-specific selectors |
+| `themes.css` | Light/Dark token values and Streamlit native-surface adapters | Page-specific component redesign |
+| `reset.css` | Minimal application reset | Component appearance |
+| `typography.css` | Global type scale and page-header typography | Card or table styling |
+| `layout.css` | Main content width, page padding and responsive layout | Business component styling |
+| `navigation.css` | Sidebar and navigation appearance | Page content components |
+| `components.css` | The single source of truth for cards, metrics, badges, tables, controls, dialogs and reusable feedback | Page-specific positioning or workflow logic |
+| `pages/*.css` | Page-only layout, unique content structures, table column widths and one-off visual elements | Re-declaration of shared card, button, input, table, badge or dialog appearance |
+| `main.css` | Compatibility entrypoint for legacy imports | New styles; migrate new rules to the owning stylesheet |
+
+**CSS loading order:** base files and tokens first, then typography/layout/navigation, then page-specific structure, with `components.css` loaded last. The final shared layer intentionally wins for common component appearance.
+
+#### Canonical reusable classes
+
+| Purpose | Canonical class |
+|---|---|
+| General content surface | `.gt-card` |
+| Information card | `.gt-info-card` |
+| Content panel | `.gt-panel` |
+| Metric / KPI card | `.gt-stat-card` |
+| Section heading group | `.gt-section`, `.gt-section-title`, `.gt-section-desc` |
+| Status badge | `.gt-status` plus a semantic variant |
+| Alert / feedback | `.gt-alert` plus a semantic variant |
+| Compact HTML table | `.gt-tapd-wrap`, `.gt-tapd-table` |
+| Standard button/input | Native Streamlit controls styled globally |
+| Dialog | Native Streamlit dialog styled globally |
+
+Legacy page classes such as `.tp-panel`, `.metric-card`, `.detail-metric-card`, and `.workflow-card` may remain as structural hooks during migration, but their shared surface, typography, spacing, border, and shadow must be inherited from `components.css`. New page code should prefer canonical classes.
+
+#### Rules for adding or changing styles
+
+1. Before creating a class, search `components.css` for an existing component with the same role.
+2. A page stylesheet may control grid/flex layout, ordering, column widths, unique data visualization geometry, and component-specific content alignment.
+3. A page stylesheet must not redefine a shared component's background, text color, border, radius, shadow, button state, input state, or dialog surface.
+4. Do not add `[data-gt-theme="dark"]` overrides for ordinary components. Define the component once with semantic tokens; the tokens already change with the active theme.
+5. Do not use inline styles for reusable visual treatment.
+6. Keep business behavior and Streamlit widget keys untouched during CSS-only refactors.
+
 ## 8. Page-level application
 
 | Page | Visual priority |
