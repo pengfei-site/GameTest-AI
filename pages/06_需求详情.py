@@ -211,6 +211,16 @@ def run_requirement_analysis_dialog(document_id: str, job_id: str, content: str)
     """在居中弹窗中展示 AI 分析动效，并执行当前需求版本的结构化分析。"""
     st.html("""
     <style>
+    /* 强制 Loading 弹窗在视口内水平、垂直居中 */
+    [data-testid="stDialog"] {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        min-height: 100vh;
+    }
+    [data-testid="stDialog"] [role="dialog"] {
+        margin: auto !important;
+    }
     [data-testid="stDialog"] [data-testid="stDialogContent"] {
         padding-top: 1.25rem;
     }
