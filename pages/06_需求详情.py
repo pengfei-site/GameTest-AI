@@ -162,7 +162,7 @@ div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"]:d
 .st-key-pending-question-table-grid [data-testid="column"] {{ padding:0 !important; margin:0 !important; }}
 .st-key-pending-question-table-grid [data-testid="stElementContainer"], .st-key-pending-question-table-grid [data-testid="stMarkdown"] {{ margin-block:0 !important; padding-block:0 !important; }}
 .gt-question-table-head {{ height:42px; box-sizing:border-box; padding:0 14px; display:flex; align-items:center; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; }}
-.gt-question-table-cell {{ box-sizing:border-box; min-height:48px; padding:11px 14px; color:#303133; background:#FFFFFF; border-bottom:1px solid #EBEEF5; font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }}
+.gt-question-table-cell {{ box-sizing:border-box; padding:11px 14px; color:#303133; background:#FFFFFF; border-bottom:1px solid #EBEEF5; font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }}
 .gt-question-table-number {{ color:#5D50A8; font-weight:600; }}
 .st-key-pending-question-table-grid [data-testid="stHorizontalBlock"]:has(.gt-question-table-cell):hover {{ background:#F8FAFD !important; }}
 .st-key-pending-question-table-grid [data-testid="stHorizontalBlock"]:has(.gt-question-table-cell):last-child .gt-question-table-cell {{ border-bottom:0; }}
@@ -173,11 +173,13 @@ div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"]:d
 .st-key-pending-question-table [data-testid="stVerticalBlock"] {{ gap:0 !important; row-gap:0 !important; }}
 .st-key-pending-question-table [data-testid="stHorizontalBlock"] {{ gap:0 !important; column-gap:0 !important; margin:0 !important; padding:0 !important; }}
 .st-key-pending-question-table [data-testid="column"] {{ padding:0 !important; margin:0 !important; }}
-.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] {{ gap:0 !important; margin:0 !important; padding:0 !important; border-bottom:1px solid #EBEEF5 !important; }}
+.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] {{ gap:0 !important; margin:0 !important; padding:0 !important; border:0 !important; }}
 .st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] [data-testid="stVerticalBlock"] {{ gap:0 !important; row-gap:0 !important; }}
 .st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] [data-testid="stHorizontalBlock"] {{ gap:0 !important; column-gap:0 !important; margin:0 !important; padding:0 !important; align-items:stretch !important; }}
 .st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] [data-testid="column"] {{ padding:0 !important; margin:0 !important; }}
 .st-key-pending-question-table-grid [class*="st-key-pending-question-row-"]:hover {{ background:#F8FAFD !important; }}
+.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] [data-testid="stMarkdown"] {{ margin:0 !important; padding:0 !important; }}
+.st-key-pending-question-table-grid .gt-question-table-cell {{ min-height:0 !important; }}
 .st-key-pending-question-table [data-testid="stElementContainer"],
 .st-key-pending-question-table [data-testid="stMarkdown"] {{ margin-block:0 !important; padding-block:0 !important; }}
 .st-key-pending-question-table [class*="st-key-question_resolution_display_"] {{ margin:0 !important; padding:0 !important; }}
