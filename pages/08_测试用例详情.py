@@ -1819,6 +1819,100 @@ def show_export(batch_id):
 # 主页面
 # ============================================================
 
+@st.dialog(" ", width="small", dismissible=False)
+def run_testcase_generation_dialog(
+    project_id: str,
+    requirement_analysis_id: str,
+    test_point_batch_id: str,
+    generation_result_key: str,
+) -> None:
+    """使用统一的 AI Loading 弹窗执行测试用例生成。"""
+    st.html("""
+    <style>
+    [data-testid="stDialog"] {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        min-height: 100vh;
+    }
+    [data-testid="stDialog"] [role="dialog"] {
+        margin: auto !important;
+    }
+    [data-testid="stDialog"] [data-testid="stDialogContent"] {
+        padding-top: 1.25rem;
+    }
+    .gt-ai-loading {
+        display:flex; flex-direction:column; align-items:center;
+        text-align:center; padding:12px 8px 18px; gap:12px;
+    }
+    .gt-ai-orbit {
+        width:76px; height:76px; border-radius:24px;
+        display:flex; align-items:center; justify-content:center;
+        position:relative; color:#FFFFFF;
+        background:linear-gradient(145deg,#347FCB,#6858C8);
+        box-shadow:0 10px 28px rgba(72,105,190,.25);
+        animation:gt-ai-breathe 2.2s ease-in-out infinite;
+    }
+    .gt-ai-orbit:before, .gt-ai-orbit:after {
+        content:""; position:absolute; border:1px solid rgba(82,137,214,.35);
+        border-radius:50%; inset:-8px;
+        animation:gt-ai-orbit 3.2s linear infinite;
+    }
+    .gt-ai-orbit:after {
+        inset:-15px; border-color:rgba(126,104,211,.2);
+        animation-direction:reverse; animation-duration:4.5s;
+    }
+    .gt-ai-brain { font-size:34px; line-height:1; }
+    .gt-ai-title { color:#273449; font-size:18px; font-weight:750; letter-spacing:.2px; }
+    .gt-ai-desc { color:#7B8798; font-size:13px; line-height:1.75; max-width:330px; }
+    .gt-ai-dots { display:flex; align-items:center; gap:6px; padding:2px 0 4px; }
+    .gt-ai-dots span {
+        width:6px; height:6px; border-radius:50%; background:#6688D4;
+        animation:gt-ai-dot 1.2s ease-in-out infinite;
+    }
+    .gt-ai-dots span:nth-child(2) { animation-delay:.16s; }
+    .gt-ai-dots span:nth-child(3) { animation-delay:.32s; }
+    .gt-ai-note {
+        color:#929BAB; font-size:11px; background:#F5F7FB;
+        border-radius:7px; padding:7px 12px; width:100%; box-sizing:border-box;
+    }
+    @keyframes gt-ai-breathe {
+        0%,100% { transform:translateY(0) scale(1); box-shadow:0 10px 28px rgba(72,105,190,.22); }
+        50% { transform:translateY(-3px) scale(1.035); box-shadow:0 14px 34px rgba(72,105,190,.32); }
+    }
+    @keyframes gt-ai-orbit { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+    @keyframes gt-ai-dot { 0%,60%,100% { opacity:.35; transform:translateY(0); } 30% { opacity:1; transform:translateY(-4px); } }
+    @media(prefers-reduced-motion:reduce) {
+        .gt-ai-orbit, .gt-ai-orbit:before, .gt-ai-orbit:after, .gt-ai-dots span { animation:none; }
+    }
+    </style>
+    <div class="gt-ai-loading">
+      <div class="gt-ai-orbit"><span class="gt-ai-brain">🧠</span></div>
+      <div class="gt-ai-title">AI 正在生成测试用例</div>
+      <div class="gt-ai-desc">正在结合已审核通过的测试点，拆解测试步骤、补充预期结果并生成测试用例，请稍候...</div>
+      <div class="gt-ai-dots"><span></span><span></span><span></span></div>
+      <div class="gt-ai-note">生成过程中请勿重复提交 · 完成后将自动保存生成结果</div>
+    </div>
+    """)
+
+    try:
+        from core.testcase_generation_service import run_testcase_generation
+
+        generation_result = run_testcase_generation(
+            project_id=project_id,
+            requirement_analysis_id=requirement_analysis_id,
+            test_point_batch_id=test_point_batch_id,
+        )
+        st.session_state[generation_result_key] = {
+            "source_batch_id": test_point_batch_id,
+            "result": generation_result,
+        }
+        st.rerun()
+    except Exception as exc:
+        st.error(f"测试用例生成执行异常：{exc}")
+        st.caption("本次生成未能完成，请检查错误信息后重试。")
+
+
 def main():
     render_page_styles()
 
@@ -1968,9 +2062,14 @@ def main():
         if saved_generation:
             generation_result = saved_generation.get("result") or {}
             if generation_result.get("success"):
-                st.success("测试用例生成流程执行成功，已刷新当前需求的用例批次。")
+                st.toast(
+                    "测试用例生成结果已成功保存。"
+                    f"成功处理 {generation_result.get('successful_points', 0)} 个测试点，"
+                    f"生成 {generation_result.get('total_candidates', 0)} 条候选用例。",
+                    icon="✅",
+                )
             else:
-                st.warning("测试用例生成流程已结束，但部分测试点处理失败。")
+                st.warning("测试用例生成流程已结束，但部分测试点处理失败，请查看下方统计和错误详情。")
             result_cols = st.columns(3)
             result_cols[0].metric("成功处理测试点", generation_result.get("successful_points", 0))
             result_cols[1].metric("生成候选用例数", generation_result.get("total_candidates", 0))
@@ -2038,25 +2137,12 @@ def main():
                     if not approved_points:
                         st.warning("最新测试点批次没有未删除且人工审核通过的测试点，暂时不能生成测试用例。")
                     else:
-                        try:
-                            from core.testcase_generation_service import run_testcase_generation
-
-                            with st.spinner(
-                                f"正在使用最新测试点批次（{selected_point_batch_id[:8]}）生成测试用例，请耐心等待。"
-                            ):
-                                generation_result = run_testcase_generation(
-                                    project_id=project_id,
-                                    requirement_analysis_id=active_analysis["id"],
-                                    test_point_batch_id=selected_point_batch_id,
-                                )
-                            st.session_state[generation_result_key] = {
-                                "source_batch_id": selected_point_batch_id,
-                                "result": generation_result,
-                            }
-                            # 重新执行 main()，重新读取刚创建的用例生成批次并进入列表展示分支。
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(f"测试用例生成执行异常：{exc}")
+                        run_testcase_generation_dialog(
+                            project_id=project_id,
+                            requirement_analysis_id=active_analysis["id"],
+                            test_point_batch_id=selected_point_batch_id,
+                            generation_result_key=generation_result_key,
+                        )
 
         saved_generation = st.session_state.get(generation_result_key)
         if saved_generation:
