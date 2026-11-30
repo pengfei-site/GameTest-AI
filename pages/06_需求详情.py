@@ -308,32 +308,6 @@ def run_requirement_analysis_dialog(document_id: str, job_id: str, content: str)
         st.caption("本次任务已释放，可以关闭窗口后重新尝试。")
 
 
-with analysis_action_col:
-    # 真正的并发互斥由 SQLite 任务表及部分唯一索引保证。
-    if not current_analyses:
-        if st.button(
-            "开始结构化分析",
-            type="primary",
-            width="stretch",
-            key=f"detail_run_analysis_{current.get('id')}",
-            disabled=not str(current.get("parsed_content") or "").strip(),
-        ):
-            document_id = str(current.get("id") or "")
-            try:
-                job_id = acquire_requirement_analysis_job(
-                    project_id=str(project_id),
-                    document_id=document_id,
-                )
-                if not job_id:
-                    st.warning("当前需求版本已有分析任务正在执行，请稍后刷新页面查看结果。")
-                else:
-                    run_requirement_analysis_dialog(
-                        document_id=document_id,
-                        job_id=job_id,
-                        content=str(current.get("parsed_content") or ""),
-                    )
-            except Exception as exc:
-                st.error(f"无法启动需求分析任务：{exc}")
 with test_point_action_col:
     active_analysis = next(
         (item for item in current_analyses if item.get("is_active")),
@@ -589,8 +563,31 @@ def render_unanalyzed_requirement(document: dict) -> None:
         st.warning("当前文档版本没有可用于分析的解析文本，请检查原始文档内容。")
         return
     st.warning(
-        "当前需求版本暂无有效的需求分析，请点击页面上方的「开始结构化分析」生成需求分析结果。"
+        "当前需求版本暂无有效的需求分析，请点击下方的「开始结构化分析」生成需求分析结果。"
     )
+    # 将操作按钮放在提示下方，便于用户在发现缺少分析结果时直接执行。
+    if st.button(
+        "开始结构化分析",
+        type="primary",
+        width="stretch",
+        key=f"detail_run_analysis_{document_id}",
+        disabled=not content.strip(),
+    ):
+        try:
+            job_id = acquire_requirement_analysis_job(
+                project_id=str(project_id),
+                document_id=document_id,
+            )
+            if not job_id:
+                st.warning("当前需求版本已有分析任务正在执行，请稍后刷新页面查看结果。")
+            else:
+                run_requirement_analysis_dialog(
+                    document_id=document_id,
+                    job_id=job_id,
+                    content=content,
+                )
+        except Exception as exc:
+            st.error(f"无法启动需求分析任务：{exc}")
 
 def _question_identity(item) -> str:
     """为分析记录中的待确认点生成稳定标识，不修改 AI 原始数据。"""
