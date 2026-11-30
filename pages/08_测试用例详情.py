@@ -2031,12 +2031,14 @@ def main():
             f"{item.get('module', '未命名批次')} | {get_status_label(item.get('status'))} | {str(item.get('id') or '')[:8]}": item
             for item in batches
         }
-        batch_widget_key = f"testcase_detail_batch_{document_id}"
+        # 卡片不再提供批次选择框：从测试点详情进入时匹配来源批次，
+        # 直接打开用例详情时默认展示最新生成批次。
+        batch = None
         if source_point_batch_id:
-            matched_batch_name = next(
+            batch = next(
                 (
-                    name
-                    for name, item in batch_options.items()
+                    item
+                    for item in batches
                     if str(
                         (item.get("generation_config") or {}).get(
                             "source_test_point_batch_id"
@@ -2045,30 +2047,16 @@ def main():
                 ),
                 None,
             )
-            if matched_batch_name is None:
+            if batch is None:
                 st.warning("当前选中的测试点批次暂无对应的测试用例生成批次。")
                 return
-            # 显式设置本次进入详情页时的批次，避免沿用此前页面的筛选状态。
-            st.session_state[batch_widget_key] = matched_batch_name
+        else:
+            batch = batches[0]
 
         with st.container(key="tc-scope-summary-card"):
-            scope_title_col, batch_filter_col = st.columns(
-                [5, 1.5],
-                vertical_alignment="center",
-                gap="medium",
+            st.html(
+                f'<div class="tc-scope-summary-label">▤&nbsp;{html.escape(document_name)}</div>'
             )
-            with scope_title_col:
-                st.html(
-                    f'<div class="tc-scope-summary-label">▤&nbsp;{html.escape(document_name)}</div>'
-                )
-            with batch_filter_col:
-                selected_batch_name = st.selectbox(
-                    "测试用例生成批次",
-                    list(batch_options.keys()),
-                    key=batch_widget_key,
-                    label_visibility="collapsed",
-                )
-            batch = batch_options[selected_batch_name]
             batch_id_label = str(batch.get("id") or "暂无")
             batch_generated_at = format_time(
                 batch.get("started_at") or batch.get("created_at")
