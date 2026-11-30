@@ -14,10 +14,6 @@
 }
 
 .tp-stat-card {
-    background: linear-gradient(145deg, var(--gt-surface), var(--gt-brand-soft));
-    border: 1px solid var(--gt-border);
-    border-radius: 13px;
-    padding: 15px 17px;
     min-height: 100px;
     box-sizing: border-box;
 }
@@ -29,10 +25,6 @@
 }
 
 .tp-panel {
-    background: var(--gt-surface);
-    border: 1px solid var(--gt-border);
-    border-radius: 13px;
-    padding: 16px;
     margin-bottom: 12px;
 }
 
@@ -63,22 +55,12 @@
 .tp-pill.pending {background:var(--gt-warning-bg);color:var(--gt-warning)}.tp-pill.approved {background:var(--gt-success-bg);color:var(--gt-success)}.tp-pill.rejected {background:var(--gt-danger-bg);color:var(--gt-danger)}
 /* 当前查看范围卡片：与需求详情页面顶部信息卡片保持一致。 */
 .tp-scope-summary {
-    background: var(--gt-surface);
-    border: 1px solid var(--gt-border);
-    border-radius: 12px;
-    padding: 20px 22px;
     margin: 0;
-    box-shadow: 0 2px 8px rgba(31,41,55,.04);
     box-sizing: border-box;
 }
 /* 需求信息卡片容器：批次筛选控件与需求信息共同位于卡片内部。 */
 .st-key-tp-scope-summary-card {
-    background: var(--gt-surface);
-    border: 1px solid var(--gt-border);
-    border-radius: 12px;
-    padding: 20px 22px;
     margin: 0;
-    box-shadow: 0 2px 8px rgba(31,41,55,.04);
     box-sizing: border-box;
 }
 .st-key-tp-scope-summary-card [data-testid="stVerticalBlock"] {
@@ -87,17 +69,14 @@
 }
 .st-key-tp-scope-summary-card [data-testid="stElementContainer"] {
     margin-block: 0 !important;
-    padding-block: 0 !important;
 }
 .tp-scope-summary-label {
-    color: var(--gt-text);
     font-size: 20px;
     line-height: 1.45;
     font-weight: 750;
     overflow-wrap: anywhere;
 }
 .tp-scope-summary-value {
-    color: var(--gt-text-muted);
     font-size: 14px;
     line-height: 1.7;
     margin: 0;
@@ -112,7 +91,6 @@
 .tp-scope-history { background: var(--gt-surface-soft); color: var(--gt-text-secondary); }
 .tp-scope-summary-hint {
     margin-top: 4px;
-    color: var(--gt-text-muted);
     font-size: 11px;
 }
 
@@ -120,9 +98,6 @@
 .tp-list-wrap {
     width: 100%;
     overflow-x: auto;
-    border: 1px solid var(--gt-border);
-    border-radius: 8px;
-    background: var(--gt-surface);
 }
 .tp-list-table {
     width: 100%;
@@ -307,15 +282,9 @@ div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"]:
     .tp-meta-card {
         height: 100%;
         box-sizing: border-box;
-        padding: 13px 15px;
-        border: 1px solid var(--gt-border);
-        border-radius: 9px;
-        background: var(--gt-surface);
-        color: var(--gt-text);
     }
     .tp-meta-card-title {
         margin: 0 0 11px;
-        color: var(--gt-text);
         font-size: 14px;
         line-height: 1.4;
         font-weight: 700;
@@ -375,23 +344,5 @@ div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"]:
         .tp-meta-grid { grid-template-columns: minmax(0, 1fr); }
         .tp-meta-status-row { grid-template-columns: minmax(0, 1fr); }
     }
-    
-
-
-    /* 强制 Loading 弹窗在视口内水平、垂直居中 */
-    /* Test-point detail page refinements. */
-
-.tp-meta-card, .tp-panel, .tp-record, .tp-scope-summary,
-.st-key-tp-scope-summary-card {
-  transition: border-color var(--gt-transition), box-shadow var(--gt-transition);
-}
-.tp-meta-card:hover, .tp-panel:hover, .tp-record:hover {
-  border-color: var(--gt-border-strong);
-}
-.tp-stat-card {
-  border-radius: var(--gt-radius-md);
-  background: linear-gradient(145deg, var(--gt-surface), var(--gt-surface-soft));
-  border-color: var(--gt-border);
-}
 .tp-status, .tp-pill { border-radius: var(--gt-radius-pill); }
 .tp-list-table, .tp-list-wrap { color: var(--gt-text); background: var(--gt-surface); }
