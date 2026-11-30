@@ -339,6 +339,38 @@ with test_point_action_col:
     )
     selected_document_id = str(current.get("id") or "")
     selected_analysis_id = str(active_analysis.get("id") or "") if active_analysis else ""
+    active_analysis_data = (
+        active_analysis.get("analysis_data") or {}
+        if active_analysis
+        else {}
+    )
+    if not isinstance(active_analysis_data, dict):
+        active_analysis_data = {}
+    active_analysis_summary = str(
+        (
+            active_analysis.get("summary")
+            or active_analysis_data.get("summary")
+            or ""
+        )
+    ).strip()
+    has_valid_analysis_content = bool(
+        active_analysis
+        and (
+            active_analysis_summary
+            or any(
+                isinstance(active_analysis_data.get(key), list)
+                and bool(active_analysis_data.get(key))
+                for key in (
+                    "business_rules",
+                    "preconditions",
+                    "states",
+                    "numeric_constraints",
+                    "exception_cases",
+                    "open_questions",
+                )
+            )
+        )
+    )
     # 使用页面链接进行站内导航，让浏览器保留可返回的页面历史；
     # 测试点详情页通过 URL 参数恢复当前需求版本和分析记录范围。
     st.page_link(
@@ -346,6 +378,12 @@ with test_point_action_col:
         label="查看测试点",
         icon=":material/list_alt:",
         width="stretch",
+        disabled=not has_valid_analysis_content,
+        help=(
+            None
+            if has_valid_analysis_content
+            else "当前需求版本暂无有效的结构化分析内容，暂不可查看测试点。"
+        ),
         query_params={
             "tp_project_id": str(project_id),
             "tp_document_id": selected_document_id,
