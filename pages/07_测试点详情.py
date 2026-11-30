@@ -1150,16 +1150,7 @@ project_name = html.escape(str(
 document_name = html.escape(str(
     selected_document.get("document_name") or "未命名文档"
 ))
-version_label = html.escape(
-    f"当前版本：Ver. {selected_document.get('version', '?')}"
-)
-document_status = (
-    "已删除" if selected_document.get("is_deleted")
-    else ("有效" if selected_document.get("is_active") else "已废弃")
-)
-document_created_at = html.escape(str(
-    format_local_datetime(selected_document.get("created_at")) or "暂无"
-))
+
 
 # 当前需求版本的有效分析记录，用于测试点查询和生成。
 try:
@@ -1308,13 +1299,15 @@ with st.container(key="tp-scope-summary-card"):
         if selected_batch_key != "__NO_BATCH__"
         else None
     )
-    batch_status_label = (
-        "最新批次（默认有效）"
-        if selected_batch and selected_batch.get("batch_status") == "effective"
-        else "历史批次"
-    )
+    batch_id_label = html.escape(str(
+        selected_batch.get("id") if selected_batch else "暂无"
+    ))
+    batch_generated_at = html.escape(str(
+        format_local_datetime(selected_batch.get("generated_at"))
+        if selected_batch else "暂无"
+    ))
     st.html(f"""
-    <div class="tp-scope-summary-value">所属项目：{project_name}　·　{version_label}　·　批次状态：{batch_status_label}　·　创建时间：{document_created_at}　·　测试点批次数：{batch_count} 个</div>
+    <div class="tp-scope-summary-value">所属项目：{project_name}　·　测试点批次：{batch_id_label}　·　生成时间：{batch_generated_at}　·　测试点批次数：{batch_count} 个</div>
     """)
 # 当前批次至少存在一条未逻辑删除的测试点，才允许进入测试用例详情。
 has_valid_batch_points = any(
