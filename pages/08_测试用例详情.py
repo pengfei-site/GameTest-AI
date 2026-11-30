@@ -1924,11 +1924,14 @@ def main():
     )
     # 从测试点详情页进入时，按来源测试点批次定位对应的用例生成批次。
     # session_state 作为 URL 参数在页面切换时未保留的兜底；该值只消费一次，避免影响后续普通入口。
-    source_point_batch_id = str(
-        st.query_params.get("testcase_source_point_batch_id")
-        or st.session_state.pop("testcase_detail_source_point_batch_id", "")
-        or ""
-    ).strip()
+    if "testcase_source_point_batch_id" in st.query_params:
+        source_point_batch_id = str(
+            st.query_params.get("testcase_source_point_batch_id") or ""
+        ).strip()
+    else:
+        source_point_batch_id = str(
+            st.session_state.pop("testcase_detail_source_point_batch_id", "") or ""
+        ).strip()
 
     if project_id and document_id:
         st.session_state["testcase_detail_project_id"] = str(project_id)
