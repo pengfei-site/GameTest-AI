@@ -1,21 +1,16 @@
-/* Application layout */
+/* Application frame and responsive content grid */
 .block-container {
   width: 100%;
-  max-width: 1560px;
-  padding: 28px 32px 40px;
+  max-width: 1600px;
+  padding: 30px 36px 48px;
 }
-[data-testid="stMain"] {
-  background: var(--gt-bg);
-}
-
+[data-testid="stMain"] { background: var(--gt-bg); }
+[data-testid="stMainBlockContainer"] { max-width: 1600px; }
+.stApp hr, [data-testid="stDivider"] { margin: 24px 0; border-color: var(--gt-divider) !important; }
 @media (max-width: 1100px) {
-  .block-container {
-    padding-left: 24px;
-    padding-right: 24px;
-  }
+  .block-container { padding-left: 26px; padding-right: 26px; }
 }
 @media (max-width: 700px) {
-  .block-container {
-    padding: 20px 16px 28px;
-  }
+  .block-container { padding: 20px 16px 32px; }
+  .stApp hr, [data-testid="stDivider"] { margin: 18px 0; }
 }
