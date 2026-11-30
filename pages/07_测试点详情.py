@@ -1276,29 +1276,39 @@ if pending_batch_id:
     if pending_batch_label:
         st.session_state[batch_filter_widget_key] = pending_batch_label
 
+# 卡片不再提供批次选择框，默认展示当前需求版本最新生成批次。
+# 若刚完成生成，则优先展示本次新建批次。
+default_batch_key = next(
+    (
+        batch_key
+        for batch_key in batch_filter_options.values()
+        if batch_key == pending_batch_id
+    ),
+    None,
+)
+if default_batch_key is None and current_generation_batches:
+    latest_batch = max(
+        current_generation_batches,
+        key=lambda item: (
+            str(item.get("generated_at") or ""),
+            str(item.get("id") or ""),
+        ),
+    )
+    default_batch_key = str(latest_batch.get("id") or "")
+if default_batch_key is None:
+    default_batch_key = next(iter(batch_filter_options.values()))
+
+selected_batch_key = default_batch_key
+selected_batch = (
+    get_generation_batch(selected_batch_key)
+    if selected_batch_key != "__NO_BATCH__"
+    else None
+)
+
 with st.container(key="tp-scope-summary-card"):
-    scope_title_col, batch_filter_col = st.columns(
-        [5, 1.5],
-        vertical_alignment="center",
-        gap="medium",
-    )
-    with scope_title_col:
-        st.html(f"""
-        <div class="tp-scope-summary-label">▤&nbsp;{document_name}</div>
-        """)
-    with batch_filter_col:
-        selected_batch_label = st.selectbox(
-            "批次筛选",
-            options=list(batch_filter_options.keys()),
-            key=batch_filter_widget_key,
-            label_visibility="collapsed",
-        )
-    selected_batch_key = batch_filter_options[selected_batch_label]
-    selected_batch = (
-        get_generation_batch(selected_batch_key)
-        if selected_batch_key != "__NO_BATCH__"
-        else None
-    )
+    st.html(f"""
+    <div class="tp-scope-summary-label">▤&nbsp;{document_name}</div>
+    """)
     batch_id_label = html.escape(str(
         selected_batch.get("id") if selected_batch else "暂无"
     ))
