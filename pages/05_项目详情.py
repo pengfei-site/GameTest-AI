@@ -147,7 +147,7 @@ def load_project_statistics(project_id: str) -> dict:
             SELECT COUNT(*)
             FROM test_points tp
             JOIN generation_batches gb ON gb.id = tp.batch_id
-            WHERE gb.project_id = ? AND tp.is_deleted = 0
+            WHERE gb.project_id = ?
             """,
             (project_id,),
         ).fetchone()[0]
@@ -263,7 +263,7 @@ st.markdown(
 )
 metric_items = [
     ("需求分析记录数", stats["requirements"], "📄"),
-    ("有效测试点数", stats["test_points"], "🎯"),
+    ("测试点数", stats["test_points"], "🎯"),
     ("审核通过的测试用例数", stats["approved_cases"], "📋"),
 ]
 metric_cols = st.columns(3)
@@ -279,7 +279,7 @@ for col, (label, value, icon) in zip(metric_cols, metric_items):
         </div>
         """)
 st.caption(
-    "统计口径：需求按分析记录计数；测试点排除逻辑删除记录；"
+    "统计口径：需求按分析记录计数；测试点统计当前项目全部记录（包含逻辑删除记录）；"
     "测试用例按当前审核通过的候选记录计数，不重复计算版本历史。"
 )
 
@@ -296,7 +296,7 @@ elif stats["case_analyses"] == 0:
 else:
     req_value, req_note = f'{stats["case_analyses"]:,} 条', "需求分析记录已关联测试用例生成批次。"
 if stats["test_points"] == 0:
-    point_value, point_note = "暂无数据", "当前项目暂无有效测试点。"
+    point_value, point_note = "暂无数据", "当前项目暂无测试点。"
 elif stats["linked_test_points"] == 0:
     point_value, point_note = "尚未关联", "已有有效测试点，但尚未关联测试用例生成批次。"
 else:
