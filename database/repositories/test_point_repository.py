@@ -368,7 +368,7 @@ def edit_test_point(
     - current_content 更新为人工编辑后的内容
     - 人工审核状态恢复为 pending
     - 清空当前审核意见和审核时间
-    - 将 AI 审核状态重置为 approved
+    - 保持原有 AI 审核状态不变
     - 保存完整编辑前后快照
     - 同一事务中写入 edited 历史
     """
@@ -419,7 +419,6 @@ def edit_test_point(
             UPDATE test_points
             SET
                 current_content = ?,
-                ai_review_status = 'approved',
                 manual_review_status = 'pending',
                 manual_comment = '',
                 reviewed_at = NULL,
