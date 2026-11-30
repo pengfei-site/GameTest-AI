@@ -395,30 +395,3 @@ div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"]:
 }
 .tp-status, .tp-pill { border-radius: var(--gt-radius-pill); }
 .tp-list-table, .tp-list-wrap { color: var(--gt-text); background: var(--gt-surface); }
-
-
-/* Dark theme: test-point scope summary */
-/* Test point and test case detail hero / scope blocks */
-
-/* Dark theme: test-point scope summary */
-[data-gt-theme="dark"] .tp-scope-summary,
-[data-gt-theme="dark"] .st-key-tp-scope-summary-card {
-    background: var(--gt-surface) !important;
-    border-color: var(--gt-border) !important;
-    color: var(--gt-text) !important;
-}
-[data-gt-theme="dark"] .tp-scope-summary-value {
-    color: var(--gt-text) !important;
-}
-[data-gt-theme="dark"] .tp-scope-summary-label,
-[data-gt-theme="dark"] .tp-scope-summary-hint {
-    color: var(--gt-text-secondary) !important;
-}
-[data-gt-theme="dark"] .tp-scope-active {
-    background: var(--gt-success-bg) !important;
-    color: var(--gt-success) !important;
-}
-[data-gt-theme="dark"] .tp-scope-history {
-    background: var(--gt-surface-soft) !important;
-    color: var(--gt-text-secondary) !important;
-}
