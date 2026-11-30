@@ -1,0 +1,29 @@
+/* Application layout */
+.block-container {
+  width: 100%;
+  max-width: 1560px;
+  padding: 28px 32px 40px;
+}
+[data-testid="stMain"] {
+  background: var(--gt-bg);
+}
+.gt-page-header {
+  margin-bottom: 28px;
+}
+.gt-section {
+  margin-top: var(--gt-space-8);
+}
+@media (max-width: 1100px) {
+  .block-container {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+@media (max-width: 700px) {
+  .block-container {
+    padding: 20px 16px 28px;
+  }
+  .gt-page-header {
+    margin-bottom: 22px;
+  }
+}
