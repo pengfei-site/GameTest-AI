@@ -1794,9 +1794,6 @@ def show_export(batch_id):
     if st.session_state.pop(f"tc_export_downloaded_{batch_id}", False):
         st.toast("测试用例导出成功！", icon="✅")
 
-    st.caption(
-        f"Excel 已准备就绪，点击「导出用例」即可下载。服务器保存位置：{export_data['output_path']}"
-    )
 
 
 # ============================================================
