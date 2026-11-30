@@ -7,7 +7,6 @@
 }
 .stApp {
   min-height: 100vh;
-  background: var(--gt-bg);
   color: var(--gt-text);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
