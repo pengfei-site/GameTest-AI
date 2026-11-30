@@ -1678,7 +1678,7 @@ if has_batch_points:
 # ============================================================
 
 if not test_points:
-    st.info("当前筛选条件下没有测试点。")
+    st.info("当前需求记录尚未生成有效的测试点。请先核对当前的需求分析记录内容，确认无误后启动 AI 测试点生成流程。系统将根据当前版本内容生成测试点。")
 
     if not has_generation_batches:
         generation_confirm_key = (
