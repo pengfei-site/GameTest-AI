@@ -260,6 +260,7 @@ def render_original_preview(document: dict, key_suffix: str) -> None:
                     f"""
                     <div class="gt-docx-preview">
                     <style>
+                      .gt-docx-preview { font-family:Arial,'Microsoft YaHei',sans-serif; color:#242424; line-height:1.75; padding:24px; background:#fff; }
                       h1,h2,h3,h4 {{ color:#222; margin:1.2em 0 .55em; }}
                       p {{ margin:.55em 0; }}
                       table {{ border-collapse:collapse;width:100%;margin:1em 0; }}
