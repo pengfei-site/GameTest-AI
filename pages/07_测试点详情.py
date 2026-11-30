@@ -1879,11 +1879,12 @@ else:
                                     point.get("point_id") or point_internal_id,
                                 )
                         elif st.button(
-                            "删除",
+                            " ",
                             key=f"open_delete_test_point_{point_internal_id}",
                             type="primary",
+                            icon=":material/delete:",
                             width="stretch",
-                            help="逻辑删除当前测试点，保留记录和操作历史",
+                            help="删除测试点：逻辑删除并保留记录和操作历史",
                         ):
                             render_delete_test_point_dialog(
                                 point_internal_id,
