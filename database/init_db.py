@@ -86,6 +86,23 @@ def init_db():
         )
         """,
 
+        # 结构化需求分析执行任务（与历史分析结果分离）
+        """
+        CREATE TABLE IF NOT EXISTS requirement_analysis_jobs (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            document_id TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'running'
+                CHECK (status IN ('pending', 'running', 'completed', 'failed')),
+            error_message TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            completed_at TEXT,
+            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE RESTRICT,
+            FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE RESTRICT
+        )
+        """,
+
         # 4. 需求分析待确认点人工处理结果
         """
         CREATE TABLE IF NOT EXISTS requirement_analysis_question_resolutions (
@@ -515,6 +532,16 @@ def init_db():
         """
         CREATE INDEX IF NOT EXISTS idx_requirement_analyses_document
         ON requirement_analyses(document_id)
+        """,
+
+        """
+        CREATE INDEX IF NOT EXISTS idx_requirement_analysis_jobs_document
+        ON requirement_analysis_jobs(document_id, status)
+        """,
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_requirement_analysis_jobs_one_active
+        ON requirement_analysis_jobs(document_id)
+        WHERE status IN ('pending', 'running')
         """,
 
         """
