@@ -77,8 +77,6 @@
 }
 
 .stApp [class*="st-key-project_card_"] .gt-info-card-footer {
-  color: var(--gt-text-muted);
-  border-color: var(--gt-border);
   line-height: 1.9;
 }
 
