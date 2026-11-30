@@ -39,30 +39,3 @@ div[data-testid="stVerticalBlock"].st-key-test_point_project_picker_shell [data-
 .gt-tapd-table thead th:nth-child(1), .gt-tapd-table tbody td:nth-child(1) { width: 65%; }
 .gt-tapd-table thead th:nth-child(2), .gt-tapd-table tbody td:nth-child(2) { width: 35%; }
 @media (max-width: 640px) { }
-
-
-/* Test point center */
-[data-gt-theme="dark"] .tp-page-intro,
-[data-gt-theme="dark"] .tp-stat-card,
-[data-gt-theme="dark"] .tp-panel,
-[data-gt-theme="dark"] .tp-record {
-    background: var(--gt-surface) !important;
-    border-color: var(--gt-border) !important;
-    color: var(--gt-text) !important;
-}
-[data-gt-theme="dark"] .tp-section-title,
-[data-gt-theme="dark"] .tp-stat-value,
-[data-gt-theme="dark"] .tp-detail-value,
-[data-gt-theme="dark"] .tp-record-title {
-    color: var(--gt-text) !important;
-}
-[data-gt-theme="dark"] .tp-muted,
-[data-gt-theme="dark"] .tp-stat-label,
-[data-gt-theme="dark"] .tp-detail-label,
-[data-gt-theme="dark"] .tp-record-meta {
-    color: var(--gt-text-secondary) !important;
-}
-[data-gt-theme="dark"] .tp-pill {
-    background: var(--gt-surface-soft) !important;
-    color: var(--gt-text-secondary) !important;
-}
