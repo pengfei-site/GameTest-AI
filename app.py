@@ -64,6 +64,9 @@ if css_parts:
 st.html("""
 <script>
 (() => {
+  if (window.__gtThemeObserverInstalled) return;
+  window.__gtThemeObserverInstalled = true;
+
   const html = document.documentElement;
   const appSelector = '[data-testid="stApp"]';
 
@@ -72,7 +75,7 @@ st.html("""
     if (!appRoot) return;
 
     const background = getComputedStyle(appRoot).backgroundColor;
-    const channels = background.match(/[\\d.]+/g);
+    const channels = background.match(/[\d.]+/g);
     if (!channels || channels.length < 3) return;
 
     const [r, g, b] = channels.slice(0, 3).map(Number);
