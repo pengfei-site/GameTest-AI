@@ -242,19 +242,7 @@ def run_requirement_analysis_dialog(document_id: str, job_id: str, content: str)
     """在居中弹窗中展示 AI 分析动效，并执行当前需求版本的结构化分析。"""
     st.html("""
     <style>
-    /* 强制 Loading 弹窗在视口内水平、垂直居中 */
-    [data-testid="stDialog"] {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        min-height: 100vh;
-    }
-    [data-testid="stDialog"] [role="dialog"] {
-        margin: auto !important;
-    }
-    [data-testid="stDialog"] [data-testid="stDialogContent"] {
-        padding-top: 1.25rem;
-    }
+    /* 使用 Streamlit 原生弹窗定位，避免全局覆盖其他弹窗布局。 */
     .gt-ai-loading {
         display:flex; flex-direction:column; align-items:center;
         text-align:center; padding:12px 8px 18px; gap:12px;
@@ -718,7 +706,7 @@ def _save_question_resolution(analysis_id: str, question_id: str, resolution: st
         st.error(f"保存确认内容失败：{exc}")
 
 
-@st.dialog("编辑确认内容", width="medium")
+@st.dialog("编辑确认内容", width="medium", position="center")
 def edit_question_resolution_dialog(
     analysis_id: str,
     question_id: str,
