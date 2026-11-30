@@ -56,23 +56,23 @@ div[data-testid="stVerticalBlock"].st-key-document_project_picker_shell [data-te
 
 
 /* Requirement center */
-[data-theme="dark"] .gt-panel,
-[data-theme="dark"] .gt-file-info,
-[data-theme="dark"] .gt-stat-card,
-[data-theme="dark"] .gt-status-panel {
+[data-gt-theme="dark"] .gt-panel,
+[data-gt-theme="dark"] .gt-file-info,
+[data-gt-theme="dark"] .gt-stat-card,
+[data-gt-theme="dark"] .gt-status-panel {
     background: var(--gt-surface) !important;
     border-color: var(--gt-border) !important;
     color: var(--gt-text) !important;
 }
-[data-theme="dark"] .gt-panel-title,
-[data-theme="dark"] .gt-file-name,
-[data-theme="dark"] .gt-stat-value,
-[data-theme="dark"] .gt-status-title {
+[data-gt-theme="dark"] .gt-panel-title,
+[data-gt-theme="dark"] .gt-file-name,
+[data-gt-theme="dark"] .gt-stat-value,
+[data-gt-theme="dark"] .gt-status-title {
     color: var(--gt-text) !important;
 }
-[data-theme="dark"] .gt-panel-desc,
-[data-theme="dark"] .gt-file-meta,
-[data-theme="dark"] .gt-stat-label,
-[data-theme="dark"] .gt-status-desc {
+[data-gt-theme="dark"] .gt-panel-desc,
+[data-gt-theme="dark"] .gt-file-meta,
+[data-gt-theme="dark"] .gt-stat-label,
+[data-gt-theme="dark"] .gt-status-desc {
     color: var(--gt-text-secondary) !important;
 }
