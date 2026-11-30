@@ -90,20 +90,27 @@ st.html(f"""
 .gt-detail-current-version {{ flex-shrink:0; color:#5D50A8; background:#F1EFFF; border:1px solid #E6E1FF; border-radius:999px; padding:6px 12px; font-size:12px; font-weight:700; white-space:nowrap; }}
 .gt-detail-sub {{ color:#8490A3; font-size:14px; line-height:1.7; margin:0; }}
 .gt-detail-version {{ border:1px solid #E7EAF1; border-radius:10px; padding:12px 14px; margin:7px 0; background:#fff; }}
-/* 当前需求版本的 AI 结构化分析启动按钮使用红色强调样式 */
-[class*="st-key-detail_run_analysis_"] button {{
+/* 当前需求版本的 AI 结构化分析启动按钮固定使用红色，不随 primary 主题状态变蓝 */
+div[class*="st-key-detail_run_analysis_"] button,
+div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"] {{
   color:#FFFFFF !important;
   background:#D92D20 !important;
+  background-color:#D92D20 !important;
   border:1px solid #D92D20 !important;
+  box-shadow:none !important;
 }}
-[class*="st-key-detail_run_analysis_"] button:hover:not(:disabled) {{
+div[class*="st-key-detail_run_analysis_"] button:hover:not(:disabled),
+div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"]:hover:not(:disabled) {{
   color:#FFFFFF !important;
   background:#B42318 !important;
+  background-color:#B42318 !important;
   border-color:#B42318 !important;
 }}
-[class*="st-key-detail_run_analysis_"] button:disabled {{
+div[class*="st-key-detail_run_analysis_"] button:disabled,
+div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"]:disabled {{
   color:#FFFFFF !important;
   background:#EFA39D !important;
+  background-color:#EFA39D !important;
   border-color:#EFA39D !important;
   opacity:1 !important;
 }}
