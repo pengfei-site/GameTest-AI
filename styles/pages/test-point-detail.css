@@ -69,15 +69,15 @@
     font-weight: 600;
     overflow-wrap: anywhere;
 }
-.tp-record {border:1px solid var(--gt-border);border-radius:12px;padding:14px 16px;margin:8px 0;background:#fff;}
+.tp-record {border:1px solid var(--gt-border);border-radius:12px;padding:14px 16px;margin:8px 0;background:var(--gt-surface);}
 .tp-record-title {font-size:1rem;font-weight:700;color:var(--gt-text);}
 .tp-record-meta {color:var(--gt-text-secondary);font-size:.82rem;margin-top:6px;}
 .tp-pill {display:inline-block;border-radius:999px;padding:3px 9px;font-size:.76rem;font-weight:650;background:var(--gt-brand-soft);color:var(--gt-brand);margin-left:6px;}
-.tp-pill.pending {background:#fff4d6;color:#8a6200}.tp-pill.approved {background:var(--gt-success-bg);color:var(--gt-success)}.tp-pill.rejected {background:var(--gt-danger-bg);color:var(--gt-danger)}
+.tp-pill.pending {background:var(--gt-warning-bg);color:var(--gt-warning)}.tp-pill.approved {background:var(--gt-success-bg);color:var(--gt-success)}.tp-pill.rejected {background:var(--gt-danger-bg);color:var(--gt-danger)}
 /* 当前查看范围卡片：与需求详情页面顶部信息卡片保持一致。 */
 .tp-scope-summary {
     background: var(--gt-surface);
-    border: 1px solid #E7EAF1;
+    border: 1px solid var(--gt-border);
     border-radius: 12px;
     padding: 20px 22px;
     margin: 0;
@@ -87,7 +87,7 @@
 /* 需求信息卡片容器：批次筛选控件与需求信息共同位于卡片内部。 */
 .st-key-tp-scope-summary-card {
     background: var(--gt-surface);
-    border: 1px solid #E7EAF1;
+    border: 1px solid var(--gt-border);
     border-radius: 12px;
     padding: 20px 22px;
     margin: 0;
@@ -196,9 +196,9 @@ div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"] 
 div[class*="st-key-generate_test_points_"] button:hover:not(:disabled),
 div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"]:hover:not(:disabled) {
     color: var(--gt-surface) !important;
-    background: var(--gt-danger-hover) !important;
-    background-color: var(--gt-danger-hover) !important;
-    border-color: var(--gt-danger-hover) !important;
+    background: var(--gt-danger) !important;
+    background-color: var(--gt-danger) !important;
+    border-color: var(--gt-danger) !important;
 }
 div[class*="st-key-generate_test_points_"] button:disabled,
 div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"]:disabled {
@@ -306,13 +306,13 @@ div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"]:
     [class*="st-key-tp-list-row-"] [class*="st-key-open_delete_test_point_"] [data-testid="stButton"] button:hover,
     [class*="st-key-tp-list-row-"] [class*="st-key-open_restore_test_point_"] [data-testid="stButton"] button:hover {
         color: var(--gt-surface) !important;
-        background: var(--gt-danger-hover) !important;
-        border-color: var(--gt-danger-hover) !important;
+        background: var(--gt-danger) !important;
+        border-color: var(--gt-danger) !important;
     }
     [class*="st-key-tp-list-row-"] [class*="st-key-open_delete_test_point_"] [data-testid="stButton"] button:active,
     [class*="st-key-tp-list-row-"] [class*="st-key-open_restore_test_point_"] [data-testid="stButton"] button:active {
-        background: var(--gt-danger-hover) !important;
-        border-color: var(--gt-danger-hover) !important;
+        background: var(--gt-danger) !important;
+        border-color: var(--gt-danger) !important;
     }
     
 
@@ -451,7 +451,7 @@ div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"]:
     
 
 /* Test-point detail page refinements. */
-:root { --gt-danger-hover: #A93636; }
+
 .tp-meta-card, .tp-panel, .tp-record, .tp-scope-summary,
 .st-key-tp-scope-summary-card {
   transition: border-color var(--gt-transition), box-shadow var(--gt-transition);
