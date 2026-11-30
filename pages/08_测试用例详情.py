@@ -1706,129 +1706,39 @@ def show_candidate_statistics(candidates):
 # ============================================================
 
 def build_export_excel_data(batch_id):
-    """预生成 Excel 数据，等待用户确认下载时再永久保存到 exports。"""
+    """生成 Excel，并永久保存到项目根目录 exports 文件夹。"""
     export_dir = Path(__file__).resolve().parent.parent / "exports"
+    export_dir.mkdir(parents=True, exist_ok=True)
+
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     file_name = f"testcases_{batch_id[:8]}_{timestamp}.xlsx"
     output_file = export_dir / file_name
 
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            suffix=".xlsx",
-            delete=False,
-        ) as temp_file:
-            temp_path = Path(temp_file.name)
+    result = export_approved_testcases(
+        batch_id,
+        str(output_file),
+        include_unreviewed=not TESTCASE_REVIEW_ENABLED,
+    )
 
-        result = export_approved_testcases(
-            batch_id,
-            str(temp_path),
-            include_unreviewed=not TESTCASE_REVIEW_ENABLED,
-        )
+    if not result.get("success"):
+        raise RuntimeError(result.get("error", "导出失败"))
 
-        if not result.get("success"):
-            raise RuntimeError(result.get("error", "导出失败"))
+    if not output_file.exists():
+        raise RuntimeError("导出服务未生成 Excel 文件")
 
-        if not temp_path.exists():
-            raise RuntimeError("导出服务未生成 Excel 文件")
-
-        export_data = temp_path.read_bytes()
-        if not export_data:
-            raise RuntimeError("生成的 Excel 文件为空")
-
-        return {
-            "data": export_data,
-            "file_name": file_name,
-            "output_path": str(output_file),
-        }
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
-
-
-def persist_export_excel(export_data_key, saved_key):
-    """在用户点击下载按钮时，将 Excel 永久保存到项目 exports 文件夹。"""
-    export_data = st.session_state.get(export_data_key)
+    export_data = output_file.read_bytes()
     if not export_data:
-        return
+        raise RuntimeError("生成的 Excel 文件为空")
 
-    output_file = Path(export_data["output_path"])
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    output_file.write_bytes(export_data["data"])
-    st.session_state[saved_key] = True
-
-
-@st.dialog("确认导出测试用例")
-def show_export_confirmation_dialog(batch_id):
-    st.html("""
-    <style>
-    [data-testid="stDialog"] {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        min-height: 100vh;
+    return {
+        "data": export_data,
+        "file_name": file_name,
+        "output_path": str(output_file),
     }
-    [data-testid="stDialog"] [role="dialog"] {
-        margin: auto !important;
-    }
-    </style>
-    """)
-
-    export_data_key = f"tc_export_data_{batch_id}"
-    saved_key = f"tc_export_saved_{batch_id}"
-    export_data = st.session_state.get(export_data_key)
-
-    st.write("确定要导出当前批次的测试用例吗？")
-    st.caption("点击确认后将下载 Excel，并永久保存到项目根目录 exports 文件夹。")
-
-    if export_data is None:
-        st.error("Excel 文件尚未准备好，请关闭窗口后重新点击导出用例。")
-    elif not st.session_state.get(saved_key):
-        confirm_col, cancel_col = st.columns(2)
-
-        with confirm_col:
-            st.download_button(
-                label="确认导出并下载",
-                data=export_data["data"],
-                file_name=export_data["file_name"],
-                mime=(
-                    "application/vnd.openxmlformats-officedocument."
-                    "spreadsheetml.sheet"
-                ),
-                key=f"tc_export_download_{batch_id}",
-                type="primary",
-                width="stretch",
-                on_click=persist_export_excel,
-                args=(export_data_key, saved_key),
-            )
-
-        with cancel_col:
-            if st.button(
-                "取消",
-                key=f"tc_export_cancel_{batch_id}",
-                width="stretch",
-            ):
-                st.session_state.pop(export_data_key, None)
-                st.session_state.pop(saved_key, None)
-                st.session_state[f"tc_export_dialog_open_{batch_id}"] = False
-                st.rerun()
-    else:
-        st.success("Excel 文件已生成并保存到项目 exports 文件夹。")
-        st.caption(f"服务器保存位置：{export_data['output_path']}")
-
-        if st.button(
-            "关闭",
-            key=f"tc_export_close_{batch_id}",
-            width="stretch",
-        ):
-            st.session_state.pop(export_data_key, None)
-            st.session_state.pop(saved_key, None)
-            st.session_state[f"tc_export_dialog_open_{batch_id}"] = False
-            st.rerun()
 
 
 def show_export(batch_id):
-    dialog_open_key = f"tc_export_dialog_open_{batch_id}"
+    export_data_key = f"tc_export_data_{batch_id}"
 
     if st.button(
         "导出用例",
@@ -1836,17 +1746,32 @@ def show_export(batch_id):
         type="primary",
         width="stretch",
     ):
-        export_data_key = f"tc_export_data_{batch_id}"
         try:
-            with st.spinner("正在准备 Excel 文件..."):
-                st.session_state[export_data_key] = build_export_excel_data(batch_id)
-            st.session_state.pop(f"tc_export_saved_{batch_id}", None)
-            st.session_state[dialog_open_key] = True
-        except Exception as exc:
-            st.error(f"导出准备失败：{exc}")
+            with st.spinner("正在生成并保存 Excel 文件..."):
+                export_data = build_export_excel_data(batch_id)
+                st.session_state[export_data_key] = export_data
 
-    if st.session_state.get(dialog_open_key):
-        show_export_confirmation_dialog(batch_id)
+            st.toast(
+                "Excel 文件已生成并保存到项目 exports 文件夹。",
+                icon="✅",
+            )
+        except Exception as exc:
+            st.error(f"导出失败：{exc}")
+
+    export_data = st.session_state.get(export_data_key)
+    if export_data:
+        st.caption(f"服务器保存位置：{export_data['output_path']}")
+        st.download_button(
+            label="下载 Excel",
+            data=export_data["data"],
+            file_name=export_data["file_name"],
+            mime=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
+            key=f"tc_export_download_{batch_id}",
+            width="stretch",
+        )
 
 
 # ============================================================
