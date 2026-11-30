@@ -40,5 +40,5 @@ div[data-testid="stVerticalBlock"].st-key-document_project_picker_shell [data-te
 .gt-tapd-table thead th:nth-child(2), .gt-tapd-table tbody td:nth-child(2) { width: 18%; }
 .gt-tapd-table thead th:nth-child(3), .gt-tapd-table tbody td:nth-child(3) { width: 22%; }
 .gt-tapd-table thead th:nth-child(4), .gt-tapd-table tbody td:nth-child(4) { width: 15%; }
-@media (max-width: 768px) { .gt-panel { padding: 1rem; } }
+@media (max-width: 768px) { }
 @media (max-width: 640px) { }
