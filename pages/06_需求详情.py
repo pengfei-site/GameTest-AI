@@ -725,6 +725,22 @@ def edit_question_resolution_dialog(
     current_resolution: str,
 ) -> None:
     """在弹窗中编辑并保存待确认问题的确认内容。"""
+    st.html("""
+    <style>
+    /* 只定位编辑弹窗本体，不修改遮罩层/外层容器的布局。 */
+    [data-testid="stDialog"] [role="dialog"] {
+        position: fixed !important;
+        top: 50% !important;
+        left: 50% !important;
+        right: auto !important;
+        bottom: auto !important;
+        transform: translate(-50%, -50%) !important;
+        margin: 0 !important;
+        max-height: calc(100vh - 2rem) !important;
+        overflow-y: auto !important;
+    }
+    </style>
+    """)
     edited_resolution = st.text_area(
         "确认内容",
         value=current_resolution,
