@@ -203,3 +203,10 @@ body[data-theme="dark"],
 }
 
 
+
+
+/* Dark theme: Plotly chart containers inherit the active application text color */
+[data-theme="dark"] .js-plotly-plot,
+[data-theme="dark"] .plot-container {
+    color: var(--gt-text) !important;
+}
