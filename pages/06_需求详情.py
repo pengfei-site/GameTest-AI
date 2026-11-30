@@ -373,26 +373,22 @@ with test_point_action_col:
             )
         )
     )
-    # 使用页面链接进行站内导航，让浏览器保留可返回的页面历史；
-    # 测试点详情页通过 URL 参数恢复当前需求版本和分析记录范围。
-    st.page_link(
-        "pages/07_测试点详情.py",
-        label="查看测试点",
-        icon=":material/list_alt:",
-        width="stretch",
-        disabled=not has_valid_analysis_content,
-        help=(
-            None
-            if has_valid_analysis_content
-            else "当前需求版本暂无有效的结构化分析内容，暂不可查看测试点。"
-        ),
-        query_params={
-            "tp_project_id": str(project_id),
-            "tp_document_id": selected_document_id,
-            "tp_analysis_id": selected_analysis_id,
-            "tp_filter_by_analysis": "1",
-        },
-    )
+    # 仅在当前需求版本存在有效的结构化分析内容时显示查看测试点入口。
+    if has_valid_analysis_content:
+        # 使用页面链接进行站内导航，让浏览器保留可返回的页面历史；
+        # 测试点详情页通过 URL 参数恢复当前需求版本和分析记录范围。
+        st.page_link(
+            "pages/07_测试点详情.py",
+            label="查看测试点",
+            icon=":material/list_alt:",
+            width="stretch",
+            query_params={
+                "tp_project_id": str(project_id),
+                "tp_document_id": selected_document_id,
+                "tp_analysis_id": selected_analysis_id,
+                "tp_filter_by_analysis": "1",
+            },
+        )
 with original_action_col:
     if st.button(
         "查看原文",
