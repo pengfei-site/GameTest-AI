@@ -290,14 +290,14 @@ delete_success_message = st.session_state.pop(
     None,
 )
 if delete_success_message:
-    st.success(delete_success_message)
+    st.toast(delete_success_message, icon="✅")
 
 restore_success_message = st.session_state.pop(
     "test_point_restore_success_message",
     None,
 )
 if restore_success_message:
-    st.success(restore_success_message)
+    st.toast(restore_success_message, icon="✅")
 
 # ============================================================
 # 通用函数
