@@ -75,6 +75,11 @@ def list_projects(include_archived: bool = False) -> list[dict]:
             WITH project_activity AS (
                 SELECT project_id, MAX(activity_at) AS latest_activity_at
                 FROM (
+                    -- 项目基本信息变更时间，同时作为没有资产活动时的兜底时间。
+                    SELECT id AS project_id, updated_at AS activity_at
+                    FROM projects
+                    UNION ALL
+
                     -- 需求文档上传新版本、删除或恢复前的记录时间。
                     SELECT project_id, created_at AS activity_at
                     FROM documents
