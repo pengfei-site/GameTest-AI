@@ -14,6 +14,7 @@ def create_document_version(
     file_hash: str | None = None,
     page_count: int | None = None,
     char_count: int | None = None,
+    document_id: str | None = None,
 ) -> dict:
     """
     创建策划文档的新版本。
@@ -38,7 +39,7 @@ def create_document_version(
     if char_count is None:
         char_count = len(parsed_content)
 
-    document_id = str(uuid.uuid4())
+    document_id = document_id or str(uuid.uuid4())
 
     with get_connection(write=True) as conn:
         # 确认所属项目存在且处于 active 状态
@@ -134,6 +135,43 @@ def get_document(document_id: str) -> dict | None:
     return dict(row) if row else None
 
 
+def set_active_document_version(document_id: str) -> bool:
+    """手动设定文档组的唯一有效版本；原有效版本自动废弃。"""
+    with get_connection(write=True) as conn:
+        row = conn.execute("SELECT project_id, document_key, is_deleted FROM documents WHERE id = ?", (document_id,)).fetchone()
+        if row is None:
+            raise ValueError("需求文档版本不存在")
+        if row["is_deleted"]:
+            raise ValueError("已删除的版本不能设为有效版本")
+        conn.execute("UPDATE documents SET is_active = 0 WHERE project_id = ? AND document_key = ?", (row["project_id"], row["document_key"]))
+        conn.execute("UPDATE documents SET is_active = 1 WHERE id = ?", (document_id,))
+        conn.execute(
+            "UPDATE projects SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (row["project_id"],),
+        )
+    return True
+
+
+def deactivate_document_version(document_id: str) -> bool:
+    """取消指定文档版本的有效状态，不自动启用其他版本。"""
+    with get_connection(write=True) as conn:
+        cursor = conn.execute(
+            "UPDATE documents SET is_active = 0 WHERE id = ? AND is_active = 1",
+            (document_id,),
+        )
+        if cursor.rowcount > 0:
+            document = conn.execute(
+                "SELECT project_id FROM documents WHERE id = ?",
+                (document_id,),
+            ).fetchone()
+            if document:
+                conn.execute(
+                    "UPDATE projects SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (document["project_id"],),
+                )
+    return cursor.rowcount > 0
+
+
 def list_documents(
     project_id: str,
     document_key: str | None = None,
@@ -166,7 +204,17 @@ def list_documents(
     with get_connection() as conn:
         rows = conn.execute(sql, params).fetchall()
 
-    return [dict(row) for row in rows]
+    # 每个需求标识下，最新的未删除版本自动生效，不再由用户手动维护。
+    documents = [dict(row) for row in rows]
+    latest_active_keys = set()
+    for document in documents:
+        key = (str(document.get("project_id")), str(document.get("document_key")))
+        is_latest_available = not document.get("is_deleted") and key not in latest_active_keys
+        document["is_active"] = is_latest_available
+        if is_latest_available:
+            latest_active_keys.add(key)
+
+    return documents
 
 
 def soft_delete_document(document_id: str) -> bool:
@@ -180,6 +228,7 @@ def soft_delete_document(document_id: str) -> bool:
             UPDATE documents
             SET
                 is_deleted = 1,
+                is_active = 0,
                 deleted_at = CURRENT_TIMESTAMP
             WHERE id = ?
               AND is_deleted = 0
@@ -208,5 +257,15 @@ def restore_document(document_id: str) -> bool:
             """,
             (document_id,)
         )
+        if cursor.rowcount > 0:
+            document = conn.execute(
+                "SELECT project_id FROM documents WHERE id = ?",
+                (document_id,),
+            ).fetchone()
+            if document:
+                conn.execute(
+                    "UPDATE projects SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (document["project_id"],),
+                )
 
     return cursor.rowcount > 0

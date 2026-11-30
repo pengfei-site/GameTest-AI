@@ -11,6 +11,7 @@ def create_requirement_analysis(
     module: str,
     summary: str,
     analysis_data: dict,
+    job_id: str | None = None,
 ) -> dict:
     """
     创建一条独立的结构化需求分析记录。
@@ -20,6 +21,7 @@ def create_requirement_analysis(
     2. 文档必须属于该项目且未被逻辑删除。
     3. 每次分析创建新的记录，不覆盖旧记录。
     4. analysis_data 使用 JSON 保存。
+    5. 传入 job_id 时，分析结果写入与任务完成状态在同一事务中提交。
     """
 
     module = module.strip()
@@ -94,17 +96,51 @@ def create_requirement_analysis(
             )
         )
 
+        # 将分析结果与任务完成状态放在同一事务中提交，
+        # 避免出现结果已保存但任务仍处于 running 的状态不一致。
+        if job_id:
+            cursor = conn.execute(
+                """
+                UPDATE requirement_analysis_jobs
+                SET status = 'completed',
+                    error_message = '',
+                    updated_at = CURRENT_TIMESTAMP,
+                    completed_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                  AND status = 'running'
+                  AND document_id = ?
+                  AND project_id = ?
+                """,
+                (job_id, document_id, project_id),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("分析任务不存在或已结束，无法完成结果保存")
+
         row = conn.execute(
             """
-            SELECT *
-            FROM requirement_analyses
-            WHERE id = ?
+            SELECT
+                current_analysis.*,
+                CASE WHEN NOT EXISTS (
+                    SELECT 1
+                    FROM requirement_analyses AS newer_analysis
+                    WHERE newer_analysis.document_id = current_analysis.document_id
+                      AND (
+                          newer_analysis.created_at > current_analysis.created_at
+                          OR (
+                              newer_analysis.created_at = current_analysis.created_at
+                              AND newer_analysis.rowid > current_analysis.rowid
+                          )
+                      )
+                ) THEN 1 ELSE 0 END AS computed_is_active
+            FROM requirement_analyses AS current_analysis
+            WHERE current_analysis.id = ?
             """,
             (analysis_id,)
         ).fetchone()
 
     result = dict(row)
     result["analysis_data"] = json.loads(result["analysis_json"])
+    result["is_active"] = True
 
     return result
 
@@ -120,9 +156,22 @@ def get_requirement_analysis(
     with get_connection() as conn:
         row = conn.execute(
             """
-            SELECT *
-            FROM requirement_analyses
-            WHERE id = ?
+            SELECT
+                current_analysis.*,
+                CASE WHEN NOT EXISTS (
+                    SELECT 1
+                    FROM requirement_analyses AS newer_analysis
+                    WHERE newer_analysis.document_id = current_analysis.document_id
+                      AND (
+                          newer_analysis.created_at > current_analysis.created_at
+                          OR (
+                              newer_analysis.created_at = current_analysis.created_at
+                              AND newer_analysis.rowid > current_analysis.rowid
+                          )
+                      )
+                ) THEN 1 ELSE 0 END AS computed_is_active
+            FROM requirement_analyses AS current_analysis
+            WHERE current_analysis.id = ?
             """,
             (analysis_id,)
         ).fetchone()
@@ -132,6 +181,7 @@ def get_requirement_analysis(
 
     result = dict(row)
     result["analysis_data"] = json.loads(result["analysis_json"])
+    result["is_active"] = bool(result.pop("computed_is_active"))
 
     return result
 
@@ -159,16 +209,23 @@ def list_requirement_analyses(
         sql += " AND document_id = ?"
         params.append(document_id)
 
-    sql += " ORDER BY created_at DESC, id DESC"
+    sql += " ORDER BY created_at DESC, rowid DESC"
 
     with get_connection() as conn:
         rows = conn.execute(sql, params).fetchall()
 
     results = []
+    latest_analysis_documents = set()
 
+    # 每个需求文档版本仅以最新创建的分析记录作为当前有效分析。
+    # rowid 用于在 created_at 精度相同的情况下保证后写入的记录优先。
     for row in rows:
         item = dict(row)
         item["analysis_data"] = json.loads(item["analysis_json"])
+        document_key = str(item.get("document_id") or "")
+        item["is_active"] = document_key not in latest_analysis_documents
+        if item["is_active"]:
+            latest_analysis_documents.add(document_key)
         results.append(item)
 
     return results

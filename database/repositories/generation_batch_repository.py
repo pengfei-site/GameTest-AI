@@ -36,6 +36,8 @@ def _parse_batch(row):
         return None
 
     result = dict(row)
+    if "computed_batch_status" in result:
+        result["batch_status"] = result.pop("computed_batch_status")
 
     result["validation_report"] = (
         json.loads(result["validation_report_json"])
@@ -125,16 +127,8 @@ def create_generation_batch(
             )
         )
 
-        row = conn.execute(
-            """
-            SELECT *
-            FROM generation_batches
-            WHERE id = ?
-            """,
-            (batch_id,)
-        ).fetchone()
+    return get_generation_batch(batch_id)
 
-    return _parse_batch(row)
 
 
 def get_generation_batch(batch_id: str) -> dict | None:
@@ -143,9 +137,26 @@ def get_generation_batch(batch_id: str) -> dict | None:
     with get_connection() as conn:
         row = conn.execute(
             """
-            SELECT *
-            FROM generation_batches
-            WHERE id = ?
+            SELECT
+                gb.*,
+                CASE
+                    WHEN gb.rowid = (
+                        SELECT latest_batch.rowid
+                        FROM generation_batches AS latest_batch
+                        JOIN requirement_analyses AS latest_analysis
+                            ON latest_analysis.id = latest_batch.requirement_analysis_id
+                        WHERE latest_analysis.document_id = ra.document_id
+                        ORDER BY latest_batch.generated_at DESC,
+                                 latest_batch.rowid DESC
+                        LIMIT 1
+                    )
+                    THEN 'effective'
+                    ELSE 'obsolete'
+                END AS computed_batch_status
+            FROM generation_batches AS gb
+            JOIN requirement_analyses AS ra
+                ON ra.id = gb.requirement_analysis_id
+            WHERE gb.id = ?
             """,
             (batch_id,)
         ).fetchone()
@@ -160,9 +171,26 @@ def list_generation_batches(
     """查询项目的生成批次，可按需求分析记录筛选。"""
 
     sql = """
-        SELECT *
-        FROM generation_batches
-        WHERE project_id = ?
+        SELECT
+            gb.*,
+            CASE
+                WHEN gb.rowid = (
+                    SELECT latest_batch.rowid
+                    FROM generation_batches AS latest_batch
+                    JOIN requirement_analyses AS latest_analysis
+                        ON latest_analysis.id = latest_batch.requirement_analysis_id
+                    WHERE latest_analysis.document_id = ra.document_id
+                    ORDER BY latest_batch.generated_at DESC,
+                             latest_batch.rowid DESC
+                    LIMIT 1
+                )
+                THEN 'effective'
+                ELSE 'obsolete'
+            END AS computed_batch_status
+        FROM generation_batches AS gb
+        JOIN requirement_analyses AS ra
+            ON ra.id = gb.requirement_analysis_id
+        WHERE gb.project_id = ?
     """
 
     params = [project_id]
@@ -171,7 +199,7 @@ def list_generation_batches(
         sql += " AND requirement_analysis_id = ?"
         params.append(requirement_analysis_id)
 
-    sql += " ORDER BY generated_at DESC, id DESC"
+    sql += " ORDER BY gb.generated_at DESC, gb.rowid DESC"
 
     with get_connection() as conn:
         rows = conn.execute(sql, params).fetchall()

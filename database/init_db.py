@@ -50,6 +50,8 @@ def init_db():
             char_count INTEGER DEFAULT 0,
             is_deleted INTEGER NOT NULL DEFAULT 0
                 CHECK (is_deleted IN (0, 1)),
+            is_active INTEGER NOT NULL DEFAULT 0
+                CHECK (is_active IN (0, 1)),
             deleted_at TEXT,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -70,6 +72,8 @@ def init_db():
             module TEXT NOT NULL DEFAULT '',
             summary TEXT DEFAULT '',
             analysis_json TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 0
+                CHECK (is_active IN (0, 1)),
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
             FOREIGN KEY (project_id)
@@ -82,7 +86,45 @@ def init_db():
         )
         """,
 
-        # 4. AI 测试点生成批次
+        # 结构化需求分析执行任务（与历史分析结果分离）
+        """
+        CREATE TABLE IF NOT EXISTS requirement_analysis_jobs (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            document_id TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'running'
+                CHECK (status IN ('pending', 'running', 'completed', 'failed')),
+            error_message TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            completed_at TEXT,
+            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE RESTRICT,
+            FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE RESTRICT
+        )
+        """,
+
+        # 4. 需求分析待确认点人工处理结果
+        """
+        CREATE TABLE IF NOT EXISTS requirement_analysis_question_resolutions (
+            id TEXT PRIMARY KEY,
+            analysis_id TEXT NOT NULL,
+            question_id TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'confirmed', 'modified')),
+            resolution TEXT NOT NULL DEFAULT '',
+            comment TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+            FOREIGN KEY (analysis_id)
+                REFERENCES requirement_analyses(id)
+                ON DELETE RESTRICT,
+
+            UNIQUE (analysis_id, question_id)
+        )
+        """,
+
+        # 5. AI 测试点生成批次
         """
         CREATE TABLE IF NOT EXISTS generation_batches (
             id TEXT PRIMARY KEY,
@@ -112,7 +154,7 @@ def init_db():
         )
         """,
 
-        # 5. 测试点
+        # 6. 测试点
         """
         CREATE TABLE IF NOT EXISTS test_points (
             id TEXT PRIMARY KEY,
@@ -157,7 +199,7 @@ def init_db():
         )
         """,
 
-        # 6. 测试点操作历史
+        # 7. 测试点操作历史
         """
         CREATE TABLE IF NOT EXISTS test_point_history (
             id TEXT PRIMARY KEY,
@@ -197,7 +239,7 @@ def init_db():
         # 二、MVP-1 测试用例生成及管理数据表
         # ============================================================
 
-        # 7. 测试用例生成批次
+        # 8. 测试用例生成批次
         """
         CREATE TABLE IF NOT EXISTS test_case_generation_batches (
             id TEXT PRIMARY KEY,
@@ -238,7 +280,7 @@ def init_db():
         )
         """,
 
-        # 8. 测试用例生成批次选点
+        # 9. 测试用例生成批次选点
         """
         CREATE TABLE IF NOT EXISTS test_case_generation_batch_points (
             id TEXT PRIMARY KEY,
@@ -262,7 +304,7 @@ def init_db():
         )
         """,
 
-        # 9. AI 候选测试用例
+        # 10. AI 候选测试用例
         """
         CREATE TABLE IF NOT EXISTS test_case_candidates (
             id TEXT PRIMARY KEY,
@@ -301,7 +343,7 @@ def init_db():
         )
         """,
 
-        # 10. 候选测试用例版本
+        # 11. 候选测试用例版本
         """
         CREATE TABLE IF NOT EXISTS test_case_candidate_versions (
             id TEXT PRIMARY KEY,
@@ -332,7 +374,7 @@ def init_db():
         )
         """,
 
-        # 11. Python 自动校验记录
+        # 12. Python 自动校验记录
         """
         CREATE TABLE IF NOT EXISTS test_case_validation_records (
             id TEXT PRIMARY KEY,
@@ -360,7 +402,7 @@ def init_db():
         )
         """,
 
-        # 12. AI Reviewer 审查记录
+        # 13. AI Reviewer 审查记录
         """
         CREATE TABLE IF NOT EXISTS test_case_reviewer_records (
             id TEXT PRIMARY KEY,
@@ -390,7 +432,7 @@ def init_db():
         )
         """,
 
-        # 13. 人工审核记录
+        # 14. 人工审核记录
         """
         CREATE TABLE IF NOT EXISTS test_case_manual_reviews (
             id TEXT PRIMARY KEY,
@@ -423,7 +465,7 @@ def init_db():
         )
         """,
 
-        # 14. AI Reviewer 人工确认记录
+        # 15. AI Reviewer 人工确认记录
         """
         CREATE TABLE IF NOT EXISTS test_case_reviewer_confirmations (
             id TEXT PRIMARY KEY,
@@ -490,6 +532,21 @@ def init_db():
         """
         CREATE INDEX IF NOT EXISTS idx_requirement_analyses_document
         ON requirement_analyses(document_id)
+        """,
+
+        """
+        CREATE INDEX IF NOT EXISTS idx_requirement_analysis_jobs_document
+        ON requirement_analysis_jobs(document_id, status)
+        """,
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_requirement_analysis_jobs_one_active
+        ON requirement_analysis_jobs(document_id)
+        WHERE status IN ('pending', 'running')
+        """,
+
+        """
+        CREATE INDEX IF NOT EXISTS idx_requirement_question_resolutions_analysis
+        ON requirement_analysis_question_resolutions(analysis_id, status)
         """,
 
         """
@@ -620,7 +677,7 @@ def init_db():
 
     with get_connection() as conn:
 
-        # 创建全部十四张数据表
+        # 创建全部十五张数据表
         for sql in tables:
             conn.execute(sql)
 
@@ -644,6 +701,47 @@ def init_db():
                 """
             )
 
+        document_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(documents)").fetchall()
+        }
+        if "is_active" not in document_columns:
+            conn.execute("ALTER TABLE documents ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1))")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_documents_single_active ON documents(project_id, document_key) WHERE is_active = 1")
+
+        analysis_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(requirement_analyses)").fetchall()
+        }
+        if "is_active" not in analysis_columns:
+            conn.execute("ALTER TABLE requirement_analyses ADD COLUMN is_active INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1))")
+        # 有效分析由最新创建时间动态计算，不再依赖手动维护的 is_active 唯一索引。
+        conn.execute("DROP INDEX IF EXISTS idx_requirement_analyses_single_active")
+
+
+        # 兼容已有数据库：增加测试点生成批次的有效状态。
+        batch_columns = {
+            row["name"]
+            for row in conn.execute(
+                "PRAGMA table_info(generation_batches)"
+            ).fetchall()
+        }
+        if "batch_status" not in batch_columns:
+            conn.execute(
+                """
+                ALTER TABLE generation_batches
+                ADD COLUMN batch_status TEXT NOT NULL DEFAULT 'obsolete'
+                CHECK (batch_status IN ('effective', 'obsolete'))
+                """
+            )
+
+        # 有效批次由 Repository 根据同一需求版本下的最新生成记录动态计算。
+        # 清理旧版本用于手动维护有效状态的数据库触发器。
+        conn.execute(
+            "DROP TRIGGER IF EXISTS trg_generation_batches_single_effective_insert"
+        )
+        conn.execute(
+            "DROP TRIGGER IF EXISTS trg_generation_batches_single_effective_update"
+        )
+
         # 创建全部查询索引
         for sql in indexes:
             conn.execute(sql)
@@ -654,7 +752,8 @@ def init_db():
     print("GameTest AI 数据库初始化完成！")
     print("核心数据表：6 张")
     print("MVP-1 新增数据表：8 张")
-    print("业务数据表总计：14 张")
+    print("需求分析确认结果表：1 张")
+    print("业务数据表总计：15 张")
     print("数据库索引：初始化完成")
 
 

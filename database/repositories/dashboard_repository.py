@@ -66,3 +66,124 @@ def get_dashboard_statistics() -> dict:
         row = conn.execute(sql).fetchone()
 
     return dict(row)
+
+
+def get_homepage_chart_data() -> dict:
+    """
+    获取首页四项核心统计及非审核类图表所需的真实数据。
+
+    统计规则：
+    1. 项目总数：统计 projects 表中的全部项目记录。
+    2. 需求文档：排除逻辑删除记录，按 project_id + document_key 去重。
+    3. 测试点数量：统计 test_points 表中的全部记录，包含逻辑删除记录。
+    4. 测试用例：统计候选本体，不统计历史版本。
+    5. 工作流：分别统计需求分析记录、测试点生成批次、用例生成批次。
+    """
+
+    statistics_sql = """
+        SELECT
+            (SELECT COUNT(*)
+             FROM projects) AS project_count,
+
+            (SELECT COUNT(*)
+             FROM (
+                 SELECT project_id, document_key
+                 FROM documents
+                 WHERE is_deleted = 0
+                 GROUP BY project_id, document_key
+             )) AS document_count,
+
+            (SELECT COUNT(*)
+             FROM test_points) AS test_point_count,
+
+            (SELECT COUNT(*)
+             FROM test_case_candidates) AS test_case_count
+    """
+
+    project_status_sql = """
+        SELECT
+            status,
+            COUNT(*) AS count
+        FROM projects
+        GROUP BY status
+        ORDER BY status
+    """
+
+    asset_statistics_sql = """
+        SELECT '需求文档' AS asset_type,
+               COUNT(*) AS count
+        FROM (
+            SELECT project_id, document_key
+            FROM documents
+            WHERE is_deleted = 0
+            GROUP BY project_id, document_key
+        )
+
+        UNION ALL
+
+        SELECT '需求分析',
+               COUNT(*)
+        FROM requirement_analyses
+
+        UNION ALL
+
+        SELECT '测试点',
+               COUNT(*)
+        FROM test_points
+        WHERE is_deleted = 0
+
+        UNION ALL
+
+        SELECT '测试用例',
+               COUNT(*)
+        FROM test_case_candidates
+    """
+
+    workflow_distribution_sql = """
+        SELECT
+            '需求分析记录' AS workflow_type,
+            COUNT(*) AS count
+        FROM requirement_analyses
+
+        UNION ALL
+
+        SELECT
+            '测试点生成批次',
+            COUNT(*)
+        FROM generation_batches
+
+        UNION ALL
+
+        SELECT
+            '测试用例生成批次',
+            COUNT(*)
+        FROM test_case_generation_batches
+    """
+
+    with get_connection() as conn:
+        statistics = dict(
+            conn.execute(statistics_sql).fetchone()
+        )
+
+        project_status = [
+            dict(row)
+            for row in conn.execute(project_status_sql).fetchall()
+        ]
+
+        asset_statistics = [
+            dict(row)
+            for row in conn.execute(asset_statistics_sql).fetchall()
+        ]
+
+        workflow_distribution = [
+            dict(row)
+            for row in conn.execute(workflow_distribution_sql).fetchall()
+        ]
+
+    return {
+        "statistics": statistics,
+        "project_status": project_status,
+        "asset_statistics": asset_statistics,
+        "workflow_distribution": workflow_distribution,
+    }
+

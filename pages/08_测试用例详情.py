@@ -1,19 +1,25 @@
-
 import json
 import sqlite3
-import tempfile
+import html
+from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
+from components.header import render_header
 from pydantic import ValidationError
 
 from database.repositories.project_repository import list_projects
+from database.repositories.document_repository import list_documents
 from database.repositories.requirement_repository import (
     list_requirement_analyses,
 )
 from database.repositories.test_case_generation_batch_repository import (
     list_generation_batches,
 )
+from database.repositories.generation_batch_repository import (
+    list_generation_batches as list_test_point_generation_batches,
+)
+from database.repositories.test_point_repository import list_test_points
 from database.repositories.test_case_candidate_repository import (
     list_candidates_by_batch,
     get_candidate_by_id,
@@ -51,11 +57,126 @@ from core.testcase_manual_review_service import (
 )
 from core.testcase_export_service import export_approved_testcases
 
-st.set_page_config(
-    page_title="测试用例管理",
-    page_icon="🧪",
-    layout="wide",
-)
+
+# 暂时关闭测试用例人工审核及 AI Reviewer 人工确认入口。
+TESTCASE_REVIEW_ENABLED = False
+
+
+# ============================================================
+# 页面专属 UI
+# ============================================================
+
+def render_page_styles():
+    st.html("""
+    <style>
+    .tc-manage-hero {
+        padding: 22px 26px;
+        margin: 8px 0 24px 0;
+        border: 1px solid #e8e5f5;
+        border-radius: 16px;
+        background: linear-gradient(120deg, #f5f3ff 0%, #ffffff 85%);
+    }
+
+    .tc-manage-hero-title {
+        font-size: 22px;
+        font-weight: 700;
+        color: #302b55;
+        margin-bottom: 7px;
+    }
+
+    .tc-manage-hero-desc {
+        font-size: 14px;
+        line-height: 1.7;
+        color: #77728c;
+    }
+
+    .tc-manage-section {
+        font-size: 18px;
+        font-weight: 700;
+        color: #302b55;
+        padding: 4px 0 10px 0;
+        margin: 8px 0 14px 0;
+        border-bottom: 1px solid #eceaf3;
+    }
+
+    /* 需求信息卡片：沿用测试点详情页的标题、版本筛选和元信息布局。 */
+    .st-key-tc-scope-summary-card {
+        background: #FFFFFF;
+        border: 1px solid #E7EAF1;
+        border-radius: 12px;
+        padding: 20px 22px;
+        margin: 0;
+        box-shadow: 0 2px 8px rgba(31,41,55,.04);
+        box-sizing: border-box;
+    }
+    .st-key-tc-scope-summary-card [data-testid="stVerticalBlock"] {
+        gap: 10px !important;
+        row-gap: 10px !important;
+    }
+    .st-key-tc-scope-summary-card [data-testid="stElementContainer"] {
+        margin-block: 0 !important;
+        padding-block: 0 !important;
+    }
+    .tc-scope-summary-label {
+        color: #302D50;
+        font-size: 20px;
+        line-height: 1.45;
+        font-weight: 750;
+        overflow-wrap: anywhere;
+    }
+    .tc-scope-summary-value {
+        color: #8490A3;
+        font-size: 14px;
+        line-height: 1.7;
+        margin: 0;
+    }
+
+    /* AI 测试用例生成按钮使用红色强调，并保持禁用态可辨识。 */
+    div[class*="st-key-start_testcase_generation_"] button,
+    div[class*="st-key-start_testcase_generation_"] [data-testid="stBaseButton-primary"] {
+        color: #FFFFFF !important;
+        background: #D92D20 !important;
+        background-color: #D92D20 !important;
+        border: 1px solid #D92D20 !important;
+        box-shadow: none !important;
+    }
+    div[class*="st-key-start_testcase_generation_"] button:hover:not(:disabled),
+    div[class*="st-key-start_testcase_generation_"] [data-testid="stBaseButton-primary"]:hover:not(:disabled) {
+        color: #FFFFFF !important;
+        background: #B42318 !important;
+        background-color: #B42318 !important;
+        border-color: #B42318 !important;
+    }
+    div[class*="st-key-start_testcase_generation_"] button:disabled,
+    div[class*="st-key-start_testcase_generation_"] [data-testid="stBaseButton-primary"]:disabled {
+        color: #FFFFFF !important;
+        background: #EFA39D !important;
+        background-color: #EFA39D !important;
+        border-color: #EFA39D !important;
+        opacity: 1 !important;
+    }
+
+    </style>
+    """)
+
+
+def render_info_card(label, value):
+    safe_label = html.escape(str(label))
+    safe_value = html.escape(str(value))
+
+    st.html(f"""
+    <div class="tc-manage-info">
+        <div class="tc-manage-info-label">{safe_label}</div>
+        <div class="tc-manage-info-value">{safe_value}</div>
+    </div>
+    """)
+
+
+def render_section(title):
+    safe_title = html.escape(str(title))
+    st.html(
+        f'<div class="tc-manage-section">{safe_title}</div>'
+    )
 
 
 # ============================================================
@@ -128,9 +249,7 @@ def get_candidate_version(candidate):
 def get_current_version_record(candidate_id, candidate):
     """
     精确获取候选当前版本记录。
-
-    不使用版本列表中的最大值代替当前版本，
-    而是根据 candidate.current_version 精确匹配。
+    不使用版本列表中的最大值代替当前版本。
     """
     current_version_no = candidate.get("current_version")
 
@@ -285,14 +404,10 @@ def get_manual_review_history(candidate_id):
 # ============================================================
 
 def show_reviewer_confirmation(record):
-    """
-    展示指定 Reviewer 报告的人工确认状态、操作和历史。
+    if not TESTCASE_REVIEW_ENABLED:
+        st.info("测试用例审核流程已暂时关闭。")
+        return
 
-    每条 Reviewer 报告独立确认：
-    - 不覆盖 Reviewer 原始报告。
-    - 每次确认均追加历史。
-    - 不修改候选用例最终人工审核状态。
-    """
     reviewer_record_id = record.get("id")
     candidate_id = record.get("candidate_id")
     candidate_version_id = record.get("candidate_version_id")
@@ -423,7 +538,6 @@ def show_reviewer_confirmation(record):
             except Exception as exc:
                 st.error(f"人工确认提交失败：{exc}")
 
-        # 展示当前 Reviewer 报告的完整确认历史
         history = list_reviewer_confirmation_history(
             reviewer_record_id
         )
@@ -472,7 +586,7 @@ def show_reviewer_confirmation(record):
 # ============================================================
 
 def show_quality_reports(candidate_id, version_id):
-    st.markdown("### 当前版本质量报告")
+    render_section("当前版本质量报告")
 
     validation = get_latest_validation_record(
         candidate_id,
@@ -499,13 +613,8 @@ def show_quality_reports(candidate_id, version_id):
             else:
                 st.error("Validator：未通过")
 
-            st.write(
-                f"错误数：{validation.get('error_count', 0)}"
-            )
-            st.write(
-                f"警告数：{validation.get('warning_count', 0)}"
-            )
-
+            st.write(f"错误数：{validation.get('error_count', 0)}")
+            st.write(f"警告数：{validation.get('warning_count', 0)}")
             st.write(
                 f"检查时间：{format_time(validation.get('created_at'))}"
             )
@@ -528,12 +637,9 @@ def show_quality_reports(candidate_id, version_id):
             elif status == "needs_review":
                 st.warning("Reviewer：需要复核")
             else:
-                st.error(
-                    f"Reviewer：{get_status_label(status)}"
-                )
+                st.error(f"Reviewer：{get_status_label(status)}")
 
             st.write(reviewer.get("summary", ""))
-
             st.write(
                 f"复核时间：{format_time(reviewer.get('created_at'))}"
             )
@@ -567,9 +673,7 @@ def show_quality_reports(candidate_id, version_id):
                     elif confirmation_status == "recheck_required":
                         st.warning("要求重新复核")
                     else:
-                        st.info(
-                            get_status_label(confirmation_status)
-                        )
+                        st.info(get_status_label(confirmation_status))
 
                 except Exception as exc:
                     st.warning(f"读取人工确认状态失败：{exc}")
@@ -580,12 +684,7 @@ def show_quality_reports(candidate_id, version_id):
 # ============================================================
 
 def show_reviewer_history(candidate_id, version_id):
-    """
-    展示指定候选、指定版本的全部 Reviewer 历史记录。
-
-    每条历史记录均具有独立的人工确认状态和确认历史。
-    """
-    st.markdown("### AI Reviewer 复核历史")
+    render_section("AI Reviewer 复核历史")
 
     records = list_reviewer_records(
         candidate_id,
@@ -655,14 +754,9 @@ def show_reviewer_history(candidate_id, version_id):
                     st.markdown(f"**问题 {issue_index}**")
                     st.json(issue)
 
-            show_json(
-                "完整 Reviewer 报告",
-                report,
-            )
+            show_json("完整 Reviewer 报告", report)
 
             st.divider()
-
-            # 对每一条 Reviewer 报告单独进行人工确认
             show_reviewer_confirmation(record)
 
 
@@ -671,16 +765,12 @@ def show_reviewer_history(candidate_id, version_id):
 # ============================================================
 
 def show_reviewer_recheck(candidate):
-    """
-    只执行 AI Reviewer，不执行 Python Validator。
-    """
-    st.markdown("### 独立 AI Reviewer 复核")
+    render_section("独立 AI Reviewer 复核")
 
     st.caption(
         "仅针对候选当前版本执行 AI Reviewer。"
         "不会执行 Python Validator，不会修改用例正文、"
         "版本号或人工审核状态。每次复核都会新增历史记录。"
-        "新报告需要重新进行人工确认。"
     )
 
     if st.button(
@@ -688,9 +778,7 @@ def show_reviewer_recheck(candidate):
         key=f"reviewer_recheck_{candidate['id']}",
     ):
         try:
-            with st.spinner(
-                "AI Reviewer 正在复核当前版本..."
-            ):
+            with st.spinner("AI Reviewer 正在复核当前版本..."):
                 result = recheck_testcase_with_reviewer(
                     candidate["id"]
                 )
@@ -752,7 +840,7 @@ def show_reviewer_recheck(candidate):
 # ============================================================
 
 def show_source_point(candidate):
-    st.markdown("### 来源测试点快照")
+    render_section("来源测试点快照")
 
     batch_point_id = candidate.get("batch_point_id")
 
@@ -767,11 +855,7 @@ def show_source_point(candidate):
         return
 
     st.write(f"业务编号：{point.get('point_id', '-')}")
-    show_json(
-        "测试点快照内容",
-        point.get("point_content"),
-    )
-
+    show_json("测试点快照内容", point.get("point_content"))
     show_json(
         "测试点集合校验报告",
         point.get("collection_validation_report"),
@@ -783,7 +867,7 @@ def show_source_point(candidate):
 # ============================================================
 
 def show_version_history(candidate_id):
-    st.markdown("### 版本历史")
+    render_section("版本历史")
 
     versions = list_candidate_versions(candidate_id)
 
@@ -795,12 +879,8 @@ def show_version_history(candidate_id):
         version_no = version.get("version_no", "?")
 
         with st.expander(f"V{version_no}"):
-            st.write(
-                f"版本 ID：{version.get('id', '-')}"
-            )
-            st.write(
-                f"变更类型：{version.get('change_type', '-')}"
-            )
+            st.write(f"版本 ID：{version.get('id', '-')}")
+            st.write(f"变更类型：{version.get('change_type', '-')}")
             st.write(
                 f"创建时间：{format_time(version.get('created_at'))}"
             )
@@ -813,7 +893,7 @@ def show_version_history(candidate_id):
 # ============================================================
 
 def show_manual_review_history(candidate_id):
-    st.markdown("### 人工审核历史")
+    render_section("人工审核历史")
 
     history = get_manual_review_history(candidate_id)
 
@@ -827,12 +907,9 @@ def show_manual_review_history(candidate_id):
             f"| {record.get('created_at', '-')}"
         ):
             st.write(
-                f"版本 ID："
-                f"{record.get('candidate_version_id', '-')}"
+                f"版本 ID：{record.get('candidate_version_id', '-')}"
             )
-            st.write(
-                f"审核意见：{record.get('comment', '-')}"
-            )
+            st.write(f"审核意见：{record.get('comment', '-')}")
 
 
 # ============================================================
@@ -840,12 +917,12 @@ def show_manual_review_history(candidate_id):
 # ============================================================
 
 def edit_candidate_form(candidate):
-    st.markdown("### 编辑测试用例")
+    render_section("编辑测试用例")
 
     content = get_candidate_content(candidate)
     steps = content.get("steps", [])
 
-    with st.form("edit_candidate_form"):
+    with st.form(f"edit_candidate_form_{candidate['id']}"):
         title = st.text_input(
             "用例标题",
             value=content.get("title", ""),
@@ -965,7 +1042,11 @@ def edit_candidate_form(candidate):
 # ============================================================
 
 def show_manual_review_actions(candidate):
-    st.markdown("### 人工审核")
+    if not TESTCASE_REVIEW_ENABLED:
+        st.info("测试用例人工审核流程已暂时关闭。")
+        return
+
+    render_section("人工审核")
 
     status = candidate.get("manual_review_status")
 
@@ -995,10 +1076,7 @@ def show_manual_review_actions(candidate):
                 )
 
                 if result.get("manual_review_status") == "approved":
-                    st.toast(
-                        "审核通过！",
-                        icon="✅",
-                    )
+                    st.toast("审核通过！", icon="✅")
 
                     st.session_state[
                         "testcase_management_message"
@@ -1006,9 +1084,7 @@ def show_manual_review_actions(candidate):
 
                     st.rerun()
 
-                st.error(
-                    result.get("error", "审核未通过")
-                )
+                st.error(result.get("error", "审核未通过"))
 
             except Exception as exc:
                 st.error(f"审核失败：{exc}")
@@ -1020,8 +1096,8 @@ def show_manual_review_actions(candidate):
         )
 
         if st.button(
-                "驳回",
-                key=f"reject_{candidate['id']}",
+            "驳回",
+            key=f"reject_{candidate['id']}",
         ):
             if not reject_reason.strip():
                 st.warning("请填写驳回原因")
@@ -1033,10 +1109,7 @@ def show_manual_review_actions(candidate):
                     )
 
                     if result.get("manual_review_status") == "rejected":
-                        st.toast(
-                            "驳回成功！",
-                            icon="✅",
-                        )
+                        st.toast("驳回成功！", icon="✅")
 
                         st.session_state[
                             "testcase_management_message"
@@ -1055,12 +1128,17 @@ def show_manual_review_actions(candidate):
                 except Exception as exc:
                     st.error(f"驳回失败：{exc}")
 
+
 # ============================================================
 # 批量人工审核
 # ============================================================
 
 def show_batch_manual_review(candidates, batch_id):
-    st.markdown("### 批量人工审核")
+    if not TESTCASE_REVIEW_ENABLED:
+        st.info("测试用例人工审核流程已暂时关闭。")
+        return
+
+    render_section("批量人工审核")
 
     pending_candidates = [
         item for item in candidates
@@ -1168,7 +1246,6 @@ def show_batch_manual_review(candidates, batch_id):
                 except Exception as exc:
                     st.error(f"批量驳回执行失败：{exc}")
 
-    # 展示最近一次批量审核结果
     saved_result = st.session_state.get(
         f"batch_review_result_{batch_id}"
     )
@@ -1190,9 +1267,7 @@ def show_batch_manual_review(candidates, batch_id):
             success = item.get("success", False)
 
             if success:
-                st.success(
-                    f"候选 {candidate_id[:8]}：处理成功"
-                )
+                st.success(f"候选 {candidate_id[:8]}：处理成功")
             else:
                 st.error(
                     f"候选 {candidate_id[:8]}：处理失败。"
@@ -1215,17 +1290,17 @@ def show_batch_manual_review(candidates, batch_id):
 # ============================================================
 
 def show_batch_reviewer_confirmation(candidates, batch_id):
-    st.markdown("### 批量 AI Reviewer 人工复核")
+    if not TESTCASE_REVIEW_ENABLED:
+        st.info("AI Reviewer 人工复核流程已暂时关闭。")
+        return
+
+    render_section("批量 AI Reviewer 人工复核")
 
     st.caption(
         "仅处理候选当前版本最新的 needs_review Reviewer 报告。"
         "每条记录均调用单条人工确认 Service，"
         "独立保存确认历史，不修改 Reviewer 原始报告和候选最终审核状态。"
     )
-
-    # --------------------------------------------------------
-    # 1. 找出当前批次需要人工复核的最新 Reviewer 报告
-    # --------------------------------------------------------
 
     reviewable_items = []
 
@@ -1264,7 +1339,6 @@ def show_batch_reviewer_confirmation(candidates, batch_id):
         if not reviewer_record_id:
             continue
 
-        # 再次确认报告确实关联当前版本
         if reviewer.get("candidate_version_id") != version_id:
             continue
 
@@ -1293,18 +1367,10 @@ def show_batch_reviewer_confirmation(candidates, batch_id):
         })
 
     if not reviewable_items:
-        st.info(
-            "当前批次没有需要人工复核的最新 Reviewer 报告。"
-        )
+        st.info("当前批次没有需要人工复核的最新 Reviewer 报告。")
         return
 
-    st.write(
-        f"当前需要人工复核：{len(reviewable_items)} 条"
-    )
-
-    # --------------------------------------------------------
-    # 2. 多选和全选
-    # --------------------------------------------------------
+    st.write(f"当前需要人工复核：{len(reviewable_items)} 条")
 
     item_options = {
         item["label"]: item
@@ -1333,10 +1399,6 @@ def show_batch_reviewer_confirmation(candidates, batch_id):
 
     st.write(f"已选择：{len(selected_items)} 条")
 
-    # --------------------------------------------------------
-    # 3. 确认人和确认意见
-    # --------------------------------------------------------
-
     confirmed_by = st.text_input(
         "批量确认人",
         key=f"batch_reviewer_confirmed_by_{batch_id}",
@@ -1348,10 +1410,6 @@ def show_batch_reviewer_confirmation(candidates, batch_id):
         key=f"batch_reviewer_comment_{batch_id}",
         placeholder="填写本次批量确认的依据、问题说明或复核要求",
     )
-
-    # --------------------------------------------------------
-    # 4. 执行批量确认
-    # --------------------------------------------------------
 
     def execute_batch_confirmation(status):
         if not selected_items:
@@ -1419,10 +1477,6 @@ def show_batch_reviewer_confirmation(candidates, batch_id):
         ):
             execute_batch_confirmation("recheck_required")
 
-    # --------------------------------------------------------
-    # 5. 展示最近一次批量人工复核结果
-    # --------------------------------------------------------
-
     saved_result = st.session_state.get(
         f"batch_reviewer_confirmation_result_{batch_id}"
     )
@@ -1434,9 +1488,7 @@ def show_batch_reviewer_confirmation(candidates, batch_id):
         st.divider()
         st.markdown("#### 最近一次批量人工复核结果")
 
-        st.write(
-            f"本次操作：{get_status_label(status)}"
-        )
+        st.write(f"本次操作：{get_status_label(status)}")
 
         metric1, metric2, metric3 = st.columns(3)
 
@@ -1445,9 +1497,7 @@ def show_batch_reviewer_confirmation(candidates, batch_id):
         metric3.metric("失败", result.get("failed", 0))
 
         for item in result.get("results", []):
-            candidate_id = str(
-                item.get("candidate_id") or "-"
-            )
+            candidate_id = str(item.get("candidate_id") or "-")
 
             if item.get("success"):
                 st.success(
@@ -1469,30 +1519,20 @@ def show_batch_reviewer_confirmation(candidates, batch_id):
             )
             st.rerun()
 
+
 # ============================================================
 # 完整质量复检
 # ============================================================
 
 def show_quality_recheck(candidate):
-    """
-    执行完整质量复检，并在页面刷新后保留本次执行结果。
-
-    结果按 candidate_id 关联，避免切换候选后显示错误结果。
-    """
-    st.markdown("### 完整质量复检")
+    render_section("完整质量复检")
 
     st.caption(
         "完整质量复检会同时执行 Python Validator 和 AI Reviewer。"
     )
 
     candidate_id = candidate["id"]
-
-    # 使用固定 session key 保存最近一次完整质量复检结果。
     result_session_key = "testcase_quality_recheck_display"
-
-    # --------------------------------------------------------
-    # 1. 执行复检
-    # --------------------------------------------------------
 
     if st.button(
         "重新执行质量复检",
@@ -1513,19 +1553,15 @@ def show_quality_recheck(candidate):
                     "raw_result": str(result),
                 }
 
-            # 保存完整 Service 返回结果。
             st.session_state[result_session_key] = {
                 "candidate_id": candidate_id,
                 "result": result,
                 "exception": None,
             }
 
-            # 通过完整 rerun 重新读取当前版本质量报告。
-            # 结果已存入 session_state，不会因刷新丢失。
             st.rerun()
 
         except Exception as exc:
-            # 即使 Service 抛出异常，也保留异常信息。
             st.session_state[result_session_key] = {
                 "candidate_id": candidate_id,
                 "result": None,
@@ -1534,13 +1570,8 @@ def show_quality_recheck(candidate):
 
             st.rerun()
 
-    # --------------------------------------------------------
-    # 2. 展示本次执行结果
-    # --------------------------------------------------------
-
     saved_result = st.session_state.get(result_session_key)
 
-    # 只展示当前候选对应的复检结果。
     if (
         isinstance(saved_result, dict)
         and saved_result.get("candidate_id") == candidate_id
@@ -1583,9 +1614,7 @@ def show_quality_recheck(candidate):
                 stage = result.get("stage", "-")
                 error = result.get("error")
 
-                st.error(
-                    f"完整质量复检失败，阶段：{stage}"
-                )
+                st.error(f"完整质量复检失败，阶段：{stage}")
 
                 if error:
                     st.write(f"失败原因：{error}")
@@ -1602,24 +1631,18 @@ def show_quality_recheck(candidate):
                         "请检查数据库事务执行结果，不应存在单份报告被单独保存的情况。"
                     )
 
-            # 展示 Service 完整返回值，便于定位问题和验收。
             with st.expander("查看完整复检执行结果", expanded=True):
                 st.json(result)
 
         else:
             st.error("当前保存的复检结果格式不正确")
 
-        # 清除当前候选的本次执行结果。
         if st.button(
             "清除本次复检结果",
             key=f"clear_quality_recheck_{candidate_id}",
         ):
             st.session_state.pop(result_session_key, None)
             st.rerun()
-
-    # --------------------------------------------------------
-    # 3. 业务说明
-    # --------------------------------------------------------
 
     st.caption(
         "说明：复检成功只代表检查流程执行及报告保存成功，"
@@ -1630,453 +1653,620 @@ def show_quality_recheck(candidate):
 
 
 # ============================================================
-# 候选统计
-# ============================================================
-
-def show_candidate_statistics(candidates):
-    active = [
-        item for item in candidates
-        if not item.get("is_deleted", False)
-    ]
-
-    pending = [
-        item for item in active
-        if item.get("manual_review_status") == "pending"
-    ]
-
-    approved = [
-        item for item in active
-        if item.get("manual_review_status") == "approved"
-    ]
-
-    rejected = [
-        item for item in active
-        if item.get("manual_review_status") == "rejected"
-    ]
-
-    col1, col2, col3, col4 = st.columns(4)
-
-    col1.metric("候选总数", len(active))
-    col2.metric("待审核", len(pending))
-    col3.metric("已通过", len(approved))
-    col4.metric("已驳回", len(rejected))
-
-
-# ============================================================
 # Excel 导出
 # ============================================================
 
+def build_export_excel_data(batch_id, output_file):
+    """生成最新 Excel，保存到项目根目录 exports 文件夹，并返回文件内容。"""
+    output_file = Path(output_file)
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+
+    result = export_approved_testcases(
+        batch_id,
+        str(output_file),
+        include_unreviewed=not TESTCASE_REVIEW_ENABLED,
+    )
+
+    if not result.get("success"):
+        raise RuntimeError(result.get("error", "导出失败"))
+
+    if not output_file.is_file():
+        raise RuntimeError("导出服务未生成 Excel 文件")
+
+    export_data = output_file.read_bytes()
+    if not export_data:
+        raise RuntimeError("生成的 Excel 文件为空")
+
+    return export_data
+
+
+def mark_export_downloaded(batch_id):
+    """记录用户已确认并触发本次导出。"""
+    st.session_state[f"tc_export_downloaded_{batch_id}"] = True
+
+
+@st.dialog("确认导出", width="small", dismissible=False)
+def confirm_export_dialog(batch_id):
+    """二次确认后，重新生成最新 Excel 并直接下载。"""
+    downloaded_key = f"tc_export_downloaded_{batch_id}"
+
+    # 下载按钮回调标记完成后，触发整页 rerun 以关闭确认弹窗。
+    if st.session_state.get(downloaded_key, False):
+        st.rerun()
+
+    # 与项目内 AI Loading 弹窗保持一致，确保确认窗口在视口中居中。
+    st.html("""
+    <style>
+    [data-testid="stDialog"] {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        min-height: 100vh;
+    }
+    [data-testid="stDialog"] [role="dialog"] {
+        margin: auto !important;
+    }
+    [data-testid="stDialog"] [data-testid="stDialogContent"] {
+        padding-top: 1.25rem;
+    }
+    </style>
+    """)
+
+    st.write("确定要重新生成并导出当前批次的最新测试用例吗？")
+    st.caption("确认后将生成一份新的 Excel，保存到服务器 exports 文件夹，并开始下载。")
+
+    export_dir = Path(__file__).resolve().parent.parent / "exports"
+
+    def generate_latest_export():
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        file_name = f"testcases_{batch_id[:8]}_{timestamp}.xlsx"
+        output_file = export_dir / file_name
+        return build_export_excel_data(batch_id, output_file)
+
+    col_confirm, col_cancel = st.columns(2)
+    with col_confirm:
+        st.download_button(
+            label="确认并下载",
+            data=generate_latest_export,
+            file_name=f"testcases_{batch_id[:8]}.xlsx",
+            mime=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
+            key=f"tc-export-confirm-{batch_id}",
+            type="primary",
+            width="stretch",
+            on_click=mark_export_downloaded,
+            args=(batch_id,),
+            help="确认后重新生成最新用例，保存到服务器并下载。",
+        )
+    with col_cancel:
+        if st.button(
+            "取消",
+            key=f"tc-export-cancel-{batch_id}",
+            width="stretch",
+        ):
+            st.rerun()
+
+
 def show_export(batch_id):
-    st.markdown("### 已通过用例导出")
-
     if st.button(
-        "生成已通过用例 Excel",
+        "导出用例",
+        key=f"tc-export-open-confirm-{batch_id}",
         type="primary",
+        width="stretch",
+        help="点击后先确认，再生成并下载最新测试用例。",
     ):
-        temp_file = None
+        confirm_export_dialog(batch_id)
 
-        try:
-            with tempfile.NamedTemporaryFile(
-                suffix=".xlsx",
-                delete=False,
-            ) as file:
-                temp_file = Path(file.name)
+    if st.session_state.pop(f"tc_export_downloaded_{batch_id}", False):
+        st.toast("已确认导出，正在生成最新 Excel 并下载...", icon="📥")
 
-            result = export_approved_testcases(
-                batch_id,
-                str(temp_file),
-            )
-
-            if not result.get("success"):
-                st.error(
-                    result.get("error", "导出失败")
-                )
-                return
-
-            if not temp_file.exists():
-                st.error("导出服务未生成 Excel 文件")
-                return
-
-            with open(temp_file, "rb") as file:
-                excel_data = file.read()
-
-            st.success(
-                f"导出成功，共 {result.get('exported_count', 0)} 条用例"
-            )
-
-            st.download_button(
-                label="下载 Excel",
-                data=excel_data,
-                file_name=(
-                    f"approved_testcases_{batch_id[:8]}.xlsx"
-                ),
-                mime=(
-                    "application/vnd.openxmlformats-officedocument."
-                    "spreadsheetml.sheet"
-                ),
-            )
-
-        except Exception as exc:
-            st.error(f"导出异常：{exc}")
-
-        finally:
-            if temp_file and temp_file.exists():
-                try:
-                    temp_file.unlink()
-                except OSError:
-                    pass
 
 
 # ============================================================
 # 主页面
 # ============================================================
 
-def main():
-    st.title("🧪 测试用例管理工作台")
+@st.dialog(" ", width="small", dismissible=False)
+def run_testcase_generation_dialog(
+    project_id: str,
+    requirement_analysis_id: str,
+    test_point_batch_id: str,
+    generation_result_key: str,
+) -> None:
+    """使用统一的 AI Loading 弹窗执行测试用例生成。"""
+    st.html("""
+    <style>
+    [data-testid="stDialog"] {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        min-height: 100vh;
+    }
+    [data-testid="stDialog"] [role="dialog"] {
+        margin: auto !important;
+    }
+    [data-testid="stDialog"] [data-testid="stDialogContent"] {
+        padding-top: 1.25rem;
+    }
+    .gt-ai-loading {
+        display:flex; flex-direction:column; align-items:center;
+        text-align:center; padding:12px 8px 18px; gap:12px;
+    }
+    .gt-ai-orbit {
+        width:76px; height:76px; border-radius:24px;
+        display:flex; align-items:center; justify-content:center;
+        position:relative; color:#FFFFFF;
+        background:linear-gradient(145deg,#347FCB,#6858C8);
+        box-shadow:0 10px 28px rgba(72,105,190,.25);
+        animation:gt-ai-breathe 2.2s ease-in-out infinite;
+    }
+    .gt-ai-orbit:before, .gt-ai-orbit:after {
+        content:""; position:absolute; border:1px solid rgba(82,137,214,.35);
+        border-radius:50%; inset:-8px;
+        animation:gt-ai-orbit 3.2s linear infinite;
+    }
+    .gt-ai-orbit:after {
+        inset:-15px; border-color:rgba(126,104,211,.2);
+        animation-direction:reverse; animation-duration:4.5s;
+    }
+    .gt-ai-brain { font-size:34px; line-height:1; }
+    .gt-ai-title { color:#273449; font-size:18px; font-weight:750; letter-spacing:.2px; }
+    .gt-ai-desc { color:#7B8798; font-size:13px; line-height:1.75; max-width:330px; }
+    .gt-ai-dots { display:flex; align-items:center; gap:6px; padding:2px 0 4px; }
+    .gt-ai-dots span {
+        width:6px; height:6px; border-radius:50%; background:#6688D4;
+        animation:gt-ai-dot 1.2s ease-in-out infinite;
+    }
+    .gt-ai-dots span:nth-child(2) { animation-delay:.16s; }
+    .gt-ai-dots span:nth-child(3) { animation-delay:.32s; }
+    .gt-ai-note {
+        color:#929BAB; font-size:11px; background:#F5F7FB;
+        border-radius:7px; padding:7px 12px; width:100%; box-sizing:border-box;
+    }
+    @keyframes gt-ai-breathe {
+        0%,100% { transform:translateY(0) scale(1); box-shadow:0 10px 28px rgba(72,105,190,.22); }
+        50% { transform:translateY(-3px) scale(1.035); box-shadow:0 14px 34px rgba(72,105,190,.32); }
+    }
+    @keyframes gt-ai-orbit { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+    @keyframes gt-ai-dot { 0%,60%,100% { opacity:.35; transform:translateY(0); } 30% { opacity:1; transform:translateY(-4px); } }
+    @media(prefers-reduced-motion:reduce) {
+        .gt-ai-orbit, .gt-ai-orbit:before, .gt-ai-orbit:after, .gt-ai-dots span { animation:none; }
+    }
+    </style>
+    <div class="gt-ai-loading">
+      <div class="gt-ai-orbit"><span class="gt-ai-brain">🧠</span></div>
+      <div class="gt-ai-title">AI 正在生成测试用例</div>
+      <div class="gt-ai-desc">正在结合已审核通过的测试点，拆解测试步骤、补充预期结果并生成测试用例，请稍候...</div>
+      <div class="gt-ai-dots"><span></span><span></span><span></span></div>
+      <div class="gt-ai-note">生成过程中请勿重复提交 · 完成后将自动保存生成结果</div>
+    </div>
+    """)
 
-    st.caption(
-        "管理 AI 生成的测试用例候选，"
-        "执行质量复检、AI Reviewer 人工确认、"
-        "人工编辑、审核和 Excel 导出。"
+    try:
+        from core.testcase_generation_service import run_testcase_generation
+
+        generation_result = run_testcase_generation(
+            project_id=project_id,
+            requirement_analysis_id=requirement_analysis_id,
+            test_point_batch_id=test_point_batch_id,
+        )
+        st.session_state[generation_result_key] = {
+            "source_batch_id": test_point_batch_id,
+            "result": generation_result,
+        }
+        st.rerun()
+    except Exception as exc:
+        st.error(f"测试用例生成执行异常：{exc}")
+        st.caption("本次生成未能完成，请检查错误信息后重试。")
+
+
+def main():
+    render_page_styles()
+
+    # 优先从 URL 恢复定位信息，兼容页面刷新或重新打开详情页。
+    project_id = (
+        st.query_params.get("testcase_project_id")
+        or st.session_state.get("testcase_detail_project_id")
+    )
+    document_id = (
+        st.query_params.get("testcase_document_id")
+        or st.session_state.get("testcase_detail_document_id")
+    )
+    # 从测试点详情页进入时，按来源测试点批次定位对应的用例生成批次。
+    # session_state 作为 URL 参数在页面切换时未保留的兜底；该值只消费一次，避免影响后续普通入口。
+    if "testcase_source_point_batch_id" in st.query_params:
+        source_point_batch_id = str(
+            st.query_params.get("testcase_source_point_batch_id") or ""
+        ).strip()
+        # 来源批次只用于首次进入时定位，避免后续切换批次时被反复覆盖。
+        del st.query_params["testcase_source_point_batch_id"]
+    else:
+        source_point_batch_id = str(
+            st.session_state.pop("testcase_detail_source_point_batch_id", "") or ""
+        ).strip()
+
+    if project_id and document_id:
+        st.session_state["testcase_detail_project_id"] = str(project_id)
+        st.session_state["testcase_detail_document_id"] = str(document_id)
+
+    if not project_id or not document_id:
+        st.warning("缺少需求文档定位信息，请从「测试用例中心」需求列表进入。")
+        if st.button("返回测试用例中心", type="primary"):
+            st.switch_page("pages/04_测试用例中心.py")
+        return
+
+    try:
+        project_documents = list_documents(
+            project_id=project_id,
+            include_deleted=True,
+        )
+    except Exception as exc:
+        st.error(f"读取项目需求文档失败：{exc}")
+        return
+
+    document = next(
+        (item for item in project_documents if str(item.get("id") or "") == str(document_id)),
+        None,
+    )
+    if document is None:
+        st.error("当前需求文档不存在或已无法访问。")
+        if st.button("返回测试用例管理", type="primary"):
+            st.switch_page("pages/04_测试用例中心.py")
+        return
+
+    render_header(
+        title="用例详情",
+        description="查看当前需求对应的测试用例生成批次、候选统计及用例内容。",
+        breadcrumb=["工作空间", "测试用例中心", "用例详情"],
     )
 
-    message = st.session_state.pop(
-        "testcase_management_message",
+    message = st.session_state.pop("testcase_management_message", None)
+    if message:
+        st.success(f"✓ {message}", icon="✅")
+
+
+    analyses = list_requirement_analyses(project_id)
+    active_analysis = next(
+        (
+            item for item in analyses
+            if str(item.get("document_id") or "") == str(document_id)
+            and item.get("is_active")
+        ),
         None,
     )
 
-    if message:
-        st.success(
-            f"✓ {message}",
-            icon="✅",
-        )
-
-    # --------------------------------------------------------
-    # 1. 项目选择
-    # --------------------------------------------------------
-
-    projects = list_projects()
-
-    if not projects:
-        st.warning("当前没有项目，请先创建项目")
+    if not active_analysis:
+        st.warning("当前需求文档暂无有效的需求分析记录，暂时无法查看测试用例批次。")
         return
-
-    project_options = {
-        get_project_name(project): project
-        for project in projects
-    }
-
-    selected_project_name = st.selectbox(
-        "选择项目",
-        list(project_options.keys()),
-    )
-
-    project = project_options[selected_project_name]
-    project_id = project["id"]
-
-    # --------------------------------------------------------
-    # 2. 需求分析选择
-    # --------------------------------------------------------
-
-    analyses = list_requirement_analyses(project_id)
-
-    if not analyses:
-        st.warning("当前项目没有需求分析记录")
-        return
-
-    analysis_options = {
-        (
-            f"{item.get('module', '未命名模块')} "
-            f"| {item.get('created_at', '')} "
-            f"| {item['id'][:8]}"
-        ): item
-        for item in analyses
-    }
-
-    selected_analysis_name = st.selectbox(
-        "选择需求分析",
-        list(analysis_options.keys()),
-    )
-
-    analysis = analysis_options[selected_analysis_name]
-
-    # --------------------------------------------------------
-    # 3. 测试用例生成批次
-    # --------------------------------------------------------
 
     batches = list_generation_batches(
         project_id,
-        requirement_analysis_id=analysis["id"],
+        requirement_analysis_id=active_analysis["id"],
     )
-
-    if not batches:
-        st.warning("当前需求分析尚无测试用例生成批次")
-        return
-
-    batch_options = {
-        (
-            f"{item.get('module', '未命名模块')} "
-            f"| {get_status_label(item.get('status'))} "
-            f"| {item['id'][:8]}"
-        ): item
-        for item in batches
-    }
-
-    selected_batch_name = st.selectbox(
-        "选择测试用例生成批次",
-        list(batch_options.keys()),
+    projects = list_projects()
+    current_project = next(
+        (item for item in projects if str(item.get("id") or "") == str(project_id)),
+        None,
     )
+    project_name = get_project_name(current_project or {"id": project_id})
+    document_name = str(document.get("document_name") or "未命名需求")
 
-    batch = batch_options[selected_batch_name]
-    batch_id = batch["id"]
+    if batches:
+        batch_options = {
+            f"{item.get('module', '未命名批次')} | {get_status_label(item.get('status'))} | {str(item.get('id') or '')[:8]}": item
+            for item in batches
+        }
+        # 卡片不再提供批次选择框：从测试点详情进入时匹配来源批次，
+        # 直接打开用例详情时默认展示最新生成批次。
+        batch = None
+        if source_point_batch_id:
+            batch = next(
+                (
+                    item
+                    for item in batches
+                    if str(
+                        (item.get("generation_config") or {}).get(
+                            "source_test_point_batch_id"
+                        ) or ""
+                    ) == source_point_batch_id
+                ),
+                None,
+            )
+            if batch is None:
+                st.warning("当前选中的测试点批次暂无对应的测试用例生成批次。")
+                return
+        else:
+            batch = batches[0]
 
-    st.divider()
+        with st.container(key="tc-scope-summary-card"):
+            st.html(
+                f'<div class="tc-scope-summary-label">▤&nbsp;{html.escape(document_name)}</div>'
+            )
+            batch_id_label = str(batch.get("id") or "暂无")
+            batch_generated_at = format_time(
+                batch.get("started_at") or batch.get("created_at")
+            )
+            summary_text = (
+                f"所属项目：{project_name}　·　用例批次：{batch_id_label}　·　"
+                f"生成时间：{batch_generated_at}　·　"
+                f"用例批次数量：{len(batches)} 个"
+            )
+            st.html(
+                f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
+            )
+            batch_id = batch["id"]
 
-    st.markdown("### 生成批次信息")
+        # 生成完成后刷新批次列表；刷新后在新批次详情中展示本次生成结果。
+        generation_result_key = f"inline_testcase_generation_result_{active_analysis['id']}"
+        saved_generation = st.session_state.pop(generation_result_key, None)
+        if saved_generation:
+            generation_result = saved_generation.get("result") or {}
+            if generation_result.get("success"):
+                st.toast(
+                    "测试用例生成结果已成功保存。"
+                    f"成功处理 {generation_result.get('successful_points', 0)} 个测试点，"
+                    f"生成 {generation_result.get('total_candidates', 0)} 条候选用例。",
+                    icon="✅",
+                )
+            else:
+                st.warning("测试用例生成流程已结束，但部分测试点处理失败，请查看下方统计和错误详情。")
+            result_cols = st.columns(3)
+            result_cols[0].metric("成功处理测试点", generation_result.get("successful_points", 0))
+            result_cols[1].metric("生成候选用例数", generation_result.get("total_candidates", 0))
+            result_cols[2].metric("失败测试点", generation_result.get("failed_points", 0))
+            if generation_result.get("errors"):
+                with st.expander("查看生成错误详情"):
+                    st.json(generation_result["errors"])
 
-    col1, col2, col3 = st.columns(3)
+        document_id_col, export_col = st.columns(
+            [5, 1.5], vertical_alignment="center"
+        )
+        with document_id_col:
+            st.caption(
+                f"文档标识：{document.get('document_key') or document.get('id')}"
+            )
+        with export_col:
+            show_export(batch_id)
+    else:
+        with st.container(key="tc-scope-summary-card"):
+            st.html(
+                f'<div class="tc-scope-summary-label">▤&nbsp;{html.escape(document_name)}</div>'
+            )
+            summary_text = (
+                f"所属项目：{project_name}　·　用例批次：暂无　·　"
+                "生成时间：暂无　·　用例批次数量：0 个"
+            )
+            st.html(
+                f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
+            )
+        with st.container():
+            st.caption(
+                f"文档标识：{document.get('document_key') or document.get('id')}"
+            )
+        st.info(
+            "当前批次测试点尚未生成有效的测试用例。请先核对当前批次的测试点内容，"
+            "确认无误后启动 AI 测试用例生成流程。系统将根据当前版本内容生成测试用例。"
+        )
+        generation_result_key = f"inline_testcase_generation_result_{active_analysis['id']}"
+        generation_confirm_key = f"testcase_generation_confirmed_{active_analysis['id']}"
+        generation_confirmed = bool(
+            st.session_state.get(generation_confirm_key, False)
+        )
+        if st.button(
+            "AI 测试用例生成",
+            type="primary",
+            key=f"start_testcase_generation_{active_analysis['id']}",
+            width="stretch",
+            disabled=not generation_confirmed,
+            help=(
+                None
+                if generation_confirmed
+                else "请先在下方勾选确认，再启动 AI 测试用例生成。"
+            ),
+        ):
+            point_batches = list_test_point_generation_batches(
+                project_id,
+                requirement_analysis_id=active_analysis["id"],
+            )
 
-    col1.write(
-        f"批次状态：{get_status_label(batch.get('status'))}"
-    )
-    col2.write(
-        f"测试点数量：{batch.get('total_points', 0)}"
-    )
-    col3.write(
-        f"候选数量：{batch.get('total_candidates', 0)}"
-    )
+            if not point_batches:
+                st.warning("当前有效需求分析记录暂无测试点生成批次，请先完成测试点生成。")
+            else:
+                # 批次列表按生成时间倒序，直接使用最新测试点批次。
+                latest_point_batch = point_batches[0]
+                selected_point_batch_id = latest_point_batch.get("id")
+                approved_points = list_test_points(
+                    batch_id=selected_point_batch_id,
+                    include_deleted=False,
+                    manual_review_status="approved",
+                ) or []
 
-    st.write(
-        f"创建时间：{format_time(batch.get('created_at'))}"
-    )
+                if not approved_points:
+                    st.warning("最新测试点批次没有未删除且人工审核通过的测试点，暂时不能生成测试用例。")
+                else:
+                    run_testcase_generation_dialog(
+                        project_id=project_id,
+                        requirement_analysis_id=active_analysis["id"],
+                        test_point_batch_id=selected_point_batch_id,
+                        generation_result_key=generation_result_key,
+                    )
 
-    # --------------------------------------------------------
-    # 4. 候选数据
-    # --------------------------------------------------------
-
-    candidates = list_candidates_by_batch(batch_id)
-
-    if not candidates:
-        st.info("当前批次没有测试用例候选")
-        show_export(batch_id)
-        return
-
-    candidates = [
-        item for item in candidates
-        if not item.get("is_deleted", False)
-    ]
-
-    st.divider()
-
-    st.markdown("### 候选用例统计")
-    show_candidate_statistics(candidates)
-
-    # --------------------------------------------------------
-    # 批量 AI Reviewer 人工复核
-    # --------------------------------------------------------
-
-    with st.expander("批量 AI Reviewer 人工复核", expanded=True):
-        show_batch_reviewer_confirmation(
-            candidates,
-            batch_id,
+        st.checkbox(
+            "已核验当前批次测试点内容，并确认以此版本启动 AI 测试用例生成。",
+            key=generation_confirm_key,
         )
 
-    # --------------------------------------------------------
-    # 5. 候选筛选
-    # --------------------------------------------------------
+        saved_generation = st.session_state.get(generation_result_key)
+        if saved_generation:
+            generation_result = saved_generation.get("result") or {}
+            if generation_result.get("success"):
+                st.success("测试用例生成流程执行成功。")
+            else:
+                st.error("测试用例生成流程未能全部成功。")
+            result_cols = st.columns(3)
+            result_cols[0].metric("成功处理测试点", generation_result.get("successful_points", 0))
+            result_cols[1].metric("生成候选用例数", generation_result.get("total_candidates", 0))
+            result_cols[2].metric("失败测试点", generation_result.get("failed_points", 0))
+            if generation_result.get("batch_id"):
+                st.caption(f"测试用例生成批次 ID：{generation_result['batch_id']}")
+            if generation_result.get("errors"):
+                with st.expander("查看生成错误详情"):
+                    st.json(generation_result["errors"])
+        return
 
-    st.divider()
-    st.markdown("### 候选用例列表")
+    # 导出按钮已与文档标识放在同一行。
 
-    status_options = [
-        "全部",
-        "pending",
-        "approved",
-        "rejected",
+    candidates = [
+        item for item in list_candidates_by_batch(batch_id)
+        if not item.get("is_deleted", False)
     ]
+    # 同一个测试用例生成批次内，跨所有来源测试点连续编号。
+    # 编号仅用于当前批次展示，不修改数据库原始 candidate_no。
+    candidate_display_numbers = {
+        str(item.get("id") or ""): f"TC-{display_no:03d}"
+        for display_no, item in enumerate(candidates, start=1)
+        if item.get("id")
+    }
+    if not candidates:
+        st.info("当前批次没有测试用例候选")
+        return
 
-    selected_status = st.selectbox(
-        "人工审核状态筛选",
-        status_options,
-        format_func=lambda value: (
-            "全部" if value == "全部"
-            else get_status_label(value)
-        ),
+
+    if TESTCASE_REVIEW_ENABLED:
+        action_columns = st.columns(2)
+        with action_columns[0]:
+            with st.expander("批量人工审核", expanded=False):
+                show_batch_manual_review(candidates, batch_id)
+        with action_columns[1]:
+            with st.expander("批量 AI Reviewer 人工复核", expanded=False):
+                show_batch_reviewer_confirmation(candidates, batch_id)
+    search_keyword = st.text_input(
+        "搜索测试用例",
+        placeholder="搜索用例编号或标题…",
+        key=f"candidate_search_{batch_id}",
+        label_visibility="collapsed",
+        width="stretch",
     )
 
     filtered_candidates = candidates
-
-    if selected_status != "全部":
+    keyword = search_keyword.strip().casefold()
+    if keyword:
         filtered_candidates = [
-            item for item in candidates
-            if item.get("manual_review_status") == selected_status
+            item for item in filtered_candidates
+            if keyword in str(candidate_display_numbers.get(str(item.get("id") or ""), "")).casefold()
+            or keyword in str(get_candidate_content(item).get("title", "")).casefold()
         ]
 
+    st.caption(f"共找到 {len(filtered_candidates)} 条测试用例")
     if not filtered_candidates:
-        st.info("当前筛选条件下没有候选用例")
-        show_export(batch_id)
+        st.info("暂无符合条件的测试用例。")
         return
 
-    # --------------------------------------------------------
-    # 批量人工审核
-    # --------------------------------------------------------
-
-    with st.expander("批量人工审核", expanded=True):
-        show_batch_manual_review(
-            candidates,
-            batch_id,
-        )
-
-    candidate_options = {
-        (
-            f"{item.get('candidate_no', '-')}"
-            f" | {get_candidate_content(item).get('title', '未命名用例')}"
-            f" | {get_status_label(item.get('manual_review_status'))}"
-        ): item
-        for item in filtered_candidates
-    }
-
-    selected_candidate_name = st.selectbox(
-        "选择候选用例",
-        list(candidate_options.keys()),
-    )
-
-    selected_candidate = candidate_options[
-        selected_candidate_name
+    export_headers = [
+        "用例编号", "用例标题", "测试目的", "优先级",
+        "前置条件", "测试步骤", "预期结果", "后置条件",
     ]
 
-    # --------------------------------------------------------
-    # 6. 刷新候选详情
-    # --------------------------------------------------------
+    table_rows = []
+    for item in filtered_candidates:
+        item_content = get_candidate_content(item)
+        steps = item_content.get("steps", []) or []
+        actions_text = "\n".join(
+            f"{step.get('step_no', step_index + 1)}. {step.get('action', '')}"
+            for step_index, step in enumerate(steps)
+        )
+        expected_text = "\n".join(
+            f"{step.get('step_no', step_index + 1)}. {step.get('expected_result', '')}"
+            for step_index, step in enumerate(steps)
+        )
+        preconditions_text = "\n".join(
+            f"{condition_index}. {condition}"
+            for condition_index, condition in enumerate(item_content.get("preconditions", []) or [], start=1)
+        )
+        postconditions_text = "\n".join(
+            f"{condition_index}. {condition}"
+            for condition_index, condition in enumerate(item_content.get("postconditions", []) or [], start=1)
+        )
+        row_values = [
+            str(candidate_display_numbers.get(str(item.get("id") or ""), "-")),
+            str(item_content.get("title") or "未命名用例"),
+            str(item_content.get("objective") or "-"),
+            str(item_content.get("priority") or "-"),
+            preconditions_text or "-",
+            actions_text or "-",
+            expected_text or "-",
+            postconditions_text or "-",
+        ]
+        cells = "".join(
+            f'<td class="gt-tc-cell gt-tc-cell-{cell_index + 1}">'
+            f'{html.escape(value).replace(chr(10), "<br>")}</td>'
+            for cell_index, value in enumerate(row_values)
+        )
+        table_rows.append(f"<tr>{cells}</tr>")
 
-    candidate = get_candidate_by_id(
-        selected_candidate["id"]
+    st.html("""
+    <style>
+    .gt-tc-list-wrap {
+        width: 100%;
+        overflow-x: auto;
+        border: 1px solid #E5E7EB;
+        border-radius: 8px;
+        background: #FFFFFF;
+    }
+    .gt-tc-list-table {
+        width: 100%;
+        min-width: 1280px;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
+        color: #303133;
+        font-size: 13px;
+    }
+    .gt-tc-list-table thead th {
+        height: 42px;
+        padding: 0 12px;
+        text-align: left;
+        white-space: nowrap;
+        color: #606266;
+        background: #F5F7FA;
+        border-bottom: 1px solid #E4E7ED;
+        font-weight: 600;
+        vertical-align: middle;
+    }
+    .gt-tc-list-table tbody td {
+        padding: 11px 12px;
+        border-bottom: 1px solid #EBEEF5;
+        vertical-align: top;
+        background: #FFFFFF;
+        line-height: 1.7;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+    .gt-tc-list-table tbody tr:last-child td { border-bottom: 0; }
+    .gt-tc-list-table tbody tr:hover td { background: #F8FAFD; }
+    .gt-tc-list-table th:nth-child(1), .gt-tc-list-table td:nth-child(1) { width: 9%; }
+    .gt-tc-list-table th:nth-child(2), .gt-tc-list-table td:nth-child(2) { width: 14%; }
+    .gt-tc-list-table th:nth-child(3), .gt-tc-list-table td:nth-child(3) { width: 14%; }
+    .gt-tc-list-table th:nth-child(4), .gt-tc-list-table td:nth-child(4) { width: 7%; }
+    .gt-tc-list-table th:nth-child(5), .gt-tc-list-table td:nth-child(5) { width: 13%; }
+    .gt-tc-list-table th:nth-child(6), .gt-tc-list-table td:nth-child(6) { width: 15%; }
+    .gt-tc-list-table th:nth-child(7), .gt-tc-list-table td:nth-child(7) { width: 15%; }
+    .gt-tc-list-table th:nth-child(8), .gt-tc-list-table td:nth-child(8) { width: 13%; }
+    .gt-tc-list-table td:first-child { color: #606266; }
+    </style>
+    """)
+    table_html = (
+        '<div class="gt-tc-list-wrap"><table class="gt-tc-list-table">'
+        '<thead><tr>'
+        + "".join(f"<th>{html.escape(label)}</th>" for label in export_headers)
+        + "</tr></thead><tbody>"
+        + "".join(table_rows)
+        + "</tbody></table></div>"
     )
-
-    if not candidate:
-        st.error("候选用例不存在")
-        return
-
-    st.divider()
-
-    st.markdown("## 候选用例详情")
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.write(
-        f"候选编号：{candidate.get('candidate_no', '-')}"
-    )
-    col2.write(
-        f"当前版本：V{get_candidate_version(candidate)}"
-    )
-    col3.write(
-        f"审核状态："
-        f"{get_status_label(candidate.get('manual_review_status'))}"
-    )
-
-    show_candidate_content(
-        get_candidate_content(candidate)
-    )
-
-    # --------------------------------------------------------
-    # 7. 来源测试点
-    # --------------------------------------------------------
-
-    st.divider()
-    show_source_point(candidate)
-
-    # --------------------------------------------------------
-    # 8. 当前版本质量报告及 Reviewer 历史
-    # --------------------------------------------------------
-
-    st.divider()
-
-    current_version = get_current_version_record(
-        candidate["id"],
-        candidate,
-    )
-
-    version_id = None
-
-    if current_version:
-        version_id = current_version.get("id")
-
-        if version_id:
-            show_quality_reports(
-                candidate["id"],
-                version_id,
-            )
-
-            with st.expander(
-                "查看当前版本 Reviewer 复核历史"
-            ):
-                show_reviewer_history(
-                    candidate["id"],
-                    version_id,
-                )
-        else:
-            st.warning("当前版本记录缺少版本 ID")
-    else:
-        st.warning("当前版本记录不存在或不唯一，无法读取质量报告")
-
-    # --------------------------------------------------------
-    # 9. 独立 AI Reviewer 复核
-    # --------------------------------------------------------
-
-    st.divider()
-
-    if version_id:
-        show_reviewer_recheck(candidate)
-    else:
-        st.warning("无法确认当前版本，暂不可执行 Reviewer 复核")
-
-    # --------------------------------------------------------
-    # 10. 完整质量复检
-    # --------------------------------------------------------
-
-    st.divider()
-    show_quality_recheck(candidate)
-
-    # --------------------------------------------------------
-    # 11. 编辑
-    # --------------------------------------------------------
-
-    st.divider()
-
-    with st.expander("编辑测试用例"):
-        edit_candidate_form(candidate)
-
-    # --------------------------------------------------------
-    # 12. 人工审核
-    # --------------------------------------------------------
-
-    st.divider()
-    show_manual_review_actions(candidate)
-
-    # --------------------------------------------------------
-    # 13. 版本历史
-    # --------------------------------------------------------
-
-    st.divider()
-
-    with st.expander("查看版本历史"):
-        show_version_history(candidate["id"])
-
-    # --------------------------------------------------------
-    # 14. 人工审核历史
-    # --------------------------------------------------------
-
-    st.divider()
-
-    with st.expander("查看人工审核历史"):
-        show_manual_review_history(candidate["id"])
-
-    # --------------------------------------------------------
-    # 15. Excel 导出
-    # --------------------------------------------------------
-
-    st.divider()
-    show_export(batch_id)
+    st.html(table_html)
 
 
 if __name__ == "__main__":

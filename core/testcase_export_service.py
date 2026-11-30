@@ -307,8 +307,9 @@ def _create_traceability_sheet(
 
 def _collect_export_items(
     batch_id: str,
+    include_unreviewed: bool = False,
 ) -> list[dict]:
-    """收集已审核通过的候选用例及其来源数据。"""
+    """收集符合导出条件的候选用例及其来源数据。"""
 
     batch = batch_repo.get_generation_batch(
         batch_id
@@ -334,20 +335,26 @@ def _collect_export_items(
         batch_id
     )
 
-    approved_candidates = [
+    export_candidates = [
         candidate
         for candidate in candidates
-        if candidate["manual_review_status"] == "approved"
+        if not candidate.get("is_deleted", False)
+        and (
+            include_unreviewed
+            or candidate.get("manual_review_status") == "approved"
+        )
     ]
 
-    if not approved_candidates:
+    if not export_candidates:
+        if include_unreviewed:
+            raise ValueError("当前生成批次没有可导出的候选用例")
         raise ValueError(
             "当前生成批次没有人工审核通过的候选用例，无法导出"
         )
 
     export_items = []
 
-    for candidate_record in approved_candidates:
+    for candidate_record in export_candidates:
 
         point_record = batch_point_repo.get_batch_point_by_id(
             candidate_record["batch_point_id"]
@@ -405,6 +412,7 @@ def _collect_export_items(
 def export_approved_testcases(
     batch_id: str,
     output_path: str,
+    include_unreviewed: bool = False,
 ) -> dict:
     """
     导出指定生成批次中人工审核通过的候选用例。
@@ -435,7 +443,8 @@ def export_approved_testcases(
 
     # 收集已审核通过的候选及来源追溯数据
     export_items = _collect_export_items(
-        batch_id
+        batch_id,
+        include_unreviewed=include_unreviewed,
     )
 
     # 创建工作簿

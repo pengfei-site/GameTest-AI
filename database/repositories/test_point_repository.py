@@ -72,14 +72,18 @@ def create_test_points(
     batch_id: str,
     points: list,
     review_report=None,
+    manual_review_status: str = "pending",
 ) -> list[dict]:
     """
     批量创建测试点。
 
     original_content 和 current_content 初始内容一致。
-    人工审核状态默认为 pending。
+    人工审核状态由调用方指定，默认保持 pending。
     每条测试点创建时同步写入 created 历史。
     """
+
+    if manual_review_status not in {"pending", "approved"}:
+        raise ValueError("无效的初始人工审核状态")
 
     if not points:
         raise ValueError("测试点列表不能为空")
@@ -156,7 +160,7 @@ def create_test_points(
                     ai_review_status,
                     manual_review_status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, 'pending')
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     point_uuid,
@@ -165,6 +169,7 @@ def create_test_points(
                     content_json,
                     content_json,
                     ai_status,
+                    manual_review_status,
                 )
             )
 
@@ -266,6 +271,68 @@ def list_test_points(
     ]
 
 
+
+def list_test_points_by_document_version(
+    project_id: str,
+    document_id: str,
+    include_deleted: bool = False,
+    manual_review_status: str | None = None,
+    requirement_analysis_id: str | None = None,
+) -> list[dict]:
+    """
+    查询指定需求文档版本下的全部测试点。
+
+    默认查询需求文档版本下的全部分析记录所生成的测试点；
+    传入 requirement_analysis_id 时，仅查询指定分析记录生成的测试点。
+    """
+    if not project_id or not document_id:
+        raise ValueError("项目 ID 和需求文档版本 ID 不能为空")
+
+    sql = """
+        SELECT tp.*
+        FROM test_points tp
+        INNER JOIN generation_batches gb
+            ON gb.id = tp.batch_id
+        INNER JOIN requirement_analyses ra
+            ON ra.id = gb.requirement_analysis_id
+        INNER JOIN documents d
+            ON d.id = ra.document_id
+           AND d.project_id = gb.project_id
+        WHERE gb.project_id = ?
+          AND ra.document_id = ?
+    """
+
+    params = [project_id, document_id]
+
+    if requirement_analysis_id is not None:
+        sql += " AND ra.id = ?"
+        params.append(requirement_analysis_id)
+
+    if not include_deleted:
+        sql += " AND tp.is_deleted = 0"
+
+    if manual_review_status is not None:
+        if manual_review_status not in {
+            "pending",
+            "approved",
+            "rejected",
+        }:
+            raise ValueError("无效的人工审核状态")
+
+        sql += " AND tp.manual_review_status = ?"
+        params.append(manual_review_status)
+
+    sql += " ORDER BY tp.point_id ASC, tp.created_at ASC"
+
+    with get_connection() as conn:
+        rows = conn.execute(sql, params).fetchall()
+
+    return [
+        _parse_test_point(row)
+        for row in rows
+    ]
+
+
 def list_test_point_history(
     test_point_id: str,
 ) -> list[dict]:
@@ -301,7 +368,7 @@ def edit_test_point(
     - current_content 更新为人工编辑后的内容
     - 人工审核状态恢复为 pending
     - 清空当前审核意见和审核时间
-    - 保留 AI 审查状态
+    - 保持原有 AI 审核状态不变
     - 保存完整编辑前后快照
     - 同一事务中写入 edited 历史
     """
@@ -338,18 +405,14 @@ def edit_test_point(
 
         content_json = _serialize(new_content)
 
-        # 编辑前完整快照。
-        before_data = {
-            "point_id": row["point_id"],
-            "original_content": json.loads(row["original_content"]),
-            "current_content": json.loads(row["current_content"]),
-            "ai_review_status": row["ai_review_status"],
-            "manual_review_status": row["manual_review_status"],
-            "manual_comment": row["manual_comment"],
-            "reviewed_at": row["reviewed_at"],
-            "is_deleted": row["is_deleted"],
-            "deleted_at": row["deleted_at"],
-        }
+        # 编辑前完整快照：保留 test_points 当前记录的全部字段。
+        before_data = dict(row)
+        before_data["original_content"] = json.loads(
+            before_data["original_content"]
+        )
+        before_data["current_content"] = json.loads(
+            before_data["current_content"]
+        )
 
         conn.execute(
             """
@@ -377,22 +440,14 @@ def edit_test_point(
             (test_point_id,)
         ).fetchone()
 
-        # 编辑后完整快照。
-        after_data = {
-            "point_id": updated_row["point_id"],
-            "original_content": json.loads(
-                updated_row["original_content"]
-            ),
-            "current_content": json.loads(
-                updated_row["current_content"]
-            ),
-            "ai_review_status": updated_row["ai_review_status"],
-            "manual_review_status": updated_row["manual_review_status"],
-            "manual_comment": updated_row["manual_comment"],
-            "reviewed_at": updated_row["reviewed_at"],
-            "is_deleted": updated_row["is_deleted"],
-            "deleted_at": updated_row["deleted_at"],
-        }
+        # 编辑后完整快照：保留 test_points 更新后的全部字段。
+        after_data = dict(updated_row)
+        after_data["original_content"] = json.loads(
+            after_data["original_content"]
+        )
+        after_data["current_content"] = json.loads(
+            after_data["current_content"]
+        )
 
         conn.execute(
             """
