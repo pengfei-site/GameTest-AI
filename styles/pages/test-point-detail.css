@@ -466,3 +466,7 @@ div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"]:
 }
 .tp-status, .tp-pill { border-radius: var(--gt-radius-pill); }
 .tp-list-table, .tp-list-wrap { color: var(--gt-text); background: var(--gt-surface); }
+
+
+/* Dark theme: test-point scope summary */
+/* Test point and test case detail hero / scope blocks */
