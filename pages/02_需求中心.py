@@ -353,7 +353,6 @@ for item in project_documents:
     document_groups.setdefault(item["document_key"], []).append(item)
 
 total_document_count = len(document_groups)
-total_active_versions = sum(1 for item in project_documents if item.get("is_active") and not item["is_deleted"])
 total_history_versions = len(project_documents)
 
 project_name = html.escape(str(selected_project.get("name") or "未命名项目"))
@@ -405,11 +404,11 @@ with project_col:
 
 with stats_col:
     with st.container(key="document_project_stats"):
-        metric_cols = st.columns(3, gap="small")
+        metric_cols = st.columns(2, gap="small")
         for col, value, label in zip(
             metric_cols,
-            [total_document_count, total_active_versions, total_history_versions],
-            ["需求文档", "有效版本", "历史版本"],
+            [total_document_count, total_history_versions],
+            ["需求文档", "历史版本"],
         ):
             with col:
                 st.metric(label, value)
