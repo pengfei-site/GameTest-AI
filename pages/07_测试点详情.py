@@ -1395,26 +1395,22 @@ with document_id_col:
         f"文档标识：{selected_document.get('document_key') or selected_document.get('id')}"
     )
 with action_col:
-    if st.button(
-        "查看测试用例",
-        key=f"open_testcase_detail_{selected_document_id}",
-        type="primary",
+    source_point_batch_id = (
+        ""
+        if selected_batch_key == "__NO_BATCH__"
+        else str(selected_batch_key)
+    )
+    st.page_link(
+        "pages/08_测试用例详情.py",
+        label="查看测试用例",
         icon=":material/list_alt:",
         width="stretch",
-    ):
-        source_point_batch_id = (
-            ""
-            if selected_batch_key == "__NO_BATCH__"
-            else str(selected_batch_key)
-        )
-        # 页面切换时同时通过 session_state 和 URL 传递定位信息，避免 query_params 丢失。
-        st.session_state["testcase_detail_project_id"] = str(selected_project_id)
-        st.session_state["testcase_detail_document_id"] = str(selected_document_id)
-        st.session_state["testcase_detail_source_point_batch_id"] = source_point_batch_id
-        st.query_params["testcase_project_id"] = str(selected_project_id)
-        st.query_params["testcase_document_id"] = str(selected_document_id)
-        st.query_params["testcase_source_point_batch_id"] = source_point_batch_id
-        st.switch_page("pages/08_测试用例详情.py")
+        query_params={
+            "testcase_project_id": str(selected_project_id),
+            "testcase_document_id": str(selected_document_id),
+            "testcase_source_point_batch_id": source_point_batch_id,
+        },
+    )
 
 # 无测试点生成批次时保留测试点生成入口。
 generation_message = st.session_state.pop(
