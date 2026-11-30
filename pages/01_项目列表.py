@@ -349,7 +349,9 @@ else:
                         ):
                             selected_project_id = str(project["id"])
                             st.session_state["project_detail_target_id"] = selected_project_id
-                            st.query_params["project_id"] = selected_project_id
-                            st.switch_page("pages/05_项目详情.py")
+                            st.switch_page(
+                                "pages/05_项目详情.py",
+                                query_params={"project_id": selected_project_id},
+                            )
 
 
