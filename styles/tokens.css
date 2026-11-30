@@ -1,52 +1,52 @@
-/* GameTest AI — Design tokens
-   Shared semantic tokens. Theme-specific values live in themes.css. */
-/* The active color scheme is controlled by Streamlit's Light/Dark theme. */
+/* GameTest AI — semantic design tokens
+   Neutral workspace foundation. Theme values are mapped in themes.css. */
 :root {
-  --gt-brand: #356FE5;
-  --gt-brand-hover: #285CC7;
-  --gt-brand-soft: #EAF1FF;
-  --gt-brand-subtle: rgba(53, 111, 229, .10);
+  --gt-brand: #3F756B;
+  --gt-brand-hover: #315F57;
+  --gt-brand-soft: #E8F1ED;
+  --gt-brand-subtle: rgba(63,117,107,.10);
 
-  --gt-bg: #F5F7FB;
+  --gt-bg: #F4F6F3;
   --gt-surface: #FFFFFF;
-  --gt-surface-soft: #F8FAFD;
-  --gt-surface-hover: #F0F4FA;
+  --gt-surface-soft: #F8FAF7;
+  --gt-surface-hover: #F0F4F0;
   --gt-surface-raised: #FFFFFF;
 
-  --gt-text: #172033;
-  --gt-text-secondary: #5F6F85;
-  --gt-text-muted: #8794A7;
+  --gt-text: #202A26;
+  --gt-text-secondary: #66736C;
+  --gt-text-muted: #89958E;
   --gt-text-inverse: #FFFFFF;
 
-  --gt-border: #E4EAF2;
-  --gt-border-strong: #CFD8E5;
-  --gt-divider: #E9EEF5;
+  --gt-border: #E3E8E1;
+  --gt-border-strong: #CFD8D0;
+  --gt-divider: #E9EDE8;
 
-  --gt-success: #16845B;
-  --gt-success-bg: #EAF7F0;
-  --gt-success-border: #C6E9D5;
-  --gt-warning: #A96812;
-  --gt-warning-bg: #FFF5E5;
-  --gt-warning-border: #F3DEB7;
-  --gt-danger: #C74646;
-  --gt-danger-bg: #FDEEEE;
-  --gt-danger-border: #F4CCCC;
-  --gt-info: #356FE5;
-  --gt-info-bg: #EAF1FF;
-  --gt-info-border: #CAD9FF;
+  --gt-success: #287A55;
+  --gt-success-bg: #EAF4ED;
+  --gt-success-border: #CFE4D5;
+  --gt-warning: #98651C;
+  --gt-warning-bg: #F8F1E4;
+  --gt-warning-border: #EAD9B8;
+  --gt-danger: #B64F4B;
+  --gt-danger-bg: #F8ECEB;
+  --gt-danger-border: #EBCFCD;
+  --gt-info: #47766C;
+  --gt-info-bg: #EAF1EF;
+  --gt-info-border: #D0E0DB;
 
-  --gt-sidebar-bg: #FFFFFF;
-  --gt-sidebar-surface: #F8FAFD;
-  --gt-sidebar-text: #344054;
-  --gt-sidebar-muted: #748198;
-  --gt-sidebar-border: #E4EAF2;
-  --gt-sidebar-active: rgba(53,111,229,.10);
+  --gt-sidebar-bg: #FBFCFA;
+  --gt-sidebar-surface: #F3F6F2;
+  --gt-sidebar-text: #27342E;
+  --gt-sidebar-muted: #78857D;
+  --gt-sidebar-border: #E5EAE3;
+  --gt-sidebar-active: rgba(63,117,107,.10);
+  --gt-sidebar-hover: rgba(32,42,38,.045);
 
-  --gt-radius-xs: 5px;
-  --gt-radius-sm: 8px;
-  --gt-radius-md: 12px;
-  --gt-radius-lg: 16px;
-  --gt-radius-xl: 20px;
+  --gt-radius-xs: 4px;
+  --gt-radius-sm: 7px;
+  --gt-radius-md: 10px;
+  --gt-radius-lg: 13px;
+  --gt-radius-xl: 16px;
   --gt-radius-pill: 999px;
 
   --gt-space-1: 4px;
@@ -59,22 +59,21 @@
   --gt-space-10: 40px;
   --gt-space-12: 48px;
 
-  --gt-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  --gt-font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
   --gt-font-size-xs: 12px;
   --gt-font-size-sm: 13px;
   --gt-font-size-md: 14px;
   --gt-font-size-lg: 15px;
   --gt-font-size-xl: 18px;
   --gt-font-size-2xl: 26px;
-  --gt-line-height: 1.65;
+  --gt-line-height: 1.6;
 
-  --gt-shadow-sm: 0 1px 3px rgba(23,32,51,.04), 0 2px 8px rgba(23,32,51,.03);
-  --gt-shadow-md: 0 4px 14px rgba(23,32,51,.07);
-  --gt-shadow-lg: 0 12px 32px rgba(23,32,51,.10);
-  --gt-focus-ring: 0 0 0 3px rgba(53,111,229,.18);
-  --gt-transition: 160ms ease;
+  --gt-shadow-sm: 0 1px 2px rgba(28,42,34,.035);
+  --gt-shadow-md: 0 4px 12px rgba(28,42,34,.055);
+  --gt-shadow-lg: 0 10px 24px rgba(28,42,34,.08);
+  --gt-focus-ring: 0 0 0 3px rgba(63,117,107,.18);
+  --gt-transition: 150ms ease;
 
-  /* Backward-compatible aliases used by existing page styles. */
   --gt-primary: var(--gt-brand);
   --gt-primary-hover: var(--gt-brand-hover);
   --gt-primary-light: var(--gt-brand-soft);
