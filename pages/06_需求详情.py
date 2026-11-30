@@ -727,17 +727,10 @@ def edit_question_resolution_dialog(
     """在弹窗中编辑并保存待确认问题的确认内容。"""
     st.html("""
     <style>
-    /* 只定位编辑弹窗本体，不修改遮罩层/外层容器的布局。 */
+    /* 仅将整个编辑弹窗向下微移，保留弹窗内部及原生布局样式。 */
     [data-testid="stDialog"] [role="dialog"] {
-        position: fixed !important;
-        top: 50% !important;
-        left: 50% !important;
-        right: auto !important;
-        bottom: auto !important;
-        transform: translate(-50%, -50%) !important;
-        margin: 0 !important;
-        max-height: calc(100vh - 2rem) !important;
-        overflow-y: auto !important;
+        position: relative !important;
+        top: 40px !important;
     }
     </style>
     """)
