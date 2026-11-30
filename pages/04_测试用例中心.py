@@ -293,13 +293,23 @@ def main():
         document = entry["document"]
         document_id = str(document.get("id") or "")
         document_name = str(document.get("document_name") or "未命名需求")
-        current_batch = effective_test_point_batch_by_document.get(document_id)
+        current_point_batch = effective_test_point_batch_by_document.get(document_id)
+        current_analysis_id = str(
+            (current_point_batch or {}).get("requirement_analysis_id") or ""
+        )
+        testcase_batches = (
+            list_test_case_generation_batches(
+                project_id,
+                requirement_analysis_id=current_analysis_id,
+            )
+            if current_analysis_id
+            else []
+        )
+        current_batch = testcase_batches[0] if testcase_batches else None
         batch_label = (
-            f"{current_batch.get('module') or '未命名批次'} | "
-            f"{get_status_label(current_batch.get('final_status'))} | "
-            f"{str(current_batch.get('id') or '')[:8]}"
+            str(current_batch.get("id") or "暂无")
             if current_batch
-            else "暂无当前批次"
+            else "暂无用例批次"
         )
 
         if current_batch:
