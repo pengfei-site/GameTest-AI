@@ -1399,6 +1399,7 @@ with action_col:
         "查看测试用例",
         key=f"open_testcase_detail_{selected_document_id}",
         type="primary",
+        icon=":material/list_alt:",
         width="stretch",
     ):
         source_point_batch_id = (
