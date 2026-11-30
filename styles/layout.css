@@ -6,9 +6,8 @@
 }
 [data-testid="stMain"] {
   background: var(--gt-bg);
-}.gt-section {
-  margin-top: var(--gt-space-8);
 }
+
 @media (max-width: 1100px) {
   .block-container {
     padding-left: 24px;
