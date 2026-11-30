@@ -1,0 +1,24 @@
+/* Minimal reset scoped to the Streamlit application. */
+.stApp,
+.stApp *,
+[data-testid="stSidebar"],
+[data-testid="stSidebar"] * {
+  box-sizing: border-box;
+}
+.stApp {
+  min-height: 100vh;
+  background: var(--gt-bg);
+  color: var(--gt-text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.stApp a {
+  color: var(--gt-brand);
+}
+.stApp a:hover {
+  color: var(--gt-brand-hover);
+}
+.stApp hr,
+[data-testid="stDivider"] {
+  border-color: var(--gt-divider) !important;
+}
