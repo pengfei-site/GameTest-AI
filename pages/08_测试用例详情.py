@@ -1705,7 +1705,7 @@ def show_candidate_statistics(candidates):
 # ============================================================
 
 def build_export_excel_data(batch_id, output_file):
-    """生成 Excel，保存到项目根目录 exports 文件夹，并返回文件内容。"""
+    """生成最新 Excel，保存到项目根目录 exports 文件夹，并返回文件内容。"""
     output_file = Path(output_file)
     output_file.parent.mkdir(parents=True, exist_ok=True)
 
@@ -1718,7 +1718,7 @@ def build_export_excel_data(batch_id, output_file):
     if not result.get("success"):
         raise RuntimeError(result.get("error", "导出失败"))
 
-    if not output_file.exists():
+    if not output_file.is_file():
         raise RuntimeError("导出服务未生成 Excel 文件")
 
     export_data = output_file.read_bytes()
@@ -1728,73 +1728,26 @@ def build_export_excel_data(batch_id, output_file):
     return export_data
 
 
-def mark_export_downloaded(batch_id):
-    """记录下载按钮已点击，在本轮页面执行中显示成功 Toast。"""
-    st.session_state[f"tc_export_downloaded_{batch_id}"] = True
+def notify_export_started():
+    """提示用户已触发本次导出；实际生成由 download_button 的延迟函数执行。"""
+    st.toast("已开始重新生成最新测试用例，正在准备下载...", icon="📥")
 
 
 def show_export(batch_id):
     export_dir = Path(__file__).resolve().parent.parent / "exports"
-    export_timestamp_key = f"tc_export_timestamp_{batch_id}"
-    timestamp = st.session_state.setdefault(
-        export_timestamp_key,
-        datetime.now().strftime("%Y%m%d_%H%M%S"),
-    )
-    file_name = f"testcases_{batch_id[:8]}_{timestamp}.xlsx"
-    output_file = export_dir / file_name
-    export_data_key = f"tc_export_data_{batch_id}"
-    export_error_key = f"tc_export_error_{batch_id}"
 
-    # 下载数据渲染前必须准备完成；同时检查磁盘文件，避免 session_state
-    # 中残留旧缓存、但 exports 文件实际不存在时跳过重新生成。
-    cached_export = st.session_state.get(export_data_key)
-    export_file_exists = output_file.is_file()
-
-    if not export_file_exists or not cached_export:
-        st.session_state.pop(export_error_key, None)
-        st.session_state.pop(export_data_key, None)
-        try:
-            with st.spinner("正在生成并保存 Excel 文件..."):
-                export_bytes = build_export_excel_data(batch_id, output_file)
-
-            # 再次确认文件确实写入 exports，不能只依赖返回的内存数据。
-            if not output_file.is_file():
-                raise RuntimeError(
-                    f"Excel 未成功保存到 exports 文件夹：{output_file}"
-                )
-
-            saved_bytes = output_file.read_bytes()
-            if not saved_bytes:
-                raise RuntimeError("exports 文件夹中的 Excel 文件为空")
-
-            st.session_state[export_data_key] = {
-                "data": saved_bytes,
-                "file_name": file_name,
-                "output_path": str(output_file.resolve()),
-            }
-        except Exception as exc:
-            st.session_state[export_error_key] = str(exc)
-
-    export_error = st.session_state.get(export_error_key)
-    if export_error:
-        st.error(f"导出失败：{export_error}")
-        if st.button(
-            "重新生成 Excel",
-            key=f"tc-export-retry-{batch_id}",
-            width="stretch",
-        ):
-            st.session_state.pop(export_error_key, None)
-            st.rerun()
-        return
-
-    export_data = st.session_state.get(export_data_key)
-    if not export_data:
-        return
+    # 下载按钮的 data callable 会在每次点击时执行。
+    # 时间戳在 callable 内生成，确保每次点击都保存为独立的新文件。
+    def generate_latest_export():
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        file_name = f"testcases_{batch_id[:8]}_{timestamp}.xlsx"
+        output_file = export_dir / file_name
+        return build_export_excel_data(batch_id, output_file)
 
     st.download_button(
         label="导出用例",
-        data=export_data["data"],
-        file_name=export_data["file_name"],
+        data=generate_latest_export,
+        file_name=f"testcases_{batch_id[:8]}.xlsx",
         mime=(
             "application/vnd.openxmlformats-officedocument."
             "spreadsheetml.sheet"
@@ -1802,14 +1755,9 @@ def show_export(batch_id):
         key=f"tc-export-button-{batch_id}",
         type="primary",
         width="stretch",
-        on_click=mark_export_downloaded,
-        args=(batch_id,),
-        help="点击后直接下载已准备好的 Excel 文件。",
+        on_click=notify_export_started,
+        help="每次点击都会重新生成最新用例，保存到服务器 exports 文件夹并直接下载。",
     )
-
-    if st.session_state.pop(f"tc_export_downloaded_{batch_id}", False):
-        st.toast("测试用例导出成功！", icon="✅")
-
 
 
 # ============================================================
