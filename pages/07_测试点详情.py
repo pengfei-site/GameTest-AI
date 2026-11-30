@@ -223,6 +223,31 @@ st.html("""
 .tp-list-tag-danger { color: #F56C6C; background: #FEF0F0; }
 .tp-list-tag-neutral { color: #909399; background: #F4F4F5; }
 .tp-list-id { color: #606266; white-space: nowrap; }
+
+/* 测试点生成按钮固定使用红色，避免 primary 主题状态覆盖按钮颜色。 */
+div[class*="st-key-generate_test_points_"] button,
+div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"] {
+    color: #FFFFFF !important;
+    background: #D92D20 !important;
+    background-color: #D92D20 !important;
+    border: 1px solid #D92D20 !important;
+    box-shadow: none !important;
+}
+div[class*="st-key-generate_test_points_"] button:hover:not(:disabled),
+div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"]:hover:not(:disabled) {
+    color: #FFFFFF !important;
+    background: #B42318 !important;
+    background-color: #B42318 !important;
+    border-color: #B42318 !important;
+}
+div[class*="st-key-generate_test_points_"] button:disabled,
+div[class*="st-key-generate_test_points_"] [data-testid="stBaseButton-primary"]:disabled {
+    color: #FFFFFF !important;
+    background: #EFA39D !important;
+    background-color: #EFA39D !important;
+    border-color: #EFA39D !important;
+    opacity: 1 !important;
+}
 @media (max-width: 640px) {
     .tp-list-table { min-width: 760px; }
 }
@@ -1419,26 +1444,7 @@ def run_test_point_generation_dialog(
         st.caption("本次生成未能完成，请检查错误信息后重试。")
 
 
-if not has_generation_batches:
-    if st.button(
-        "测试点生成",
-        key=f"generate_test_points_{selected_document_id}",
-        type="primary",
-        width="stretch",
-        disabled=not active_analysis_id or selected_project.get("status") != "active",
-        help=(
-            "请先完成当前需求版本的结构化分析。"
-            if not active_analysis_id
-            else "归档项目不能生成新的测试点批次。"
-            if selected_project.get("status") != "active"
-            else None
-        ),
-    ):
-        run_test_point_generation_dialog(
-            project_id=selected_project_id,
-            document_id=selected_document_id,
-            requirement_analysis_id=active_analysis_id,
-        )
+# 测试点生成入口统一放在空列表提示下方，避免与需求/批次信息混排。
 
 selected_batch_points = [
     point for point in all_document_points
@@ -1655,6 +1661,44 @@ if include_deleted:
 
 if not test_points:
     st.info("当前筛选条件下没有测试点。")
+
+    if not has_generation_batches:
+        generation_confirm_key = (
+            f"generate_test_points_confirmed_{selected_document_id}"
+        )
+        generation_confirmed = bool(
+            st.session_state.get(generation_confirm_key, False)
+        )
+        if st.button(
+            "测试点生成",
+            key=f"generate_test_points_{selected_document_id}",
+            type="primary",
+            width="stretch",
+            disabled=(
+                not generation_confirmed
+                or not active_analysis_id
+                or selected_project.get("status") != "active"
+            ),
+            help=(
+                "请先完成当前需求版本的结构化分析。"
+                if not active_analysis_id
+                else "归档项目不能生成新的测试点批次。"
+                if selected_project.get("status") != "active"
+                else "请先在下方勾选确认，再启动 AI 测试点生成。"
+                if not generation_confirmed
+                else None
+            ),
+        ):
+            run_test_point_generation_dialog(
+                project_id=selected_project_id,
+                document_id=selected_document_id,
+                requirement_analysis_id=active_analysis_id,
+            )
+
+        st.checkbox(
+            "我已确认当前需求版本内容，确认使用此版本启动 AI 测试点生成",
+            key=generation_confirm_key,
+        )
 
 else:
     # 使用透明按钮覆盖每条测试点的列表行，点击行内空白/内容区域展开或收起。
