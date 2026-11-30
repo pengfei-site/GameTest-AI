@@ -136,17 +136,3 @@ div[data-testid="stVerticalBlockBorderWrapper"]:has([class*="st-key-project_deta
     height: 40px;
   }
 }
-
-
-/* Project detail */
-[data-gt-theme="dark"] .detail-metric-icon {
-    background: var(--gt-info-bg) !important;
-}
-[data-gt-theme="dark"] .status-active {
-    color: var(--gt-success) !important;
-    background: var(--gt-success-bg) !important;
-}
-[data-gt-theme="dark"] .status-archived {
-    color: var(--gt-text-secondary) !important;
-    background: var(--gt-surface-soft) !important;
-}
