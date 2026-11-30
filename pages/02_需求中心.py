@@ -471,6 +471,7 @@ else:
         name = str(doc.get("document_name") or "未命名文档")
         version = f"Ver. {doc.get('version') or 1}"
         created_at = str(doc.get("created_at") or "未知")
+        version_count = str(entry.get("version_count") or 0)
         document_key_value = str(doc.get("document_key") or "")
         detail_url = (
             "/requirement-detail"
@@ -482,6 +483,7 @@ else:
             f'<td class="gt-tapd-name"><a href="{html.escape(detail_url, quote=True)}">{html.escape(name)}</a></td>'
             f'<td class="gt-tapd-version">{html.escape(version)}</td>'
             f'<td class="gt-tapd-created">{html.escape(created_at)}</td>'
+            f'<td class="gt-tapd-count">{html.escape(version_count)}</td>'
             "</tr>"
         )
 
@@ -526,7 +528,9 @@ else:
     .gt-tapd-table thead th:nth-child(2),
     .gt-tapd-table tbody td:nth-child(2) { width: 18%; color: #606266; }
     .gt-tapd-table thead th:nth-child(3),
-    .gt-tapd-table tbody td:nth-child(3) { width: 27%; color: #606266; }
+    .gt-tapd-table tbody td:nth-child(3) { width: 22%; color: #606266; }
+    .gt-tapd-table thead th:nth-child(4),
+    .gt-tapd-table tbody td:nth-child(4) { width: 15%; color: #606266; }
     .gt-tapd-table .gt-tapd-name a {
         color: #303133;
         text-decoration: none;
@@ -543,7 +547,7 @@ else:
     """)
     table_html = (
         '<div class="gt-tapd-wrap"><table class="gt-tapd-table">'
-        '<thead><tr><th>需求名称</th><th>当前版本</th><th>创建时间</th></tr></thead>'
+        '<thead><tr><th>需求名称</th><th>当前版本</th><th>创建时间</th><th>历史版本数量</th></tr></thead>'
         '<tbody>' + "".join(table_rows) + '</tbody></table></div>'
     )
     st.html(table_html)
