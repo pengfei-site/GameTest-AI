@@ -870,12 +870,6 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
 
         elif selected_key == "business_rules":
             rules = groups["business_rules"]
-            keyword = st.text_input(
-                "搜索业务规则",
-                placeholder="输入规则编号、内容或需求依据",
-                key=f"analysis_rule_search_{document_id}_{record_index}_{section_title}",
-            ).strip().lower()
-
             rows = []
             for idx, rule in enumerate(rules, start=1):
                 rule_id = _analysis_text(rule, "rule_id") or f"BR-{idx:03d}"
@@ -884,12 +878,8 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                     if isinstance(rule, dict)
                     else str(rule)
                 )
-                source = _analysis_text(rule, "source_text")
-                if keyword and keyword not in f"{rule_id} {body} {source}".lower():
-                    continue
                 rows.append({"key": f"rule-{idx}", "cells": [rule_id, body or "暂无规则内容"]})
 
-            st.caption(f"显示 {len(rows)} / {len(rules)} 条业务规则")
             _render_analysis_list(
                 ["规则编号", "业务规则"], rows, [16, 84],
                 "analysis-list-business-rules",
