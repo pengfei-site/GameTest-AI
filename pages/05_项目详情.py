@@ -6,43 +6,9 @@ from database.connection import get_connection
 from database.repositories.project_repository import get_project, update_project, archive_project, restore_project
 
 
-st.html("""
-<style>
-.detail-section-title{color:#1E293B;font-size:18px;font-weight:750;margin:0 0 5px}
-.detail-section-desc{color:#64748B;font-size:12px;line-height:1.7;margin-bottom:16px}
-.detail-metric-card{display:flex;align-items:center;gap:14px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:18px 17px;min-height:108px;height:100%;box-shadow:0 2px 8px rgba(30,41,59,.035);transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
-.detail-metric-card:hover{border-color:#BFDBFE;box-shadow:0 5px 16px rgba(30,41,59,.07);transform:translateY(-2px)}
-.detail-metric-icon{display:flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;border-radius:12px;background:#EFF6FF;font-size:21px}
-.detail-metric-content{min-width:0}
-.detail-metric-label{color:#64748B;font-size:13px;font-weight:650;margin-bottom:8px;line-height:1.5}
-.detail-metric-value{color:#1E293B;font-size:29px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
-@media(max-width:700px){.detail-metric-card{padding:15px}.detail-metric-value{font-size:25px}.detail-metric-icon{flex-basis:40px;width:40px;height:40px}}
-.project-name{color:#1E293B;font-size:22px;font-weight:800;margin-bottom:10px;overflow-wrap:anywhere}
-.project-description{color:#64748B;font-size:13px;line-height:1.8;margin-top:12px}
-.project-meta{color:#64748B;font-size:12px;line-height:1.9}
-.status-pill{display:inline-block;border-radius:20px;padding:4px 10px;font-size:11px;font-weight:700}
-.status-active{color:#15803D;background:#DCFCE7}
-.status-archived{color:#475569;background:#F1F5F9}
-.relation-card{background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:18px;min-height:145px;box-shadow:0 2px 8px rgba(30,41,59,.035)}
-.relation-title{color:#1E293B;font-size:14px;font-weight:750;margin-bottom:12px}
-.relation-value{color:#1E293B;font-size:24px;font-weight:800;margin-bottom:5px}
-.relation-note{color:#64748B;font-size:12px;line-height:1.7}
-/* 项目详情基本信息卡片：覆盖 Streamlit 边框容器及内部内容层 */
-div[data-testid="stVerticalBlockBorderWrapper"]:has([class*="st-key-project_detail_card_"]),
-[class*="st-key-project_detail_card_"]{
-    background-color:#FFFFFF!important;
-    border:1px solid #E2E8F0!important;
-    border-radius:12px!important;
-    padding:18px 20px!important;
-    box-shadow:0 2px 8px rgba(30,41,59,.05)!important;
-}
-div[data-testid="stVerticalBlockBorderWrapper"]:has([class*="st-key-project_detail_card_"])>div,
-[class*="st-key-project_detail_card_"]>div,
-[class*="st-key-project_detail_card_"] [data-testid="stVerticalBlock"]{
-    background-color:#FFFFFF!important;
-}
-</style>
-""")
+# 页面专属样式由 styles/pages/project-detail.css 统一管理。
+
+
 
 
 @st.dialog("归档项目")
@@ -213,7 +179,6 @@ render_header(
     breadcrumb=["工作空间", "项目中心", "项目详情"],
 )
 
-status_class = "status-active" if is_active else "status-archived"
 created_at = html.escape(str(project.get("created_at") or "-"))
 updated_at = html.escape(str(project.get("updated_at") or "-"))
 archived_at = project.get("archived_at")
@@ -222,8 +187,8 @@ with st.container(border=True, key=f"project_detail_card_{project_id}"):
     info_left, info_right = st.columns([5, 2], vertical_alignment="center")
     with info_left:
         st.html(f"""
-        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-          <div class="gt-card-title" style="margin:0">🎮 {project_name}</div>
+        <div class="pd-project-heading">
+          <div class="pd-project-title">🎮 {project_name}</div>
           <span class="gt-status {'gt-status-success' if is_active else 'gt-status-neutral'}">● {status_label}</span>
         </div>
         """)
