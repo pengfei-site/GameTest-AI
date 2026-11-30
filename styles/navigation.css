@@ -1,5 +1,6 @@
 /* Sidebar and page navigation */
-[data-testid="stSidebar"] {
+[data-testid="stSidebar"],
+[data-testid="stSidebar"] > div:first-child {
   background: var(--gt-sidebar-bg) !important;
   border-right: 1px solid var(--gt-sidebar-border);
 }
