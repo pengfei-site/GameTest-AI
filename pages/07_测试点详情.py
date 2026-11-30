@@ -1423,7 +1423,7 @@ generation_message = st.session_state.pop(
 if generation_message:
     st.success(generation_message)
 
-@st.dialog(" ", width="small")
+@st.dialog(" ", width="small", dismissible=False)
 def run_test_point_generation_dialog(
     project_id: str,
     document_id: str,
