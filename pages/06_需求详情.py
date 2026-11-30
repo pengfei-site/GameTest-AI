@@ -700,6 +700,43 @@ def _save_question_resolution(analysis_id: str, question_id: str, resolution: st
         st.error(f"保存确认内容失败：{exc}")
 
 
+@st.dialog("编辑确认内容", width="medium")
+def edit_question_resolution_dialog(
+    analysis_id: str,
+    question_id: str,
+    current_resolution: str,
+) -> None:
+    """在弹窗中编辑并保存待确认问题的确认内容。"""
+    edited_resolution = st.text_area(
+        "确认内容",
+        value=current_resolution,
+        key=f"question_resolution_dialog_input_{analysis_id}_{question_id}",
+        height=180,
+        placeholder="请输入确认内容",
+        label_visibility="collapsed",
+    )
+    save_col, cancel_col = st.columns(2, gap="small")
+    with save_col:
+        if st.button(
+            "保存",
+            key=f"question_resolution_dialog_save_{analysis_id}_{question_id}",
+            type="primary",
+            width="stretch",
+        ):
+            _save_question_resolution(
+                analysis_id,
+                question_id,
+                edited_resolution,
+            )
+    with cancel_col:
+        if st.button(
+            "取消",
+            key=f"question_resolution_dialog_cancel_{analysis_id}_{question_id}",
+            width="stretch",
+        ):
+            st.rerun()
+
+
 def render_requirement_analysis(document: dict, section_title: str = "需求结构化分析") -> None:
     """以可筛选的工作台形式展示当前文档版本已保存的分析结果。"""
     document_id = str(document.get("id") or "").strip()
@@ -882,20 +919,28 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                     st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
                     # 外层紧凑布局会清除默认纵向间距，显式留出提示文字与表头之间的距离。
                     st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
-                    # 待确认问题列表沿用业务规则表格的表头、边框、单元格间距和文字样式。
-                    header_cols = st.columns([1.0, 4.2, 4.8], gap=None)
-                    for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容"]):
+                    # 待确认问题列表增加独立操作列，确认内容仅展示，不再通过点击内容直接编辑。
+                    header_cols = st.columns([1.0, 4.0, 4.5, 1.2], gap=None)
+                    for col, label in zip(
+                        header_cols,
+                        ["问题编号", "待确认问题", "确认内容", "操作"],
+                    ):
                         with col:
                             st.markdown(
                                 f'<div class="gt-question-table-head">{label}</div>',
                                 unsafe_allow_html=True,
                             )
-    
+
                     if not all_questions:
                         st.info("当前没有待确认问题。")
                     for row in all_questions:
                         body = row["body"]
-                        number_col, content_col, resolution_col = st.columns([1.0, 4.2, 4.8], gap=None)
+                        analysis_id = str(analysis.get("id") or "")
+                        question_id = row["question_id"]
+                        number_col, content_col, resolution_col, action_col = st.columns(
+                            [1.0, 4.0, 4.5, 1.2],
+                            gap=None,
+                        )
                         with number_col:
                             st.markdown(
                                 f'<div class="gt-question-table-cell gt-question-table-number">Q-{row["index"]:03d}</div>',
@@ -907,50 +952,25 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                                 unsafe_allow_html=True,
                             )
                         with resolution_col:
-                            analysis_id = str(analysis.get("id") or "")
-                            question_id = row["question_id"]
-                            edit_key = f"question_resolution_editing_{analysis_id}_{question_id}"
-                            if not st.session_state.get(edit_key, False):
-                                with st.container(key=f"question_resolution_display_{analysis_id}_{question_id}"):
-                                    if st.button(
-                                        row["resolution"] or "-",
-                                        key=f"question_resolution_click_{analysis_id}_{question_id}",
-                                        width="stretch",
-                                        type="tertiary",
-                                    ):
-                                        st.session_state[edit_key] = True
-                                        st.rerun()
-                            else:
-                                edited_resolution = st.text_area(
-                                    "确认内容",
-                                    value=row["resolution"],
-                                    key=f"question_resolution_input_{analysis_id}_{question_id}",
-                                    height=110,
-                                    placeholder="请输入确认内容",
-                                    label_visibility="collapsed",
+                            resolution_text = html.escape(row["resolution"] or "-").replace(
+                                "\n", "<br>"
+                            )
+                            st.markdown(
+                                f'<div class="gt-question-table-cell">{resolution_text}</div>',
+                                unsafe_allow_html=True,
+                            )
+                        with action_col:
+                            if st.button(
+                                "编辑",
+                                key=f"question_resolution_edit_{analysis_id}_{question_id}",
+                                width="stretch",
+                            ):
+                                edit_question_resolution_dialog(
+                                    analysis_id,
+                                    question_id,
+                                    row["resolution"],
                                 )
-                                save_col, cancel_col = st.columns(2, gap="small")
-                                with save_col:
-                                    if st.button(
-                                        "保存",
-                                        key=f"question_resolution_save_{analysis_id}_{question_id}",
-                                        type="primary",
-                                        width="stretch",
-                                    ):
-                                        _save_question_resolution(
-                                            analysis_id,
-                                            question_id,
-                                            edited_resolution,
-                                        )
-                                        st.session_state[edit_key] = False
-                                with cancel_col:
-                                    if st.button(
-                                        "取消",
-                                        key=f"question_resolution_cancel_{analysis_id}_{question_id}",
-                                        width="stretch",
-                                    ):
-                                        st.session_state[edit_key] = False
-                                        st.rerun()
+
 
             for idx, item in enumerate(values, start=1):
                 if selected_key in {"open_questions", "preconditions", "states", "exception_cases"}:
