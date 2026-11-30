@@ -1307,7 +1307,7 @@ with st.container(key="tp-scope-summary-card"):
         if selected_batch else "暂无"
     ))
     st.html(f"""
-    <div class="tp-scope-summary-value">所属项目：{project_name}　·　测试点批次：{batch_id_label}　·　生成时间：{batch_generated_at}　·　测试点批次数：{batch_count} 个</div>
+    <div class="tp-scope-summary-value">所属项目：{project_name}　·　测试点批次：{batch_id_label}　·　生成时间：{batch_generated_at}　·　测试点批次数量：{batch_count} 个</div>
     """)
 # 当前批次至少存在一条未逻辑删除的测试点，才允许进入测试用例详情。
 has_valid_batch_points = any(
