@@ -1,23 +1,17 @@
 
     .tc-manage-hero {
-        padding: 22px 26px;
         margin: 8px 0 24px 0;
-        border: 1px solid var(--gt-border);
-        border-radius: 16px;
-        background: linear-gradient(120deg, var(--gt-brand-soft) 0%, var(--gt-surface) 85%);
     }
 
     .tc-manage-hero-title {
         font-size: 22px;
         font-weight: 700;
-        color: var(--gt-text);
         margin-bottom: 7px;
     }
 
     .tc-manage-hero-desc {
         font-size: 14px;
         line-height: 1.7;
-        color: var(--gt-text-secondary);
     }
 
     .tc-manage-section {
@@ -31,12 +25,7 @@
 
     /* 需求信息卡片：沿用测试点详情页的标题、版本筛选和元信息布局。 */
     .st-key-tc-scope-summary-card {
-        background: var(--gt-surface);
-        border: 1px solid var(--gt-border);
-        border-radius: 12px;
-        padding: 20px 22px;
         margin: 0;
-        box-shadow: 0 2px 8px rgba(31,41,55,.04);
         box-sizing: border-box;
     }
     .st-key-tc-scope-summary-card [data-testid="stVerticalBlock"] {
@@ -45,7 +34,6 @@
     }
     .st-key-tc-scope-summary-card [data-testid="stElementContainer"] {
         margin-block: 0 !important;
-        padding-block: 0 !important;
     }
     .tc-scope-summary-label {
         color: var(--gt-text);
@@ -92,9 +80,6 @@
     .gt-tc-list-wrap {
         width: 100%;
         overflow-x: auto;
-        border: 1px solid var(--gt-border);
-        border-radius: 8px;
-        background: var(--gt-surface);
     }
     .gt-tc-list-table {
         width: 100%;
@@ -137,28 +122,10 @@
     .gt-tc-list-table th:nth-child(7), .gt-tc-list-table td:nth-child(7) { width: 15%; }
     .gt-tc-list-table th:nth-child(8), .gt-tc-list-table td:nth-child(8) { width: 13%; }
     .gt-tc-list-table td:first-child { color: var(--gt-text-secondary); }
-    
-
-/* Test-case detail page refinements */
-.tc-manage-hero,
-.st-key-tc-scope-summary-card,
-.gt-tc-list-wrap {
-  transition: border-color var(--gt-transition), box-shadow var(--gt-transition);
-}
-.tc-manage-hero {
-  border-radius: var(--gt-radius-lg);
-  box-shadow: var(--gt-shadow-sm);
-}
-.st-key-tc-scope-summary-card {
-  border-radius: var(--gt-radius-md);
-  box-shadow: var(--gt-shadow-sm);
-}
-.gt-tc-list-wrap { border-radius: var(--gt-radius-sm); }
 .gt-tc-list-table tbody tr:hover td {
   transition: background-color var(--gt-transition);
 }
 @media (max-width: 720px) {
-  .tc-manage-hero { padding: 18px; }
   .tc-scope-summary-label { font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) {
