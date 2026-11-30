@@ -559,95 +559,51 @@ def _analysis_text(item, *keys) -> str:
     return ""
 
 
-def _render_tapd_table(headers: list[str], rows: list[list[str]], widths: list[str] | None = None) -> None:
-    """使用业务规则统一的 TAPD 风格表格展示分析内容。"""
+def _render_analysis_list(headers, rows, widths, list_key, on_action=None):
+    """使用与测试点详情列表一致的 Streamlit 行布局展示需求分析内容。"""
     if not rows:
         st.info("暂无可展示内容。")
         return
-    header_html = "".join(f"<th>{html.escape(str(header))}</th>" for header in headers)
-    body_html = "".join(
-        "<tr>" + "".join(
-            f'<td class="gt-rule-table-cell">{html.escape(str(cell or ""))}</td>'
-            for cell in row
-        ) + "</tr>"
-        for row in rows
-    )
-    colgroup = ""
-    if widths:
-        colgroup = "<colgroup>" + "".join(
-            f'<col style="width:{width}">' for width in widths
-        ) + "</colgroup>"
+
     st.html("""
     <style>
-    .gt-rule-tapd-wrap { width:100%; overflow-x:auto; border:1px solid #E5E7EB; border-radius:8px; background:#FFFFFF; }
-    .gt-rule-tapd-table { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; color:#303133; font-size:13px; }
-    .gt-rule-tapd-table thead th { height:42px; padding:0 14px; text-align:left; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-weight:600; }
-    .gt-rule-tapd-table tbody td { padding:11px 14px; border-bottom:1px solid #EBEEF5; vertical-align:top; background:#FFFFFF; line-height:1.65; overflow-wrap:anywhere; white-space:pre-wrap; }
-    .gt-rule-tapd-table tbody tr:last-child td { border-bottom:0; }
-    .gt-rule-tapd-table tbody tr:hover td { background:#F8FAFD; }
-    .gt-rule-tapd-table tbody td:first-child { color:#5D50A8; font-weight:600; }
-    @media(max-width:760px) { .gt-rule-tapd-table { min-width:680px; } }
+    .tp-list-header-cell { min-height:42px; display:flex; align-items:center; padding:0 10px; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; white-space:nowrap; }
+    [class*="st-key-analysis-list-"] [data-testid="stVerticalBlock"] { gap:0 !important; row-gap:0 !important; }
+    [class*="st-key-analysis-list-"] [data-testid="stElementContainer"] { margin-block:0 !important; }
+    [class*="st-key-analysis-list-"] [data-testid="stElementContainer"]:has(.tp-list-header-cell) { margin-bottom:-1rem !important; padding-bottom:0 !important; }
+    .tp-list-row-cell { min-height:48px; height:auto; box-sizing:border-box; display:flex; align-items:center; padding:7px 10px; color:#303133; font-size:13px; white-space:normal; overflow:visible; overflow-wrap:anywhere; word-break:break-word; line-height:1.5; }
+    [class*="st-key-analysis-list-"] [class*="-row-"] { margin-bottom:-1rem !important; padding:0 2px !important; position:relative; border-bottom:1px solid #EBEEF5; background:#FFFFFF; }
+    [class*="st-key-analysis-list-"] [class*="-row-"]:hover { background:#F8FAFD; }
+    [class*="st-key-analysis-list-"] [class*="-row-"] > div[data-testid="stVerticalBlock"] { gap:0 !important; }
+    [class*="st-key-analysis-list-"] [class*="-row-"] [data-testid="stHorizontalBlock"] { align-items:center; gap:0.35rem; }
+    [class*="st-key-analysis-list-"] [class*="-row-"] [data-testid="stButton"] button { min-height:30px; padding:0 10px; font-size:12px; white-space:nowrap; }
     </style>
     """)
-    st.html(
-        '<div class="gt-rule-tapd-wrap"><table class="gt-rule-tapd-table">'
-        + colgroup + "<thead><tr>" + header_html + "</tr></thead>"
-        + "<tbody>" + body_html + "</tbody></table></div>"
-    )
 
-
-
-def _render_pending_question_table(
-    rows: list[dict],
-    analysis_id: str,
-) -> None:
-    """以紧凑的 Streamlit 行布局展示问题，并使用原生按钮打开编辑弹窗。"""
-    st.html("""
-    <style>
-    .st-key-pending-question-table { border:1px solid #E5E7EB; border-radius:8px; overflow:hidden; background:#FFFFFF; }
-    .st-key-pending-question-table [data-testid="stVerticalBlock"] { gap:0 !important; row-gap:0 !important; }
-    .st-key-pending-question-table [data-testid="stHorizontalBlock"] { gap:0 !important; column-gap:0 !important; margin:0 !important; padding:0 !important; align-items:stretch !important; }
-    .st-key-pending-question-table [data-testid="column"] { padding:0 !important; margin:0 !important; }
-    .st-key-pending-question-table [data-testid="stElementContainer"] { margin:0 !important; padding:0 !important; }
-    .gt-pending-question-head { height:42px; box-sizing:border-box; padding:0 14px; display:flex; align-items:center; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; }
-    .gt-pending-question-cell { box-sizing:border-box; min-height:100%; padding:11px 14px; color:#303133; background:#FFFFFF; border-bottom:1px solid #EBEEF5; font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }
-    .gt-pending-question-number { color:#5D50A8; font-weight:600; }
-    .st-key-pending-question-table [class*="st-key-pending-question-row-"]:hover .gt-pending-question-cell { background:#F8FAFD; }
-    .st-key-pending-question-table [class*="st-key-pending-question-row-"] [data-testid="stButton"] { padding:8px 10px !important; }
-    .st-key-pending-question-table [class*="st-key-pending-question-row-"] button { white-space:nowrap; }
-    </style>
-    """)
-    with st.container(key="pending-question-table"):
-        header_cols = st.columns([1.0, 3.7, 4.2, 1.1], gap=0)
-        for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容", "操作"]):
+    with st.container(key=f"{list_key}-shell"):
+        header_cols = st.columns(widths, gap="small")
+        for col, label in zip(header_cols, headers):
             with col:
-                st.html(f'<div class="gt-pending-question-head">{html.escape(label)}</div>')
+                st.html(f'<div class="tp-list-header-cell">{html.escape(str(label))}</div>')
 
-        for row in rows:
-            question_id = row["question_id"]
-            with st.container(key=f"pending-question-row-{question_id}"):
-                number_col, content_col, resolution_col, action_col = st.columns(
-                    [1.0, 3.7, 4.2, 1.1],
-                    gap=0,
-                    vertical_alignment="top",
-                )
-                with number_col:
-                    st.html(f'<div class="gt-pending-question-cell gt-pending-question-number">Q-{row["index"]:03d}</div>')
-                with content_col:
-                    st.html(f'<div class="gt-pending-question-cell">{html.escape(row["body"])}</div>')
-                with resolution_col:
-                    st.html(f'<div class="gt-pending-question-cell">{html.escape(row["resolution"] or "-")}</div>')
-                with action_col:
-                    if st.button(
-                        "编辑",
-                        key=f"question_resolution_edit_{analysis_id}_{question_id}",
-                        width="stretch",
-                    ):
-                        edit_question_resolution_dialog(
-                            analysis_id,
-                            question_id,
-                            row["resolution"],
-                        )
+        for row_index, row in enumerate(rows):
+            row_key = str(row.get("key") or row_index)
+            with st.container(key=f"{list_key}-row-{row_key}"):
+                row_cols = st.columns(widths, gap="small")
+                for col, value in zip(row_cols, row.get("cells", [])):
+                    with col:
+                        safe_value = html.escape(str(value or "暂无"))
+                        st.html(f'<div class="tp-list-row-cell">{safe_value}</div>')
+                if on_action and len(row_cols) > len(row.get("cells", [])):
+                    with row_cols[-1]:
+                        if st.button(
+                            row.get("action_label", "编辑"),
+                            key=row["action_key"],
+                            type="primary",
+                            width="stretch",
+                            help=row.get("action_help"),
+                        ):
+                            on_action(row)
 
 
 def _render_analysis_card(title: str, body: str, status: str = "", source: str = "", prefix: str = "") -> None:
@@ -812,7 +768,7 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
         "business_rules": "业务规则",
         "preconditions": "前置条件",
         "states": "涉及状态",
-        "numeric_constraints": "数值约束",
+        "numeric_constraints": "数据约束",
         "exception_cases": "异常情况",
         "open_questions": "待确认问题",
     }
@@ -845,7 +801,7 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
             ("open_questions", "待确认问题"),
             ("business_rules", "业务规则"),
             ("preconditions", "前置条件"),
-            ("numeric_constraints", "数值约束"),
+            ("numeric_constraints", "数据约束"),
         ]
         for col, (key, label) in zip(metric_cols, metric_items):
             with col:
@@ -898,84 +854,101 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                 key=f"analysis_rule_search_{document_id}_{record_index}_{section_title}",
             ).strip().lower()
 
-            matched_rules = []
+            rows = []
             for idx, rule in enumerate(rules, start=1):
                 rule_id = _analysis_text(rule, "rule_id") or f"BR-{idx:03d}"
-                body = _analysis_text(rule, "rule_text", "description", "text") if isinstance(rule, dict) else str(rule)
+                body = (
+                    _analysis_text(rule, "rule_text", "description", "text")
+                    if isinstance(rule, dict)
+                    else str(rule)
+                )
                 source = _analysis_text(rule, "source_text")
                 if keyword and keyword not in f"{rule_id} {body} {source}".lower():
                     continue
-                matched_rules.append([rule_id, body or "暂无规则内容"])
+                rows.append({"key": f"rule-{idx}", "cells": [rule_id, body or "暂无规则内容"]})
 
-            st.caption(f"显示 {len(matched_rules)} / {len(rules)} 条业务规则")
-            _render_tapd_table(["规则编号", "业务规则"], matched_rules, ["16%", "84%"])
+            st.caption(f"显示 {len(rows)} / {len(rules)} 条业务规则")
+            _render_analysis_list(
+                ["规则编号", "业务规则"], rows, [16, 84],
+                "analysis-list-business-rules",
+            )
 
         elif selected_key == "numeric_constraints":
             rows = []
             for idx, item in enumerate(groups[selected_key], start=1):
                 if isinstance(item, dict):
-                    rows.append([
+                    cells = [
                         _analysis_text(item, "name") or f"NC-{idx:03d}",
                         _display_value(item.get("value", "")),
                         _analysis_text(item, "unit"),
                         _analysis_text(item, "description"),
-                    ])
+                    ]
                 else:
-                    rows.append([f"NC-{idx:03d}", _display_value(item), "", ""])
-            _render_tapd_table(["参数", "数值", "单位", "说明"], rows, ["22%", "16%", "12%", "50%"])
-
-        else:
-            values = groups[selected_key]
-            question_resolutions = (
-                list_question_resolutions(str(analysis.get("id") or ""))
-                if selected_key == "open_questions" else {}
+                    cells = [f"NC-{idx:03d}", _display_value(item), "", ""]
+                rows.append({"key": f"constraint-{idx}", "cells": cells})
+            _render_analysis_list(
+                ["参数", "数值", "单位", "说明"], rows, [22, 16, 12, 50],
+                "analysis-list-numeric-constraints",
             )
-            if selected_key == "preconditions" or selected_key == "states" or selected_key == "exception_cases":
-                prefix = {"preconditions": "PRE", "states": "ST", "exception_cases": "EX"}[selected_key]
-                label = {"preconditions": "前置条件", "states": "涉及状态", "exception_cases": "异常状态"}[selected_key]
-                table_rows = []
-                for idx, item in enumerate(values, start=1):
-                    body = _analysis_text(item, "rule_text", "description", "text", "name", "question") if isinstance(item, dict) else str(item)
-                    table_rows.append([f"{prefix}-{idx:03d}", body or "暂无内容"])
-                _render_tapd_table(["编号", label], table_rows, ["16%", "84%"])
 
-            elif selected_key == "open_questions":
-                all_questions = []
-                for idx, item in enumerate(values, start=1):
-                    body = _analysis_text(item, "question", "text", "description") if isinstance(item, dict) else str(item)
-                    body = body or "暂无问题描述"
-                    question_id = _question_identity(item)
-                    resolution_record = question_resolutions.get(question_id, {})
-                    resolution = str(resolution_record.get("resolution") or "").strip()
-                    all_questions.append({
-                        "index": idx,
-                        "body": body,
-                        "question_id": question_id,
-                        "resolution": resolution,
-                    })
+        elif selected_key in {"preconditions", "states", "exception_cases"}:
+            prefix = {"preconditions": "PRE", "states": "ST", "exception_cases": "EX"}[selected_key]
+            label = {"preconditions": "前置条件", "states": "涉及状态", "exception_cases": "异常情况"}[selected_key]
+            rows = []
+            for idx, item in enumerate(groups[selected_key], start=1):
+                body = (
+                    _analysis_text(item, "rule_text", "description", "text", "name", "question")
+                    if isinstance(item, dict)
+                    else str(item)
+                )
+                rows.append({
+                    "key": f"{prefix.lower()}-{idx}",
+                    "cells": [f"{prefix}-{idx:03d}", body or "暂无内容"],
+                })
+            _render_analysis_list(
+                ["编号", label], rows, [16, 84], f"analysis-list-{selected_key}",
+            )
 
-                analysis_id = str(analysis.get("id") or "")
-                pending_count = sum(1 for row in all_questions if not row["resolution"])
-                st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
+        elif selected_key == "open_questions":
+            question_resolutions = list_question_resolutions(str(analysis.get("id") or ""))
+            all_questions = []
+            for idx, item in enumerate(groups["open_questions"], start=1):
+                body = (
+                    _analysis_text(item, "question", "text", "description")
+                    if isinstance(item, dict)
+                    else str(item)
+                ) or "暂无问题描述"
+                question_id = _question_identity(item)
+                resolution_record = question_resolutions.get(question_id, {})
+                resolution = str(resolution_record.get("resolution") or "").strip()
+                all_questions.append({
+                    "index": idx,
+                    "key": question_id,
+                    "question_id": question_id,
+                    "body": body,
+                    "resolution": resolution,
+                    "cells": [f"Q-{idx:03d}", body, resolution or "-"],
+                    "action_label": "编辑",
+                    "action_key": f"question_resolution_edit_{analysis.get('id')}_{question_id}",
+                    "action_help": "编辑当前问题的确认内容",
+                })
 
-                if all_questions:
-                    _render_pending_question_table(all_questions, analysis_id)
-                else:
-                    st.info("当前没有待确认问题。")
+            analysis_id = str(analysis.get("id") or "")
+            pending_count = sum(1 for row in all_questions if not row["resolution"])
+            st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
 
+            def _edit_question(row):
+                edit_question_resolution_dialog(
+                    analysis_id, row["question_id"], row["resolution"]
+                )
 
-            for idx, item in enumerate(values, start=1):
-                if selected_key in {"open_questions", "preconditions", "states", "exception_cases"}:
-                    continue
-
-                title = (
-                    _analysis_text(item, "rule_id", "name", "title")
-                    if isinstance(item, dict) else ""
-                ) or f"{selected_key[:3].upper()}-{idx:03d}"
-                body = _analysis_text(item, "rule_text", "description", "text", "question") if isinstance(item, dict) else str(item)
-                status = _analysis_text(item, "status") if isinstance(item, dict) else ""
-                source = _analysis_text(item, "source_text") if isinstance(item, dict) else ""
-                _render_analysis_card(title, body, status, source, title)
+            _render_analysis_list(
+                ["问题编号", "待确认问题", "确认内容", "操作"],
+                all_questions,
+                [10, 38, 38, 14],
+                "analysis-list-open-questions",
+                on_action=_edit_question,
+            )
 
         st.markdown('<div style="height:16px"></div>', unsafe_allow_html=True)
 
