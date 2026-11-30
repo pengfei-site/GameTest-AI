@@ -1,8 +1,16 @@
 /* GameTest AI — Theme mappings
    The app supports Streamlit's theme variables and explicit data-theme attributes. */
 
+/* Follow Streamlit's active palette when no explicit data-theme attribute is present. */
+:root {
+  --gt-bg: var(--background-color, #F5F7FB);
+  --gt-surface: var(--secondary-background-color, #FFFFFF);
+  --gt-surface-soft: var(--secondary-background-color, #F8FAFD);
+  --gt-text: var(--text-color, #172033);
+  --gt-brand: var(--primary-color, #356FE5);
+}
+
 /* Light theme defaults */
-:root,
 html[data-theme="light"],
 body[data-theme="light"],
 [data-testid="stAppViewContainer"][data-theme="light"],
