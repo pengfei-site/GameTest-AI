@@ -145,6 +145,10 @@ def set_active_document_version(document_id: str) -> bool:
             raise ValueError("已删除的版本不能设为有效版本")
         conn.execute("UPDATE documents SET is_active = 0 WHERE project_id = ? AND document_key = ?", (row["project_id"], row["document_key"]))
         conn.execute("UPDATE documents SET is_active = 1 WHERE id = ?", (document_id,))
+        conn.execute(
+            "UPDATE projects SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (row["project_id"],),
+        )
     return True
 
 
@@ -155,6 +159,16 @@ def deactivate_document_version(document_id: str) -> bool:
             "UPDATE documents SET is_active = 0 WHERE id = ? AND is_active = 1",
             (document_id,),
         )
+        if cursor.rowcount > 0:
+            document = conn.execute(
+                "SELECT project_id FROM documents WHERE id = ?",
+                (document_id,),
+            ).fetchone()
+            if document:
+                conn.execute(
+                    "UPDATE projects SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (document["project_id"],),
+                )
     return cursor.rowcount > 0
 
 
@@ -243,5 +257,15 @@ def restore_document(document_id: str) -> bool:
             """,
             (document_id,)
         )
+        if cursor.rowcount > 0:
+            document = conn.execute(
+                "SELECT project_id FROM documents WHERE id = ?",
+                (document_id,),
+            ).fetchone()
+            if document:
+                conn.execute(
+                    "UPDATE projects SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (document["project_id"],),
+                )
 
     return cursor.rowcount > 0
