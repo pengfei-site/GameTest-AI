@@ -262,8 +262,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 metric_items = [
-    ("需求分析记录数", stats["requirements"], "📄"),
-    ("测试点数", stats["test_points"], "🎯"),
+    ("需求分析记录数量", stats["requirements"], "📄"),
+    ("测试点数量", stats["test_points"], "🎯"),
     ("测试用例数量", stats["test_cases"], "📋"),
 ]
 metric_cols = st.columns(3)
