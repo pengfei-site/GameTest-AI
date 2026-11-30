@@ -204,9 +204,8 @@ div[data-testid="stSegmentedControl"] button {{
 """)
 
 with st.container(border=True, key="requirement-detail-card"):
-    st.markdown(
-        f'<div class="gt-detail-title">▤ {html.escape(str(default_version.get("document_name") or "未命名文档"))}</div>',
-        unsafe_allow_html=True,
+    st.html(
+        f'<div class="gt-detail-title">▤ {html.escape(str(default_version.get("document_name") or "未命名文档"))}</div>'
     )
     current = default_version
     name = str(current.get("document_name") or "未命名文档")
