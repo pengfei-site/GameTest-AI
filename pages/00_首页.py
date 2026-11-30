@@ -394,7 +394,7 @@ features = [
     },
     {
         "title": "测试点中心",
-        "description": "生成、审核和管理 AI 测试点及批次。",
+        "description": "生成和管理 AI 测试点及批次。",
         "path": "pages/03_测试点中心.py",
         "icon": "🎯",
     },
