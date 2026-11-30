@@ -48,3 +48,39 @@
 .gt-section-description {
   color: var(--gt-text-secondary);
 }
+
+
+/* Shared page header */
+.gt-page-header {
+  margin-bottom: var(--gt-space-8);
+}
+.gt-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gt-space-2);
+  margin-bottom: 11px;
+  color: var(--gt-text-muted);
+  font-size: var(--gt-font-size-xs);
+  font-weight: 500;
+  line-height: 1.6;
+}
+.gt-breadcrumb-separator {
+  color: var(--gt-border-strong);
+  padding: 0 2px;
+}
+.gt-page-title {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.gt-page-description {
+  max-width: 900px;
+  margin-top: 9px;
+  font-weight: 400;
+  line-height: 1.8;
+}
+@media (max-width: 600px) {
+  .gt-page-header { margin-bottom: 22px; }
+  .gt-page-title { font-size: 23px !important; letter-spacing: -.4px !important; }
+  .gt-page-description { font-size: 13px; }
+}
