@@ -1752,9 +1752,10 @@ def show_export_confirmation_dialog(batch_id):
     """)
 
     export_data_key = f"tc_export_data_{batch_id}"
+    download_pending_key = f"tc_export_download_pending_{batch_id}"
 
     st.write("确定要导出当前批次的测试用例吗？")
-    st.caption("确认后将生成 Excel 文件，保存到项目根目录 exports 文件夹，并可在弹窗中下载。")
+    st.caption("确认后将生成 Excel 文件、永久保存到项目根目录 exports 文件夹，并自动下载。")
 
     export_data = st.session_state.get(export_data_key)
 
@@ -1773,6 +1774,7 @@ def show_export_confirmation_dialog(batch_id):
                         st.session_state[export_data_key] = (
                             build_export_excel_data(batch_id)
                         )
+                    st.session_state[download_pending_key] = True
                     st.rerun()
                 except Exception as exc:
                     st.error(f"导出失败：{exc}")
@@ -1784,24 +1786,32 @@ def show_export_confirmation_dialog(batch_id):
                 width="stretch",
             ):
                 st.session_state.pop(export_data_key, None)
+                st.session_state.pop(download_pending_key, None)
                 st.session_state[f"tc_export_dialog_open_{batch_id}"] = False
                 st.rerun()
     else:
         st.success("Excel 文件已生成并保存到项目 exports 文件夹。")
         st.caption(f"服务器保存位置：{export_data['output_path']}")
-        st.download_button(
-            label="下载 Excel",
-            data=export_data["data"],
-            file_name=export_data["file_name"],
-            mime=(
-                "application/vnd.openxmlformats-officedocument."
-                "spreadsheetml.sheet"
-            ),
-            key=f"tc_export_download_{batch_id}",
-            type="primary",
-            width="stretch",
-            on_click="ignore",
-        )
+
+        if st.session_state.get(download_pending_key):
+            import base64
+
+            encoded_data = base64.b64encode(export_data["data"]).decode("ascii")
+            download_name = html.escape(export_data["file_name"], quote=True)
+            download_id = f"tc-auto-download-{batch_id[:8]}"
+            st.html(
+                f"""
+                <a id="{download_id}"
+                   href="data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,{encoded_data}"
+                   download="{download_name}"></a>
+                <script>
+                    const downloadLink = document.getElementById("{download_id}");
+                    if (downloadLink) downloadLink.click();
+                </script>
+                """,
+                unsafe_allow_javascript=True,
+            )
+            st.session_state[download_pending_key] = False
 
         if st.button(
             "关闭",
@@ -1809,6 +1819,7 @@ def show_export_confirmation_dialog(batch_id):
             width="stretch",
         ):
             st.session_state.pop(export_data_key, None)
+            st.session_state.pop(download_pending_key, None)
             st.session_state[f"tc_export_dialog_open_{batch_id}"] = False
             st.rerun()
 
