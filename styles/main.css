@@ -117,57 +117,6 @@
 
 
 /* ------------------------------------------------------------
-   3. 侧边栏基础样式
-   ------------------------------------------------------------ */
-
-[data-testid="stSidebar"] {
-    background: linear-gradient(
-        180deg,
-        var(--gt-sidebar-start) 0%,
-        var(--gt-sidebar-end) 100%
-    );
-    border-right: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-[data-testid="stSidebar"] p,
-[data-testid="stSidebar"] label,
-[data-testid="stSidebar"] a,
-[data-testid="stSidebar"] span {
-    color: var(--gt-sidebar-text);
-}
-
-[data-testid="stSidebar"] [data-testid="stPageLink"] p {
-    color: var(--gt-sidebar-text) !important;
-    font-size: 14px;
-    font-weight: 550;
-}
-
-[data-testid="stSidebar"] hr {
-    border-color: rgba(255, 255, 255, 0.13);
-}
-
-[data-testid="stSidebar"] [data-testid="stPageLink"] {
-    border-radius: var(--gt-radius-sm);
-    padding: 2px 8px;
-    margin: 3px 0;
-    transition: var(--gt-transition);
-}
-
-[data-testid="stSidebar"] [data-testid="stPageLink"]:hover {
-    background: rgba(255, 255, 255, 0.10);
-}
-
-[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] {
-    background: rgba(59, 130, 246, 0.25);
-    border-radius: var(--gt-radius-sm);
-}
-
-[data-testid="stSidebar"] .stButton button {
-    border-radius: var(--gt-radius-sm);
-}
-
-
-/* ------------------------------------------------------------
    4. Metric 数据指标卡片
    ------------------------------------------------------------ */
 
@@ -787,104 +736,6 @@ div[data-testid="stMetricValue"] {
 
 
 /* ============================================================
-   Sidebar Navigation - Modern Graphite SaaS
-   ============================================================ */
-
-/* 侧边栏：石墨蓝底色，降低传统深蓝渐变的厚重感 */
-[data-testid="stSidebar"] {
-    background: #18212F !important;
-    border-right: 1px solid rgba(148, 163, 184, 0.10);
-}
-
-/* 导航分组标题 */
-[data-testid="stSidebar"] .gt-sidebar-group-title {
-    padding: 18px 12px 9px;
-    color: #8291A6 !important;
-    font-size: 11px !important;
-    font-weight: 700 !important;
-    letter-spacing: 1.2px;
-    text-transform: uppercase;
-}
-
-/* 导航项 */
-[data-testid="stSidebar"] [data-testid="stPageLink"] {
-    min-height: 46px;
-    margin: 4px 0;
-    padding: 6px 11px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: transparent;
-    transition: background 0.16s ease, border-color 0.16s ease;
-}
-
-/* 导航文字 */
-[data-testid="stSidebar"] [data-testid="stPageLink"] p {
-    color: #C3CDDA !important;
-    font-size: 15px !important;
-    font-weight: 550 !important;
-    line-height: 1.5;
-    letter-spacing: 0.1px;
-}
-
-/* 导航图标 */
-[data-testid="stSidebar"] [data-testid="stPageLink"] svg {
-    width: 19px;
-    height: 19px;
-    color: #8796AA !important;
-    transition: color 0.16s ease;
-}
-
-/* 悬停：轻微提亮，不使用明显发光 */
-[data-testid="stSidebar"] [data-testid="stPageLink"]:hover {
-    background: rgba(148, 163, 184, 0.10);
-    border-color: rgba(148, 163, 184, 0.08);
-}
-
-[data-testid="stSidebar"] [data-testid="stPageLink"]:hover p,
-[data-testid="stSidebar"] [data-testid="stPageLink"]:hover svg {
-    color: #F1F5F9 !important;
-}
-
-/* 当前页面：低饱和蓝灰选中态 */
-[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] {
-    background: #26374D;
-    border: 1px solid rgba(96, 165, 250, 0.16);
-    box-shadow: inset 3px 0 0 #60A5FA;
-}
-
-[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] p {
-    color: #F8FAFC !important;
-    font-weight: 650 !important;
-}
-
-[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] svg {
-    color: #93C5FD !important;
-}
-
-/* 分隔线弱化，保持整体干净 */
-[data-testid="stSidebar"] hr {
-    border-color: rgba(148, 163, 184, 0.12) !important;
-}
-
-/* 品牌区域与导航之间保持舒适留白 */
-.gt-sidebar-brand {
-    padding: 16px 8px 25px;
-}
-
-.gt-sidebar-brand-title {
-    color: #F8FAFC;
-    font-size: 23px;
-    font-weight: 750;
-    letter-spacing: -0.6px;
-}
-
-.gt-sidebar-brand-subtitle {
-    color: #9AA9BC;
-    font-size: 12px;
-}
-
-
-/* ============================================================
    GLOBAL THEME FOUNDATION - LIGHT / DARK
    Streamlit native theme attribute: data-theme="light|dark"
    ============================================================ */
@@ -959,30 +810,6 @@ div[data-testid="stMetricValue"] {
 [data-theme="dark"] .stApp [data-testid="stMarkdownContainer"] p,
 [data-theme="dark"] .stApp [data-testid="stMarkdownContainer"] li {
     color: var(--gt-text-secondary);
-}
-
-/* Sidebar remains graphite in both themes */
-[data-theme="dark"] [data-testid="stSidebar"] {
-    background: var(--gt-sidebar-bg) !important;
-    border-right-color: rgba(148, 163, 184, 0.12);
-}
-
-[data-theme="dark"] [data-testid="stSidebar"] [data-testid="stPageLink"] {
-    background: transparent;
-    border-color: transparent;
-}
-
-[data-theme="dark"] [data-testid="stSidebar"] [data-testid="stPageLink"] p {
-    color: #C3CDDA !important;
-}
-
-[data-theme="dark"] [data-testid="stSidebar"] [data-testid="stPageLink"]:hover {
-    background: rgba(148, 163, 184, 0.12);
-}
-
-[data-theme="dark"] [data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] {
-    background: var(--gt-sidebar-surface);
-    border-color: rgba(96, 165, 250, 0.20);
 }
 
 /* Common Streamlit surfaces */
