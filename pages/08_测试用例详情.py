@@ -2229,9 +2229,6 @@ def main():
         with action_columns[1]:
             with st.expander("批量 AI Reviewer 人工复核", expanded=False):
                 show_batch_reviewer_confirmation(candidates, batch_id)
-    else:
-        st.info("测试用例审核功能已暂时关闭，当前可正常查看、搜索和导出测试用例。")
-
     search_col, filter_col = st.columns(
         [12, 1], vertical_alignment="center", gap="small"
     )
