@@ -1752,7 +1752,11 @@ def read_export_excel(output_file):
 
 def show_export(batch_id):
     export_dir = Path(__file__).resolve().parent.parent / "exports"
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    export_timestamp_key = f"tc_export_timestamp_{batch_id}"
+    timestamp = st.session_state.setdefault(
+        export_timestamp_key,
+        datetime.now().strftime("%Y%m%d_%H%M%S"),
+    )
     file_name = f"testcases_{batch_id[:8]}_{timestamp}.xlsx"
     output_file = export_dir / file_name
 
