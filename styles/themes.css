@@ -94,3 +94,90 @@ body[data-theme="dark"],
 [data-testid="stMainBlockContainer"] {
   color: var(--gt-text);
 }
+
+
+/* Native Streamlit dark-mode adapters */
+/* App canvas and typography */
+[data-theme="dark"] .stApp,
+[data-theme="dark"] [data-testid="stAppViewContainer"],
+[data-theme="dark"] [data-testid="stHeader"] {
+    background-color: var(--gt-bg) !important;
+    color: var(--gt-text);
+}
+
+[data-theme="dark"] .stApp p,
+[data-theme="dark"] .stApp label,
+[data-theme="dark"] .stApp li,
+[data-theme="dark"] .stApp h1,
+[data-theme="dark"] .stApp h2,
+[data-theme="dark"] .stApp h3,
+[data-theme="dark"] .stApp h4,
+[data-theme="dark"] .stApp h5,
+[data-theme="dark"] .stApp h6 {
+    color: var(--gt-text);
+}
+
+[data-theme="dark"] .stApp [data-testid="stMarkdownContainer"] p,
+[data-theme="dark"] .stApp [data-testid="stMarkdownContainer"] li {
+    color: var(--gt-text-secondary);
+}
+
+/* Common Streamlit surfaces */
+[data-theme="dark"] div[data-testid="stMetric"],
+[data-theme="dark"] [data-testid="stExpander"],
+[data-theme="dark"] [data-testid="stPopover"],
+[data-theme="dark"] [data-testid="stVerticalBlockBorderWrapper"],
+[data-theme="dark"] [data-testid="stForm"],
+[data-theme="dark"] [data-testid="stDataFrame"],
+[data-theme="dark"] [data-testid="stTable"] {
+    background-color: var(--gt-surface) !important;
+    border-color: var(--gt-border) !important;
+    color: var(--gt-text);
+    box-shadow: var(--gt-shadow-sm);
+}
+
+[data-theme="dark"] [data-testid="stMetricLabel"],
+[data-theme="dark"] [data-testid="stMetricValue"],
+[data-theme="dark"] [data-testid="stExpander"] summary,
+[data-theme="dark"] [data-testid="stCaptionContainer"] {
+    color: var(--gt-text) !important;
+}
+
+/* Inputs and selectors */
+[data-theme="dark"] .stTextInput input,
+[data-theme="dark"] .stTextArea textarea,
+[data-theme="dark"] .stNumberInput input,
+[data-theme="dark"] .stDateInput input,
+[data-theme="dark"] [data-baseweb="select"] > div,
+[data-theme="dark"] [data-baseweb="input"] > div,
+[data-theme="dark"] [data-baseweb="textarea"] {
+    background-color: var(--gt-surface-soft) !important;
+    color: var(--gt-text) !important;
+    border-color: var(--gt-border-strong) !important;
+}
+
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+    color: var(--gt-text-muted) !important;
+}
+
+[data-theme="dark"] [data-baseweb="select"] *,
+[data-theme="dark"] [data-baseweb="popover"],
+[data-theme="dark"] [role="listbox"],
+[data-theme="dark"] [role="option"] {
+    color: var(--gt-text) !important;
+}
+
+/* Buttons */
+[data-theme="dark"] .stButton button,
+[data-theme="dark"] .stDownloadButton button,
+[data-theme="dark"] .stFormSubmitButton button {
+    border-color: var(--gt-border-strong);
+}
+
+[data-theme="dark"] .stButton button:not([kind="primary"]),
+[data-theme="dark"] .stDownloadButton button:not([kind="primary"]) {
+    background: var(--gt-surface-soft);
+    color: var(--gt-text);
+}
+
