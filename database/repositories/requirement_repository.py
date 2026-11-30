@@ -11,6 +11,7 @@ def create_requirement_analysis(
     module: str,
     summary: str,
     analysis_data: dict,
+    job_id: str | None = None,
 ) -> dict:
     """
     创建一条独立的结构化需求分析记录。
@@ -20,6 +21,7 @@ def create_requirement_analysis(
     2. 文档必须属于该项目且未被逻辑删除。
     3. 每次分析创建新的记录，不覆盖旧记录。
     4. analysis_data 使用 JSON 保存。
+    5. 传入 job_id 时，分析结果写入与任务完成状态在同一事务中提交。
     """
 
     module = module.strip()
@@ -93,6 +95,26 @@ def create_requirement_analysis(
                 analysis_json,
             )
         )
+
+        # 将分析结果与任务完成状态放在同一事务中提交，
+        # 避免出现结果已保存但任务仍处于 running 的状态不一致。
+        if job_id:
+            cursor = conn.execute(
+                """
+                UPDATE requirement_analysis_jobs
+                SET status = 'completed',
+                    error_message = '',
+                    updated_at = CURRENT_TIMESTAMP,
+                    completed_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                  AND status = 'running'
+                  AND document_id = ?
+                  AND project_id = ?
+                """,
+                (job_id, document_id, project_id),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("分析任务不存在或已结束，无法完成结果保存")
 
         row = conn.execute(
             """
