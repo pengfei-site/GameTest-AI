@@ -35,12 +35,12 @@
   --gt-info-bg: #EAF1FF;
   --gt-info-border: #CAD9FF;
 
-  --gt-sidebar-bg: #172235;
-  --gt-sidebar-surface: #202E43;
-  --gt-sidebar-text: #F3F6FC;
-  --gt-sidebar-muted: #A9B6C9;
-  --gt-sidebar-border: rgba(255,255,255,.09);
-  --gt-sidebar-active: rgba(87,139,245,.22);
+  --gt-sidebar-bg: #FFFFFF;
+  --gt-sidebar-surface: #F8FAFD;
+  --gt-sidebar-text: #344054;
+  --gt-sidebar-muted: #748198;
+  --gt-sidebar-border: #E4EAF2;
+  --gt-sidebar-active: rgba(53,111,229,.10);
 
   --gt-radius-xs: 5px;
   --gt-radius-sm: 8px;
