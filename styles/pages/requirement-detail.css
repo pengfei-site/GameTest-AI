@@ -6,20 +6,14 @@
 .gt-detail-version { border:1px solid var(--gt-border); border-radius:10px; padding:12px 14px; margin:7px 0; background:var(--gt-surface); }
 /* 需求分析统计卡片：与用例详情页保持一致。 */
 .gt-analysis-stat {
-    background: linear-gradient(145deg, var(--gt-surface), var(--gt-brand-soft));
-    border: 1px solid var(--gt-border);
-    border-radius: 13px;
-    padding: 15px 17px;
     min-height: 100px;
     box-sizing: border-box;
 }
 .gt-analysis-stat-label {
-    color: var(--gt-text-secondary);
     font-size: 0.82rem;
     margin-bottom: 8px;
 }
 .gt-analysis-stat-value {
-    color: var(--gt-text);
     font-size: 1.8rem;
     font-weight: 750;
     line-height: 1.2;
@@ -82,22 +76,12 @@ div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"]:d
 .gt-analysis-metric { background:var(--gt-surface-soft); border:1px solid var(--gt-border); border-radius:9px; padding:10px 12px; }
 .gt-analysis-metric strong { display:block; color:var(--gt-text); font-size:19px; line-height:1.3; }
 .gt-analysis-metric span { color:var(--gt-text-muted); font-size:11px; }
-/* 需求详情顶部信息卡片：固定白色背景与卡片边界 */
-.st-key-requirement-detail-card {
-  background: var(--gt-surface) !important;
-  border: 1px solid var(--gt-border) !important;
-  border-radius: 12px !important;
-  padding: 20px 22px !important;
-  box-shadow: 0 2px 8px rgba(31,41,55,.04) !important;
-}
 .st-key-requirement-detail-card [data-testid="stVerticalBlock"] {
-  background: transparent !important;
   gap: 10px !important;
   row-gap: 10px !important;
 }
 .st-key-requirement-detail-card [data-testid="stElementContainer"] {
   margin-block: 0 !important;
-  padding-block: 0 !important;
 }
 /* 分类导航改用 Streamlit segmented_control，不再渲染 Radio 圆点 */
 div[data-testid="stSegmentedControl"] [role="group"] {
