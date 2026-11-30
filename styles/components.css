@@ -764,3 +764,82 @@
   .gt-ai-orbit::after,
   .gt-ai-dots span { animation: none; }
 }
+
+
+/* Shared section spacing and compact project/requirement tables. */
+.gt-section-title {
+  margin-bottom: 4px;
+}
+.gt-section-desc {
+  margin-bottom: 12px;
+  color: var(--gt-text-secondary);
+  font-size: var(--gt-font-size-sm);
+}
+.gt-tapd-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: var(--gt-component-border);
+  border-radius: var(--gt-component-radius);
+  background: var(--gt-surface);
+  box-shadow: var(--gt-component-shadow);
+}
+.gt-tapd-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: var(--gt-text);
+  background: var(--gt-surface);
+  font-size: var(--gt-font-size-sm);
+}
+.gt-tapd-table thead th {
+  height: 42px;
+  padding: 0 14px;
+  color: var(--gt-text-secondary);
+  background: var(--gt-surface-soft);
+  border-bottom: 1px solid var(--gt-border);
+  text-align: left;
+  white-space: nowrap;
+  font-size: var(--gt-font-size-xs);
+  font-weight: 650;
+}
+.gt-tapd-table tbody td {
+  height: 48px;
+  padding: 7px 14px;
+  color: var(--gt-text-secondary);
+  background: var(--gt-surface);
+  border-bottom: 1px solid var(--gt-divider);
+  vertical-align: middle;
+}
+.gt-tapd-table tbody tr:last-child td { border-bottom: 0; }
+.gt-tapd-table tbody tr:hover td { background: var(--gt-surface-hover); }
+.gt-tapd-table .gt-tapd-name a {
+  color: var(--gt-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.gt-tapd-table .gt-tapd-name a:hover {
+  color: var(--gt-brand);
+  text-decoration: underline;
+}
+.gt-project-option,
+.tp-project-option {
+  box-sizing: border-box;
+  margin: 5px 0;
+  padding: 12px 14px;
+  color: var(--gt-text);
+  background: var(--gt-surface);
+  border: var(--gt-component-border);
+  border-radius: var(--gt-component-radius-sm);
+  transition: background-color var(--gt-transition), border-color var(--gt-transition);
+}
+.gt-project-option.is-current,
+.tp-project-option.is-current {
+  background: var(--gt-brand-subtle);
+  border-color: var(--gt-brand);
+}
+.tp-detail-value {
+  color: var(--gt-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
