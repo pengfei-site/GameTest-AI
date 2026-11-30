@@ -1421,7 +1421,7 @@ generation_message = st.session_state.pop(
     None,
 )
 if generation_message:
-    st.success(generation_message)
+    st.toast(generation_message, icon="✅")
 
 @st.dialog(" ", width="small", dismissible=False)
 def run_test_point_generation_dialog(
@@ -1495,7 +1495,7 @@ def run_test_point_generation_dialog(
             requirement_analysis_id=requirement_analysis_id,
         )
         st.session_state["test_point_generation_success_message"] = (
-            f"测试点生成完成，已生成 {generation_result.get('generated_count', 0)} 条，"
+            f"测试点生成结果已成功保存。共生成 {generation_result.get('generated_count', 0)} 条，"
             f"成功保存 {generation_result.get('saved_count', 0)} 条。"
         )
         st.session_state[
