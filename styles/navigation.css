@@ -19,24 +19,6 @@
 [data-testid="stSidebar"] .gt-sidebar-group-title {
   color: var(--gt-sidebar-muted);
 }
-[data-testid="stSidebar"] [data-testid="stPageLink"] {
-  margin: 3px 0;
-  padding: 4px 8px;
-  border-radius: var(--gt-radius-sm);
-  transition: background-color var(--gt-transition);
-}
-[data-testid="stSidebar"] [data-testid="stPageLink"]:hover {
-  background: rgba(255,255,255,.08);
-}
-[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] {
-  background: var(--gt-sidebar-active);
-  border: 1px solid var(--gt-sidebar-border);
-}
-[data-testid="stSidebar"] hr {
-  border-color: var(--gt-sidebar-border);
-}
-
-
 /* Sidebar brand, grouping and product footer */
 .gt-sidebar-brand {
   padding: 14px 5px 24px;
@@ -71,11 +53,6 @@
 }
 [data-testid="stSidebar"] [data-testid="stPageLink"] svg {
   color: var(--gt-sidebar-muted) !important;
-}
-[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] p,
-[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] svg {
-  color: var(--gt-sidebar-text) !important;
-  font-weight: 650;
 }
 .gt-sidebar-product {
   margin-top: 14px;
