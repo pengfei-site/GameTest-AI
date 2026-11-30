@@ -89,37 +89,6 @@
     
 
 
-    [data-testid="stDialog"] {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        min-height: 100vh;
-    }
-    [data-testid="stDialog"] [role="dialog"] {
-        margin: auto !important;
-    }
-    [data-testid="stDialog"] [data-testid="stDialogContent"] {
-        padding-top: 1.25rem;
-    }
-    
-
-
-    [data-testid="stDialog"] {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        min-height: 100vh;
-    }
-    [data-testid="stDialog"] [role="dialog"] {
-        margin: auto !important;
-    }
-    [data-testid="stDialog"] [data-testid="stDialogContent"] {
-        padding-top: 1.25rem;
-    }
-    
-    
-
-
     .gt-tc-list-wrap {
         width: 100%;
         overflow-x: auto;
