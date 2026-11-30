@@ -562,16 +562,16 @@ def render_unanalyzed_requirement(document: dict) -> None:
     if not content.strip():
         st.warning("当前文档版本没有可用于分析的解析文本，请检查原始文档内容。")
         return
-    st.warning(
-        "当前需求版本暂无有效的需求分析，请点击下方的「开始结构化分析」生成需求分析结果。"
+    st.info(
+        "当前需求版本尚未生成有效的需求分析。请先核对当前版本的需求内容；确认无误后，勾选下方确认项并启动 AI 结构化分析流程，系统将根据当前版本内容生成需求分析结果。"
     )
-    # 开始分析前要求用户明确勾选确认，避免误触发 AI 分析任务。
+    # 用户确认需求版本内容后，才允许启动 AI 结构化分析流程。
     analysis_confirmed = st.checkbox(
-        "我已确认当前需求版本内容，并同意开始结构化分析",
+        "我已完成当前需求版本确认，确认使用此版本内容启动 AI 结构化分析",
         key=f"detail_analysis_confirmed_{document_id}",
     )
     if st.button(
-        "开始结构化分析",
+        "开始 AI 结构化分析",
         type="primary",
         width="stretch",
         key=f"detail_run_analysis_{document_id}",
