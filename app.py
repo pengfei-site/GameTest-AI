@@ -36,6 +36,7 @@ CSS_FILES = [
     "components.css",
     "navigation.css",
     "pages/home.css",
+    "pages/projects.css",
 ]
 
 css_parts = []
