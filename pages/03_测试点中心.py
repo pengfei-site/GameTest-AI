@@ -37,111 +37,7 @@ from core.testpoint_review_service import (
 # 页面样式
 # ============================================================
 
-st.html("""
-<style>
-/* 需求列表标题与说明文字沿用需求中心样式。 */
-.gt-section {
-    margin: 1.5rem 0 0.8rem 0;
-}
-
-.gt-section-title {
-    font-size: 1.05rem;
-    font-weight: 650;
-    color: #292746;
-    margin-bottom: 0.25rem;
-}
-
-.gt-section-desc {
-    font-size: 0.85rem;
-    color: #85839a;
-    margin-bottom: 0.8rem;
-}
-
-.tp-page-intro {
-    color: #77758b;
-    font-size: 0.88rem;
-    margin-top: -0.35rem;
-    margin-bottom: 1.2rem;
-}
-
-.tp-section-title {
-    font-size: 1.08rem;
-    font-weight: 700;
-    color: #29263d;
-    margin: 0.4rem 0 0.8rem 0;
-}
-
-.tp-stat-card {
-    background: linear-gradient(145deg, #ffffff, #f8f7ff);
-    border: 1px solid #e9e6f5;
-    border-radius: 13px;
-    padding: 15px 17px;
-    min-height: 100px;
-}
-
-.tp-stat-label {
-    color: #77758b;
-    font-size: 0.82rem;
-    margin-bottom: 8px;
-}
-
-.tp-stat-value {
-    color: #302b50;
-    font-size: 1.8rem;
-    font-weight: 750;
-    line-height: 1.2;
-}
-
-.tp-panel {
-    background: #ffffff;
-    border: 1px solid #e9e6f5;
-    border-radius: 13px;
-    padding: 16px;
-    margin-bottom: 12px;
-}
-
-.tp-muted {
-    color: #858298;
-    font-size: 0.82rem;
-}
-
-.tp-status {
-    display: inline-block;
-    padding: 3px 9px;
-    border-radius: 20px;
-    background: #f0eef8;
-    color: #6254a4;
-    font-size: 0.78rem;
-    font-weight: 600;
-}
-
-.tp-detail-label {
-    color: #858298;
-    font-size: 0.8rem;
-    margin-bottom: 3px;
-}
-
-.tp-detail-value {
-    color: #302d43;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-}
-.tp-record {border:1px solid #e8e6f0;border-radius:12px;padding:14px 16px;margin:8px 0;background:#fff;}
-.tp-record-title {font-size:1rem;font-weight:700;color:#302b50;}
-.tp-record-meta {color:#77758b;font-size:.82rem;margin-top:6px;}
-.tp-pill {display:inline-block;border-radius:999px;padding:3px 9px;font-size:.76rem;font-weight:650;background:#f0eef8;color:#6254a4;margin-left:6px;}
-.tp-pill.pending {background:#fff4d6;color:#8a6200}.tp-pill.approved {background:#e6f6ee;color:#18794e}.tp-pill.rejected {background:#fdeaea;color:#a83232}
-div[data-testid="stVerticalBlock"].st-key-test_point_project_picker_shell {position:relative!important;height:132px!important;min-height:132px!important;max-height:132px!important;box-sizing:border-box;overflow:visible!important;background:#fff!important;border:1px solid #E7EAF1!important;border-radius:12px!important;padding:12px 18px!important;box-shadow:0 2px 8px rgba(23,32,51,.04);transition:border-color .15s,box-shadow .15s;}
-div[data-testid="stVerticalBlock"].st-key-test_point_project_picker_shell:hover {border-color:#C9C4E8!important;box-shadow:0 3px 10px rgba(23,32,51,.06);}
-div[data-testid="stVerticalBlock"].st-key-test_point_project_picker_shell::after {content:"⌄";position:absolute;right:16px;bottom:12px;z-index:3;color:#8490A3;font-size:20px;line-height:1;font-weight:600;pointer-events:none;}
-div[data-testid="stVerticalBlock"].st-key-test_point_project_picker_shell [data-testid="stPopover"] {position:static!important;z-index:2!important;}
-div[data-testid="stVerticalBlock"].st-key-test_point_project_picker_shell [data-testid="stPopover"] button[aria-haspopup="dialog"] {position:absolute!important;inset:0!important;z-index:5!important;display:block!important;width:100%!important;height:132px!important;min-height:132px!important;max-height:132px!important;max-width:none!important;margin:0!important;padding:0!important;opacity:0!important;color:transparent!important;background:transparent!important;border:0!important;box-shadow:none!important;cursor:pointer!important;}
-
-</style>
-""")
-
-
-
+# 页面样式由 styles/pages/test-points.css 统一管理。
 
 
 # ============================================================
@@ -786,7 +682,6 @@ project_name = html.escape(str(selected_project.get("project_name") or selected_
 project_description = html.escape(str(selected_project.get("description") or "暂无项目描述"))
 project_status = selected_project.get("status", "active")
 status_label = "已归档" if project_status == "archived" else "进行中"
-status_color, status_bg = ("#64748B", "#F1F5F9") if project_status == "archived" else ("#15803D", "#DCFCE7")
 try:
     project_documents = list_documents(
         project_id=selected_project_id,
@@ -862,16 +757,33 @@ project_stats = dict(project_stats_row) if project_stats_row else {"total": 0, "
 project_col, stats_col = st.columns([1.15, 1.85], gap="medium", vertical_alignment="center")
 with project_col:
     with st.container(key="test_point_project_picker_shell"):
-        st.html(f'''<div style="color:#172033;padding:2px 2px 18px;min-height:92px;box-sizing:border-box"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><strong>🎮 {project_name}</strong><span style="border-radius:20px;padding:3px 8px;color:{status_color};background:{status_bg};font-size:11px">● {status_label}</span></div><div style="color:#64748B;font-size:12px;margin-top:8px">{project_description}</div><div style="color:#94A3B8;font-size:10px;margin-top:7px">项目 ID：{html.escape(str(selected_project_id))}</div></div>''')
+        st.html(f"""
+        <div class="tp-project-summary">
+            <div class="tp-project-heading">
+                <strong>🎮 {project_name}</strong>
+                <span class="tp-project-status {'archived' if project_status == 'archived' else 'active'}">● {status_label}</span>
+            </div>
+            <div class="tp-project-description">{project_description}</div>
+            <div class="tp-project-id">项目 ID：{html.escape(str(selected_project_id))}</div>
+        </div>
+        """)
         with st.popover("切换项目", width="stretch"):
             for project_id in project_ids:
                 project = project_options[project_id]
                 name = html.escape(str(project.get("project_name") or project.get("name") or "未命名项目"))
                 desc = html.escape(str(project.get("description") or "暂无项目描述"))
                 current = project_id == selected_project_id
-                color, bg = ("#64748B", "#F1F5F9") if project.get("status") == "archived" else ("#15803D", "#DCFCE7")
                 with st.container():
-                    st.html(f'<div style="border:1px solid {"#8B7CF6" if current else "#E5E7EB"};background:{"#F8F7FF" if current else "#FFF"};border-radius:11px;padding:13px 15px;margin:5px 0"><strong>🎮 {name}</strong><span style="float:right;color:{color};background:{bg};padding:3px 8px;border-radius:20px;font-size:11px">{"已归档" if project.get("status") == "archived" else "进行中"}</span><div style="color:#64748B;font-size:12px;margin-top:7px">{desc}</div><div style="color:#94A3B8;font-size:10px;margin-top:7px">项目 ID：{html.escape(str(project_id))}</div></div>')
+                    st.html(f"""
+                    <div class="tp-project-option {'is-current' if current else ''}">
+                        <div class="tp-project-option-heading">
+                            <strong>🎮 {name}</strong>
+                            <span class="tp-project-status {'archived' if project.get('status') == 'archived' else 'active'}">{"已归档" if project.get("status") == "archived" else "进行中"}</span>
+                        </div>
+                        <div class="tp-project-option-description">{desc}</div>
+                        <div class="tp-project-option-id">项目 ID：{html.escape(str(project_id))}</div>
+                    </div>
+                    """)
                     if not current and st.button("选择此项目", key=f"choose_test_point_project_{project_id}", width="stretch"):
                         st.session_state["test_point_list_project"] = project_id
                         st.rerun()
@@ -953,60 +865,6 @@ else:
             "</tr>"
         )
 
-    st.html("""
-    <style>
-    .gt-tapd-wrap {
-        width: 100%;
-        overflow-x: auto;
-        border: 1px solid #E5E7EB;
-        border-radius: 8px;
-        background: #FFFFFF;
-    }
-    .gt-tapd-table {
-        width: 100%;
-        border-collapse: separate;
-        border-spacing: 0;
-        table-layout: fixed;
-        color: #303133;
-        font-size: 13px;
-    }
-    .gt-tapd-table thead th {
-        height: 42px;
-        padding: 0 14px;
-        text-align: left;
-        white-space: nowrap;
-        color: #606266;
-        background: #F5F7FA;
-        border-bottom: 1px solid #E4E7ED;
-        font-weight: 600;
-    }
-    .gt-tapd-table tbody td {
-        height: 48px;
-        padding: 7px 14px;
-        border-bottom: 1px solid #EBEEF5;
-        vertical-align: middle;
-        background: #FFFFFF;
-    }
-    .gt-tapd-table tbody tr:last-child td { border-bottom: 0; }
-    .gt-tapd-table tbody tr:hover td { background: #F8FAFD; }
-    .gt-tapd-table thead th:nth-child(1),
-    .gt-tapd-table tbody td:nth-child(1) { width: 65%; }
-    .gt-tapd-table thead th:nth-child(2),
-    .gt-tapd-table tbody td:nth-child(2) { width: 35%; color: #606266; }
-    .gt-tapd-table .gt-tapd-name a {
-        color: #303133;
-        text-decoration: none;
-        font-weight: 500;
-    }
-    .gt-tapd-table .gt-tapd-name a:hover {
-        color: #6D5CE7;
-        text-decoration: underline;
-    }
-    @media (max-width: 640px) {
-        .gt-tapd-table { min-width: 560px; }
-    }
-    </style>
-    """)
     table_html = (
         '<div class="gt-tapd-wrap"><table class="gt-tapd-table">'
         '<thead><tr><th>需求名称</th><th>当前分析记录</th></tr></thead>'
