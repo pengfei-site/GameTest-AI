@@ -2076,7 +2076,7 @@ def main():
             summary_text = (
                 f"所属项目：{project_name}　·　用例批次：{batch_id_label}　·　"
                 f"生成时间：{batch_generated_at}　·　"
-                f"用例批次数：{len(batches)} 个"
+                f"用例批次数量：{len(batches)} 个"
             )
             st.html(
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
@@ -2121,7 +2121,7 @@ def main():
             )
             summary_text = (
                 f"所属项目：{project_name}　·　用例批次：暂无　·　"
-                "生成时间：暂无　·　用例批次数：0 个"
+                "生成时间：暂无　·　用例批次数量：0 个"
             )
             st.html(
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
