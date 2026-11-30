@@ -246,17 +246,17 @@
 
 
 /* Dark theme: test-case management hero and scope summary */
-[data-theme="dark"] .tc-manage-hero,
-[data-theme="dark"] .st-key-tc-scope-summary-card {
+[data-gt-theme="dark"] .tc-manage-hero,
+[data-gt-theme="dark"] .st-key-tc-scope-summary-card {
     background: var(--gt-surface) !important;
     border-color: var(--gt-border) !important;
     color: var(--gt-text) !important;
 }
-[data-theme="dark"] .tc-manage-hero-title,
-[data-theme="dark"] .tc-scope-summary-value {
+[data-gt-theme="dark"] .tc-manage-hero-title,
+[data-gt-theme="dark"] .tc-scope-summary-value {
     color: var(--gt-text) !important;
 }
-[data-theme="dark"] .tc-manage-hero-desc,
-[data-theme="dark"] .tc-scope-summary-label {
+[data-gt-theme="dark"] .tc-manage-hero-desc,
+[data-gt-theme="dark"] .tc-scope-summary-label {
     color: var(--gt-text-secondary) !important;
 }
