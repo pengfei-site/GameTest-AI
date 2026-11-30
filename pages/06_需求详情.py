@@ -4,7 +4,6 @@ import html
 import json
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import urlencode
 import streamlit as st
 
 from core.document_storage import read_original_document
@@ -602,51 +601,53 @@ def _render_pending_question_table(
     rows: list[dict],
     analysis_id: str,
 ) -> None:
-    """使用与业务规则相同的原生 HTML table 展示待确认问题。"""
-    headers = ["问题编号", "待确认问题", "确认内容", "操作"]
-    header_html = "".join(f"<th>{html.escape(label)}</th>" for label in headers)
-    body_rows = []
-    for row in rows:
-        query = urlencode({
-            "project_id": str(project_id),
-            "document_key": str(document_key),
-            "edit_analysis_id": analysis_id,
-            "edit_question_id": row["question_id"],
-        })
-        edit_url = f"?{query}"
-        cells = [
-            f'<td class="gt-pending-question-number">Q-{row["index"]:03d}</td>',
-            f'<td>{html.escape(row["body"])}</td>',
-            f'<td>{html.escape(row["resolution"] or "-")}</td>',
-            (
-                '<td class="gt-pending-question-action">'
-                f'<a href="{html.escape(edit_url, quote=True)}">编辑</a>'
-                '</td>'
-            ),
-        ]
-        body_rows.append("<tr>" + "".join(cells) + "</tr>")
-
+    """以紧凑的 Streamlit 行布局展示问题，并使用原生按钮打开编辑弹窗。"""
     st.html("""
     <style>
-    .gt-pending-question-wrap { width:100%; overflow-x:auto; border:1px solid #E5E7EB; border-radius:8px; background:#FFFFFF; }
-    .gt-pending-question-table { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; color:#303133; font-size:13px; }
-    .gt-pending-question-table thead th { height:42px; padding:0 14px; text-align:left; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-weight:600; }
-    .gt-pending-question-table tbody td { padding:11px 14px; border-bottom:1px solid #EBEEF5; vertical-align:top; background:#FFFFFF; line-height:1.65; overflow-wrap:anywhere; white-space:pre-wrap; }
-    .gt-pending-question-table tbody tr:last-child td { border-bottom:0; }
-    .gt-pending-question-table tbody tr:hover td { background:#F8FAFD; }
-    .gt-pending-question-table tbody td:first-child { color:#5D50A8; font-weight:600; }
-    .gt-pending-question-action a { display:inline-block; padding:5px 12px; border:1px solid #D9D6F2; border-radius:6px; color:#5D50A8; background:#FFFFFF; text-decoration:none; white-space:nowrap; }
-    .gt-pending-question-action a:hover { background:#F4F1FF; border-color:#BDB5EA; }
-    @media(max-width:760px) { .gt-pending-question-table { min-width:680px; } }
+    .st-key-pending-question-table { border:1px solid #E5E7EB; border-radius:8px; overflow:hidden; background:#FFFFFF; }
+    .st-key-pending-question-table [data-testid="stVerticalBlock"] { gap:0 !important; row-gap:0 !important; }
+    .st-key-pending-question-table [data-testid="stHorizontalBlock"] { gap:0 !important; column-gap:0 !important; margin:0 !important; padding:0 !important; align-items:stretch !important; }
+    .st-key-pending-question-table [data-testid="column"] { padding:0 !important; margin:0 !important; }
+    .st-key-pending-question-table [data-testid="stElementContainer"] { margin:0 !important; padding:0 !important; }
+    .gt-pending-question-head { height:42px; box-sizing:border-box; padding:0 14px; display:flex; align-items:center; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; }
+    .gt-pending-question-cell { box-sizing:border-box; min-height:100%; padding:11px 14px; color:#303133; background:#FFFFFF; border-bottom:1px solid #EBEEF5; font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .gt-pending-question-number { color:#5D50A8; font-weight:600; }
+    .st-key-pending-question-table [class*="st-key-pending-question-row-"]:hover .gt-pending-question-cell { background:#F8FAFD; }
+    .st-key-pending-question-table [class*="st-key-pending-question-row-"] [data-testid="stButton"] { padding:8px 10px !important; }
+    .st-key-pending-question-table [class*="st-key-pending-question-row-"] button { white-space:nowrap; }
     </style>
     """)
-    st.html(
-        '<div class="gt-pending-question-wrap"><table class="gt-pending-question-table">'
-        '<colgroup><col style="width:10%"><col style="width:37%"><col style="width:42%"><col style="width:11%"></colgroup>'
-        + "<thead><tr>" + header_html + "</tr></thead><tbody>"
-        + "".join(body_rows)
-        + "</tbody></table></div>"
-    )
+    with st.container(key="pending-question-table"):
+        header_cols = st.columns([1.0, 3.7, 4.2, 1.1], gap=0)
+        for col, label in zip(header_cols, ["问题编号", "待确认问题", "确认内容", "操作"]):
+            with col:
+                st.html(f'<div class="gt-pending-question-head">{html.escape(label)}</div>')
+
+        for row in rows:
+            question_id = row["question_id"]
+            with st.container(key=f"pending-question-row-{question_id}"):
+                number_col, content_col, resolution_col, action_col = st.columns(
+                    [1.0, 3.7, 4.2, 1.1],
+                    gap=0,
+                    vertical_alignment="top",
+                )
+                with number_col:
+                    st.html(f'<div class="gt-pending-question-cell gt-pending-question-number">Q-{row["index"]:03d}</div>')
+                with content_col:
+                    st.html(f'<div class="gt-pending-question-cell">{html.escape(row["body"])}</div>')
+                with resolution_col:
+                    st.html(f'<div class="gt-pending-question-cell">{html.escape(row["resolution"] or "-")}</div>')
+                with action_col:
+                    if st.button(
+                        "编辑",
+                        key=f"question_resolution_edit_{analysis_id}_{question_id}",
+                        width="stretch",
+                    ):
+                        edit_question_resolution_dialog(
+                            analysis_id,
+                            question_id,
+                            row["resolution"],
+                        )
 
 
 def _render_analysis_card(title: str, body: str, status: str = "", source: str = "", prefix: str = "") -> None:
@@ -956,26 +957,6 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                 analysis_id = str(analysis.get("id") or "")
                 pending_count = sum(1 for row in all_questions if not row["resolution"])
                 st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
-
-                # 编辑入口通过当前页面 URL 参数触发，表格本身保持纯 HTML 结构。
-                requested_edit_analysis_id = str(st.query_params.get("edit_analysis_id") or "")
-                requested_edit_question_id = str(st.query_params.get("edit_question_id") or "")
-                if (
-                    requested_edit_analysis_id == analysis_id
-                    and requested_edit_question_id
-                ):
-                    selected_question = next(
-                        (row for row in all_questions if row["question_id"] == requested_edit_question_id),
-                        None,
-                    )
-                    if selected_question:
-                        del st.query_params["edit_analysis_id"]
-                        del st.query_params["edit_question_id"]
-                        edit_question_resolution_dialog(
-                            analysis_id,
-                            selected_question["question_id"],
-                            selected_question["resolution"],
-                        )
 
                 if all_questions:
                     _render_pending_question_table(all_questions, analysis_id)
