@@ -19,17 +19,8 @@
   align-items: center;
   gap: 14px;
   min-height: 108px;
-  padding: 18px 17px;
-  color: var(--gt-text);
-  background: var(--gt-surface);
-  border: 1px solid var(--gt-border);
-  border-radius: var(--gt-radius-md);
-  box-shadow: var(--gt-shadow-sm);
-  transition: border-color var(--gt-transition), box-shadow var(--gt-transition), transform var(--gt-transition);
 }
 .metric-card:hover {
-  border-color: var(--gt-brand);
-  box-shadow: var(--gt-shadow-md);
   transform: translateY(-2px);
 }
 .metric-icon,
@@ -65,17 +56,8 @@
 /* Workflow */
 .workflow-card {
   min-height: 138px;
-  padding: 19px 17px;
-  color: var(--gt-text);
-  background: var(--gt-surface);
-  border: 1px solid var(--gt-border);
-  border-radius: var(--gt-radius-md);
-  box-shadow: var(--gt-shadow-sm);
-  transition: border-color var(--gt-transition), box-shadow var(--gt-transition), transform var(--gt-transition);
 }
 .workflow-card:hover {
-  border-color: var(--gt-brand);
-  box-shadow: var(--gt-shadow-md);
   transform: translateY(-2px);
 }
 .workflow-number {
@@ -122,7 +104,6 @@
 }
 
 @media (max-width: 700px) {
-  .metric-card { padding: 15px; }
   .metric-value { font-size: 24px; }
   .workflow-card { min-height: 0; padding: 16px; }
 }
