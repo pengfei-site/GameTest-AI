@@ -592,7 +592,7 @@ def _render_analysis_list(headers, rows, widths, list_key, on_action=None):
                 row_cols = st.columns(widths, gap="small")
                 for col, value in zip(row_cols, row.get("cells", [])):
                     with col:
-                        safe_value = html.escape(str(value or "暂无"))
+                        safe_value = html.escape(str(value if value not in (None, "") else "暂无"))
                         st.html(f'<div class="tp-list-row-cell">{safe_value}</div>')
                 if on_action and len(row_cols) > len(row.get("cells", [])):
                     with row_cols[-1]:
