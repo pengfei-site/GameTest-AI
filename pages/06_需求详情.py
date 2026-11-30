@@ -220,13 +220,8 @@ with st.container(border=True, key="requirement-detail-card"):
         )
     current = version_map[selected_version_label]
     name = str(current.get("document_name") or "未命名文档")
-    current_version_status = (
-        "已删除" if current.get("is_deleted")
-        else "当前有效版本" if current.get("is_active")
-        else "历史版本"
-    )
     summary_text = (
-        f"所属项目：{project_name}　·　版本状态：{current_version_status}　·　"
+        f"所属项目：{project_name}　·　当前版本：Ver. {current.get('version', 1)}　·　"
         f"创建时间：{current.get('created_at') or '暂无'}　·　历史版本：{len(versions)} 个"
     )
     st.html(f'<div class="gt-detail-sub">{html.escape(summary_text)}</div>')
