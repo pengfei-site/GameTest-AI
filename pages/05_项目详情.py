@@ -9,10 +9,13 @@ st.html("""
 <style>
 .detail-section-title{color:#1E293B;font-size:18px;font-weight:750;margin:0 0 5px}
 .detail-section-desc{color:#64748B;font-size:12px;line-height:1.7;margin-bottom:16px}
-.detail-card{background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:18px 20px;box-shadow:0 2px 8px rgba(30,41,59,.035);height:100%}
-.detail-card-label{color:#64748B;font-size:13px;font-weight:650;margin-bottom:10px}
-.detail-card-value{color:#1E293B;font-size:27px;font-weight:800;line-height:1.25}
-.detail-card-note{color:#94A3B8;font-size:11px;line-height:1.6;margin-top:8px}
+.detail-metric-card{display:flex;align-items:center;gap:14px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:18px 17px;min-height:108px;height:100%;box-shadow:0 2px 8px rgba(30,41,59,.035);transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.detail-metric-card:hover{border-color:#BFDBFE;box-shadow:0 5px 16px rgba(30,41,59,.07);transform:translateY(-2px)}
+.detail-metric-icon{display:flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;border-radius:12px;background:#EFF6FF;font-size:21px}
+.detail-metric-content{min-width:0}
+.detail-metric-label{color:#64748B;font-size:13px;font-weight:650;margin-bottom:8px;line-height:1.5}
+.detail-metric-value{color:#1E293B;font-size:29px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.detail-metric-card{padding:15px}.detail-metric-value{font-size:25px}.detail-metric-icon{flex-basis:40px;width:40px;height:40px}}
 .project-name{color:#1E293B;font-size:22px;font-weight:800;margin-bottom:10px;overflow-wrap:anywhere}
 .project-description{color:#64748B;font-size:13px;line-height:1.8;margin-top:12px}
 .project-meta{color:#64748B;font-size:12px;line-height:1.9}
@@ -272,18 +275,20 @@ st.markdown(
     unsafe_allow_html=True,
 )
 metric_items = [
-    ("需求分析记录数", stats["requirements"], "按需求分析记录统计"),
-    ("有效测试点数", stats["test_points"], "已排除逻辑删除记录"),
-    ("审核通过的测试用例数", stats["approved_cases"], "不重复计算版本历史"),
+    ("需求分析记录数", stats["requirements"], "📄"),
+    ("有效测试点数", stats["test_points"], "🎯"),
+    ("审核通过的测试用例数", stats["approved_cases"], "📋"),
 ]
 metric_cols = st.columns(3)
-for col, (label, value, note) in zip(metric_cols, metric_items):
+for col, (label, value, icon) in zip(metric_cols, metric_items):
     with col:
         st.html(f"""
-        <div class="detail-card">
-          <div class="detail-card-label">{label}</div>
-          <div class="detail-card-value">{value:,}</div>
-          <div class="detail-card-note">{note}</div>
+        <div class="detail-metric-card">
+          <div class="detail-metric-icon">{icon}</div>
+          <div class="detail-metric-content">
+            <div class="detail-metric-label">{label}</div>
+            <div class="detail-metric-value">{value:,}</div>
+          </div>
         </div>
         """)
 st.caption(
