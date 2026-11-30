@@ -1928,6 +1928,8 @@ def main():
         source_point_batch_id = str(
             st.query_params.get("testcase_source_point_batch_id") or ""
         ).strip()
+        # 来源批次只用于首次进入时定位，避免后续切换批次时被反复覆盖。
+        del st.query_params["testcase_source_point_batch_id"]
     else:
         source_point_batch_id = str(
             st.session_state.pop("testcase_detail_source_point_batch_id", "") or ""
