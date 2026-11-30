@@ -419,9 +419,3 @@ div[data-testid="stMetricValue"] {
 }
 
 
-/* Theme tokens and Streamlit dark adapters live in themes.css. */
-
-/* Native tabs, radio, checkbox and form color-scheme adapters live in themes.css. */
-
-/* Page-specific Dark adapters are maintained beside their page styles. */
-
