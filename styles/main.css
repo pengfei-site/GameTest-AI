@@ -480,24 +480,7 @@ div[data-testid="stMetricValue"] {
 
 /* Theme tokens and Streamlit dark adapters live in themes.css. */
 
-/* Native Streamlit tabs and radio controls */
-[data-theme="dark"] [data-baseweb="tab-list"],
-[data-theme="dark"] [data-baseweb="tab"] {
-    color: var(--gt-text-secondary);
-}
-
-[data-theme="dark"] [role="radiogroup"] label,
-[data-theme="dark"] [data-testid="stCheckbox"] label {
-    color: var(--gt-text) !important;
-}
-
-/* Ensure the browser's native form controls follow the selected theme */
-[data-theme="dark"] input,
-[data-theme="dark"] textarea,
-[data-theme="dark"] select {
-    color-scheme: dark;
-}
-
+/* Native tabs, radio, checkbox and form color-scheme adapters live in themes.css. */
 
 /* ============================================================
    /* PAGE-SPECIFIC DARK SURFACE ADAPTERS
