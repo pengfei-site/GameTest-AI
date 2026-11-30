@@ -1,101 +1,103 @@
-/* GameTest AI — Theme mappings
-   Theme mode is detected from Streamlit's actual app-root background.
-   Palette tokens live on <html data-gt-theme="light|dark"> and inherit
-   into the complete Streamlit app, including native widgets and custom cards. */
+/* GameTest AI — Light/Dark semantic theme mapping.
+   Theme mode is detected by app.py and applied to html[data-gt-theme]. */
+:root { color-scheme: light; }
 
-/* Safe first-paint fallback; the runtime detector replaces this immediately. */
-:root {
-  color-scheme: light;
-}
-
-/* Light workspace palette */
 :root[data-gt-theme="light"] {
   color-scheme: light;
-  --gt-bg: #F5F7FB;
+  --gt-bg: #F4F6F3;
   --gt-surface: #FFFFFF;
-  --gt-surface-soft: #F8FAFD;
-  --gt-surface-hover: #F0F4FA;
+  --gt-surface-soft: #F8FAF7;
+  --gt-surface-hover: #F0F4F0;
   --gt-surface-raised: #FFFFFF;
-  --gt-text: #172033;
-  --gt-text-secondary: #5F6F85;
-  --gt-text-muted: #8794A7;
-  --gt-border: #E4EAF2;
-  --gt-border-strong: #CFD8E5;
-  --gt-divider: #E9EEF5;
-  --gt-brand: #356FE5;
-  --gt-brand-hover: #285CC7;
-  --gt-brand-soft: #EAF1FF;
-  --gt-brand-subtle: rgba(53,111,229,.10);
-  --gt-sidebar-bg: #FFFFFF;
-  --gt-sidebar-surface: #F8FAFD;
-  --gt-sidebar-text: #344054;
-  --gt-sidebar-muted: #748198;
-  --gt-sidebar-border: #E4EAF2;
-  --gt-sidebar-active: rgba(53,111,229,.10);
-  --gt-sidebar-hover: rgba(23,32,51,.045);
-  --gt-shadow-sm: 0 1px 3px rgba(23,32,51,.04), 0 2px 8px rgba(23,32,51,.03);
-  --gt-shadow-md: 0 4px 14px rgba(23,32,51,.07);
-  --gt-shadow-lg: 0 12px 32px rgba(23,32,51,.10);
+  --gt-text: #202A26;
+  --gt-text-secondary: #66736C;
+  --gt-text-muted: #89958E;
+  --gt-text-inverse: #FFFFFF;
+  --gt-border: #E3E8E1;
+  --gt-border-strong: #CFD8D0;
+  --gt-divider: #E9EDE8;
+  --gt-brand: #3F756B;
+  --gt-brand-hover: #315F57;
+  --gt-brand-soft: #E8F1ED;
+  --gt-brand-subtle: rgba(63,117,107,.10);
+  --gt-success: #287A55;
+  --gt-success-bg: #EAF4ED;
+  --gt-success-border: #CFE4D5;
+  --gt-warning: #98651C;
+  --gt-warning-bg: #F8F1E4;
+  --gt-warning-border: #EAD9B8;
+  --gt-danger: #B64F4B;
+  --gt-danger-bg: #F8ECEB;
+  --gt-danger-border: #EBCFCD;
+  --gt-info: #47766C;
+  --gt-info-bg: #EAF1EF;
+  --gt-info-border: #D0E0DB;
+  --gt-sidebar-bg: #FBFCFA;
+  --gt-sidebar-surface: #F3F6F2;
+  --gt-sidebar-text: #27342E;
+  --gt-sidebar-muted: #78857D;
+  --gt-sidebar-border: #E5EAE3;
+  --gt-sidebar-active: rgba(63,117,107,.10);
+  --gt-sidebar-hover: rgba(32,42,38,.045);
+  --gt-shadow-sm: 0 1px 2px rgba(28,42,34,.035);
+  --gt-shadow-md: 0 4px 12px rgba(28,42,34,.055);
+  --gt-shadow-lg: 0 10px 24px rgba(28,42,34,.08);
+  --gt-focus-ring: 0 0 0 3px rgba(63,117,107,.18);
 }
 
-/* Dark workspace palette */
 :root[data-gt-theme="dark"] {
   color-scheme: dark;
-  --gt-bg: #111824;
-  --gt-surface: #192333;
-  --gt-surface-soft: #202C3D;
-  --gt-surface-hover: #26354A;
-  --gt-surface-raised: #1D293A;
-  --gt-text: #E8EEF7;
-  --gt-text-secondary: #B0BDCE;
-  --gt-text-muted: #8999AE;
-  --gt-border: #2B394D;
-  --gt-border-strong: #40516A;
-  --gt-divider: #2A384B;
-  --gt-brand: #78A5FF;
-  --gt-brand-hover: #94B7FF;
-  --gt-brand-soft: #233B60;
-  --gt-brand-subtle: rgba(120,165,255,.16);
-  --gt-success: #72D6A2;
-  --gt-success-bg: #193B30;
-  --gt-success-border: #285B48;
-  --gt-warning: #F2C36F;
-  --gt-warning-bg: #45371F;
-  --gt-warning-border: #6B542D;
-  --gt-danger: #F08D8D;
-  --gt-danger-bg: #48292D;
-  --gt-danger-border: #713B42;
-  --gt-info: #91B8FF;
-  --gt-info-bg: #203A5D;
-  --gt-info-border: #365985;
-  --gt-sidebar-bg: #101927;
-  --gt-sidebar-surface: #192638;
-  --gt-sidebar-text: #E8EEF7;
-  --gt-sidebar-muted: #9BAAC0;
-  --gt-sidebar-border: rgba(255,255,255,.08);
-  --gt-sidebar-active: rgba(120,165,255,.20);
-  --gt-sidebar-hover: rgba(255,255,255,.08);
-  --gt-shadow-sm: 0 1px 3px rgba(0,0,0,.16);
-  --gt-shadow-md: 0 4px 14px rgba(0,0,0,.22);
-  --gt-shadow-lg: 0 12px 32px rgba(0,0,0,.28);
-  --gt-focus-ring: 0 0 0 3px rgba(120,165,255,.24);
+  --gt-bg: #151C19;
+  --gt-surface: #1D2723;
+  --gt-surface-soft: #232F2A;
+  --gt-surface-hover: #2A3832;
+  --gt-surface-raised: #202B26;
+  --gt-text: #E8EEE9;
+  --gt-text-secondary: #B0BDB4;
+  --gt-text-muted: #87958C;
+  --gt-text-inverse: #15201B;
+  --gt-border: #303D36;
+  --gt-border-strong: #45564C;
+  --gt-divider: #2A3730;
+  --gt-brand: #8ABCAE;
+  --gt-brand-hover: #A0CDBF;
+  --gt-brand-soft: #263D35;
+  --gt-brand-subtle: rgba(138,188,174,.14);
+  --gt-success: #83C69C;
+  --gt-success-bg: #20392B;
+  --gt-success-border: #345640;
+  --gt-warning: #D9B879;
+  --gt-warning-bg: #3A3223;
+  --gt-warning-border: #5A4B31;
+  --gt-danger: #E18F89;
+  --gt-danger-bg: #402927;
+  --gt-danger-border: #63403B;
+  --gt-info: #9BC8BB;
+  --gt-info-bg: #263B35;
+  --gt-info-border: #3B5A50;
+  --gt-sidebar-bg: #171F1B;
+  --gt-sidebar-surface: #202B25;
+  --gt-sidebar-text: #E2EAE4;
+  --gt-sidebar-muted: #98A69C;
+  --gt-sidebar-border: #2D3932;
+  --gt-sidebar-active: rgba(138,188,174,.15);
+  --gt-sidebar-hover: rgba(255,255,255,.045);
+  --gt-shadow-sm: 0 1px 2px rgba(0,0,0,.16);
+  --gt-shadow-md: 0 4px 12px rgba(0,0,0,.20);
+  --gt-shadow-lg: 0 10px 24px rgba(0,0,0,.25);
+  --gt-focus-ring: 0 0 0 3px rgba(138,188,174,.22);
 }
 
-/* App canvas and typography use the same inherited palette as custom UI. */
-html,
-body,
+/* App canvas */
+html, body,
 [data-testid="stAppViewContainer"],
 [data-testid="stMain"],
 [data-testid="stHeader"] {
   background-color: var(--gt-bg) !important;
   color: var(--gt-text);
 }
-
 [data-testid="stMain"],
-[data-testid="stMainBlockContainer"] {
-  color: var(--gt-text);
-}
-
+[data-testid="stMainBlockContainer"] { color: var(--gt-text); }
 [data-testid="stApp"] p,
 [data-testid="stApp"] label,
 [data-testid="stApp"] li,
@@ -104,16 +106,13 @@ body,
 [data-testid="stApp"] h3,
 [data-testid="stApp"] h4,
 [data-testid="stApp"] h5,
-[data-testid="stApp"] h6 {
-  color: var(--gt-text);
-}
-
+[data-testid="stApp"] h6 { color: var(--gt-text); }
 [data-testid="stApp"] [data-testid="stMarkdownContainer"] p,
 [data-testid="stApp"] [data-testid="stMarkdownContainer"] li {
   color: var(--gt-text-secondary);
 }
 
-/* Native Streamlit surfaces */
+/* Streamlit native surfaces */
 [data-testid="stMetric"],
 [data-testid="stExpander"],
 [data-testid="stPopover"],
@@ -124,66 +123,26 @@ body,
   background-color: var(--gt-surface);
   border-color: var(--gt-border);
   color: var(--gt-text);
-  box-shadow: var(--gt-shadow-sm);
+  box-shadow: none;
 }
-
 [data-testid="stMetricLabel"],
 [data-testid="stMetricValue"],
 [data-testid="stExpander"] summary,
-[data-testid="stCaptionContainer"] {
-  color: var(--gt-text-secondary);
-}
+[data-testid="stCaptionContainer"] { color: var(--gt-text-secondary); }
 
 /* Inputs and selectors */
-.stTextInput input,
-.stTextArea textarea,
-.stNumberInput input,
-.stDateInput input,
-[data-baseweb="select"] > div,
-[data-baseweb="input"] > div,
-[data-baseweb="textarea"] {
-  background-color: var(--gt-surface-soft);
+.stTextInput input, .stTextArea textarea, .stNumberInput input,
+.stDateInput input, [data-baseweb="select"] > div,
+[data-baseweb="input"] > div, [data-baseweb="textarea"] {
+  background-color: var(--gt-surface);
   color: var(--gt-text);
   border-color: var(--gt-border-strong);
 }
+input::placeholder, textarea::placeholder { color: var(--gt-text-muted); }
+[data-baseweb="select"] *, [data-baseweb="popover"],
+[role="listbox"], [role="option"] { color: var(--gt-text); }
 
-input::placeholder,
-textarea::placeholder {
-  color: var(--gt-text-muted);
-}
-
-[data-baseweb="select"] *,
-[data-baseweb="popover"],
-[role="listbox"],
-[role="option"] {
-  color: var(--gt-text);
-}
-
-/* Buttons, tabs and native form controls */
-.stButton button:not([kind="primary"]),
-.stDownloadButton button:not([kind="primary"]) {
-  background: var(--gt-surface-soft);
-  border-color: var(--gt-border-strong);
-  color: var(--gt-text);
-}
-
-[data-baseweb="tab-list"],
-[data-baseweb="tab"] {
-  color: var(--gt-text-secondary);
-}
-
-[role="radiogroup"] label,
-[data-testid="stCheckbox"] label {
-  color: var(--gt-text);
-}
-
-input,
-textarea,
-select {
-  color-scheme: inherit;
-}
-
-/* Sidebar is intentionally light in Light mode and graphite in Dark mode. */
+/* Sidebar */
 [data-testid="stSidebar"] {
   background: var(--gt-sidebar-bg) !important;
   border-right: 1px solid var(--gt-sidebar-border);
@@ -191,50 +150,21 @@ select {
 [data-testid="stSidebar"] p,
 [data-testid="stSidebar"] label,
 [data-testid="stSidebar"] a,
-[data-testid="stSidebar"] span {
-  color: var(--gt-sidebar-text);
-}
+[data-testid="stSidebar"] span { color: var(--gt-sidebar-text); }
 
-/* Plotly chart text follows the active theme where the renderer permits it. */
-.js-plotly-plot,
-.plot-container {
-  color: var(--gt-text);
-}
-
-/* Custom data tables */
-.gt-tapd-table,
-.tp-list-table,
-.gt-tc-list-table {
+/* Tables */
+.gt-tapd-table, .tp-list-table, .gt-tc-list-table {
   background: var(--gt-surface);
   color: var(--gt-text);
   border-color: var(--gt-border);
 }
-.gt-tapd-table th,
-.tp-list-table th,
-.gt-tc-list-table th {
+.gt-tapd-table th, .tp-list-table th, .gt-tc-list-table th {
   background: var(--gt-surface-soft);
   color: var(--gt-text-secondary);
   border-color: var(--gt-border);
 }
-.gt-tapd-table td,
-.tp-list-table td,
-.gt-tc-list-table td {
+.gt-tapd-table td, .tp-list-table td, .gt-tc-list-table td {
   background: var(--gt-surface);
   color: var(--gt-text);
   border-color: var(--gt-border);
-}
-
-/* Dark-specific native control refinements */
-:root[data-gt-theme="dark"] [data-baseweb="tab-list"],
-:root[data-gt-theme="dark"] [data-baseweb="tab"] {
-  color: var(--gt-text-secondary);
-}
-:root[data-gt-theme="dark"] input,
-:root[data-gt-theme="dark"] textarea,
-:root[data-gt-theme="dark"] select {
-  color-scheme: dark;
-}
-:root[data-gt-theme="dark"] .js-plotly-plot,
-:root[data-gt-theme="dark"] .plot-container {
-  color: var(--gt-text) !important;
 }
