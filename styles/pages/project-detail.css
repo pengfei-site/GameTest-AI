@@ -139,14 +139,14 @@ div[data-testid="stVerticalBlockBorderWrapper"]:has([class*="st-key-project_deta
 
 
 /* Project detail */
-[data-theme="dark"] .detail-metric-icon {
+[data-gt-theme="dark"] .detail-metric-icon {
     background: var(--gt-info-bg) !important;
 }
-[data-theme="dark"] .status-active {
+[data-gt-theme="dark"] .status-active {
     color: var(--gt-success) !important;
     background: var(--gt-success-bg) !important;
 }
-[data-theme="dark"] .status-archived {
+[data-gt-theme="dark"] .status-archived {
     color: var(--gt-text-secondary) !important;
     background: var(--gt-surface-soft) !important;
 }
