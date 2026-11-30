@@ -118,7 +118,7 @@ try:
                 fig.update_layout(
                     height=310,
                     margin={"l": 15, "r": 15, "t": 25, "b": 20},
-                    yaxis={"title": "数量", "rangemode": "tozero", "gridcolor": "#E2E8F0"},
+                    yaxis={"title": "数量", "rangemode": "tozero", "gridcolor": "rgba(127, 145, 168, 0.22)"},
                     xaxis={"title": ""},
                     paper_bgcolor="rgba(0,0,0,0)",
                     plot_bgcolor="rgba(0,0,0,0)",
@@ -151,7 +151,7 @@ try:
             fig.update_layout(
                 height=260,
                 margin={"l": 20, "r": 35, "t": 20, "b": 15},
-                xaxis={"title": "记录 / 批次数量", "rangemode": "tozero", "gridcolor": "#E2E8F0"},
+                xaxis={"title": "记录 / 批次数量", "rangemode": "tozero", "gridcolor": "rgba(127, 145, 168, 0.22)"},
                 yaxis={"title": ""},
                 paper_bgcolor="rgba(0,0,0,0)",
                 plot_bgcolor="rgba(0,0,0,0)",
