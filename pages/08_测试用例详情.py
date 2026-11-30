@@ -99,28 +99,6 @@ def render_page_styles():
         border-bottom: 1px solid #eceaf3;
     }
 
-    /* 用例统计卡片：补齐统计卡片容器、标题和数值样式。 */
-    .tc-manage-stat {
-        background: linear-gradient(145deg, #ffffff, #f8f7ff);
-        border: 1px solid #e9e6f5;
-        border-radius: 13px;
-        padding: 15px 17px;
-        min-height: 100px;
-        box-sizing: border-box;
-    }
-
-    .tc-manage-stat-label {
-        color: #77758b;
-        font-size: 0.82rem;
-        margin-bottom: 8px;
-    }
-
-    .tc-manage-stat-value {
-        color: #302b50;
-        font-size: 1.8rem;
-        font-weight: 750;
-        line-height: 1.2;
-    }
     /* 需求信息卡片：沿用测试点详情页的标题、版本筛选和元信息布局。 */
     .st-key-tc-scope-summary-card {
         background: #FFFFFF;
@@ -179,18 +157,6 @@ def render_page_styles():
     }
 
     </style>
-    """)
-
-
-def render_stat_card(label, value):
-    safe_label = html.escape(str(label))
-    safe_value = html.escape(str(value))
-
-    st.html(f"""
-    <div class="tc-manage-stat">
-        <div class="tc-manage-stat-label">{safe_label}</div>
-        <div class="tc-manage-stat-value">{safe_value}</div>
-    </div>
     """)
 
 
@@ -1687,45 +1653,6 @@ def show_quality_recheck(candidate):
 
 
 # ============================================================
-# 候选统计
-# ============================================================
-
-def show_candidate_statistics(candidates):
-    active = [
-        item for item in candidates
-        if not item.get("is_deleted", False)
-    ]
-
-    pending = [
-        item for item in active
-        if item.get("manual_review_status") == "pending"
-    ]
-
-    approved = [
-        item for item in active
-        if item.get("manual_review_status") == "approved"
-    ]
-
-    rejected = [
-        item for item in active
-        if item.get("manual_review_status") == "rejected"
-    ]
-
-    columns = st.columns(4)
-
-    statistics = [
-        ("候选总数", len(active)),
-        ("待审核", len(pending)),
-        ("已通过", len(approved)),
-        ("已驳回", len(rejected)),
-    ]
-
-    for column, (label, value) in zip(columns, statistics):
-        with column:
-            render_stat_card(label, value)
-
-
-# ============================================================
 # Excel 导出
 # ============================================================
 
@@ -2206,7 +2133,6 @@ def main():
         st.info("当前批次没有测试用例候选")
         return
 
-    show_candidate_statistics(candidates)
 
     if TESTCASE_REVIEW_ENABLED:
         action_columns = st.columns(2)
@@ -2216,44 +2142,15 @@ def main():
         with action_columns[1]:
             with st.expander("批量 AI Reviewer 人工复核", expanded=False):
                 show_batch_reviewer_confirmation(candidates, batch_id)
-    search_col, filter_col = st.columns(
-        [12, 1], vertical_alignment="center", gap="small"
+    search_keyword = st.text_input(
+        "搜索测试用例",
+        placeholder="搜索用例编号或标题…",
+        key=f"candidate_search_{batch_id}",
+        label_visibility="collapsed",
+        width="stretch",
     )
-    with search_col:
-        search_keyword = st.text_input(
-            "搜索测试用例",
-            placeholder="搜索用例编号或标题…",
-            key=f"candidate_search_{batch_id}",
-            label_visibility="collapsed",
-            width="stretch",
-        )
-    with filter_col:
-        with st.popover(
-            "筛选", icon=":material/filter_list:",
-            help="按人工审核状态筛选测试用例", width="stretch",
-        ):
-            st.markdown("**审核状态**")
-            status_filter = st.radio(
-                "测试用例审核状态",
-                options=["全部状态", "待审核", "已通过", "已驳回"],
-                key=f"candidate_status_filter_{batch_id}",
-                label_visibility="collapsed",
-            )
 
-    status_value_map = {
-        "全部状态": None,
-        "待审核": "pending",
-        "已通过": "approved",
-        "已驳回": "rejected",
-    }
-    selected_status = status_value_map[status_filter]
     filtered_candidates = candidates
-    if selected_status:
-        filtered_candidates = [
-            item for item in filtered_candidates
-            if item.get("manual_review_status") == selected_status
-        ]
-
     keyword = search_keyword.strip().casefold()
     if keyword:
         filtered_candidates = [
