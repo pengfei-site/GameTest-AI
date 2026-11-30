@@ -349,9 +349,11 @@ with test_point_action_col:
     active_analysis_summary = str(
         (
             active_analysis.get("summary")
-            or active_analysis_data.get("summary")
-            or ""
+            if active_analysis
+            else ""
         )
+        or active_analysis_data.get("summary")
+        or ""
     ).strip()
     has_valid_analysis_content = bool(
         active_analysis
