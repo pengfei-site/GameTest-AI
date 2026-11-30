@@ -256,11 +256,7 @@ except Exception as exc:
     st.error(f"项目统计读取失败：{exc}")
     st.stop()
 
-st.markdown(
-    '<div class="detail-section-title">📊 项目测试资产</div>'
-    '<div class="detail-section-desc">当前项目已沉淀的需求分析、测试点与测试用例</div>',
-    unsafe_allow_html=True,
-)
+
 metric_items = [
     ("需求分析记录数量", stats["requirements"], "📄"),
     ("测试点数量", stats["test_points"], "🎯"),
@@ -278,16 +274,9 @@ for col, (label, value, icon) in zip(metric_cols, metric_items):
           </div>
         </div>
         """)
-st.caption(
-    "统计口径：需求按分析记录计数；测试点统计当前项目全部记录（包含逻辑删除记录）；"
-    "测试用例按当前项目全部候选记录计数，不重复计算版本历史。"
-)
 
-st.markdown(
-    '<div class="detail-section-title">🔗 需求与测试资产关联</div>'
-    '<div class="detail-section-desc">依据现有生成批次与资产关联关系展示，不以数量推断关联</div>',
-    unsafe_allow_html=True,
-)
+
+
 relation_cols = st.columns(2)
 if stats["requirements"] == 0:
     req_value, req_note = "暂无数据", "当前项目暂无需求分析记录。"
