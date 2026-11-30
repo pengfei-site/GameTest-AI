@@ -1739,6 +1739,20 @@ def build_export_excel_data(batch_id):
 
 @st.dialog("确认导出测试用例")
 def show_export_confirmation_dialog(batch_id):
+    st.html("""
+    <style>
+    [data-testid="stDialog"] {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        min-height: 100vh;
+    }
+    [data-testid="stDialog"] [role="dialog"] {
+        margin: auto !important;
+    }
+    </style>
+    """)
+
     export_data_key = f"tc_export_data_{batch_id}"
 
     st.write("确定要导出当前批次的测试用例吗？")
