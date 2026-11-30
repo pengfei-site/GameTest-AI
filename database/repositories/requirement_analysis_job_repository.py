@@ -21,6 +21,10 @@ def acquire_requirement_analysis_job(
 
     with get_connection(write=True) as conn:
         # 先回收超时任务，避免进程异常退出后永久占用文档。
+        # 必须先取得写锁，再执行超时回收与活动任务检查，
+        # 否则 SQLite 的隐式事务会导致后续 BEGIN IMMEDIATE 报错。
+        conn.execute("BEGIN IMMEDIATE")
+
         conn.execute(
             """
             UPDATE requirement_analysis_jobs
@@ -35,9 +39,7 @@ def acquire_requirement_analysis_job(
             (document_id, f"-{int(stale_after_minutes)} minutes"),
         )
 
-        # BEGIN IMMEDIATE 在检查与插入之间取得 SQLite 写锁，
-        # 再由部分唯一索引兜底，防止跨 Streamlit 会话并发申请。
-        conn.execute("BEGIN IMMEDIATE")
+        # 部分唯一索引进一步兜底，防止重复活动任务。
         active = conn.execute(
             """
             SELECT id FROM requirement_analysis_jobs
