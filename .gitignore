@@ -5,7 +5,9 @@ __pycache__/
 *.py[cod]
 .streamlit/secrets.toml
 backups/
-data/gametest_ai.db
+
+# SQLite 数据库及本地数据
+data/
 
 # Generated Excel exports
 exports/
