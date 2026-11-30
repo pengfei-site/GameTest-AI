@@ -13,7 +13,6 @@ from database.repositories.requirement_repository import list_requirement_analys
 from database.repositories.test_point_repository import (
     get_test_point,
     list_test_points_by_document_version,
-    list_test_point_history,
     soft_delete_test_point,
     restore_test_point,
 )
@@ -318,18 +317,6 @@ def get_point_title(point):
 
     return "测试点内容"
 
-def show_content(title, content):
-    st.subheader(title)
-
-    if content is None:
-        st.info("暂无内容")
-
-    elif isinstance(content, (dict, list)):
-        st.json(content, expanded=True)
-
-    else:
-        st.code(str(content))
-
 def render_test_point_meta_cards(point):
     """紧凑展示测试点基本信息与审核信息。"""
 
@@ -524,88 +511,6 @@ def calculate_statistics(points):
             statistics["other"] += 1
 
     return statistics
-
-# ============================================================
-# 测试点操作历史
-# ============================================================
-
-HISTORY_ACTION_LABELS = {
-    "created": "创建测试点",
-    "edited": "编辑测试点",
-    "approved": "人工审核通过",
-    "rejected": "人工审核驳回",
-    "batch_approved": "批量审核通过",
-    "batch_rejected": "批量审核驳回",
-    "deleted": "删除测试点",
-    "restored": "恢复测试点",
-}
-
-@st.dialog("测试点操作历史", width="large")
-def render_test_point_history_dialog(test_point_id, point_label):
-    """在弹窗中展示单个测试点的操作历史及其数据快照。"""
-
-    st.caption(f"测试点编号：{point_label}")
-    st.subheader("操作历史")
-
-    try:
-        history_records = list_test_point_history(test_point_id)
-
-    except Exception as exc:
-        st.error(f"读取测试点操作历史失败：{exc}")
-        return
-
-    if not history_records:
-        st.info("该测试点暂无操作历史记录。")
-        return
-
-    history_records = list(reversed(history_records))
-
-    st.caption(
-        f"共 {len(history_records)} 条历史记录，"
-        "按操作时间倒序排列（最新记录在前）。"
-    )
-
-    for index, record in enumerate(history_records, start=1):
-        action_type = record.get("action_type") or "unknown"
-
-        action_label = HISTORY_ACTION_LABELS.get(
-            action_type,
-            f"其他操作（{action_type}）",
-        )
-
-        created_at = format_local_datetime(
-            record.get("created_at")
-        )
-
-        title = f"{index}. {action_label} | {created_at}"
-
-        with st.expander(title, expanded=False):
-            st.write("操作类型：", action_label)
-            st.write("操作时间：", created_at)
-
-            comment = record.get("comment")
-
-            if comment:
-                st.write("操作意见 / 原因：", comment)
-            else:
-                st.caption("无操作意见或原因。")
-
-            before_data = record.get("before_data")
-            after_data = record.get("after_data")
-
-            if action_type == "edited":
-                show_content("修改前快照", before_data)
-                show_content("修改后快照", after_data)
-
-            else:
-                if before_data is not None:
-                    show_content("操作前快照", before_data)
-
-                if after_data is not None:
-                    show_content("操作后快照", after_data)
-
-                if before_data is None and after_data is None:
-                    st.info("该条历史记录没有可展示的快照数据。")
 
 @st.dialog("确认逻辑删除测试点", width="small")
 def render_delete_test_point_dialog(test_point_id, point_label):
@@ -1823,7 +1728,6 @@ else:
     /* 操作列按钮保持正常可点击。 */
     [class*="st-key-tp-list-row-"] [class*="st-key-open_edit_test_point_"],
     [class*="st-key-tp-list-row-"] [class*="st-key-edit_test_point_disabled_"],
-    [class*="st-key-tp-list-row-"] [class*="st-key-open_test_point_history_"],
     [class*="st-key-tp-list-row-"] [class*="st-key-open_delete_test_point_"],
     [class*="st-key-tp-list-row-"] [class*="st-key-open_restore_test_point_"],
     [class*="st-key-tp-list-row-"] [class*="st-key-delete_test_point_disabled_"] {
@@ -1942,7 +1846,7 @@ else:
                         f'{html.escape(ai_status_label)}</span></div>'
                     )
                 with row_cols[6]:
-                    action_cols = st.columns(3, gap="small")
+                    action_cols = st.columns(2, gap="small")
                     with action_cols[0]:
                         if is_deleted:
                             st.button(
@@ -1962,18 +1866,6 @@ else:
                         ):
                             render_edit_dialog(point)
                     with action_cols[1]:
-                        if st.button(
-                            "查看历史",
-                            key=f"open_test_point_history_{point_internal_id}",
-                            type="primary",
-                            width="stretch",
-                            help="查看当前测试点的操作历史记录",
-                        ):
-                            render_test_point_history_dialog(
-                                point_internal_id,
-                                point.get("point_id") or point_internal_id,
-                            )
-                    with action_cols[2]:
                         if is_deleted:
                             if st.button(
                                 "恢复",
