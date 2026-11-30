@@ -565,13 +565,17 @@ def render_unanalyzed_requirement(document: dict) -> None:
     st.warning(
         "当前需求版本暂无有效的需求分析，请点击下方的「开始结构化分析」生成需求分析结果。"
     )
-    # 将操作按钮放在提示下方，便于用户在发现缺少分析结果时直接执行。
+    # 开始分析前要求用户明确勾选确认，避免误触发 AI 分析任务。
+    analysis_confirmed = st.checkbox(
+        "我已确认当前需求版本内容，并同意开始结构化分析",
+        key=f"detail_analysis_confirmed_{document_id}",
+    )
     if st.button(
         "开始结构化分析",
         type="primary",
         width="stretch",
         key=f"detail_run_analysis_{document_id}",
-        disabled=not content.strip(),
+        disabled=not analysis_confirmed or not content.strip(),
     ):
         try:
             job_id = acquire_requirement_analysis_job(
