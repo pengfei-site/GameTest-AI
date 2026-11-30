@@ -1045,3 +1045,37 @@
   border: 1px solid var(--gt-border);
   border-radius: var(--gt-radius-pill);
 }
+
+
+/* ============================================================
+   Workspace refresh — final shared appearance overrides
+   ============================================================ */
+.gt-card, .gt-info-card, .gt-panel, .gt-file-info, .gt-stat-card,
+.gt-status-panel, .tp-panel, .tp-stat-card, .tp-record, .relation-card,
+.detail-metric-card, .metric-card, .workflow-card, .gt-detail-hero,
+.gt-detail-version, .gt-analysis-banner, .gt-analysis-summary,
+.gt-analysis-item, .gt-analysis-metric, .gt-analysis-source,
+.gt-analysis-module, .gt-analysis-stat, .tp-meta-card,
+.tp-scope-summary, .tc-manage-hero,
+.stApp [class*="st-key-project_card_"],
+.stApp [class*="st-key-project_detail_card_"] {
+  box-shadow: none;
+  border-color: var(--gt-border);
+}
+.gt-card:hover, .gt-info-card:hover, .gt-panel:hover, .tp-panel:hover,
+.tp-record:hover, .relation-card:hover, .detail-metric-card:hover,
+.metric-card:hover, .workflow-card:hover, .gt-analysis-item:hover,
+.tp-meta-card:hover {
+  box-shadow: none;
+  border-color: var(--gt-border-strong);
+}
+.stApp [data-testid="stMetric"], .stApp [data-testid="stExpander"],
+.stApp [data-testid="stForm"], .stApp [data-testid="stDataFrame"],
+.stApp [data-testid="stTable"] { box-shadow: none; }
+.gt-ai-orbit {
+  background: var(--gt-brand);
+  box-shadow: none;
+  border-radius: 16px;
+}
+.gt-ai-orbit::before, .gt-ai-orbit::after { display: none; }
+.gt-ai-orbit { animation: none; }
