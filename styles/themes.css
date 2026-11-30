@@ -3,11 +3,11 @@
 
 /* Follow Streamlit's active palette when no explicit data-theme attribute is present. */
 :root {
-  --gt-bg: var(--background-color, #F5F7FB);
-  --gt-surface: var(--secondary-background-color, #FFFFFF);
-  --gt-surface-soft: var(--secondary-background-color, #F8FAFD);
-  --gt-text: var(--text-color, #172033);
-  --gt-brand: var(--primary-color, #356FE5);
+  --gt-bg: var(--st-background-color, #F5F7FB);
+  --gt-surface: var(--st-secondary-background-color, #FFFFFF);
+  --gt-surface-soft: var(--st-secondary-background-color, #F8FAFD);
+  --gt-text: var(--st-text-color, #172033);
+  --gt-brand: var(--st-primary-color, #356FE5);
 }
 
 /* Light theme defaults */
@@ -87,21 +87,21 @@ body[data-theme="dark"],
    Streamlit palette. Defining these on :root is unreliable because Streamlit
    may scope its theme variables to the app container. */
 .stApp {
-  --gt-bg: var(--background-color, #F5F7FB);
-  --gt-surface: var(--secondary-background-color, #FFFFFF);
-  --gt-surface-soft: color-mix(in srgb, var(--secondary-background-color, #FFFFFF) 88%, var(--text-color, #172033) 12%);
-  --gt-surface-hover: color-mix(in srgb, var(--secondary-background-color, #FFFFFF) 80%, var(--text-color, #172033) 20%);
-  --gt-surface-raised: var(--secondary-background-color, #FFFFFF);
-  --gt-text: var(--text-color, #172033);
-  --gt-text-secondary: color-mix(in srgb, var(--text-color, #172033) 76%, transparent);
-  --gt-text-muted: color-mix(in srgb, var(--text-color, #172033) 56%, transparent);
-  --gt-border: var(--border-color, color-mix(in srgb, var(--text-color, #172033) 14%, transparent));
-  --gt-border-strong: color-mix(in srgb, var(--border-color, #E4EAF2) 65%, var(--text-color, #172033) 35%);
-  --gt-divider: var(--border-color, #E4EAF2);
-  --gt-brand: var(--primary-color, #356FE5);
-  --gt-brand-hover: color-mix(in srgb, var(--primary-color, #356FE5) 82%, var(--text-color, #172033) 18%);
-  --gt-brand-soft: color-mix(in srgb, var(--primary-color, #356FE5) 18%, var(--secondary-background-color, #FFFFFF) 82%);
-  --gt-brand-subtle: color-mix(in srgb, var(--primary-color, #356FE5) 12%, transparent);
+  --gt-bg: var(--st-background-color, #F5F7FB);
+  --gt-surface: var(--st-secondary-background-color, #FFFFFF);
+  --gt-surface-soft: color-mix(in srgb, var(--st-secondary-background-color, #FFFFFF) 88%, var(--st-text-color, #172033) 12%);
+  --gt-surface-hover: color-mix(in srgb, var(--st-secondary-background-color, #FFFFFF) 80%, var(--st-text-color, #172033) 20%);
+  --gt-surface-raised: var(--st-secondary-background-color, #FFFFFF);
+  --gt-text: var(--st-text-color, #172033);
+  --gt-text-secondary: color-mix(in srgb, var(--st-text-color, #172033) 76%, transparent);
+  --gt-text-muted: color-mix(in srgb, var(--st-text-color, #172033) 56%, transparent);
+  --gt-border: var(--st-border-color, color-mix(in srgb, var(--st-text-color, #172033) 14%, transparent));
+  --gt-border-strong: color-mix(in srgb, var(--st-border-color, #E4EAF2) 65%, var(--st-text-color, #172033) 35%);
+  --gt-divider: var(--st-border-color, #E4EAF2);
+  --gt-brand: var(--st-primary-color, #356FE5);
+  --gt-brand-hover: color-mix(in srgb, var(--st-primary-color, #356FE5) 82%, var(--st-text-color, #172033) 18%);
+  --gt-brand-soft: color-mix(in srgb, var(--st-primary-color, #356FE5) 18%, var(--st-secondary-background-color, #FFFFFF) 82%);
+  --gt-brand-subtle: color-mix(in srgb, var(--st-primary-color, #356FE5) 12%, transparent);
   --gt-success: color-mix(in srgb, #16845B 60%, var(--gt-text) 40%);
   --gt-success-bg: color-mix(in srgb, #16845B 14%, var(--gt-surface) 86%);
   --gt-success-border: color-mix(in srgb, #16845B 42%, var(--gt-border) 58%);
@@ -111,13 +111,13 @@ body[data-theme="dark"],
   --gt-danger: color-mix(in srgb, #C74646 60%, var(--gt-text) 40%);
   --gt-danger-bg: color-mix(in srgb, #C74646 14%, var(--gt-surface) 86%);
   --gt-danger-border: color-mix(in srgb, #C74646 42%, var(--gt-border) 58%);
-  --gt-info: var(--primary-color, #356FE5);
-  --gt-info-bg: color-mix(in srgb, var(--primary-color, #356FE5) 14%, var(--gt-surface) 86%);
-  --gt-info-border: color-mix(in srgb, var(--primary-color, #356FE5) 42%, var(--gt-border) 58%);
-  --gt-shadow-sm: 0 1px 3px color-mix(in srgb, var(--text-color, #172033) 8%, transparent), 0 2px 8px transparent;
-  --gt-shadow-md: 0 4px 14px color-mix(in srgb, var(--text-color, #172033) 12%, transparent);
-  --gt-shadow-lg: 0 12px 32px color-mix(in srgb, var(--text-color, #172033) 16%, transparent);
-  --gt-focus-ring: 0 0 0 3px color-mix(in srgb, var(--primary-color, #356FE5) 24%, transparent);
+  --gt-info: var(--st-primary-color, #356FE5);
+  --gt-info-bg: color-mix(in srgb, var(--st-primary-color, #356FE5) 14%, var(--gt-surface) 86%);
+  --gt-info-border: color-mix(in srgb, var(--st-primary-color, #356FE5) 42%, var(--gt-border) 58%);
+  --gt-shadow-sm: 0 1px 3px color-mix(in srgb, var(--st-text-color, #172033) 8%, transparent), 0 2px 8px transparent;
+  --gt-shadow-md: 0 4px 14px color-mix(in srgb, var(--st-text-color, #172033) 12%, transparent);
+  --gt-shadow-lg: 0 12px 32px color-mix(in srgb, var(--st-text-color, #172033) 16%, transparent);
+  --gt-focus-ring: 0 0 0 3px color-mix(in srgb, var(--st-primary-color, #356FE5) 24%, transparent);
   background-color: var(--gt-bg) !important;
   color: var(--gt-text);
 }
