@@ -220,18 +220,24 @@ with st.container(border=True, key="requirement-detail-card"):
         )
     current = version_map[selected_version_label]
     name = str(current.get("document_name") or "未命名文档")
+    current_analyses = list_requirement_analyses(
+        project_id=str(project_id), document_id=str(current.get("id"))
+    )
+    active_analysis = next(
+        (item for item in current_analyses if item.get("is_active")),
+        None,
+    )
+    analysis_id_text = str(active_analysis.get("id") or "暂无") if active_analysis else "暂无"
+    analysis_created_at = str(active_analysis.get("created_at") or "暂无") if active_analysis else "暂无"
     summary_text = (
-        f"所属项目：{project_name}　·　当前版本：Ver. {current.get('version', 1)}　·　"
-        f"创建时间：{current.get('created_at') or '暂无'}　·　历史版本：{len(versions)} 个"
+        f"所属项目：{project_name}　·　分析记录：{analysis_id_text}　·　"
+        f"生成时间：{analysis_created_at}　·　分析记录数量：{len(current_analyses)} 个"
     )
     st.html(f'<div class="gt-detail-sub">{html.escape(summary_text)}</div>')
 
 doc_id_col, analysis_action_col, test_point_action_col, original_action_col = st.columns([5, 2, 1.3, 1.5], vertical_alignment="center")
 with doc_id_col:
     st.caption(f"文档标识：{document_key}")
-current_analyses = list_requirement_analyses(
-    project_id=str(project_id), document_id=str(current.get("id"))
-)
 @st.dialog(" ", width="small", dismissible=False)
 def run_requirement_analysis_dialog(document_id: str, job_id: str, content: str) -> None:
     """在居中弹窗中展示 AI 分析动效，并执行当前需求版本的结构化分析。"""
