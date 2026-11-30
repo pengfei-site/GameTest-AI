@@ -1387,7 +1387,7 @@ with st.container(key="tp-scope-summary-card"):
     """)
 # 文档标识与快捷入口放在同一行，查看测试用例按钮右对齐。
 document_id_col, action_col = st.columns(
-    [5, 1.5],
+    [5, 1.3],
     vertical_alignment="center",
 )
 with document_id_col:
