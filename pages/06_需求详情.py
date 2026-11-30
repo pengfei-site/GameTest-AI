@@ -90,6 +90,23 @@ st.html(f"""
 .gt-detail-current-version {{ flex-shrink:0; color:#5D50A8; background:#F1EFFF; border:1px solid #E6E1FF; border-radius:999px; padding:6px 12px; font-size:12px; font-weight:700; white-space:nowrap; }}
 .gt-detail-sub {{ color:#8490A3; font-size:14px; line-height:1.7; margin:0; }}
 .gt-detail-version {{ border:1px solid #E7EAF1; border-radius:10px; padding:12px 14px; margin:7px 0; background:#fff; }}
+/* 当前需求版本的 AI 结构化分析启动按钮使用红色强调样式 */
+[class*="st-key-detail_run_analysis_"] button {{
+  color:#FFFFFF !important;
+  background:#D92D20 !important;
+  border:1px solid #D92D20 !important;
+}}
+[class*="st-key-detail_run_analysis_"] button:hover:not(:disabled) {{
+  color:#FFFFFF !important;
+  background:#B42318 !important;
+  border-color:#B42318 !important;
+}}
+[class*="st-key-detail_run_analysis_"] button:disabled {{
+  color:#FFFFFF !important;
+  background:#EFA39D !important;
+  border-color:#EFA39D !important;
+  opacity:1 !important;
+}}
 
 [class*="st-key-question_resolution_display_"] button {{ width:100%; display:flex !important; justify-content:flex-start !important; align-items:flex-start !important; text-align:left !important; white-space:pre-wrap; overflow-wrap:anywhere; color:#303133 !important; background:#FFFFFF !important; border:0 !important; box-shadow:none !important; border-radius:0 !important; padding:11px 14px !important; min-height:0 !important; height:auto !important; font-size:13px !important; font-weight:400 !important; line-height:1.65 !important; border-bottom:1px solid #EBEEF5 !important; }}
 [class*="st-key-question_resolution_display_"] button > div {{ width:100% !important; flex:1 1 100% !important; text-align:left !important; justify-content:flex-start !important; }}
