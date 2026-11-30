@@ -4,6 +4,7 @@ import html
 import json
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import urlencode
 import streamlit as st
 
 from core.document_storage import read_original_document
@@ -156,34 +157,6 @@ div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"]:d
 .gt-analysis-item {{ background:#fff; border:1px solid #E8ECF3; border-radius:10px; padding:14px 16px; margin:9px 0; box-shadow:0 1px 3px rgba(31,41,55,.025); }}
 .gt-analysis-item-head {{ display:flex; align-items:center; gap:9px; flex-wrap:wrap; color:#30364A; font-size:13px; }}
 .gt-rule-id {{ color:#5D50A8; background:#F1EFFF; border:1px solid #E6E1FF; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:750; letter-spacing:.2px; }}
-.st-key-pending-question-table-grid {{ border:1px solid #E5E7EB !important; border-radius:8px !important; background:#FFFFFF !important; overflow:hidden !important; gap:0 !important; margin:0 !important; padding:0 !important; }}
-.st-key-pending-question-table-grid [data-testid="stVerticalBlock"] {{ gap:0 !important; row-gap:0 !important; }}
-.st-key-pending-question-table-grid [data-testid="stHorizontalBlock"] {{ gap:0 !important; column-gap:0 !important; margin:0 !important; padding:0 !important; }}
-.st-key-pending-question-table-grid [data-testid="column"] {{ padding:0 !important; margin:0 !important; }}
-.st-key-pending-question-table-grid [data-testid="stElementContainer"], .st-key-pending-question-table-grid [data-testid="stMarkdown"] {{ margin-block:0 !important; padding-block:0 !important; }}
-.gt-question-table-head {{ height:42px; box-sizing:border-box; padding:0 14px; display:flex; align-items:center; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-size:13px; font-weight:600; }}
-.gt-question-table-cell {{ box-sizing:border-box; padding:11px 14px; color:#303133; background:#FFFFFF; border-bottom:1px solid #EBEEF5; font-size:13px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }}
-.gt-question-table-number {{ color:#5D50A8; font-weight:600; }}
-.st-key-pending-question-table-grid [data-testid="stHorizontalBlock"]:has(.gt-question-table-cell):hover {{ background:#F8FAFD !important; }}
-.st-key-pending-question-table-grid [data-testid="stHorizontalBlock"]:has(.gt-question-table-cell):last-child .gt-question-table-cell {{ border-bottom:0; }}
-.st-key-pending-question-table-grid [data-testid="stButton"] {{ padding:7px 10px !important; }}
-/* Streamlit 会把 key 加在容器自身，而非一定加在其父节点；同时压缩根容器和内部布局块。 */
-.st-key-pending-question-table {{ gap:0 !important; margin:0 !important; padding:0 !important; }}
-.st-key-pending-question-table[data-testid="stVerticalBlock"],
-.st-key-pending-question-table [data-testid="stVerticalBlock"] {{ gap:0 !important; row-gap:0 !important; }}
-.st-key-pending-question-table [data-testid="stHorizontalBlock"] {{ gap:0 !important; column-gap:0 !important; margin:0 !important; padding:0 !important; }}
-.st-key-pending-question-table [data-testid="column"] {{ padding:0 !important; margin:0 !important; }}
-.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] {{ gap:0 !important; margin:0 !important; padding:0 !important; border:0 !important; }}
-.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] [data-testid="stVerticalBlock"] {{ gap:0 !important; row-gap:0 !important; }}
-.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] [data-testid="stHorizontalBlock"] {{ gap:0 !important; column-gap:0 !important; margin:0 !important; padding:0 !important; align-items:stretch !important; }}
-.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] [data-testid="column"] {{ padding:0 !important; margin:0 !important; }}
-.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"]:hover {{ background:#F8FAFD !important; }}
-.st-key-pending-question-table-grid [class*="st-key-pending-question-row-"] [data-testid="stMarkdown"] {{ margin:0 !important; padding:0 !important; }}
-.st-key-pending-question-table-grid .gt-question-table-cell {{ min-height:0 !important; }}
-.st-key-pending-question-table [data-testid="stElementContainer"],
-.st-key-pending-question-table [data-testid="stMarkdown"] {{ margin-block:0 !important; padding-block:0 !important; }}
-.st-key-pending-question-table [class*="st-key-question_resolution_display_"] {{ margin:0 !important; padding:0 !important; }}
-.st-key-pending-question-table [class*="st-key-question_resolution_display_"] [data-testid="stVerticalBlock"] {{ gap:0 !important; row-gap:0 !important; }}
 
 .gt-analysis-tag {{ color:#24734B; background:#EAF7EF; border:1px solid #D8F0E1; border-radius:20px; padding:3px 9px; font-size:11px; font-weight:650; white-space:nowrap; }}
 .gt-analysis-tag-warning {{ color:#9A5A0B; background:#FFF4E2; border-color:#F7E4C2; }}
@@ -624,6 +597,58 @@ def _render_tapd_table(headers: list[str], rows: list[list[str]], widths: list[s
     )
 
 
+
+def _render_pending_question_table(
+    rows: list[dict],
+    analysis_id: str,
+) -> None:
+    """使用与业务规则相同的原生 HTML table 展示待确认问题。"""
+    headers = ["问题编号", "待确认问题", "确认内容", "操作"]
+    header_html = "".join(f"<th>{html.escape(label)}</th>" for label in headers)
+    body_rows = []
+    for row in rows:
+        query = urlencode({
+            "project_id": str(project_id),
+            "document_key": str(document_key),
+            "edit_analysis_id": analysis_id,
+            "edit_question_id": row["question_id"],
+        })
+        edit_url = f"?{query}"
+        cells = [
+            f'<td class="gt-pending-question-number">Q-{row["index"]:03d}</td>',
+            f'<td>{html.escape(row["body"])}</td>',
+            f'<td>{html.escape(row["resolution"] or "-")}</td>',
+            (
+                '<td class="gt-pending-question-action">'
+                f'<a href="{html.escape(edit_url, quote=True)}">编辑</a>'
+                '</td>'
+            ),
+        ]
+        body_rows.append("<tr>" + "".join(cells) + "</tr>")
+
+    st.html("""
+    <style>
+    .gt-pending-question-wrap { width:100%; overflow-x:auto; border:1px solid #E5E7EB; border-radius:8px; background:#FFFFFF; }
+    .gt-pending-question-table { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; color:#303133; font-size:13px; }
+    .gt-pending-question-table thead th { height:42px; padding:0 14px; text-align:left; white-space:nowrap; color:#606266; background:#F5F7FA; border-bottom:1px solid #E4E7ED; font-weight:600; }
+    .gt-pending-question-table tbody td { padding:11px 14px; border-bottom:1px solid #EBEEF5; vertical-align:top; background:#FFFFFF; line-height:1.65; overflow-wrap:anywhere; white-space:pre-wrap; }
+    .gt-pending-question-table tbody tr:last-child td { border-bottom:0; }
+    .gt-pending-question-table tbody tr:hover td { background:#F8FAFD; }
+    .gt-pending-question-table tbody td:first-child { color:#5D50A8; font-weight:600; }
+    .gt-pending-question-action a { display:inline-block; padding:5px 12px; border:1px solid #D9D6F2; border-radius:6px; color:#5D50A8; background:#FFFFFF; text-decoration:none; white-space:nowrap; }
+    .gt-pending-question-action a:hover { background:#F4F1FF; border-color:#BDB5EA; }
+    @media(max-width:760px) { .gt-pending-question-table { min-width:680px; } }
+    </style>
+    """)
+    st.html(
+        '<div class="gt-pending-question-wrap"><table class="gt-pending-question-table">'
+        '<colgroup><col style="width:10%"><col style="width:37%"><col style="width:42%"><col style="width:11%"></colgroup>'
+        + "<thead><tr>" + header_html + "</tr></thead><tbody>"
+        + "".join(body_rows)
+        + "</tbody></table></div>"
+    )
+
+
 def _render_analysis_card(title: str, body: str, status: str = "", source: str = "", prefix: str = "") -> None:
     status_html = (
         f'<span class="gt-analysis-tag">{html.escape(status)}</span>'
@@ -928,62 +953,34 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
                         "resolution": resolution,
                     })
 
-                with st.container(key="pending-question-table"):
-                    pending_count = sum(1 for row in all_questions if not row["resolution"])
-                    st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
-                    # 提示文字与表格之间保留与业务规则列表一致的间距。
-                    st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
-                    with st.container(key="pending-question-table-grid"):
-                        # 待确认问题列表增加独立操作列，确认内容仅展示，不再通过点击内容直接编辑。
-                        header_cols = st.columns([1.0, 4.0, 4.5, 1.2], gap=None)
-                        for col, label in zip(
-                            header_cols,
-                            ["问题编号", "待确认问题", "确认内容", "操作"],
-                        ):
-                            with col:
-                                st.markdown(
-                                    f'<div class="gt-question-table-head">{label}</div>',
-                                    unsafe_allow_html=True,
-                                )
-    
-                        if not all_questions:
-                            st.info("当前没有待确认问题。")
-                        for row in all_questions:
-                            analysis_id = str(analysis.get("id") or "")
-                            question_id = row["question_id"]
-                            with st.container(key=f"pending-question-row-{question_id}"):
-                                number_col, content_col, resolution_col, action_col = st.columns(
-                                    [1.0, 4.0, 4.5, 1.2],
-                                    gap=0,
-                                    vertical_alignment="center",
-                                )
-                                with number_col:
-                                    st.markdown(
-                                        f'<div class="gt-question-table-cell gt-question-table-number">Q-{row["index"]:03d}</div>',
-                                        unsafe_allow_html=True,
-                                    )
-                                with content_col:
-                                    st.markdown(
-                                        f'<div class="gt-question-table-cell">{html.escape(row["body"])}</div>',
-                                        unsafe_allow_html=True,
-                                    )
-                                with resolution_col:
-                                    resolution_text = html.escape(row["resolution"] or "-").replace("\n", "<br>")
-                                    st.markdown(
-                                        f'<div class="gt-question-table-cell">{resolution_text}</div>',
-                                        unsafe_allow_html=True,
-                                    )
-                                with action_col:
-                                    if st.button(
-                                        "编辑",
-                                        key=f"question_resolution_edit_{analysis_id}_{question_id}",
-                                        width="stretch",
-                                    ):
-                                        edit_question_resolution_dialog(
-                                            analysis_id,
-                                            question_id,
-                                            row["resolution"],
-                                        )
+                analysis_id = str(analysis.get("id") or "")
+                pending_count = sum(1 for row in all_questions if not row["resolution"])
+                st.caption(f"共 {len(all_questions)} 条问题，其中 {pending_count} 条待确认")
+
+                # 编辑入口通过当前页面 URL 参数触发，表格本身保持纯 HTML 结构。
+                requested_edit_analysis_id = str(st.query_params.get("edit_analysis_id") or "")
+                requested_edit_question_id = str(st.query_params.get("edit_question_id") or "")
+                if (
+                    requested_edit_analysis_id == analysis_id
+                    and requested_edit_question_id
+                ):
+                    selected_question = next(
+                        (row for row in all_questions if row["question_id"] == requested_edit_question_id),
+                        None,
+                    )
+                    if selected_question:
+                        del st.query_params["edit_analysis_id"]
+                        del st.query_params["edit_question_id"]
+                        edit_question_resolution_dialog(
+                            analysis_id,
+                            selected_question["question_id"],
+                            selected_question["resolution"],
+                        )
+
+                if all_questions:
+                    _render_pending_question_table(all_questions, analysis_id)
+                else:
+                    st.info("当前没有待确认问题。")
 
 
             for idx, item in enumerate(values, start=1):
