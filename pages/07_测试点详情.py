@@ -647,117 +647,136 @@ def render_edit_form(test_point):
         )
         return
 
-    st.info(
-        "编辑说明：测试点编号和原始内容不可修改。"
-        "保存后会记录修改前后的完整快照，"
-        "AI 审核状态保持不变，人工审核状态重置为 pending。"
+    # 使用普通控件而非 st.form，使字段变化后能够即时重新计算保存按钮状态。
+    # 需求编号为只读字段，不参与编辑内容的变更提交。
+    field_defaults = {
+        "category": current_category,
+        "title": current_content.get("title", ""),
+        "test_objective": current_content.get("test_objective", ""),
+        "coverage_description": current_content.get("coverage_description", ""),
+        "priority": current_priority,
+        "source_rule": current_content.get("source_rule", ""),
+    }
+    state_prefix = f"edit_test_point_{test_point['id']}"
+    baseline_key = f"{state_prefix}_baseline"
+
+    if st.session_state.get(baseline_key) != field_defaults:
+        st.session_state[baseline_key] = field_defaults.copy()
+        for field_name, field_value in field_defaults.items():
+            st.session_state[f"{state_prefix}_{field_name}"] = field_value
+
+    st.text_input(
+        "测试点编号（不可修改）",
+        value=str(test_point.get("point_id", "")),
+        disabled=True,
     )
 
-    with st.form(
-        key=f"edit_test_point_{test_point['id']}"
+    st.text_input(
+        "需求编号",
+        value=str(current_content.get("requirement_id", "")),
+        disabled=True,
+    )
+
+    edit_category = st.selectbox(
+        "测试点类型",
+        options=category_options,
+        format_func=lambda value: {
+            "positive": "正向测试",
+            "negative": "反向测试",
+            "boundary": "边界测试",
+            "exception": "异常测试",
+            "state": "状态测试",
+            "data": "数据测试",
+        }.get(value, value),
+        key=f"{state_prefix}_category",
+    )
+
+    edit_title = st.text_input(
+        "测试点标题",
+        key=f"{state_prefix}_title",
+    )
+
+    edit_objective = st.text_area(
+        "测试目标",
+        height=100,
+        key=f"{state_prefix}_test_objective",
+    )
+
+    edit_coverage = st.text_area(
+        "覆盖描述",
+        height=120,
+        key=f"{state_prefix}_coverage_description",
+    )
+
+    edit_priority = st.selectbox(
+        "优先级",
+        options=priority_options,
+        key=f"{state_prefix}_priority",
+    )
+
+    edit_source_rule = st.text_area(
+        "来源规则",
+        height=120,
+        key=f"{state_prefix}_source_rule",
+    )
+
+    updated_values = {
+        "category": edit_category,
+        "title": edit_title,
+        "test_objective": edit_objective,
+        "coverage_description": edit_coverage,
+        "priority": edit_priority,
+        "source_rule": edit_source_rule,
+    }
+    has_changes = updated_values != field_defaults
+
+    if st.button(
+        "保存",
+        type="primary",
+        width="stretch",
+        disabled=not has_changes,
+        key=f"{state_prefix}_save",
     ):
+        try:
+            updated_content = TestPointEditableContent(
+                requirement_id=current_content.get("requirement_id", ""),
+                category=edit_category,
+                title=edit_title,
+                test_objective=edit_objective,
+                coverage_description=edit_coverage,
+                priority=edit_priority,
+                source_rule=edit_source_rule,
+            )
 
-        st.text_input(
-            "测试点编号（不可修改）",
-            value=str(test_point.get("point_id", "")),
-            disabled=True,
-        )
+            result = edit_test_point(
+                test_point["id"],
+                updated_content,
+            )
 
-        edit_requirement_id = st.text_input(
-            "需求编号",
-            value=current_content.get("requirement_id", ""),
-        )
+            if result.get("success"):
+                st.session_state[
+                    "test_point_edit_success"
+                ] = True
 
-        edit_category = st.selectbox(
-            "测试点类型",
-            options=category_options,
-            index=category_options.index(current_category),
-            format_func=lambda value: {
-                "positive": "正向测试",
-                "negative": "反向测试",
-                "boundary": "边界测试",
-                "exception": "异常测试",
-                "state": "状态测试",
-                "data": "数据测试",
-            }.get(value, value),
-        )
+                st.rerun()
 
-        edit_title = st.text_input(
-            "测试点标题",
-            value=current_content.get("title", ""),
-        )
+            else:
+                st.error("测试点编辑未成功，请检查服务返回结果。")
 
-        edit_objective = st.text_area(
-            "测试目标",
-            value=current_content.get("test_objective", ""),
-            height=100,
-        )
+        except ValidationError as exc:
+            st.error("编辑内容校验失败：")
 
-        edit_coverage = st.text_area(
-            "覆盖描述",
-            value=current_content.get("coverage_description", ""),
-            height=120,
-        )
-
-        edit_priority = st.selectbox(
-            "优先级",
-            options=priority_options,
-            index=priority_options.index(current_priority),
-        )
-
-        edit_source_rule = st.text_area(
-            "来源规则",
-            value=current_content.get("source_rule", ""),
-            height=120,
-        )
-
-        submitted = st.form_submit_button(
-            "保存测试点修改",
-            type="primary",
-            width="stretch",
-        )
-
-        if submitted:
-            try:
-                updated_content = TestPointEditableContent(
-                    requirement_id=edit_requirement_id,
-                    category=edit_category,
-                    title=edit_title,
-                    test_objective=edit_objective,
-                    coverage_description=edit_coverage,
-                    priority=edit_priority,
-                    source_rule=edit_source_rule,
+            for error in exc.errors():
+                field_name = ".".join(
+                    str(item) for item in error["loc"]
                 )
 
-                result = edit_test_point(
-                    test_point["id"],
-                    updated_content,
+                st.write(
+                    f"- {field_name}: {error['msg']}"
                 )
 
-                if result.get("success"):
-                    st.session_state[
-                        "test_point_edit_success"
-                    ] = True
-
-                    st.rerun()
-
-                else:
-                    st.error("测试点编辑未成功，请检查服务返回结果。")
-
-            except ValidationError as exc:
-                st.error("编辑内容校验失败：")
-
-                for error in exc.errors():
-                    field_name = ".".join(
-                        str(item) for item in error["loc"]
-                    )
-
-                    st.write(
-                        f"- {field_name}: {error['msg']}"
-                    )
-
-            except (ValueError, TypeError, RuntimeError) as exc:
-                st.error(f"测试点编辑失败：{exc}")
+        except (ValueError, TypeError, RuntimeError) as exc:
+            st.error(f"测试点编辑失败：{exc}")
 
 @st.dialog("人工编辑测试点", width="large")
 def render_edit_dialog(test_point):
