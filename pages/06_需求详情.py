@@ -616,7 +616,7 @@ def render_unanalyzed_requirement(document: dict) -> None:
             st.error(f"无法启动需求分析任务：{exc}")
 
     st.checkbox(
-        "我已完成当前需求版本确认，确认使用此版本内容启动 AI 结构化分析",
+        "我已核验当前需求版本内容，并确认以此版本启动 AI 结构化分析",
         key=analysis_confirm_key,
     )
 
