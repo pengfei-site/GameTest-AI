@@ -1731,7 +1731,12 @@ def build_export_excel_data(batch_id, output_file):
 def make_export_excel_callable(batch_id, output_file):
     """为下载按钮创建延迟执行的 Excel 生成函数。"""
     def generate():
-        return build_export_excel_data(batch_id, output_file)
+        export_data = build_export_excel_data(batch_id, output_file)
+        st.toast(
+            "Excel 文件已生成并开始下载，同时已保存到项目 exports 文件夹。",
+            icon="✅",
+        )
+        return export_data
 
     return generate
 
