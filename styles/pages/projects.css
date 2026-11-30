@@ -1,0 +1,101 @@
+/* Project center — theme-aware page styles */
+.project-overview { margin-bottom: var(--gt-space-2); }
+
+.project-card-title {
+  margin: 0 0 var(--gt-space-3);
+  color: var(--gt-text);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.project-card-description {
+  margin-bottom: var(--gt-space-4);
+  color: var(--gt-text-secondary);
+  font-size: var(--gt-font-size-md);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.project-card-meta {
+  display: inline-block;
+  margin-bottom: var(--gt-space-2);
+  padding: 5px 10px;
+  border: 1px solid var(--gt-border);
+  border-radius: var(--gt-radius-sm);
+  color: var(--gt-text-secondary);
+  background: var(--gt-surface-soft);
+  font-size: var(--gt-font-size-xs);
+}
+
+.project-status-active,
+.project-status-archived {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--gt-radius-pill);
+  font-size: var(--gt-font-size-xs);
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.project-status-active {
+  color: var(--gt-success);
+  background: var(--gt-success-bg);
+  border-color: var(--gt-success-border);
+}
+
+.project-status-archived {
+  color: var(--gt-text-secondary);
+  background: var(--gt-surface-soft);
+  border-color: var(--gt-border);
+}
+
+.project-section-caption {
+  margin-top: -8px;
+  margin-bottom: var(--gt-space-4);
+  color: var(--gt-text-muted);
+  font-size: var(--gt-font-size-sm);
+}
+
+/* Project cards use the same surface, border and elevation in both themes. */
+.stApp [class*="st-key-project_card_"] {
+  color: var(--gt-text);
+  background: var(--gt-surface);
+  border: 1px solid var(--gt-border);
+  border-radius: var(--gt-radius-lg);
+  box-shadow: var(--gt-shadow-sm);
+  transition: border-color var(--gt-transition), box-shadow var(--gt-transition);
+}
+
+.stApp [class*="st-key-project_card_"]:hover {
+  border-color: var(--gt-border-strong);
+  box-shadow: var(--gt-shadow-md);
+}
+
+.stApp [class*="st-key-project_card_"] .gt-info-card-footer {
+  color: var(--gt-text-muted);
+  border-color: var(--gt-border);
+  line-height: 1.9;
+}
+
+.stApp [class*="st-key-project_card_"] [data-testid="stButton"] button {
+  color: var(--gt-text);
+  border-color: var(--gt-border-strong);
+  background: var(--gt-surface-soft);
+}
+
+.stApp [class*="st-key-project_card_"] [data-testid="stButton"] button:hover {
+  color: var(--gt-brand);
+  border-color: var(--gt-brand);
+  background: var(--gt-brand-subtle);
+}
+
+/* Dialog and search/filter controls inherit semantic surface tokens. */
+[data-testid="stDialog"] [data-testid="stMarkdownContainer"],
+[data-testid="stPopoverBody"] {
+  color: var(--gt-text);
+}
