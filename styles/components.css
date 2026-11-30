@@ -1,0 +1,91 @@
+/* Shared surfaces and native Streamlit controls */
+.gt-card,
+.gt-info-card,
+.gt-panel,
+.gt-file-info,
+.gt-stat-card,
+.gt-status-panel,
+.tp-panel,
+.tp-stat-card,
+.tp-record,
+.relation-card,
+.detail-metric-card,
+.metric-card,
+.workflow-card,
+.gt-detail-hero,
+.gt-detail-version,
+.gt-analysis-banner,
+.gt-analysis-summary,
+.gt-analysis-item,
+.gt-analysis-metric,
+.gt-analysis-source {
+  color: var(--gt-text);
+  background-color: var(--gt-surface);
+  border-color: var(--gt-border);
+}
+.stApp [data-testid="stMetric"],
+.stApp [data-testid="stExpander"],
+.stApp [data-testid="stForm"],
+.stApp [data-testid="stVerticalBlockBorderWrapper"],
+.stApp [data-testid="stDataFrame"],
+.stApp [data-testid="stTable"] {
+  color: var(--gt-text);
+  background-color: var(--gt-surface);
+  border-color: var(--gt-border);
+}
+.stApp input,
+.stApp textarea,
+.stApp [data-baseweb="select"] > div,
+.stApp [data-baseweb="input"] > div,
+.stApp [data-baseweb="textarea"] {
+  color: var(--gt-text);
+  background-color: var(--gt-surface);
+  border-color: var(--gt-border-strong);
+}
+.stApp input:focus,
+.stApp textarea:focus,
+.stApp [data-baseweb="select"]:focus-within {
+  border-color: var(--gt-brand) !important;
+  box-shadow: var(--gt-focus-ring) !important;
+}
+.stApp button {
+  transition: background-color var(--gt-transition), border-color var(--gt-transition), color var(--gt-transition);
+}
+.stApp .stButton button,
+.stApp .stDownloadButton button,
+.stApp .stFormSubmitButton button {
+  min-height: 38px;
+  border-radius: var(--gt-radius-sm);
+  font-weight: 600;
+}
+.stApp button:focus-visible,
+.stApp a:focus-visible {
+  outline: 2px solid var(--gt-brand);
+  outline-offset: 2px;
+}
+.stApp [data-testid="stDataFrame"],
+.stApp [data-testid="stTable"],
+.gt-tapd-table,
+.tp-list-table,
+.gt-tc-list-table {
+  border-color: var(--gt-border);
+  border-radius: var(--gt-radius-md);
+}
+.gt-tapd-table th,
+.tp-list-table th,
+.gt-tc-list-table th {
+  color: var(--gt-text-secondary);
+  background: var(--gt-surface-soft);
+  border-color: var(--gt-border);
+}
+.gt-tapd-table td,
+.tp-list-table td,
+.gt-tc-list-table td {
+  color: var(--gt-text);
+  background: var(--gt-surface);
+  border-color: var(--gt-border);
+}
+.gt-status-success { color: var(--gt-success); background: var(--gt-success-bg); border-color: var(--gt-success-border); }
+.gt-status-warning { color: var(--gt-warning); background: var(--gt-warning-bg); border-color: var(--gt-warning-border); }
+.gt-status-danger { color: var(--gt-danger); background: var(--gt-danger-bg); border-color: var(--gt-danger-border); }
+.gt-status-info { color: var(--gt-info); background: var(--gt-info-bg); border-color: var(--gt-info-border); }
