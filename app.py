@@ -1,4 +1,3 @@
-
 import streamlit as st
 from pathlib import Path
 
@@ -23,13 +22,30 @@ st.set_page_config(
 # ============================================================
 
 BASE_DIR = Path(__file__).parent
-CSS_PATH = BASE_DIR / "styles" / "main.css"
+STYLE_DIR = BASE_DIR / "styles"
 
-if CSS_PATH.exists():
-    css = CSS_PATH.read_text(encoding="utf-8")
+# main.css 暂时保留为旧页面样式兼容层。
+# 新设计系统在其后加载，以统一覆盖基础变量与通用组件。
+CSS_FILES = [
+    "main.css",
+    "tokens.css",
+    "themes.css",
+    "reset.css",
+    "typography.css",
+    "layout.css",
+    "components.css",
+    "navigation.css",
+]
 
+css_parts = []
+for css_file in CSS_FILES:
+    css_path = STYLE_DIR / css_file
+    if css_path.exists():
+        css_parts.append(css_path.read_text(encoding="utf-8"))
+
+if css_parts:
     st.markdown(
-        f"<style>{css}</style>",
+        "<style>\\n" + "\\n".join(css_parts) + "\\n</style>",
         unsafe_allow_html=True,
     )
 
