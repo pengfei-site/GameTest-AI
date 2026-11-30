@@ -62,7 +62,7 @@ if css_parts:
 # Streamlit's native theme is applied by its frontend and does not expose a
 # stable global data-theme attribute. Detect the actual app-root background
 # and publish a single app-wide theme attribute for our semantic CSS tokens.
-st.html("""
+st.html(r"""
 <script>
 (() => {
   if (window.__gtThemeObserverInstalled) return;
