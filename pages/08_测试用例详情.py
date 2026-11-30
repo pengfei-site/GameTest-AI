@@ -153,6 +153,31 @@ def render_page_styles():
         margin: 0;
     }
 
+    /* AI 测试用例生成按钮使用红色强调，并保持禁用态可辨识。 */
+    div[class*="st-key-start_testcase_generation_"] button,
+    div[class*="st-key-start_testcase_generation_"] [data-testid="stBaseButton-primary"] {
+        color: #FFFFFF !important;
+        background: #D92D20 !important;
+        background-color: #D92D20 !important;
+        border: 1px solid #D92D20 !important;
+        box-shadow: none !important;
+    }
+    div[class*="st-key-start_testcase_generation_"] button:hover:not(:disabled),
+    div[class*="st-key-start_testcase_generation_"] [data-testid="stBaseButton-primary"]:hover:not(:disabled) {
+        color: #FFFFFF !important;
+        background: #B42318 !important;
+        background-color: #B42318 !important;
+        border-color: #B42318 !important;
+    }
+    div[class*="st-key-start_testcase_generation_"] button:disabled,
+    div[class*="st-key-start_testcase_generation_"] [data-testid="stBaseButton-primary"]:disabled {
+        color: #FFFFFF !important;
+        background: #EFA39D !important;
+        background-color: #EFA39D !important;
+        border-color: #EFA39D !important;
+        opacity: 1 !important;
+    }
+
     </style>
     """)
 
@@ -2102,49 +2127,62 @@ def main():
             st.html(
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
             )
-        document_id_col, generation_col = st.columns(
-            [5, 1.5],
-            vertical_alignment="center",
-        )
-        with document_id_col:
+        with st.container():
             st.caption(
                 f"文档标识：{document.get('document_key') or document.get('id')}"
             )
-        st.info("当前需求暂无测试用例生成批次。")
+        st.info(
+            "当前批次测试点尚未生成有效的测试用例。请先核对当前批次的测试点内容，"
+            "确认无误后启动 AI 测试用例生成流程。系统将根据当前版本内容生成测试用例。"
+        )
         generation_result_key = f"inline_testcase_generation_result_{active_analysis['id']}"
-        with generation_col:
-            if st.button(
-                "测试用例生成",
-                type="primary",
-                key=f"start_testcase_generation_{active_analysis['id']}",
-                width="stretch",
-            ):
-                point_batches = list_test_point_generation_batches(
-                    project_id,
-                    requirement_analysis_id=active_analysis["id"],
-                )
+        generation_confirm_key = f"testcase_generation_confirmed_{active_analysis['id']}"
+        generation_confirmed = bool(
+            st.session_state.get(generation_confirm_key, False)
+        )
+        if st.button(
+            "AI 测试用例生成",
+            type="primary",
+            key=f"start_testcase_generation_{active_analysis['id']}",
+            width="stretch",
+            disabled=not generation_confirmed,
+            help=(
+                None
+                if generation_confirmed
+                else "请先在下方勾选确认，再启动 AI 测试用例生成。"
+            ),
+        ):
+            point_batches = list_test_point_generation_batches(
+                project_id,
+                requirement_analysis_id=active_analysis["id"],
+            )
 
-                if not point_batches:
-                    st.warning("当前有效需求分析记录暂无测试点生成批次，请先完成测试点生成。")
+            if not point_batches:
+                st.warning("当前有效需求分析记录暂无测试点生成批次，请先完成测试点生成。")
+            else:
+                # 批次列表按生成时间倒序，直接使用最新测试点批次。
+                latest_point_batch = point_batches[0]
+                selected_point_batch_id = latest_point_batch.get("id")
+                approved_points = list_test_points(
+                    batch_id=selected_point_batch_id,
+                    include_deleted=False,
+                    manual_review_status="approved",
+                ) or []
+
+                if not approved_points:
+                    st.warning("最新测试点批次没有未删除且人工审核通过的测试点，暂时不能生成测试用例。")
                 else:
-                    # 批次列表按生成时间倒序，直接使用最新测试点批次。
-                    latest_point_batch = point_batches[0]
-                    selected_point_batch_id = latest_point_batch.get("id")
-                    approved_points = list_test_points(
-                        batch_id=selected_point_batch_id,
-                        include_deleted=False,
-                        manual_review_status="approved",
-                    ) or []
+                    run_testcase_generation_dialog(
+                        project_id=project_id,
+                        requirement_analysis_id=active_analysis["id"],
+                        test_point_batch_id=selected_point_batch_id,
+                        generation_result_key=generation_result_key,
+                    )
 
-                    if not approved_points:
-                        st.warning("最新测试点批次没有未删除且人工审核通过的测试点，暂时不能生成测试用例。")
-                    else:
-                        run_testcase_generation_dialog(
-                            project_id=project_id,
-                            requirement_analysis_id=active_analysis["id"],
-                            test_point_batch_id=selected_point_batch_id,
-                            generation_result_key=generation_result_key,
-                        )
+        st.checkbox(
+            "已核验当前批次测试点内容，并确认以此版本启动 AI 测试用例生成。",
+            key=generation_confirm_key,
+        )
 
         saved_generation = st.session_state.get(generation_result_key)
         if saved_generation:
