@@ -2025,9 +2025,6 @@ def main():
     )
     project_name = get_project_name(current_project or {"id": project_id})
     document_name = str(document.get("document_name") or "未命名需求")
-    document_version = document.get("version")
-    version_label = f"当前版本：Ver. {document_version}" if document_version is not None else "当前需求版本"
-    document_created_at = format_time(document.get("created_at"))
 
     if batches:
         batch_options = {
@@ -2072,11 +2069,14 @@ def main():
                     label_visibility="collapsed",
                 )
             batch = batch_options[selected_batch_name]
-            batch_status_label = get_status_label(batch.get("status"))
+            batch_id_label = str(batch.get("id") or "暂无")
+            batch_generated_at = format_time(
+                batch.get("started_at") or batch.get("created_at")
+            )
             summary_text = (
-                f"所属项目：{project_name}　·　{version_label}　·　"
-                f"批次状态：{batch_status_label}　·　创建时间：{document_created_at}　·　"
-                f"测试用例批次数：{len(batches)} 个"
+                f"所属项目：{project_name}　·　用例批次：{batch_id_label}　·　"
+                f"生成时间：{batch_generated_at}　·　"
+                f"用例批次数：{len(batches)} 个"
             )
             st.html(
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
@@ -2120,9 +2120,8 @@ def main():
                 f'<div class="tc-scope-summary-label">▤&nbsp;{html.escape(document_name)}</div>'
             )
             summary_text = (
-                f"所属项目：{project_name}　·　{version_label}　·　"
-                f"批次状态：暂无批次　·　创建时间：{document_created_at}　·　"
-                "测试用例批次数：0 个"
+                f"所属项目：{project_name}　·　用例批次：暂无　·　"
+                "生成时间：暂无　·　用例批次数：0 个"
             )
             st.html(
                 f'<div class="tc-scope-summary-value">{html.escape(summary_text)}</div>'
