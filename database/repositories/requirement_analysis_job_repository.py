@@ -8,6 +8,41 @@ import uuid
 from database.connection import get_connection
 
 
+def _ensure_job_schema() -> None:
+    """兼容已存在的本地数据库，首次使用时自动补齐任务表和防重索引。"""
+    with get_connection() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS requirement_analysis_jobs (
+                id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                document_id TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'running'
+                    CHECK (status IN ('pending', 'running', 'completed', 'failed')),
+                error_message TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                completed_at TEXT,
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE RESTRICT,
+                FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE RESTRICT
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_requirement_analysis_jobs_document
+            ON requirement_analysis_jobs(document_id, status)
+            """
+        )
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_requirement_analysis_jobs_one_active
+            ON requirement_analysis_jobs(document_id)
+            WHERE status IN ('pending', 'running')
+            """
+        )
+
+
 def acquire_requirement_analysis_job(
     project_id: str,
     document_id: str,
@@ -17,6 +52,7 @@ def acquire_requirement_analysis_job(
     if not project_id or not document_id:
         raise ValueError("project_id 和 document_id 不能为空")
 
+    _ensure_job_schema()
     job_id = str(uuid.uuid4())
 
     with get_connection(write=True) as conn:
@@ -51,6 +87,15 @@ def acquire_requirement_analysis_job(
         ).fetchone()
         if active:
             return None
+
+        project = conn.execute(
+            "SELECT id, status FROM projects WHERE id = ?",
+            (project_id,),
+        ).fetchone()
+        if project is None:
+            raise ValueError("所属游戏项目不存在")
+        if project["status"] != "active":
+            raise ValueError("已归档项目不能创建新的需求分析任务")
 
         document = conn.execute(
             """
