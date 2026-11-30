@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import html
 import tempfile
 from datetime import datetime
 from pathlib import Path
