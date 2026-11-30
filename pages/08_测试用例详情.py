@@ -1728,36 +1728,64 @@ def build_export_excel_data(batch_id, output_file):
     return export_data
 
 
-def notify_export_started():
-    """提示用户已触发本次导出；实际生成由 download_button 的延迟函数执行。"""
-    st.toast("已开始重新生成最新测试用例，正在准备下载...", icon="📥")
+def mark_export_downloaded(batch_id):
+    """记录用户已确认并触发本次导出。"""
+    st.session_state[f"tc_export_downloaded_{batch_id}"] = True
 
 
-def show_export(batch_id):
+@st.dialog("确认导出", width="small")
+def confirm_export_dialog(batch_id):
+    """二次确认后，重新生成最新 Excel 并直接下载。"""
+    st.write("确定要重新生成并导出当前批次的最新测试用例吗？")
+    st.caption("确认后将生成一份新的 Excel，保存到服务器 exports 文件夹，并开始下载。")
+
     export_dir = Path(__file__).resolve().parent.parent / "exports"
 
-    # 下载按钮的 data callable 会在每次点击时执行。
-    # 时间戳在 callable 内生成，确保每次点击都保存为独立的新文件。
     def generate_latest_export():
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         file_name = f"testcases_{batch_id[:8]}_{timestamp}.xlsx"
         output_file = export_dir / file_name
         return build_export_excel_data(batch_id, output_file)
 
-    st.download_button(
-        label="导出用例",
-        data=generate_latest_export,
-        file_name=f"testcases_{batch_id[:8]}.xlsx",
-        mime=(
-            "application/vnd.openxmlformats-officedocument."
-            "spreadsheetml.sheet"
-        ),
-        key=f"tc-export-button-{batch_id}",
+    col_confirm, col_cancel = st.columns(2)
+    with col_confirm:
+        st.download_button(
+            label="确认并下载",
+            data=generate_latest_export,
+            file_name=f"testcases_{batch_id[:8]}.xlsx",
+            mime=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
+            key=f"tc-export-confirm-{batch_id}",
+            type="primary",
+            width="stretch",
+            on_click=mark_export_downloaded,
+            args=(batch_id,),
+            help="确认后重新生成最新用例，保存到服务器并下载。",
+        )
+    with col_cancel:
+        if st.button(
+            "取消",
+            key=f"tc-export-cancel-{batch_id}",
+            width="stretch",
+        ):
+            st.rerun()
+
+
+def show_export(batch_id):
+    if st.button(
+        "导出用例",
+        key=f"tc-export-open-confirm-{batch_id}",
         type="primary",
         width="stretch",
-        on_click=notify_export_started,
-        help="每次点击都会重新生成最新用例，保存到服务器 exports 文件夹并直接下载。",
-    )
+        help="点击后先确认，再生成并下载最新测试用例。",
+    ):
+        confirm_export_dialog(batch_id)
+
+    if st.session_state.pop(f"tc_export_downloaded_{batch_id}", False):
+        st.toast("已确认导出，正在生成最新 Excel 并下载...", icon="📥")
+
 
 
 # ============================================================
