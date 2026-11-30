@@ -45,7 +45,7 @@ for css_file in CSS_FILES:
 
 if css_parts:
     st.markdown(
-        "<style>\\n" + "\\n".join(css_parts) + "\\n</style>",
+        "<style>\n" + "\n".join(css_parts) + "\n</style>",
         unsafe_allow_html=True,
     )
 
