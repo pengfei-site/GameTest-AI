@@ -119,67 +119,7 @@ render_project_actions()
 # 二、页面样式
 # ============================================================
 
-st.html("""
-<style>
-.project-overview {
-    margin-bottom: 8px;
-}
-
-.project-card-title {
-    font-size: 19px;
-    font-weight: 700;
-    color: #172033;
-    margin-bottom: 10px;
-    line-height: 1.5;
-}
-
-.project-card-description {
-    font-size: 14px;
-    color: #64748B;
-    line-height: 1.7;
-    margin-bottom: 14px;
-}
-
-.project-card-meta {
-    display: inline-block;
-    font-size: 12px;
-    color: #64748B;
-    background: #F3F5F9;
-    padding: 5px 10px;
-    border-radius: 6px;
-    margin-bottom: 8px;
-}
-
-.project-status-active {
-    display: inline-block;
-    color: #15803D;
-    background: #DCFCE7;
-    padding: 6px 12px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: 650;
-    white-space: nowrap;
-}
-
-.project-status-archived {
-    display: inline-block;
-    color: #64748B;
-    background: #E2E8F0;
-    padding: 6px 12px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: 650;
-    white-space: nowrap;
-}
-
-.project-section-caption {
-    color: #858397;
-    font-size: 13px;
-    margin-top: -8px;
-    margin-bottom: 16px;
-}
-</style>
-""")
+# 页面样式由 styles/pages/projects.css 统一管理。
 
 
 # ============================================================
