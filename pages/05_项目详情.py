@@ -187,7 +187,11 @@ def load_project_statistics(project_id: str) -> dict:
     }
 
 
-project_id = st.session_state.get("project_detail_target_id")
+# 项目 ID 同时写入 URL，确保刷新页面或复制链接后仍能定位当前项目。
+project_id = st.query_params.get("project_id") or st.session_state.get("project_detail_target_id")
+if project_id:
+    project_id = str(project_id)
+    st.session_state["project_detail_target_id"] = project_id
 if not project_id:
     st.warning("没有指定项目，请从项目列表进入项目详情。")
     if st.button("返回项目列表"):
