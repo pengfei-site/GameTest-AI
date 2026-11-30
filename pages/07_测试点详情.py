@@ -1693,7 +1693,6 @@ if has_batch_points:
     with statistics_cols[0]:
         st.caption(
             f"当前筛选结果：{len(test_points)} 条 | "
-            f"当前需求版本有效总数：{statistics['total']} 条 | "
             f"已删除总数：{statistics['deleted']} 条"
         )
     with statistics_cols[1]:
