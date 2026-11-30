@@ -194,15 +194,11 @@ if project_id:
     st.session_state["project_detail_target_id"] = project_id
 if not project_id:
     st.warning("没有指定项目，请从项目列表进入项目详情。")
-    if st.button("返回项目列表"):
-        st.switch_page("pages/01_项目列表.py")
     st.stop()
 
 project = get_project(str(project_id))
 if project is None:
     st.error("项目不存在或已被删除。")
-    if st.button("返回项目列表"):
-        st.switch_page("pages/01_项目列表.py")
     st.stop()
 
 is_active = project.get("status") == "active"
@@ -221,9 +217,6 @@ with top_left:
         <span class="gt-breadcrumb-separator">/</span>项目详情
     </div>
     """)
-with top_right:
-    if st.button("返回项目列表", width="stretch"):
-        st.switch_page("pages/01_项目列表.py")
 
 st.markdown(
     '<div class="detail-section-title">📁 项目基本信息</div>'
