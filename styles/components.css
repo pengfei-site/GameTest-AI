@@ -843,3 +843,186 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+
+/* Native Streamlit components share the same visual language. */
+.stApp [data-testid="stMetric"] {
+  padding: 16px;
+  color: var(--gt-text);
+  background: var(--gt-surface);
+  border: var(--gt-component-border);
+  border-radius: var(--gt-component-radius);
+  box-shadow: var(--gt-component-shadow);
+  transition: border-color var(--gt-transition), box-shadow var(--gt-transition);
+}
+.stApp [data-testid="stMetric"]:hover {
+  border-color: var(--gt-border-strong);
+  box-shadow: var(--gt-shadow-md);
+}
+.stApp [data-testid="stMetricLabel"] {
+  color: var(--gt-text-secondary);
+  font-size: var(--gt-font-size-xs);
+  font-weight: 600;
+}
+.stApp [data-testid="stMetricValue"] {
+  color: var(--gt-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.stApp [data-testid="stDataFrame"],
+.stApp [data-testid="stTable"] {
+  overflow: hidden;
+  color: var(--gt-text);
+  background: var(--gt-surface);
+  border: var(--gt-component-border);
+  border-radius: var(--gt-component-radius);
+}
+.stApp [data-testid="stExpander"] {
+  overflow: hidden;
+  color: var(--gt-text);
+  background: var(--gt-surface);
+  border: var(--gt-component-border);
+  border-radius: var(--gt-component-radius);
+}
+.stApp [data-testid="stExpander"] summary { color: var(--gt-text); font-weight: 600; }
+.stApp .stTabs [data-baseweb="tab-list"] {
+  gap: 8px;
+  border-bottom: 1px solid var(--gt-border);
+}
+.stApp .stTabs [data-baseweb="tab"] {
+  min-height: 40px;
+  border-radius: var(--gt-radius-sm) var(--gt-radius-sm) 0 0;
+  color: var(--gt-text-secondary);
+  font-weight: 600;
+}
+.stApp .stTabs [aria-selected="true"] { color: var(--gt-brand); }
+.stApp [data-testid="stAlert"] { border-radius: var(--gt-component-radius); }
+.stApp hr { border-color: var(--gt-border); }
+
+/* Shared content page links and navigation-style actions. */
+[data-testid="stMain"] [data-testid="stPageLink"] a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 16px;
+  color: var(--gt-text) !important;
+  background: var(--gt-surface);
+  border: 1px solid var(--gt-border-strong);
+  border-radius: var(--gt-radius-sm);
+  text-decoration: none !important;
+  transition: background-color var(--gt-transition), border-color var(--gt-transition), color var(--gt-transition);
+}
+[data-testid="stMain"] [data-testid="stPageLink"] a p,
+[data-testid="stMain"] [data-testid="stPageLink"] a span {
+  color: inherit !important;
+  font-weight: 600;
+}
+[data-testid="stMain"] [data-testid="stPageLink"] a:hover {
+  color: var(--gt-brand) !important;
+  background: var(--gt-brand-subtle);
+  border-color: var(--gt-brand);
+}
+
+/* Project cards are Streamlit keyed containers, but use the shared card spec. */
+.stApp [class*="st-key-project_card_"],
+.stApp [class*="st-key-project_detail_card_"] {
+  box-sizing: border-box;
+  padding: 18px 20px;
+  margin-bottom: 12px;
+  color: var(--gt-text);
+  background: var(--gt-surface);
+  border: var(--gt-component-border);
+  border-radius: var(--gt-component-radius);
+  box-shadow: var(--gt-component-shadow);
+}
+.stApp [class*="st-key-project_card_"]:hover,
+.stApp [class*="st-key-project_detail_card_"]:hover {
+  border-color: var(--gt-border-strong);
+  box-shadow: var(--gt-shadow-md);
+}
+.stApp [class*="st-key-project_card_"] .gt-info-card-footer {
+  padding-top: 12px;
+  margin-top: 16px;
+  color: var(--gt-text-muted);
+  border-top: 1px solid var(--gt-border);
+  font-size: var(--gt-font-size-xs);
+  line-height: 1.8;
+}
+.stApp [class*="st-key-project_card_"] [data-testid="stButton"] { margin-top: 12px; }
+
+/* Dialogs use one shared surface and spacing rule. */
+[data-testid="stDialog"] { align-items: center !important; }
+[data-testid="stDialog"] [role="dialog"] {
+  color: var(--gt-text);
+  background: var(--gt-surface);
+  border: var(--gt-component-border);
+  border-radius: var(--gt-radius-lg);
+  box-shadow: var(--gt-shadow-lg);
+}
+[data-testid="stDialog"] [data-testid="stDialogContent"] { padding-top: 1rem; }
+
+/* Shared primary, secondary and destructive control behavior. */
+.stApp .stButton button,
+.stApp .stDownloadButton button,
+.stApp .stFormSubmitButton button {
+  min-height: var(--gt-control-height);
+  border-radius: var(--gt-radius-sm);
+  font-weight: 600;
+  box-shadow: none;
+}
+.stApp .stButton button[kind="primary"],
+.stApp .stDownloadButton button[kind="primary"],
+.stApp .stFormSubmitButton button[kind="primary"],
+.stApp [data-testid="stBaseButton-primary"] {
+  color: var(--gt-text-inverse) !important;
+  background: var(--gt-brand) !important;
+  border: 1px solid var(--gt-brand) !important;
+}
+.stApp .stButton button[kind="primary"]:hover:not(:disabled),
+.stApp .stDownloadButton button[kind="primary"]:hover:not(:disabled),
+.stApp .stFormSubmitButton button[kind="primary"]:hover:not(:disabled),
+.stApp [data-testid="stBaseButton-primary"]:hover:not(:disabled) {
+  color: var(--gt-text-inverse) !important;
+  background: var(--gt-brand-hover) !important;
+  border-color: var(--gt-brand-hover) !important;
+}
+.stApp .stButton button:disabled,
+.stApp .stDownloadButton button:disabled,
+.stApp .stFormSubmitButton button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.stApp .stButton button:focus-visible,
+.stApp .stDownloadButton button:focus-visible,
+.stApp .stFormSubmitButton button:focus-visible {
+  outline: 2px solid var(--gt-brand);
+  outline-offset: 2px;
+}
+.stApp .stTextInput input,
+.stApp .stTextArea textarea,
+.stApp .stNumberInput input,
+.stApp .stDateInput input {
+  border: 1px solid var(--gt-border-strong);
+  border-radius: var(--gt-radius-sm);
+  background: var(--gt-surface-soft);
+  color: var(--gt-text);
+}
+.stApp .stTextInput input:focus,
+.stApp .stTextArea textarea:focus,
+.stApp .stNumberInput input:focus,
+.stApp .stDateInput input:focus {
+  border-color: var(--gt-brand);
+  box-shadow: var(--gt-focus-ring);
+}
+.stApp .stTextInput label,
+.stApp .stTextArea label,
+.stApp .stSelectbox label,
+.stApp .stMultiSelect label,
+.stApp .stNumberInput label,
+.stApp .stDateInput label {
+  color: var(--gt-text-secondary);
+  font-size: var(--gt-font-size-sm);
+  font-weight: 550;
+}
