@@ -102,3 +102,48 @@
   font-size: 11px;
   text-align: center;
 }
+
+
+/* Navigation interaction states and dimensions */
+[data-testid="stSidebar"] [data-testid="stPageLink"] {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--gt-radius-sm);
+  background: transparent;
+}
+[data-testid="stSidebar"] [data-testid="stPageLink"] p {
+  color: var(--gt-sidebar-text) !important;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+[data-testid="stSidebar"] [data-testid="stPageLink"] svg {
+  width: 18px;
+  height: 18px;
+  color: var(--gt-sidebar-muted) !important;
+  transition: color var(--gt-transition);
+}
+[data-testid="stSidebar"] [data-testid="stPageLink"]:hover {
+  background: rgba(255,255,255,.08);
+  border-color: var(--gt-sidebar-border);
+}
+[data-testid="stSidebar"] [data-testid="stPageLink"]:hover p,
+[data-testid="stSidebar"] [data-testid="stPageLink"]:hover svg {
+  color: var(--gt-sidebar-text) !important;
+}
+[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] {
+  background: var(--gt-sidebar-active);
+  border-color: var(--gt-sidebar-border);
+  box-shadow: inset 3px 0 0 var(--gt-brand);
+}
+[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] p,
+[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] svg {
+  color: var(--gt-sidebar-text) !important;
+  font-weight: 650;
+}
+[data-testid="stSidebar"] hr {
+  margin-top: 18px;
+  margin-bottom: 12px;
+  border-color: var(--gt-sidebar-border) !important;
+}
