@@ -346,7 +346,6 @@ with test_point_action_col:
         "pages/07_测试点详情.py",
         label="查看测试点",
         icon=":material/list_alt:",
-        type="primary",
         width="stretch",
         query_params={
             "tp_project_id": str(project_id),
