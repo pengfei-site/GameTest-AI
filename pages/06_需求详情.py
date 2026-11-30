@@ -17,6 +17,10 @@ from database.repositories.requirement_repository import (
     list_requirement_analyses,
     create_requirement_analysis,
 )
+from database.repositories.requirement_analysis_job_repository import (
+    acquire_requirement_analysis_job,
+    finish_requirement_analysis_job,
+)
 from database.repositories.requirement_analysis_question_repository import (
     list_question_resolutions,
     save_question_resolution,
@@ -203,32 +207,56 @@ current_analyses = list_requirement_analyses(
     project_id=str(project_id), document_id=str(current.get("id"))
 )
 with analysis_action_col:
-    # 当前需求版本已有分析记录时，不再展示重新结构化分析入口。
-    if not current_analyses and st.button(
-        "开始结构化分析",
-        type="primary",
-        width="stretch",
-        key=f"detail_run_analysis_{current.get('id')}",
-        disabled=not str(current.get("parsed_content") or "").strip(),
-    ):
-        try:
-            with st.spinner("AI 正在分析当前版本的策划需求，请稍候..."):
-                result = analyze_requirement(str(current.get("parsed_content") or ""))
-                analysis_data = result.model_dump(mode="json")
-                if not isinstance(analysis_data, dict):
-                    raise ValueError("分析结果格式异常，未生成有效的结构化数据。")
-            with st.spinner("分析成功，正在自动保存结果..."):
-                create_requirement_analysis(
+    # UI 状态用于反馈；真正的并发互斥由 SQLite 任务表及部分唯一索引保证。
+    analysis_job_running = False
+    if not current_analyses:
+        if st.button(
+            "开始结构化分析",
+            type="primary",
+            width="stretch",
+            key=f"detail_run_analysis_{current.get('id')}",
+            disabled=not str(current.get("parsed_content") or "").strip(),
+        ):
+            document_id = str(current.get("id") or "")
+            job_id = None
+            try:
+                job_id = acquire_requirement_analysis_job(
                     project_id=str(project_id),
-                    document_id=str(current["id"]),
-                    module=analysis_data.get("module") or "未命名模块",
-                    summary=analysis_data.get("summary") or "",
-                    analysis_data=analysis_data,
+                    document_id=document_id,
                 )
-            st.toast("需求分析结果已成功保存。", icon="✅")
-            st.rerun()
-        except Exception as exc:
-            st.error(f"需求分析或自动保存失败：{exc}")
+                if not job_id:
+                    st.warning("当前需求版本已有分析任务正在执行，请稍后刷新页面查看结果。")
+                    st.stop()
+
+                with st.spinner("AI 正在分析当前版本的策划需求，请稍候..."):
+                    result = analyze_requirement(str(current.get("parsed_content") or ""))
+                    analysis_data = result.model_dump(mode="json")
+                    if not isinstance(analysis_data, dict):
+                        raise ValueError("分析结果格式异常，未生成有效的结构化数据。")
+
+                with st.spinner("分析成功，正在自动保存结果..."):
+                    create_requirement_analysis(
+                        project_id=str(project_id),
+                        document_id=document_id,
+                        module=analysis_data.get("module") or "未命名模块",
+                        summary=analysis_data.get("summary") or "",
+                        analysis_data=analysis_data,
+                    )
+                    finish_requirement_analysis_job(job_id, status="completed")
+
+                st.toast("需求分析结果已成功保存。", icon="✅")
+                st.rerun()
+            except Exception as exc:
+                if job_id:
+                    try:
+                        finish_requirement_analysis_job(
+                            job_id,
+                            status="failed",
+                            error_message=str(exc),
+                        )
+                    except Exception:
+                        pass
+                st.error(f"需求分析或自动保存失败：{exc}")
 with test_point_action_col:
     active_analysis = next(
         (item for item in current_analyses if item.get("is_active")),
