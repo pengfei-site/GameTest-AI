@@ -279,9 +279,10 @@ if review_success_message:
     st.success(review_success_message)
 
 if st.session_state.pop("test_point_edit_success", False):
-    st.success(
+    st.info(
         "测试点编辑成功，修改历史已保存。"
-        "人工审核状态已重置为 pending，AI 审核状态保持不变。"
+        "人工审核状态已重置为 pending，AI 审核状态保持不变。",
+        icon="💡",
     )
 
 delete_success_message = st.session_state.pop(
