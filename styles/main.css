@@ -1071,3 +1071,289 @@ div[data-testid="stMetricValue"] {
     color: #9AA9BC;
     font-size: 12px;
 }
+
+
+/* ============================================================
+   GLOBAL THEME FOUNDATION - LIGHT / DARK
+   Streamlit native theme attribute: data-theme="light|dark"
+   ============================================================ */
+
+/* Light theme tokens: preserve the existing product appearance */
+:root,
+[data-theme="light"] {
+    color-scheme: light;
+    --gt-bg: #F3F5F9;
+    --gt-surface: #FFFFFF;
+    --gt-surface-soft: #F8FAFC;
+    --gt-surface-hover: #F1F5F9;
+    --gt-text: #1E293B;
+    --gt-text-secondary: #64748B;
+    --gt-text-muted: #94A3B8;
+    --gt-border: #E2E8F0;
+    --gt-border-strong: #CBD5E1;
+    --gt-primary: #3B82F6;
+    --gt-primary-hover: #2563EB;
+    --gt-primary-light: #EFF6FF;
+    --gt-primary-soft: rgba(59, 130, 246, 0.10);
+    --gt-sidebar-bg: #18212F;
+    --gt-sidebar-surface: #26374D;
+    --gt-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
+    --gt-shadow-md: 0 5px 18px rgba(15, 23, 42, 0.06);
+    --gt-overlay: rgba(15, 23, 42, 0.45);
+}
+
+/* Dark theme tokens */
+[data-theme="dark"] {
+    color-scheme: dark;
+    --gt-bg: #111827;
+    --gt-surface: #1F2937;
+    --gt-surface-soft: #243244;
+    --gt-surface-hover: #2B3A4D;
+    --gt-text: #F1F5F9;
+    --gt-text-secondary: #B6C2D1;
+    --gt-text-muted: #8B9AAF;
+    --gt-border: #37465A;
+    --gt-border-strong: #4B5D73;
+    --gt-primary: #60A5FA;
+    --gt-primary-hover: #93C5FD;
+    --gt-primary-light: #233B59;
+    --gt-primary-soft: rgba(96, 165, 250, 0.16);
+    --gt-sidebar-bg: #111A28;
+    --gt-sidebar-surface: #26374D;
+    --gt-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.18);
+    --gt-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.24);
+    --gt-overlay: rgba(0, 0, 0, 0.68);
+}
+
+/* App canvas and typography */
+[data-theme="dark"] .stApp,
+[data-theme="dark"] [data-testid="stAppViewContainer"],
+[data-theme="dark"] [data-testid="stHeader"] {
+    background-color: var(--gt-bg) !important;
+    color: var(--gt-text);
+}
+
+[data-theme="dark"] .stApp p,
+[data-theme="dark"] .stApp label,
+[data-theme="dark"] .stApp li,
+[data-theme="dark"] .stApp h1,
+[data-theme="dark"] .stApp h2,
+[data-theme="dark"] .stApp h3,
+[data-theme="dark"] .stApp h4,
+[data-theme="dark"] .stApp h5,
+[data-theme="dark"] .stApp h6 {
+    color: var(--gt-text);
+}
+
+[data-theme="dark"] .stApp [data-testid="stMarkdownContainer"] p,
+[data-theme="dark"] .stApp [data-testid="stMarkdownContainer"] li {
+    color: var(--gt-text-secondary);
+}
+
+/* Sidebar remains graphite in both themes */
+[data-theme="dark"] [data-testid="stSidebar"] {
+    background: var(--gt-sidebar-bg) !important;
+    border-right-color: rgba(148, 163, 184, 0.12);
+}
+
+[data-theme="dark"] [data-testid="stSidebar"] [data-testid="stPageLink"] {
+    background: transparent;
+    border-color: transparent;
+}
+
+[data-theme="dark"] [data-testid="stSidebar"] [data-testid="stPageLink"] p {
+    color: #C3CDDA !important;
+}
+
+[data-theme="dark"] [data-testid="stSidebar"] [data-testid="stPageLink"]:hover {
+    background: rgba(148, 163, 184, 0.12);
+}
+
+[data-theme="dark"] [data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] {
+    background: var(--gt-sidebar-surface);
+    border-color: rgba(96, 165, 250, 0.20);
+}
+
+/* Common Streamlit surfaces */
+[data-theme="dark"] div[data-testid="stMetric"],
+[data-theme="dark"] [data-testid="stExpander"],
+[data-theme="dark"] [data-testid="stPopover"],
+[data-theme="dark"] [data-testid="stVerticalBlockBorderWrapper"],
+[data-theme="dark"] [data-testid="stForm"],
+[data-theme="dark"] [data-testid="stDataFrame"],
+[data-theme="dark"] [data-testid="stTable"] {
+    background-color: var(--gt-surface) !important;
+    border-color: var(--gt-border) !important;
+    color: var(--gt-text);
+    box-shadow: var(--gt-shadow-sm);
+}
+
+[data-theme="dark"] [data-testid="stMetricLabel"],
+[data-theme="dark"] [data-testid="stMetricValue"],
+[data-theme="dark"] [data-testid="stExpander"] summary,
+[data-theme="dark"] [data-testid="stCaptionContainer"] {
+    color: var(--gt-text) !important;
+}
+
+/* Inputs and selectors */
+[data-theme="dark"] .stTextInput input,
+[data-theme="dark"] .stTextArea textarea,
+[data-theme="dark"] .stNumberInput input,
+[data-theme="dark"] .stDateInput input,
+[data-theme="dark"] [data-baseweb="select"] > div,
+[data-theme="dark"] [data-baseweb="input"] > div,
+[data-theme="dark"] [data-baseweb="textarea"] {
+    background-color: var(--gt-surface-soft) !important;
+    color: var(--gt-text) !important;
+    border-color: var(--gt-border-strong) !important;
+}
+
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+    color: var(--gt-text-muted) !important;
+}
+
+[data-theme="dark"] [data-baseweb="select"] *,
+[data-theme="dark"] [data-baseweb="popover"],
+[data-theme="dark"] [role="listbox"],
+[data-theme="dark"] [role="option"] {
+    color: var(--gt-text) !important;
+}
+
+/* Buttons */
+[data-theme="dark"] .stButton button,
+[data-theme="dark"] .stDownloadButton button,
+[data-theme="dark"] .stFormSubmitButton button {
+    border-color: var(--gt-border-strong);
+}
+
+[data-theme="dark"] .stButton button:not([kind="primary"]),
+[data-theme="dark"] .stDownloadButton button:not([kind="primary"]) {
+    background: var(--gt-surface-soft);
+    color: var(--gt-text);
+}
+
+/* Reusable project design-system classes */
+[data-theme="dark"] .gt-card,
+[data-theme="dark"] .gt-info-card,
+[data-theme="dark"] .gt-alert,
+[data-theme="dark"] .gt-analysis-summary,
+[data-theme="dark"] .gt-analysis-item,
+[data-theme="dark"] .gt-analysis-source,
+[data-theme="dark"] .gt-analysis-metric,
+[data-theme="dark"] .tp-record,
+[data-theme="dark"] .relation-card,
+[data-theme="dark"] .detail-metric-card {
+    background: var(--gt-surface) !important;
+    border-color: var(--gt-border) !important;
+    color: var(--gt-text) !important;
+    box-shadow: var(--gt-shadow-sm);
+}
+
+[data-theme="dark"] .gt-card-title,
+[data-theme="dark"] .gt-info-card-title,
+[data-theme="dark"] .gt-info-card-value,
+[data-theme="dark"] .gt-section-title,
+[data-theme="dark"] .detail-section-title,
+[data-theme="dark"] .detail-metric-value,
+[data-theme="dark"] .project-name,
+[data-theme="dark"] .relation-title,
+[data-theme="dark"] .relation-value,
+[data-theme="dark"] .tp-record-title {
+    color: var(--gt-text) !important;
+}
+
+[data-theme="dark"] .gt-card-description,
+[data-theme="dark"] .gt-info-card-description,
+[data-theme="dark"] .gt-section-description,
+[data-theme="dark"] .detail-section-desc,
+[data-theme="dark"] .detail-metric-label,
+[data-theme="dark"] .project-description,
+[data-theme="dark"] .project-meta,
+[data-theme="dark"] .relation-note,
+[data-theme="dark"] .tp-record-meta,
+[data-theme="dark"] .gt-analysis-item-body,
+[data-theme="dark"] .gt-analysis-source {
+    color: var(--gt-text-secondary) !important;
+}
+
+/* Dividers and popovers */
+[data-theme="dark"] .stApp hr,
+[data-theme="dark"] [data-testid="stDivider"] {
+    border-color: var(--gt-border) !important;
+}
+
+[data-theme="dark"] [data-testid="stDialog"] [role="dialog"],
+[data-theme="dark"] [data-testid="stModal"] {
+    background-color: var(--gt-surface) !important;
+    color: var(--gt-text);
+}
+
+[data-theme="dark"] [data-testid="stToast"] {
+    background-color: var(--gt-surface) !important;
+    color: var(--gt-text) !important;
+    border: 1px solid var(--gt-border);
+}
+
+/* Keep semantic status colors legible on dark surfaces */
+[data-theme="dark"] .gt-status-success,
+[data-theme="dark"] .tp-list-tag-success { background: #173B2B !important; color: #86EFAC !important; border-color: #286044 !important; }
+[data-theme="dark"] .gt-status-warning,
+[data-theme="dark"] .tp-list-tag-warning { background: #45351B !important; color: #FCD34D !important; border-color: #705322 !important; }
+[data-theme="dark"] .gt-status-danger,
+[data-theme="dark"] .tp-list-tag-danger { background: #482526 !important; color: #FCA5A5 !important; border-color: #71383B !important; }
+[data-theme="dark"] .gt-status-info { background: #1E3858 !important; color: #93C5FD !important; border-color: #315987 !important; }
+[data-theme="dark"] .gt-status-neutral,
+[data-theme="dark"] .tp-list-tag-neutral { background: #354254 !important; color: #CBD5E1 !important; border-color: #4B5D73 !important; }
+
+/* Tables rendered as HTML */
+[data-theme="dark"] .gt-tapd-table,
+[data-theme="dark"] .tp-list-table,
+[data-theme="dark"] .gt-tc-list-table {
+    background: var(--gt-surface) !important;
+    color: var(--gt-text) !important;
+    border-color: var(--gt-border) !important;
+}
+
+[data-theme="dark"] .gt-tapd-table th,
+[data-theme="dark"] .gt-tapd-table thead td,
+[data-theme="dark"] .tp-list-table th,
+[data-theme="dark"] .tp-list-table thead td,
+[data-theme="dark"] .gt-tc-list-table th,
+[data-theme="dark"] .gt-tc-list-table thead td {
+    background: var(--gt-surface-soft) !important;
+    color: var(--gt-text-secondary) !important;
+    border-color: var(--gt-border) !important;
+}
+
+[data-theme="dark"] .gt-tapd-table td,
+[data-theme="dark"] .tp-list-table td,
+[data-theme="dark"] .gt-tc-list-table td {
+    background: var(--gt-surface) !important;
+    color: var(--gt-text) !important;
+    border-color: var(--gt-border) !important;
+}
+
+[data-theme="dark"] .gt-tapd-table tbody tr:hover td,
+[data-theme="dark"] .tp-list-table tbody tr:hover td,
+[data-theme="dark"] .gt-tc-list-table tbody tr:hover td {
+    background: var(--gt-surface-hover) !important;
+}
+
+/* Native Streamlit tabs and radio controls */
+[data-theme="dark"] [data-baseweb="tab-list"],
+[data-theme="dark"] [data-baseweb="tab"] {
+    color: var(--gt-text-secondary);
+}
+
+[data-theme="dark"] [role="radiogroup"] label,
+[data-theme="dark"] [data-testid="stCheckbox"] label {
+    color: var(--gt-text) !important;
+}
+
+/* Ensure the browser's native form controls follow the selected theme */
+[data-theme="dark"] input,
+[data-theme="dark"] textarea,
+[data-theme="dark"] select {
+    color-scheme: dark;
+}
