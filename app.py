@@ -43,6 +43,7 @@ CSS_FILES = [
     "pages/project-detail.css",
     "pages/requirement-detail.css",
     "pages/test-point-detail.css",
+    "pages/test-case-detail.css",
 ]
 
 css_parts = []
