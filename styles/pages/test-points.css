@@ -50,3 +50,30 @@ div[data-testid="stVerticalBlock"].st-key-test_point_project_picker_shell [data-
 .gt-tapd-table .gt-tapd-name a { color: var(--gt-text); text-decoration: none; font-weight: 550; }
 .gt-tapd-table .gt-tapd-name a:hover { color: var(--gt-brand); text-decoration: underline; }
 @media (max-width: 640px) { .gt-tapd-table { min-width: 560px; } }
+
+
+/* Test point center */
+[data-theme="dark"] .tp-page-intro,
+[data-theme="dark"] .tp-stat-card,
+[data-theme="dark"] .tp-panel,
+[data-theme="dark"] .tp-record {
+    background: var(--gt-surface) !important;
+    border-color: var(--gt-border) !important;
+    color: var(--gt-text) !important;
+}
+[data-theme="dark"] .tp-section-title,
+[data-theme="dark"] .tp-stat-value,
+[data-theme="dark"] .tp-detail-value,
+[data-theme="dark"] .tp-record-title {
+    color: var(--gt-text) !important;
+}
+[data-theme="dark"] .tp-muted,
+[data-theme="dark"] .tp-stat-label,
+[data-theme="dark"] .tp-detail-label,
+[data-theme="dark"] .tp-record-meta {
+    color: var(--gt-text-secondary) !important;
+}
+[data-theme="dark"] .tp-pill {
+    background: var(--gt-surface-soft) !important;
+    color: var(--gt-text-secondary) !important;
+}
