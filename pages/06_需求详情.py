@@ -204,21 +204,11 @@ div[data-testid="stSegmentedControl"] button {{
 """)
 
 with st.container(border=True, key="requirement-detail-card"):
-    title_col, version_col = st.columns([4.5, 0.6], vertical_alignment="center")
-    with title_col:
-        st.markdown(
-            f'<div class="gt-detail-title">▤ {html.escape(str(default_version.get("document_name") or "未命名文档"))}</div>',
-            unsafe_allow_html=True,
-        )
-    with version_col:
-        selected_version_label = st.selectbox(
-            "当前版本",
-            options=list(version_map.keys()),
-            index=list(version_map.keys()).index(default_version_label),
-            key=f"requirement_detail_version_{project_id}_{document_key}",
-            label_visibility="collapsed",
-        )
-    current = version_map[selected_version_label]
+    st.markdown(
+        f'<div class="gt-detail-title">▤ {html.escape(str(default_version.get("document_name") or "未命名文档"))}</div>',
+        unsafe_allow_html=True,
+    )
+    current = default_version
     name = str(current.get("document_name") or "未命名文档")
     current_analyses = list_requirement_analyses(
         project_id=str(project_id), document_id=str(current.get("id"))
