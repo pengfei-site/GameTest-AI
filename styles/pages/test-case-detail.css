@@ -167,22 +167,3 @@
   .gt-ai-orbit::after,
   .gt-ai-dots span { animation: none; }
 }
-
-
-
-
-/* Dark theme: test-case management hero and scope summary */
-[data-gt-theme="dark"] .tc-manage-hero,
-[data-gt-theme="dark"] .st-key-tc-scope-summary-card {
-    background: var(--gt-surface) !important;
-    border-color: var(--gt-border) !important;
-    color: var(--gt-text) !important;
-}
-[data-gt-theme="dark"] .tc-manage-hero-title,
-[data-gt-theme="dark"] .tc-scope-summary-value {
-    color: var(--gt-text) !important;
-}
-[data-gt-theme="dark"] .tc-manage-hero-desc,
-[data-gt-theme="dark"] .tc-scope-summary-label {
-    color: var(--gt-text-secondary) !important;
-}
