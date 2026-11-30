@@ -90,6 +90,26 @@ st.html(f"""
 .gt-detail-current-version {{ flex-shrink:0; color:#5D50A8; background:#F1EFFF; border:1px solid #E6E1FF; border-radius:999px; padding:6px 12px; font-size:12px; font-weight:700; white-space:nowrap; }}
 .gt-detail-sub {{ color:#8490A3; font-size:14px; line-height:1.7; margin:0; }}
 .gt-detail-version {{ border:1px solid #E7EAF1; border-radius:10px; padding:12px 14px; margin:7px 0; background:#fff; }}
+/* 需求分析统计卡片：与用例详情页保持一致。 */
+.gt-analysis-stat {{
+    background: linear-gradient(145deg, #ffffff, #f8f7ff);
+    border: 1px solid #e9e6f5;
+    border-radius: 13px;
+    padding: 15px 17px;
+    min-height: 100px;
+    box-sizing: border-box;
+}}
+.gt-analysis-stat-label {{
+    color: #77758b;
+    font-size: 0.82rem;
+    margin-bottom: 8px;
+}}
+.gt-analysis-stat-value {{
+    color: #302b50;
+    font-size: 1.8rem;
+    font-weight: 750;
+    line-height: 1.2;
+}}
 /* 当前需求版本的 AI 结构化分析启动按钮固定使用红色，不随 primary 主题状态变蓝 */
 div[class*="st-key-detail_run_analysis_"] button,
 div[class*="st-key-detail_run_analysis_"] [data-testid="stBaseButton-primary"] {{
@@ -752,7 +772,14 @@ def render_requirement_analysis(document: dict, section_title: str = "需求结�
         ]
         for col, (key, label) in zip(metric_cols, metric_items):
             with col:
-                st.metric(label, counts[key])
+                safe_label = html.escape(str(label))
+                safe_value = html.escape(str(counts[key]))
+                st.html(f"""
+                <div class="gt-analysis-stat">
+                    <div class="gt-analysis-stat-label">{safe_label}</div>
+                    <div class="gt-analysis-stat-value">{safe_value}</div>
+                </div>
+                """)
 
         available = [key for key in category_labels if counts[key] > 0]
         if not available:
