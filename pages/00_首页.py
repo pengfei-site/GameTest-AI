@@ -163,7 +163,7 @@ try:
     metrics = [
         ("项目总数", stats["project_count"], "🎮"),
         ("需求文档数量", stats["document_count"], "📄"),
-        ("有效测试点数量", stats["test_point_count"], "🎯"),
+        ("测试点数量", stats["test_point_count"], "🎯"),
         ("测试用例数量", stats["test_case_count"], "📋"),
     ]
 
