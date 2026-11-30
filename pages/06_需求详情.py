@@ -346,6 +346,7 @@ with test_point_action_col:
         "pages/07_测试点详情.py",
         label="查看测试点",
         icon=":material/list_alt:",
+        type="primary",
         width="stretch",
         query_params={
             "tp_project_id": str(project_id),
@@ -355,7 +356,13 @@ with test_point_action_col:
         },
     )
 with original_action_col:
-    if st.button("查看原文", key="view_original_document", type="primary", width="stretch"):
+    if st.button(
+        "查看原文",
+        key="view_original_document",
+        type="primary",
+        icon=":material/description:",
+        width="stretch",
+    ):
         st.session_state["show_original_document_dialog"] = True
 def render_original_preview(document: dict, key_suffix: str) -> None:
     """优先预览原始文件；旧版本没有原文件时回退到解析文本。"""
