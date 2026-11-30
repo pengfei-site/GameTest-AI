@@ -38,6 +38,7 @@ CSS_FILES = [
     "pages/home.css",
     "pages/projects.css",
     "pages/requirements.css",
+    "pages/test-points.css",
 ]
 
 css_parts = []
