@@ -60,6 +60,7 @@ st.html("""
     border-radius: 13px;
     padding: 15px 17px;
     min-height: 100px;
+    box-sizing: border-box;
 }
 
 .tp-stat-label {
@@ -1472,6 +1473,18 @@ selected_batch_points = [
 ]
 statistics = calculate_statistics(selected_batch_points)
 
+# 测试点统计卡片沿用用例详情页的自定义卡片结构与视觉样式。
+def render_test_point_stat_card(label, value):
+    safe_label = html.escape(str(label))
+    safe_value = html.escape(str(value))
+    st.html(f"""
+    <div class="tp-stat-card">
+        <div class="tp-stat-label">{safe_label}</div>
+        <div class="tp-stat-value">{safe_value}</div>
+    </div>
+    """)
+
+
 # 当前批次没有有效测试点时，不展示统计卡片，避免出现全为 0 的指标。
 if statistics["total"] > 0:
     if MANUAL_REVIEW_ENABLED:
@@ -1488,13 +1501,13 @@ if statistics["total"] > 0:
             ("total", "pending", "approved", "rejected", "ai_needs_review"),
         ):
             with col:
-                col.metric(label, statistics.get(value, 0))
+                render_test_point_stat_card(label, statistics.get(value, 0))
     else:
         metric_cols = st.columns(2, gap="small")
         with metric_cols[0]:
-            st.metric("测试点总数", statistics["total"])
+            render_test_point_stat_card("测试点总数", statistics["total"])
         with metric_cols[1]:
-            st.metric("待复核测试点", statistics["ai_needs_review"])
+            render_test_point_stat_card("待复核测试点", statistics["ai_needs_review"])
 
 # ============================================================
 # 5. 测试点筛选
