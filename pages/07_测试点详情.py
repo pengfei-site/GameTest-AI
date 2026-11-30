@@ -1476,42 +1476,6 @@ selected_batch_points = [
 ]
 statistics = calculate_statistics(selected_batch_points)
 
-# 测试点统计卡片沿用用例详情页的自定义卡片结构与视觉样式。
-def render_test_point_stat_card(label, value):
-    safe_label = html.escape(str(label))
-    safe_value = html.escape(str(value))
-    st.html(f"""
-    <div class="tp-stat-card">
-        <div class="tp-stat-label">{safe_label}</div>
-        <div class="tp-stat-value">{safe_value}</div>
-    </div>
-    """)
-
-
-# 当前批次没有有效测试点时，不展示统计卡片，避免出现全为 0 的指标。
-if statistics["total"] > 0:
-    if MANUAL_REVIEW_ENABLED:
-        if statistics["other"] > 0:
-            st.warning(
-                f"发现 {statistics['other']} 条其他人工审核状态的测试点，"
-                "请检查数据库中的 manual_review_status。"
-            )
-
-        metric_cols = st.columns(5, gap="small")
-        for col, label, value in zip(
-            metric_cols,
-            ("测试点总数", "待审核", "已通过", "已驳回", "待复核"),
-            ("total", "pending", "approved", "rejected", "ai_needs_review"),
-        ):
-            with col:
-                render_test_point_stat_card(label, statistics.get(value, 0))
-    else:
-        metric_cols = st.columns(2, gap="small")
-        with metric_cols[0]:
-            render_test_point_stat_card("测试点总数", statistics["total"])
-        with metric_cols[1]:
-            render_test_point_stat_card("待复核测试点", statistics["ai_needs_review"])
-
 # ============================================================
 # 5. 测试点筛选
 # ============================================================
@@ -1857,7 +1821,7 @@ else:
 
     # 表头与所有测试点行放在同一容器中，使用与需求列表相同的零间距布局。
     with st.container(key="tp-list-shell"):
-        list_column_widths = [10, 14, 16, 16, 16, 8, 20]
+        list_column_widths = [10, 14, 17, 17, 17, 25]
         header_cols = st.columns(list_column_widths, gap="small")
         for col, label in zip(
             header_cols,
@@ -1867,7 +1831,6 @@ else:
                 "测试目标",
                 "覆盖描述",
                 "来源规则",
-                "AI审核状态",
                 "操作",
             ),
         ):
@@ -1922,23 +1885,6 @@ else:
                         f'{source_rule_display}</div>'
                     )
                 with row_cols[5]:
-                    ai_review_status = str(point.get("ai_review_status") or "").strip()
-                    ai_status_labels = {
-                        "approved": ("通过", "tp-list-tag-success"),
-                        "passed": ("通过", "tp-list-tag-success"),
-                        "needs_review": ("待复核", "tp-list-tag-warning"),
-                        "failed": ("失败", "tp-list-tag-danger"),
-                    }
-                    ai_status_label, ai_status_class = ai_status_labels.get(
-                        ai_review_status,
-                        ("未知" if not ai_review_status else ai_review_status, "tp-list-tag-neutral"),
-                    )
-                    st.html(
-                        f'<div class="tp-list-row-cell">'
-                        f'<span class="tp-list-tag {ai_status_class}">'
-                        f'{html.escape(ai_status_label)}</span></div>'
-                    )
-                with row_cols[6]:
                     action_cols = st.columns(2, gap="small")
                     with action_cols[0]:
                         if is_deleted:
