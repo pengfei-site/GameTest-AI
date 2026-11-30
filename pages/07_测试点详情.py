@@ -1315,6 +1315,17 @@ with st.container(key="tp-scope-summary-card"):
     st.html(f"""
     <div class="tp-scope-summary-value">所属项目：{project_name}　·　{version_label}　·　批次状态：{batch_status_label}　·　创建时间：{document_created_at}　·　测试点批次数：{batch_count} 个</div>
     """)
+# 当前批次至少存在一条未逻辑删除的测试点，才允许进入测试用例详情。
+has_valid_batch_points = any(
+    (
+        str(point.get("batch_id"))
+        if point.get("batch_id") not in (None, "")
+        else "__NO_BATCH__"
+    ) == selected_batch_key
+    and not bool(point.get("is_deleted", 0))
+    for point in all_document_points
+)
+
 # 文档标识与快捷入口放在同一行，查看测试用例按钮右对齐。
 document_id_col, action_col = st.columns(
     [5, 1.3],
@@ -1335,6 +1346,12 @@ with action_col:
         label="查看测试用例",
         icon=":material/list_alt:",
         width="stretch",
+        disabled=not has_valid_batch_points,
+        help=(
+            None
+            if has_valid_batch_points
+            else "当前批次暂无有效测试点，暂不可查看测试用例。"
+        ),
         query_params={
             "testcase_project_id": str(selected_project_id),
             "testcase_document_id": str(selected_document_id),
