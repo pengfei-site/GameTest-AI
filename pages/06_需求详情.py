@@ -207,8 +207,7 @@ current_analyses = list_requirement_analyses(
     project_id=str(project_id), document_id=str(current.get("id"))
 )
 with analysis_action_col:
-    # UI 状态用于反馈；真正的并发互斥由 SQLite 任务表及部分唯一索引保证。
-    analysis_job_running = False
+    # 真正的并发互斥由 SQLite 任务表及部分唯一索引保证。
     if not current_analyses:
         if st.button(
             "开始结构化分析",
