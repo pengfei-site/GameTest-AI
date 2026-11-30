@@ -1,0 +1,37 @@
+/* Sidebar and page navigation */
+[data-testid="stSidebar"] {
+  background: var(--gt-sidebar-bg) !important;
+  border-right: 1px solid var(--gt-sidebar-border);
+}
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] label,
+[data-testid="stSidebar"] a,
+[data-testid="stSidebar"] span {
+  color: var(--gt-sidebar-text);
+}
+[data-testid="stSidebar"] .gt-sidebar-brand-title,
+[data-testid="stSidebar"] .gt-sidebar-product-title {
+  color: var(--gt-sidebar-text);
+}
+[data-testid="stSidebar"] .gt-sidebar-brand-subtitle,
+[data-testid="stSidebar"] .gt-sidebar-product-description,
+[data-testid="stSidebar"] .gt-sidebar-footer,
+[data-testid="stSidebar"] .gt-sidebar-group-title {
+  color: var(--gt-sidebar-muted);
+}
+[data-testid="stSidebar"] [data-testid="stPageLink"] {
+  margin: 3px 0;
+  padding: 4px 8px;
+  border-radius: var(--gt-radius-sm);
+  transition: background-color var(--gt-transition);
+}
+[data-testid="stSidebar"] [data-testid="stPageLink"]:hover {
+  background: rgba(255,255,255,.08);
+}
+[data-testid="stSidebar"] [data-testid="stPageLink"][aria-current="page"] {
+  background: var(--gt-sidebar-active);
+  border: 1px solid var(--gt-sidebar-border);
+}
+[data-testid="stSidebar"] hr {
+  border-color: var(--gt-sidebar-border);
+}
