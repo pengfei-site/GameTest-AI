@@ -243,31 +243,20 @@
 }
 
 
+
+
 /* Dark theme: test-case management hero and scope summary */
 [data-theme="dark"] .tc-manage-hero,
-[data-theme="dark"] .tp-scope-summary,
-[data-theme="dark"] .st-key-tp-scope-summary-card,
 [data-theme="dark"] .st-key-tc-scope-summary-card {
     background: var(--gt-surface) !important;
     border-color: var(--gt-border) !important;
     color: var(--gt-text) !important;
 }
 [data-theme="dark"] .tc-manage-hero-title,
-[data-theme="dark"] .tp-scope-summary-value,
 [data-theme="dark"] .tc-scope-summary-value {
     color: var(--gt-text) !important;
 }
 [data-theme="dark"] .tc-manage-hero-desc,
-[data-theme="dark"] .tp-scope-summary-label,
-[data-theme="dark"] .tc-scope-summary-label,
-[data-theme="dark"] .tp-scope-summary-hint {
-    color: var(--gt-text-secondary) !important;
-}
-[data-theme="dark"] .tp-scope-active {
-    background: var(--gt-success-bg) !important;
-    color: var(--gt-success) !important;
-}
-[data-theme="dark"] .tp-scope-history {
-    background: var(--gt-surface-soft) !important;
+[data-theme="dark"] .tc-scope-summary-label {
     color: var(--gt-text-secondary) !important;
 }
