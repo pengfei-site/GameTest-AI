@@ -111,7 +111,6 @@ def main():
                 f'</div><div class="tc-project-description">{project_description}</div>'
                 f'<div class="tc-project-id">项目 ID：{html.escape(project_id)}</div></div>'
             )
-            )
             with st.popover("切换项目", width="stretch"):
                 for option_project_id in project_ids:
                     option_project = project_options[option_project_id]
