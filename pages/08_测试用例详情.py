@@ -1745,16 +1745,32 @@ def show_export(batch_id):
     export_data_key = f"tc_export_data_{batch_id}"
     export_error_key = f"tc_export_error_{batch_id}"
 
-    # Streamlit 的下载数据必须在按钮渲染前准备好。
-    # 因此先生成并缓存文件，按钮点击时直接下载缓存的二进制数据。
-    if export_data_key not in st.session_state and export_error_key not in st.session_state:
+    # 下载数据渲染前必须准备完成；同时检查磁盘文件，避免 session_state
+    # 中残留旧缓存、但 exports 文件实际不存在时跳过重新生成。
+    cached_export = st.session_state.get(export_data_key)
+    export_file_exists = output_file.is_file()
+
+    if not export_file_exists or not cached_export:
+        st.session_state.pop(export_error_key, None)
+        st.session_state.pop(export_data_key, None)
         try:
-            with st.spinner("正在准备 Excel 文件..."):
+            with st.spinner("正在生成并保存 Excel 文件..."):
                 export_bytes = build_export_excel_data(batch_id, output_file)
+
+            # 再次确认文件确实写入 exports，不能只依赖返回的内存数据。
+            if not output_file.is_file():
+                raise RuntimeError(
+                    f"Excel 未成功保存到 exports 文件夹：{output_file}"
+                )
+
+            saved_bytes = output_file.read_bytes()
+            if not saved_bytes:
+                raise RuntimeError("exports 文件夹中的 Excel 文件为空")
+
             st.session_state[export_data_key] = {
-                "data": export_bytes,
+                "data": saved_bytes,
                 "file_name": file_name,
-                "output_path": str(output_file),
+                "output_path": str(output_file.resolve()),
             }
         except Exception as exc:
             st.session_state[export_error_key] = str(exc)
