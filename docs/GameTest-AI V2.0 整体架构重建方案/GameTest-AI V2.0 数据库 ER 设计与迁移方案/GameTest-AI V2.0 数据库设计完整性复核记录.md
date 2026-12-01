@@ -416,7 +416,7 @@
 
 ### 已确认结论
 
-- 目标表为 `ai_prompt_templates`、`ai_prompt_versions`、`ai_prompt_variables`、`ai_prompt_execution_snapshots)，4/4 名称已确认，不新增表。
+- 目标表为 `ai_prompt_templates`、`ai_prompt_versions`、`ai_prompt_variables`、`ai_prompt_execution_snapshots`，4/4 名称已确认，不新增表。
 - 模板是 Prompt 的逻辑身份；版本保存完整 Prompt 内容；变量定义属于具体 Prompt 版本；执行快照保存一次执行实际使用的 Prompt 和输入。
 - 支持平台级模板（`organization_id IS NULL`）和组织级模板；组织级模板可覆盖平台模板，但不得修改平台模板，也不得跨组织读取。
 - `prompt_key` 是稳定业务标识；平台级与组织级分别唯一。
