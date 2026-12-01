@@ -24,11 +24,11 @@ def sync_document_name_from_file():
 
 @st.dialog("上传游戏策划需求文档", width="large")
 def show_requirement_upload_dialog():
-    st.caption("填写文档信息并选择文件，支持 DOCX、PDF、Markdown 和 TXT 格式。")
+    st.caption("填写文档信息并选择文件，支持 DOCX、PDF、XLSX、Markdown 和 TXT 格式。")
 
     selected_file = st.file_uploader(
         "选择需求文档",
-        type=["docx", "pdf", "md", "txt"],
+        type=["docx", "pdf", "xlsx", "md", "txt"],
         key="requirement_document_dialog",
         on_change=sync_document_name_from_file,
     )
