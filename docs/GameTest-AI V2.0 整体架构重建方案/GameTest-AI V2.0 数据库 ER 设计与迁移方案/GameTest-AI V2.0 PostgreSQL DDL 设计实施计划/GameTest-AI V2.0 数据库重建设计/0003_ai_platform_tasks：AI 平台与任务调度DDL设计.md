@@ -187,12 +187,12 @@ CREATE TABLE ai_providers (
     CONSTRAINT fk_ai_providers_created_by
         FOREIGN KEY (created_by)
         REFERENCES users(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_providers_updated_by
         FOREIGN KEY (updated_by)
         REFERENCES users(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     CONSTRAINT ck_ai_providers_scope_code
         CHECK (length(trim(code)) > 0)
@@ -491,7 +491,7 @@ CREATE TABLE ai_tasks (
     CONSTRAINT fk_ai_tasks_requested_by
         FOREIGN KEY (requested_by)
         REFERENCES users(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_tasks_model_config
         FOREIGN KEY (model_config_id, organization_id)
@@ -1317,3 +1317,7 @@ AI Task 与 Prompt Snapshot 的具体关系将在 Prompt 领域中明确。
 本阶段不实现具体业务 Prompt，也不实现测试点和测试用例的 AI 生成逻辑。
 
 它只负责提供统一、可追踪、可恢复的 AI 执行能力。
+
+#### User 历史操作者外键保留规则（AUTH-06）
+
+ai_providers.created_by、ai_providers.updated_by、ai_tasks.requested_by 均为历史操作者关联，统一采用 ON DELETE RESTRICT。User 逻辑删除后保留原 User UUID；只有相关历史记录达到各自合法清理条件并完成清理后，才可评估 User 最终物理删除。本规则不改变字段当前 NULL 属性，也不在本次擅自重命名 requested_by / created_by / updated_by。
