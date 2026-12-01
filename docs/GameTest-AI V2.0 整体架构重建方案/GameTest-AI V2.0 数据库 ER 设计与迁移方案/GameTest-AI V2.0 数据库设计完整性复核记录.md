@@ -193,7 +193,7 @@
 | AUTH-02 | 已确认采用平台级与组织级双作用域 Role 模型：`organization_id IS NULL` 表示平台角色，非 NULL 表示组织角色；平台角色 `is_system=TRUE`，组织角色 `is_system=FALSE`；平台 `code` 全局唯一、组织内 `(organization_id, code)` 唯一，使用两条部分唯一索引 | 字段/约束设计 | 已确认，待同步 |
 | AUTH-03 | 已确认 `permissions.scope` 使用 `organization` / `platform` 两类；五种平台预置业务角色及组织自定义角色只关联组织权限，真正的平台管理角色只关联平台权限；`role_permissions` 需强制校验作用域组合，具体约束实现待细化 | 关系约束不足 | 已确认，待同步 |
 | AUTH-04 | 已确认有效 Owner 定义：Membership 为 `active`、所属 User 为 `active`、当前角色为 Owner；保护范围覆盖角色降级、成员移除/停用、用户账户停用/删除等影响入口，且账户停用/删除需检查该用户所属的全部组织 | 定义已确认；并发与入口实现待细化 | 已确认规则，待实现细化 |
-| AUTH-05 | 已确认有效待处理邀请唯一性、重新发送策略、默认 7 天有效期、四态状态机、已有 Membership 的接受处理规则，以及邀请字段命名/`status`/`updated_at` 统一方案；状态与时间字段一致性约束及并发实现仍待细化 | 字段/状态约束待细化 | 主要业务规则与字段基线已确认，待正式设计同步及实现细化 |
+| AUTH-05 | 已确认有效待处理邀请唯一性、重新发送策略、默认 7 天有效期、四态状态机、已有 Membership 的接受处理规则、字段命名/补充方案，以及状态与时间字段一致性规则；并发实现仍待细化 | 字段/状态约束待细化 | 主要业务规则与字段基线已确认，待正式设计同步及并发实现细化 |
 
 ### AUTH-05 第二轮处理结论（部分确认）
 
@@ -213,6 +213,14 @@
 - **用户已确认采纳：** 接受邀请时按目标组织中现有 Membership 状态处理：若不存在则创建 active Membership，角色使用邀请中的 `role_id`；若已有 active Membership，则拒绝通过邀请重复加入，不修改现有角色；若已有 removed Membership，则恢复原记录为 active，更新角色为邀请中的 `role_id`，保留原 `joined_at`，并更新 `updated_at`；若已有 suspended Membership，则拒绝自动恢复，需由组织管理员先通过正常成员管理流程解除停用。
 - 接受邀请不得绕过正常角色变更或成员恢复流程；同一组织同一用户仍只保留一条 Membership，不得重复创建。
 - 本规则与邀请接受、Membership 创建/恢复及邀请状态更新必须在同一事务内落实；并发处理和失败回滚要求待 DDL/服务实现阶段细化。
+- **用户已确认采纳状态与时间字段一致性规则：**
+  - `status` 仅允许 `pending`、`accepted`、`revoked`、`expired`。
+  - `pending`：`accepted_at IS NULL` 且 `revoked_at IS NULL`。即使已超过 `expires_at`、后台状态维护尚未执行，也允许暂时保留 `pending`；但接受操作必须即时按数据库时间判断过期并拒绝接受。
+  - `accepted`：`accepted_at IS NOT NULL` 且 `revoked_at IS NULL`。
+  - `revoked`：`revoked_at IS NOT NULL` 且 `accepted_at IS NULL`。
+  - `expired`：`accepted_at IS NULL` 且 `revoked_at IS NULL`；转换为该状态时必须已达到或超过 `expires_at`。
+  - `expires_at` 必须非空；`accepted_at`、`revoked_at` 使用数据库时间写入。
+  - 静态 CHECK 约束负责状态枚举及状态与时间戳的对应/互斥关系；不得在 CHECK 中使用依赖当前时间的表达式（例如 `now()`）判断是否过期。过期状态转换由受控事务/状态维护流程校验数据库时间；邀请接受动作也必须独立校验数据库时间。
 - **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
 | AUTH-06 | Session 撤销及失效机制尚需完整核对 | 字段遗漏 | 待细化 |
 
@@ -574,7 +582,7 @@
 | 10 | 身份、组织与权限（AUTH-02） | 用户确认采用平台级/组织级双作用域 Role 模型；记录最终字段语义与唯一性规则，正式设计文件待同步 |
 | 11 | 身份、组织与权限（AUTH-03） | 用户确认 `permissions.scope` 为 `organization` / `platform` 两类及 Role/Permission 分配规则；作用域组合强制约束的具体实现待细化，正式设计文件待同步 |
 | 12 | 身份、组织与权限（AUTH-04 并发保护） | 用户确认采用 `READ COMMITTED`、独立 SQL 锁定组织后统计 Owner、多组织按固定顺序加锁及并发失败整事务重试规则；仅更新复核记录 |
-| 13 | 身份、组织与权限（AUTH-05 邀请生命周期） | 用户确认同一组织同一规范化邮箱仅允许一条有效待处理邀请；重新发送创建新记录并撤销旧邀请、保留历史；默认有效期 7 天，以数据库时间判定过期；确认 pending/accepted/revoked/expired 四态及单向终态转换；确认已有 Membership 不存在/active/removed/suspended 四种接受处理规则；确认字段统一为 invited_email、invited_email_normalized、invited_by_user_id，并补充 status、updated_at；状态与时间字段一致性及并发实现待细化 |
+| 13 | 身份、组织与权限（AUTH-05 邀请生命周期） | 用户确认同一组织同一规范化邮箱仅允许一条有效待处理邀请；重新发送创建新记录并撤销旧邀请、保留历史；默认有效期 7 天，以数据库时间判定过期；确认 pending/accepted/revoked/expired 四态及单向终态转换；确认已有 Membership 不存在/active/removed/suspended 四种接受处理规则；确认字段统一为 invited_email、invited_email_normalized、invited_by_user_id，并补充 status、updated_at；确认状态与时间戳映射、互斥规则及数据库时间过期校验边界；并发实现待细化 |
 
 ---
 
