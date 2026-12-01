@@ -252,8 +252,10 @@
 - 保持只存储随机 Session Token 的 Hash，不保存可直接使用的原始 Token。登出撤销当前 Session；全设备登出撤销该用户全部有效 Session。过期清理任务仅负责历史记录清理，不能替代认证时的过期判断。
 - **用户已确认字段命名统一采用 `last_used_at`。** DDL 草案中的 `last_seen_at` 应在正式设计同步时改为 `last_used_at`，与全库字段字典保持一致。
 - 当前正式 DDL 使用 `users` 外键 `ON DELETE CASCADE`；用户删除时 Session 行可能随用户记录删除。已确认的账户删除规则仍要求在删除事务中先撤销全部有效 Session，再执行删除/清理；正式设计同步时需明确撤销与级联删除的先后关系及其审计/历史保留要求。
-- 当前模型未定义独立 Refresh Token 字段或表。本轮不擅自增加字段或表；Refresh Token 是否需要独立生命周期，留待后续单独核对。
-- **AUTH-06 当前确认范围仅包括上述 Session 有效性、用户状态联动、用户级作用域及 `last_used_at` 命名。** Refresh Token 语义、单设备/全设备登出具体接口、会话清理保留策略、`last_used_at` 更新频率及并发写入方式仍需后续细化。
+- **用户已确认：第一版不单独设计 Refresh Token，采用单 Token Session 模型。** 一个 Session 对应一个随机、不可预测的 Session Token；该 Token 直接用于认证，数据库仅保存其 `token_hash`，不区分 Access Token 与 Refresh Token。
+- 第一版不新增独立 Refresh Token 字段或表，也不引入独立 Refresh Token 的有效期、轮换、重放检测及撤销机制。若未来出现移动端多端令牌体系、第三方 API 无状态认证等明确需求，再单独评估双 Token 架构。
+- **本次确认不等于确认 Session 续期策略。** Session 是否续期、采用固定有效期还是滑动有效期、续期时是否轮换 Token，均保持待决策，不在本次结论中预设。
+- **AUTH-06 当前已确认范围包括：** Session 有效性、用户状态联动、用户级作用域、`last_used_at` 命名，以及第一版采用单 Token Session 模型。单设备/全设备登出具体接口、会话清理保留策略、`last_used_at` 更新频率及并发写入方式仍需后续细化。
 - **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
 
 ### AUTH-04 第二轮处理结论
@@ -616,6 +618,7 @@
 | 12 | 身份、组织与权限（AUTH-04 并发保护） | 用户确认采用 `READ COMMITTED`、独立 SQL 锁定组织后统计 Owner、多组织按固定顺序加锁及并发失败整事务重试规则；仅更新复核记录 |
 | 13 | 身份、组织与权限（AUTH-05 邀请生命周期） | 用户确认同一组织同一规范化邮箱仅允许一条有效待处理邀请；重新发送创建新记录并撤销旧邀请、保留历史；默认有效期 7 天，以数据库时间判定过期；确认 pending/accepted/revoked/expired 四态及单向终态转换；确认已有 Membership 不存在/active/removed/suspended 四种接受处理规则；确认字段统一为 invited_email、invited_email_normalized、invited_by_user_id，并补充 status、updated_at；确认状态与时间戳映射、互斥规则及数据库时间过期校验边界；确认邀请对象 Advisory Lock、邀请行锁、Membership 行锁、Membership 唯一约束兜底、pending 部分唯一索引及事务回滚边界；待同步正式设计 |
 | 14 | 身份、组织与权限（AUTH-06 Session 生命周期） | 用户确认 Session 认证必须同时校验 Token Hash、未撤销、未过期及 User 当前为 active；用户停用/删除时同一事务撤销全部有效 Session，恢复账户不恢复旧 Session；确认 Session 为用户级且采用 last_used_at；待同步正式设计并细化 Refresh Token、登出接口及清理策略 |
+| 15 | 身份、组织与权限（AUTH-06 Refresh Token 方案） | 用户确认第一版不单独设计 Refresh Token，采用单 Token Session 模型；不新增独立 Refresh Token 字段/表或轮换机制；Session 续期、固定/滑动有效期及续期时是否轮换 Token 仍待决策 |
 
 ---
 
