@@ -202,7 +202,12 @@
 - 组织状态不参与有效 Owner 数量计算；组织归档走独立归档流程，不将组织状态混入 Owner 身份判定。
 - 保护规则覆盖所有可能导致 Owner 失效的入口，至少包括角色降级、Membership 移除或停用、User 账户停用或删除。
 - User 账户停用或删除时，必须检查该用户所属的全部组织；不能只检查当前请求上下文中的单个组织。
-- 并发保护继续采用事务内锁定对应组织记录（`SELECT ... FOR UPDATE`）后重新统计有效 Owner，再判断本次操作是否会导致数量归零。所有相关入口必须走统一的受控服务逻辑。
+- **用户已确认采纳并发保护实现建议。** 并发保护采用 PostgreSQL `READ COMMITTED` 隔离级别；不得仅依赖数据库默认值而不显式核实连接/事务配置。
+- 在同一事务中将“锁定组织记录”和“统计有效 Owner”拆成先后两条独立 SQL：先执行 `SELECT ... FOR UPDATE` 锁定对应 Organization 行；锁成功取得后，再以新的 SQL 语句统计有效 Owner。不得将锁定与 Owner 统计合并为同一条 CTE/单语句并假设其快照会自动刷新。
+- 在 `READ COMMITTED` 下，每条语句使用其开始时的新快照；因此后续 Owner 统计语句可看到此前等待锁期间已提交的并发变更。所有可能影响 Owner 有效性的写操作，必须先遵循同一组织行锁协议，再执行检查和写入。
+- User 账户停用/删除涉及多个组织时，先确定受影响组织集合，再按稳定且统一的顺序（建议按 Organization 主键升序）逐一锁定所有组织行；全部锁定后，再重新统计各组织有效 Owner。任何相关入口不得采用不同加锁顺序或绕过组织锁。
+- AUTH-04 的该保护事务统一使用 `READ COMMITTED`。若实现选择 `REPEATABLE READ` 或 `SERIALIZABLE`，不得沿用上述“新语句即可取得最新提交快照”的假设；必须将序列化失败视为事务失败，回滚并从事务起点完整重试。对于死锁等可重试并发错误，也必须回滚整个事务后按受控策略重试，不能只重跑 Owner 统计语句。
+- **技术依据：** PostgreSQL 官方文档说明，`READ COMMITTED` 是默认隔离级别且每条命令取得新快照；`SELECT FOR UPDATE` 在等待并发锁后会锁定并返回已提交的最新行版本；`REPEATABLE READ` 的后续查询仍使用事务快照，并发更新可能导致序列化失败。参考：[Transaction Isolation](https://www.postgresql.org/docs/current/transaction-iso.html)、[Explicit Locking](https://www.postgresql.org/docs/current/explicit-locking.html)、[SET TRANSACTION](https://www.postgresql.org/docs/current/sql-set-transaction.html)。
 - **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
 
 ### 后续设计核对要求
@@ -548,6 +553,7 @@
 | 09 | 身份、组织与权限（AUTH-01） | 从正式 DDL、字段字典和全库目标表清单交叉确认两张令牌表；AUTH-01 关闭 |
 | 10 | 身份、组织与权限（AUTH-02） | 用户确认采用平台级/组织级双作用域 Role 模型；记录最终字段语义与唯一性规则，正式设计文件待同步 |
 | 11 | 身份、组织与权限（AUTH-03） | 用户确认 `permissions.scope` 为 `organization` / `platform` 两类及 Role/Permission 分配规则；作用域组合强制约束的具体实现待细化，正式设计文件待同步 |
+| 12 | 身份、组织与权限（AUTH-04 并发保护） | 用户确认采用 `READ COMMITTED`、独立 SQL 锁定组织后统计 Owner、多组织按固定顺序加锁及并发失败整事务重试规则；仅更新复核记录 |
 
 ---
 
