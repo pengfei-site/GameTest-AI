@@ -97,7 +97,7 @@
 - `test_case_validations`
 - `test_case_review_records`
 - `test_case_manual_reviews`
-- `test_case_review_confirmations`
+- `test_case_reviewer_confirmations`
 - `test_case_generation_batch_tasks`
 
 **文件存储与关联（4/4）：**
@@ -121,7 +121,19 @@
 - `user_preferences`
 - `system_settings`
 
-> 除身份模块表名缺口已由正式设计资料补齐外，其余模块名称亦来自已确认的目标清单；48 张目标表名称现均有文档依据，模块关系和字段仍需继续逐项复核。
+> 除 `requirement_analysis_jobs` 外，其余目标表名称可在当前模块设计或全库清单中找到依据。该表已列入本复核记录的 48 张目标表及 ARCH-001 规则，但尚未出现在 47 张全库清单和当前 0002 DDL 的建表定义中；因此不能表述为 48 张表均已完成正式设计交叉确认。该差异登记为 REQ-08。
+
+### 2.2 与当前正式设计文件的交叉核对
+
+本节记录目标清单与模块设计之间的实际差异，避免把本复核记录中的目标表清单误当成所有正式设计文件均已同步。
+
+| 核对项 | 当前证据 | 复核结论 |
+|---|---|---|
+| 目标表总数 | 本记录按 48 张统计；全库字段字典第六部分仍标注 47 张，0002 模块按 5 张统计 | 48 张作为本记录当前目标基线；须通过 REQ-08 将第 48 张表补入正式清单及设计文件 |
+| 需求分析 Job | 本记录列出 `requirement_analysis_jobs`；当前 0002 DDL 仅定义 projects、requirement_documents、requirement_document_versions、requirement_analyses、requirement_question_resolutions 五张表 | 独立 Job 表尚未在 0002 DDL 落地，不能标记为正式设计已闭环 |
+| Reviewer 确认表名 | 当前 0005 DDL 使用 `test_case_reviewer_confirmations`；全库 47 张清单仍使用 `test_case_review_confirmations` | 以当前 0005 领域设计名称为准，待同步全库清单，见 TC-08 |
+| Prompt 执行快照 | 当前 0007 已包含 `attempt_id`，但同时声明 `UNIQUE (attempt_id)` | 字段已关联 Attempt，但唯一约束与“一 Attempt 多 Snapshot”冲突，见 PR-03 |
+| Session User 外键 | 当前 0001 DDL 的 `user_sessions.user_id` 使用 `ON DELETE RESTRICT` | 与保留 Session 历史及 User UUID 的方案 A 一致；本记录中早期 CASCADE 冲突描述已更新 |
 
 ---
 
@@ -194,14 +206,15 @@
 | AUTH-03 | 已确认 `permissions.scope` 使用 `organization` / `platform` 两类；五种平台预置业务角色及组织自定义角色只关联组织权限，真正的平台管理角色只关联平台权限；`role_permissions` 需强制校验作用域组合，具体约束实现待细化 | 关系约束不足 | 已确认，待同步 |
 | AUTH-04 | 已确认有效 Owner 定义：Membership 为 `active`、所属 User 为 `active`、当前角色为 Owner；保护范围覆盖角色降级、成员移除/停用、用户账户停用/删除等影响入口，且账户停用/删除需检查该用户所属的全部组织 | 定义已确认；并发与入口实现待细化 | 已确认规则，待实现细化 |
 | AUTH-05 | 已确认有效待处理邀请唯一性、重新发送策略、默认 7 天有效期、四态状态机、已有 Membership 的接受处理规则、字段命名/补充方案、状态与时间字段一致性规则，以及并发控制与事务边界方案 | 正式设计同步缺口 | 业务规则及并发方案已确认，待同步正式 ER/字段字典/DDL 并完成实现细化 |
+| AUTH-06 | Session 生命周期、账户状态联动、单 Token、固定 7 天有效期、登出语义及历史保留规则已确认；当前 0001 DDL 的 User 外键已采用 RESTRICT | 生命周期/文档同步 | 规则已确认，服务实现与全库物理删除准入仍待细化 |
 
-### AUTH-05 第二轮处理结论（部分确认）
+### AUTH-05 第二轮处理结论（字段命名与字段补充）
 
 - **字段命名与字段补充方案已由用户确认采纳：** 邀请邮箱字段统一为 `invited_email`、`invited_email_normalized`；邀请人字段统一为 `invited_by_user_id`；增加 `status` 字段承载 `pending`、`accepted`、`revoked`、`expired` 四种状态；增加 `updated_at` 记录邀请记录最近更新时间。
 - DDL、全库字段字典与 ER 应统一采用上述字段名称和字段集合，不保留 `email` / `normalized_email` / `invited_by` 等并行命名。
 - 本项是已确认的设计基线；正式 DDL、字段字典和 ER 尚未在本次操作中修改，需在后续正式设计同步阶段落实。
 
-### AUTH-05 第二轮处理结论（部分确认）
+### AUTH-05 第二轮处理结论（生命周期、状态与并发方案）
 
 - **用户已确认采纳建议：** 同一组织、同一规范化邮箱在同一时间只允许存在一条有效的待处理邀请。
 - 重新发送邀请时，创建新的邀请记录和新的随机 Token；旧的待处理邀请标记为已撤销并保留历史记录，不覆盖旧记录、不复用旧 Token。
@@ -241,7 +254,6 @@
   - 接受、撤销、重新发送等并发操作由先取得对象锁并成功提交的一方决定旧邀请最终状态；后续事务必须重新读取状态并据此成功或拒绝。任何 Membership 写入失败均回滚整个事务，不能留下已接受但未建立成员关系的邀请。
 - **AUTH-05 业务规则、状态约束及并发控制方案均已由用户确认；待正式设计同步与实现细化。**
 - **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
-| AUTH-06 | Session 生命周期、账户状态联动及字段命名已确认；正式设计仍需同步并细化执行方式 | 生命周期/文档同步缺口 | 已确认，待同步与实现细化 |
 
 ### AUTH-06 Session 撤销及失效机制处理结论
 
@@ -251,9 +263,9 @@
 - Session 为用户级会话，不绑定单一 Organization；用户的组织访问权限仍通过 Membership 在具体业务请求中判断。
 - 保持只存储随机 Session Token 的 Hash，不保存可直接使用的原始 Token。**用户已确认第一版登出语义：单设备登出仅撤销当前 Session；全设备登出撤销该用户全部尚未撤销的 Session，完成后所有设备均须重新登录。** 过期清理任务仅负责历史记录清理，不能替代认证时的过期判断。
 - **用户已确认字段命名统一采用 `last_used_at`。** DDL 草案中的 `last_seen_at` 应在正式设计同步时改为 `last_used_at`，与全库字段字典保持一致。
-- 当前正式 DDL 使用 `user_sessions.user_id` 外键 `ON DELETE CASCADE`，若直接物理删除 User，关联 Session 行会被级联删除。**用户已确认：即使 User 被删除，其已撤销或已过期的 Session 历史记录仍须保留 90 天，超过保留期后方可由定期清理任务物理删除。** 因此，用户删除事务必须先撤销该用户全部尚未撤销的 Session，并确保 Session 历史记录不会因 User 删除而立即级联丢失。现有 `ON DELETE CASCADE` 与该保留规则存在冲突。
+- 早期 DDL 草案曾将 `user_sessions.user_id` 设为 `ON DELETE CASCADE`，这与 Session 历史保留规则冲突；当前分支的 `0001_identity_organization` DDL 已调整为 `ON DELETE RESTRICT`，与保留 User UUID、阻止仍有历史引用时物理删除 User 的方案 A 一致。User 逻辑删除仍须先撤销全部尚未撤销的 Session；该外键策略不替代 90 天历史清理规则。
 - **用户已确认采用方案 A：User 删除采用逻辑删除，不立即物理删除 User 主记录。** 删除操作将 User 状态更新为 `deleted`，并在同一事务内撤销该用户全部尚未撤销的 Session；保留 User UUID 及满足历史关联所需的主记录/关联关系，使 `user_sessions.user_id` 在 Session 历史保留期内仍可维持外键完整性。对个人信息执行必要匿名化；Session 历史达到 90 天保留期限后由既定清理任务删除。User 主记录的最终物理删除应由独立流程处理，且必须先确认其他业务表、审计记录及外键依赖均允许删除。
-- **方案 A 的边界：** 本次仅确认逻辑删除、必要匿名化、保留 User UUID/关联及延后物理删除的原则；匿名化字段清单、最终物理删除的准入条件与时机、其他表的历史数据关联策略，以及 `user_sessions` 外键约束是否需要进一步调整，仍须在正式设计同步阶段结合全库外键依赖核实。本次不修改正式 DDL、字段字典或数据库。
+- **方案 A 的边界：** 逻辑删除、必要去标识化、保留 User UUID/历史关联及延后最终物理删除的原则已确认；当前 `user_sessions.user_id ON DELETE RESTRICT` 已与该原则对齐。最终物理删除准入条件仍须结合全库全部 User 外键依赖、数据保留期限和合法清理条件核实；不得仅因 Session 满 90 天清理完成就自动准入。
 - **用户已确认：第一版不单独设计 Refresh Token，采用单 Token Session 模型。** 一个 Session 对应一个随机、不可预测的 Session Token；该 Token 直接用于认证，数据库仅保存其 `token_hash`，不区分 Access Token 与 Refresh Token。
 - 第一版不新增独立 Refresh Token 字段或表，也不引入独立 Refresh Token 的有效期、轮换、重放检测及撤销机制。若未来出现移动端多端令牌体系、第三方 API 无状态认证等明确需求，再单独评估双 Token 架构。
 - **用户已确认采纳方案 A：第一版采用固定有效期，不自动续期。** 创建 Session 时使用数据库时间计算并写入 `expires_at`；普通认证请求不延长 `expires_at`；Session 到期后立即失效，用户需要重新登录；不因用户持续活跃而自动延长会话。
@@ -342,6 +354,7 @@ WHERE id = :session_id
 | REQ-05 | 旧迁移映射将 Job 直接转成 Task + Attempt，违反 ARCH-001 | 迁移映射缺口 | 待修正 |
 | REQ-06 | 循环指针外键的 Alembic 分阶段迁移顺序需写明 | 实现阶段待细化 | 待细化 |
 | REQ-07 | 问题确认记录的唯一性、状态及处理历史语义需字段级核对 | 字段/约束待细化 | 待细化 |
+| REQ-08 | 本复核基线将 `requirement_analysis_jobs` 纳入 0002 项目与需求模块并计入 48 张目标表，且 ARCH-001 要求其作为独立业务 Job 与 `ai_tasks` 一对一；但 47 张全库清单仍将 0002 计为 5 张且未列该表，当前 `0002_project_requirement` DDL 也没有该表的 `CREATE TABLE` 定义。必须同步目标表清单、ER、字段字典和 0002 DDL，不能只在复核记录中计数 | 清单/正式设计同步缺口 | 待同步 |
 
 ---
 
@@ -462,13 +475,14 @@ WHERE id = :session_id
 
 | 编号 | 问题 | 分类 | 状态 |
 |---|---|---|---|
-| TC-01 | 原始 ER 的 `test_case_batch_points` 只有 `test_point_id`，未列出冻结规则要求的 `test_point_version_id`；仅保存 JSON 快照不足以建立历史版本级引用 | 字段/关系遗漏 | 待同步 |
+| TC-01 | 原始 ER 的 `test_case_batch_points` 只有 `test_point_id`，未列出冻结规则要求的 `test_point_history_id`；仅保存 JSON 快照不足以建立历史版本级引用 | 字段/关系遗漏 | 待同步 |
 | TC-02 | 原始 ER 的 `test_case_generation_batches` 仍直接保存单个 `ai_task_id`，与补充基线的一批次多 Task 及 `test_case_generation_batch_tasks` 关联表冲突 | 文档关系冲突 | 待同步 |
 | TC-03 | 原始 ER 的候选表使用整数 `current_version`，未表达当前版本 ID 指针；ER-05 已要求使用复合外键确保当前版本确实属于该候选 | 字段/约束遗漏 | 待同步 |
 | TC-04 | `test_case_validations`、`test_case_review_records`、`test_case_manual_reviews` 虽已列出 candidate_id 与 candidate_version_id，但需将组织维度的复合外键落实到 DDL，保证版本确实属于该候选及组织 | 关系约束待细化 | 待细化 |
-| TC-05 | `test_case_review_confirmations` 同时保存 reviewer_record_id、candidate_id、candidate_version_id；必须以复合外键保证 Reviewer 记录与确认记录指向同一候选、同一版本、同一组织，不能只分别校验单列外键 | 关系约束待细化 | 待细化 |
+| TC-05 | `test_case_reviewer_confirmations` 同时保存 reviewer_record_id、candidate_id、candidate_version_id；必须以复合外键保证 Reviewer 记录与确认记录指向同一候选、同一版本、同一组织，不能只分别校验单列外键 | 关系约束待细化 | 待细化 |
 | TC-06 | 候选当前状态与版本级审核状态的派生/更新规则尚未完整落实；切换当前版本时必须避免旧版本审核结果被误用于新版本 | 状态一致性待细化 | 待细化 |
 | TC-07 | 批次、选点快照、候选、版本及审核记录之间的组织/项目一致性需要落实为复合外键，避免合法 ID 被错误跨组织组合 | 关系约束待细化 | 待细化 |
+| TC-08 | 当前 0005 DDL 将 Reviewer 确认表命名为 `test_case_reviewer_confirmations`，但 47 张全库清单仍写为 `test_case_review_confirmations`；本复核记录及跨模块引用应统一采用 0005 正式领域设计中的名称，并同步全库清单/字段字典 | 表名/文档同步缺口 | 待同步 |
 
 ### 后续设计核对要求
 
@@ -552,7 +566,7 @@ WHERE id = :session_id
 |---|---|---|---|
 | PR-01 | 原始总 ER 只定义 `ai_prompt_templates` 与 `ai_prompt_versions` 两张表，缺少变量定义和执行快照两张表的字段实体 | ER 文档同步缺口 | 待同步 |
 | PR-02 | 原始总 ER 将 Prompt 关系止于模板到版本，未表达版本到变量、Attempt 到执行快照的完整关系 | ER 关系缺口 | 待同步 |
-| PR-03 | 字段级设计的 `ai_prompt_execution_snapshots` 使用 `ai_task_id` 作为归属；冻结业务规则及补充 ER 要求关联具体 `ai_task_attempts`，允许一个 Attempt 多个快照，存在明确冲突 | 跨模块关系冲突 | 待修正 |
+| PR-03 | 字段级设计已为 `ai_prompt_execution_snapshots` 增加 `attempt_id`，但同时设置 `UNIQUE (attempt_id)`，这会限制每个 Attempt 只能有一条快照，与已确认的“一个 Attempt 可关联多个 Snapshot”规则冲突；应删除该单列唯一限制，并以能保证 Task/Attempt 一致性的复合外键约束关系 | 关系/唯一约束冲突 | 待修正 |
 | PR-04 | 模板 `default_version_id` 必须属于同一模板且为有效发布版本；当前仅文字说明，未明确复合外键、发布状态约束及循环指针迁移处理 | 关系/约束不足 | 待细化 |
 | PR-05 | 平台级与组织级 `prompt_key` 唯一、模板内 `version_no` 唯一、版本内 `variable_key` 唯一，目前字段级设计提出规则但尚未形成完整约束定义 | 唯一约束待落实 | 待细化 |
 | PR-06 | `ai_prompt_versions.organization_id`、`ai_prompt_variables.organization_id` 与所属模板/版本的作用域一致性需要复合外键或等价数据库约束，防止跨组织引用 | 组织隔离约束不足 | 待细化 |
@@ -668,23 +682,24 @@ WHERE id = :session_id
 | 22 | 身份、组织与权限（AUTH-06 last_used_at 原子更新与并发） | 用户确认采用单条条件 UPDATE 实现 5 分钟节流；使用 clock_timestamp()；依靠 PostgreSQL 行锁及 READ COMMITTED 条件重新检查处理并发；创建 Session 时初始化 last_used_at；UPDATE 影响 0 行不单独代表认证失败 |
 | 23 | 身份、组织与权限（AUTH-06 Session 历史清理执行策略） | 用户确认清理任务每天执行一次，每批最多删除 1000 条符合 90 天保留期的已撤销/已过期 Session；超出批次上限的记录由后续执行继续处理；有效 Session 不得清理；具体 SQL、调度时区、批次排序、失败重试及并发控制待实现阶段细化 |
 | 24 | 身份、组织与权限（AUTH-06 User 删除与 Session 历史关联） | 用户确认采用方案 A：User 删除采用逻辑删除并执行必要匿名化，保留 User UUID/历史关联；同一事务撤销其全部尚未撤销的 Session；Session 历史保留满 90 天并清理后，User 最终物理删除由独立流程处理；匿名化字段、最终物理删除准入条件及全库外键依赖仍待正式设计阶段核实 |
+| 25 | 身份、组织与权限（AUTH-06 Membership 与邀请记录处理） | 用户确认 User 逻辑删除时将其 active/suspended Membership 更新为 removed 并保留历史；撤销该用户发出的 pending 邀请，保留 accepted/revoked/expired 历史；删除前按 Organization 主键升序锁定全部所属组织并检查有效 Owner，任何组织将失去最后一个有效 Owner 时拒绝删除；所有相关变更须在同一事务内原子执行 |
+| 26 | 身份、组织与权限（AUTH-06 User 最终物理删除与历史外键依赖原则） | 用户确认采用方案 A：保留历史 User UUID 关联；必须保留的业务/审计历史继续关联已去标识化 User 主记录；只要仍有必须保留的数据引用该 User，就不得最终物理删除；物理删除为独立受控流程，须完成全库外键依赖和各自保留期限核查，Session 90 天清理仅是其中一项；0001～0002 盘点不代表已覆盖全部 48 张表 |
 | 27 | 身份、组织与权限（AUTH-06 历史操作者外键物理删除策略） | 用户确认本轮识别的七个历史操作者外键统一采用 ON DELETE RESTRICT；保留历史 User UUID 关联，存在引用时阻止 User 最终物理删除；字段命名差异留待正式设计同步时统一 |
 | 28 | 身份、组织与权限（AUTH-06 测试用例领域历史操作者外键策略） | 用户确认坚持方案 A；0005 测试用例领域识别的五个历史操作者外键统一采用 ON DELETE RESTRICT，保留 User UUID；审核人名称快照不能替代审核人外键；正式 DDL 约束仍待核对 |
 | 29 | 文件存储与关联（0006 User 历史操作者外键策略） | 用户确认 stored_files.uploaded_by、file_attachments.attached_by、file_storage_configs.created_by 均为可空 User 外键并采用 ON DELETE RESTRICT；补齐 created_by 的字段字典及 DDL 外键约束遗漏列为正式设计同步事项；仅更新复核记录 |
 | 30 | AI Prompt 管理（0007 User 历史操作者外键策略） | 用户确认 ai_prompt_templates.created_by、updated_by 与 ai_prompt_versions.created_by、published_by 均为可空 User 外键并采用 ON DELETE RESTRICT；模板表字段字典遗漏 created_by、updated_by，列为正式设计同步事项；仅更新复核记录 |
 | 31 | 审计日志与系统配置（0008 User 外键删除策略） | 用户确认 audit_logs.actor_user_id、organization_settings.updated_by、system_settings.updated_by 采用 ON DELETE RESTRICT；user_preferences.user_id 采用 ON DELETE CASCADE，并在 User 逻辑删除事务中主动清理偏好；仅更新复核记录 |
-| 26 | 身份、组织与权限（AUTH-06 User 最终物理删除与历史外键依赖原则） | 用户确认采用方案 A：保留历史 User UUID 关联；必须保留的业务/审计历史继续关联已去标识化 User 主记录；只要仍有必须保留的数据引用该 User，就不得最终物理删除；物理删除为独立受控流程，须完成全库外键依赖和各自保留期限核查，Session 90 天清理仅是其中一项；0001～0002 盘点不代表已覆盖全部 48 张表 |
-| 25 | 身份、组织与权限（AUTH-06 Membership 与邀请记录处理） | 用户确认 User 逻辑删除时将其 active/suspended Membership 更新为 removed 并保留历史；撤销该用户发出的 pending 邀请，保留 accepted/revoked/expired 历史；删除前按 Organization 主键升序锁定全部所属组织并检查有效 Owner，任何组织将失去最后一个有效 Owner 时拒绝删除；所有相关变更须在同一事务内原子执行 |
+| 32 | 复核记录自身一致性检查 | 修正 48/47 张表清单冲突的表述、0005 Reviewer 确认表名、测试点历史版本字段名、Prompt Snapshot 的 Attempt 唯一性问题记录、Session 外键删除策略及 AUTH 问题台账表格结构；新增 REQ-08、TC-08 并明确 PR-03 |
 
 ---
 
 ## 6. 当前边界与下一步
 
-- 本记录是复核问题台账，不是正式 ER 修订版。
-- 当前未修改原始 ER、DDL、迁移脚本或数据库。
-- 所有待同步项应在后续设计修订阶段统一或按模块修订，并在修订后回查本记录关闭问题。
+- 本记录是复核问题台账，不是正式 ER 修订版，也不代表问题登记后已自动修改其他设计文件。
+- 本文件中各条“本次仅更新复核记录”是对应历史记录形成时的操作范围说明，不代表当前分支的正式设计文件从未发生后续修订。此后 0001～0008 模块 DDL 设计文件已进行过同步修改；每个问题是否关闭，应以当前文件实际内容为准，而不能沿用旧记录中的历史状态。
+- 待同步项应按当前正式设计逐项回查；只有目标文件已经完成修改并经回读确认，才可将对应问题关闭。实现阶段待细化项不应误标为设计缺陷，也不能在没有实现证据时标记为已完成。
 - 未经证据确认的表名、字段、唯一性和业务规则不得自行补造。
-- 第一轮模块复核已全部完成（8/8）。下一阶段建议汇总并分级处理 8 个模块的问题台账，先解决跨模块模型冲突和文档同步缺口，再进入正式 ER 修订与 DDL 设计；本轮未修改原始 ER、DDL 或数据库。
+- 第一轮模块复核已完成（8/8）。本次额外完成了本复核记录自身的一致性检查和可确认错误修正；仍未闭环的跨文件事项包括 REQ-08、TC-08、PR-03 及各模块原有待同步/待细化项。
 
 
 ### AUTH-06 User 删除后的去标识化规则（第一项确认）
