@@ -45,7 +45,7 @@
 | 操作审计与系统配置 | 4 | 已复核 |
 | **合计** | **48** | **已完成 8 个模块的第一轮复核** |
 
-### 2.1 已能确认名称的表
+### 2.1 已列入本复核 48 张目标表清单的表名
 
 **身份、组织与权限（10/10）：**
 
@@ -478,8 +478,8 @@ WHERE id = :session_id
 | TC-01 | 原始 ER 的 `test_case_batch_points` 只有 `test_point_id`，未列出冻结规则要求的 `test_point_history_id`；仅保存 JSON 快照不足以建立历史版本级引用 | 字段/关系遗漏 | 待同步 |
 | TC-02 | 原始 ER 的 `test_case_generation_batches` 仍直接保存单个 `ai_task_id`，与补充基线的一批次多 Task 及 `test_case_generation_batch_tasks` 关联表冲突 | 文档关系冲突 | 待同步 |
 | TC-03 | 原始 ER 的候选表使用整数 `current_version`，未表达当前版本 ID 指针；ER-05 已要求使用复合外键确保当前版本确实属于该候选 | 字段/约束遗漏 | 待同步 |
-| TC-04 | `test_case_validations`、`test_case_review_records`、`test_case_manual_reviews` 虽已列出 candidate_id 与 candidate_version_id，但需将组织维度的复合外键落实到 DDL，保证版本确实属于该候选及组织 | 关系约束待细化 | 待细化 |
-| TC-05 | `test_case_reviewer_confirmations` 同时保存 reviewer_record_id、candidate_id、candidate_version_id；必须以复合外键保证 Reviewer 记录与确认记录指向同一候选、同一版本、同一组织，不能只分别校验单列外键 | 关系约束待细化 | 待细化 |
+| TC-04 | `test_case_validations`、`test_case_review_records`、`test_case_manual_reviews` 虽已列出 `candidate_id` 与 `version_id`，但需将组织维度的复合外键落实到 DDL，保证 `version_id` 确实属于该候选及组织 | 关系约束待细化 | 待细化 |
+| TC-05 | `test_case_reviewer_confirmations` 同时保存 `review_record_id`、`candidate_id`、`version_id`；必须以复合外键保证 Reviewer 记录与确认记录指向同一候选、同一版本、同一组织，不能只分别校验单列外键 | 关系约束待细化 | 待细化 |
 | TC-06 | 候选当前状态与版本级审核状态的派生/更新规则尚未完整落实；切换当前版本时必须避免旧版本审核结果被误用于新版本 | 状态一致性待细化 | 待细化 |
 | TC-07 | 批次、选点快照、候选、版本及审核记录之间的组织/项目一致性需要落实为复合外键，避免合法 ID 被错误跨组织组合 | 关系约束待细化 | 待细化 |
 | TC-08 | 当前 0005 DDL 将 Reviewer 确认表命名为 `test_case_reviewer_confirmations`，但 47 张全库清单仍写为 `test_case_review_confirmations`；本复核记录及跨模块引用应统一采用 0005 正式领域设计中的名称，并同步全库清单/字段字典 | 表名/文档同步缺口 | 待同步 |
@@ -689,7 +689,7 @@ WHERE id = :session_id
 | 29 | 文件存储与关联（0006 User 历史操作者外键策略） | 用户确认 stored_files.uploaded_by、file_attachments.attached_by、file_storage_configs.created_by 均为可空 User 外键并采用 ON DELETE RESTRICT；补齐 created_by 的字段字典及 DDL 外键约束遗漏列为正式设计同步事项；仅更新复核记录 |
 | 30 | AI Prompt 管理（0007 User 历史操作者外键策略） | 用户确认 ai_prompt_templates.created_by、updated_by 与 ai_prompt_versions.created_by、published_by 均为可空 User 外键并采用 ON DELETE RESTRICT；模板表字段字典遗漏 created_by、updated_by，列为正式设计同步事项；仅更新复核记录 |
 | 31 | 审计日志与系统配置（0008 User 外键删除策略） | 用户确认 audit_logs.actor_user_id、organization_settings.updated_by、system_settings.updated_by 采用 ON DELETE RESTRICT；user_preferences.user_id 采用 ON DELETE CASCADE，并在 User 逻辑删除事务中主动清理偏好；仅更新复核记录 |
-| 32 | 复核记录自身一致性检查 | 修正 48/47 张表清单冲突的表述、0005 Reviewer 确认表名、测试点历史版本字段名、Prompt Snapshot 的 Attempt 唯一性问题记录、Session 外键删除策略及 AUTH 问题台账表格结构；新增 REQ-08、TC-08 并明确 PR-03 |
+| 32 | 复核记录自身一致性检查 | 修正 48/47 张表清单冲突的表述、0005 Reviewer 确认表名、测试点历史版本字段名、TC-04/TC-05 字段命名、Prompt Snapshot 的 Attempt 唯一性问题记录、Session 外键删除策略及 AUTH 问题台账表格结构；新增 REQ-08、TC-08 并明确 PR-03 |
 
 ---
 
@@ -719,7 +719,7 @@ WHERE id = :session_id
 - 保留审计事件本身、`actor_user_id`、`actor_type`、`action`、资源类型与资源 ID、请求追踪关联 ID，以及原始 `created_at`；不因 User 逻辑删除而删除历史审计事件或清空操作者 UUID。
 - 对该用户历史审计记录中的来源 IP（正式设计字段命名尚待统一：DDL 草案为 `ip_address`，字段字典为 `source_ip`）和 `user_agent` 执行脱敏/清除。
 - 对 `summary` 与 `metadata` 中可识别个人身份的信息执行脱敏；同时继续禁止记录密码、验证码、Token、API Key、数据库密码、对象存储 Secret 等秘密。
-- 脱敏仅允许由受控隐私维护流程执行；普通业务接口及普通应用业务账号不得获得审计记录 UPDATE/DELETE 权限。脱敏动作本身应留下独立审计记录。
+- 脱敏仅允许由受控隐私维护流程执行；普通业务接口及普通应用业务账号不得获得审计记录 UPDATE/DELETE 权限。脱敏动作本身应留下独立审计记录。该受控隐私脱敏是对审计内容字段的严格限定例外，不代表允许修改/删除审计事件主体、操作者关联或事件时间，也不改变普通业务路径的追加式原则。
 - 本项不等于冻结审计日志的整体保留期限；安全审计、普通业务审计、AI 使用量等数据的保留期限仍需单独确定。
 - 审计日志字段命名及类型差异（例如 `ip_address/source_ip`、`actor_type` 枚举、`resource_id` 类型、`metadata` NULL 约束、`correlation_id` 是否纳入 DDL）仍待正式设计统一。
 - **本项只更新复核记录；未修改正式 ER、字段字典、DDL、迁移脚本或数据库。**
