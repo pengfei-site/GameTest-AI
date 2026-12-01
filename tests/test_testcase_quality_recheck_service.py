@@ -33,6 +33,13 @@ from database.repositories import requirement_repository
 class TestTestCaseQualityRecheckService(unittest.TestCase):
 
     def setUp(self):
+        self.ai_review_patcher = patch.object(
+            recheck_service,
+            "AI_REVIEW_ENABLED",
+            True,
+        )
+        self.ai_review_patcher.start()
+
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path = Path(self.temp_dir.name) / "recheck_test.db"
 
@@ -123,6 +130,7 @@ class TestTestCaseQualityRecheckService(unittest.TestCase):
         for patcher in reversed(self.connection_patches):
             patcher.stop()
 
+        self.ai_review_patcher.stop()
         self.temp_dir.cleanup()
 
     # =========================================================
@@ -411,6 +419,34 @@ class TestTestCaseQualityRecheckService(unittest.TestCase):
         self.assertEqual(
             current["current_content"],
             original["current_content"],
+        )
+
+    def test_recheck_runs_validator_only_when_ai_review_disabled(self):
+        validation_patch, _ = self._mock_reports()
+
+        with patch.object(
+            recheck_service,
+            "AI_REVIEW_ENABLED",
+            False,
+        ):
+            with validation_patch:
+                with patch.object(
+                    recheck_service,
+                    "review_testcases",
+                ) as reviewer_mock:
+                    result = recheck_service.recheck_testcase_quality(
+                        self.candidate_id
+                    )
+
+        self.assertTrue(result["success"])
+        self.assertTrue(result["validation_saved"])
+        self.assertFalse(result["reviewer_saved"])
+        self.assertTrue(result["reviewer_skipped"])
+        self.assertIsNone(result["reviewer_report"])
+        reviewer_mock.assert_not_called()
+        self.assertEqual(
+            self._get_quality_counts(self.version_1["id"]),
+            (1, 0),
         )
 
     # =========================================================
