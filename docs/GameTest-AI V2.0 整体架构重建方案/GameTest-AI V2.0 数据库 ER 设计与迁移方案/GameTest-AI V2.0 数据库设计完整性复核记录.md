@@ -193,7 +193,13 @@
 | AUTH-02 | 已确认采用平台级与组织级双作用域 Role 模型：`organization_id IS NULL` 表示平台角色，非 NULL 表示组织角色；平台角色 `is_system=TRUE`，组织角色 `is_system=FALSE`；平台 `code` 全局唯一、组织内 `(organization_id, code)` 唯一，使用两条部分唯一索引 | 字段/约束设计 | 已确认，待同步 |
 | AUTH-03 | 已确认 `permissions.scope` 使用 `organization` / `platform` 两类；五种平台预置业务角色及组织自定义角色只关联组织权限，真正的平台管理角色只关联平台权限；`role_permissions` 需强制校验作用域组合，具体约束实现待细化 | 关系约束不足 | 已确认，待同步 |
 | AUTH-04 | 已确认有效 Owner 定义：Membership 为 `active`、所属 User 为 `active`、当前角色为 Owner；保护范围覆盖角色降级、成员移除/停用、用户账户停用/删除等影响入口，且账户停用/删除需检查该用户所属的全部组织 | 定义已确认；并发与入口实现待细化 | 已确认规则，待实现细化 |
-| AUTH-05 | 已确认有效待处理邀请唯一性、重新发送策略、默认 7 天有效期、四态状态机及已有 Membership 的接受处理规则；状态与时间字段一致性约束及并发实现仍待细化 | 字段/状态约束待细化 | 已确认主要业务规则，待细化 |
+| AUTH-05 | 已确认有效待处理邀请唯一性、重新发送策略、默认 7 天有效期、四态状态机、已有 Membership 的接受处理规则，以及邀请字段命名/`status`/`updated_at` 统一方案；状态与时间字段一致性约束及并发实现仍待细化 | 字段/状态约束待细化 | 主要业务规则与字段基线已确认，待正式设计同步及实现细化 |
+
+### AUTH-05 第二轮处理结论（部分确认）
+
+- **字段命名与字段补充方案已由用户确认采纳：** 邀请邮箱字段统一为 `invited_email`、`invited_email_normalized`；邀请人字段统一为 `invited_by_user_id`；增加 `status` 字段承载 `pending`、`accepted`、`revoked`、`expired` 四种状态；增加 `updated_at` 记录邀请记录最近更新时间。
+- DDL、全库字段字典与 ER 应统一采用上述字段名称和字段集合，不保留 `email` / `normalized_email` / `invited_by` 等并行命名。
+- 本项是已确认的设计基线；正式 DDL、字段字典和 ER 尚未在本次操作中修改，需在后续正式设计同步阶段落实。
 
 ### AUTH-05 第二轮处理结论（部分确认）
 
@@ -568,7 +574,7 @@
 | 10 | 身份、组织与权限（AUTH-02） | 用户确认采用平台级/组织级双作用域 Role 模型；记录最终字段语义与唯一性规则，正式设计文件待同步 |
 | 11 | 身份、组织与权限（AUTH-03） | 用户确认 `permissions.scope` 为 `organization` / `platform` 两类及 Role/Permission 分配规则；作用域组合强制约束的具体实现待细化，正式设计文件待同步 |
 | 12 | 身份、组织与权限（AUTH-04 并发保护） | 用户确认采用 `READ COMMITTED`、独立 SQL 锁定组织后统计 Owner、多组织按固定顺序加锁及并发失败整事务重试规则；仅更新复核记录 |
-| 13 | 身份、组织与权限（AUTH-05 邀请生命周期） | 用户确认同一组织同一规范化邮箱仅允许一条有效待处理邀请；重新发送创建新记录并撤销旧邀请、保留历史；默认有效期 7 天，以数据库时间判定过期；确认 pending/accepted/revoked/expired 四态及单向终态转换；确认已有 Membership 不存在/active/removed/suspended 四种接受处理规则；状态与时间字段一致性及并发实现待细化 |
+| 13 | 身份、组织与权限（AUTH-05 邀请生命周期） | 用户确认同一组织同一规范化邮箱仅允许一条有效待处理邀请；重新发送创建新记录并撤销旧邀请、保留历史；默认有效期 7 天，以数据库时间判定过期；确认 pending/accepted/revoked/expired 四态及单向终态转换；确认已有 Membership 不存在/active/removed/suspended 四种接受处理规则；确认字段统一为 invited_email、invited_email_normalized、invited_by_user_id，并补充 status、updated_at；状态与时间字段一致性及并发实现待细化 |
 
 ---
 
