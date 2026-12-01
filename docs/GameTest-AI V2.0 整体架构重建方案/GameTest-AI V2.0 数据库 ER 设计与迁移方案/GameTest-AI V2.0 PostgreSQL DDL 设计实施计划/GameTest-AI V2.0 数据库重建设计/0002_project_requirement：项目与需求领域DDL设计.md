@@ -115,12 +115,12 @@ CREATE TABLE projects (
     CONSTRAINT fk_projects_created_by
         FOREIGN KEY (created_by)
         REFERENCES users(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     CONSTRAINT fk_projects_updated_by
         FOREIGN KEY (updated_by)
         REFERENCES users(id)
-        ON DELETE SET NULL
+        ON DELETE RESTRICT
 );
 
 CREATE INDEX idx_projects_org_status
@@ -200,12 +200,12 @@ CREATE TABLE requirement_documents (
     CONSTRAINT fk_requirement_documents_created_by
         FOREIGN KEY (created_by)
         REFERENCES users(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     CONSTRAINT fk_requirement_documents_updated_by
         FOREIGN KEY (updated_by)
         REFERENCES users(id)
-        ON DELETE SET NULL
+        ON DELETE RESTRICT
 );
 
 CREATE INDEX idx_requirement_documents_project
@@ -278,7 +278,7 @@ CREATE TABLE requirement_document_versions (
     CONSTRAINT fk_requirement_document_versions_created_by
         FOREIGN KEY (created_by)
         REFERENCES users(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     CONSTRAINT ck_requirement_document_version_positive
         CHECK (version_number > 0),
@@ -449,7 +449,7 @@ CREATE TABLE requirement_analyses (
     CONSTRAINT fk_requirement_analyses_created_by
         FOREIGN KEY (created_by)
         REFERENCES users(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     CONSTRAINT ck_requirement_analyses_number
         CHECK (analysis_number > 0)
@@ -574,7 +574,7 @@ CREATE TABLE requirement_question_resolutions (
     CONSTRAINT fk_requirement_question_resolutions_user
         FOREIGN KEY (resolved_by)
         REFERENCES users(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     CONSTRAINT uq_requirement_question_resolution_revision
         UNIQUE (
@@ -784,3 +784,7 @@ requirement_analyses
 本阶段不实现 AI 分析执行流程，也不实现文档上传接口、文件解析 Worker 或前端页面。
 
 这些能力分别由后续 AI 工作流、文件存储和前端阶段负责。
+
+#### User 历史操作者外键保留规则（AUTH-06）
+
+projects.created_by / updated_by、requirement_documents.created_by / updated_by、requirement_document_versions.created_by、requirement_analyses.created_by、requirement_question_resolutions.resolved_by 均为历史操作者关联，统一采用 ON DELETE RESTRICT。用户逻辑删除后保留原 User UUID；User 最终物理删除必须等待这些历史记录达到各自合法清理条件并完成清理。不得通过 SET NULL 破坏历史操作者关联。本规则不改变各字段当前 NULL 属性；projects.created_by 的 NOT NULL 与字段字典一致性须在正式字段字典同步时核对。
