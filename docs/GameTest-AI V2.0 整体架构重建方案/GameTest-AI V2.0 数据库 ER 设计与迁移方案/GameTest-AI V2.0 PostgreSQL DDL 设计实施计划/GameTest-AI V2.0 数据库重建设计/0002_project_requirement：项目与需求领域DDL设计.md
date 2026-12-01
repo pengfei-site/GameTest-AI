@@ -94,7 +94,7 @@ CREATE TABLE projects (
             'suspended'
         )),
 
-    created_by UUID,
+    created_by UUID NOT NULL,
     updated_by UUID,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
