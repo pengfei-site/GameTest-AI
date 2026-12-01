@@ -8,6 +8,7 @@ from core.schemas import (
 )
 from core.testpoint_validator import validate_testpoints
 from core.testpoint_reviewer import review_testpoints
+from config.settings import AI_REVIEW_ENABLED
 from core.generation_schemas import (
     TestPointGenerationResult,
     TestPointValidationReport,
@@ -268,20 +269,21 @@ def generate_testpoints(
         return TestPointGenerationResult(
             testpoints=testpoints,
             validation_report=validation_report,
-            review_report={
-                "overall_status": "failed",
-                "summary": "Python 质量检查未通过，跳过 AI 逻辑审查。",
-                "issues": [],
-                "approved_point_ids": [],
-                "review_point_ids": [
-                    point.point_id
-                    for point in testpoints.points
-                ],
-            },
+            review_report=None,
             final_status="validation_failed",
         )
 
     print("Python 质量检查结果：通过")
+
+    # AI Reviewer 关闭时，保留 AI 生成和 Python 校验结果，不发起复核请求。
+    if not AI_REVIEW_ENABLED:
+        print("AI Reviewer 已关闭，跳过测试点 AI 复核。")
+        return TestPointGenerationResult(
+            testpoints=testpoints,
+            validation_report=validation_report,
+            review_report=None,
+            final_status="ready_for_manual_review",
+        )
 
     # 9. Python 检查通过，调用 AI Reviewer
     review_report = review_testpoints(
