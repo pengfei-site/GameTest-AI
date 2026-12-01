@@ -151,11 +151,11 @@ def recheck_testcase_quality(candidate_id: str) -> dict:
     1. 以候选当前版本记录中的 content 为检查依据。
     2. 候选当前正文必须与当前版本正文一致。
     3. 必须能够完整追溯来源测试点快照、生成批次和需求分析。
-    4. Python Validator 和 AI Reviewer 都执行成功后才保存报告。
-    5. 两类质量报告均关联当前 candidate_version_id。
+    4. 始终执行 Python Validator；仅在 AI Reviewer 启用时执行 Reviewer。
+    5. 已执行的质量报告均关联当前 candidate_version_id。
     6. 不修改候选正文、版本号和人工审核状态。
     7. 不覆盖历史质量记录。
-    8. 两份质量报告在同一事务中原子保存。
+    8. Validator 报告与启用时的 Reviewer 报告在同一事务中保存。
     9. 保存前再次核对候选版本，防止并发修改。
 
     返回：
@@ -390,8 +390,7 @@ def recheck_testcase_quality(candidate_id: str) -> dict:
                     conn=conn,
                 )
 
-        # 只有正常退出 with，事务成功提交后，
-        # 才能将两份报告标记为保存成功。
+        # 只有正常退出 with，事务成功提交后，才标记已执行报告保存成功。
         validation_saved = True
         reviewer_saved = reviewer_record is not None
 
@@ -406,14 +405,14 @@ def recheck_testcase_quality(candidate_id: str) -> dict:
             "reviewer_report": reviewer_report_data,
             "validation_saved": False,
             "reviewer_saved": False,
+            "reviewer_skipped": not AI_REVIEW_ENABLED,
             "validation_record": None,
             "reviewer_record": None,
             "error": str(exc),
         }
 
     except Exception as exc:
-        # 任一报告写入失败，get_connection 会回滚整个事务。
-        # 因此两份报告均视为未保存。
+        # 任一已执行报告写入失败，get_connection 会回滚整个事务。
         return {
             "success": False,
             "stage": "quality_persistence",
