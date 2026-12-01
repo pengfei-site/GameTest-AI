@@ -130,8 +130,8 @@ Prompt 的实际内容不直接保存在模板主体中，而是保存在版本�
 
 *   PK：`id`
 *   FK：`organization_id → organizations.id`
-*   FK：`created_by → users.id`
-*   FK：`updated_by → users.id`
+*   FK：`created_by → users.id`，ON DELETE RESTRICT
+*   FK：`updated_by → users.id`，ON DELETE RESTRICT
 *   UNIQUE：平台作用域下的 `template_key`
 *   UNIQUE：组织作用域下的 `(organization_id, template_key)`
 *   INDEX：`(scene, status)`
@@ -217,7 +217,7 @@ Prompt 的实际内容不直接保存在模板主体中，而是保存在版本�
 *   FK：`template_id → ai_prompt_templates.id`
 *   FK：`organization_id → organizations.id`
 *   FK：`created_by → users.id`
-*   FK：`published_by → users.id`
+*   FK：`published_by → users.id`，ON DELETE RESTRICT
 *   UNIQUE：`(template_id, version_number)`
 *   UNIQUE：`(template_id, id)`，用于复合外键
 *   INDEX：`(template_id, status)`
@@ -789,3 +789,13 @@ AI Task A
 其中 `ai_usage_records`、`ai_providers`、`ai_model_configs` 已在前置迁移中设计，不重复创建。
 
 下一阶段将完成 47 张目标表中的最后一个领域，并对全部 8 个 Alembic 迁移模块进行最终整合检查。
+
+### AUTH-06 AI Prompt 历史操作者外键删除策略同步
+
+以下字段均为允许 NULL 的 User 外键，并统一采用 ON DELETE RESTRICT：
+- ai_prompt_templates.created_by
+- ai_prompt_templates.updated_by
+- ai_prompt_versions.created_by
+- ai_prompt_versions.published_by
+
+ai_prompt_templates.created_by 与 updated_by 必须同时出现在全库字段字典；所有四个字段在正式 DDL 中均须明确外键及 ON DELETE RESTRICT。User 逻辑删除后保留已有操作者 UUID。
