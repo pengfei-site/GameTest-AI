@@ -671,6 +671,7 @@ WHERE id = :session_id
 | 27 | 身份、组织与权限（AUTH-06 历史操作者外键物理删除策略） | 用户确认本轮识别的七个历史操作者外键统一采用 ON DELETE RESTRICT；保留历史 User UUID 关联，存在引用时阻止 User 最终物理删除；字段命名差异留待正式设计同步时统一 |
 | 28 | 身份、组织与权限（AUTH-06 测试用例领域历史操作者外键策略） | 用户确认坚持方案 A；0005 测试用例领域识别的五个历史操作者外键统一采用 ON DELETE RESTRICT，保留 User UUID；审核人名称快照不能替代审核人外键；正式 DDL 约束仍待核对 |
 | 29 | 文件存储与关联（0006 User 历史操作者外键策略） | 用户确认 stored_files.uploaded_by、file_attachments.attached_by、file_storage_configs.created_by 均为可空 User 外键并采用 ON DELETE RESTRICT；补齐 created_by 的字段字典及 DDL 外键约束遗漏列为正式设计同步事项；仅更新复核记录 |
+| 30 | AI Prompt 管理（0007 User 历史操作者外键策略） | 用户确认 ai_prompt_templates.created_by、updated_by 与 ai_prompt_versions.created_by、published_by 均为可空 User 外键并采用 ON DELETE RESTRICT；模板表字段字典遗漏 created_by、updated_by，列为正式设计同步事项；仅更新复核记录 |
 | 26 | 身份、组织与权限（AUTH-06 User 最终物理删除与历史外键依赖原则） | 用户确认采用方案 A：保留历史 User UUID 关联；必须保留的业务/审计历史继续关联已去标识化 User 主记录；只要仍有必须保留的数据引用该 User，就不得最终物理删除；物理删除为独立受控流程，须完成全库外键依赖和各自保留期限核查，Session 90 天清理仅是其中一项；0001～0002 盘点不代表已覆盖全部 48 张表 |
 | 25 | 身份、组织与权限（AUTH-06 Membership 与邀请记录处理） | 用户确认 User 逻辑删除时将其 active/suspended Membership 更新为 removed 并保留历史；撤销该用户发出的 pending 邀请，保留 accepted/revoked/expired 历史；删除前按 Organization 主键升序锁定全部所属组织并检查有效 Owner，任何组织将失去最后一个有效 Owner 时拒绝删除；所有相关变更须在同一事务内原子执行 |
 
@@ -762,4 +763,19 @@ WHERE id = :session_id
 - **正式设计差异：** `file_storage_configs.created_by` 已出现在 0006 字段级设计规范中，但未出现在全库字段字典对应表定义中；同时，字段级设计规范的主键、外键及约束清单未明确声明该字段到 `users.id` 的外键关系。正式设计同步时须将该字段补入全库字段字典，并在字段级设计/DDL 约束定义中明确 User 外键及 `ON DELETE RESTRICT`。
 - `stored_files.uploaded_by` 与 `file_attachments.attached_by` 在字段级设计规范和全库字段字典中均已列为 User 外键，但尚未明确 `ON DELETE` 行为；正式设计同步时须补充 `ON DELETE RESTRICT`。
 - 本项仅覆盖 0006 本轮识别的三个字段；不代表其他模块的 User 外键已完成核查，也不授权修改正式字段级设计、字段字典、ER、DDL、迁移脚本或数据库。
+- **本次仅更新复核记录；未修改正式 ER、字段级设计、字段字典、DDL、迁移脚本或数据库。**
+
+
+### 0007 AI Prompt 管理领域 User 历史操作者外键策略（确认）
+
+- **用户已确认：** 延续 AUTH-06 方案 A，保留历史 User UUID 关联；本轮识别的四个 AI Prompt 管理领域用户操作者字段统一采用 `ON DELETE RESTRICT`：
+  - `ai_prompt_templates.created_by`：模板创建人，允许 NULL，外键关联 `users.id`。
+  - `ai_prompt_templates.updated_by`：模板最后修改人，允许 NULL，外键关联 `users.id`。
+  - `ai_prompt_versions.created_by`：Prompt 版本创建人，允许 NULL，外键关联 `users.id`。
+  - `ai_prompt_versions.published_by`：Prompt 版本发布人，允许 NULL，外键关联 `users.id`。
+- 四个字段允许 NULL，以支持系统自动创建、后台维护等没有实际用户操作者的场景；一旦记录 User UUID，该历史关联不得因 User 物理删除而自动清空。
+- 只要上述字段仍存在指向某 User 的记录，最终物理删除该 User 就应由外键约束阻止；只有相关历史数据达到各自合法清理条件并完成清理后，才可重新评估物理删除准入。
+- **正式设计差异：** `ai_prompt_templates.created_by` 与 `ai_prompt_templates.updated_by` 已出现在 0007 字段级设计规范中，并在其约束章节声明为 `users.id` 外键，但全库字段字典的 `ai_prompt_templates` 字段定义及约束矩阵均未列出这两个字段。正式设计同步时须补入字段字典，并明确其 User 外键及 `ON DELETE RESTRICT`。
+- `ai_prompt_versions.created_by` 与 `ai_prompt_versions.published_by` 已在字段级设计规范和全库字段字典中列为 User 外键，但两份文档均未明确 `ON DELETE` 行为；正式设计同步时须补充 `ON DELETE RESTRICT`。
+- 本项仅覆盖 0007 本轮识别的四个字段；不代表其他模块的 User 外键已完成核查，也不授权修改正式字段级设计、字段字典、ER、DDL、迁移脚本或数据库。
 - **本次仅更新复核记录；未修改正式 ER、字段级设计、字段字典、DDL、迁移脚本或数据库。**
