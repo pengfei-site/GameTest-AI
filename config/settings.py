@@ -28,3 +28,10 @@ def validate_ai_config():
         )
 
     return True
+
+
+# AI Reviewer 默认关闭以减少 Token 消耗；需要恢复时设置 AI_REVIEW_ENABLED=true。
+AI_REVIEW_ENABLED = os.getenv(
+    "AI_REVIEW_ENABLED",
+    "false",
+).strip().lower() in {"1", "true", "yes", "on"}
