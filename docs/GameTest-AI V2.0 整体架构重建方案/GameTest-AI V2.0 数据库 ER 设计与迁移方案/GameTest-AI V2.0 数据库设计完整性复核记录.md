@@ -150,6 +150,15 @@
 
 **状态：** 第一轮关系与约束复核已完成；AUTH-01 已解决，10/10 张表名均有正式设计资料依据。
 
+### AUTH-02 第二轮处理结论
+
+- **用户已确认：** 采用平台级与组织级双作用域 Role 模型。
+- `roles.organization_id IS NULL` 表示平台级角色；非 NULL 表示组织级角色。
+- 平台级角色使用 `is_system = TRUE`；组织级角色使用 `is_system = FALSE`。
+- 平台级角色通过 `UNIQUE (code) WHERE organization_id IS NULL` 保证编码唯一；组织级角色通过 `UNIQUE (organization_id, code) WHERE organization_id IS NOT NULL` 保证组织内编码唯一。
+- 第一版五种固定角色继续作为平台预置角色；第一版暂不开放组织自定义角色管理界面，但保留数据模型扩展能力。
+- 字段级设计和全库字段字典已有双作用域方向；`0001_identity_organization` DDL 草案仍需补齐 `organization_id`、`is_system` 默认值/约束及两条部分唯一索引。**本次只更新复核记录，未修改正式 DDL 或字段级设计文件。**
+
 ### 已确认结论
 
 - User 独立于 Organization；用户可加入多个组织，并在不同组织拥有不同角色。
@@ -172,7 +181,7 @@
 | 编号 | 问题 | 分类 | 状态 |
 |---|---|---|---|
 | AUTH-01 | 身份模块 10 张目标表的名称缺口已通过 `0001_identity_organization` DDL 设计（第 13～26 行）、全库字段字典（身份领域第 3.8～3.10 节）及 47 张目标表清单（第 15～40 行）交叉确认；缺失表为 `email_verification_tokens`、`password_reset_tokens` | 清单缺口 | 已解决 |
-| AUTH-02 | Role 的系统/组织作用域需要字段级明确 | 字段遗漏/待细化 | 待细化 |
+| AUTH-02 | 已确认采用平台级与组织级双作用域 Role 模型：`organization_id IS NULL` 表示平台角色，非 NULL 表示组织角色；平台角色 `is_system=TRUE`，组织角色 `is_system=FALSE`；平台 `code` 全局唯一、组织内 `(organization_id, code)` 唯一，使用两条部分唯一索引 | 字段/约束设计 | 已确认，待同步 |
 | AUTH-03 | Role 与 Permission 的作用域一致性需约束 | 关系约束不足 | 待细化 |
 | AUTH-04 | 最后一个有效 Owner 的并发保护需落实 | 实现阶段待细化 | 已确认规则，待实现细化 |
 | AUTH-05 | 邀请生命周期字段尚需完整核对 | 字段遗漏 | 待细化 |
@@ -519,6 +528,7 @@
 | 07 | AI Prompt 管理 | 完成第一轮模板、版本、变量、发布和 Attempt 快照关系复核；PR-01～PR-10 登记 |
 | 08 | 操作审计与系统配置 | 完成第一轮审计日志、组织配置、个人偏好和平台配置复核；AS-01～AS-11 登记 |
 | 09 | 身份、组织与权限（AUTH-01） | 从正式 DDL、字段字典和全库目标表清单交叉确认两张令牌表；AUTH-01 关闭 |
+| 10 | 身份、组织与权限（AUTH-02） | 用户确认采用平台级/组织级双作用域 Role 模型；记录最终字段语义与唯一性规则，正式设计文件待同步 |
 
 ---
 
