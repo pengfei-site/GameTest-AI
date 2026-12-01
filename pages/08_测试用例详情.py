@@ -5,6 +5,8 @@ from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
+
+from config.settings import AI_REVIEW_ENABLED
 from components.header import render_header
 from pydantic import ValidationError
 
@@ -628,7 +630,10 @@ def show_quality_reports(candidate_id, version_id):
         st.markdown("#### AI Reviewer")
 
         if not reviewer:
-            st.info("当前版本尚未执行 AI Reviewer")
+            if AI_REVIEW_ENABLED:
+                st.info("当前版本尚未执行 AI Reviewer")
+            else:
+                st.info("AI Reviewer 当前已关闭；本次生成不会调用模型复核。")
         else:
             status = reviewer.get("overall_status")
 
@@ -766,6 +771,10 @@ def show_reviewer_history(candidate_id, version_id):
 
 def show_reviewer_recheck(candidate):
     render_section("独立 AI Reviewer 复核")
+
+    if not AI_REVIEW_ENABLED:
+        st.info("AI Reviewer 当前已关闭，独立复核不会发起模型调用。")
+        return
 
     st.caption(
         "仅针对候选当前版本执行 AI Reviewer。"
@@ -1528,7 +1537,8 @@ def show_quality_recheck(candidate):
     render_section("完整质量复检")
 
     st.caption(
-        "完整质量复检会同时执行 Python Validator 和 AI Reviewer。"
+        "完整质量复检会执行 Python Validator。"
+        + ("并执行 AI Reviewer。" if AI_REVIEW_ENABLED else "AI Reviewer 当前已关闭，不会消耗复核 Token。")
     )
 
     candidate_id = candidate["id"]
@@ -1542,6 +1552,8 @@ def show_quality_recheck(candidate):
         try:
             with st.spinner(
                 "正在执行 Python Validator 和 AI Reviewer..."
+                if AI_REVIEW_ENABLED
+                else "正在执行 Python Validator..."
             ):
                 result = recheck_testcase_quality(candidate_id)
 
@@ -1592,11 +1604,12 @@ def show_quality_recheck(candidate):
 
                 st.caption(
                     "执行成功不代表质量检查通过。"
-                    "请分别查看下方 Validator 和 Reviewer 的实际检查结论。"
+                    + ("请分别查看下方 Validator 和 Reviewer 的实际检查结论。" if AI_REVIEW_ENABLED else "请查看 Validator 的检查结论；AI Reviewer 已关闭。")
                 )
 
                 validation_saved = result.get("validation_saved")
                 reviewer_saved = result.get("reviewer_saved")
+                reviewer_skipped = result.get("reviewer_skipped", False)
 
                 if validation_saved is not None:
                     st.write(
@@ -1604,7 +1617,9 @@ def show_quality_recheck(candidate):
                         + ("已保存" if validation_saved else "未保存")
                     )
 
-                if reviewer_saved is not None:
+                if reviewer_skipped:
+                    st.write("Reviewer：已关闭，已跳过模型调用")
+                elif reviewer_saved is not None:
                     st.write(
                         "Reviewer 报告保存状态："
                         + ("已保存" if reviewer_saved else "未保存")
