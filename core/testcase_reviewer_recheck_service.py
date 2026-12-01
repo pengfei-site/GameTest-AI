@@ -1,4 +1,5 @@
 
+from config.settings import AI_REVIEW_ENABLED
 from core.case_schemas import TestCaseCandidate, TestCaseCandidateCollection
 from core.schemas import RequirementAnalysis, TestPoint
 from core.testcase_reviewer import review_testcases
@@ -40,6 +41,19 @@ def recheck_testcase_with_reviewer(candidate_id: str) -> dict:
         raise ValueError("candidate_id 不能为空")
 
     candidate_id = candidate_id.strip()
+
+    if not AI_REVIEW_ENABLED:
+        return {
+            "success": False,
+            "stage": "ai_review_disabled",
+            "candidate_id": candidate_id,
+            "candidate_version_id": None,
+            "version_no": None,
+            "reviewer_report": None,
+            "reviewer_saved": False,
+            "reviewer_record": None,
+            "error": "AI Reviewer 当前已关闭，本次未调用模型。",
+        }
 
     # =========================================================
     # 1. 查询候选及当前版本
