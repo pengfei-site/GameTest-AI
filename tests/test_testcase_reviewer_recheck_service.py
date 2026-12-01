@@ -142,6 +142,11 @@ class TestTestcaseReviewerRecheckService(unittest.TestCase):
             ),
         ]
 
+        # Existing tests explicitly exercise the enabled Reviewer workflow.
+        self.patches.append(
+            patch.object(service, "AI_REVIEW_ENABLED", True)
+        )
+
         self.mocks = [p.start() for p in self.patches]
 
         self.addCleanup(self._stop_patches)
@@ -157,6 +162,17 @@ class TestTestcaseReviewerRecheckService(unittest.TestCase):
         return service.recheck_testcase_with_reviewer(
             self.candidate_id
         )
+
+    def test_reviewer_recheck_is_blocked_when_disabled(self):
+        with patch.object(service, "AI_REVIEW_ENABLED", False):
+            result = self._run()
+
+        self.assertFalse(result["success"])
+        self.assertEqual(result["stage"], "ai_review_disabled")
+        self.assertIsNone(result["reviewer_report"])
+        self.assertFalse(result["reviewer_saved"])
+        self._mock(0).assert_not_called()
+        self._mock(6).assert_not_called()
 
     def test_successful_reviewer_recheck(self):
         """Reviewer 正常执行并保存报告。"""
