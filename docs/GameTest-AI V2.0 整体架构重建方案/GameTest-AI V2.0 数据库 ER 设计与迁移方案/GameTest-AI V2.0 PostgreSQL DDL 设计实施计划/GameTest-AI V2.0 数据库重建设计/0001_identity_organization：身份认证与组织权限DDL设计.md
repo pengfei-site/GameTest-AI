@@ -312,6 +312,50 @@ CREATE TABLE role_permissions (
 
 CREATE INDEX idx_role_permissions_permission
     ON role_permissions(permission_id);
+
+CREATE OR REPLACE FUNCTION enforce_role_permission_scope()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $
+DECLARE
+    v_role_organization_id UUID;
+    v_role_code VARCHAR(50);
+    v_permission_scope VARCHAR(20);
+BEGIN
+    SELECT r.organization_id, r.code, p.scope
+      INTO v_role_organization_id, v_role_code, v_permission_scope
+      FROM roles r
+      CROSS JOIN permissions p
+     WHERE r.id = NEW.role_id
+       AND p.id = NEW.permission_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Role or permission does not exist';
+    END IF;
+
+    IF v_role_organization_id IS NOT NULL THEN
+        IF v_permission_scope <> 'organization' THEN
+            RAISE EXCEPTION 'Organization roles may only receive organization-scope permissions';
+        END IF;
+    ELSIF v_role_code IN ('owner', 'admin', 'test_lead', 'tester', 'viewer') THEN
+        IF v_permission_scope <> 'organization' THEN
+            RAISE EXCEPTION 'Built-in business roles may only receive organization-scope permissions';
+        END IF;
+    ELSE
+        IF v_permission_scope <> 'platform' THEN
+            RAISE EXCEPTION 'Platform administration roles may only receive platform-scope permissions';
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER trg_role_permissions_scope
+BEFORE INSERT OR UPDATE OF role_id, permission_id
+ON role_permissions
+FOR EACH ROW
+EXECUTE FUNCTION enforce_role_permission_scope();
 ```
 
 权限分配建议：
