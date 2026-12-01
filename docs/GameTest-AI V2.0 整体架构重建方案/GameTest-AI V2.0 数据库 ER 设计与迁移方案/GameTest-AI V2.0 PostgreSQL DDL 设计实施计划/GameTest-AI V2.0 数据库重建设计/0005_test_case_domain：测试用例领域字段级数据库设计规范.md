@@ -39,7 +39,7 @@ V2.0 需要解决旧数据库中业务批次、候选用例、用例版本、校
 | 6 | `test_case_validations` | 自动化校验记录 |
 | 7 | `test_case_review_records` | AI Reviewer 审核记录 |
 | 8 | `test_case_manual_reviews` | 人工审核记录 |
-| 9 | `test_case_review_confirmations` | Reviewer 审核确认记录 |
+| 9 | `test_case_reviewer_confirmations` | Reviewer 审核确认记录 |
 
 ### 2.1 与旧数据库的对应关系
 
@@ -55,7 +55,7 @@ V2.0 需要解决旧数据库中业务批次、候选用例、用例版本、校
 | `test_case_validation_records` | `test_case_validations` |
 | `test_case_reviewer_records` | `test_case_review_records` |
 | `test_case_manual_reviews` | `test_case_manual_reviews` |
-| `test_case_reviewer_confirmations` | `test_case_review_confirmations` |
+| `test_case_reviewer_confirmations` | `test_case_reviewer_confirmations` |
 
 V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI Task 的一对多关系。
 
@@ -699,7 +699,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 
 ### 12.1 表名
 
-`test_case_review_confirmations`
+`test_case_reviewer_confirmations`
 
 ### 12.2 表职责
 
@@ -761,8 +761,8 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `test_case_versions` | `test_case_validations` | 1:N | 一个版本可执行多次自动校验 |
 | `test_case_versions` | `test_case_review_records` | 1:N | 一个版本可有多条 AI Reviewer 记录 |
 | `test_case_versions` | `test_case_manual_reviews` | 1:N | 一个版本可有多条人工审核记录 |
-| `test_case_versions` | `test_case_review_confirmations` | 1:N | 一个版本可有多条确认记录 |
-| `test_case_review_records` | `test_case_review_confirmations` | 1:N | 一条 AI Reviewer 记录可有多次确认 |
+| `test_case_versions` | `test_case_reviewer_confirmations` | 1:N | 一个版本可有多条确认记录 |
+| `test_case_review_records` | `test_case_reviewer_confirmations` | 1:N | 一条 AI Reviewer 记录可有多次确认 |
 
 ### 13.2 关系示意
 
@@ -774,7 +774,7 @@ test_case_generation_batches
             └── test_case_versions
                     ├── test_case_validations
                     ├── test_case_review_records
-                    │       └── test_case_review_confirmations
+                    │       └── test_case_reviewer_confirmations
                     └── test_case_manual_reviews
 ```
 
@@ -827,7 +827,7 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 | 校验状态 | `test_case_validations` | 自动校验执行状态 |
 | AI 审核状态 | `test_case_review_records` | AI Reviewer 执行状态 |
 | 人工审核结论 | `test_case_manual_reviews` | 人工审核结果 |
-| 确认结论 | `test_case_review_confirmations` | Reviewer 确认结果 |
+| 确认结论 | `test_case_reviewer_confirmations` | Reviewer 确认结果 |
 
 不同领域的状态不能直接混用。
 
@@ -846,7 +846,7 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 | `test_case_validation_records` | `test_case_validations` | 保留校验历史 |
 | `test_case_reviewer_records` | `test_case_review_records` | 保留 AI Reviewer 历史 |
 | `test_case_manual_reviews` | `test_case_manual_reviews` | 保留人工审核历史 |
-| `test_case_reviewer_confirmations` | `test_case_review_confirmations` | 保留确认历史 |
+| `test_case_reviewer_confirmations` | `test_case_reviewer_confirmations` | 保留确认历史 |
 
 `test_case_generation_batch_tasks` 属于 V2.0 新增关系表，旧库中不存在完全对应的独立目标结构。
 
@@ -947,7 +947,7 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 7.  创建 `test_case_validations`。
 8.  创建 `test_case_review_records`。
 9.  创建 `test_case_manual_reviews`。
-10.  创建 `test_case_review_confirmations`。
+10.  创建 `test_case_reviewer_confirmations`。
 11.  添加索引、CHECK 约束及完整复合外键。
 12.  添加必要的数据库权限及历史版本保护机制。
 
@@ -1011,4 +1011,4 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 - test_case_manual_reviews.reviewer_user_id
 - test_case_reviewer_confirmations.confirmed_by_user_id
 
-本文件现有目标表名称为 test_case_review_confirmations，而已确认的外键清单使用 test_case_reviewer_confirmations。为避免未经确认的表重命名，本次保留本文件现有表名，正式整合时须统一表名。Reviewer 名称快照不能替代 User 外键；User 最终物理删除仍受上述历史记录外键约束。
+本文件现有目标表名称为 test_case_reviewer_confirmations，而已确认的外键清单使用 test_case_reviewer_confirmations。为避免未经确认的表重命名，本次保留本文件现有表名，正式整合时须统一表名。Reviewer 名称快照不能替代 User 外键；User 最终物理删除仍受上述历史记录外键约束。
