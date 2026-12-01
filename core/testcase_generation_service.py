@@ -1,4 +1,5 @@
 
+from config.settings import AI_REVIEW_ENABLED
 from core.schemas import RequirementAnalysis, TestPoint
 from core.case_schemas import TestCaseCandidateCollection
 from core.review_schemas import TestCaseReviewResult
@@ -59,7 +60,7 @@ def run_testcase_generation(
     8. 逐个测试点调用 Generator
     9. 保存候选用例及 V1
     10. 对每条候选执行 Python Validator
-    11. 对每条候选执行 AI Reviewer
+    11. 按配置决定是否执行 AI Reviewer（默认关闭）
     12. 保存候选级质量记录
     13. 持久化集合级 Validator 报告
     14. 更新批次状态及统计数据
@@ -171,8 +172,13 @@ def run_testcase_generation(
         generation_config={
             "generator": "generate_testcases",
             "validator": "validate_testcases",
-            "reviewer": "review_testcases",
-            "review_scope": "candidate_collection_per_test_point",
+            "reviewer": "review_testcases" if AI_REVIEW_ENABLED else None,
+            "review_enabled": AI_REVIEW_ENABLED,
+            "review_scope": (
+                "candidate_collection_per_test_point"
+                if AI_REVIEW_ENABLED
+                else None
+            ),
             "source_test_point_batch_id": test_point_batch_id,
         },
         total_points=len(normalized_points),
@@ -422,13 +428,17 @@ def run_testcase_generation(
                     # 9.5.4 收集待批量 Reviewer 的候选
                     # ----------------------------------
 
-                    review_items.append({
-                        "review_index": len(review_items) + 1,
-                        "candidate_content": candidate_content,
-                        "candidate_id": candidate_id,
-                        "candidate_version_id": version_id,
-                        "candidate_result": candidate_result,
-                    })
+                    if AI_REVIEW_ENABLED:
+                        review_items.append({
+                            "review_index": len(review_items) + 1,
+                            "candidate_content": candidate_content,
+                            "candidate_id": candidate_id,
+                            "candidate_version_id": version_id,
+                            "candidate_result": candidate_result,
+                        })
+                    else:
+                        # Reviewer 关闭时，候选仍以生成 + Python Validator 成功结果保存。
+                        candidate_result["success"] = True
 
                 except Exception as candidate_exc:
 
