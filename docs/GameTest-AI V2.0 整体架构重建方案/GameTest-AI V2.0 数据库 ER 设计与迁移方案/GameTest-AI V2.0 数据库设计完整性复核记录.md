@@ -650,6 +650,7 @@ WHERE id = :session_id
 | 22 | 身份、组织与权限（AUTH-06 last_used_at 原子更新与并发） | 用户确认采用单条条件 UPDATE 实现 5 分钟节流；使用 clock_timestamp()；依靠 PostgreSQL 行锁及 READ COMMITTED 条件重新检查处理并发；创建 Session 时初始化 last_used_at；UPDATE 影响 0 行不单独代表认证失败 |
 | 23 | 身份、组织与权限（AUTH-06 Session 历史清理执行策略） | 用户确认清理任务每天执行一次，每批最多删除 1000 条符合 90 天保留期的已撤销/已过期 Session；超出批次上限的记录由后续执行继续处理；有效 Session 不得清理；具体 SQL、调度时区、批次排序、失败重试及并发控制待实现阶段细化 |
 | 24 | 身份、组织与权限（AUTH-06 User 删除与 Session 历史关联） | 用户确认采用方案 A：User 删除采用逻辑删除并执行必要匿名化，保留 User UUID/历史关联；同一事务撤销其全部尚未撤销的 Session；Session 历史保留满 90 天并清理后，User 最终物理删除由独立流程处理；匿名化字段、最终物理删除准入条件及全库外键依赖仍待正式设计阶段核实 |
+| 27 | 身份、组织与权限（AUTH-06 历史操作者外键物理删除策略） | 用户确认本轮识别的七个历史操作者外键统一采用 ON DELETE RESTRICT；保留历史 User UUID 关联，存在引用时阻止 User 最终物理删除；字段命名差异留待正式设计同步时统一 |
 | 26 | 身份、组织与权限（AUTH-06 User 最终物理删除与历史外键依赖原则） | 用户确认采用方案 A：保留历史 User UUID 关联；必须保留的业务/审计历史继续关联已去标识化 User 主记录；只要仍有必须保留的数据引用该 User，就不得最终物理删除；物理删除为独立受控流程，须完成全库外键依赖和各自保留期限核查，Session 90 天清理仅是其中一项；0001～0002 盘点不代表已覆盖全部 48 张表 |
 | 25 | 身份、组织与权限（AUTH-06 Membership 与邀请记录处理） | 用户确认 User 逻辑删除时将其 active/suspended Membership 更新为 removed 并保留历史；撤销该用户发出的 pending 邀请，保留 accepted/revoked/expired 历史；删除前按 Organization 主键升序锁定全部所属组织并检查有效 Owner，任何组织将失去最后一个有效 Owner 时拒绝删除；所有相关变更须在同一事务内原子执行 |
 
@@ -709,4 +710,22 @@ WHERE id = :session_id
 - Session 的 90 天保留期及清理完成只是准入检查的一部分，不代表满足最终物理删除的全部条件。邮箱验证 Token、密码重置 Token、Membership、邀请、项目与需求历史、审计记录、个人偏好及其他模块中的 User 外键均须纳入全库依赖盘点。
 - 对非空 User 外键，不得为了满足物理删除而擅自清空、删除或改写历史业务记录；如未来确需解除关联，必须另行提出明确的业务与数据保留依据，并经用户确认。
 - 当前已盘点的 0001～0002 字段字典依赖仅为部分范围，不能据此宣称已覆盖全部 48 张目标表。剩余模块的 User 外键、外键删除行为及数据保留期限仍需逐模块核查。
+- **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
+
+
+### AUTH-06 历史操作者外键物理删除策略（第五项确认）
+
+- **用户已确认：本轮识别出的七个历史操作者外键统一采用 ON DELETE RESTRICT，落实方案 A 的历史 User UUID 关联保留原则。**
+- 涉及字段：
+  - ai_providers.created_by
+  - ai_providers.updated_by
+  - ai_tasks.requested_by
+  - test_point_batches.requested_by
+  - test_points.created_by
+  - test_points.updated_by
+  - test_point_histories.created_by
+- User 逻辑删除后，上述历史操作者字段继续保留 User UUID；不得因 User 最终物理删除而自动置空。
+- 只要上述字段仍存在指向该 User 的记录，最终物理删除就应被数据库外键约束阻止。只有相关历史数据达到各自合法清理条件并完成清理后，才可重新评估 User 的物理删除准入。
+- 本确认仅覆盖上述七个字段，不代表其他模块的 User 外键删除策略已经核查或统一；认证 Token、Session 等有独立生命周期的数据仍按各自已确认的保留与清理规则处理。
+- 本轮同时发现字段命名差异：DDL 使用 requested_by、created_by、updated_by，字段字典部分位置使用 requested_by_user_id、created_by_user_id。正式设计同步时需统一命名；本次不擅自决定字段重命名。
 - **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
