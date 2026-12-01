@@ -1,0 +1,786 @@
+# 0002_project_requirement：项目与需求领域 DDL 设计
+## 0002\_project\_requirement：项目与需求领域 DDL 设计
+
+**文档状态：** DDL 设计稿  
+**迁移编号：** `0002_project_requirement`  
+**目标数据库：** PostgreSQL 16+  
+**目标表数量：** 5 张
+
+---
+
+## 一、设计范围
+
+本次迁移创建以下 5 张表：
+
+| 序号 | 表名 | 用途 |
+| --- | --- | --- |
+| 1 | `projects` | 项目基础信息 |
+| 2 | `requirement_documents` | 需求文档主体 |
+| 3 | `requirement_document_versions` | 需求文档不可覆盖的历史版本 |
+| 4 | `requirement_analyses` | AI 需求分析记录 |
+| 5 | `requirement_question_resolutions` | 需求分析问题确认记录 |
+
+### 核心关系
+
+```
+organizations
+    │
+    └── projects
+           │
+           └── requirement_documents
+                    │
+                    └── requirement_document_versions
+                              │
+                              └── requirement_analyses
+                                        │
+                                        └── requirement_question_resolutions
+```
+
+其中：
+
+*   一个组织可以有多个项目。
+*   一个项目可以有多个需求文档。
+*   一个需求文档可以有多个版本。
+*   一个需求文档版本可以产生多次 AI 分析。
+*   一次需求分析可以产生多个待确认问题。
+*   每个问题可以保留多次确认或修改记录。
+
+---
+
+## 二、设计约定
+
+1.  所有业务表必须包含 `organization_id`。
+2.  所有业务关系使用复合外键，避免跨组织关联。
+3.  文档主体和文档版本分离。
+4.  已创建的文档版本不得覆盖修改。
+5.  AI 分析必须绑定具体文档版本。
+6.  问题确认记录必须绑定具体分析结果。
+7.  用户操作必须检查其组织 Membership 和权限。
+8.  文件内容与二进制文件分离，文件关联后续通过文件模块实现。
+
+### 公共字段
+
+业务表统一考虑：
+
+*   `id UUID`
+*   `organization_id UUID`
+*   `created_at TIMESTAMPTZ`
+*   `updated_at TIMESTAMPTZ`
+
+历史记录表以追加为主，不允许普通业务操作覆盖历史内容。
+
+---
+
+## 三、完整 DDL 草案
+
+### 1\. projects
+
+项目基础信息。
+
+```
+CREATE TABLE projects (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+
+    name VARCHAR(150) NOT NULL,
+    code VARCHAR(80) NOT NULL,
+    description TEXT,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'active'
+        CHECK (status IN (
+            'active',
+            'archived',
+            'suspended'
+        )),
+
+    created_by UUID,
+    updated_by UUID,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    archived_at TIMESTAMPTZ,
+
+    CONSTRAINT uq_projects_org_id
+        UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_projects_org_code
+        UNIQUE (organization_id, code),
+
+    CONSTRAINT fk_projects_organization
+        FOREIGN KEY (organization_id)
+        REFERENCES organizations(id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_projects_created_by
+        FOREIGN KEY (created_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL,
+
+    CONSTRAINT fk_projects_updated_by
+        FOREIGN KEY (updated_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL
+);
+
+CREATE INDEX idx_projects_org_status
+    ON projects(organization_id, status);
+
+CREATE INDEX idx_projects_org_created
+    ON projects(organization_id, created_at DESC);
+```
+
+#### 字段说明
+
+| 字段 | 说明 |
+| --- | --- |
+| `name` | 项目名称 |
+| `code` | 项目唯一编码，同一组织内不可重复 |
+| `description` | 项目描述 |
+| `status` | 项目状态 |
+| `created_by` | 创建人 |
+| `updated_by` | 最近修改人 |
+| `archived_at` | 归档时间 |
+
+#### 业务规则
+
+*   项目名称允许在不同组织中重复。
+*   同一组织的项目编码不可重复。
+*   项目归档不等于删除。
+*   项目存在需求文档或测试数据时，不允许直接物理删除。
+*   项目创建和更新时，必须验证操作者属于对应组织。
+
+---
+
+### 2\. requirement\_documents
+
+需求文档主体。
+
+```
+CREATE TABLE requirement_documents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+
+    document_type VARCHAR(30) NOT NULL DEFAULT 'requirement'
+        CHECK (document_type IN (
+            'requirement',
+            'feature_specification',
+            'technical_specification',
+            'other'
+        )),
+
+    status VARCHAR(20) NOT NULL DEFAULT 'active'
+        CHECK (status IN (
+            'active',
+            'archived'
+        )),
+
+    current_version_id UUID,
+
+    created_by UUID,
+    updated_by UUID,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    archived_at TIMESTAMPTZ,
+
+    CONSTRAINT uq_requirement_documents_org_id
+        UNIQUE (organization_id, id),
+
+    CONSTRAINT fk_requirement_documents_project
+        FOREIGN KEY (organization_id, project_id)
+        REFERENCES projects(organization_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_requirement_documents_created_by
+        FOREIGN KEY (created_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL,
+
+    CONSTRAINT fk_requirement_documents_updated_by
+        FOREIGN KEY (updated_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL
+);
+
+CREATE INDEX idx_requirement_documents_project
+    ON requirement_documents(organization_id, project_id);
+
+CREATE INDEX idx_requirement_documents_status
+    ON requirement_documents(organization_id, status);
+```
+
+#### 设计说明
+
+需求文档主体只保存：
+
+*   文档身份。
+*   文档名称。
+*   所属项目。
+*   文档类型。
+*   当前使用的版本。
+*   当前状态。
+
+文档内容、解析结果和历史版本放入 `requirement_document_versions`。
+
+`current_version_id` 表示该文档当前选中的版本，不代表旧版本可以被覆盖。
+
+---
+
+### 3\. requirement\_document\_versions
+
+需求文档版本表。
+
+这是本阶段最重要的表之一。
+
+```
+CREATE TABLE requirement_document_versions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+    document_id UUID NOT NULL,
+
+    version_number INTEGER NOT NULL,
+
+    source_file_id UUID,
+
+    original_filename VARCHAR(500),
+    file_type VARCHAR(50),
+    file_hash VARCHAR(128),
+
+    parsed_content TEXT,
+    parsed_content_hash VARCHAR(128),
+
+    page_count INTEGER,
+    char_count INTEGER,
+
+    change_summary TEXT,
+
+    created_by UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_requirement_document_versions_org_id
+        UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_requirement_document_versions_number
+        UNIQUE (organization_id, document_id, version_number),
+
+    CONSTRAINT fk_requirement_document_versions_document
+        FOREIGN KEY (organization_id, document_id)
+        REFERENCES requirement_documents(organization_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_requirement_document_versions_created_by
+        FOREIGN KEY (created_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL,
+
+    CONSTRAINT ck_requirement_document_version_positive
+        CHECK (version_number > 0),
+
+    CONSTRAINT ck_requirement_document_page_count
+        CHECK (page_count IS NULL OR page_count >= 0),
+
+    CONSTRAINT ck_requirement_document_char_count
+        CHECK (char_count IS NULL OR char_count >= 0)
+);
+
+CREATE INDEX idx_requirement_document_versions_document
+    ON requirement_document_versions(
+        organization_id,
+        document_id,
+        version_number DESC
+    );
+
+CREATE INDEX idx_requirement_document_versions_hash
+    ON requirement_document_versions(file_hash);
+```
+
+#### 版本规则
+
+假设某需求文档经历三次更新：
+
+| 版本 | 上传内容 | 处理结果 |
+| --- | --- | --- |
+| V1 | 初始需求文档 | 保留 |
+| V2 | 修改需求规则 | 新建版本 |
+| V3 | 补充异常场景 | 新建版本 |
+
+数据库中必须同时保留 V1、V2、V3。
+
+不允许直接用 V3 内容覆盖 V1。
+
+#### 内容快照原则
+
+`parsed_content` 保存该版本实际解析得到的文本内容。
+
+即使原始文件以后被删除或迁移，历史分析仍然能够读取当时的解析文本。
+
+`file_hash` 用于验证原始文件完整性。
+
+`parsed_content_hash` 用于验证解析文本快照完整性。
+
+#### 当前版本关联
+
+```
+ALTER TABLE requirement_documents
+ADD CONSTRAINT fk_requirement_documents_current_version
+FOREIGN KEY (organization_id, current_version_id)
+REFERENCES requirement_document_versions(organization_id, id)
+ON DELETE RESTRICT;
+```
+
+该约束确保当前版本必须属于同一个组织。
+
+还需要在服务层验证：
+
+*   当前版本必须属于当前文档。
+*   不能把同一组织另一个文档的版本设为当前版本。
+
+由于普通外键无法同时验证上述两个关系，后续可以使用复合唯一键与三列复合外键强化约束，建议在正式 DDL 阶段采用：
+
+```
+ALTER TABLE requirement_document_versions
+ADD CONSTRAINT uq_requirement_document_versions_document_id
+UNIQUE (organization_id, document_id, id);
+
+ALTER TABLE requirement_documents
+DROP CONSTRAINT fk_requirement_documents_current_version;
+
+ALTER TABLE requirement_documents
+ADD CONSTRAINT fk_requirement_documents_current_version
+FOREIGN KEY (organization_id, id, current_version_id)
+REFERENCES requirement_document_versions(
+    organization_id,
+    document_id,
+    id
+)
+ON DELETE RESTRICT;
+```
+
+这样可以在数据库层确保当前版本属于当前文档。
+
+注意：正式创建时需要先创建版本表，再添加当前版本外键；如果采用 Alembic 分阶段创建，可在同一迁移中先建表、再添加约束。
+
+---
+
+### 4\. requirement\_analyses
+
+AI 需求分析记录。
+
+一次分析对应一个明确的文档版本。
+
+```
+CREATE TABLE requirement_analyses (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    document_id UUID NOT NULL,
+    document_version_id UUID NOT NULL,
+
+    analysis_number INTEGER NOT NULL DEFAULT 1,
+
+    status VARCHAR(30) NOT NULL DEFAULT 'pending'
+        CHECK (status IN (
+            'pending',
+            'queued',
+            'running',
+            'succeeded',
+            'failed',
+            'canceled'
+        )),
+
+    analysis_result JSONB,
+    analysis_summary TEXT,
+
+    model_name VARCHAR(150),
+    prompt_version_id UUID,
+    ai_task_id UUID,
+
+    error_message TEXT,
+
+    created_by UUID,
+
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_requirement_analyses_org_id
+        UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_requirement_analyses_number
+        UNIQUE (
+            organization_id,
+            document_version_id,
+            analysis_number
+        ),
+
+    CONSTRAINT fk_requirement_analyses_project
+        FOREIGN KEY (organization_id, project_id)
+        REFERENCES projects(organization_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_requirement_analyses_document
+        FOREIGN KEY (organization_id, document_id)
+        REFERENCES requirement_documents(organization_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_requirement_analyses_document_version
+        FOREIGN KEY (
+            organization_id,
+            document_id,
+            document_version_id
+        )
+        REFERENCES requirement_document_versions(
+            organization_id,
+            document_id,
+            id
+        )
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_requirement_analyses_created_by
+        FOREIGN KEY (created_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL,
+
+    CONSTRAINT ck_requirement_analyses_number
+        CHECK (analysis_number > 0)
+);
+
+CREATE INDEX idx_requirement_analyses_document
+    ON requirement_analyses(
+        organization_id,
+        document_id,
+        created_at DESC
+    );
+
+CREATE INDEX idx_requirement_analyses_version
+    ON requirement_analyses(
+        organization_id,
+        document_version_id
+    );
+
+CREATE INDEX idx_requirement_analyses_status
+    ON requirement_analyses(organization_id, status);
+```
+
+#### 关键设计
+
+一次分析必须绑定：
+
+*   所属组织。
+*   所属项目。
+*   需求文档。
+*   需求文档具体版本。
+
+例如：
+
+```
+需求文档 A
+    ├── V1
+    │    ├── 分析 A1
+    │    └── 分析 A2
+    │
+    └── V2
+         └── 分析 A3
+```
+
+V2 分析不能覆盖 V1 分析结果。
+
+#### AI 字段说明
+
+*   `analysis_result`：结构化分析结果。
+*   `analysis_summary`：分析摘要。
+*   `model_name`：本次使用的模型名称快照。
+*   `prompt_version_id`：使用的 Prompt 版本。
+*   `ai_task_id`：关联 AI 执行任务。
+
+其中 `prompt_version_id` 和 `ai_task_id` 暂不建立外键，因为对应表在后续迁移阶段创建。
+
+后续迁移完成后再补充外键。
+
+`model_name` 仅用于记录当时实际使用的模型信息，不替代 AI Usage 详细调用记录。
+
+---
+
+### 5\. requirement\_question\_resolutions
+
+需求分析问题确认记录。
+
+一份需求分析可能发现多个需要人工确认的问题。
+
+例如：
+
+```
+需求分析 A1
+    ├── 问题 Q1
+    │    ├── 待确认
+    │    └── 已确认
+    │
+    ├── 问题 Q2
+    │    ├── 待确认
+    │    └── 已确认
+    │
+    └── 问题 Q3
+         └── 待确认
+```
+
+为了保留确认历史，建议将每次确认操作都作为独立记录。
+
+```
+CREATE TABLE requirement_question_resolutions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+    analysis_id UUID NOT NULL,
+
+    question_key VARCHAR(100) NOT NULL,
+
+    question_content TEXT NOT NULL,
+    question_category VARCHAR(50),
+
+    resolution_status VARCHAR(30) NOT NULL DEFAULT 'pending'
+        CHECK (resolution_status IN (
+            'pending',
+            'confirmed',
+            'rejected',
+            'deferred',
+            'needs_more_information'
+        )),
+
+    resolution_content TEXT,
+    resolution_note TEXT,
+
+    resolved_by UUID,
+    resolved_at TIMESTAMPTZ,
+
+    revision_number INTEGER NOT NULL DEFAULT 1,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT fk_requirement_question_resolutions_analysis
+        FOREIGN KEY (organization_id, analysis_id)
+        REFERENCES requirement_analyses(organization_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_requirement_question_resolutions_user
+        FOREIGN KEY (resolved_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL,
+
+    CONSTRAINT uq_requirement_question_resolution_revision
+        UNIQUE (
+            organization_id,
+            analysis_id,
+            question_key,
+            revision_number
+        ),
+
+    CONSTRAINT ck_requirement_question_revision
+        CHECK (revision_number > 0)
+);
+
+CREATE INDEX idx_requirement_question_resolutions_analysis
+    ON requirement_question_resolutions(
+        organization_id,
+        analysis_id
+    );
+
+CREATE INDEX idx_requirement_question_resolutions_status
+    ON requirement_question_resolutions(
+        organization_id,
+        analysis_id,
+        resolution_status
+    );
+```
+
+#### 历史记录规则
+
+每次确认或修改结论都创建一条新记录，不覆盖旧记录。
+
+例如：
+
+| 问题 | 版本 | 状态 | 处理人 |
+| --- | --- | --- | --- |
+| Q1 | 1 | pending | 系统 |
+| Q1 | 2 | needs\_more\_information | 测试负责人 |
+| Q1 | 3 | confirmed | 产品负责人 |
+
+这样可以还原完整的确认过程。
+
+如果需要查询某个问题的最新状态：
+
+```
+SELECT DISTINCT ON (question_key)
+    *
+FROM requirement_question_resolutions
+WHERE organization_id = :organization_id
+  AND analysis_id = :analysis_id
+ORDER BY question_key, revision_number DESC;
+```
+
+---
+
+## 四、组织隔离与权限规则
+
+本批次的所有业务表均需要通过 `organization_id` 隔离。
+
+推荐使用以下关系约束：
+
+```
+projects
+    UNIQUE (organization_id, id)
+
+requirement_documents
+    FOREIGN KEY (organization_id, project_id)
+    REFERENCES projects(organization_id, id)
+
+requirement_document_versions
+    FOREIGN KEY (organization_id, document_id)
+    REFERENCES requirement_documents(organization_id, id)
+
+requirement_analyses
+    FOREIGN KEY (organization_id, document_id, document_version_id)
+    REFERENCES requirement_document_versions(organization_id, document_id, id)
+```
+
+服务层必须检查：
+
+1.  当前用户是否拥有该组织的有效 Membership。
+2.  当前用户是否具备对应操作权限。
+3.  项目是否属于当前组织。
+4.  文档是否属于该项目。
+5.  文档版本是否属于该文档。
+6.  分析是否绑定正确的文档版本。
+7.  问题确认是否属于当前分析。
+
+不能只根据前端传来的 `organization_id` 判断数据归属。
+
+---
+
+## 五、历史数据与不可变性
+
+以下数据应视为历史快照：
+
+| 数据 | 是否允许覆盖 |
+| --- | --- |
+| 需求文档版本内容 | 不允许 |
+| 文档解析内容快照 | 不允许 |
+| 历史 AI 分析结果 | 不允许 |
+| 历史问题确认记录 | 不允许 |
+
+如需修正：
+
+*   文档内容变化：创建新文档版本。
+*   AI 分析重新执行：创建新的分析记录。
+*   问题确认结论变化：创建新的确认记录。
+
+生产环境可以通过数据库触发器或严格的应用服务权限进一步保护历史记录。第一版至少应做到应用层禁止更新历史内容，并使用审计日志记录修改行为。
+
+---
+
+## 六、迁移顺序
+
+`0002_project_requirement` 的建议执行顺序：
+
+1.  创建 `projects`。
+2.  创建 `requirement_documents`，暂不添加当前版本外键。
+3.  创建 `requirement_document_versions`。
+4.  创建 `requirement_analyses`。
+5.  创建 `requirement_question_resolutions`。
+6.  创建文档当前版本复合外键。
+7.  创建所有索引。
+8.  创建必要的历史不可变性保护机制。
+
+依赖说明：
+
+*   `organizations`、`users` 来自 `0001_identity_organization`。
+*   `ai_task_id` 依赖后续 AI 任务模块。
+*   `prompt_version_id` 依赖后续 Prompt 模块。
+*   `source_file_id` 依赖后续文件模块。
+
+后续迁移完成时，再补充跨模块外键。
+
+---
+
+## 七、旧数据库迁移映射
+
+| 旧数据 | V2 目标表 | 迁移方式 |
+| --- | --- | --- |
+| 旧项目记录 | `projects` | 映射项目 ID |
+| 旧需求文档记录 | `requirement_documents` | 建立文档主体 |
+| 旧文档文件信息 | `requirement_document_versions` | 生成初始版本 |
+| 旧解析内容 | `requirement_document_versions.parsed_content` | 保留原始解析文本 |
+| 旧文档 Hash | `requirement_document_versions.file_hash` | 映射并核验 |
+| 旧 AI 分析记录 | `requirement_analyses` | 绑定对应文档版本 |
+| 旧问题确认数据 | `requirement_question_resolutions` | 按实际历史记录迁移 |
+
+注意：
+
+*   旧数据没有的用户 ID 不得伪造。
+*   无法确定来源版本的 AI 分析不得随意绑定到最新版本。
+*   如果旧系统没有问题确认历史，只能迁移能够确认的最终状态，不得补造历史过程。
+*   旧文件不存在时，不得将其标记为有效可用文件。
+
+---
+
+## 八、迁移验收清单
+
+### 项目
+
+- [ ] 不同组织允许使用相同项目编码。
+- [ ] 同一组织不允许项目编码重复。
+- [ ] 不允许关联其他组织的项目。
+
+### 需求文档
+
+- [ ] 同一项目允许创建多个需求文档。
+- [ ] 一个文档可以拥有多个历史版本。
+- [ ] 同一文档版本号不能重复。
+- [ ] 当前版本必须属于该文档。
+- [ ] 不允许跨组织关联文档。
+
+### AI 分析
+
+- [ ] 一个文档版本允许多次分析。
+- [ ] 每次分析绑定准确的文档版本。
+- [ ] 分析结果不能覆盖其他分析记录。
+- [ ] 文档更新不会改变旧分析所引用的版本。
+
+### 问题确认
+
+- [ ] 一次分析允许多个问题。
+- [ ] 同一问题允许多次确认修订。
+- [ ] 历史确认记录保留。
+- [ ] 无法跨组织确认其他分析的问题。
+
+### 数据完整性
+
+- [ ] 所有组织级外键均有复合约束。
+- [ ] 所有索引创建成功。
+- [ ] 文档、分析和确认历史可完整追溯。
+- [ ] 外部模块关联字段在对应迁移完成后补充外键。
+
+---
+
+## 九、本阶段交付结论
+
+完成 `0002_project_requirement` 后，系统具备：
+
+*   多组织项目管理基础。
+*   需求文档管理。
+*   不可覆盖的文档版本体系。
+*   基于指定文档版本的 AI 分析记录。
+*   需求问题确认及历史追踪。
+
+本阶段不实现 AI 分析执行流程，也不实现文档上传接口、文件解析 Worker 或前端页面。
+
+这些能力分别由后续 AI 工作流、文件存储和前端阶段负责。

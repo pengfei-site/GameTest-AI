@@ -1,0 +1,935 @@
+# 0004_test_point_domain：测试点领域 DDL 设计
+## 0004\_test\_point\_domain：测试点领域 DDL 设计
+
+**文档状态：** DDL 设计稿  
+**迁移编号：** `0004_test_point_domain`  
+**目标数据库：** PostgreSQL 16+  
+**目标表数量：** 5 张
+
+---
+
+## 一、设计范围
+
+本次创建 5 张表：
+
+| 序号 | 表名 | 用途 |
+| --- | --- | --- |
+| 1 | `test_point_batches` | 测试点生成业务批次 |
+| 2 | `test_points` | 测试点主体 |
+| 3 | `test_point_histories` | 测试点历史版本 |
+| 4 | `test_point_sources` | 测试点与需求分析来源关联 |
+| 5 | `test_point_batch_tasks` | 测试点业务批次与 AI Task 关联 |
+
+### 核心关系
+
+```
+projects
+   │
+   ├── requirement_analyses
+   │
+   └── test_point_batches
+             │
+             ├── test_point_batch_tasks ── ai_tasks
+             │
+             └── test_points
+                    │
+                    ├── test_point_histories
+                    │       │
+                    │       └── test_point_sources
+                    │                 │
+                    │                 └── requirement_analyses
+                    │
+                    └── test_point_histories
+```
+
+设计原则：
+
+*   测试点主体与测试点历史版本分离。
+*   测试点内容变化时新增历史记录，不覆盖历史。
+*   一个测试点可以有多个需求分析来源。
+*   来源必须绑定具体测试点历史版本。
+*   业务批次与 AI Task 使用专用关联表。
+*   一个业务批次可以关联多个 AI Task。
+*   一个 AI Task 可以产生多个测试点候选结果，但业务结果必须经过明确的归属和确认流程。
+
+---
+
+## 二、核心业务规则
+
+### 1\. 测试点主体与历史版本分离
+
+例如：
+
+```
+测试点 TP001
+    │
+    ├── History V1
+    │      ├── 标题：验证登录成功
+    │      └── 内容：原始测试点描述
+    │
+    ├── History V2
+    │      ├── 标题：验证账号密码登录成功
+    │      └── 内容：补充账号密码条件
+    │
+    └── History V3
+           ├── 标题：验证账号密码及异常登录
+           └── 内容：增加异常情况
+```
+
+`test_points` 表负责维护测试点的稳定身份和当前版本指针。
+
+`test_point_histories` 保存每次内容变化。
+
+历史版本不允许被新内容覆盖。
+
+### 2\. 测试点允许多个需求分析来源
+
+一个测试点可能同时来源于：
+
+*   需求文档 A 的分析结果。
+*   需求文档 B 的分析结果。
+*   同一需求文档不同版本的分析结果。
+
+例如：
+
+```
+测试点 TP001
+    │
+    ├── 来源 1：需求分析 A1
+    ├── 来源 2：需求分析 A2
+    └── 来源 3：需求分析 B1
+```
+
+来源关系必须绑定测试点的具体历史版本，避免后来修改测试点后，历史来源关系被错误覆盖。
+
+### 3\. 批次与 AI Task 一对多
+
+```
+测试点生成批次 B001
+    │
+    ├── AI Task T001
+    ├── AI Task T002
+    └── AI Task T003
+```
+
+每条关联记录保存任务用途、顺序和执行信息。
+
+技术重试仍由 AI Task 内部的 Attempt 管理，不会新增批次关联记录。
+
+---
+
+## 三、DDL 草案
+
+### 1\. test\_point\_batches
+
+测试点生成业务批次。
+
+```
+CREATE TABLE test_point_batches (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+
+    batch_number INTEGER NOT NULL,
+
+    name VARCHAR(200),
+
+    status VARCHAR(30) NOT NULL DEFAULT 'pending'
+        CHECK (status IN (
+            'pending',
+            'queued',
+            'running',
+            'partially_completed',
+            'completed',
+            'failed',
+            'canceled'
+        )),
+
+    generation_config JSONB NOT NULL DEFAULT '{}'::JSONB,
+
+    total_tasks INTEGER NOT NULL DEFAULT 0,
+    completed_tasks INTEGER NOT NULL DEFAULT 0,
+    failed_tasks INTEGER NOT NULL DEFAULT 0,
+
+    total_points INTEGER NOT NULL DEFAULT 0,
+
+    requested_by UUID,
+
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_test_point_batches_org_id
+        UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_test_point_batches_number
+        UNIQUE (organization_id, project_id, batch_number),
+
+    CONSTRAINT fk_test_point_batches_project
+        FOREIGN KEY (organization_id, project_id)
+        REFERENCES projects(organization_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_test_point_batches_requested_by
+        FOREIGN KEY (requested_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL,
+
+    CONSTRAINT ck_test_point_batches_number
+        CHECK (batch_number > 0),
+
+    CONSTRAINT ck_test_point_batches_counters
+        CHECK (
+            total_tasks >= 0
+            AND completed_tasks >= 0
+            AND failed_tasks >= 0
+            AND total_points >= 0
+        )
+);
+```
+
+索引：
+
+```
+CREATE INDEX idx_test_point_batches_project
+    ON test_point_batches(
+        organization_id,
+        project_id,
+        created_at DESC
+    );
+
+CREATE INDEX idx_test_point_batches_status
+    ON test_point_batches(organization_id, status);
+```
+
+#### 字段说明
+
+| 字段 | 说明 |
+| --- | --- |
+| `project_id` | 所属项目 |
+| `batch_number` | 项目内批次序号 |
+| `name` | 批次名称 |
+| `status` | 业务批次状态 |
+| `generation_config` | 本次生成配置快照 |
+| `total_tasks` | 关联 AI Task 数量 |
+| `completed_tasks` | 完成的 Task 数量 |
+| `failed_tasks` | 失败的 Task 数量 |
+| `total_points` | 本批次产生的测试点数量 |
+| `requested_by` | 发起用户 |
+
+#### 业务规则
+
+*   一个项目可以有多个测试点生成批次。
+*   同一项目的批次编号不可重复。
+*   批次状态根据关联 Task 和业务结果汇总。
+*   任务失败不一定代表整个批次失败。
+*   如果部分任务成功，批次可以处于 `partially_completed`。
+*   `generation_config` 保存用户提交的生成配置快照。
+
+计数字段属于汇总数据，不能由前端直接传入。应由服务端在事务中维护，或通过统计查询计算。
+
+---
+
+### 2\. test\_points
+
+测试点主体表。
+
+```
+CREATE TABLE test_points (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+
+    current_history_id UUID,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'active'
+        CHECK (status IN (
+            'active',
+            'archived',
+            'deleted'
+        )),
+
+    created_by UUID,
+    updated_by UUID,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    archived_at TIMESTAMPTZ,
+
+    CONSTRAINT uq_test_points_org_id
+        UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_test_points_org_project_id
+        UNIQUE (organization_id, project_id, id),
+
+    CONSTRAINT fk_test_points_project
+        FOREIGN KEY (organization_id, project_id)
+        REFERENCES projects(organization_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_test_points_created_by
+        FOREIGN KEY (created_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL,
+
+    CONSTRAINT fk_test_points_updated_by
+        FOREIGN KEY (updated_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL
+);
+```
+
+索引：
+
+```
+CREATE INDEX idx_test_points_project
+    ON test_points(
+        organization_id,
+        project_id,
+        created_at DESC
+    );
+
+CREATE INDEX idx_test_points_status
+    ON test_points(organization_id, project_id, status);
+```
+
+#### 设计说明
+
+测试点主体不直接存储标题、描述等可变内容。
+
+这些字段放入历史版本表。
+
+这样做的好处是：
+
+*   可以保留完整修改历史。
+*   可以还原过去某个时间点的测试点内容。
+*   可以追踪不同版本的来源。
+*   可以明确测试用例究竟使用了哪个测试点版本。
+
+`current_history_id` 指向当前有效版本。
+
+---
+
+### 3\. test\_point\_histories
+
+测试点历史版本表。
+
+```
+CREATE TABLE test_point_histories (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    test_point_id UUID NOT NULL,
+
+    version_number INTEGER NOT NULL,
+
+    title VARCHAR(255) NOT NULL,
+    content TEXT NOT NULL,
+
+    category VARCHAR(100),
+    priority VARCHAR(30),
+
+    tags JSONB NOT NULL DEFAULT '[]'::JSONB,
+
+    change_type VARCHAR(30) NOT NULL DEFAULT 'created'
+        CHECK (change_type IN (
+            'created',
+            'ai_generated',
+            'manual_updated',
+            'ai_regenerated',
+            'imported'
+        )),
+
+    change_summary TEXT,
+
+    source_batch_id UUID,
+
+    created_by UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_test_point_histories_org_id
+        UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_test_point_histories_point_version
+        UNIQUE (
+            organization_id,
+            test_point_id,
+            version_number
+        ),
+
+    CONSTRAINT uq_test_point_histories_point_history
+        UNIQUE (
+            organization_id,
+            project_id,
+            test_point_id,
+            id
+        ),
+
+    CONSTRAINT fk_test_point_histories_point
+        FOREIGN KEY (
+            organization_id,
+            project_id,
+            test_point_id
+        )
+        REFERENCES test_points(
+            organization_id,
+            project_id,
+            id
+        )
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_test_point_histories_batch
+        FOREIGN KEY (organization_id, source_batch_id)
+        REFERENCES test_point_batches(organization_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_test_point_histories_created_by
+        FOREIGN KEY (created_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL,
+
+    CONSTRAINT ck_test_point_histories_version
+        CHECK (version_number > 0)
+);
+```
+
+索引：
+
+```
+CREATE INDEX idx_test_point_histories_point
+    ON test_point_histories(
+        organization_id,
+        test_point_id,
+        version_number DESC
+    );
+
+CREATE INDEX idx_test_point_histories_project
+    ON test_point_histories(
+        organization_id,
+        project_id,
+        created_at DESC
+    );
+
+CREATE INDEX idx_test_point_histories_batch
+    ON test_point_histories(source_batch_id)
+    WHERE source_batch_id IS NOT NULL;
+```
+
+#### 字段说明
+
+| 字段 | 说明 |
+| --- | --- |
+| `version_number` | 同一测试点内的版本序号 |
+| `title` | 测试点标题 |
+| `content` | 测试点详细描述 |
+| `category` | 测试点分类 |
+| `priority` | 测试优先级 |
+| `tags` | 标签 |
+| `change_type` | 本次版本变化类型 |
+| `change_summary` | 修改摘要 |
+| `source_batch_id` | 产生该版本的业务批次 |
+
+#### 版本规则
+
+*   新建测试点时创建 V1。
+*   AI 重新生成后创建新版本。
+*   人工修改后创建新版本。
+*   历史版本不得直接覆盖。
+*   版本编号在同一个测试点内递增。
+
+创建历史版本与更新当前版本指针必须在同一个数据库事务内完成。
+
+建议使用锁定测试点主体行的方式分配版本号，避免两个并发编辑请求生成相同版本号。
+
+#### 当前版本外键
+
+在历史表创建完成后添加：
+
+```
+ALTER TABLE test_points
+ADD CONSTRAINT fk_test_points_current_history
+FOREIGN KEY (
+    organization_id,
+    project_id,
+    id,
+    current_history_id
+)
+REFERENCES test_point_histories(
+    organization_id,
+    project_id,
+    test_point_id,
+    id
+)
+ON DELETE RESTRICT;
+```
+
+这确保当前历史版本属于当前测试点和项目。
+
+新建测试点时可以先创建主体，再创建 V1，最后更新 `current_history_id`。
+
+---
+
+### 4\. test\_point\_sources
+
+测试点与需求分析来源关联表。
+
+这是本批次最重要的关系表之一。
+
+一个测试点历史版本可以关联多个需求分析来源。
+
+```
+CREATE TABLE test_point_sources (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+
+    test_point_id UUID NOT NULL,
+    test_point_history_id UUID NOT NULL,
+
+    requirement_analysis_id UUID NOT NULL,
+
+    source_type VARCHAR(30) NOT NULL DEFAULT 'requirement_analysis'
+        CHECK (source_type IN (
+            'requirement_analysis'
+        )),
+
+    source_reference JSONB NOT NULL DEFAULT '{}'::JSONB,
+
+    relevance_note TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_test_point_sources_relation
+        UNIQUE (
+            organization_id,
+            test_point_history_id,
+            requirement_analysis_id
+        ),
+
+    CONSTRAINT fk_test_point_sources_history
+        FOREIGN KEY (
+            organization_id,
+            project_id,
+            test_point_id,
+            test_point_history_id
+        )
+        REFERENCES test_point_histories(
+            organization_id,
+            project_id,
+            test_point_id,
+            id
+        )
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_test_point_sources_analysis
+        FOREIGN KEY (
+            organization_id,
+            project_id,
+            requirement_analysis_id
+        )
+        REFERENCES requirement_analyses(
+            organization_id,
+            project_id,
+            id
+        )
+        ON DELETE RESTRICT
+);
+```
+
+索引：
+
+```
+CREATE INDEX idx_test_point_sources_history
+    ON test_point_sources(
+        organization_id,
+        test_point_history_id
+    );
+
+CREATE INDEX idx_test_point_sources_analysis
+    ON test_point_sources(
+        organization_id,
+        requirement_analysis_id
+    );
+
+CREATE INDEX idx_test_point_sources_point
+    ON test_point_sources(
+        organization_id,
+        test_point_id
+    );
+```
+
+#### 关联规则
+
+例如：
+
+```
+测试点 TP001
+    │
+    └── History V2
+           │
+           ├── 需求分析 A1
+           ├── 需求分析 A2
+           └── 需求分析 B1
+```
+
+来源关系绑定 `test_point_history_id`，而不是只绑定 `test_point_id`。
+
+这样当测试点更新到 V3 时，V2 的来源关系不会自动改变。
+
+#### source\_reference
+
+用于保存更细粒度的来源信息，例如：
+
+```
+{
+  "requirement_section": "登录模块",
+  "question_key": "login-rule-001",
+  "source_excerpt": "用户连续输错密码后需要触发限制"
+}
+```
+
+注意：
+
+*   `requirement_analysis_id` 是正式关联。
+*   `source_reference` 是辅助定位快照。
+*   不应该只把来源 ID 存入 JSON。
+*   如果以后要引用具体需求问题，建议在问题确认领域增加稳定的问题主体 ID，再建立明确外键。
+
+#### 来源完整性
+
+上面的复合外键假设 `requirement_analyses` 有：
+
+```
+UNIQUE (organization_id, project_id, id)
+```
+
+如果第二批正式 DDL 尚未加入该约束，需要在后续迁移中补充后再创建来源表。
+
+---
+
+### 5\. test\_point\_batch\_tasks
+
+测试点生成业务批次与 AI Task 关联表。
+
+一个业务批次可以关联多个 AI Task。
+
+```
+CREATE TABLE test_point_batch_tasks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+
+    batch_id UUID NOT NULL,
+    ai_task_id UUID NOT NULL,
+
+    task_role VARCHAR(50) NOT NULL DEFAULT 'generation',
+
+    execution_order INTEGER NOT NULL DEFAULT 1,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN (
+            'pending',
+            'running',
+            'succeeded',
+            'failed',
+            'canceled',
+            'skipped'
+        )),
+
+    is_required BOOLEAN NOT NULL DEFAULT TRUE,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_test_point_batch_tasks_relation
+        UNIQUE (organization_id, batch_id, ai_task_id),
+
+    CONSTRAINT uq_test_point_batch_tasks_order
+        UNIQUE (
+            organization_id,
+            batch_id,
+            execution_order
+        ),
+
+    CONSTRAINT fk_test_point_batch_tasks_batch
+        FOREIGN KEY (organization_id, batch_id)
+        REFERENCES test_point_batches(organization_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_test_point_batch_tasks_task
+        FOREIGN KEY (organization_id, ai_task_id)
+        REFERENCES ai_tasks(organization_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT ck_test_point_batch_tasks_order
+        CHECK (execution_order > 0)
+);
+```
+
+索引：
+
+```
+CREATE INDEX idx_test_point_batch_tasks_batch
+    ON test_point_batch_tasks(
+        organization_id,
+        batch_id,
+        execution_order
+    );
+
+CREATE INDEX idx_test_point_batch_tasks_task
+    ON test_point_batch_tasks(ai_task_id);
+
+CREATE INDEX idx_test_point_batch_tasks_status
+    ON test_point_batch_tasks(
+        organization_id,
+        batch_id,
+        status
+    );
+```
+
+#### task\_role 建议
+
+```
+generation       测试点生成
+regeneration     测试点重新生成
+review           AI 审核
+supplement       补充生成
+```
+
+#### 为什么单独建立关联表？
+
+因为业务批次与 AI Task 并不是一对一。
+
+例如：
+
+```
+批次 B001
+    ├── Task T001：分析需求模块 A
+    ├── Task T002：分析需求模块 B
+    ├── Task T003：合并测试点
+    └── Task T004：AI 质量检查
+```
+
+关联表能够保留：
+
+*   任务用途。
+*   执行顺序。
+*   是否为必需任务。
+*   当前任务在批次中的状态。
+
+普通技术重试由 `ai_task_attempts` 负责，不需要新增批次关联记录。
+
+---
+
+## 四、测试点创建和更新事务
+
+### 创建测试点
+
+建议事务：
+
+```
+BEGIN
+    │
+    ├── 创建 test_points
+    │
+    ├── 创建 test_point_histories V1
+    │
+    ├── 创建 test_point_sources
+    │
+    └── 更新 test_points.current_history_id
+COMMIT
+```
+
+如果任何一步失败，整个事务回滚。
+
+### 修改测试点
+
+```
+BEGIN
+    │
+    ├── SELECT test_points FOR UPDATE
+    │
+    ├── 获取当前版本号
+    │
+    ├── 创建新的 test_point_histories
+    │
+    ├── 创建新版本对应的来源关联
+    │
+    └── 更新 current_history_id
+COMMIT
+```
+
+### AI 批次生成
+
+```
+BEGIN
+    │
+    ├── 创建 test_point_batches
+    │
+    ├── 创建多个 ai_tasks
+    │
+    └── 创建 test_point_batch_tasks
+COMMIT
+    │
+    ▼
+Outbox 调度
+    │
+    ▼
+Celery Worker 执行
+```
+
+批次创建、Task 创建、关联记录和 Outbox 消息应尽量在一个事务中完成。
+
+---
+
+## 五、状态设计
+
+### 业务批次状态
+
+| 状态 | 含义 |
+| --- | --- |
+| `pending` | 已创建，等待调度 |
+| `queued` | 已进入任务队列 |
+| `running` | 至少一个任务正在执行 |
+| `partially_completed` | 部分任务完成 |
+| `completed` | 全部必要任务完成 |
+| `failed` | 批次无法继续完成 |
+| `canceled` | 批次已取消 |
+
+### AI Task 状态
+
+由 `ai_tasks` 统一维护。
+
+### 批次关联任务状态
+
+由 `test_point_batch_tasks` 维护。
+
+三个层次不要混用：
+
+*   批次状态代表业务整体进展。
+*   AI Task 状态代表 AI 工作生命周期。
+*   批次任务关联状态代表该 Task 在此业务批次中的执行情况。
+
+---
+
+## 六、组织隔离与数据完整性
+
+所有关系必须满足：
+
+*   测试点属于当前组织。
+*   测试点属于指定项目。
+*   历史版本属于正确的测试点。
+*   来源分析属于相同组织和项目。
+*   批次属于相同组织和项目。
+*   AI Task 属于相同组织。
+
+重点使用复合外键：
+
+```
+FOREIGN KEY (organization_id, project_id, test_point_id)
+REFERENCES test_points(
+    organization_id,
+    project_id,
+    id
+);
+```
+
+避免只依赖服务层检查。
+
+### 需要特别注意
+
+如果要保证批次中的 AI Task 与批次所属项目完全一致，仅有 `organization_id` 还不够。
+
+因为 AI Task 目前是通用执行实体，不直接绑定项目。
+
+因此，如果业务上要求严格的项目级归属，建议在 `test_point_batch_tasks` 关联表中增加项目维度，并建立复合外键；或者由业务服务在创建关联时验证 Task 的业务上下文。
+
+第一版建议使用专用业务关联表 + 服务层事务校验，避免让通用 AI Task 绑定某一种业务类型。
+
+---
+
+## 七、旧数据迁移映射
+
+| 旧数据 | V2 目标表 | 迁移方式 |
+| --- | --- | --- |
+| 旧测试点记录 | `test_points` | 建立测试点主体 |
+| 旧测试点内容 | `test_point_histories` | 建立初始历史版本 |
+| 旧测试点分类 | `test_point_histories.category` | 映射 |
+| 旧测试点优先级 | `test_point_histories.priority` | 映射 |
+| 旧测试点来源分析 | `test_point_sources` | 根据真实来源建立关联 |
+| 旧生成批次 | `test_point_batches` | 建立业务批次 |
+| 旧批次 AI 执行记录 | `test_point_batch_tasks` | 通过 ID 映射建立关联 |
+
+迁移规则：
+
+1.  每条旧测试点记录至少建立一个历史版本。
+2.  旧记录没有修改历史时，只建立能够确认的初始版本。
+3.  无法确定来源的测试点不伪造来源关系。
+4.  旧批次与 AI Task 无法可靠对应时，保留原始信息并标记待人工核对。
+5.  旧 ID 必须通过迁移映射表保留对应关系。
+
+---
+
+## 八、迁移验收清单
+
+### 测试点主体
+
+- [ ] 一个项目可以创建多个测试点。
+- [ ] 一个测试点具有稳定 ID。
+- [ ] 当前版本指针必须指向自己的历史版本。
+- [ ] 不同组织的数据不能互相引用。
+
+### 历史版本
+
+- [ ] 新建测试点时生成 V1。
+- [ ] 修改测试点时创建新版本。
+- [ ] 同一测试点的版本号不能重复。
+- [ ] 历史版本不能被新内容覆盖。
+- [ ] 并发修改不会生成相同版本号。
+
+### 来源关联
+
+- [ ] 一个历史版本可以关联多个需求分析。
+- [ ] 一个需求分析可以被多个测试点引用。
+- [ ] 来源必须属于同一组织和项目。
+- [ ] 历史版本更新不会覆盖旧来源。
+- [ ] 来源记录能够追溯到具体分析结果。
+
+### 业务批次
+
+- [ ] 一个项目可以有多个测试点批次。
+- [ ] 一个批次可以关联多个 AI Task。
+- [ ] 同一批次不能重复关联同一个 Task。
+- [ ] 批次关联顺序不能重复。
+- [ ] Task 技术重试不会创建重复批次关联。
+- [ ] 批次状态可以根据关联任务汇总。
+
+### 数据迁移
+
+- [ ] 旧测试点主体和初始版本能够正确对应。
+- [ ] 旧来源信息不丢失。
+- [ ] 历史记录不伪造。
+- [ ] 迁移后能够通过映射表追溯旧 ID。
+
+---
+
+## 九、本阶段交付结论
+
+完成 `0004_test_point_domain` 后，系统具备：
+
+*   测试点业务批次管理。
+*   测试点稳定主体身份。
+*   不可覆盖的测试点历史版本。
+*   一个测试点关联多个需求分析来源。
+*   一个批次关联多个 AI Task。
+*   测试点生成过程的来源追溯。
+
+本阶段不负责测试用例生成，也不负责测试点 AI Prompt 的管理。
+
+下一阶段会在测试点历史版本基础上建立测试用例生成、版本管理、校验和审核体系。

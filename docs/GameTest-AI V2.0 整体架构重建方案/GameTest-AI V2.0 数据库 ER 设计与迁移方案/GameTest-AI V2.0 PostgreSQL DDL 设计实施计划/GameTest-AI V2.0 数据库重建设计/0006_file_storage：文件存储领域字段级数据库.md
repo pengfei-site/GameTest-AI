@@ -1,0 +1,890 @@
+# 0006\_file\_storage：文件存储领域字段级数据库设计规范
+
+**文档状态：** DDL 设计稿  
+**迁移编号：** `0006_file_storage`  
+**目标数据库：** PostgreSQL 16+  
+**目标表数量：** 4 张
+
+---
+
+## 一、设计目标
+
+文件存储领域负责管理 GameTest-AI 中所有上传文件、源文件、解析文件及业务附件。
+
+当前业务涉及的文件类型主要包括：
+
+*   需求文档源文件；
+*   Word、PDF、Excel 等上传文档；
+*   需求文档解析产生的内容；
+*   测试用例导入文件；
+*   后续可能扩展的图片、压缩包及其他附件。
+
+V2.0 需要解决以下问题：
+
+1.  文件元数据与实际二进制内容分离。
+2.  支持本地文件系统、MinIO、S3 兼容对象存储。
+3.  文件可以被多个业务对象引用。
+4.  文件与组织之间保持明确的租户隔离。
+5.  文件删除不能误删仍被业务对象使用的文件。
+6.  文件存储位置可以迁移，而不影响业务表中的文件引用。
+7.  旧数据库中的文件路径、哈希、解析内容等信息能够安全迁移。
+8.  独立部署与 SaaS 使用同一套文件管理模型。
+
+### 1.1 核心设计原则
+
+**文件元数据与物理存储分离**
+
+业务表只引用文件 ID，不直接保存服务器绝对路径。
+
+**文件存储后端可切换**
+
+通过存储对象记录和存储配置支持不同后端。
+
+**文件关联独立管理**
+
+业务对象与文件之间通过附件关系建立关联，不在多个业务表中重复存储文件路径。
+
+**文件生命周期独立**
+
+文件上传、使用、解除关联、删除和物理清理分别管理。
+
+**组织隔离**
+
+组织级文件必须具备 `organization_id`，不能通过猜测文件 ID 或直接访问对象存储路径绕过权限检查。
+
+---
+
+## 二、领域表清单
+
+本领域共设计 4 张目标表。
+
+| 序号 | 表名 | 表说明 |
+| --- | --- | --- |
+| 1 | `stored_files` | 文件元数据及业务生命周期 |
+| 2 | `file_storage_objects` | 文件实际物理存储对象 |
+| 3 | `file_attachments` | 文件与业务对象之间的关联 |
+| 4 | `file_storage_configs` | 文件存储后端配置 |
+
+### 2.1 四张表的职责划分
+
+| 表 | 管理内容 | 不负责的内容 |
+| --- | --- | --- |
+| `stored_files` | 文件身份、名称、类型、哈希、大小、状态 | 物理存储路径 |
+| `file_storage_objects` | 存储后端、Bucket、Object Key、存储状态 | 文件业务含义 |
+| `file_attachments` | 文件关联到哪个业务对象 | 文件二进制内容 |
+| `file_storage_configs` | 存储后端连接和配置 | 具体文件记录 |
+
+### 2.2 表关系
+
+```
+file_storage_configs
+        │
+        │ 1:N
+        ▼
+file_storage_objects
+        ▲
+        │ 1:N
+        │
+stored_files
+        │
+        │ 1:N
+        ▼
+file_attachments
+        │
+        ▼
+业务对象
+```
+
+一个逻辑文件可以对应一个或多个物理存储对象，例如迁移过程中同时保留旧存储和新存储副本。
+
+一个逻辑文件也可以被多个业务对象引用。
+
+---
+
+## 三、公共字段与数据库规范
+
+### 3.1 公共字段
+
+组织级文件数据统一包含：
+
+| 字段名 | 数据类型 | 约束 | 字段说明 |
+| --- | --- | --- | --- |
+| `id` | UUID | PRIMARY KEY | 记录唯一标识 |
+| `organization_id` | UUID | NOT NULL | 所属组织 |
+| `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
+| `updated_at` | TIMESTAMPTZ | NOT NULL | 更新时间 |
+
+平台级存储配置可以采用 `organization_id IS NULL` 的方式表示平台默认配置，但必须明确配置作用域，不能简单依赖普通复合外键处理 NULL。
+
+### 3.2 文件哈希规范
+
+建议使用 SHA-256 计算文件内容哈希。
+
+哈希用于：
+
+*   文件完整性校验；
+*   文件重复识别；
+*   上传后完整性验证；
+*   存储迁移前后校验；
+*   文件损坏检测。
+
+不能仅依靠文件名和文件大小判断两个文件是否相同。
+
+### 3.3 文件名规范
+
+文件名称需要区分：
+
+*   原始文件名；
+*   系统生成的存储名称；
+*   对象存储 Key。
+
+原始文件名仅用于业务展示，不能直接作为物理存储路径。
+
+### 3.4 文件大小规范
+
+文件大小使用 `BIGINT` 保存字节数，避免较大文件出现整数范围问题。
+
+---
+
+## 四、文件元数据表
+
+### 4.1 表名
+
+`stored_files`
+
+### 4.2 表职责
+
+保存文件的业务元数据和生命周期状态。
+
+该表代表一个逻辑文件，不负责保存实际文件二进制内容。
+
+业务模块需要引用文件时，只引用 `stored_files.id`。
+
+### 4.3 字段设计
+
+| 字段名 | 数据类型 | 约束 | 字段说明 |
+| --- | --- | --- | --- |
+| `id` | UUID | PK | 文件 ID |
+| `organization_id` | UUID | NOT NULL | 所属组织 |
+| `original_name` | VARCHAR(500) | NOT NULL | 原始文件名 |
+| `display_name` | VARCHAR(500) | NULL | 展示名称 |
+| `extension` | VARCHAR(32) | NULL | 文件扩展名 |
+| `mime_type` | VARCHAR(150) | NULL | MIME 类型 |
+| `file_category` | VARCHAR(40) | NOT NULL | 文件分类 |
+| `file_size` | BIGINT | NOT NULL | 文件大小，单位字节 |
+| `sha256_hash` | VARCHAR(64) | NOT NULL | SHA-256 哈希 |
+| `status` | VARCHAR(32) | NOT NULL | 文件生命周期状态 |
+| `upload_source` | VARCHAR(40) | NOT NULL | 文件上传来源 |
+| `uploaded_by` | UUID | NULL | 上传用户 |
+| `metadata` | JSONB | NOT NULL | 文件扩展元数据 |
+| `deleted_at` | TIMESTAMPTZ | NULL | 逻辑删除时间 |
+| `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
+| `updated_at` | TIMESTAMPTZ | NOT NULL | 更新时间 |
+
+### 4.4 file\_category 类型
+
+| 类型 | 说明 |
+| --- | --- |
+| `requirement_document` | 需求文档 |
+| `test_case_import` | 测试用例导入文件 |
+| `image` | 图片文件 |
+| `attachment` | 普通附件 |
+| `other` | 其他文件 |
+
+文件分类属于业务分类，不应直接由 MIME 类型推断。
+
+### 4.5 status 状态设计
+
+| 状态 | 说明 |
+| --- | --- |
+| `uploading` | 上传中 |
+| `available` | 文件可用 |
+| `processing` | 文件正在处理 |
+| `failed` | 文件处理或存储失败 |
+| `pending_delete` | 等待删除 |
+| `deleted` | 已完成逻辑删除 |
+
+物理文件是否存在、是否可访问，还需要结合 `file_storage_objects.status` 判断。
+
+### 4.6 upload\_source 类型
+
+| 类型 | 说明 |
+| --- | --- |
+| `user_upload` | 用户上传 |
+| `system_generated` | 系统生成 |
+| `migration` | 历史数据迁移 |
+| `external_import` | 外部导入 |
+
+### 4.7 主键、外键及约束
+
+*   主键：`PRIMARY KEY (id)`。
+*   外键：`organization_id` 关联 `organizations.id`。
+*   外键：`uploaded_by` 关联 `users.id`。
+*   复合唯一约束：`UNIQUE (organization_id, id)`。
+*   检查约束：`file_size >= 0`。
+*   检查约束：`sha256_hash` 必须符合 SHA-256 十六进制格式。
+*   检查约束：`status` 必须属于规定状态集合。
+*   检查约束：`file_category` 必须属于规定分类。
+
+### 4.8 索引设计
+
+*   `idx_stored_files_org_created`：`(organization_id, created_at DESC)`。
+*   `idx_stored_files_org_status`：`(organization_id, status)`。
+*   `idx_stored_files_org_hash`：`(organization_id, sha256_hash)`。
+*   `idx_stored_files_org_category`：`(organization_id, file_category)`。
+
+### 4.9 业务规则
+
+1.  文件创建后先处于 `uploading` 状态。
+2.  文件上传完成并通过完整性校验后，才能变为 `available`。
+3.  文件上传失败时，应记录失败原因，不能将失败文件标记为可用。
+4.  文件逻辑删除后，不能再创建新的业务附件关联。
+5.  只有不存在有效业务引用且满足删除条件时，才能进行物理清理。
+6.  原始文件名不能作为服务器文件路径。
+7.  同组织内是否允许相同 SHA-256 的文件共用物理对象，需要在存储实现阶段明确。
+
+---
+
+## 五、物理存储对象表
+
+### 5.1 表名
+
+`file_storage_objects`
+
+### 5.2 表职责
+
+保存逻辑文件在具体存储后端中的物理存储信息。
+
+一个 `stored_files` 记录可以对应多个存储对象，例如：
+
+*   本地存储副本；
+*   MinIO 副本；
+*   S3 兼容存储副本；
+*   存储迁移期间的新旧副本。
+
+该表将文件业务身份与物理存储位置分离。
+
+### 5.3 字段设计
+
+| 字段名 | 数据类型 | 约束 | 字段说明 |
+| --- | --- | --- | --- |
+| `id` | UUID | PK | 存储对象 ID |
+| `organization_id` | UUID | NOT NULL | 所属组织 |
+| `file_id` | UUID | NOT NULL | 逻辑文件 ID |
+| `storage_config_id` | UUID | NOT NULL | 存储配置 ID |
+| `storage_provider` | VARCHAR(32) | NOT NULL | 存储后端类型 |
+| `bucket_name` | VARCHAR(255) | NULL | Bucket 名称 |
+| `object_key` | VARCHAR(1024) | NOT NULL | 对象存储 Key |
+| `object_version` | VARCHAR(255) | NULL | 对象版本标识 |
+| `is_primary` | BOOLEAN | NOT NULL DEFAULT FALSE | 是否为主要存储对象 |
+| `status` | VARCHAR(24) | NOT NULL | 存储对象状态 |
+| `stored_size` | BIGINT | NULL | 实际存储大小 |
+| `stored_hash` | VARCHAR(64) | NULL | 存储对象哈希 |
+| `verified_at` | TIMESTAMPTZ | NULL | 最近一次完整性校验时间 |
+| `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
+| `updated_at` | TIMESTAMPTZ | NOT NULL | 更新时间 |
+
+### 5.4 storage\_provider 类型
+
+| 类型 | 说明 |
+| --- | --- |
+| `local` | 本地文件系统 |
+| `minio` | MinIO |
+| `s3` | S3 兼容对象存储 |
+
+未来如果增加其他后端，应通过统一存储接口扩展，不应在业务模块中写入大量存储厂商判断逻辑。
+
+### 5.5 status 状态设计
+
+| 状态 | 说明 |
+| --- | --- |
+| `pending` | 等待写入 |
+| `available` | 存储对象可用 |
+| `uploading` | 正在上传 |
+| `failed` | 上传或验证失败 |
+| `migrating` | 存储迁移中 |
+| `deleting` | 正在删除 |
+| `deleted` | 已删除 |
+
+### 5.6 主键、外键及约束
+
+*   主键：`PRIMARY KEY (id)`。
+*   复合外键：`(organization_id, file_id)` 引用 `stored_files(organization_id, id)`。
+*   外键：`storage_config_id` 关联 `file_storage_configs.id`。
+*   复合唯一约束：`UNIQUE (organization_id, file_id, id)`。
+*   唯一约束：`UNIQUE (storage_config_id, bucket_name, object_key)`。
+*   检查约束：`stored_size >= 0`，允许 NULL。
+*   检查约束：`status` 必须属于规定状态集合。
+*   同一个逻辑文件在同一个组织内只能有一个有效主要存储对象。
+
+主要存储对象约束建议使用部分唯一索引，并在索引条件中排除已删除对象。
+
+### 5.7 索引设计
+
+*   `idx_storage_objects_file`：`(organization_id, file_id)`。
+*   `idx_storage_objects_config`：`(storage_config_id, status)`。
+*   `idx_storage_objects_status`：`(organization_id, status)`。
+*   `idx_storage_objects_primary`：针对有效主要存储对象建立部分唯一索引。
+
+### 5.8 业务规则
+
+1.  `object_key` 必须由系统生成，不能直接使用用户原始文件名。
+2.  数据库不保存需要长期有效的公开访问 URL。
+3.  下载文件时由后端完成权限验证，再生成短期有效的访问地址或执行文件流转。
+4.  文件迁移过程中允许同一个逻辑文件存在多个物理存储对象。
+5.  迁移完成并校验成功后，再切换主要存储对象。
+6.  原存储对象应在确认新对象完整可用后才能删除。
+7.  物理存储对象删除不能直接删除 `stored_files` 元数据。
+
+---
+
+## 六、文件业务关联表
+
+### 6.1 表名
+
+`file_attachments`
+
+### 6.2 表职责
+
+记录文件与业务对象之间的关联关系。
+
+例如：
+
+*   需求文档与上传源文件；
+*   需求文档版本与源文件；
+*   项目与附件；
+*   测试用例批次与导入文件。
+
+通过独立关联表，可以避免每一个业务表都重复保存文件路径和存储信息。
+
+### 6.3 字段设计
+
+| 字段名 | 数据类型 | 约束 | 字段说明 |
+| --- | --- | --- | --- |
+| `id` | UUID | PK | 附件关联 ID |
+| `organization_id` | UUID | NOT NULL | 所属组织 |
+| `file_id` | UUID | NOT NULL | 文件 ID |
+| `resource_type` | VARCHAR(48) | NOT NULL | 业务对象类型 |
+| `resource_id` | UUID | NOT NULL | 业务对象 ID |
+| `attachment_role` | VARCHAR(48) | NOT NULL | 附件用途 |
+| `display_name` | VARCHAR(500) | NULL | 业务展示名称 |
+| `sort_order` | INTEGER | NOT NULL DEFAULT 0 | 展示顺序 |
+| `attached_by` | UUID | NULL | 关联操作用户 |
+| `created_at` | TIMESTAMPTZ | NOT NULL | 关联创建时间 |
+
+### 6.4 resource\_type 类型建议
+
+| 类型 | 对应业务对象 |
+| --- | --- |
+| `project` | 项目 |
+| `requirement_document` | 需求文档 |
+| `requirement_document_version` | 需求文档版本 |
+| `test_case_generation_batch` | 测试用例生成批次 |
+
+后续如果增加新的业务对象，需要在附件服务中明确支持范围。
+
+### 6.5 attachment\_role 类型建议
+
+| 类型 | 说明 |
+| --- | --- |
+| `source_file` | 原始源文件 |
+| `attachment` | 普通附件 |
+| `import_file` | 导入文件 |
+| `export_file` | 导出文件 |
+| `reference_file` | 参考文件 |
+
+### 6.6 主键、外键及约束
+
+*   主键：`PRIMARY KEY (id)`。
+*   复合外键：`(organization_id, file_id)` 引用 `stored_files(organization_id, id)`。
+*   外键：`attached_by` 关联用户。
+*   唯一约束：`UNIQUE (organization_id, file_id, resource_type, resource_id, attachment_role)`，是否允许同一文件同一用途重复挂载，需要由业务规则最终确认。
+*   检查约束：`sort_order >= 0`。
+*   检查约束：`resource_type` 和 `attachment_role` 必须属于受控类型。
+
+### 6.7 索引设计
+
+*   `idx_file_attachments_resource`：`(organization_id, resource_type, resource_id)`。
+*   `idx_file_attachments_file`：`(organization_id, file_id)`。
+*   `idx_file_attachments_role`：`(organization_id, attachment_role)`。
+
+### 6.8 多态关联风险
+
+`resource_type + resource_id` 属于多态关联。
+
+PostgreSQL 无法通过一条普通外键同时校验 `resource_id` 在多个不同业务表中是否存在。
+
+因此，不能仅依赖数据库普通外键保证业务对象有效。
+
+需要通过文件附件服务完成：
+
+1.  根据 `resource_type` 选择对应业务表。
+2.  验证 `resource_id` 是否真实存在。
+3.  验证业务对象所属组织与 `organization_id` 一致。
+4.  验证当前用户是否有权访问该业务对象。
+5.  验证文件是否属于同一个组织且处于可用状态。
+
+对于强一致性要求较高的核心关联，例如需求文档版本与源文件，建议在业务表直接保留专用 `source_file_id` 外键，不完全依赖多态附件关系。
+
+### 6.9 业务规则
+
+1.  一个文件可以被多个业务对象引用。
+2.  删除附件关联不代表删除文件本身。
+3.  只有在所有有效业务关联解除后，才可以考虑进入待删除流程。
+4.  不允许将其他组织的文件关联到当前组织的业务对象。
+5.  文件关联需要保留操作用户及创建时间。
+6.  对于需求文档源文件，应同时维护专用业务外键和附件展示关系时，避免重复引用语义不一致。
+
+---
+
+## 七、文件存储配置表
+
+### 7.1 表名
+
+`file_storage_configs`
+
+### 7.2 表职责
+
+保存不同部署环境下的文件存储配置。
+
+支持：
+
+*   本地文件系统；
+*   MinIO；
+*   S3 兼容对象存储。
+
+通过该表，文件服务可以在不改变业务文件表结构的情况下切换存储后端。
+
+### 7.3 字段设计
+
+| 字段名 | 数据类型 | 约束 | 字段说明 |
+| --- | --- | --- | --- |
+| `id` | UUID | PK | 存储配置 ID |
+| `organization_id` | UUID | NULL | 所属组织，NULL 表示平台级 |
+| `config_name` | VARCHAR(120) | NOT NULL | 配置名称 |
+| `provider_type` | VARCHAR(32) | NOT NULL | 存储后端类型 |
+| `endpoint` | VARCHAR(500) | NULL | 服务端点 |
+| `region` | VARCHAR(100) | NULL | 区域 |
+| `bucket_name` | VARCHAR(255) | NULL | Bucket 名称 |
+| `base_path` | VARCHAR(1024) | NULL | 本地基础目录或路径前缀 |
+| `credential_reference` | VARCHAR(500) | NULL | 凭据引用标识 |
+| `provider_options` | JSONB | NOT NULL | 其他后端配置 |
+| `is_default` | BOOLEAN | NOT NULL DEFAULT FALSE | 是否默认配置 |
+| `status` | VARCHAR(24) | NOT NULL | 配置状态 |
+| `created_by` | UUID | NULL | 创建用户 |
+| `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
+| `updated_at` | TIMESTAMPTZ | NOT NULL | 更新时间 |
+
+### 7.4 provider\_type 类型
+
+| 类型 | 说明 |
+| --- | --- |
+| `local` | 本地文件系统 |
+| `minio` | MinIO |
+| `s3` | S3 兼容对象存储 |
+
+### 7.5 status 状态
+
+| 状态 | 说明 |
+| --- | --- |
+| `active` | 可使用 |
+| `inactive` | 已停用 |
+| `testing` | 测试连接中 |
+| `error` | 配置异常 |
+
+### 7.6 主键、外键及约束
+
+*   主键：`PRIMARY KEY (id)`。
+*   外键：`organization_id` 关联组织，允许 NULL 表示平台级配置。
+*   复合唯一约束：应明确组织级和平台级配置的唯一性范围。
+*   检查约束：`provider_type` 必须属于规定类型集合。
+*   检查约束：`status` 必须属于规定状态集合。
+*   同一组织只能存在一个有效默认配置。
+*   平台级配置也需要独立保证默认配置唯一。
+
+由于 PostgreSQL 普通 UNIQUE 对 NULL 的处理不能直接表达所有平台级与组织级唯一规则，建议分别建立部分唯一索引：
+
+*   平台级默认配置唯一索引：`organization_id IS NULL AND is_default = TRUE AND status = 'active'`。
+*   组织级默认配置唯一索引：`organization_id IS NOT NULL AND is_default = TRUE AND status = 'active'`，按组织分组。
+
+### 7.7 索引设计
+
+*   `idx_storage_configs_org_status`：`(organization_id, status)`。
+*   `idx_storage_configs_provider`：`(provider_type, status)`。
+*   平台默认配置部分唯一索引。
+*   组织默认配置部分唯一索引。
+
+### 7.8 凭据安全
+
+以下信息不得明文保存：
+
+*   Access Key；
+*   Secret Key；
+*   API Token；
+*   其他可用于访问存储后端的凭据。
+
+建议采用两种方式之一：
+
+1.  使用部署环境的 Secret 管理机制，通过 `credential_reference` 引用；
+2.  使用应用主密钥加密后保存凭据，并在数据库中只保存密文。
+
+优先推荐 Secret 管理机制，避免数据库泄露时同时暴露对象存储访问权限。
+
+### 7.9 业务规则
+
+1.  存储配置可以是平台级，也可以是组织级。
+2.  独立部署默认使用本地或客户自己的 MinIO/S3。
+3.  SaaS 可以使用平台统一对象存储，也可以为特定组织分配独立存储。
+4.  组织级配置优先级高于平台级默认配置。
+5.  已被有效存储对象引用的配置不能直接删除。
+6.  停用配置前必须确认是否存在正在使用的文件对象。
+7.  配置修改不能导致历史文件对象的物理定位信息失效。
+
+---
+
+## 八、四张表之间的关联关系
+
+### 8.1 表关系
+
+| 主表 | 关联表 | 关系 | 说明 |
+| --- | --- | --- | --- |
+| `organizations` | `stored_files` | 1:N | 一个组织拥有多个逻辑文件 |
+| `stored_files` | `file_storage_objects` | 1:N | 一个逻辑文件可有多个物理副本 |
+| `file_storage_configs` | `file_storage_objects` | 1:N | 一个存储配置管理多个对象 |
+| `stored_files` | `file_attachments` | 1:N | 一个文件可以关联多个业务对象 |
+| `organizations` | `file_storage_configs` | 1:N | 一个组织可以配置多个存储后端 |
+
+### 8.2 关系示意
+
+```
+organizations
+    ├── stored_files
+    │       ├── file_storage_objects
+    │       │       └── file_storage_configs
+    │       └── file_attachments
+    │               └── 业务对象
+    │
+    └── file_storage_configs
+```
+
+### 8.3 核心业务规则
+
+*   `stored_files` 是逻辑文件身份。
+*   `file_storage_objects` 是物理文件位置。
+*   `file_attachments` 是业务引用关系。
+*   `file_storage_configs` 是存储服务配置。
+*   业务模块不能直接依赖本地磁盘路径或对象存储 URL。
+*   文件读取必须先经过组织和权限校验。
+
+---
+
+## 九、文件生命周期管理
+
+### 9.1 文件上传流程
+
+```
+用户上传文件
+    ↓
+创建 stored_files
+    ↓
+status = uploading
+    ↓
+写入物理存储
+    ↓
+创建 file_storage_objects
+    ↓
+验证文件大小与 SHA-256
+    ↓
+status = available
+    ↓
+建立 file_attachments
+    ↓
+业务对象可以正常引用文件
+```
+
+### 9.2 文件删除流程
+
+```
+用户解除附件关联
+    ↓
+检查是否还有其他有效关联
+    ↓
+仍有引用？
+    ├── 是：保留文件
+    └── 否：进入 pending_delete
+                ↓
+            延迟清理
+                ↓
+            再次检查关联及任务状态
+                ↓
+            删除物理对象
+                ↓
+            标记 deleted
+```
+
+### 9.3 删除策略
+
+建议采用以下默认策略：
+
+*   删除附件关联：立即解除业务引用。
+*   文件逻辑删除：先进入 `pending_delete`。
+*   延迟清理：默认保留 24 小时。
+*   物理删除前：重新检查所有业务关联和运行中的任务。
+*   删除失败：保留删除任务状态，支持重试。
+*   已删除元数据：保留必要审计信息，不立即清除数据库记录。
+
+24 小时是建议默认值，不属于已经冻结的产品规则，应允许部署配置调整。
+
+---
+
+## 十、与其他业务领域的关联
+
+### 10.1 项目领域
+
+项目可通过 `file_attachments` 关联普通附件。
+
+项目删除时不能直接物理删除其关联文件，需要先执行附件引用检查。
+
+### 10.2 需求文档领域
+
+需求文档版本建议增加：
+
+`source_file_id UUID NULL`
+
+通过复合外键关联：
+
+`stored_files(organization_id, id)`
+
+这样可以直接定位需求文档版本对应的原始文件。
+
+同时，需求文档版本还需要保留解析内容快照，避免原文件删除或重新解析后影响历史需求分析。
+
+### 10.3 AI 任务领域
+
+文件解析可以由 AI 或后台任务处理，但文件存储表不应承担 AI Task 的执行状态。
+
+例如：
+
+*   文件上传成功；
+*   文件解析任务创建；
+*   AI Task 执行；
+*   解析结果写入需求文档版本或独立解析结果领域。
+
+文件存储状态和 AI Task 状态应分开管理。
+
+### 10.4 测试用例领域
+
+测试用例导入文件、导出文件可以通过附件关系关联批次。
+
+文件本身不需要存储用例业务内容，解析后的结构化用例数据由测试用例领域负责。
+
+---
+
+## 十一、旧数据库迁移设计
+
+### 11.1 旧数据库字段
+
+当前旧数据库中，文件相关信息主要保存在 `documents` 表中，已知字段包括：
+
+| 旧字段 | 说明 | V2.0 目标处理 |
+| --- | --- | --- |
+| `file_path` | 文件路径 | 迁移到 `file_storage_objects.object_key` 或本地路径映射 |
+| `file_type` | 文件类型 | 映射到 `mime_type` 或 `file_category`，需先核对语义 |
+| `file_hash` | 文件哈希 | 迁移为 `sha256_hash`，先验证算法 |
+| `page_count` | 页数 | 保留在解析元数据 |
+| `char_count` | 字符数量 | 保留在解析元数据 |
+| `parsed_content` | 解析内容 | 保留到需求文档版本或解析结果数据中 |
+
+注意：不能仅根据字段名称推断旧哈希一定为 SHA-256，也不能直接把旧 `file_type` 同时映射到 MIME 类型和业务分类。
+
+### 11.2 迁移映射
+
+旧文件记录建议迁移为：
+
+| 旧数据 | V2.0 目标表 | 处理方式 |
+| --- | --- | --- |
+| 文件元数据 | `stored_files` | 创建逻辑文件记录 |
+| 文件真实路径 | `file_storage_objects` | 映射到新的存储位置 |
+| 需求文档与文件关系 | `file_attachments` | 建立业务附件关联 |
+| 旧存储配置 | `file_storage_configs` | 根据实际部署环境配置 |
+
+当前旧数据库没有完整独立的文件管理领域，因此这次属于新增领域及旧字段迁移，不是简单的一对一表迁移。
+
+### 11.3 文件迁移步骤
+
+1.  读取旧 `documents` 数据。
+2.  检查 `file_path` 对应的真实文件是否存在。
+3.  检查文件大小。
+4.  重新计算 SHA-256。
+5.  根据实际部署配置确定目标存储后端。
+6.  生成新的存储对象 Key。
+7.  复制文件到目标存储。
+8.  对目标文件重新计算 SHA-256。
+9.  对比源文件与目标文件哈希。
+10.  验证成功后创建或更新存储对象状态。
+11.  建立需求文档与文件之间的关联。
+12.  迁移解析内容和历史元数据。
+13.  生成迁移完整性报告。
+
+### 11.4 异常处理
+
+| 异常 | 处理方式 |
+| --- | --- |
+| 原文件不存在 | 标记迁移失败，不创建可用文件 |
+| 文件无法读取 | 进入异常清单 |
+| 文件哈希不一致 | 禁止切换为主要存储对象 |
+| 文件格式异常 | 保留元数据并记录异常 |
+| 原始路径失效 | 不根据文件名猜测真实文件 |
+| 解析内容缺失 | 不伪造解析结果 |
+| 旧哈希算法不明确 | 重新计算并保留旧哈希信息 |
+
+### 11.5 迁移完整性检查
+
+迁移完成后至少检查：
+
+*   旧文件记录数量；
+*   成功迁移数量；
+*   迁移失败数量；
+*   文件缺失数量；
+*   SHA-256 不一致数量；
+*   文件附件关联数量；
+*   无业务引用文件数量；
+*   存储对象状态异常数量。
+
+---
+
+## 十二、多租户与安全设计
+
+### 12.1 组织隔离
+
+*   `stored_files` 必须包含 `organization_id`。
+*   `file_storage_objects` 必须包含 `organization_id`。
+*   `file_attachments` 必须包含 `organization_id`。
+*   组织级存储配置必须包含对应组织 ID。
+*   平台级存储配置通过明确的 NULL 作用域管理。
+
+### 12.2 文件访问安全
+
+文件下载不能只凭 `file_id` 直接访问物理文件。
+
+必须执行：
+
+1.  当前用户身份验证；
+2.  当前组织上下文验证；
+3.  文件所属组织验证；
+4.  业务附件关系验证；
+5.  业务对象访问权限验证；
+6.  文件状态验证；
+7.  文件访问记录或审计记录（如有需要）。
+
+### 12.3 文件上传安全
+
+需要执行：
+
+*   文件大小限制；
+*   MIME 类型检查；
+*   文件扩展名检查；
+*   文件内容格式识别；
+*   文件名清理；
+*   病毒或恶意文件扫描（部署条件允许时）；
+*   存储路径隔离；
+*   防止路径穿越；
+*   防止未经授权的跨组织文件访问。
+
+不能只根据浏览器提交的 MIME 类型认定文件真实类型。
+
+---
+
+## 十三、数据库设计风险与注意事项
+
+| 风险 | 影响 | 处理方案 |
+| --- | --- | --- |
+| 业务表直接保存文件路径 | 存储后端切换困难 | 统一引用文件 ID |
+| 文件元数据与二进制内容混合 | 数据库体积和备份复杂度增加 | 数据库保存元数据，文件存入外部存储 |
+| 多态附件无法使用普通外键 | 可能产生无效业务关联 | 文件服务执行业务对象存在性和组织校验 |
+| 删除附件直接删除文件 | 其他业务对象可能丢失文件 | 分离附件解除和文件删除 |
+| 多个物理副本状态不一致 | 可能读取到错误副本 | 使用主要存储对象及完整性验证 |
+| 文件哈希算法不统一 | 无法准确判断完整性 | 统一 SHA-256 |
+| 凭据明文存储 | 对象存储可能被非法访问 | 使用 Secret 管理或加密 |
+| 旧文件路径不可用 | 历史文件无法迁移 | 建立缺失文件异常清单 |
+| 文件访问绕过业务权限 | 可能发生跨租户数据泄露 | 下载前进行组织和权限校验 |
+| 文件清理时仍存在引用 | 业务文件被误删 | 延迟清理并再次检查引用 |
+
+---
+
+## 十四、0006 迁移实施顺序
+
+建议本阶段 Alembic 迁移按照以下顺序实施：
+
+1.  创建 `file_storage_configs`。
+2.  创建 `stored_files`。
+3.  创建 `file_storage_objects`。
+4.  创建 `file_attachments`。
+5.  添加复合外键、唯一约束和索引。
+6.  配置平台级和组织级存储配置唯一性。
+7.  完成文件服务层的多态业务关联校验。
+8.  完成文件生命周期管理。
+9.  完成旧文件迁移程序及完整性检查。
+
+文件存储配置和文件元数据表的创建顺序可以根据实际外键设计调整，但必须避免存储对象引用尚未创建的配置。
+
+---
+
+## 十五、本阶段待确认事项
+
+| 决策项 | 建议方案 | 说明 |
+| --- | --- | --- |
+| 文件是否允许跨组织共享 | 默认禁止 | 降低多租户安全风险 |
+| 同组织相同 SHA-256 文件是否复用 | 第一版允许独立逻辑文件，暂不强制物理去重 | 简化权限与生命周期 |
+| 默认文件删除延迟 | 24 小时 | 允许恢复误删除 |
+| 是否支持文件版本管理 | 由业务文档版本管理负责，存储领域只管理文件实体 | 避免重复版本体系 |
+| 文件最大上传大小 | 通过部署配置控制 | 不固定写入数据库结构 |
+| 是否接入病毒扫描 | 预留处理接口 | 具体能力依部署环境决定 |
+| 是否允许一个文件有多个主要存储副本 | 不允许，单一主要副本 | 避免默认读取目标不明确 |
+| 附件是否允许重复关联 | 默认相同资源、文件和用途不重复 | 需要业务确认 |
+
+---
+
+## 十六、本阶段设计验收标准
+
+- [ ] 4 张目标表字段定义完整。
+- [ ] 文件元数据与物理存储对象分离。
+- [ ] 文件与业务附件关联分离。
+- [ ] 支持 local、MinIO、S3 存储后端。
+- [ ] 支持平台级及组织级存储配置。
+- [ ] 组织级文件具备多租户隔离约束。
+- [ ] 文件哈希及完整性校验规则明确。
+- [ ] 文件删除和物理清理流程明确。
+- [ ] 多态附件关联的服务层校验要求明确。
+- [ ] 需求文档版本可关联原始源文件。
+- [ ] 旧数据库文件字段迁移映射明确。
+- [ ] 缺失文件和哈希异常有明确处理方式。
+- [ ] 文件凭据不会以明文保存。
+
+---
+
+## 十七、下一阶段
+
+下一阶段进入：
+
+**0007\_ai\_prompt\_domain：AI Prompt 模板与版本管理字段级数据库设计**
+
+预计设计 4 张目标表：
+
+1.  `ai_prompt_templates`
+2.  `ai_prompt_versions`
+3.  `ai_prompt_variables`
+4.  `ai_prompt_execution_snapshots`
+
+重点解决：
+
+*   AI 场景 Prompt 分类；
+*   平台默认 Prompt 与组织级自定义 Prompt；
+*   Prompt 版本管理；
+*   Prompt 发布与回滚；
+*   Prompt 变量定义；
+*   Prompt 执行输入快照；
+*   AI Task 与 Prompt 版本关联；
+*   Prompt 历史可追溯及敏感信息保护。
+
+完成 0007 后，再进入 0008 操作审计、AI 使用量及系统配置领域设计。

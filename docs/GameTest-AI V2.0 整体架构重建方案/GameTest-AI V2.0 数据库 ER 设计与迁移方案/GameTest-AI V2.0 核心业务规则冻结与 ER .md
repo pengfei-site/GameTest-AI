@@ -1,0 +1,721 @@
+# GameTest-AI V2.0 核心业务规则冻结与 ER 关系模型
+
+**文档类型：** 数据库业务规则与关系模型  
+**适用版本：** GameTest-AI V2.0  
+**设计阶段：** 数据库设计冻结  
+**当前状态：** 待业务确认  
+**目标：** 为 PostgreSQL DDL、后端 API 和前端业务流程提供统一依据
+
+---
+
+# 一、V2.0 核心业务主链路
+
+GameTest-AI 的核心不是简单的需求文档管理，而是围绕需求逐步生成、审核和维护测试资产。
+
+建议将核心业务主链路确定为：
+
+```
+用户登录
+   │
+   ▼
+选择组织
+   │
+   ▼
+进入项目
+   │
+   ▼
+上传需求文档
+   │
+   ▼
+生成需求文档版本
+   │
+   ▼
+需求分析
+   │
+   ▼
+问题确认
+   │
+   ▼
+生成测试点
+   │
+   ▼
+测试点审核与维护
+   │
+   ▼
+选择测试点
+   │
+   ▼
+生成测试用例
+   │
+   ▼
+Python 规则校验
+   │
+   ▼
+AI Reviewer 审查
+   │
+   ▼
+人工审核
+   │
+   ▼
+Reviewer 确认
+   │
+   ▼
+形成正式测试用例资产
+```
+
+这条链路是整个系统的数据组织核心。
+
+但必须区分三个概念：
+
+*   业务对象：用户实际管理的需求、测试点、测试用例。
+*   业务批次：一次生成或处理活动。
+*   AI 任务：后台异步执行过程。
+
+三者不能混为一谈。
+
+---
+
+# 二、身份与组织规则
+
+## 2.1 用户账户
+
+用户账户独立于组织存在。
+
+一个用户可以：
+
+*   注册一个账户。
+*   加入多个组织。
+*   在不同组织拥有不同角色。
+*   在不同组织访问不同项目和业务数据。
+
+用户注销或退出组织，不应该直接删除历史业务记录。
+
+## 2.2 组织创建
+
+建议第一版规则：
+
+1.  用户完成邮箱注册和验证。
+2.  用户创建组织。
+3.  创建者自动成为该组织 Owner。
+4.  Owner 可以邀请其他成员。
+5.  成员接受邀请后建立 `memberships` 记录。
+
+## 2.3 角色体系
+
+第一版固定五种角色：
+
+| 角色 | 主要权限 |
+| --- | --- |
+| Owner | 组织全部管理权限 |
+| Admin | 成员、项目和组织配置管理 |
+| Test Lead | 需求、测试点、用例和审核管理 |
+| Tester | 业务数据查看、生成和编辑 |
+| Viewer | 只读访问 |
+
+权限通过权限码控制，不在业务代码中到处硬编码角色名称。
+
+例如：
+
+*   `project.read`
+*   `project.create`
+*   `requirement.update`
+*   `test_point.generate`
+*   `test_point.approve`
+*   `test_case.generate`
+*   `test_case.edit`
+*   `test_case.review`
+*   `organization.member.manage`
+*   `organization.settings.manage`
+
+第一版暂不开放自定义角色编辑器。
+
+---
+
+# 三、需求文档与版本规则
+
+## 3.1 文档主体与文档版本
+
+采用两层结构：
+
+*   `requirement_documents`：文档主体。
+*   `requirement_document_versions`：具体内容版本。
+
+一个文档主体可以拥有多个版本。
+
+示例：
+
+| 文档 | 版本 | 内容 |
+| --- | --- | --- |
+| 战斗系统需求 | V1 | 初始需求 |
+| 战斗系统需求 | V2 | 增加暴击规则 |
+| 战斗系统需求 | V3 | 修改伤害计算 |
+
+## 3.2 版本规则
+
+建议冻结以下规则：
+
+1.  已发布版本不可直接覆盖。
+2.  用户更新文档时创建新版本。
+3.  新版本生成后，旧版本继续保留。
+4.  每次需求分析必须绑定具体文档版本。
+5.  历史分析不随文档更新而改变。
+6.  用户可以查看历史版本。
+7.  删除文档主体时，需要检查关联的分析、测试点和文件，不允许直接级联删除历史资产。
+
+## 3.3 分析与问题确认
+
+`requirement_analyses` 必须关联：
+
+*   organization\_id
+*   project\_id
+*   document\_id
+*   document\_version\_id
+
+问题确认记录必须关联具体分析。
+
+例如：
+
+```
+需求文档 V1
+   └── 分析 A
+        ├── 问题 1：已确认
+        └── 问题 2：待确认
+
+需求文档 V2
+   └── 分析 B
+        ├── 问题 1：已确认
+        └── 问题 2：已重新识别
+```
+
+V2 的分析不能修改 V1 的问题确认历史。
+
+---
+
+# 四、AI 任务规则
+
+## 4.1 三层模型
+
+```
+业务对象
+   │
+   ▼
+业务批次
+   │
+   ▼
+AI Task
+   │
+   ▼
+AI Attempt
+   │
+   ├── Task Events
+   ├── Usage Records
+   └── Prompt Snapshots
+```
+
+每层职责：
+
+| 层级 | 负责内容 |
+| --- | --- |
+| 业务对象 | 保存长期业务资产 |
+| 业务批次 | 保存一次业务生成或处理活动 |
+| AI Task | 管理异步任务 |
+| AI Attempt | 管理一次执行尝试 |
+| Task Event | 记录进度与状态变化 |
+| Usage Record | 记录单次模型调用用量 |
+| Prompt Snapshot | 保存执行时使用的 Prompt 快照 |
+
+## 4.2 重试规则
+
+建议区分三种情况。
+
+**情况 A：系统自动重试**
+
+例如模型请求超时。
+
+*   保留原业务批次。
+*   保留原 AI Task。
+*   新增 Attempt。
+*   保留上一次失败记录。
+*   不覆盖已有 Token 消耗。
+
+**情况 B：用户主动重试失败任务**
+
+*   保留原业务批次。
+*   创建新的执行 Attempt。
+*   保留原始输入和 Prompt 版本。
+*   记录本次重试来源。
+
+**情况 C：用户主动重新生成**
+
+例如用户修改了生成要求，希望重新生成一批测试点。
+
+*   创建新的业务批次。
+*   创建新的 AI Task。
+*   保存新的输入快照。
+*   保留原批次和生成结果。
+
+这样才能准确区分技术重试与业务重新生成。
+
+## 4.3 AI Task 状态
+
+统一使用：
+
+| 状态 | 含义 |
+| --- | --- |
+| pending | 等待提交 |
+| queued | 已进入任务队列 |
+| running | 正在执行 |
+| succeeded | 执行成功 |
+| failed | 执行失败 |
+| canceled | 用户或系统取消 |
+
+状态变化必须由后端任务管理服务控制。
+
+不允许前端直接修改 AI Task 状态。
+
+---
+
+# 五、测试点规则
+
+## 5.1 测试点主体与历史
+
+采用：
+
+*   `test_points`
+*   `test_point_histories`
+*   `test_point_batches`
+
+测试点主体负责当前资产，历史表负责版本追溯，批次负责生成过程。
+
+## 5.2 测试点生成规则
+
+一次测试点生成：
+
+1.  选择需求分析结果。
+2.  创建测试点生成批次。
+3.  创建关联 AI Task。
+4.  执行生成。
+5.  保存生成结果。
+6.  进入审核或维护流程。
+
+生成批次与 AI Task 分开保存。
+
+## 5.3 测试点修改规则
+
+建议：
+
+*   修改测试点内容时生成新的历史版本。
+*   不直接覆盖旧历史。
+*   保留修改来源。
+*   记录修改人和修改时间。
+*   已被测试用例批次引用的测试点，仍然允许后续修改，但不能改变历史批次的输入快照。
+
+## 5.4 测试点与需求分析的关系
+
+需要明确：
+
+一个测试点可以关联多个来源吗？
+
+第一版建议：
+
+*   每个测试点至少关联一个明确的需求分析来源。
+*   暂不支持一个测试点跨多个项目。
+*   多个来源需求的复杂关联后续通过独立关联表扩展。
+
+---
+
+# 六、测试用例生成规则
+
+## 6.1 业务批次
+
+`test_case_generation_batches` 表示一次测试用例生成活动。
+
+需要保存：
+
+*   项目。
+*   来源需求或分析上下文。
+*   批次名称。
+*   生成参数。
+*   批次状态。
+*   关联 AI Task。
+*   创建者。
+*   创建时间。
+
+## 6.2 批次选点快照
+
+`test_case_batch_points` 必须保存：
+
+*   test\_point\_id
+*   test\_point\_version\_id（建议增加）
+*   point\_content\_snapshot
+*   选点时的必要元数据
+
+原因：
+
+测试点可能在生成用例后发生修改。
+
+如果批次只保存测试点 ID，后续就无法准确还原当时 AI 实际接收到的测试点内容。
+
+因此建议同时保存版本引用和内容快照。
+
+## 6.3 候选用例与版本
+
+采用：
+
+*   `test_case_candidates`
+*   `test_case_versions`
+
+候选用例表示长期存在的业务对象。
+
+用例版本表示具体内容。
+
+例如：
+
+| 候选用例 | 版本 | 状态 |
+| --- | --- | --- |
+| 验证暴击伤害 | V1 | 已审核 |
+| 验证暴击伤害 | V2 | 待审核 |
+| 验证暴击伤害 | V3 | 草稿 |
+
+候选用例只维护当前版本指针和必要的业务状态。
+
+每个版本的内容不可覆盖。
+
+---
+
+# 七、测试用例审核规则
+
+这是 V2.0 需要重点冻结的业务规则。
+
+## 7.1 审核链路
+
+```
+用例版本创建
+      │
+      ▼
+Python 规则校验
+      │
+      ▼
+AI Reviewer
+      │
+      ▼
+人工审核
+      │
+      ▼
+Reviewer 确认
+      │
+      ▼
+最终审核状态
+```
+
+四种审核行为独立保存记录。
+
+不能将四种结果合并到一个审核字段中。
+
+## 7.2 审核结果绑定版本
+
+每条审核记录必须关联：
+
+*   organization\_id
+*   test\_case\_candidate\_id
+*   test\_case\_version\_id
+*   审核主体
+*   审核结论
+*   审核时间
+
+尤其不能只关联 `test_case_candidate_id`。
+
+## 7.3 新版本产生后的审核状态
+
+建议规则：
+
+假设 V1 已经审核通过，用户修改后产生 V2。
+
+| 版本 | 审核状态 |
+| --- | --- |
+| V1 | 保留已通过 |
+| V2 | 新版本待审核 |
+
+不能因为 V1 通过就自动将 V2 设置为通过。
+
+候选用例的整体状态应根据当前版本状态计算或更新。
+
+## 7.4 人工修改后的处理
+
+建议：
+
+*   人工修改创建新版本。
+*   新版本自动进入待校验状态。
+*   旧版本审核结果继续保留。
+*   新版本必须重新执行 Python 校验。
+*   是否重新执行 AI Reviewer，由审核策略决定。
+*   人工审核必须针对新版本重新确认。
+
+## 7.5 Reviewer 确认
+
+建议 Reviewer 确认只针对明确的审核记录或版本。
+
+确认结果不能覆盖历史确认记录。
+
+如允许多次确认，需要记录每次确认的时间、操作者和确认结果。
+
+---
+
+# 八、文件生命周期规则
+
+文件管理与业务对象分离。
+
+建议生命周期：
+
+```
+上传中
+  │
+  ▼
+校验文件
+  │
+  ▼
+available
+  │
+  ▼
+业务引用
+  │
+  ▼
+解除引用
+  │
+  ▼
+pending_delete
+  │
+  ▼
+延迟清理
+  │
+  ▼
+deleted
+```
+
+规则：
+
+1.  文件元数据和物理存储对象分离。
+2.  一个文件可以被多个业务对象引用。
+3.  删除一个业务对象不应直接删除共享文件。
+4.  解除最后一个有效引用后才进入待删除状态。
+5.  延迟清理前重新检查引用。
+6.  删除文件后保留必要的审计信息。
+7.  需求文档版本需要保留解析内容快照，不能只依赖原始文件。
+
+第一版建议默认 24 小时延迟清理，具体期限允许部署配置调整。
+
+---
+
+# 九、Prompt 规则
+
+Prompt 管理采用：
+
+*   `ai_prompt_templates`
+*   `ai_prompt_versions`
+*   `ai_prompt_variables`
+*   `ai_prompt_execution_snapshots`
+
+规则：
+
+1.  平台可以提供默认模板。
+2.  组织可以在允许范围内创建自己的模板。
+3.  已发布版本不可直接修改。
+4.  修改已发布 Prompt 时创建新版本。
+5.  新任务使用当前有效发布版本。
+6.  历史任务保留原 Prompt 版本和执行快照。
+7.  普通重试默认使用原执行快照。
+8.  用户主动重新生成时，根据新任务配置生成新的执行快照。
+9.  敏感内容不允许无条件明文写入快照。
+
+---
+
+# 十、审计与 AI 用量规则
+
+## 10.1 操作审计
+
+第一版记录：
+
+*   登录成功与失败。
+*   密码和认证信息变更。
+*   组织成员管理。
+*   角色与权限变更。
+*   项目创建和删除。
+*   需求文档更新。
+*   测试点生成和审核。
+*   测试用例生成、修改和审核。
+*   文件删除。
+*   AI 任务取消。
+*   组织级配置修改。
+
+普通读取操作暂不全部记录，避免产生大量低价值日志。
+
+## 10.2 AI 使用量
+
+一条 `ai_usage_records` 对应一次实际模型调用。
+
+至少记录：
+
+*   组织。
+*   用户（建议增加 `user_id`）。
+*   AI Task。
+*   AI Attempt。
+*   Provider。
+*   Model。
+*   输入 Token。
+*   输出 Token。
+*   总 Token。
+*   耗时。
+*   成本。
+*   成本来源。
+*   调用结果。
+
+用户和项目可以通过 AI Task 或业务批次追溯。
+
+如果需要直接按用户和项目进行高频统计，可以增加冗余归属字段，但必须保证其与任务归属一致。
+
+---
+
+# 十一、ER 关系模型
+
+以下为 V2.0 的逻辑关系模型。它表达业务实体之间的主要关联，不代表完整 SQL 外键定义。
+
+## 11.1 身份与组织
+
+```
+erDiagram
+    USERS ||--o{ MEMBERSHIPS : joins
+    ORGANIZATIONS ||--o{ MEMBERSHIPS : contains
+    ROLES ||--o{ MEMBERSHIPS : assigned
+    ROLES ||--o{ ROLE_PERMISSIONS : has
+    PERMISSIONS ||--o{ ROLE_PERMISSIONS : grants
+    USERS ||--o{ USER_SESSIONS : owns
+    USERS ||--o{ USER_PREFERENCES : configures
+```
+
+## 11.2 项目与需求
+
+```
+erDiagram
+    ORGANIZATIONS ||--o{ PROJECTS : owns
+    PROJECTS ||--o{ REQUIREMENT_DOCUMENTS : contains
+    REQUIREMENT_DOCUMENTS ||--o{ REQUIREMENT_DOCUMENT_VERSIONS : versions
+    PROJECTS ||--o{ REQUIREMENT_ANALYSES : contains
+    REQUIREMENT_DOCUMENT_VERSIONS ||--o{ REQUIREMENT_ANALYSES : analyzed
+    REQUIREMENT_ANALYSES ||--o{ REQUIREMENT_QUESTION_RESOLUTIONS : resolves
+```
+
+## 11.3 AI 任务与用量
+
+```
+erDiagram
+    AI_PROVIDERS ||--o{ AI_MODEL_CONFIGS : provides
+    AI_TASKS ||--o{ AI_TASK_ATTEMPTS : attempts
+    AI_TASKS ||--o{ AI_TASK_EVENTS : emits
+    AI_TASK_ATTEMPTS ||--o{ AI_USAGE_RECORDS : consumes
+    AI_TASK_ATTEMPTS ||--o{ AI_PROMPT_EXECUTION_SNAPSHOTS : executes
+    AI_MODEL_CONFIGS ||--o{ AI_USAGE_RECORDS : used_by
+```
+
+## 11.4 测试点
+
+```
+erDiagram
+    REQUIREMENT_ANALYSES ||--o{ TEST_POINT_BATCHES : generates
+    TEST_POINT_BATCHES ||--o{ TEST_POINTS : produces
+    TEST_POINTS ||--o{ TEST_POINT_HISTORIES : versions
+```
+
+## 11.5 测试用例与审核
+
+```
+erDiagram
+    TEST_CASE_GENERATION_BATCHES ||--o{ TEST_CASE_BATCH_POINTS : selects
+    TEST_CASE_GENERATION_BATCHES ||--o{ TEST_CASE_CANDIDATES : produces
+    TEST_CASE_CANDIDATES ||--o{ TEST_CASE_VERSIONS : versions
+    TEST_CASE_VERSIONS ||--o{ TEST_CASE_VALIDATIONS : validates
+    TEST_CASE_VERSIONS ||--o{ TEST_CASE_REVIEW_RECORDS : reviewed_by_ai
+    TEST_CASE_VERSIONS ||--o{ TEST_CASE_MANUAL_REVIEWS : reviewed_by_user
+    TEST_CASE_VERSIONS ||--o{ TEST_CASE_REVIEW_CONFIRMATIONS : confirmed
+```
+
+## 11.6 文件、Prompt 与审计
+
+```
+erDiagram
+    STORED_FILES ||--o{ FILE_STORAGE_OBJECTS : stored_as
+    STORED_FILES ||--o{ FILE_ATTACHMENTS : attached
+    FILE_STORAGE_CONFIGS ||--o{ FILE_STORAGE_OBJECTS : configures
+    AI_PROMPT_TEMPLATES ||--o{ AI_PROMPT_VERSIONS : versions
+    AI_PROMPT_VERSIONS ||--o{ AI_PROMPT_VARIABLES : defines
+    AI_PROMPT_VERSIONS ||--o{ AI_PROMPT_EXECUTION_SNAPSHOTS : executed
+    ORGANIZATIONS ||--o{ AUDIT_LOGS : records
+```
+
+---
+
+# 十二、数据库建模前必须处理的结构调整
+
+本轮审查发现，前面的表清单虽然完整，但有几个关系还需要正式补齐。
+
+| 编号 | 调整项 | 建议 |
+| --- | --- | --- |
+| ER-01 | `test_point_histories` 版本唯一性 | 增加组织、测试点和版本号联合唯一约束 |
+| ER-02 | `test_case_batch_points` 历史引用 | 增加 `test_point_version_id` |
+| ER-03 | `ai_usage_records` 用户归属 | 建议增加 `user_id`，记录发起调用的用户 |
+| ER-04 | `ai_prompt_execution_snapshots` 任务归属 | 关联具体 Attempt，允许一次 Attempt 有多个 Prompt 执行 |
+| ER-05 | `test_case_candidates.current_version_id` | 使用复合外键确保版本属于当前候选 |
+| ER-06 | `file_attachments` 多态关系 | 由文件服务校验资源存在和组织一致性 |
+| ER-07 | AI Task 与业务批次 | 需要明确一对多还是一对一，避免把任务 ID 固定在不适合的字段中 |
+| ER-08 | 需求分析与测试点来源 | 明确测试点是否允许多个需求分析来源 |
+| ER-09 | 审核记录 | 明确审核记录与 Reviewer 确认记录的关联关系 |
+| ER-10 | 组织成员角色 | 第一版建议每个组织成员一个主角色，预留未来多角色扩展 |
+
+以上调整需要进入正式字段级设计，不能只停留在关系图中。
+
+---
+
+# 十三、业务规则冻结清单
+
+以下是本轮推荐基线。
+
+| 规则 | 推荐决定 |
+| --- | --- |
+| 用户是否可以加入多个组织 | 是 |
+| 一个组织是否可以有多个 Owner | 是 |
+| 需求文档是否保留版本 | 是 |
+| 文档版本是否允许覆盖 | 否 |
+| 历史分析是否绑定文档版本 | 是 |
+| AI Task 与业务 Batch 是否分离 | 是 |
+| 自动重试是否创建新业务批次 | 否 |
+| 用户主动重新生成是否保留旧批次 | 是 |
+| 测试点是否保留历史版本 | 是 |
+| 用例是否保留历史版本 | 是 |
+| 审核是否绑定具体用例版本 | 是 |
+| 新版本是否继承旧版本审核通过状态 | 否 |
+| 人工修改是否产生新版本 | 是 |
+| Prompt 发布后是否允许覆盖 | 否 |
+| AI 用量是否按调用粒度记录 | 是 |
+| 文件是否立即物理删除 | 否 |
+| 用户主题是否支持跟随系统 | 是 |
+| SaaS 与独立部署是否共用业务模型 | 是 |
+
+---
+
+# 十四、下一阶段交付标准
+
+业务规则确认后，进入 PostgreSQL DDL 设计。
+
+DDL 设计需要交付：
+
+1.  完整 PostgreSQL 建表 SQL。
+2.  主键、外键和复合外键。
+3.  唯一约束与检查约束。
+4.  索引设计。
+5.  初始角色与权限数据。
+6.  初始平台配置数据。
+7.  Alembic Migration 目录和迁移顺序。
+8.  数据库初始化与回滚方案。
+9.  旧 SQLite 到 PostgreSQL 的迁移映射。
+10.  数据库约束自动化测试。
+
+**冻结原则：** 只有经过确认的业务规则才能进入正式 DDL。尚未确认的规则必须标记为待定，不应由开发者在实现时自行猜测。
