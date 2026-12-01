@@ -38,6 +38,13 @@ class TestCaseGenerationIntegration(unittest.TestCase):
     """
 
     def setUp(self):
+        self.ai_review_patcher = patch.object(
+            generation_service,
+            "AI_REVIEW_ENABLED",
+            True,
+        )
+        self.ai_review_patcher.start()
+
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path = Path(self.temp_dir.name) / "generation_test.db"
 
@@ -94,6 +101,7 @@ class TestCaseGenerationIntegration(unittest.TestCase):
         for patcher in reversed(self.connection_patches):
             patcher.stop()
 
+        self.ai_review_patcher.stop()
         self.temp_dir.cleanup()
 
     # ==================================================
@@ -601,6 +609,49 @@ class TestCaseGenerationIntegration(unittest.TestCase):
         print("  候选 2：", second_reviewer["overall_status"])
         print("最终批次状态：", batch["status"])
         print("==========================================")
+
+    def test_generation_skips_reviewer_when_disabled(self):
+        generation_mock = self._build_generation_result()
+
+        with patch.object(
+            generation_service,
+            "AI_REVIEW_ENABLED",
+            False,
+        ):
+            with patch.object(
+                generation_service,
+                "generate_testcases",
+                return_value=generation_mock,
+            ):
+                with patch.object(
+                    generation_service,
+                    "review_testcases",
+                ) as reviewer_mock:
+                    result = generation_service.run_testcase_generation(
+                        project_id="project-1",
+                        requirement_analysis_id="analysis-1",
+                        test_point_batch_id="point-batch-1",
+                    )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["status"], "completed")
+        reviewer_mock.assert_not_called()
+
+        candidates = self._get_candidates(result["batch_id"])
+        self.assertEqual(len(candidates), 2)
+
+        for candidate in candidates:
+            version = test_case_candidate_repository.list_candidate_versions(
+                candidate["id"]
+            )[0]
+            self.assertEqual(
+                self._get_quality_counts(candidate["id"], version["id"]),
+                (1, 0),
+            )
+
+        candidate_results = result["point_results"][0]["candidate_results"]
+        self.assertTrue(all(item["success"] for item in candidate_results))
+        self.assertTrue(all(item["review_report"] is None for item in candidate_results))
 
     # ==================================================
     # 6. 没有已审核测试点时不创建批次
