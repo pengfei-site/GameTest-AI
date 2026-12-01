@@ -259,9 +259,21 @@
 - **用户已确认：第一版 Session 固定有效期为 7 天。** 创建 Session 时以数据库当前时间为基准计算 `expires_at`，即 `expires_at = 数据库当前时间 + 7 天`；认证请求按数据库当前时间校验是否过期。该 7 天是第一版已确认规则，后续如需配置化或调整时长，应另行评估并明确版本策略。
 - 固定有效期模式下，第一版不需要为普通认证请求更新 `expires_at`。
 - **用户已确认：`last_used_at` 采用 5 分钟节流更新。** 认证成功后，只有当距离该 Session 上次记录的 `last_used_at` 已超过 5 分钟时，才更新为数据库当前时间；未超过 5 分钟则不写入。该字段用于记录最近使用时间，不参与 Session 是否有效的判断。
-- 节流更新应以数据库时间和原子条件更新实现，避免并发请求造成无意义的重复写入；具体 SQL、条件更新和并发细节在 DDL/服务实现阶段落实。
+- **用户已确认 `last_used_at` 的原子更新与并发方案：** 认证通过基础 Session 校验后，采用单条条件 `UPDATE` 实现 5 分钟节流，不采用先 `SELECT` 判断再 `UPDATE` 的两步写法。条件以数据库实际当前时间判断 `last_used_at` 是否早于当前时间减 5 分钟；满足条件时将 `last_used_at` 更新为数据库当前时间。
+- 时间函数采用 PostgreSQL `clock_timestamp()`，避免使用代表事务开始时间的 `CURRENT_TIMESTAMP` 作为 5 分钟节流判断时钟。参考实现：
+```sql
+UPDATE user_sessions
+SET last_used_at = clock_timestamp()
+WHERE id = :session_id
+  AND revoked_at IS NULL
+  AND expires_at > clock_timestamp()
+  AND last_used_at < clock_timestamp() - INTERVAL '5 minutes';
+```
+- 并发请求依靠 PostgreSQL 行级更新锁及 `READ COMMITTED` 下等待后对 UPDATE 条件的重新检查保证节流正确性；同一 Session 的并发请求中，先成功更新并提交的请求刷新时间，后续请求重新检查后通常不再满足 5 分钟条件。
+- Session 创建时必须将 `last_used_at` 初始化为数据库当前时间，避免 NULL 导致节流条件不成立。条件 UPDATE 影响行数为 0 仅表示本次未执行更新时间刷新（例如尚未超过 5 分钟，或记录已撤销/过期）；不能仅凭该结果判定认证失败。Session 的完整认证判定仍须独立校验 Token Hash、Session 撤销/过期状态及所属 User 当前状态。
+- 上述 SQL 为原子更新方案的参考形式；参数绑定、实际认证事务边界及执行位置在服务实现阶段落实。
 - **用户已确认第一版 Session 历史记录保留策略：** 已撤销或已过期的 Session 历史记录保留 90 天，超过保留期后由定期清理任务物理删除；尚未过期且未撤销的有效 Session 不得被清理。该清理任务仅负责历史记录清理，不替代认证时对撤销状态、过期时间及 User 状态的实时校验。具体清理 SQL、批次大小、执行频率及清理任务并发控制在实现阶段细化。
-- **AUTH-06 当前已确认范围包括：** Session 有效性、用户状态联动、用户级作用域、`last_used_at` 命名、第一版采用单 Token Session 模型、固定 7 天有效期且不自动续期、`last_used_at` 采用 5 分钟节流更新、单设备/全设备登出的行为语义、已撤销/已过期 Session 历史记录保留 90 天，以及 User 删除后 Session 历史仍保留至 90 天期限届满。User 删除后的外键关联/匿名化实现、登出接口细节、会话清理任务的具体实现及 `last_used_at` 节流更新的具体 SQL/并发实现仍需后续细化。
+- **AUTH-06 当前已确认范围包括：** Session 有效性、用户状态联动、用户级作用域、`last_used_at` 命名、第一版采用单 Token Session 模型、固定 7 天有效期且不自动续期、`last_used_at` 采用 5 分钟节流及单条条件 UPDATE 原子并发方案、单设备/全设备登出的行为语义、已撤销/已过期 Session 历史记录保留 90 天，以及 User 删除后 Session 历史仍保留至 90 天期限届满。User 删除后的外键关联/匿名化实现、登出接口细节及会话清理任务的具体实现仍需后续细化。
 - **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
 
 ### AUTH-04 第二轮处理结论
@@ -631,6 +643,7 @@
 | 19 | 身份、组织与权限（AUTH-06 单设备与全设备登出） | 用户确认单设备登出仅撤销当前 Session；全设备登出撤销该用户全部尚未撤销的 Session，完成后所有设备均须重新登录；接口实现细节待细化 |
 | 20 | 身份、组织与权限（AUTH-06 Session 历史记录保留） | 用户确认已撤销或已过期的 Session 历史记录保留 90 天，超过保留期由定期任务物理删除；有效 Session 不得清理；清理任务具体实现待细化 |
 | 21 | 身份、组织与权限（AUTH-06 User 删除后的 Session 历史保留） | 用户确认 User 删除后，其已撤销或已过期的 Session 历史仍保留至 90 天期限届满；删除事务先撤销全部尚未撤销的 Session；现有 user_sessions.user_id ON DELETE CASCADE 与保留规则冲突，外键关联/匿名化实现待正式设计阶段确定 |
+| 22 | 身份、组织与权限（AUTH-06 last_used_at 原子更新与并发） | 用户确认采用单条条件 UPDATE 实现 5 分钟节流；使用 clock_timestamp()；依靠 PostgreSQL 行锁及 READ COMMITTED 条件重新检查处理并发；创建 Session 时初始化 last_used_at；UPDATE 影响 0 行不单独代表认证失败 |
 
 ---
 
