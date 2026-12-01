@@ -254,8 +254,11 @@
 - 当前正式 DDL 使用 `users` 外键 `ON DELETE CASCADE`；用户删除时 Session 行可能随用户记录删除。已确认的账户删除规则仍要求在删除事务中先撤销全部有效 Session，再执行删除/清理；正式设计同步时需明确撤销与级联删除的先后关系及其审计/历史保留要求。
 - **用户已确认：第一版不单独设计 Refresh Token，采用单 Token Session 模型。** 一个 Session 对应一个随机、不可预测的 Session Token；该 Token 直接用于认证，数据库仅保存其 `token_hash`，不区分 Access Token 与 Refresh Token。
 - 第一版不新增独立 Refresh Token 字段或表，也不引入独立 Refresh Token 的有效期、轮换、重放检测及撤销机制。若未来出现移动端多端令牌体系、第三方 API 无状态认证等明确需求，再单独评估双 Token 架构。
-- **本次确认不等于确认 Session 续期策略。** Session 是否续期、采用固定有效期还是滑动有效期、续期时是否轮换 Token，均保持待决策，不在本次结论中预设。
-- **AUTH-06 当前已确认范围包括：** Session 有效性、用户状态联动、用户级作用域、`last_used_at` 命名，以及第一版采用单 Token Session 模型。单设备/全设备登出具体接口、会话清理保留策略、`last_used_at` 更新频率及并发写入方式仍需后续细化。
+- **用户已确认采纳方案 A：第一版采用固定有效期，不自动续期。** 创建 Session 时使用数据库时间计算并写入 `expires_at`；普通认证请求不延长 `expires_at`；Session 到期后立即失效，用户需要重新登录；不因用户持续活跃而自动延长会话。
+- 过期 Session 的清理任务仅负责历史记录清理，不参与认证有效性判断。认证请求仍须独立校验 `expires_at` 是否晚于数据库当前时间。
+- **Session 有效期的具体时长尚未确认。** 本次仅确认固定有效期和不自动续期，不预设有效期为几天或其他具体时长。
+- 固定有效期模式下，第一版不需要为普通认证请求更新 `expires_at`；`last_used_at` 的更新频率及并发写入方式仍需后续细化。
+- **AUTH-06 当前已确认范围包括：** Session 有效性、用户状态联动、用户级作用域、`last_used_at` 命名、第一版采用单 Token Session 模型，以及固定有效期且不自动续期。单设备/全设备登出具体接口、Session 有效期具体时长、会话清理保留策略、`last_used_at` 更新频率及并发写入方式仍需后续细化。
 - **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
 
 ### AUTH-04 第二轮处理结论
@@ -619,6 +622,7 @@
 | 13 | 身份、组织与权限（AUTH-05 邀请生命周期） | 用户确认同一组织同一规范化邮箱仅允许一条有效待处理邀请；重新发送创建新记录并撤销旧邀请、保留历史；默认有效期 7 天，以数据库时间判定过期；确认 pending/accepted/revoked/expired 四态及单向终态转换；确认已有 Membership 不存在/active/removed/suspended 四种接受处理规则；确认字段统一为 invited_email、invited_email_normalized、invited_by_user_id，并补充 status、updated_at；确认状态与时间戳映射、互斥规则及数据库时间过期校验边界；确认邀请对象 Advisory Lock、邀请行锁、Membership 行锁、Membership 唯一约束兜底、pending 部分唯一索引及事务回滚边界；待同步正式设计 |
 | 14 | 身份、组织与权限（AUTH-06 Session 生命周期） | 用户确认 Session 认证必须同时校验 Token Hash、未撤销、未过期及 User 当前为 active；用户停用/删除时同一事务撤销全部有效 Session，恢复账户不恢复旧 Session；确认 Session 为用户级且采用 last_used_at；待同步正式设计并细化 Refresh Token、登出接口及清理策略 |
 | 15 | 身份、组织与权限（AUTH-06 Refresh Token 方案） | 用户确认第一版不单独设计 Refresh Token，采用单 Token Session 模型；不新增独立 Refresh Token 字段/表或轮换机制；Session 续期、固定/滑动有效期及续期时是否轮换 Token 仍待决策 |
+| 16 | 身份、组织与权限（AUTH-06 Session 固定有效期） | 用户确认第一版采用固定有效期，不自动续期；创建时使用数据库时间写入 expires_at，普通认证请求不延长，到期后重新登录；具体有效期时长仍待决策 |
 
 ---
 
