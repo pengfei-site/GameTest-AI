@@ -176,7 +176,7 @@ CREATE TABLE test_point_batches (
     CONSTRAINT fk_test_point_batches_requested_by
         FOREIGN KEY (requested_by)
         REFERENCES users(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     CONSTRAINT ck_test_point_batches_number
         CHECK (batch_number > 0),
@@ -274,12 +274,12 @@ CREATE TABLE test_points (
     CONSTRAINT fk_test_points_created_by
         FOREIGN KEY (created_by)
         REFERENCES users(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     CONSTRAINT fk_test_points_updated_by
         FOREIGN KEY (updated_by)
         REFERENCES users(id)
-        ON DELETE SET NULL
+        ON DELETE RESTRICT
 );
 ```
 
@@ -391,7 +391,7 @@ CREATE TABLE test_point_histories (
     CONSTRAINT fk_test_point_histories_created_by
         FOREIGN KEY (created_by)
         REFERENCES users(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     CONSTRAINT ck_test_point_histories_version
         CHECK (version_number > 0)
@@ -933,3 +933,7 @@ REFERENCES test_points(
 本阶段不负责测试用例生成，也不负责测试点 AI Prompt 的管理。
 
 下一阶段会在测试点历史版本基础上建立测试用例生成、版本管理、校验和审核体系。
+
+#### User 历史操作者外键保留规则（AUTH-06）
+
+test_point_batches.requested_by、test_points.created_by、test_points.updated_by、test_point_histories.created_by 均为历史操作者关联，统一采用 ON DELETE RESTRICT。User 逻辑删除后保留原 User UUID；相关历史记录达到各自合法清理条件并完成清理后，才可评估 User 最终物理删除。本规则不改变字段当前 NULL 属性，也不擅自统一字段命名。
