@@ -241,7 +241,20 @@
   - 接受、撤销、重新发送等并发操作由先取得对象锁并成功提交的一方决定旧邀请最终状态；后续事务必须重新读取状态并据此成功或拒绝。任何 Membership 写入失败均回滚整个事务，不能留下已接受但未建立成员关系的邀请。
 - **AUTH-05 业务规则、状态约束及并发控制方案均已由用户确认；待正式设计同步与实现细化。**
 - **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
-| AUTH-06 | Session 撤销及失效机制尚需完整核对 | 字段遗漏 | 待细化 |
+| AUTH-06 | Session 生命周期、账户状态联动及字段命名已确认；正式设计仍需同步并细化执行方式 | 生命周期/文档同步缺口 | 已确认，待同步与实现细化 |
+
+### AUTH-06 Session 撤销及失效机制处理结论
+
+- **用户已确认采纳 Session 有效性及 User 状态联动规则：** Session 必须同时满足记录存在、Token Hash 匹配、`revoked_at IS NULL`、`expires_at` 晚于数据库当前时间，以及所属 User 的 `status = 'active'`，才可通过认证。
+- 每次认证请求均须校验所属 User 当前状态，不能只依赖账户状态变更时的批量撤销任务；用户被停用后，即使 Session 尚未完成批量撤销，也不得继续通过认证。
+- User 从 `active` 转为 `suspended` 或 `deleted` 时，应在同一事务内撤销该用户全部尚未撤销的 Session。用户恢复为 `active` 后，不恢复历史 Session，须重新登录创建新会话。
+- Session 为用户级会话，不绑定单一 Organization；用户的组织访问权限仍通过 Membership 在具体业务请求中判断。
+- 保持只存储随机 Session Token 的 Hash，不保存可直接使用的原始 Token。登出撤销当前 Session；全设备登出撤销该用户全部有效 Session。过期清理任务仅负责历史记录清理，不能替代认证时的过期判断。
+- **用户已确认字段命名统一采用 `last_used_at`。** DDL 草案中的 `last_seen_at` 应在正式设计同步时改为 `last_used_at`，与全库字段字典保持一致。
+- 当前正式 DDL 使用 `users` 外键 `ON DELETE CASCADE`；用户删除时 Session 行可能随用户记录删除。已确认的账户删除规则仍要求在删除事务中先撤销全部有效 Session，再执行删除/清理；正式设计同步时需明确撤销与级联删除的先后关系及其审计/历史保留要求。
+- 当前模型未定义独立 Refresh Token 字段或表。本轮不擅自增加字段或表；Refresh Token 是否需要独立生命周期，留待后续单独核对。
+- **AUTH-06 当前确认范围仅包括上述 Session 有效性、用户状态联动、用户级作用域及 `last_used_at` 命名。** Refresh Token 语义、单设备/全设备登出具体接口、会话清理保留策略、`last_used_at` 更新频率及并发写入方式仍需后续细化。
+- **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
 
 ### AUTH-04 第二轮处理结论
 
@@ -602,6 +615,7 @@
 | 11 | 身份、组织与权限（AUTH-03） | 用户确认 `permissions.scope` 为 `organization` / `platform` 两类及 Role/Permission 分配规则；作用域组合强制约束的具体实现待细化，正式设计文件待同步 |
 | 12 | 身份、组织与权限（AUTH-04 并发保护） | 用户确认采用 `READ COMMITTED`、独立 SQL 锁定组织后统计 Owner、多组织按固定顺序加锁及并发失败整事务重试规则；仅更新复核记录 |
 | 13 | 身份、组织与权限（AUTH-05 邀请生命周期） | 用户确认同一组织同一规范化邮箱仅允许一条有效待处理邀请；重新发送创建新记录并撤销旧邀请、保留历史；默认有效期 7 天，以数据库时间判定过期；确认 pending/accepted/revoked/expired 四态及单向终态转换；确认已有 Membership 不存在/active/removed/suspended 四种接受处理规则；确认字段统一为 invited_email、invited_email_normalized、invited_by_user_id，并补充 status、updated_at；确认状态与时间戳映射、互斥规则及数据库时间过期校验边界；确认邀请对象 Advisory Lock、邀请行锁、Membership 行锁、Membership 唯一约束兜底、pending 部分唯一索引及事务回滚边界；待同步正式设计 |
+| 14 | 身份、组织与权限（AUTH-06 Session 生命周期） | 用户确认 Session 认证必须同时校验 Token Hash、未撤销、未过期及 User 当前为 active；用户停用/删除时同一事务撤销全部有效 Session，恢复账户不恢复旧 Session；确认 Session 为用户级且采用 last_used_at；待同步正式设计并细化 Refresh Token、登出接口及清理策略 |
 
 ---
 
