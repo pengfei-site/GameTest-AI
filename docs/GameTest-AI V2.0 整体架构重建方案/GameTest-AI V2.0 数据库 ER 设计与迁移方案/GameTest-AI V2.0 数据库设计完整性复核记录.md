@@ -650,6 +650,7 @@ WHERE id = :session_id
 | 22 | 身份、组织与权限（AUTH-06 last_used_at 原子更新与并发） | 用户确认采用单条条件 UPDATE 实现 5 分钟节流；使用 clock_timestamp()；依靠 PostgreSQL 行锁及 READ COMMITTED 条件重新检查处理并发；创建 Session 时初始化 last_used_at；UPDATE 影响 0 行不单独代表认证失败 |
 | 23 | 身份、组织与权限（AUTH-06 Session 历史清理执行策略） | 用户确认清理任务每天执行一次，每批最多删除 1000 条符合 90 天保留期的已撤销/已过期 Session；超出批次上限的记录由后续执行继续处理；有效 Session 不得清理；具体 SQL、调度时区、批次排序、失败重试及并发控制待实现阶段细化 |
 | 24 | 身份、组织与权限（AUTH-06 User 删除与 Session 历史关联） | 用户确认采用方案 A：User 删除采用逻辑删除并执行必要匿名化，保留 User UUID/历史关联；同一事务撤销其全部尚未撤销的 Session；Session 历史保留满 90 天并清理后，User 最终物理删除由独立流程处理；匿名化字段、最终物理删除准入条件及全库外键依赖仍待正式设计阶段核实 |
+| 25 | 身份、组织与权限（AUTH-06 Membership 与邀请记录处理） | 用户确认 User 逻辑删除时将其 active/suspended Membership 更新为 removed 并保留历史；撤销该用户发出的 pending 邀请，保留 accepted/revoked/expired 历史；删除前按 Organization 主键升序锁定全部所属组织并检查有效 Owner，任何组织将失去最后一个有效 Owner 时拒绝删除；所有相关变更须在同一事务内原子执行 |
 
 ---
 
@@ -683,3 +684,16 @@ WHERE id = :session_id
 - 本项不等于冻结审计日志的整体保留期限；安全审计、普通业务审计、AI 使用量等数据的保留期限仍需单独确定。
 - 审计日志字段命名及类型差异（例如 `ip_address/source_ip`、`actor_type` 枚举、`resource_id` 类型、`metadata` NULL 约束、`correlation_id` 是否纳入 DDL）仍待正式设计统一。
 - **本项只更新复核记录；未修改正式 ER、字段字典、DDL、迁移脚本或数据库。**
+
+
+
+### AUTH-06 User 逻辑删除后的 Membership 与邀请处理（第三项确认）
+
+- **用户已确认：** User 逻辑删除时，将该用户所有状态为 `active` 和 `suspended` 的 Membership 更新为 `removed`，保留 Membership 原记录及其历史关联；已经为 `removed` 的 Membership 保持原状态。
+- 此规则用于避免已删除 User 的 Membership 继续以活跃或停用成员身份出现在组织成员管理流程中，同时保留成员关系历史；不物理删除 Membership，也不因 User 逻辑删除而删除组织或其他成员数据。
+- **用户已确认：** User 逻辑删除时，撤销该用户作为发起人的所有 `pending` Organization Invitation；已 `accepted`、`revoked` 或 `expired` 的邀请记录均保留原状态及历史关联。
+- 邀请记录中的发起人 User UUID 保留，不因逻辑删除而清空；待处理邀请撤销应遵循 AUTH-05 已确认的邀请生命周期并发锁、行锁、数据库时间和状态迁移规则。
+- **Owner 保护前置条件：** User 删除流程必须先覆盖该用户所属的全部组织，按 Organization 主键稳定升序锁定组织记录，并在锁定后通过独立 SQL 重新统计有效 Owner。若删除该 User 会导致任一组织失去最后一个有效 Owner，则整个删除操作必须拒绝；应先完成 Owner 转移或补充其他有效 Owner。
+- Owner 检查、User 状态改为 `deleted`、Membership 状态更新、该用户发起的待处理邀请撤销、Session 撤销及已确认的去标识化/审计脱敏操作，必须在同一事务中保持原子性；任何步骤失败均回滚整个事务，不能留下部分删除状态。
+- Membership 及邀请的具体字段、状态约束和外键行为仍须在正式设计同步阶段统一核对；尤其 DDL 草案与字段字典在邀请人字段命名上存在差异（`invited_by` / `invited_by_user_id`），不得将本次确认误认为已完成正式文件修订。
+- **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
