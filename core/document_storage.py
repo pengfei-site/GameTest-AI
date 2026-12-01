@@ -11,7 +11,7 @@ DOCUMENT_STORAGE_DIR = BASE_DIR / "data" / "documents"
 def save_original_document(project_id: str, document_id: str, file_name: str, file_bytes: bytes) -> str:
     """按项目和版本保存原始上传文件，返回相对项目根目录的路径。"""
     suffix = Path(file_name).suffix.lower()
-    if not suffix or suffix not in {".docx", ".pdf", ".md", ".txt"}:
+    if not suffix or suffix not in {".docx", ".pdf", ".xlsx", ".md", ".txt"}:
         raise ValueError("不支持保存该文件类型")
     if not file_bytes:
         raise ValueError("原始文档内容为空")

@@ -1,10 +1,10 @@
-
 from io import BytesIO
 from pathlib import Path
 
 import pymupdf
-
 from docx import Document
+from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 
 def _decode_text(file_bytes: bytes) -> str:
@@ -43,7 +43,7 @@ def parse_document(file_name: str, file_bytes: bytes) -> dict:
     """
     解析游戏策划文档。
 
-    支持：DOCX、PDF、MD、TXT
+    支持：DOCX、PDF、XLSX、MD、TXT
     """
 
     suffix = Path(file_name).suffix.lower()
@@ -56,6 +56,9 @@ def parse_document(file_name: str, file_bytes: bytes) -> dict:
 
     elif suffix == ".pdf":
         return parse_pdf(file_bytes)
+
+    elif suffix == ".xlsx":
+        return parse_xlsx(file_bytes)
 
     elif suffix == ".md":
         return parse_markdown(file_bytes)
@@ -135,6 +138,115 @@ def parse_pdf(file_bytes: bytes) -> dict:
         )
 
     return _build_result(text, "PDF", page_count)
+
+
+def parse_xlsx(file_bytes: bytes) -> dict:
+    """
+    解析 Excel 工作簿。
+
+    每个工作表的首个非空行作为表头，后续非空行按“字段名：值”输出。
+    保留工作表名称和 Excel 原始行号；空工作表和空行会被跳过。
+    公式文本会被保留；若文件包含缓存计算结果，也会一并输出。
+    openpyxl 不负责重新计算公式。
+    """
+
+    try:
+        formula_workbook = load_workbook(
+            BytesIO(file_bytes), data_only=False, read_only=False
+        )
+        value_workbook = load_workbook(
+            BytesIO(file_bytes), data_only=True, read_only=False
+        )
+    except Exception as e:
+        raise ValueError(
+            f"Excel 文件解析失败，文件可能已损坏或格式不正确：{e}"
+        ) from e
+
+    content = []
+
+    try:
+        for formula_sheet in formula_workbook.worksheets:
+            value_sheet = value_workbook[formula_sheet.title]
+            non_empty_rows = []
+
+            for row_index, row in enumerate(
+                formula_sheet.iter_rows(), start=1
+            ):
+                cells = []
+
+                for column_index, cell in enumerate(row, start=1):
+                    cell_value = cell.value
+                    if cell_value is None:
+                        continue
+
+                    if isinstance(cell_value, str):
+                        cell_value = cell_value.strip()
+                        if not cell_value:
+                            continue
+
+                    display_value = str(cell_value)
+
+                    if (
+                        isinstance(cell_value, str)
+                        and cell_value.startswith("=")
+                    ):
+                        cached_value = value_sheet.cell(
+                            row=row_index, column=column_index
+                        ).value
+                        if cached_value is not None:
+                            display_value = (
+                                f"{cell_value}（缓存结果：{cached_value}）"
+                            )
+
+                    cells.append((column_index, display_value))
+
+                if cells:
+                    non_empty_rows.append((row_index, cells))
+
+            if not non_empty_rows:
+                continue
+
+            header_row_number, header_cells = non_empty_rows[0]
+            headers = {}
+            used_headers = set()
+
+            for column_index, header_value in header_cells:
+                header = header_value.strip() or (
+                    f"{get_column_letter(column_index)}列"
+                )
+
+                if header in used_headers:
+                    header = f"{header}_{get_column_letter(column_index)}"
+
+                used_headers.add(header)
+                headers[column_index] = header
+
+            sheet_lines = [
+                f"===== Sheet：{formula_sheet.title} =====",
+                f"[表头行：{header_row_number}] "
+                + " | ".join(
+                    f"{headers[column]}：{value}"
+                    for column, value in header_cells
+                ),
+            ]
+
+            for row_index, cells in non_empty_rows[1:]:
+                fields = [
+                    f"{headers.get(column, get_column_letter(column) + '列')}：{value}"
+                    for column, value in cells
+                ]
+                if fields:
+                    sheet_lines.append(
+                        f"[Excel 行号：{row_index}] " + "；".join(fields)
+                    )
+
+            content.append("\n".join(sheet_lines))
+
+    finally:
+        formula_workbook.close()
+        value_workbook.close()
+
+    return _build_result("\n\n".join(content), "XLSX")
 
 
 def parse_markdown(file_bytes: bytes) -> dict:
