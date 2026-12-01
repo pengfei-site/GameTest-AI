@@ -146,7 +146,7 @@ SYSTEM_PROMPT = """
 def generate_testpoints(
     requirement: RequirementAnalysis
 ) -> TestPointGenerationResult:
-    """生成测试点，由 Python 自动回填规则原文，并执行质量校验和 AI 逻辑审查。"""
+    """生成测试点、执行 Python 质量校验，并按配置决定是否调用 AI Reviewer。"""
 
     # 1. 建立原始业务规则映射
     rule_map = {
