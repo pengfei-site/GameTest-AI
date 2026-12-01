@@ -138,7 +138,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `generation_config` | JSONB | NOT NULL | 生成配置快照 |
 | `selected_point_count` | INTEGER | NOT NULL DEFAULT 0 | 选中测试点数量 |
 | `candidate_count` | INTEGER | NOT NULL DEFAULT 0 | 生成候选用例数量 |
-| `created_by` | UUID | NULL | 创建用户 |
+| `requested_by_user_id` | UUID | NULL | 发起用户 |
 | `started_at` | TIMESTAMPTZ | NULL | 开始时间 |
 | `completed_at` | TIMESTAMPTZ | NULL | 完成时间 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
@@ -332,7 +332,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `source_batch_point_id` | UUID | NULL | 主要来源选点记录 |
 | `current_version_id` | UUID | NULL | 当前用例版本 ID |
 | `status` | VARCHAR(32) | NOT NULL | 候选用例状态 |
-| `created_by` | UUID | NULL | 创建用户 |
+| `created_by_user_id` | UUID | NULL | 创建用户 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
 | `updated_at` | TIMESTAMPTZ | NOT NULL | 更新时间 |
 
@@ -427,7 +427,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `change_type` | VARCHAR(32) | NOT NULL | 版本产生方式 |
 | `change_summary` | TEXT | NULL | 版本变化说明 |
 | `source_task_id` | UUID | NULL | 来源 AI Task |
-| `created_by` | UUID | NULL | 创建用户 |
+| `created_by_user_id` | UUID | NULL | 创建用户 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 版本创建时间 |
 
 ### 8.4 change\_type 类型
@@ -676,10 +676,10 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 
 *   主键：`PRIMARY KEY (id)`。
 *   复合外键：绑定对应候选用例及精确版本。
-*   外键：`reviewer_user_id` 关联用户。
+*   外键：`reviewer_user_id` 关联用户，采用 `ON DELETE RESTRICT`。
 *   审核用户必须属于对应组织，并拥有相应审核权限。
 *   审核人被删除或离开组织后，历史审核记录仍需保留。
-*   建议采用审核人 ID 可空、名称快照保留的方式处理用户删除。
+*   审核人 ID 可空，但一旦写入 User UUID，采用 `ON DELETE RESTRICT` 保留历史关联；名称快照仅作展示补充，不能替代 User 外键。
 
 ### 11.6 索引设计
 
@@ -717,7 +717,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `candidate_id` | UUID | NOT NULL | 候选用例 ID |
 | `version_id` | UUID | NOT NULL | 被确认版本 ID |
 | `review_record_id` | UUID | NULL | AI Reviewer 记录 ID |
-| `reviewer_user_id` | UUID | NULL | Reviewer 用户 ID |
+| `confirmed_by_user_id` | UUID | NULL | Reviewer 确认用户 ID |
 | `decision` | VARCHAR(24) | NOT NULL | 确认结论 |
 | `comment` | TEXT | NULL | 确认意见 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 确认时间 |
@@ -736,7 +736,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 *   主键：`PRIMARY KEY (id)`。
 *   复合外键：绑定候选用例和具体版本。
 *   外键：`review_record_id` 关联 AI Reviewer 记录。
-*   外键：`reviewer_user_id` 关联用户。
+*   外键：`confirmed_by_user_id` 关联用户，采用 `ON DELETE RESTRICT`。
 *   如果填写 `review_record_id`，必须保证对应 AI Reviewer 记录属于相同组织、项目、候选用例和版本。
 *   Reviewer 必须拥有对应组织中的确认权限。
 *   确认记录采用追加方式，不覆盖历史确认。
@@ -1001,3 +1001,14 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 *   旧数据库文件迁移及完整性校验。
 
 本阶段设计完成后，再继续 0007 Prompt 模板与版本管理、0008 审计和系统配置领域设计。
+
+### AUTH-06 历史操作者外键删除策略同步
+
+以下字段统一采用 ON DELETE RESTRICT，保留 User 逻辑删除后的历史 UUID 关联：
+- test_case_generation_batches.requested_by_user_id
+- test_case_candidates.created_by_user_id
+- test_case_versions.created_by_user_id
+- test_case_manual_reviews.reviewer_user_id
+- test_case_reviewer_confirmations.confirmed_by_user_id
+
+本文件现有目标表名称为 test_case_review_confirmations，而已确认的外键清单使用 test_case_reviewer_confirmations。为避免未经确认的表重命名，本次保留本文件现有表名，正式整合时须统一表名。Reviewer 名称快照不能替代 User 外键；User 最终物理删除仍受上述历史记录外键约束。
