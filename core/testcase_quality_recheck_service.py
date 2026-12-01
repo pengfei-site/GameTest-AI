@@ -5,6 +5,7 @@ from core.case_schemas import (
     TestCaseCandidate,
     TestCaseCandidateCollection,
 )
+from config.settings import AI_REVIEW_ENABLED
 from core.schemas import RequirementAnalysis, TestPoint
 from core.testcase_validator import validate_testcases
 from core.testcase_reviewer import review_testcases
@@ -328,18 +329,22 @@ def recheck_testcase_quality(candidate_id: str) -> dict:
         candidate_collection
     )
 
-    reviewer_report = review_testcases(
-        requirement,
-        test_point,
-        candidate_collection,
-    )
+    reviewer_report = None
+    if AI_REVIEW_ENABLED:
+        reviewer_report = review_testcases(
+            requirement,
+            test_point,
+            candidate_collection,
+        )
 
     validation_report_data = validation_report.model_dump(
         mode="json"
     )
 
-    reviewer_report_data = reviewer_report.model_dump(
-        mode="json"
+    reviewer_report_data = (
+        reviewer_report.model_dump(mode="json")
+        if reviewer_report is not None
+        else None
     )
 
     # =========================================================
@@ -376,18 +381,19 @@ def recheck_testcase_quality(candidate_id: str) -> dict:
                 conn=conn,
             )
 
-            # 保存 Reviewer 报告。
-            reviewer_record = quality_repo.create_reviewer_record(
-                candidate_id=candidate_id,
-                candidate_version_id=version_id,
-                report=reviewer_report,
-                conn=conn,
-            )
+            # 仅在 AI Reviewer 启用时保存 Reviewer 报告。
+            if reviewer_report is not None:
+                reviewer_record = quality_repo.create_reviewer_record(
+                    candidate_id=candidate_id,
+                    candidate_version_id=version_id,
+                    report=reviewer_report,
+                    conn=conn,
+                )
 
         # 只有正常退出 with，事务成功提交后，
         # 才能将两份报告标记为保存成功。
         validation_saved = True
-        reviewer_saved = True
+        reviewer_saved = reviewer_record is not None
 
     except _CandidateVersionChangedError as exc:
         return {
@@ -428,7 +434,7 @@ def recheck_testcase_quality(candidate_id: str) -> dict:
     # =========================================================
 
     return {
-        "success": validation_saved and reviewer_saved,
+        "success": validation_saved and (not AI_REVIEW_ENABLED or reviewer_saved),
         "stage": "completed",
         "candidate_id": candidate_id,
         "candidate_version_id": version_id,
@@ -437,6 +443,7 @@ def recheck_testcase_quality(candidate_id: str) -> dict:
         "reviewer_report": reviewer_report_data,
         "validation_saved": validation_saved,
         "reviewer_saved": reviewer_saved,
+        "reviewer_skipped": not AI_REVIEW_ENABLED,
         "validation_record": validation_record,
         "reviewer_record": reviewer_record,
         "error": None,
