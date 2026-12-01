@@ -744,7 +744,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 ### 12.6 索引设计
 
 *   `idx_case_confirmations_version`：`(organization_id, version_id, created_at DESC)`。
-*   `idx_case_confirmations_reviewer`：`(organization_id, reviewer_user_id, created_at DESC)`。
+*   `idx_case_confirmations_reviewer`：`(organization_id, confirmed_by_user_id, created_at DESC)`。
 
 ---
 
