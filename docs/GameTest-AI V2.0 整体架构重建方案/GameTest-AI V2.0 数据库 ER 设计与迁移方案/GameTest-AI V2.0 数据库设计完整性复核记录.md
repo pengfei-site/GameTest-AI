@@ -159,6 +159,15 @@
 - 第一版五种固定角色继续作为平台预置角色；第一版暂不开放组织自定义角色管理界面，但保留数据模型扩展能力。
 - 字段级设计和全库字段字典已有双作用域方向；`0001_identity_organization` DDL 草案仍需补齐 `organization_id`、`is_system` 默认值/约束及两条部分唯一索引。**本次只更新复核记录，未修改正式 DDL 或字段级设计文件。**
 
+### AUTH-03 第二轮处理结论
+
+- **用户已确认：** `permissions.scope` 定义为 `organization` / `platform` 两类，并采用 Role 与 Permission 的作用域分配规则。
+- `permissions` 作为全局权限目录，新增 `scope` 字段；`organization` 表示组织业务权限（例如 `project.create`），`platform` 表示平台管理权限。
+- 五种平台预置业务角色（Owner、Admin、Test Lead、Tester、Viewer）只允许关联 `organization` 权限；组织自定义角色只允许关联 `organization` 权限；真正的平台管理角色只允许关联 `platform` 权限。
+- Role 的作用域与 Permission 的作用域是两个独立维度：平台预置角色定义不意味着其自动拥有平台运维权限。
+- `role_permissions` 必须强制校验 Role 与 Permission 的 scope 组合合法，不能仅依赖前端或普通服务层约定；具体数据库/受控写入实现方式待 DDL 与实现阶段细化。
+- **本次只更新复核记录，未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
+
 ### 已确认结论
 
 - User 独立于 Organization；用户可加入多个组织，并在不同组织拥有不同角色。
@@ -182,7 +191,7 @@
 |---|---|---|---|
 | AUTH-01 | 身份模块 10 张目标表的名称缺口已通过 `0001_identity_organization` DDL 设计（第 13～26 行）、全库字段字典（身份领域第 3.8～3.10 节）及 47 张目标表清单（第 15～40 行）交叉确认；缺失表为 `email_verification_tokens`、`password_reset_tokens` | 清单缺口 | 已解决 |
 | AUTH-02 | 已确认采用平台级与组织级双作用域 Role 模型：`organization_id IS NULL` 表示平台角色，非 NULL 表示组织角色；平台角色 `is_system=TRUE`，组织角色 `is_system=FALSE`；平台 `code` 全局唯一、组织内 `(organization_id, code)` 唯一，使用两条部分唯一索引 | 字段/约束设计 | 已确认，待同步 |
-| AUTH-03 | Role 与 Permission 的作用域一致性需约束 | 关系约束不足 | 待细化 |
+| AUTH-03 | 已确认 `permissions.scope` 使用 `organization` / `platform` 两类；五种平台预置业务角色及组织自定义角色只关联组织权限，真正的平台管理角色只关联平台权限；`role_permissions` 需强制校验作用域组合，具体约束实现待细化 | 关系约束不足 | 已确认，待同步 |
 | AUTH-04 | 最后一个有效 Owner 的并发保护需落实 | 实现阶段待细化 | 已确认规则，待实现细化 |
 | AUTH-05 | 邀请生命周期字段尚需完整核对 | 字段遗漏 | 待细化 |
 | AUTH-06 | Session 撤销及失效机制尚需完整核对 | 字段遗漏 | 待细化 |
@@ -193,7 +202,7 @@
 - 不限制一个组织只能有一个 Owner。
 - 最后一个有效 Owner 的保护必须具备事务级并发控制。
 - 邀请接受后建立 Membership。
-- `role_permissions` 需要联合唯一/联合主键，并校验两端外键和作用域一致性。
+- `role_permissions` 需要联合唯一/联合主键，并校验两端外键和作用域一致性；AUTH-03 已确认 Permission 的 `scope` 分类及 Role/Permission 分配规则，数据库强制约束方式待实现阶段细化。
 - `user_sessions` 至少核对 `user_id`、`token_hash`、`expires_at`，以及撤销、失效机制。
 - AUTH-01 已关闭：`email_verification_tokens` 与 `password_reset_tokens` 是既有 10 张身份表中的正式目标表，不新增表、不合并两种令牌用途。
 
@@ -529,6 +538,7 @@
 | 08 | 操作审计与系统配置 | 完成第一轮审计日志、组织配置、个人偏好和平台配置复核；AS-01～AS-11 登记 |
 | 09 | 身份、组织与权限（AUTH-01） | 从正式 DDL、字段字典和全库目标表清单交叉确认两张令牌表；AUTH-01 关闭 |
 | 10 | 身份、组织与权限（AUTH-02） | 用户确认采用平台级/组织级双作用域 Role 模型；记录最终字段语义与唯一性规则，正式设计文件待同步 |
+| 11 | 身份、组织与权限（AUTH-03） | 用户确认 `permissions.scope` 为 `organization` / `platform` 两类及 Role/Permission 分配规则；作用域组合强制约束的具体实现待细化，正式设计文件待同步 |
 
 ---
 
