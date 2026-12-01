@@ -135,12 +135,32 @@ CREATE TABLE roles (
     name VARCHAR(100) NOT NULL,
     description TEXT,
 
+    organization_id UUID,
+
     is_system BOOLEAN NOT NULL DEFAULT TRUE,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CONSTRAINT uq_roles_code UNIQUE (code)
+    CONSTRAINT fk_roles_organization
+        FOREIGN KEY (organization_id)
+        REFERENCES organizations(id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT ck_roles_scope_system
+        CHECK (
+            (organization_id IS NULL AND is_system = TRUE)
+            OR
+            (organization_id IS NOT NULL AND is_system = FALSE)
+        )
 );
+
+CREATE UNIQUE INDEX uq_roles_platform_code
+    ON roles(code)
+    WHERE organization_id IS NULL;
+
+CREATE UNIQUE INDEX uq_roles_org_code
+    ON roles(organization_id, code)
+    WHERE organization_id IS NOT NULL;
 ```
 
 第一版固定角色：
@@ -167,9 +187,12 @@ CREATE TABLE permissions (
 
     module VARCHAR(50) NOT NULL,
 
+    scope VARCHAR(20) NOT NULL
+        CHECK (scope IN ('organization', 'platform')),
+
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CONSTRAINT uq_permissions_code UNIQUE (code)
+    CONSTRAINT uq_permissions_scope_code UNIQUE (scope, code)
 );
 ```
 
@@ -317,7 +340,7 @@ CREATE TABLE user_sessions (
     user_agent TEXT,
 
     expires_at TIMESTAMPTZ NOT NULL,
-    last_seen_at TIMESTAMPTZ,
+    last_used_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     revoked_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -328,7 +351,7 @@ CREATE TABLE user_sessions (
     CONSTRAINT fk_user_sessions_user
         FOREIGN KEY (user_id)
         REFERENCES users(id)
-        ON DELETE CASCADE
+        ON DELETE RESTRICT
 );
 
 CREATE INDEX idx_user_sessions_user
@@ -445,7 +468,10 @@ CREATE TABLE organization_invitations (
 
     token_hash TEXT NOT NULL,
 
-    invited_by UUID NOT NULL,
+    invited_by_user_id UUID NOT NULL,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'accepted', 'revoked', 'expired')),
 
     expires_at TIMESTAMPTZ NOT NULL,
 
@@ -453,6 +479,7 @@ CREATE TABLE organization_invitations (
     revoked_at TIMESTAMPTZ,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT uq_org_invitations_token_hash
         UNIQUE (token_hash),
@@ -468,13 +495,28 @@ CREATE TABLE organization_invitations (
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_org_invitations_inviter
-        FOREIGN KEY (invited_by)
+        FOREIGN KEY (invited_by_user_id)
         REFERENCES users(id)
-        ON DELETE RESTRICT
+        ON DELETE RESTRICT,
+
+    CONSTRAINT ck_org_invitation_state_timestamps
+        CHECK (
+            (status = 'pending' AND accepted_at IS NULL AND revoked_at IS NULL)
+            OR
+            (status = 'accepted' AND accepted_at IS NOT NULL AND revoked_at IS NULL)
+            OR
+            (status = 'revoked' AND accepted_at IS NULL AND revoked_at IS NOT NULL)
+            OR
+            (status = 'expired' AND accepted_at IS NULL AND revoked_at IS NULL)
+        )
 );
 
 CREATE INDEX idx_org_invitations_org
     ON organization_invitations(organization_id);
+
+CREATE UNIQUE INDEX uq_org_invitation_pending_email
+    ON organization_invitations(organization_id, invited_email_normalized)
+    WHERE status = 'pending';
 
 CREATE INDEX idx_org_invitations_email
     ON organization_invitations(
@@ -611,3 +653,17 @@ migrations/
 本阶段不包含项目、需求、测试点和测试用例表，也不包含实际 API、邮件发送和前端登录页面。
 
 这些内容将在后续迁移和应用服务阶段实现。
+
+#### 已确认的身份与组织约束补充（AUTH-02～AUTH-06）
+
+- roles.organization_id IS NULL 表示平台级角色，平台角色 is_system = TRUE；organization_id IS NOT NULL 表示组织级角色，组织角色 is_system = FALSE。平台级 code 全局唯一，组织级按 (organization_id, code) 唯一。第一版 Owner、Admin、Test Lead、Tester、Viewer 为平台预置业务角色；它们只分配 organization scope 权限。
+- permissions.scope 仅允许 organization / platform。平台预置业务角色和组织自定义角色关联组织权限；真正的平台管理角色关联平台权限。Role/Permission 作用域组合必须由受控写入逻辑或数据库约束强制校验，不得仅依赖前端约定。
+- 有效 Owner 必须同时满足 Membership active、User active 且角色为 Owner。影响 Owner 有效性的事务在 PostgreSQL READ COMMITTED 下先单独锁定所有相关 Organization 行（多组织按主键升序），锁成功后用下一条独立 SQL 重新统计有效 Owner；不得把锁与统计合并成同一语句。User 停用/删除须覆盖其全部组织；若任一组织会失去最后一个有效 Owner，拒绝整个操作。
+- Session 固定有效期 7 天，不使用独立 Refresh Token，不自动续期。每次认证必须检查 Token Hash、撤销状态、数据库当前时间下的 expires_at，以及 User 当前 status='active'。User suspended/deleted 时同一事务撤销全部未撤销 Session；用户恢复 active 后不恢复旧 Session。Session 历史保留 90 天，每日最多清理 1000 条已撤销或已过期记录；清理按 revoked_at / expires_at 分别计算 90 天保留期。Session 的 User 外键使用 RESTRICT，避免历史保留期内因 User 物理删除级联丢失。
+- last_used_at 初始化为数据库当前时间；认证成功后采用单条条件 UPDATE，距离上次更新时间超过 5 分钟才刷新。可使用 clock_timestamp()，该字段不参与 Session 有效性判断。
+- User 逻辑删除采用同一事务：先完成全部组织 Owner 检查与锁定，再将 User 状态置为 deleted、active/suspended Membership 置为 removed、撤销该用户发出的 pending 邀请、撤销全部有效 Session，并执行已确认的个人信息去标识化与审计脱敏。任何步骤失败均回滚。
+- 邀请默认有效期 7 天，使用数据库时间创建 expires_at 并在接受时重新校验。重新发送创建新记录和新 Token，旧 pending 邀请改为 revoked；过期 pending 可由受控流程转为 expired。状态只允许 pending/accepted/revoked/expired，accepted/revoked/expired 为终态。
+- 邀请创建、重新发送、接受、撤销及过期处理，针对同一 organization_id + invited_email_normalized 先获取同一事务级 Advisory Lock，再锁邀请行；接受流程随后锁 Membership 行，统一锁顺序为邀请对象锁 → 邀请行锁 → Membership 行锁。邀请、Membership 创建/恢复和状态更新在同一事务内完成；并发冲突需重新读取并按 Membership 状态规则处理。
+- 邀请状态时间约束：pending 时 accepted_at/revoked_at 均为空；accepted 时仅 accepted_at 非空；revoked 时仅 revoked_at 非空；expired 时两者均为空。是否已过期由受控事务按数据库时间判断，不在 CHECK 中使用 now()。
+- 邀请接受时：不存在 Membership 则创建 active；active 则拒绝；removed 则恢复原记录、保留 joined_at 并采用新邀请 role_id；suspended 则拒绝自动恢复。Membership 的 UNIQUE (organization_id, user_id) 是防重保障。
+- User 最终物理删除必须独立执行；只有所有历史关联依赖达到各自保留期限并依法清理后才可评估。不得为方便删除而清空历史 User UUID。
