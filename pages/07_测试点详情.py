@@ -328,7 +328,7 @@ def format_test_point(point):
     return (
         f"{point_id} | "
         f"人工审核：{point.get('manual_review_status', '未知')} | "
-        f"AI审核：{point.get('ai_review_status', '未知')}"
+        f"AI审核：{'未执行' if point.get('ai_review_status') == 'not_reviewed' else point.get('ai_review_status', '未知')}"
     )
 
 def get_point_title(point):
@@ -358,6 +358,7 @@ def render_test_point_meta_cards(point):
             "pending": "待审核",
             "approved": "已通过",
             "rejected": "已驳回",
+            "not_reviewed": "未执行",
         }
         css_class = {
             "pending": "pending",
