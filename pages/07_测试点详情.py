@@ -25,6 +25,9 @@ from database.repositories.generation_batch_repository import (
     list_generation_batches,
 )
 from core.testpoint_generation_service import run_testpoint_generation
+from database.repositories.requirement_analysis_question_repository import (
+    list_pending_open_questions,
+)
 
 from core.testpoint_review_service import (
     MANUAL_REVIEW_ENABLED,
@@ -1189,14 +1192,12 @@ active_analysis = next(
 )
 active_analysis_id = str(active_analysis.get("id") or "") if active_analysis else ""
 active_open_questions = (
-    active_analysis.get("analysis_data", {}).get("open_questions", [])
+    list_pending_open_questions(
+        active_analysis_id,
+        active_analysis.get("analysis_data", {}).get("open_questions", []),
+    )
     if active_analysis else []
 )
-active_open_questions = [
-    str(question).strip()
-    for question in active_open_questions
-    if str(question).strip()
-]
 has_open_questions = bool(active_open_questions)
 
 # ============================================================
@@ -1628,7 +1629,7 @@ if not test_points:
     if has_open_questions:
         st.warning(
             f"当前需求分析记录还有 {len(active_open_questions)} 个待确认问题，"
-            "暂时不能生成测试点。请先完成待确认问题的处理，再重新生成需求分析记录。"
+            "暂时不能生成测试点。请先填写这些问题的确认内容，再重新生成测试点。"
         )
 
     if not has_generation_batches:
