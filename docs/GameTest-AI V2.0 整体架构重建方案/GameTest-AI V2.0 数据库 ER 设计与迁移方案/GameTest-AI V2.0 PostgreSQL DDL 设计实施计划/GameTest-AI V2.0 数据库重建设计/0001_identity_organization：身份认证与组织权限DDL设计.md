@@ -665,5 +665,6 @@ migrations/
 - 邀请默认有效期 7 天，使用数据库时间创建 expires_at 并在接受时重新校验。重新发送创建新记录和新 Token，旧 pending 邀请改为 revoked；过期 pending 可由受控流程转为 expired。状态只允许 pending/accepted/revoked/expired，accepted/revoked/expired 为终态。
 - 邀请创建、重新发送、接受、撤销及过期处理，针对同一 organization_id + invited_email_normalized 先获取同一事务级 Advisory Lock，再锁邀请行；接受流程随后锁 Membership 行，统一锁顺序为邀请对象锁 → 邀请行锁 → Membership 行锁。邀请、Membership 创建/恢复和状态更新在同一事务内完成；并发冲突需重新读取并按 Membership 状态规则处理。
 - 邀请状态时间约束：pending 时 accepted_at/revoked_at 均为空；accepted 时仅 accepted_at 非空；revoked 时仅 revoked_at 非空；expired 时两者均为空。是否已过期由受控事务按数据库时间判断，不在 CHECK 中使用 now()。
+- 将 pending 转为 expired 时，受控事务必须在取得邀请对象锁及邀请行锁后，使用数据库时间确认 expires_at <= clock_timestamp()；邀请接受操作也必须在锁后重新判断有效期。
 - 邀请接受时：不存在 Membership 则创建 active；active 则拒绝；removed 则恢复原记录、保留 joined_at 并采用新邀请 role_id；suspended 则拒绝自动恢复。Membership 的 UNIQUE (organization_id, user_id) 是防重保障。
 - User 最终物理删除必须独立执行；只有所有历史关联依赖达到各自保留期限并依法清理后才可评估。不得为方便删除而清空历史 User UUID。
