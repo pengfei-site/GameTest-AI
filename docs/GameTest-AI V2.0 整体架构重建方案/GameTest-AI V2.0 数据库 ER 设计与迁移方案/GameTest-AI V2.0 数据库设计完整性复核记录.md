@@ -221,6 +221,25 @@
   - `expired`：`accepted_at IS NULL` 且 `revoked_at IS NULL`；转换为该状态时必须已达到或超过 `expires_at`。
   - `expires_at` 必须非空；`accepted_at`、`revoked_at` 使用数据库时间写入。
   - 静态 CHECK 约束负责状态枚举及状态与时间戳的对应/互斥关系；不得在 CHECK 中使用依赖当前时间的表达式（例如 `now()`）判断是否过期。过期状态转换由受控事务/状态维护流程校验数据库时间；邀请接受动作也必须独立校验数据库时间。
+- **用户已确认采纳邀请生命周期并发控制与事务边界方案：**
+  - 所有针对同一 `organization_id + invited_email_normalized` 的邀请创建、重新发送、接受、主动撤销和后台过期处理，统一先获取相同的事务级 Advisory Lock；锁在事务提交或回滚时释放。
+  - 获取对象级互斥锁后，再锁定目标邀请记录（`SELECT ... FOR UPDATE`），并重新校验 Token Hash、状态、邮箱和有效期。邀请状态变更采用带原状态及有效期条件的 UPDATE，并检查受影响行数，避免重复接受或基于过期状态完成操作。
+  - 接受邀请时，邀请接受、Membership 创建/恢复及邀请状态更新必须在同一事务内完成。Membership 按 `organization_id + user_id` 定位并锁定已有记录，遵循已确认的 `active / removed / suspended` 处理规则；不存在时创建 active Membership。
+  - `UNIQUE (organization_id, user_id)` 是 Membership 防重的最终数据库保障。若并发插入发生唯一键冲突，必须在受控事务处理中重新读取并锁定现有 Membership，再按状态规则处理，不得直接覆盖角色或状态。
+  - 增加部分唯一索引，保证同一组织同一规范化邮箱最多存在一条 `pending` 邀请：
+    ```sql
+    CREATE UNIQUE INDEX uq_org_invitation_pending_email
+    ON organization_invitations (
+        organization_id,
+        invited_email_normalized
+    )
+    WHERE status = 'pending';
+    ```
+  - 创建/重新发送前，在对象锁保护下处理旧邀请：已过期的 `pending` 更新为 `expired`；仍有效的 `pending` 在重新发送时更新为 `revoked`；随后创建独立的新邀请记录及 Token。
+  - 邀请生命周期操作统一遵循加锁顺序：邀请对象 Advisory Lock → 邀请行锁 → Membership 行锁。涉及同一用户多个组织的其他业务流程若需要额外锁，应在实现阶段明确统一顺序，避免死锁。
+  - 接受邀请的有效期判断必须在取得相关锁之后使用数据库当前时间重新校验，避免等待锁期间邀请过期却仍被接受。状态更新时间也使用数据库时间。
+  - 接受、撤销、重新发送等并发操作由先取得对象锁并成功提交的一方决定旧邀请最终状态；后续事务必须重新读取状态并据此成功或拒绝。任何 Membership 写入失败均回滚整个事务，不能留下已接受但未建立成员关系的邀请。
+- **AUTH-05 业务规则、状态约束及并发控制方案均已由用户确认；待正式设计同步与实现细化。**
 - **本次仅更新复核记录；未修改正式 ER、字段级设计、DDL、迁移脚本或数据库。**
 | AUTH-06 | Session 撤销及失效机制尚需完整核对 | 字段遗漏 | 待细化 |
 
@@ -582,7 +601,7 @@
 | 10 | 身份、组织与权限（AUTH-02） | 用户确认采用平台级/组织级双作用域 Role 模型；记录最终字段语义与唯一性规则，正式设计文件待同步 |
 | 11 | 身份、组织与权限（AUTH-03） | 用户确认 `permissions.scope` 为 `organization` / `platform` 两类及 Role/Permission 分配规则；作用域组合强制约束的具体实现待细化，正式设计文件待同步 |
 | 12 | 身份、组织与权限（AUTH-04 并发保护） | 用户确认采用 `READ COMMITTED`、独立 SQL 锁定组织后统计 Owner、多组织按固定顺序加锁及并发失败整事务重试规则；仅更新复核记录 |
-| 13 | 身份、组织与权限（AUTH-05 邀请生命周期） | 用户确认同一组织同一规范化邮箱仅允许一条有效待处理邀请；重新发送创建新记录并撤销旧邀请、保留历史；默认有效期 7 天，以数据库时间判定过期；确认 pending/accepted/revoked/expired 四态及单向终态转换；确认已有 Membership 不存在/active/removed/suspended 四种接受处理规则；确认字段统一为 invited_email、invited_email_normalized、invited_by_user_id，并补充 status、updated_at；确认状态与时间戳映射、互斥规则及数据库时间过期校验边界；并发实现待细化 |
+| 13 | 身份、组织与权限（AUTH-05 邀请生命周期） | 用户确认同一组织同一规范化邮箱仅允许一条有效待处理邀请；重新发送创建新记录并撤销旧邀请、保留历史；默认有效期 7 天，以数据库时间判定过期；确认 pending/accepted/revoked/expired 四态及单向终态转换；确认已有 Membership 不存在/active/removed/suspended 四种接受处理规则；确认字段统一为 invited_email、invited_email_normalized、invited_by_user_id，并补充 status、updated_at；确认状态与时间戳映射、互斥规则及数据库时间过期校验边界；确认邀请对象 Advisory Lock、邀请行锁、Membership 行锁、Membership 唯一约束兜底、pending 部分唯一索引及事务回滚边界；待同步正式设计 |
 
 ---
 
