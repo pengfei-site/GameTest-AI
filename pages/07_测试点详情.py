@@ -1188,6 +1188,16 @@ active_analysis = next(
     None,
 )
 active_analysis_id = str(active_analysis.get("id") or "") if active_analysis else ""
+active_open_questions = (
+    active_analysis.get("analysis_data", {}).get("open_questions", [])
+    if active_analysis else []
+)
+active_open_questions = [
+    str(question).strip()
+    for question in active_open_questions
+    if str(question).strip()
+]
+has_open_questions = bool(active_open_questions)
 
 # ============================================================
 # 2. 查询当前需求版本的全部测试点
@@ -1615,6 +1625,12 @@ if has_batch_points:
 if not test_points:
     st.info("当前需求记录尚未生成有效的测试点。请先核对当前的需求分析记录内容，确认无误后启动 AI 测试点生成流程。系统将根据当前版本内容生成测试点。")
 
+    if has_open_questions:
+        st.warning(
+            f"当前需求分析记录还有 {len(active_open_questions)} 个待确认问题，"
+            "暂时不能生成测试点。请先完成待确认问题的处理，再重新生成需求分析记录。"
+        )
+
     if not has_generation_batches:
         generation_confirm_key = (
             f"generate_test_points_confirmed_{selected_document_id}"
@@ -1630,11 +1646,14 @@ if not test_points:
             disabled=(
                 not generation_confirmed
                 or not active_analysis_id
+                or has_open_questions
                 or selected_project.get("status") != "active"
             ),
             help=(
                 "请先完成当前需求版本的结构化分析。"
                 if not active_analysis_id
+                else "请先处理需求分析记录中的待确认问题。"
+                if has_open_questions
                 else "归档项目不能生成新的测试点批次。"
                 if selected_project.get("status") != "active"
                 else "请先在下方勾选确认，再启动 AI 测试点生成。"
