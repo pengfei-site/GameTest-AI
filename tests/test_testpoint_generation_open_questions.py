@@ -40,6 +40,11 @@ def test_generation_is_blocked_when_analysis_has_open_questions(monkeypatch):
     )
     monkeypatch.setattr(
         testpoint_generation_service,
+        "list_pending_open_questions",
+        Mock(return_value=get_analysis.return_value["analysis_data"]["open_questions"]),
+    )
+    monkeypatch.setattr(
+        testpoint_generation_service,
         "generate_testpoints",
         generate,
     )
@@ -86,6 +91,11 @@ def test_generation_is_not_blocked_when_analysis_has_no_open_questions(monkeypat
     )
     monkeypatch.setattr(
         testpoint_generation_service,
+        "list_pending_open_questions",
+        Mock(return_value=[]),
+    )
+    monkeypatch.setattr(
+        testpoint_generation_service,
         "generate_testpoints",
         Mock(return_value=generation_result),
     )
@@ -103,3 +113,28 @@ def test_generation_is_not_blocked_when_analysis_has_no_open_questions(monkeypat
     assert result["batch_id"] == "batch-1"
     assert result["generated_count"] == 0
     assert result["saved_count"] == 0
+
+
+def test_only_unresolved_questions_block_generation(monkeypatch):
+    from database.repositories import requirement_analysis_question_repository as question_repo
+
+    monkeypatch.setattr(
+        question_repo,
+        "list_question_resolutions",
+        lambda analysis_id: {
+            "Q1": {"resolution": "确认：失败后允许重试。"},
+            "Q2": {"resolution": ""},
+        },
+    )
+
+    pending = question_repo.list_pending_open_questions(
+        "analysis-1",
+        [
+            {"question_id": "Q1", "question": "失败后是否允许重试？"},
+            {"question_id": "Q2", "question": "连续失败是否锁定账号？"},
+        ],
+    )
+
+    assert pending == [
+        {"question_id": "Q2", "question": "连续失败是否锁定账号？"}
+    ]
