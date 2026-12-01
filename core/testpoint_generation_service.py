@@ -13,6 +13,9 @@ from database.repositories.generation_batch_repository import (
 from database.repositories.test_point_repository import (
     create_test_points,
 )
+from database.repositories.requirement_analysis_question_repository import (
+    list_pending_open_questions,
+)
 
 
 def run_testpoint_generation(
@@ -55,10 +58,20 @@ def run_testpoint_generation(
 
     # 4. 待确认问题未清零前，不允许启动测试点生成。
     # 在业务编排层拦截，确保 UI 以外的调用入口也无法绕过。
+    open_questions = list_pending_open_questions(
+        requirement_analysis_id,
+        requirement.open_questions,
+    )
     open_questions = [
-        str(question).strip()
-        for question in requirement.open_questions
-        if str(question).strip()
+        str(question.get("question") or question.get("text") or question.get("description") or "")
+        if isinstance(question, dict)
+        else str(question)
+        for question in open_questions
+    ]
+    open_questions = [
+        question.strip()
+        for question in open_questions
+        if question.strip()
     ]
     if open_questions:
         question_preview = "；".join(open_questions[:3])
