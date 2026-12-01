@@ -672,6 +672,7 @@ WHERE id = :session_id
 | 28 | 身份、组织与权限（AUTH-06 测试用例领域历史操作者外键策略） | 用户确认坚持方案 A；0005 测试用例领域识别的五个历史操作者外键统一采用 ON DELETE RESTRICT，保留 User UUID；审核人名称快照不能替代审核人外键；正式 DDL 约束仍待核对 |
 | 29 | 文件存储与关联（0006 User 历史操作者外键策略） | 用户确认 stored_files.uploaded_by、file_attachments.attached_by、file_storage_configs.created_by 均为可空 User 外键并采用 ON DELETE RESTRICT；补齐 created_by 的字段字典及 DDL 外键约束遗漏列为正式设计同步事项；仅更新复核记录 |
 | 30 | AI Prompt 管理（0007 User 历史操作者外键策略） | 用户确认 ai_prompt_templates.created_by、updated_by 与 ai_prompt_versions.created_by、published_by 均为可空 User 外键并采用 ON DELETE RESTRICT；模板表字段字典遗漏 created_by、updated_by，列为正式设计同步事项；仅更新复核记录 |
+| 31 | 审计日志与系统配置（0008 User 外键删除策略） | 用户确认 audit_logs.actor_user_id、organization_settings.updated_by、system_settings.updated_by 采用 ON DELETE RESTRICT；user_preferences.user_id 采用 ON DELETE CASCADE，并在 User 逻辑删除事务中主动清理偏好；仅更新复核记录 |
 | 26 | 身份、组织与权限（AUTH-06 User 最终物理删除与历史外键依赖原则） | 用户确认采用方案 A：保留历史 User UUID 关联；必须保留的业务/审计历史继续关联已去标识化 User 主记录；只要仍有必须保留的数据引用该 User，就不得最终物理删除；物理删除为独立受控流程，须完成全库外键依赖和各自保留期限核查，Session 90 天清理仅是其中一项；0001～0002 盘点不代表已覆盖全部 48 张表 |
 | 25 | 身份、组织与权限（AUTH-06 Membership 与邀请记录处理） | 用户确认 User 逻辑删除时将其 active/suspended Membership 更新为 removed 并保留历史；撤销该用户发出的 pending 邀请，保留 accepted/revoked/expired 历史；删除前按 Organization 主键升序锁定全部所属组织并检查有效 Owner，任何组织将失去最后一个有效 Owner 时拒绝删除；所有相关变更须在同一事务内原子执行 |
 
@@ -779,3 +780,17 @@ WHERE id = :session_id
 - `ai_prompt_versions.created_by` 与 `ai_prompt_versions.published_by` 已在字段级设计规范和全库字段字典中列为 User 外键，但两份文档均未明确 `ON DELETE` 行为；正式设计同步时须补充 `ON DELETE RESTRICT`。
 - 本项仅覆盖 0007 本轮识别的四个字段；不代表其他模块的 User 外键已完成核查，也不授权修改正式字段级设计、字段字典、ER、DDL、迁移脚本或数据库。
 - **本次仅更新复核记录；未修改正式 ER、字段级设计、字段字典、DDL、迁移脚本或数据库。**
+
+
+### 0008 审计日志与系统配置领域 User 外键删除策略（确认）
+
+- **用户已确认：** 延续 AUTH-06 历史关联保留原则，以下三个历史操作者字段采用 `ON DELETE RESTRICT`：
+  - `audit_logs.actor_user_id`：审计事件操作者，允许 NULL，外键关联 `users.id`。
+  - `organization_settings.updated_by`：组织配置最后修改人，允许 NULL，外键关联 `users.id`。
+  - `system_settings.updated_by`：平台配置最后修改人，允许 NULL，外键关联 `users.id`。
+- 上述三个字段允许 NULL，以支持系统、后台任务或无实际用户操作者的场景；一旦记录 User UUID，必须保留历史关联，不得因 User 物理删除而自动置空。只要仍有必须保留的记录引用该 User，最终物理删除就应被外键约束阻止。
+- **用户已确认：** `user_preferences.user_id` 采用 `ON DELETE CASCADE`。用户偏好属于个人体验数据，不作为必须长期保留的业务历史操作者关联。
+- User 逻辑删除时，应在同一事务内主动删除该 User 对应的 `user_preferences` 记录；数据库级 `ON DELETE CASCADE` 作为最终物理删除时的额外保障。该偏好记录不应成为 User 最终物理删除的历史关联阻碍。
+- **正式设计差异：** 0008 字段级设计规范与全库字段字典均将上述四个字段定义为 User 外键，但未明确其 `ON DELETE` 行为。正式设计同步时须分别补充三项 `RESTRICT` 和一项 `CASCADE`，并明确 User 逻辑删除时偏好记录的事务内清理规则。
+- 本项仅覆盖 0008 本轮识别的四个字段；不代表其他模块或全库所有 User 外键的删除行为已完成核查。审计日志的个人信息脱敏、保留期限及字段命名/类型差异仍按此前已确认事项和待同步事项处理，不因本项确认而视为全部闭环。
+- **本次仅更新复核记录；未修改正式 ER、字段级设计、全库字段字典、DDL、迁移脚本或数据库。**
