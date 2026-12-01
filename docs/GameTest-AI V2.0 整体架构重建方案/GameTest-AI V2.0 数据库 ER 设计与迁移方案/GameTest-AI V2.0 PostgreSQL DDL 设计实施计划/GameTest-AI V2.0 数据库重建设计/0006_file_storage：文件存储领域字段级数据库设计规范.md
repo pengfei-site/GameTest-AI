@@ -219,7 +219,7 @@ file_attachments
 
 *   主键：`PRIMARY KEY (id)`。
 *   外键：`organization_id` 关联 `organizations.id`。
-*   外键：`uploaded_by` 关联 `users.id`。
+*   外键：`uploaded_by` 关联 `users.id`，采用 `ON DELETE RESTRICT`。
 *   复合唯一约束：`UNIQUE (organization_id, id)`。
 *   检查约束：`file_size >= 0`。
 *   检查约束：`sha256_hash` 必须符合 SHA-256 十六进制格式。
@@ -397,7 +397,7 @@ file_attachments
 
 *   主键：`PRIMARY KEY (id)`。
 *   复合外键：`(organization_id, file_id)` 引用 `stored_files(organization_id, id)`。
-*   外键：`attached_by` 关联用户。
+*   外键：`attached_by` 关联 `users.id`，采用 `ON DELETE RESTRICT`。
 *   唯一约束：`UNIQUE (organization_id, file_id, resource_type, resource_id, attachment_role)`，是否允许同一文件同一用途重复挂载，需要由业务规则最终确认。
 *   检查约束：`sort_order >= 0`。
 *   检查约束：`resource_type` 和 `attachment_role` 必须属于受控类型。
@@ -496,6 +496,7 @@ PostgreSQL 无法通过一条普通外键同时校验 `resource_id` 在多个不
 
 *   主键：`PRIMARY KEY (id)`。
 *   外键：`organization_id` 关联组织，允许 NULL 表示平台级配置。
+*   外键：`created_by` 关联 `users.id`，采用 `ON DELETE RESTRICT`，允许 NULL。
 *   复合唯一约束：应明确组织级和平台级配置的唯一性范围。
 *   检查约束：`provider_type` 必须属于规定类型集合。
 *   检查约束：`status` 必须属于规定状态集合。
@@ -888,3 +889,11 @@ status = available
 *   Prompt 历史可追溯及敏感信息保护。
 
 完成 0007 后，再进入 0008 操作审计、AI 使用量及系统配置领域设计。
+
+### AUTH-06 文件存储历史操作者外键删除策略同步
+
+- stored_files.uploaded_by：User 外键，允许 NULL，ON DELETE RESTRICT。
+- file_attachments.attached_by：User 外键，允许 NULL，ON DELETE RESTRICT。
+- file_storage_configs.created_by：User 外键，允许 NULL，ON DELETE RESTRICT。
+
+file_storage_configs.created_by 必须同时出现在字段定义、字段字典和约束矩阵中；User 逻辑删除不清空这些历史操作者 UUID。
