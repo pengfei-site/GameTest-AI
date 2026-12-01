@@ -37,7 +37,7 @@ class TestPointGenerationResult(BaseModel):
 
     validation_report: TestPointValidationReport
 
-    review_report: TestPointReviewResult
+    review_report: TestPointReviewResult | None = None
 
     final_status: Literal[
         "ready_for_manual_review",
