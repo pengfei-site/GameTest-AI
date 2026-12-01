@@ -622,6 +622,24 @@ WHERE id = :session_id
 
 ---
 
+
+
+
+### AUTH-06 测试用例领域历史操作者外键策略（第六项确认）
+
+- **用户已确认采纳建议，并坚持 AUTH-06 方案 A：保留历史 User UUID 关联。**
+- 0005 测试用例领域本轮识别的五个历史操作者外键统一采用 `ON DELETE RESTRICT`：
+  - `test_case_generation_batches.requested_by_user_id`：生成批次发起人。
+  - `test_case_candidates.created_by_user_id`：候选用例创建人。
+  - `test_case_versions.created_by_user_id`：用例版本创建人。
+  - `test_case_manual_reviews.reviewer_user_id`：人工审核人。
+  - `test_case_reviewer_confirmations.confirmed_by_user_id`：Reviewer 确认人。
+- User 逻辑删除后，上述字段继续保留 User UUID；只要仍有必须保留的测试用例历史记录引用该 User，最终物理删除就应由外键约束阻止。
+- `test_case_manual_reviews.reviewer_name_snapshot` 可继续保留审核时的名称快照，但名称快照不能替代 `reviewer_user_id` 的历史关联，也不能据此将审核人外键改为 `ON DELETE SET NULL`。
+- 本项覆盖的是本轮字段级设计规范与第三部分字段字典识别出的五个字段；字段字典列出了相关 FK，但未明确列出 `ON DELETE` 行为。正式 DDL 的实际约束仍须在后续同步核对中验证。
+- 本项不代表 0005 以外的 User 外键已完成核查，也不授权修改正式字段级设计、字段字典、ER、DDL、迁移脚本或数据库。
+- **本次仅更新复核记录；未修改正式 ER、字段级设计、字段字典、DDL、迁移脚本或数据库。**
+
 ## 5. 复核变更日志
 
 | 轮次 | 模块 | 记录结果 |
@@ -651,6 +669,7 @@ WHERE id = :session_id
 | 23 | 身份、组织与权限（AUTH-06 Session 历史清理执行策略） | 用户确认清理任务每天执行一次，每批最多删除 1000 条符合 90 天保留期的已撤销/已过期 Session；超出批次上限的记录由后续执行继续处理；有效 Session 不得清理；具体 SQL、调度时区、批次排序、失败重试及并发控制待实现阶段细化 |
 | 24 | 身份、组织与权限（AUTH-06 User 删除与 Session 历史关联） | 用户确认采用方案 A：User 删除采用逻辑删除并执行必要匿名化，保留 User UUID/历史关联；同一事务撤销其全部尚未撤销的 Session；Session 历史保留满 90 天并清理后，User 最终物理删除由独立流程处理；匿名化字段、最终物理删除准入条件及全库外键依赖仍待正式设计阶段核实 |
 | 27 | 身份、组织与权限（AUTH-06 历史操作者外键物理删除策略） | 用户确认本轮识别的七个历史操作者外键统一采用 ON DELETE RESTRICT；保留历史 User UUID 关联，存在引用时阻止 User 最终物理删除；字段命名差异留待正式设计同步时统一 |
+| 28 | 身份、组织与权限（AUTH-06 测试用例领域历史操作者外键策略） | 用户确认坚持方案 A；0005 测试用例领域识别的五个历史操作者外键统一采用 ON DELETE RESTRICT，保留 User UUID；审核人名称快照不能替代审核人外键；正式 DDL 约束仍待核对 |
 | 26 | 身份、组织与权限（AUTH-06 User 最终物理删除与历史外键依赖原则） | 用户确认采用方案 A：保留历史 User UUID 关联；必须保留的业务/审计历史继续关联已去标识化 User 主记录；只要仍有必须保留的数据引用该 User，就不得最终物理删除；物理删除为独立受控流程，须完成全库外键依赖和各自保留期限核查，Session 90 天清理仅是其中一项；0001～0002 盘点不代表已覆盖全部 48 张表 |
 | 25 | 身份、组织与权限（AUTH-06 Membership 与邀请记录处理） | 用户确认 User 逻辑删除时将其 active/suspended Membership 更新为 removed 并保留历史；撤销该用户发出的 pending 邀请，保留 accepted/revoked/expired 历史；删除前按 Organization 主键升序锁定全部所属组织并检查有效 Owner，任何组织将失去最后一个有效 Owner 时拒绝删除；所有相关变更须在同一事务内原子执行 |
 
