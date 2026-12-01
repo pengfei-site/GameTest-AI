@@ -318,7 +318,7 @@ def recheck_testcase_quality(candidate_id: str) -> dict:
     )
 
     # =========================================================
-    # 6. 执行两项质量检查
+    # 6. 执行 Python Validator，并按配置决定是否执行 AI Reviewer
     # =========================================================
 
     candidate_collection = TestCaseCandidateCollection(
@@ -348,7 +348,7 @@ def recheck_testcase_quality(candidate_id: str) -> dict:
     )
 
     # =========================================================
-    # 7. 原子保存两份质量报告
+    # 7. 在同一事务中保存已执行的质量报告
     # =========================================================
 
     validation_saved = False
