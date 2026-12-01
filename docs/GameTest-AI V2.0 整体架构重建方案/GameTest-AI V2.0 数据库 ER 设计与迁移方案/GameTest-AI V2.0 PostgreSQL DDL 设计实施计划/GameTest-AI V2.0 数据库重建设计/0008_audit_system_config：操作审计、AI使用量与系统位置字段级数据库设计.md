@@ -173,7 +173,7 @@ metadata 不应无差别保存完整请求体、密码、API Key 或完整 Promp
 
 *   PK：`id`
 *   FK：`organization_id → organizations.id`
-*   FK：`actor_user_id → users.id`
+*   FK：`actor_user_id → users.id`，ON DELETE RESTRICT
 *   FK：`task_id → ai_tasks.id`
 *   INDEX：`(organization_id, created_at DESC)`
 *   INDEX：`(actor_user_id, created_at DESC)`
@@ -196,7 +196,7 @@ metadata 不应无差别保存完整请求体、密码、API Key 或完整 Promp
 9.  `resource_type + resource_id` 属于多态资源引用，不依赖普通外键验证资源存在性，需要由业务服务生成可靠的资源标识。
 10.  用户注销或删除后，历史审计记录不能因外键级联而丢失。
 
-建议对用户外键采用 `ON DELETE SET NULL` 或通过用户停用保留历史身份信息，具体以 0001 用户生命周期设计为准。
+`actor_user_id` 必须采用 `ON DELETE RESTRICT`。审计记录保留操作者 User UUID；User 逻辑删除时仅通过受控隐私流程脱敏个人信息，不得清空 actor_user_id。
 
 ### 4.2 organization\_settings
 
@@ -237,7 +237,7 @@ metadata 不应无差别保存完整请求体、密码、API Key 或完整 Promp
 
 *   PK：`id`
 *   FK：`organization_id → organizations.id`
-*   FK：`updated_by → users.id`
+*   FK：`updated_by → users.id`，ON DELETE RESTRICT
 *   UNIQUE：`(organization_id, setting_key)`
 *   INDEX：`(organization_id, updated_at DESC)`
 
@@ -328,7 +328,7 @@ metadata 不应无差别保存完整请求体、密码、API Key 或完整 Promp
 #### 约束与索引
 
 *   PK：`id`
-*   FK：`user_id → users.id`
+*   FK：`user_id → users.id`，ON DELETE CASCADE
 *   UNIQUE：`user_id`
 *   CHECK：`theme IN ('system', 'light', 'dark')`
 *   CHECK：`density IN ('comfortable', 'compact')`
@@ -344,7 +344,7 @@ metadata 不应无差别保存完整请求体、密码、API Key 或完整 Promp
 2.  用户偏好不允许覆盖组织权限。
 3.  用户偏好不允许覆盖平台安全策略。
 4.  用户更换组织时，个人主题偏好不应被重置。
-5.  用户删除时，偏好记录按用户生命周期策略清理。
+5.  User 逻辑删除时，在同一事务内主动删除该用户的 user_preferences；外键 ON DELETE CASCADE 作为最终物理删除时的额外保障。
 6.  preferences 中新增字段必须有明确的 Schema 定义。
 
 ### 4.4 system\_settings
@@ -766,3 +766,12 @@ AI Usage 应当记录调用时实际发生的数据。
 **《GameTest-AI V2.0 数据库最终设计基线与 Alembic 迁移实施规范》**
 
 该文档完成后，才进入正式 DDL 编写与数据库实施阶段。
+
+### AUTH-06 审计日志与系统配置 User 外键删除策略同步
+
+- audit_logs.actor_user_id：允许 NULL，FK → users.id，ON DELETE RESTRICT。审计事件保留操作者 UUID；User 逻辑删除时按已确认规则执行受控个人信息脱敏，不删除审计事件或清空 actor_user_id。
+- organization_settings.updated_by：允许 NULL，FK → users.id，ON DELETE RESTRICT。
+- system_settings.updated_by：允许 NULL，FK → users.id，ON DELETE RESTRICT。
+- user_preferences.user_id：NOT NULL，FK → users.id，ON DELETE CASCADE。User 逻辑删除事务中主动删除对应偏好记录；CASCADE 是最终物理删除时的数据库保障。
+
+审计日志整体保留期限仍需另行确定；本次外键策略不意味着永久保留所有原始个人信息。审计脱敏、追加式保护和普通业务账号不得 UPDATE/DELETE 的要求继续适用。
