@@ -53,13 +53,29 @@ def run_testpoint_generation(
         requirement_record["analysis_data"]
     )
 
-    # 4. 调用现有测试点生成器
+    # 4. 待确认问题未清零前，不允许启动测试点生成。
+    # 在业务编排层拦截，确保 UI 以外的调用入口也无法绕过。
+    open_questions = [
+        str(question).strip()
+        for question in requirement.open_questions
+        if str(question).strip()
+    ]
+    if open_questions:
+        question_preview = "；".join(open_questions[:3])
+        if len(open_questions) > 3:
+            question_preview += f"；另有 {len(open_questions) - 3} 项"
+        raise ValueError(
+            f"当前需求分析记录还有 {len(open_questions)} 个待确认问题，"
+            f"请先完成确认后再生成测试点。待确认问题：{question_preview}"
+        )
+
+    # 5. 调用现有测试点生成器
     generation_result = generate_testpoints(requirement)
 
     if not isinstance(generation_result, TestPointGenerationResult):
         raise TypeError("测试点生成器返回了无效结果")
 
-    # 5. 创建测试点生成批次
+    # 6. 创建测试点生成批次
     batch = create_generation_batch(
         project_id=project_id,
         requirement_analysis_id=requirement_analysis_id,
@@ -70,7 +86,7 @@ def run_testpoint_generation(
 
     batch_id = batch["id"]
 
-    # 6. 持久化测试点
+    # 7. 持久化测试点
     generated_points = generation_result.testpoints.points
 
     if generated_points:
@@ -85,7 +101,7 @@ def run_testpoint_generation(
     else:
         created_points = []
 
-    # 7. 返回统一业务结果
+    # 8. 返回统一业务结果
     return {
         "success": True,
         "batch_id": batch_id,
