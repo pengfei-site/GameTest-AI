@@ -455,11 +455,12 @@ class RequirementService:
                     RequirementAnalysis.project_id == project_id,
                 )
             )
-            if existing_analysis is None:
+            existing_task = await self.session.get(AITask, existing_task_id)
+            if existing_analysis is None or existing_task is None:
                 raise HTTPException(
                     status_code=409, detail="Idempotent analysis resource is unavailable"
                 )
-            return existing_analysis, task
+            return existing_analysis, existing_task
         await self.session.refresh(analysis)
         return analysis, task
 
