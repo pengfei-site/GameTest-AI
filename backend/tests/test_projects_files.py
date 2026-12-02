@@ -5,14 +5,14 @@ from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import Settings
 from app.files.models import StoredFile
 from app.files.service import StoredFileService
 from app.files.storage import LocalFilesystemStorage
-from app.identity.models import Membership, Organization, User, UserSession
+from app.identity.models import Membership, Organization, Role, User, UserSession
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
@@ -149,6 +149,19 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
             created_by=user.id,
         )
         session.add(project)
+        owner_role_result = await session.execute(
+            select(Role).where(Role.code == "owner", Role.organization_id.is_(None))
+        )
+        owner_role = owner_role_result.scalar_one()
+        session.add(
+            Membership(
+                organization_id=organization_id,
+                user_id=user.id,
+                role_id=owner_role.id,
+                status="active",
+                joined_at=datetime.now(UTC),
+            )
+        )
         await session.commit()
     try:
         async with factory() as session:
@@ -168,8 +181,8 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
             assert await storage.get(record.bucket, record.object_key) == b"test payload"
             assert record.size_bytes == 12
             assert record.sha256 == hashlib.sha256(b"test payload").hexdigest()
-            scoped = await service.repository.get_scoped(organization_id, record.id, project_id)
-            assert scoped is not None
+            scoped = await service.get(organization_id, user.id, record.id, project_id)
+            assert scoped.id == record.id
             assert await service.repository.get_scoped(uuid4(), record.id) is None
 
         async with factory() as session:
@@ -194,7 +207,11 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
         async with factory() as session:
             if file_id is not None:
                 await session.execute(delete(StoredFile).where(StoredFile.id == file_id))
+            await session.execute(delete(StoredFile).where(StoredFile.id == file_id))
             await session.execute(delete(Project).where(Project.id == project_id))
+            await session.execute(
+                delete(Membership).where(Membership.organization_id == organization_id)
+            )
             await session.execute(
                 delete(Organization).where(
                     Organization.id.in_([organization_id, foreign_organization_id])
