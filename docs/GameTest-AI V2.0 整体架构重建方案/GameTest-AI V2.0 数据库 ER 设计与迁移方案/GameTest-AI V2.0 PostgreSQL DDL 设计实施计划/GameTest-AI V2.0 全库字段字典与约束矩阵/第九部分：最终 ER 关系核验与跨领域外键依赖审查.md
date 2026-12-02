@@ -1294,7 +1294,7 @@ ER 关系审查通过需要满足：
 
 ## 4.9 测试点版本发布门禁（P1-08）
 
-- 项目 `projects` 保存三个独立审核策略字段；全 NULL 表示未配置，全非 NULL 表示已配置，部分配置由 CHECK 拒绝。
+- 项目 `projects` 保存 `require_ai_review`、`require_reviewer_confirmation`、`require_manual_review` 三个独立审核策略字段；全 NULL 表示未配置，全非 NULL 表示已配置，部分配置由 CHECK 拒绝。
 - 发布资格不新增关系表，由后端读取目标 `test_point_histories` 对应的 `test_point_version_statuses` 和所属项目审核策略即时计算。
 - Validator 永远要求 passed；三个审核维度按项目策略分别判断，必需环节必须 approved；策略未配置、状态行缺失或必需环节未通过均拒绝。
 - 多人确认仍关联具体 AI Reviewer 审核记录；多人确认可被要求而 AI Reviewer decision 不作为发布条件，但确认结果不得覆盖原始 decision。
