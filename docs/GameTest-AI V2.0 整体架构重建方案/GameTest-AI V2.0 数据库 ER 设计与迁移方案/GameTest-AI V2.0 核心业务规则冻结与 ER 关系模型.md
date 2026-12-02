@@ -426,9 +426,11 @@ Requirement Analysis Job
 
 `test_case_batch_points` 必须保存：
 
-*   test\_point\_id
-*   test\_point\_version\_id（建议增加）
-*   point\_content\_snapshot
+*   `test_point_id`：测试点主体 ID
+*   `test_point_history_id`：选中的具体测试点历史版本 ID
+*   `point_content_snapshot`：选点时实际参与生成的内容快照
+
+**P1-02 唯一性规则：** 同一 `organization_id + batch_id + test_point_id` 只能出现一条记录。一个批次内同一个测试点主体只能选择一个历史版本；即使 `test_point_history_id` 不同，也不得重复选择。后端选点服务必须校验，数据库 `UNIQUE (organization_id, batch_id, test_point_id)` 作为最终防线；重复时返回 `DUPLICATE_TEST_POINT_IN_BATCH`。
 *   选点时的必要元数据
 
 原因：
@@ -746,7 +748,7 @@ erDiagram
 | 编号 | 调整项 | 建议 |
 | --- | --- | --- |
 | ER-01 | `test_point_histories` 版本唯一性 | 增加组织、测试点和版本号联合唯一约束 |
-| ER-02 | `test_case_batch_points` 历史引用 | 增加 `test_point_version_id` |
+| ER-02 | `test_case_batch_points` 历史引用与批次唯一性 | 使用 `test_point_history_id` 绑定具体版本，并以 `(organization_id, batch_id, test_point_id)` 唯一约束防止同一测试点多版本重复进入批次 |
 | ER-03 | `ai_usage_records` 用户归属 | 建议增加 `user_id`，记录发起调用的用户 |
 | ER-04 | `ai_prompt_execution_snapshots` 任务归属 | 关联具体 Attempt，允许一次 Attempt 有多个 Prompt 执行 |
 | ER-05 | `test_case_candidates.current_version_id` | 使用复合外键确保版本属于当前候选 |
