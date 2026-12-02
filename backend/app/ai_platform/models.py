@@ -1,0 +1,201 @@
+from datetime import datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.infrastructure.db.base import Base
+
+
+class AIProviderCatalog(Base):
+    __tablename__ = "ai_provider_catalog"
+    __table_args__ = (
+        CheckConstraint("length(code) > 0", name="code_nonempty"),
+        CheckConstraint("length(adapter_key) > 0", name="adapter_key_nonempty"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    code: Mapped[str] = mapped_column(String(60), nullable=False, unique=True)
+    display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    adapter_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    capabilities: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AIProviderConfig(Base):
+    __tablename__ = "ai_provider_configs"
+    __table_args__ = (
+        UniqueConstraint("id", "organization_id", name="uq_ai_provider_configs_scope"),
+        ForeignKeyConstraint(
+            ["provider_catalog_id"],
+            ["ai_provider_catalog.id"],
+            name="fk_ai_provider_configs_catalog",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id"],
+            ["organizations.id"],
+            name="fk_ai_provider_configs_organization",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["created_by"], ["users.id"], name="fk_ai_provider_configs_created_by", ondelete="RESTRICT"
+        ),
+        CheckConstraint("status IN ('active', 'disabled', 'error')", name="status"),
+        CheckConstraint("btrim(credential_secret_ref) <> ''", name="credential_secret_ref_nonempty"),
+        Index("ix_ai_provider_configs_org_status", "organization_id", "status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    provider_catalog_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    base_url: Mapped[str | None] = mapped_column(Text)
+    # Stores an authenticated encrypted SecretStore envelope, never plaintext.
+    credential_secret_ref: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="active")
+    created_by: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class AIModelConfig(Base):
+    __tablename__ = "ai_model_configs"
+    __table_args__ = (
+        UniqueConstraint("id", "organization_id", name="uq_ai_model_configs_scope"),
+        ForeignKeyConstraint(
+            ["provider_config_id", "organization_id"],
+            ["ai_provider_configs.id", "ai_provider_configs.organization_id"],
+            name="fk_ai_model_configs_provider_scope",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("btrim(model_code) <> ''", name="model_code_nonempty"),
+        CheckConstraint("btrim(display_name) <> ''", name="display_name_nonempty"),
+        Index("ix_ai_model_configs_org_provider", "organization_id", "provider_config_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    provider_config_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    model_code: Mapped[str] = mapped_column(String(160), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    parameters: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    capabilities: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class PromptTemplate(Base):
+    __tablename__ = "prompt_templates"
+    __table_args__ = (
+        UniqueConstraint("id", "organization_id", name="uq_prompt_templates_scope"),
+        Index(
+            "uq_prompt_templates_system_code",
+            "code",
+            unique=True,
+            postgresql_where=text("organization_id IS NULL"),
+        ),
+        Index(
+            "uq_prompt_templates_org_code",
+            "organization_id",
+            "code",
+            unique=True,
+            postgresql_where=text("organization_id IS NOT NULL"),
+        ),
+        CheckConstraint("btrim(code) <> ''", name="code_nonempty"),
+        CheckConstraint("business_type IN ('requirement_analysis', 'test_point_generation', 'test_case_generation', 'validation')", name="business_type"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="RESTRICT")
+    )
+    code: Mapped[str] = mapped_column(String(100), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    business_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class PromptVersion(Base):
+    __tablename__ = "prompt_versions"
+    __table_args__ = (
+        UniqueConstraint(
+            "prompt_template_id", "version_no", name="uq_prompt_versions_template_version"
+        ),
+        UniqueConstraint("id", "organization_id", name="uq_prompt_versions_scope"),
+        ForeignKeyConstraint(
+            ["prompt_template_id"],
+            ["prompt_templates.id"],
+            name="fk_prompt_versions_template",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["prompt_template_id", "organization_id"],
+            ["prompt_templates.id", "prompt_templates.organization_id"],
+            name="fk_prompt_versions_template_scope",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["created_by"], ["users.id"], name="fk_prompt_versions_created_by", ondelete="RESTRICT"
+        ),
+        CheckConstraint("version_no >= 1", name="version_positive"),
+        CheckConstraint("btrim(template_text) <> ''", name="template_text_nonempty"),
+        Index("ix_prompt_versions_template_created", "prompt_template_id", "version_no"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    prompt_template_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    version_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    template_text: Mapped[str] = mapped_column(Text, nullable=False)
+    variables_schema: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    output_schema: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    change_summary: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

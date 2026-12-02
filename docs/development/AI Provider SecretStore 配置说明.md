@@ -5,7 +5,6 @@ PR-05 首期使用应用级 AES-256-GCM SecretStore。业务模块只依赖 `Sec
 ## 部署配置
 
 设置环境变量：
-
 - `AI_SECRET_ENCRYPTION_KEY`：标准 Base64 编码的 32-byte 随机密钥。
 - `AI_SECRET_ENCRYPTION_KEY_VERSION`：密钥版本标识，默认 `v1`。
 
@@ -29,4 +28,4 @@ python -c "import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)
 
 ## 当前边界
 
-SecretStore 适配器已实现并有单元测试；Provider Config ORM/API 与数据库持久化集成将在 PR-05 后续切片完成。当前不代表真实 Provider API 已接通。
+SecretStore 适配器已实现并有单元测试；Provider Config ORM/API 与数据库持久化集成仍在 PR-05 后续切片完成。当前不代表真实 Provider API 已接通。
