@@ -273,7 +273,8 @@ class AIModelExecutionService:
             adapter_key = str(execution_snapshot["provider_adapter_key"])
             base_url = str(execution_snapshot["provider_base_url"])
             model_code = str(execution_snapshot["model_code"])
-            parameters = dict(execution_snapshot.get("model_parameters") or {})
+            raw_parameters = execution_snapshot.get("model_parameters")
+            parameters = dict(raw_parameters) if isinstance(raw_parameters, dict) else {}
         except (KeyError, TypeError, ValueError):
             raise ProviderExecutionError(
                 "AI_EXECUTION_SNAPSHOT_INVALID",
