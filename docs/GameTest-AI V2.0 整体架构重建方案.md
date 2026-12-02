@@ -652,7 +652,6 @@ Zustand 仅管理必要的客户端状态，例如侧栏状态、主题、临时
 - Prompt 模板和版本。
 - 数据校验规则。
 - 自动化结构校验和业务规则校验。
-
 - 需求、测试点和测试用例的版本追溯。
 - Excel 等导入与导出能力。
 - AI 模型配置与调用约束。
@@ -667,7 +666,6 @@ Zustand 仅管理必要的客户端状态，例如侧栏状态、主题、临时
 - `core/requirement_analyzer.py`
 - `core/testpoint_generation_service.py`
 - `core/testcase_generation_service.py`
-- `core/testcase_manual_review_service.py`
 - `core/testcase_quality_recheck_service.py`
 
 以上仅为初步盘点入口，最终以指定基线分支实际文件和调用关系为准。不能仅凭文件名推断内部实现。
@@ -996,8 +994,6 @@ ADR 在实现过程中可以补充技术细节，但若要改变以上已确认�
 
 - 人工审核体系、AI Reviewer 体系及 Reviewer 人工确认。
 - 测试点或测试用例的审核状态机、审核记录、审核页面、审核 API 和审核权限。
-
-
 - SQLite 历史数据迁移。
 - 历史数据库记录清洗、转换和映射。
 - 旧数据库兼容层或双写机制。
