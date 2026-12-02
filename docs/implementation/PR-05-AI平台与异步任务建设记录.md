@@ -47,6 +47,7 @@
 ## 5. 当前进度与验证
 
 - 已核对启动 HEAD、PR-04 最终 CI 与基线文件。
+- 最新代码验收提交：`4b67086a4f285e2ccca7d7489e29b326d7b2655f`；CI 自动格式化提交：`d41c46ca38152bf79ff8ec066bd8885593b49331`。
 - 已创建 ADR-020 记录本阶段架构边界和用户批准的 SecretStore 决策。
 - 已实现 `SecretStore` Protocol、AES-256-GCM 适配器、部署密钥配置项与安全配置工厂；包含随机 nonce、AAD、key version、密文篡改/上下文错误拒绝及缺失密钥 fail-closed。
 - 已增加 `cryptography` 运行依赖；Backend CI 自动更新 `uv.lock` 与 pip requirements 导出文件。
