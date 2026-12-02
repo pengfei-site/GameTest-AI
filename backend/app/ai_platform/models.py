@@ -59,10 +59,15 @@ class AIProviderConfig(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
-            ["created_by"], ["users.id"], name="fk_ai_provider_configs_created_by", ondelete="RESTRICT"
+            ["created_by"],
+            ["users.id"],
+            name="fk_ai_provider_configs_created_by",
+            ondelete="RESTRICT",
         ),
         CheckConstraint("status IN ('active', 'disabled', 'error')", name="status"),
-        CheckConstraint("btrim(credential_secret_ref) <> ''", name="credential_secret_ref_nonempty"),
+        CheckConstraint(
+            "btrim(credential_secret_ref) <> ''", name="credential_secret_ref_nonempty"
+        ),
         Index("ix_ai_provider_configs_org_status", "organization_id", "status"),
     )
 
@@ -136,8 +141,11 @@ class PromptTemplate(Base):
             postgresql_where=text("organization_id IS NOT NULL"),
         ),
         CheckConstraint("btrim(code) <> ''", name="code_nonempty"),
-        CheckConstraint("business_type IN ('requirement_analysis', 'test_point_generation', "
-            "'test_case_generation', 'validation')", name="business_type"),
+        CheckConstraint(
+            "business_type IN ('requirement_analysis', 'test_point_generation', "
+            "'test_case_generation', 'validation')",
+            name="business_type",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
