@@ -1044,7 +1044,7 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 | test_case_reviewer_confirmations | review_records | (org,project,candidate_id,test_case_version_id,review_record_id) → 同版本审核记录 |
 | test_case_reviewer_confirmations | memberships | (org,confirmed_by_user_id) → (org,user_id) |
 
-所有父候选键必须真实存在；current_version_id 使用 (org,project,candidate,current_version_id) 循环复合 FK，后置创建。可选引用整组为空或整组有效。审核/确认用户外键 RESTRICT；Membership 历史行保留。AI 执行上下文中的 Model/Prompt 作用域也必须校验。
+所有父候选键必须真实存在；current_version_id 使用 (org,project,id,current_version_id) 循环复合 FK，后置创建。可选引用整组为空或整组有效。审核/确认用户外键 RESTRICT；Membership 历史行保留。AI 执行上下文中的 Model/Prompt 作用域也必须校验。
 
 
 ## MERGE-02 补充：0005 九张表字段级候选键与复合外键冻结草案
