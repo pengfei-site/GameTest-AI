@@ -556,6 +556,7 @@ test_case_generation_batches
 *   批次与 AI Task 分离。
 *   批次选点保留测试点历史版本 ID。
 *   同时保存 `point_content_snapshot`。
+*   同一批次内同一测试点主体只能选择一个历史版本，数据库唯一约束为 `UNIQUE (organization_id, batch_id, test_point_id)`；不同 `test_point_history_id` 不能绕过主体唯一性。
 *   候选用例主体与历史版本分离。
 *   候选的当前版本必须属于自身。
 *   校验、AI 审核、人工审核和 Reviewer 确认必须绑定具体用例版本。
