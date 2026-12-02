@@ -31,9 +31,7 @@ def _settings() -> Settings:
 
 
 def test_canonical_request_hash_is_order_independent() -> None:
-    assert canonical_request_hash({"a": 1, "b": 2}) == canonical_request_hash(
-        {"b": 2, "a": 1}
-    )
+    assert canonical_request_hash({"a": 1, "b": 2}) == canonical_request_hash({"b": 2, "a": 1})
     assert canonical_request_hash({"a": 1}) != canonical_request_hash({"a": 2})
 
 
@@ -56,9 +54,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             await session.flush()
             catalog = (
                 await session.execute(
-                    select(AIProviderCatalog).where(
-                        AIProviderCatalog.code == "openai_compatible"
-                    )
+                    select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
                 )
             ).scalar_one()
             provider = AIProviderConfig(
@@ -176,17 +172,13 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             ]
             outbox = list(
                 (
-                    await session.execute(
-                        select(OutboxEvent).where(OutboxEvent.task_id == task_id)
-                    )
+                    await session.execute(select(OutboxEvent).where(OutboxEvent.task_id == task_id))
                 ).scalars()
             )
             idem = list(
                 (
                     await session.execute(
-                        select(IdempotencyRecord).where(
-                            IdempotencyRecord.resource_id == task_id
-                        )
+                        select(IdempotencyRecord).where(IdempotencyRecord.resource_id == task_id)
                     )
                 ).scalars()
             )
