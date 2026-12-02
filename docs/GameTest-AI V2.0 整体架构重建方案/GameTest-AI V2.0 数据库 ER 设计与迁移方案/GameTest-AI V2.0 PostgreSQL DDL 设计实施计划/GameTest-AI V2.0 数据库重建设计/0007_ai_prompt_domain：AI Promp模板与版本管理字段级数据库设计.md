@@ -415,7 +415,7 @@ Prompt 的实际内容不直接保存在模板主体中，而是保存在版本�
 *   FK：`(organization_id, ai_task_id) → ai_tasks(organization_id, id)`，ON DELETE RESTRICT。
 *   FK：`(organization_id, ai_task_id, attempt_id) → ai_task_attempts(organization_id, task_id, id)`，ON DELETE RESTRICT。
 *   FK：`template_id → ai_prompt_templates.id`。
-*   FK：`prompt_version_id → ai_prompt_versions.id`；并通过 `(template_id, prompt_version_id)` 确保版本属于对应模板。
+*   FK：`(template_id, prompt_version_id) → ai_prompt_versions(template_id, id)`，确保版本属于指定模板。
 *   FK：`(organization_id, ai_task_id, source_snapshot_id) → ai_prompt_execution_snapshots(organization_id, ai_task_id, id)`，允许 NULL，ON DELETE RESTRICT。
 *   UNIQUE：`attempt_id`，确保一个 Attempt 最多关联一条执行快照。
 *   UNIQUE：`(organization_id, ai_task_id, id)`，供同 Task 根快照复合自引用。
@@ -807,6 +807,54 @@ ai_prompt_templates.created_by 与 updated_by 必须同时出现在全库字段�
 5. Snapshot organization_id NOT NULL；Task/Attempt/root Snapshot 继续遵循 MERGE-01；template/version 单列 FK + 触发器验证版本属于该模板、模板作用域为平台 NULL 或当前 Snapshot 组织。
 6. Prompt 历史引用 RESTRICT。任何平台/组织 NULL 作用域跨表关系均不得依赖默认 MATCH SIMPLE 复合 FK。
 
+
+### MERGE-02 SQL 约束补充：Snapshot 执行租户与 Prompt 资产一致性
+
+```sql
+CREATE OR REPLACE FUNCTION enforce_prompt_snapshot_scope()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_task_org UUID;
+    v_template_org UUID;
+    v_version_org UUID;
+    v_version_template UUID;
+BEGIN
+    SELECT organization_id INTO v_task_org
+      FROM ai_tasks
+     WHERE organization_id = NEW.organization_id
+       AND id = NEW.ai_task_id
+     FOR KEY SHARE;
+
+    IF NOT FOUND OR v_task_org IS DISTINCT FROM NEW.organization_id THEN
+        RAISE EXCEPTION 'Prompt Snapshot Task organization mismatch'
+            USING ERRCODE = '23514';
+    END IF;
+
+    SELECT t.organization_id, v.organization_id, v.template_id
+      INTO v_template_org, v_version_org, v_version_template
+      FROM ai_prompt_templates t
+      JOIN ai_prompt_versions v ON v.id = NEW.prompt_version_id
+     WHERE t.id = NEW.template_id
+     FOR KEY SHARE OF t, v;
+
+    IF NOT FOUND
+       OR v_version_template <> NEW.template_id
+       OR v_version_org IS DISTINCT FROM v_template_org
+       OR (v_template_org IS NOT NULL AND v_template_org <> NEW.organization_id) THEN
+        RAISE EXCEPTION 'Prompt Snapshot template/version is outside execution scope'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_prompt_snapshot_scope
+BEFORE INSERT OR UPDATE OF organization_id, ai_task_id, template_id, prompt_version_id
+ON ai_prompt_execution_snapshots
+FOR EACH ROW EXECUTE FUNCTION enforce_prompt_snapshot_scope();
+```
+
+此触发器验证平台模板（模板作用域 NULL）可供组织 Task 使用，组织模板只能由同组织 Task 使用；Prompt Version 必须属于该模板且与模板作用域完全一致。Snapshot 的 Attempt/Task/根快照关系仍由 MERGE-01 复合 FK 和来源一致性触发器负责。
 
 ### MERGE-02 SQL 约束补充：Prompt 资产 NULL-safe 作用域
 
