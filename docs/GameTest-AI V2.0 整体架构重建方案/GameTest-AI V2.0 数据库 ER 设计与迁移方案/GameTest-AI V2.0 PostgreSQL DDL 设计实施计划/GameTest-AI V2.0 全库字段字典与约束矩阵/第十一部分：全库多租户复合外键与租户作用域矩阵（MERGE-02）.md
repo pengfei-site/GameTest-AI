@@ -269,3 +269,14 @@ audit_logs.resource_type/resource_id 是多态资源标识，当前设计由产�
 ### 7.1 多态附件反向完整性
 
 file_attachments 的 INSERT/UPDATE 触发器只保证写入瞬间目标存在且同组织，不能单独阻止目标随后被删除或迁移组织。对当前白名单四类目标，必须补充目标侧 DELETE/organization_id UPDATE 保护，或由受控服务事务对目标行加锁并检查有效附件引用；目标行删除/迁移与附件创建使用一致锁顺序。若后续资源类型无法可靠实现反向保护，应改为显式关联表，而不是接受孤儿附件。
+
+
+## 0005-D01～D05 字段名同步覆盖（2026-12-02）
+
+- `test_case_generation_batch_tasks` 的 AI Task 引用列统一为 `task_id`；Reviewer 实际执行记录仍使用 `ai_task_id` + `task_attempt_id`。
+- 0005 四类校验/审核记录统一使用 `test_case_version_id`，候选上下文复合引用列为 `(organization_id, project_id, candidate_id, test_case_version_id)`。
+- Candidate 当前版本循环 FK 的子列必须是 `(organization_id, project_id, id, current_version_id)`，不得使用 Candidate 不存在的 `candidate_id` 列。
+- Candidate 来源批次 `generation_batch_id` 必填；可选 `source_batch_point_id` 非空时必须引用同一批次的选点记录。
+- Batch 任务关系的 `task_role`、`execution_order`、`relation_status` 是关联表自身字段，不与 AI Task 的类型/状态混用。
+
+本覆盖条款仅统一矩阵中的字段名和列组合。父候选键存在性、全部 FK 的 ON DELETE、可选列组 CHECK、模型/Prompt 作用域触发器及 PostgreSQL 动态测试仍须独立执行验收。
