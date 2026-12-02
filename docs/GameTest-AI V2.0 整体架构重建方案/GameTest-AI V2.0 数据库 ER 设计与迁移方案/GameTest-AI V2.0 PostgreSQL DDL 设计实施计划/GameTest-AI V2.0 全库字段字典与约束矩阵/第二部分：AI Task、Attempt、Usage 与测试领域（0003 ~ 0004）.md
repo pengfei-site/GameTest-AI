@@ -935,3 +935,21 @@ test_point_validations 属于 0004 测试点领域，绑定具体 test_point_his
 - 最新校验轮次按 attempt_number=1 的首条记录 created_at DESC、id DESC 确定；轮次内最新尝试按 attempt_number DESC 确定。只有最新轮次最新尝试最终状态为 passed，才算校验通过；queued、running、failed、canceled 或无校验记录均不能视为通过。
 - 自动重试次数上限与退避策略由服务配置管理；手动重新校验创建新 validation_group_id，不修改旧轮次。
 - 无法证明历史校验记录属于具体测试点历史版本时，旧库执行空迁移；不得从 test_case_validations 复制数据。
+
+
+---
+
+## 4.8 测试点历史版本状态汇总（P1-07）
+
+`test_point_version_statuses` 属于 0004 测试点领域，与 `test_point_histories` 一对一；不在历史版本表或主体表上存放状态字段。
+
+- id：状态汇总记录主键。
+- organization_id、project_id、test_point_id、test_point_history_id：版本作用域；复合外键绑定同一测试点历史版本。
+- `UNIQUE (organization_id, test_point_history_id)`：同一组织内一个历史版本最多一条状态汇总；版本创建事务必须保证恰有一条。
+- validation_status：`not_started / queued / running / passed / failed / canceled`，由该版本最新 Validator 轮次及尝试投影。
+- ai_review_status：`not_started / pending / approved / needs_changes / rejected / failed / canceled`，由该版本最新 AI Reviewer 记录及其最新多人确认轮次投影。
+- manual_review_status：`not_reviewed / approved / needs_changes / rejected`，由该版本最新人工审核记录投影。
+- created_at、updated_at：状态行创建与最近一次投影更新时间。
+- 状态表是明细事实的可重建投影；审核/校验明细表仍为事实来源。领域服务在写入明细的同一事务中锁定版本并重算状态；客户端不得直接修改状态。
+- 新版本与状态行必须同事务创建；新版本不继承旧版本状态。主体当前展示状态通过 `current_history_id` 关联当前版本状态。
+- 旧数据缺少可证明绑定具体版本的审核/校验证据时，分别初始化为 `not_started / not_started / not_reviewed`，不得推断通过。
