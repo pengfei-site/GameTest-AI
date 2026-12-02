@@ -893,11 +893,14 @@ requirement_analyses
 | 旧文档文件信息 | `requirement_document_versions` | 生成初始版本 |
 | 旧解析内容 | `requirement_document_versions.parsed_content` | 保留原始解析文本 |
 | 旧文档 Hash | `requirement_document_versions.file_hash` | 映射并核验 |
+| 旧需求分析 Job | `requirement_analysis_jobs` | 保留 Job 主体、文档版本、状态和时间；不映射为 AI Task |
 | 旧 AI 分析记录 | `requirement_analyses` | 绑定对应文档版本 |
 | 旧问题确认数据 | `requirement_question_resolutions` | 按实际历史记录迁移 |
 
 注意：
 
+*   旧 `requirement_analysis_jobs` 记录直接迁移为独立 Job；旧库没有可证明的 AI Task、Attempt、Event 和 Usage 明细，不得补造。
+*   旧分析结果仅在来源文档版本和 Job 执行时间等证据能够唯一确认时关联 `job_id`；无法证明的历史分析保留 `job_id = NULL` 并标记 `is_legacy_import = TRUE`，同时记录迁移说明。
 *   旧数据没有的用户 ID 不得伪造。
 *   无法确定来源版本的 AI 分析不得随意绑定到最新版本。
 *   如果旧系统没有问题确认历史，只能迁移能够确认的最终状态，不得补造历史过程。
@@ -923,6 +926,10 @@ requirement_analyses
 
 ### AI 分析
 
+- [ ] 一个 Job 可以关联一个或多个 AI Task。
+- [ ] 一个 AI Task 最多归属一个 Job，技术重试仅新增 Attempt。
+- [ ] 一个 Job 最多关联一条最终分析结果。
+- [ ] 新建分析必须绑定 Job；仅无法证明来源的旧历史分析允许 legacy 未关联。
 - [ ] 一个文档版本允许多次分析。
 - [ ] 每次分析绑定准确的文档版本。
 - [ ] 分析结果不能覆盖其他分析记录。
