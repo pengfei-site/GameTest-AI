@@ -2289,7 +2289,7 @@ API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。
 
 ### 20.1 核验发现
 
-对 0001～0008 共 54 张目标表逐域核对后，确认：Membership/Invitation 已补角色作用域触发器设计；AI Event/Usage 已改为同 Task Attempt 复合 FK；Provider/Model/Storage Config/Prompt 资产的 NULL 作用域不能仅依赖默认 MATCH SIMPLE 复合 FK；test_point_batch_tasks 已补 project_id 与项目级复合 FK；0005 测试用例九表的字段级复合 FK 尚未完整展开；audit_logs.task_id 已补组织复合归属设计；文件附件为多态引用。
+对 0001～0008 共 54 张目标表逐域核对后，确认：Membership/Invitation 已补角色作用域触发器设计；AI Event/Usage 已改为同 Task Attempt 复合 FK；Provider/Model/Storage Config/Prompt 资产的 NULL 作用域不能仅依赖默认 MATCH SIMPLE 复合 FK；test_point_batch_tasks 已补 project_id 与项目级复合 FK；0005 测试用例九表已补字段级复合 FK 矩阵，仍需逐项校验字段字典与可执行 DDL；audit_logs.task_id 已补组织复合归属设计；文件附件为多态引用。
 
 ### 20.2 统一规则
 
