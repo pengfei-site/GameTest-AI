@@ -270,7 +270,7 @@ Prompt 的实际内容不直接保存在模板主体中，而是保存在版本�
 | 字段 | 类型 | 约束 | 说明 |
 | --- | --- | --- | --- |
 | `id` | UUID | PK | 变量 ID |
-| `organization_id` | UUID NULL | FK | 组织作用域 |
+| `organization_id` | UUID NOT NULL | FK | 执行 Task 所属组织；平台级模板执行时仍归属 Task 组织 |
 | `template_id` | UUID | NOT NULL | 模板 ID |
 | `prompt_version_id` | UUID | NOT NULL | Prompt 版本 ID |
 | `variable_key` | VARCHAR(120) | NOT NULL | 变量名称 |
@@ -350,7 +350,7 @@ Prompt 的实际内容不直接保存在模板主体中，而是保存在版本�
 | `attempt_id` | UUID | NOT NULL | AI Attempt ID |
 | `template_id` | UUID | NOT NULL | Prompt 模板 ID |
 | `prompt_version_id` | UUID | NOT NULL | Prompt 版本 ID |
-| `source_snapshot_id` | UUID NULL | FK | 被复用的原始快照 |
+| `source_snapshot_id` | UUID NULL | FK | 首次 Attempt 根快照 ID；根快照自身为 NULL |
 | `variable_values` | JSONB | NOT NULL | 脱敏后的变量值 |
 | `rendered_prompt_hash` | VARCHAR(128) | NOT NULL | 渲染后 Prompt 摘要 |
 | `input_snapshot_hash` | VARCHAR(128) | NOT NULL | 输入快照摘要 |
