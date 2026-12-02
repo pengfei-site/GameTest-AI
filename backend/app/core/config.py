@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr
@@ -23,6 +24,8 @@ class Settings(BaseSettings):
     auth_jwt_issuer: str = "gametest-ai"
     auth_jwt_audience: str = "gametest-ai-api"
     auth_access_token_ttl_minutes: int = Field(default=30, ge=5, le=1440)
+    file_storage_local_root: Path = Path("./var/files")
+    file_deleted_retention_days: int = Field(default=7, ge=1, le=3650)
 
 
 @lru_cache
