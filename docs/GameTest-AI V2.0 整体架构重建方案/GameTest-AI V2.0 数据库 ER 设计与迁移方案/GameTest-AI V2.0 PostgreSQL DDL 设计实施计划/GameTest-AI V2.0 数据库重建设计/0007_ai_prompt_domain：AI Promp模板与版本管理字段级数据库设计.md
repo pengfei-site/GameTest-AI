@@ -794,3 +794,15 @@ ai_prompt_templates.created_by 与 updated_by 必须同时出现在全库字段�
 - 快照创建后不可 UPDATE/DELETE；数据库访问权限或触发器须阻止绕过服务层的修改。
 - 创建 Attempt、Snapshot、更新 Task 当前 Attempt 指针及 Outbox 入队按 0003 可靠性设计同事务提交。
 - 本决策不新增表，0007 仍为 4 张表。
+
+## MERGE-02 补充：Prompt 资产与执行租户作用域
+
+**语义统一：** ai_prompt_templates.organization_id 表示模板所有者作用域（NULL=平台）；ai_prompt_versions.organization_id、ai_prompt_variables.organization_id 必须与模板作用域一致，允许 NULL。ai_prompt_execution_snapshots.organization_id 表示执行 Task 租户，必须 NOT NULL。将版本/变量原有“organization_id NOT NULL、表示执行 Task 组织”的字段说明修正为“允许 NULL、与模板作用域一致”。平台模板版本因此可被多个组织 Task 使用，而执行快照仍归属于实际 Task 组织。
+
+约束：
+1. Template scope CHECK 保证 platform ⇔ organization_id IS NULL、organization ⇔ organization_id IS NOT NULL；组织 FK 与平台/组织部分唯一索引保留。
+2. Version 保留 template_id 单列 FK；触发器验证 version.organization_id 与 template.organization_id 使用 `IS NOT DISTINCT FROM` 相等。
+3. Template.current_published_version_id 使用 (template.id,current_published_version_id) → versions(template_id,id) 复合 FK，后置创建。
+4. Variables 以 prompt_version_id 单列 FK 保证版本存在；触发器验证 template_id、version_id 和 organization_id 与版本/模板完全一致。
+5. Snapshot organization_id NOT NULL；Task/Attempt/root Snapshot 继续遵循 MERGE-01；template/version 单列 FK + 触发器验证版本属于该模板、模板作用域为平台 NULL 或当前 Snapshot 组织。
+6. Prompt 历史引用 RESTRICT。任何平台/组织 NULL 作用域跨表关系均不得依赖默认 MATCH SIMPLE 复合 FK。
