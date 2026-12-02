@@ -59,6 +59,7 @@ class StoredFileService:
                     Project.id == project_id,
                     Project.organization_id == organization_id,
                     Project.deleted_at.is_(None),
+                    Project.status == "active",
                 )
             )
             if result.scalar_one_or_none() is None:
