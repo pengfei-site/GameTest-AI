@@ -1585,3 +1585,43 @@ FOR EACH ROW EXECUTE FUNCTION enforce_ai_attempt_ai_config_scope();
 - ai_task_events 新增 `(organization_id,task_id,attempt_id)` → ai_task_attempts 同三列复合 FK；attempt_id NULL 表示 Task 级事件。
 - ai_usage_records 将 Attempt 关系改为 `(organization_id,task_id,attempt_id)` 复合 FK，禁止 Task A 的 Usage 指向 Task B 的 Attempt。attempt_id 不得 UNIQUE。Usage 的 Provider/Model 必须与该 Attempt 实际调用一致。
 - 执行历史引用统一 RESTRICT。可选 Attempt 引用须用 CHECK 保证整组可空，不允许部分列组合。
+
+
+### MERGE-02 SQL 约束补充：Usage 与 Attempt 实际调用配置一致
+
+```sql
+CREATE OR REPLACE FUNCTION enforce_ai_usage_attempt_context()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_provider UUID;
+    v_model UUID;
+BEGIN
+    SELECT provider_id, model_config_id
+      INTO v_provider, v_model
+      FROM ai_task_attempts
+     WHERE organization_id = NEW.organization_id
+       AND task_id = NEW.task_id
+       AND id = NEW.attempt_id
+     FOR KEY SHARE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Usage Attempt does not belong to the referenced Task'
+            USING ERRCODE = '23503';
+    END IF;
+
+    IF NEW.provider_id IS DISTINCT FROM v_provider
+       OR NEW.model_config_id IS DISTINCT FROM v_model THEN
+        RAISE EXCEPTION 'Usage Provider/Model differs from its Attempt'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_ai_usage_attempt_context
+BEFORE INSERT OR UPDATE OF organization_id, task_id, attempt_id, provider_id, model_config_id
+ON ai_usage_records
+FOR EACH ROW EXECUTE FUNCTION enforce_ai_usage_attempt_context();
+```
+
+此触发器与 (organization_id,task_id,attempt_id) 复合 FK 共同工作；复合 FK 防止 Task/Attempt 串接，触发器保证 Provider/Model 与该 Attempt 实际调用一致。
