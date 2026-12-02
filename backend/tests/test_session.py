@@ -18,6 +18,7 @@ async def test_session_rolls_back_when_request_fails() -> None:
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
     engine = create_engine(settings)
     try:

@@ -1,0 +1,131 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete, select
+
+from app.core.config import Settings
+from app.identity.models import Membership, Organization, User, UserSession
+from app.identity.service import hash_password
+from app.infrastructure.db.session import create_engine, create_session_factory
+from app.main import create_app
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+    )
+
+
+async def _create_user(factory, email: str):
+    user = User(
+        id=uuid4(),
+        email_normalized=email,
+        password_hash=hash_password("Correct-Horse-Battery-12!"),
+        display_name="PR02 Integration User",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    async with factory() as session:
+        session.add(user)
+        await session.commit()
+    return user
+
+
+@pytest.mark.asyncio
+async def test_login_me_and_logout_revoke_session() -> None:
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    user = await _create_user(factory, f"pr02-{uuid4().hex}@example.test")
+    try:
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={"email": user.email_normalized, "password": "Correct-Horse-Battery-12!"},
+                )
+                assert login.status_code == 200
+                token = login.json()["data"]["access_token"]
+                headers = {"Authorization": f"Bearer {token}"}
+                me = await client.get("/api/v1/me", headers=headers)
+                assert me.status_code == 200
+                assert me.json()["data"]["id"] == str(user.id)
+
+                logout = await client.post("/api/v1/auth/logout", headers=headers)
+                assert logout.status_code == 204
+                revoked = await client.get("/api/v1/me", headers=headers)
+                assert revoked.status_code == 401
+                assert revoked.json()["error"]["code"] == "UNAUTHENTICATED"
+
+                bad_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={"email": user.email_normalized, "password": "incorrect"},
+                )
+                assert bad_login.status_code == 401
+    finally:
+        async with factory() as session:
+            await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
+            await session.execute(delete(Membership).where(Membership.user_id == user.id))
+            await session.execute(delete(User).where(User.id == user.id))
+            await session.commit()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_organization_creation_assigns_owner_membership_and_is_scoped() -> None:
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    user = await _create_user(factory, f"pr02-org-{uuid4().hex}@example.test")
+    organization_id = None
+    try:
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={"email": user.email_normalized, "password": "Correct-Horse-Battery-12!"},
+                )
+                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
+                slug = f"pr02-{uuid4().hex[:12]}"
+                created = await client.post(
+                    "/api/v1/organizations",
+                    headers=headers,
+                    json={"name": "PR02 Org", "slug": slug},
+                )
+                assert created.status_code == 201
+                organization_id = created.json()["data"]["id"]
+                listed = await client.get("/api/v1/me/organizations", headers=headers)
+                assert listed.status_code == 200
+                assert any(row["id"] == organization_id for row in listed.json()["data"])
+
+                duplicate = await client.post(
+                    "/api/v1/organizations",
+                    headers=headers,
+                    json={"name": "Duplicate", "slug": slug},
+                )
+                assert duplicate.status_code == 409
+
+        async with factory() as session:
+            result = await session.execute(
+                select(Membership).where(
+                    Membership.organization_id == organization_id,
+                    Membership.user_id == user.id,
+                )
+            )
+            membership = result.scalar_one()
+            assert membership.status == "active"
+    finally:
+        async with factory() as session:
+            await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
+            await session.execute(delete(Membership).where(Membership.user_id == user.id))
+            if organization_id is not None:
+                await session.execute(delete(Organization).where(Organization.id == organization_id))
+            await session.execute(delete(User).where(User.id == user.id))
+            await session.commit()
+        await engine.dispose()

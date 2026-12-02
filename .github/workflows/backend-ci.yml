@@ -42,6 +42,7 @@ jobs:
     env:
       APP_ENV: test
       DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai
+      AUTH_JWT_SECRET: test-only-secret-do-not-use-outside-ci-0123456789abcdef
     steps:
       - uses: actions/checkout@v4
         with:

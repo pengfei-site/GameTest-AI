@@ -14,6 +14,7 @@ async def test_liveness_endpoint() -> None:
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
     )
     app = create_app(settings)
     async with app.router.lifespan_context(app):
@@ -43,7 +44,7 @@ async def test_http_errors_use_common_envelope() -> None:
             response = await client.get("/route-that-does-not-exist")
 
     assert response.status_code == 404
-    assert response.json()["error"]["code"] == "HTTP_ERROR"
+    assert response.json()["error"]["code"] == "NOT_FOUND"
     assert response.json()["error"]["request_id"] == response.headers["X-Request-ID"]
 
 
