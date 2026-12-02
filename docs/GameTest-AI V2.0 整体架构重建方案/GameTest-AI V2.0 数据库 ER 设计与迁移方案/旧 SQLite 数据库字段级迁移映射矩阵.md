@@ -230,20 +230,31 @@
 
 | 旧字段 | 新字段 | 迁移方式 | 说明 |
 | --- | --- | --- | --- |
-| id | id | TRANSFORM | 旧 ID 映射 |
-| analysis\_id | requirement\_analysis\_id | TRANSFORM | 分析关联 |
-| question\_id | question\_id | DIRECT | 问题标识 |
-| status | status | DIRECT / REVIEW | 需确认新状态枚举兼容 |
-| resolution | resolution | DIRECT | 处理结果 |
-| comment | comment | DIRECT | 备注 |
+| id | id | TRANSFORM | 旧记录 ID 映射 |
+| analysis\_id | requirement\_analysis\_id | TRANSFORM | 映射到对应新 Analysis |
+| question\_id | question\_key | DIRECT / TRANSFORM | 原 ID 可在 Analysis 范围内唯一识别时保留为字符串；缺失或冲突时生成 UUID 并记录映射 |
+| question\_text / question\_content | question\_content | DIRECT / TRANSFORM | 保存问题内容快照 |
+| category | question\_category | DIRECT | 问题类别 |
+| status | resolution\_status | DIRECT / REVIEW | 映射到 pending / confirmed / rejected / deferred / needs_more_information；未知值进入人工核对 |
+| resolution | resolution\_content | DIRECT | 用户处理内容 |
+| comment | resolution\_note | DIRECT | 补充说明 |
+| resolved\_at / updated\_at | resolved\_at | TRANSFORM / REVIEW | 仅在时间语义可靠时映射 |
 | created\_at | created\_at | TRANSFORM | 时间转换 |
-| updated\_at | updated\_at | TRANSFORM | 时间转换 |
 
 新增字段：
 
-*   organization\_id：从分析及项目关联获得。
-*   resolved\_by：UNKNOWN。
-*   不得根据当前登录用户补写历史操作者。
+*   organization\_id、project\_id：从对应 Analysis 获取，必须与 Analysis 所属范围一致。
+*   revision\_number：旧数据没有修订历史时设为 1；存在多条历史时仅按可靠顺序分配递增序号。
+*   resolved\_by：UNKNOWN 时保持 NULL，不得根据当前登录用户补写。
+*   question\_key：迁移时同步写入对应 Analysis 的 `analysis_result.open_questions[]`；没有可靠旧 question_id 时生成 UUID，并记录旧 ID 到新 key 的映射。
+
+迁移规则：
+
+1. 旧问题记录必须绑定到明确的 `requirement_analysis_id`；无法唯一定位 Analysis 时进入迁移异常，不得猜测。
+2. 每个 Analysis 的 `open_questions[]` 都必须生成或恢复稳定 `question_key`；已有确认记录与 JSON 问题必须一一匹配。
+3. 对没有旧确认记录的 open_question，仍需创建 revision 1、状态 pending 的初始问题记录，避免问题未入表导致生成门禁误放行。
+4. 旧问题确认历史全部保留；旧记录不完整时不得补造确认人或确认时间。
+5. 迁移完成后，Analysis JSON 中 question_key 集合与问题记录集合必须完全一致；不一致时该 Analysis 不得进入可生成状态。
 
 ---
 
