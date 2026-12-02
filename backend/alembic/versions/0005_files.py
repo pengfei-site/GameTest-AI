@@ -32,6 +32,21 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("deleted_at", sa.DateTime(timezone=True)),
         sa.CheckConstraint("size_bytes >= 0", name="ck_stored_files_size_nonnegative"),
+        sa.CheckConstraint("sha256 ~ '^[0-9a-f]{64}
+        sa.ForeignKeyConstraint(["created_by"], ["users.id"], name="fk_stored_files_created_by_users", ondelete="RESTRICT"),
+        sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], name="fk_stored_files_organization_id_organizations", ondelete="RESTRICT"),
+        sa.ForeignKeyConstraint(
+            ["organization_id", "project_id"], ["projects.organization_id", "projects.id"],
+            name="fk_stored_files_project_tenant", ondelete="RESTRICT",
+        ),
+        sa.PrimaryKeyConstraint("id", name="pk_stored_files"),
+        sa.UniqueConstraint("storage_provider", "bucket", "object_key", name="uq_stored_files_object"),
+    )
+
+
+def downgrade() -> None:
+    op.drop_table("stored_files")
+", name="ck_stored_files_sha256_format"),
         sa.CheckConstraint("status IN ('pending', 'available', 'deleted', 'failed')", name="ck_stored_files_status"),
         sa.ForeignKeyConstraint(["created_by"], ["users.id"], name="fk_stored_files_created_by_users", ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], name="fk_stored_files_organization_id_organizations", ondelete="RESTRICT"),
