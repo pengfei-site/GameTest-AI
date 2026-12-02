@@ -491,6 +491,35 @@ paths:
                 properties:
                   data: {type: array, items: {$ref: "#/components/schemas/Analysis"}}
                   meta: {$ref: "#/components/schemas/Meta"}
+  /projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analysis-tasks:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/DocumentId"}
+      - name: version_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+    post:
+      tags: [Requirements]
+      operationId: createRequirementAnalysisTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AnalysisTaskCreate"}
+      responses:
+        "202":
+          description: Queued analysis and its AI task, outbox and idempotency record created atomically
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/ValidationError"}
   /projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analyses:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -1219,6 +1248,14 @@ components:
       properties:
         data: {$ref: "#/components/schemas/DocumentVersion"}
         meta: {$ref: "#/components/schemas/Meta"}
+    AnalysisTaskCreate:
+      type: object
+      additionalProperties: false
+      required: [model_config_id, prompt_version_id]
+      properties:
+        model_config_id: {$ref: "#/components/schemas/UUID"}
+        prompt_version_id: {$ref: "#/components/schemas/UUID"}
+        analysis_schema_version: {type: string, minLength: 1, maxLength: 40, default: "1.0"}
     AnalysisSnapshotCreate:
       type: object
       additionalProperties: false
