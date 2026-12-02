@@ -1492,3 +1492,157 @@ API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有资源
 | Pydantic/OpenAPI/服务实现/自动化测试 | 未实施 | 仅完成设计文档第一轮，不代表运行系统可用 |
 
 **本轮边界：** API-01 / 0004 第一轮核对完成，不等于 0004 Schema 或 API 最终冻结。字段字典统一、跨实体归属约束、确认轮次不可变性和真实工程测试仍为阻断项。0005 测试用例领域将独立核对，不把本领域审核/发布门禁自动套用到测试用例版本。
+
+
+---
+
+## 15. API-01 逐域字段核对：0005 测试用例领域
+
+**核对范围：** `0005_test_case_domain` DDL 设计稿、字段字典第三部分、核心业务规则冻结与 ER 关系模型、测试用例历史版本重建规则。  
+**核对状态：** 第一轮完成（设计文档）；DDL/字段字典漂移、校验重试模型、跨实体约束及审核策略未冻结，阻断 Schema/API 最终冻结。  
+**表数量基线：** 0005 设计 9 张表。该数字已包含在全库迁移规划总数中，不在本轮重复累计。
+
+### 15.1 领域资源与边界
+
+| 资源 | 持久化实体 | API 责任 |
+|---|---|---|
+| 用例生成批次 | `test_case_generation_batches` | 业务批次创建、查询及服务端汇总 |
+| 批次选点快照 | `test_case_batch_points` | 保存测试点主体、精确历史版本、内容快照和选择顺序 |
+| 批次任务关联 | `test_case_generation_batch_tasks` | 一个批次关联多个 AI Task；不把技术 Attempt 当业务任务 |
+| 候选用例主体 | `test_case_candidates` | 稳定业务身份、生命周期状态和当前版本指针 |
+| 用例版本 | `test_case_versions` | 不可覆盖的结构化内容快照 |
+| 自动校验 | `test_case_validations` | 绑定精确版本的校验记录 |
+| AI Reviewer | `test_case_review_records` | 绑定精确版本的执行记录和原始 decision |
+| 人工审核 | `test_case_manual_reviews` | 绑定精确版本的追加式审核意见 |
+| Reviewer 确认 | `test_case_reviewer_confirmations` | 绑定精确版本、可选 AI Reviewer 记录的确认历史 |
+
+API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有对象必须按认证上下文执行组织、项目和资源归属校验。客户端不得直接写入批次计数、AI Task 状态、候选当前版本指针、后台校验状态或审核聚合状态。
+
+### 15.2 批次创建、选点与 AI Task 关联
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| POST `/projects/{project_id}/test-case-generation-batches` | 创建用例生成业务批次 | 请求包含批次名称、生成配置、选中的 test_point_id + test_point_history_id；服务端校验项目/组织归属并保存选点内容快照 |
+| GET `/projects/{project_id}/test-case-generation-batches` | 批次列表 | 返回批次状态、选点数量、候选数量及时间摘要 |
+| GET `/test-case-generation-batches/{batch_id}` | 批次详情 | 返回批次信息、选点摘要、Task 关联摘要及服务端统计 |
+| GET `/test-case-generation-batches/{batch_id}/points` | 查询批次选点 | 返回主体 ID、历史版本 ID、选择顺序和不可变输入快照 |
+| POST `/test-case-generation-batches/{batch_id}/points` | 追加选点 | 仅允许批次处于允许编辑的状态；同一主体不得在同一批次重复出现 |
+| GET `/test-case-generation-batches/{batch_id}/tasks` | 查询批次 Task | 返回业务关联角色、顺序、关联状态及 AI Task 摘要；Attempt 仍走 AI Task API |
+| GET `/test-case-generation-batches/{batch_id}/candidates` | 查询批次候选用例 | 返回候选主体、当前版本摘要及候选生命周期状态 |
+
+批次和 AI Task 是不同业务对象，一个批次可以关联多个 AI Task。普通技术重试只在原 Task 下创建新 Attempt，不创建新批次或新批次任务关联；补充生成/用户主动重新生成等新业务活动按真实业务动作创建相应 Task 并新增关联。批次任务关联使用 DDL 的 `task_role`、`execution_order`、`relation_status`；字段字典中的 `task_id`/`relation_type` 不作为第二套 API 字段。
+
+选点必须同时绑定 `test_point_id` 和 `test_point_history_id`，保存实际参与生成的 `point_content_snapshot`。同一 `(organization_id, batch_id, test_point_id)` 只能存在一条选点记录，即使请求选择另一个历史版本也必须拒绝，返回既有错误码 `DUPLICATE_TEST_POINT_IN_BATCH`（HTTP 409）。复合外键必须验证历史版本属于该测试点、项目和组织。
+
+### 15.3 候选主体与不可变版本 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/projects/{project_id}/test-case-candidates` | 候选用例列表 | 返回主体 ID、来源批次、生命周期状态、current_version_id 及当前版本摘要 |
+| GET `/test-case-candidates/{candidate_id}` | 候选详情 | 主体状态与版本内容分开返回；当前内容通过 current_version_id 关联 |
+| GET `/test-case-candidates/{candidate_id}/versions` | 版本历史列表 | 返回 version_number、change_type、change_summary、source_task_id 和创建信息 |
+| GET `/test-case-versions/{version_id}` | 指定版本详情 | 返回该版本完整结构化内容；不自动替换为当前版本 |
+| PATCH `/test-case-candidates/{candidate_id}` | 修改用例内容 | 必须提交 expected_current_version_id；服务端创建新版本并推进 current_version_id，不允许原地覆盖历史版本 |
+
+版本内容 DTO 以当前 0005 DDL 设计稿为暂定映射基线：`title`、`preconditions`、`steps`、`expected_results`、`priority`、`tags`、`case_content`、`change_type`、`change_summary`、`source_task_id`。JSONB 的 `steps`、`expected_results`、`tags`、`case_content` 必须由统一 Pydantic v2 Schema 定义；字段字典旧字段不直接暴露为兼容别名。
+
+新版本创建事务至少包括：锁定候选主体、校验 expected_current_version_id、分配递增 version_number、创建不可变版本、更新 current_version_id，以及按冻结规则创建 Validator 入队记录。任一步失败整体回滚。版本冲突返回 HTTP 409，建议错误码 `TEST_CASE_VERSION_CONFLICT`。新版本不继承旧版本校验或审核通过结论。
+
+### 15.4 Python Validator API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/test-case-versions/{version_id}/validations` | 查询校验历史 | 返回指定版本的校验记录、校验器信息、状态、摘要、结果详情及时间 |
+| GET `/test-case-validations/{validation_id}` | 校验记录详情 | 返回单次执行结果；敏感输入按权限脱敏 |
+| POST `/test-case-versions/{version_id}/validations` | 手动重新校验 | 仅在重试分组/幂等字段设计冻结后开放；创建新的校验业务轮次，不得覆盖历史记录 |
+
+**已冻结业务要求：** 人工修改创建新版本后自动进入待校验状态；版本创建与 Validator 入队记录必须同一数据库事务提交；Validator 异步执行；失败、取消、重试均保留历史；最新校验轮次最终 passed 才能认定该版本校验通过；Worker 需要行锁与 `SKIP LOCKED`，重复触发需幂等。
+
+**当前 DDL 缺口：** `test_case_validations` 只有单次记录字段，未定义 `validation_group_id`、`attempt_number`、`trigger_event_id`、前序尝试关系、入队/领取租约和重试调度字段。核心业务规则的测试用例段落误写“绑定具体 test_point_history_id”，应在规则文档统一时更正为 `test_case_version_id`。在重试分组和任务入队模型冻结前，不将手动重验端点视为可实现契约。
+
+### 15.5 AI Reviewer API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/test-case-versions/{version_id}/reviews` | 查询 AI Reviewer 历史 | 返回执行状态、decision、review_summary、findings 摘要及模型/Prompt 版本信息 |
+| POST `/test-case-versions/{version_id}/reviews` | 发起 AI Reviewer | 服务端创建审核业务 Task 并绑定指定版本；客户端不能提交或伪造审核结论 |
+| GET `/test-case-review-records/{review_record_id}` | 审核记录详情 | 返回指定审核执行及其 decision；失败/取消不解释为业务拒绝 |
+
+DDL 的执行状态与业务结论分开：`status` 为 pending/running/completed/failed/canceled；`decision` 为 approved/rejected/needs_revision/warning。仅 status=completed 才有有效审核结论；warning 不得被 API 静默映射成 approved。每条记录固定关联一个 candidate_id + version_id；若记录 AI Task、Attempt、Model Config、Prompt Version，必须验证这些执行上下文的组织/项目归属一致。普通 Task 技术重试仍沿用原 Task 并追加 Attempt，审核记录必须能明确指向实际执行 Attempt。
+
+### 15.6 人工审核与 Reviewer 确认 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/test-case-versions/{version_id}/manual-reviews` | 查询人工审核历史 | 返回追加式审核记录、审核人身份/名称快照、decision 和意见 |
+| POST `/test-case-versions/{version_id}/manual-reviews` | 提交人工审核 | 服务端从认证上下文确定 reviewer_user_id；客户端不能代填审核人；每次提交新增记录 |
+| GET `/test-case-versions/{version_id}/reviewer-confirmations` | 查询 Reviewer 确认历史 | 返回每次确认、关联 review_record_id（如有）、确认人和结论 |
+| POST `/test-case-versions/{version_id}/reviewer-confirmations` | 提交 Reviewer 确认 | 服务端确定 confirmed_by_user_id；如提供 review_record_id，必须验证它属于同组织、项目、候选主体和同一版本 |
+
+人工审核 decision 当前 DDL 值为 approved/rejected/needs_revision；Reviewer 确认 decision 为 confirmed/rejected/re_review/needs_revision。二者是不同动作，不合并为一个状态字段。每次提交追加新记录，不覆盖历史。Reviewer 确认可以关联 AI Reviewer 记录，也可以为空，这是当前 DDL 的可空设计；是否必须关联、是否允许多人、同一用户能否重复确认、撤销/重新确认如何处理仍待业务冻结。
+
+审核人/确认人 ID 允许因历史迁移缺失而为空；新请求不得让客户端代填任意用户 ID。服务端从认证主体确定用户，并验证 User active、组织 Membership active 和所需权限。历史记录采用 RESTRICT 保留身份关联，名称快照仅用于展示补充。
+
+### 15.7 候选状态、版本状态和发布边界
+
+当前 0005 DDL 只有候选主体 `test_case_candidates.status`，没有独立的 `test_case_version_statuses` 表，也没有版本级持久化状态字段。候选状态属于主体生命周期状态，不能直接当作某个版本的校验或审核结论。版本级状态如需展示，应从该版本的校验、AI Reviewer、人工审核和 Reviewer 确认记录派生，并明确各类记录的“最新有效记录”选择规则。
+
+本轮**不定义测试用例发布资格端点、不新增发布动作、不套用 0004 项目审核策略字段或测试点发布门禁**。0005 当前材料仅说明四种审核/校验流程独立记录及其版本绑定；用例发布条件、四环节是否必需、warning 的处理、人工审核和 Reviewer 确认之间的门禁关系均未冻结。任何客户端状态组合都不能替代后续经确认的服务端门禁。
+
+### 15.8 错误码建议
+
+| 错误码 | HTTP | 使用场景 |
+|---|---:|---|
+| `DUPLICATE_TEST_POINT_IN_BATCH` | 409 | 同一测试点主体在同一用例生成批次重复选点 |
+| `TEST_CASE_VERSION_CONFLICT` | 409 | expected_current_version_id 与当前指针不一致 |
+| `TEST_CASE_VERSION_NOT_FOUND` | 404 | 版本不存在或不属于当前组织/项目 |
+| `TEST_CASE_REVIEWER_NOT_ELIGIBLE` | 403 | 审核/确认用户不属于有效组织成员或无权限 |
+| `TEST_CASE_REVIEW_CONFIRMATION_CONFLICT` | 409 | 确认重复/终态冲突；具体触发条件待确认 |
+| `TEST_CASE_VALIDATION_NOT_CONFIGURED` | 409 | 校验规则或 Validator 配置缺失（是否需要此码待确认） |
+
+错误响应沿用全局统一格式；不得泄露跨组织资源是否存在。批次、候选、版本、Task、审核记录及选点快照必须校验完整组织/项目归属。
+
+### 15.9 DDL 与字段字典漂移登记（未修复）
+
+| 对象 | 0005 DDL 设计稿 | 字段字典第三部分 | 结论 |
+|---|---|---|---|
+| `test_case_generation_batches` | `batch_name`、`generation_config`、`selected_point_count`、`candidate_count`、`started_at` | `name`、`total_count`、`completed_count`、`failed_count`；缺 generation_config/selected_point_count | 名称、计数语义、字段集合漂移 |
+| `test_case_batch_points` | `test_point_history_id`、`point_content_snapshot` | 字段基本一致 | 需确认 DDL 复合键/索引在字典中完整同步 |
+| `test_case_generation_batch_tasks` | `ai_task_id`、`task_role`、`execution_order`、`relation_status` | `task_id`、`relation_type`、`status` | 字段名及业务语义漂移 |
+| `test_case_candidates` | `generation_batch_id`、`source_batch_point_id`、`current_version_id`、`status`、`archived_at` | `origin_batch_id`、缺 source_batch_point_id；另含 deleted_at | 来源与生命周期字段漂移 |
+| `test_case_versions` | `title VARCHAR(500)`、`expected_results JSONB`、`tags JSONB NOT NULL`、`case_content JSONB NOT NULL`、`change_type`、`change_summary` | `title VARCHAR(255)`、`expected_result TEXT`、`test_data`、`content_snapshot`、`change_reason` | 内容模型、长度、可空性和变更元数据漂移 |
+| `test_case_validations` | `version_id`、`validator_version`、`result_details NOT NULL`、`input_hash` | `test_case_version_id`、`score`、`result_json NULL`、error_count/warning_count | 版本字段、结果模型及校验器快照漂移 |
+| `test_case_review_records` | `version_id`、`task_attempt_id`、`model_config_id`、`decision`、`findings`、`review_snapshot` | `test_case_version_id`、`reviewer_type`、`reviewer_model_id`、`score`、`review_result` | 执行上下文、结论和结果结构漂移 |
+| `test_case_manual_reviews` | `decision`、`review_details`、`created_at`；追加式 | `status`、`rejection_reason`、`reviewed_at`、`updated_at` | 结论枚举、字段和追加/更新语义漂移 |
+| Reviewer 确认表 | DDL 为 `test_case_reviewer_confirmations`，字段 `decision`、`created_at` | 字典使用 `test_case_review_confirmations`，字段 `status`、`confirmed_at` | 表名与结论字段漂移；不擅自重命名 |
+
+### 15.10 DDL 约束与服务层缺口
+
+1. **候选来源批次与来源选点：** DDL 需以复合外键保证 `generation_batch_id` 与 `source_batch_point_id` 指向同一批次、组织和项目；候选主要来源与批次来源不可跨链。
+2. **批次 Task 归属：** `test_case_generation_batch_tasks` 必须保证 Task 与批次组织/项目上下文一致。字段字典的单列 task_id 关系不足以证明项目归属；需复合候选键/FK 或事务服务校验。
+3. **AI Reviewer 执行上下文：** `ai_task_id`、`task_attempt_id`、`model_config_id`、`prompt_version_id` 不能仅各自存在；必须保证 Attempt 属于该 Task、Task/Model/Prompt 作用域与审核记录一致。Attempt 不属于 Task 的错误组合必须被拒绝。
+4. **Reviewer 记录与确认关联：** `review_record_id` 非空时必须指向同组织、项目、candidate_id、version_id 的 AI Reviewer 记录；需要复合 FK 或事务服务校验。
+5. **Reviewer Membership：** 人工审核人和确认人必须在提交时验证 User active、Membership active 和权限；单列 User FK 不足以证明组织资格。
+6. **当前版本指针：** `current_version_id` 必须通过 `(organization_id, project_id, candidate_id, current_version_id)` 复合 FK 指向当前候选自己的版本；循环 FK 按“先主体、后版本、再加约束”的顺序创建。
+7. **版本不可变：** 普通 API 不得 UPDATE 已创建版本内容；需数据库权限、触发器或仅开放受控服务写入，并测试并发版本号分配。
+8. **校验可靠执行：** 当前 validations 字段无法表达核心规则所需的校验分组、Attempt、触发事件幂等和 Worker 租约/恢复；需要补充设计或拆分任务队列表，确认后再冻结。
+9. **候选状态派生：** DDL 的候选 status 与版本审核记录语义必须拆开；定义当前版本状态派生规则及记录排序 tie-breaker，不能仅靠 created_at 存在并发同时间戳时任意选最新。
+10. **来源多对多待决：** 当前候选仅有一个 `source_batch_point_id`；若产品确认一个候选可来源于多个测试点，应增加 `test_case_candidate_points`，当前不擅自纳入 9 张表。
+11. **历史迁移：** 无法映射到明确版本的旧校验/审核/确认记录进入异常清单，不绑定当前最新版本、不伪造审核人或时间；旧批次 Task 关联只能依据真实数据恢复。
+
+### 15.11 本领域第一轮验收结论
+
+| 工作项 | 状态 | 结论 |
+|---|---|---|
+| 9 张表职责及 API 资源边界 | 第一轮完成（设计文档） | 批次、选点快照、Task 关联、候选、版本、校验及三类审核记录职责明确 |
+| 批次选点和版本不可覆盖 | 第一轮完成（设计文档） | 精确绑定测试点历史版本；候选修改创建新版本 |
+| Validator / AI Reviewer / 人工审核 / Reviewer 确认 API | 第一轮完成（设计文档） | 明细记录均绑定精确用例版本；状态与 decision 分离 |
+| DDL 与字段字典统一 | **未完成，阻断 Schema 冻结** | 9 张表存在字段名、字段集合、类型、可空性、状态及表名漂移 |
+| Validator 分组重试与可靠入队 | **未完成，阻断 Validator Schema 冻结** | 核心规则已要求自动入队/幂等重试，但 0005 DDL 缺少分组、Attempt 和触发事件字段 |
+| 跨实体归属及执行上下文 | **未完成，阻断 DDL 冻结** | 批次-Task、审核-Task/Attempt/Model/Prompt、Reviewer 确认-审核记录需要复合约束 |
+| Reviewer 规则与候选状态派生 | 待确认/待设计 | 多人/重复确认、确认载体、最新记录和状态聚合规则尚未冻结 |
+| 用例发布门禁 | **未定义，禁止推断** | 不套用 0004 测试点门禁；需单独业务决策 |
+| 多测试点来源 | 待确认 | 当前单一 source_batch_point_id；是否扩展关联表未决定 |
+| Pydantic/OpenAPI/服务实现/自动化测试 | 未实施 | 本轮只完成设计文档第一轮核对 |
+
+**本轮边界：** API-01 / 0005 第一轮字段核对完成（设计文档）。字段字典统一、Validator 重试与入队模型、跨实体约束、Reviewer 确认策略、候选状态派生规则仍未冻结。未执行真实 DDL、Alembic、API、Worker 或自动化测试。0005 的发布条件保持待决，不继承 0004 测试点领域的审核策略或发布门禁。
