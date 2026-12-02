@@ -716,3 +716,40 @@ migrations/
 ## MERGE-02 补充：组织角色作用域引用
 
 `memberships.role_id` 与 `organization_invitations.role_id` 的单列 FK 只保证角色存在，不能保证角色为平台角色或当前组织角色。保留 role_id → roles.id 单列 FK，并增加数据库触发器：允许 `roles.organization_id IS NULL`（平台预置角色）或等于子记录 organization_id；拒绝其他组织角色。触发器覆盖 INSERT/UPDATE，并阻止已被引用角色改变作用域。邀请接受时在同一事务再次校验。role_permissions 继续由现有角色/权限 scope 触发器验证。User 是全局身份，历史操作者不强制要求当前 Membership；需要当前成员资格的审核行为另引用 memberships。平台角色的 NULL 作用域不能用 MATCH FULL 替代。
+
+
+### MERGE-02 SQL 约束补充：Membership 与 Invitation 角色作用域
+
+```sql
+CREATE OR REPLACE FUNCTION enforce_organization_role_scope()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_role_org UUID;
+BEGIN
+    SELECT organization_id INTO v_role_org
+      FROM roles
+     WHERE id = NEW.role_id
+     FOR KEY SHARE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Role does not exist' USING ERRCODE = '23503';
+    END IF;
+
+    IF v_role_org IS NOT NULL AND v_role_org <> NEW.organization_id THEN
+        RAISE EXCEPTION 'Role belongs to another organization'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_memberships_role_scope
+BEFORE INSERT OR UPDATE OF organization_id, role_id ON memberships
+FOR EACH ROW EXECUTE FUNCTION enforce_organization_role_scope();
+
+CREATE TRIGGER trg_organization_invitations_role_scope
+BEFORE INSERT OR UPDATE OF organization_id, role_id ON organization_invitations
+FOR EACH ROW EXECUTE FUNCTION enforce_organization_role_scope();
+```
+
+角色作用域被引用后不得原位改变。另需在 roles 上增加 BEFORE UPDATE 保护：若存在 Membership 或 Invitation 引用该角色，拒绝改变 organization_id/is_system；角色迁移须先迁移引用并在受控事务完成。
