@@ -989,6 +989,7 @@ RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE
     v_table_name TEXT;
     v_target_org UUID;
+    v_rows BIGINT;
 BEGIN
     v_table_name := CASE NEW.resource_type
         WHEN 'project' THEN 'projects'
@@ -1009,8 +1010,9 @@ BEGIN
     )
     INTO v_target_org
     USING NEW.resource_id;
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
 
-    IF NOT FOUND THEN
+    IF v_rows = 0 THEN
         RAISE EXCEPTION 'Attachment target does not exist'
             USING ERRCODE = '23503';
     END IF;
