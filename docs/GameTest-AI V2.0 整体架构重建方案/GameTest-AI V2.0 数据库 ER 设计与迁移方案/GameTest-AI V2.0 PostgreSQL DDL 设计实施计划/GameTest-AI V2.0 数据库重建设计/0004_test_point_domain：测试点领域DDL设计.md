@@ -817,13 +817,13 @@ CREATE TABLE ai_task_regeneration_sources (
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_task_regeneration_sources_new_batch_task
-        FOREIGN KEY (organization_id, new_batch_id, new_ai_task_id)
-        REFERENCES test_point_batch_tasks(organization_id, batch_id, ai_task_id)
+        FOREIGN KEY (organization_id, project_id, new_batch_id, new_ai_task_id)
+        REFERENCES test_point_batch_tasks(organization_id, project_id, batch_id, ai_task_id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_task_regeneration_sources_source_batch_task
-        FOREIGN KEY (organization_id, source_batch_id, source_ai_task_id)
-        REFERENCES test_point_batch_tasks(organization_id, batch_id, ai_task_id)
+        FOREIGN KEY (organization_id, project_id, source_batch_id, source_ai_task_id)
+        REFERENCES test_point_batch_tasks(organization_id, project_id, batch_id, ai_task_id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_task_regeneration_sources_history
