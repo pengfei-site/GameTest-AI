@@ -54,6 +54,7 @@ async def test_openai_compatible_adapter_sends_chat_completion_and_parses_usage(
 
     assert observed["url"] == "https://provider.example/v1/chat/completions"
     assert observed["authorization"] == "Bearer test-secret-key"
+    assert "test-secret-key" not in repr(_request())
     payload = observed["payload"]
     assert isinstance(payload, dict)
     assert payload["model"] == "compatible-model"
