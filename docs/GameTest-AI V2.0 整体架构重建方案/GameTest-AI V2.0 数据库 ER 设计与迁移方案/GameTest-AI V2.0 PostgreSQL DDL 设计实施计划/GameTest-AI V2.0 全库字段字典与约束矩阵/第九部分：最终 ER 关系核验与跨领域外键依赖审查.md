@@ -73,52 +73,55 @@
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 23 | test\_point\_batches | 测试点生成批次 |
-| 24 | test\_points | 测试点主体 |
-| 25 | test\_point\_histories | 测试点历史版本 |
-| 26 | test\_point\_sources | 测试点需求分析来源 |
-| 27 | test\_point\_batch\_tasks | 测试点批次与 AI Task 关联 |
+| 23 | test_point_batches | 测试点生成批次 |
+| 24 | test_points | 测试点主体 |
+| 25 | test_point_histories | 测试点历史版本 |
+| 26 | test_point_sources | 测试点需求分析来源 |
+| 27 | test_point_batch_tasks | 测试点批次与 AI Task 关联 |
+| 28 | test_point_review_records | 测试点历史版本 AI Reviewer 审核记录 |
+| 29 | test_point_manual_reviews | 测试点历史版本人工审核记录 |
+| 30 | test_point_reviewer_confirmations | AI Reviewer 多人确认记录 |
 
 ## 2.5 测试用例领域：9 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 28 | test\_case\_generation\_batches | 测试用例生成批次 |
-| 29 | test\_case\_batch\_points | 批次选点 |
-| 30 | test\_case\_generation\_batch\_tasks | 用例批次与 AI Task 关联 |
-| 31 | test\_case\_candidates | 测试用例候选主体 |
-| 32 | test\_case\_versions | 测试用例版本 |
-| 33 | test\_case\_validations | 测试用例校验记录 |
-| 34 | test\_case\_review\_records | AI Reviewer 审核记录 |
-| 35 | test\_case\_manual\_reviews | 人工审核记录 |
-| 36 | test\_case\_review\_confirmations | Reviewer 确认记录 |
+| 31 | test\_case\_generation\_batches | 测试用例生成批次 |
+| 32 | test\_case\_batch\_points | 批次选点 |
+| 33 | test\_case\_generation\_batch\_tasks | 用例批次与 AI Task 关联 |
+| 34 | test\_case\_candidates | 测试用例候选主体 |
+| 35 | test\_case\_versions | 测试用例版本 |
+| 36 | test\_case\_validations | 测试用例校验记录 |
+| 37 | test\_case\_review\_records | AI Reviewer 审核记录 |
+| 38 | test\_case\_manual\_reviews | 人工审核记录 |
+| 39 | test\_case\_review\_confirmations | Reviewer 确认记录 |
 
 ## 2.6 文件存储领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 37 | stored\_files | 文件逻辑元数据 |
-| 38 | file\_storage\_objects | 文件物理存储对象 |
-| 39 | file\_attachments | 文件业务附件关系 |
-| 40 | file\_storage\_configs | 文件存储配置 |
+| 40 | stored\_files | 文件逻辑元数据 |
+| 41 | file\_storage\_objects | 文件物理存储对象 |
+| 42 | file\_attachments | 文件业务附件关系 |
+| 43 | file\_storage\_configs | 文件存储配置 |
 
 ## 2.7 AI Prompt 领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 41 | ai\_prompt\_templates | Prompt 模板主体 |
-| 42 | ai\_prompt\_versions | Prompt 不可变版本 |
-| 43 | ai\_prompt\_variables | Prompt 变量定义 |
-| 44 | ai\_prompt\_execution\_snapshots | Prompt 执行快照 |
+| 44 | ai\_prompt\_templates | Prompt 模板主体 |
+| 45 | ai\_prompt\_versions | Prompt 不可变版本 |
+| 46 | ai\_prompt\_variables | Prompt 变量定义 |
+| 47 | ai\_prompt\_execution\_snapshots | Prompt 执行快照 |
 
 ## 2.8 审计与系统配置领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 45 | audit\_logs | 操作审计日志 |
-| 46 | organization\_settings | 组织配置 |
-| 47 | user\_preferences | 用户偏好 |
-| 48 | system\_settings | 平台系统配置 |
+| 48 | audit\_logs | 操作审计日志 |
+| 49 | organization\_settings | 组织配置 |
+| 50 | user\_preferences | 用户偏好 |
+| 51 | system\_settings | 平台系统配置 |
 
 **合计：51 张目标表。**
 
@@ -1046,12 +1049,12 @@ FOREIGN KEY (organization_id, resource_id)
 | 0001 | identity / organization | 10 |
 | 0002 | project / requirement | 6 |
 | 0003 | AI platform / tasks | 6 |
-| 0004 | test point | 5 |
+| 0004 | test point | 8 |
 | 0005 | test case | 9 |
 | 0006 | file storage | 4 |
 | 0007 | AI Prompt | 4 |
 | 0008 | audit / system config | 4 |
-|  | 合计 | 48 |
+|  | 合计 | 51 |
 
 ## 13.1 迁移依赖关系
 
