@@ -61,7 +61,7 @@ async def run_worker_process() -> None:
             poll_interval_seconds=settings.ai_outbox_poll_interval_seconds,
         )
         wake_event = asyncio.Event()
-        notification_listener = PostgresNotifyListener(settings.database_url)
+        notification_listener = PostgresNotifyListener(settings.database_url.get_secret_value())
         logging.getLogger(__name__).info("AI worker process started")
         await asyncio.gather(
             runtime.run(stop_event, wake_event),
