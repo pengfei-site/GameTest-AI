@@ -160,9 +160,30 @@ def upgrade() -> None:
     FOR EACH ROW EXECUTE FUNCTION reject_requirement_history_mutation()
     """)
     op.execute("""
+    CREATE TRIGGER trg_requirement_questions_immutable
+    BEFORE UPDATE OR DELETE ON requirement_questions
+    FOR EACH ROW EXECUTE FUNCTION reject_requirement_history_mutation()
+    """)
+    op.execute("""
     CREATE TRIGGER trg_question_resolution_events_immutable
     BEFORE UPDATE OR DELETE ON question_resolution_events
     FOR EACH ROW EXECUTE FUNCTION reject_requirement_history_mutation()
+    """)
+    op.execute("""
+    CREATE FUNCTION protect_requirement_analysis_snapshot() RETURNS trigger AS $
+    BEGIN
+        IF TG_OP = 'DELETE' OR ROW(NEW.organization_id, NEW.project_id, NEW.requirement_document_id, NEW.document_version_id, NEW.revision_no, NEW.analysis_schema_version, NEW.analysis_result, NEW.analysis_sha256, NEW.source_content_sha256, NEW.created_by, NEW.created_at)
+           IS DISTINCT FROM ROW(OLD.organization_id, OLD.project_id, OLD.requirement_document_id, OLD.document_version_id, OLD.revision_no, OLD.analysis_schema_version, OLD.analysis_result, OLD.analysis_sha256, OLD.source_content_sha256, OLD.created_by, OLD.created_at) THEN
+            RAISE EXCEPTION 'requirement analysis snapshot is immutable' USING ERRCODE = '55000';
+        END IF;
+        RETURN NEW;
+    END;
+    $ LANGUAGE plpgsql
+    """)
+    op.execute("""
+    CREATE TRIGGER trg_requirement_analyses_snapshot_immutable
+    BEFORE UPDATE OR DELETE ON requirement_analyses
+    FOR EACH ROW EXECUTE FUNCTION protect_requirement_analysis_snapshot()
     """)
 
     permissions = [
@@ -180,6 +201,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("DROP TRIGGER IF EXISTS trg_requirement_analyses_snapshot_immutable ON requirement_analyses")
+    op.execute("DROP FUNCTION IF EXISTS protect_requirement_analysis_snapshot()")
+    op.execute("DROP TRIGGER IF EXISTS trg_requirement_questions_immutable ON requirement_questions")
     op.execute("DROP TRIGGER IF EXISTS trg_question_resolution_events_immutable ON question_resolution_events")
     op.execute("DROP TRIGGER IF EXISTS trg_requirement_document_versions_immutable ON requirement_document_versions")
     op.execute("DROP FUNCTION IF EXISTS reject_requirement_history_mutation()")
