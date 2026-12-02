@@ -31,25 +31,25 @@ PR-04 已交付需求文档、版本、分析快照和澄清事件。分析记�
 
 ### 3. 任务状态与 Attempt
 
-- Task 状态采用 queued、running、succeeded、failed、cancelled。
+- Task 状态遵循冻结 API/字段字典：queued、running、succeeded、partial、failed、cancel_requested、cancelled。
 - Attempt 独立记录每次执行，重试创建新 Attempt，不覆盖历史；每次任务执行最多一个活动 Attempt。
 - 任务状态变更与 TaskEvent 追加在同一数据库事务中完成；事件按 task 维度单调递增序号。
 - TaskEvent 只追加，不更新/删除。
 - Worker 领取任务使用 PostgreSQL 行锁与 `FOR UPDATE SKIP LOCKED`；通过 lease/heartbeat 和超时回收处理 Worker 崩溃。
 - 最大尝试次数、指数退避上限和任务超时由配置快照或受控系统配置决定；不可重试错误直接终结。
-- 取消请求对 queued 任务立即生效；running 任务进入协作式取消流程，Provider 请求无法中断时在响应后丢弃结果并落为 cancelled。
+- 取消请求对 queued 任务立即生效；running 任务转为 cancel_requested 并进入协作式取消流程，Provider 请求无法中断时在响应后丢弃结果并落为 cancelled。
 
 ### 4. Outbox 与投递
 
 - 创建任务、幂等结果和 Outbox 事件在一个数据库事务中原子提交。
 - Dispatcher 至少一次投递；重复投递由 Worker 以 task_id 幂等领取。
-- Outbox 记录有 pending/processing/published/dead 状态、可重试次数、下次投递时间与 lease。
+- Outbox 状态遵循字段字典：pending/dispatching/dispatched/failed、可重试次数、下次投递时间与 lease。
 - Outbox 不是任务状态事实来源；AITask 是事实来源，TaskEvent 是不可变审计轨迹。
 
 ### 5. 幂等
 
 - 幂等作用域采用 `(organization_id, actor_user_id, endpoint_key, idempotency_key)`，避免不同用户/端点的键空间冲突。
-- 同一作用域、同一请求摘要返回首次创建结果；同键不同请求摘要返回 409。
+- 同一作用域、同一请求摘要返回首次创建结果；同键不同请求摘要返回 409。AITask 不再使用仅 organization_id + idempotency_key 的唯一约束，幂等唯一性由 idempotency_records 的四元组约束承担。
 - 幂等记录与任务创建同事务写入；保留期可配置，清理不得删除仍被活跃任务引用的记录。
 - 领域内关联任务仍通过 organization/project 复合约束防止跨租户引用。
 

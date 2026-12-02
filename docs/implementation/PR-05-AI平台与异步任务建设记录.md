@@ -48,6 +48,11 @@
 
 - 已核对启动 HEAD、PR-04 最终 CI 与基线文件。
 - 已创建 ADR-020 记录本阶段架构边界和用户批准的 SecretStore 决策。
+- 已实现 `SecretStore` Protocol、AES-256-GCM 适配器、部署密钥配置项与安全配置工厂；包含随机 nonce、AAD、key version、密文篡改/上下文错误拒绝及缺失密钥 fail-closed。
+- 已增加 `cryptography` 运行依赖；Backend CI 自动更新 `uv.lock` 与 pip requirements 导出文件。
+- 已增加 SecretStore 单元测试和部署配置说明。
+- Backend CI #46913683962 对代码提交 `b78ae906b04ac2c919a3908acfb5a7d6615aa404` 全部成功：依赖锁一致性、Ruff format/check、mypy、PostgreSQL 16 空库迁移/重复升级/Alembic check、pytest 均通过。CI 测试总数以运行日志为准，本记录不推测数量。
+- 本阶段仍未实现 Provider/Model/Prompt ORM/API、任务状态机、Attempt/Event、Outbox、幂等存储、Dispatcher/Worker 与真实 Provider 调用。
 - 尚未完成代码、Migration、API、Worker 与测试；不得将本阶段标记完成。
 - 启动时 PR-04 代码验收：Backend CI #46909285325（15 passed）；OpenAPI CI #46908833696 成功。最新文档 HEAD 为启动 SHA，不应混同为代码验收 SHA。
 
