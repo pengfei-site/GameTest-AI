@@ -823,7 +823,7 @@ BEGIN
       FROM ai_tasks
      WHERE organization_id = NEW.organization_id
        AND id = NEW.ai_task_id
-     FOR KEY SHARE;
+     FOR SHARE;
 
     IF NOT FOUND OR v_task_org IS DISTINCT FROM NEW.organization_id THEN
         RAISE EXCEPTION 'Prompt Snapshot Task organization mismatch'
@@ -835,7 +835,7 @@ BEGIN
       FROM ai_prompt_templates t
       JOIN ai_prompt_versions v ON v.id = NEW.prompt_version_id
      WHERE t.id = NEW.template_id
-     FOR KEY SHARE OF t, v;
+     FOR SHARE OF t, v;
 
     IF NOT FOUND
        OR v_version_template <> NEW.template_id
@@ -867,7 +867,7 @@ BEGIN
     SELECT organization_id INTO v_template_org
       FROM ai_prompt_templates
      WHERE id = NEW.template_id
-     FOR KEY SHARE;
+     FOR SHARE;
 
     IF NOT FOUND OR NEW.organization_id IS DISTINCT FROM v_template_org THEN
         RAISE EXCEPTION 'Prompt version/template scope mismatch'
@@ -892,7 +892,7 @@ BEGIN
     SELECT organization_id, template_id INTO v_org, v_template
       FROM ai_prompt_versions
      WHERE id = NEW.prompt_version_id
-     FOR KEY SHARE;
+     FOR SHARE;
 
     IF NOT FOUND
        OR NEW.organization_id IS DISTINCT FROM v_org
@@ -911,3 +911,8 @@ FOR EACH ROW EXECUTE FUNCTION enforce_prompt_variable_version_scope();
 ```
 
 Prompt Snapshot 另需 BEFORE INSERT 触发器验证：Task.organization_id = Snapshot.organization_id；模板/版本存在且版本属于模板；模板 organization_id 为 NULL 或等于 Snapshot.organization_id。Snapshot 的 Attempt/Task/root 快照复合 FK 继续按 MERGE-01 执行。以上作用域字段在引用后不可原位变更。
+
+
+### MERGE-02 并发保护：Prompt 资产作用域不可原位迁移
+
+Prompt Template.organization_id 在已有 Version/Execution Snapshot 引用时不得原位变更；Prompt Version 的 organization_id/template_id 在已有 Variable/Snapshot 引用时不得原位变更。相关子表触发器对模板/版本行使用 FOR SHARE 锁，防止并发作用域变更穿透。平台模板升级、组织复制和版本发布规则仍按 PR-01/PR-02 单独处理，不通过修改历史资产作用域实现迁移。
