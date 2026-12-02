@@ -37,10 +37,14 @@ def _error(
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        message = str(exc.detail) if isinstance(exc.detail, str) else "HTTP request failed"
+        detail = exc.detail
+        message = str(detail) if isinstance(detail, str) else "HTTP request failed"
         code = {401: "UNAUTHENTICATED", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT"}.get(
             exc.status_code, "HTTP_ERROR"
         )
+        if isinstance(detail, dict):
+            message = str(detail.get("message", message))
+            code = str(detail.get("code", code))
         return _error(
             request,
             code=code,
