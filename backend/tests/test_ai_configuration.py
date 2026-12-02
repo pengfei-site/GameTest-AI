@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -18,8 +19,8 @@ from app.ai_platform.models import (
 from app.ai_platform.secrets import SecretDecryptionError, create_secret_store
 from app.api.ai_configuration import ProviderCreateRequest
 from app.core.config import Settings
-from app.identity.models import Organization, User
-from app.identity.service import hash_password
+from app.identity.models import Membership, Organization, Permission, Role, RolePermission, User
+from app.identity.service import OrganizationService, hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
 
@@ -58,6 +59,7 @@ def test_ai_configuration_routes_are_registered() -> None:
     assert "/api/v1/organizations/{org_id}/ai/providers" in paths
     assert "/api/v1/organizations/{org_id}/ai/models" in paths
     assert "/api/v1/organizations/{org_id}/prompts" in paths
+    assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}" in paths
     assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}/versions" in paths
 
 
@@ -165,6 +167,38 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             assert [item.version_no for item in versions] == [2, 1]
             assert versions[1].template_text == "Analyze {{ requirement }}"
 
+            disabled = await service.update_prompt_template(
+                organization_id=organization_id,
+                prompt_template_id=template.id,
+                is_enabled=False,
+            )
+            assert disabled.is_enabled is False
+            with pytest.raises(HTTPException) as cross_tenant_prompt:
+                await service.update_prompt_template(
+                    organization_id=other_organization_id,
+                    prompt_template_id=template.id,
+                    is_enabled=True,
+                )
+            assert cross_tenant_prompt.value.status_code == 404
+
+        async def append_prompt_version() -> int:
+            async with factory() as concurrent_session:
+                item = await AIConfigurationService(concurrent_session).create_prompt_version(
+                    organization_id=organization_id,
+                    prompt_template_id=template.id,
+                    actor_user_id=user_id,
+                    template_text="Concurrent prompt revision",
+                    variables_schema={"type": "object"},
+                    output_schema={"type": "object"},
+                    change_summary="Concurrent append",
+                )
+                return item.version_no
+
+        concurrent_versions = await asyncio.gather(
+            append_prompt_version(), append_prompt_version()
+        )
+        assert sorted(concurrent_versions) == [3, 4]
+
         async with factory() as session:
             stored = await session.get(AIProviderConfig, provider_id)
             assert stored is not None
@@ -209,9 +243,22 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
         status="active",
         email_verified_at=datetime.now(UTC),
     )
+    outsider = User(
+        email_normalized=f"ai-config-outsider-{suffix}@example.com",
+        password_hash=hash_password("Correct-Horse-Battery-12!"),
+        display_name="AI Configuration Outsider",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
     async with factory() as session:
-        session.add(user)
+        session.add_all([user, outsider])
         await session.commit()
+        outsider_id = outsider.id
+    async with factory() as session:
+        foreign_org = await OrganizationService(session).create_for_user(
+            outsider_id, "Foreign AI Config", f"foreign-ai-config-{suffix}"
+        )
+        foreign_org_id = foreign_org.id
 
     app = create_app(settings)
     try:
