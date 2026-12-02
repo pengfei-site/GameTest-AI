@@ -13,7 +13,7 @@ uv run python -m app.ai_platform.worker_process
 
 Worker 进程当前处理 PR-05 的 `requirement_analysis` 任务：领取 queued task、创建 Attempt、按 lease 周期 heartbeat、调用 Provider Adapter、校验 JSON 输出，并在同一事务内更新 RequirementAnalysis、写入问题记录、结束 Attempt、转换 AITask 状态及追加 TaskEvent。
 
-Outbox Dispatcher 独立轮询 pending / lease-expired Outbox，使用 PostgreSQL `pg_notify('gametest_ai_task_ready', ...)` 发出轻量唤醒通知。Worker 同时保留数据库轮询作为可靠回退，不依赖通知一定送达。
+Outbox Dispatcher 独立轮询 pending / lease-expired Outbox，使用 PostgreSQL `pg_notify('gametest_ai_task_ready', ...)` 发出轻量唤醒通知。Worker 通过 PostgreSQL LISTEN 接收唤醒通知，同时保留数据库轮询作为可靠回退，不依赖通知一定送达；监听连接断开时会自动重连。
 
 ## 必需配置
 
