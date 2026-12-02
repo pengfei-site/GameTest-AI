@@ -17,33 +17,47 @@ def test_session_rolls_back_when_request_fails() -> None:
         app_env="test",
         database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
     )
-    engine = create_engine(settings)
 
     async def prepare_table() -> None:
-        async with engine.begin() as connection:
-            await connection.execute(text(f"DROP TABLE IF EXISTS {TABLE_NAME}"))
-            await connection.execute(
-                text(
-                    f"CREATE TABLE {TABLE_NAME} "
-                    "(id integer PRIMARY KEY, marker text NOT NULL)"
+        engine = create_engine(settings)
+        try:
+            async with engine.begin() as connection:
+                await connection.execute(text(f"DROP TABLE IF EXISTS {TABLE_NAME}"))
+                await connection.execute(
+                    text(
+                        f"CREATE TABLE {TABLE_NAME} "
+                        "(id integer PRIMARY KEY, marker text NOT NULL)"
+                    )
                 )
-            )
+        finally:
+            await engine.dispose()
 
     async def count_rows() -> int:
-        async with engine.connect() as connection:
-            result = await connection.execute(text(f"SELECT count(*) FROM {TABLE_NAME}"))
-            return int(result.scalar_one())
+        engine = create_engine(settings)
+        try:
+            async with engine.connect() as connection:
+                result = await connection.execute(
+                    text(f"SELECT count(*) FROM {TABLE_NAME}")
+                )
+                return int(result.scalar_one())
+        finally:
+            await engine.dispose()
 
     async def drop_table() -> None:
-        async with engine.begin() as connection:
-            await connection.execute(text(f"DROP TABLE IF EXISTS {TABLE_NAME}"))
-        await engine.dispose()
+        engine = create_engine(settings)
+        try:
+            async with engine.begin() as connection:
+                await connection.execute(text(f"DROP TABLE IF EXISTS {TABLE_NAME}"))
+        finally:
+            await engine.dispose()
 
     asyncio.run(prepare_table())
     app = create_app(settings)
 
     @app.post("/_test/rollback")
-    async def insert_then_fail(session: AsyncSession = Depends(get_session)) -> dict[str, str]:
+    async def insert_then_fail(
+        session: AsyncSession = Depends(get_session),
+    ) -> dict[str, str]:
         await session.execute(
             text(f"INSERT INTO {TABLE_NAME} (id, marker) VALUES (1, 'must-rollback')")
         )
