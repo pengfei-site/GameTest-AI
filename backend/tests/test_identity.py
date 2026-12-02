@@ -40,7 +40,7 @@ async def test_login_me_and_logout_revoke_session() -> None:
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
-    user = await _create_user(factory, f"pr02-{uuid4().hex}@example.test")
+    user = await _create_user(factory, f"pr02-{uuid4().hex}@example.com")
     try:
         app = create_app(settings)
         async with app.router.lifespan_context(app):
@@ -86,7 +86,7 @@ async def test_organization_creation_assigns_owner_membership_and_is_scoped() ->
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
-    user = await _create_user(factory, f"pr02-org-{uuid4().hex}@example.test")
+    user = await _create_user(factory, f"pr02-org-{uuid4().hex}@example.com")
     organization_id = None
     try:
         app = create_app(settings)
