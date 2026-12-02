@@ -471,6 +471,14 @@ projects
 *   问题确认采用追加式记录。
 *   历史分析不能随着文档更新而改变。
 
+需求待确认问题的稳定标识与测试点生成门禁：
+
+*   每个 `analysis_result.open_questions[]` 项由后端生成 UUID 字符串 `question_key`，并与 `requirement_question_resolutions` 初始记录一一对应。
+*   问题确认记录按 `question_key` 追加 revision；最新 revision 只有 `confirmed` 或 `rejected` 算已解决，`pending`、`deferred`、`needs_more_information` 均未解决。
+*   重新分析创建新的 Analysis 和 question_key；旧 Analysis 的确认历史保留但不能继承到新 Analysis。
+*   测试点生成任务创建必须在后端锁定当前文档及 Analysis、核对问题键集合和最新 revision；存在未解决问题或映射缺失时失败关闭。
+*   门禁通过后，测试点批次、AI Task、批次关联和 Outbox 必须在同一事务内创建；AI Reviewer 不得替代或绕过需求问题门禁。
+
 需求文档当前版本指针必须通过复合外键确保版本属于当前文档。
 
 当前有效分析由 `requirement_documents.current_analysis_id` 单独指向，不能与 `current_version_id` 混为一谈：
