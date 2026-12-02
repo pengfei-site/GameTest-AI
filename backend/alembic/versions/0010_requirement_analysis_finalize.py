@@ -1,6 +1,6 @@
 """Allow one-time finalization of queued AI requirement analysis snapshots.
 
-Revision ID: 0010_requirement_analysis_finalize
+Revision ID: 0010_req_analysis_finalize
 Revises: 0009_ai_config_permissions
 """
 
@@ -8,7 +8,7 @@ from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0010_requirement_analysis_finalize"
+revision: str = "0010_req_analysis_finalize"
 down_revision: Union[str, None] = "0009_ai_config_permissions"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, None] = None
