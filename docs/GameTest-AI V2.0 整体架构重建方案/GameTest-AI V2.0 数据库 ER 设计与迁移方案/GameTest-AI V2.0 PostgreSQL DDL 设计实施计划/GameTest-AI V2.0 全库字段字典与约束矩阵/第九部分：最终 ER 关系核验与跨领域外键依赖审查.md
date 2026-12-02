@@ -464,6 +464,8 @@ erDiagram
 *   test\_point\_history\_id
 *   point\_content\_snapshot
 
+**P1-02 唯一性约束：** 同一 `organization_id + batch_id + test_point_id` 只能有一条选点记录；一个批次内同一测试点主体最多选择一个历史版本。唯一约束不能只按 `test_point_history_id` 建立，否则同一测试点的两个历史版本仍可同时进入一个批次。
+
 原因：
 
 测试点在用例生成之后可能继续修改。
