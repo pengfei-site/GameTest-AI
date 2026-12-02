@@ -319,7 +319,9 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                     await session.flush()
                     session.add_all(
                         [
-                            RolePermission(role_id=viewer_role.id, permission_id=read_permission.id),
+                            RolePermission(
+                                role_id=viewer_role.id, permission_id=read_permission.id
+                            ),
                             Membership(
                                 organization_id=UUID(org_id),
                                 user_id=viewer.id,
