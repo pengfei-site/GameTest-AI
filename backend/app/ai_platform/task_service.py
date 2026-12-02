@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_platform.models import AITask, AITaskEvent, IdempotencyRecord, OutboxEvent
+from app.requirements.models import RequirementAnalysis
 
 _ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "queued": {"running", "cancelled"},
@@ -227,6 +228,15 @@ class AITaskService:
             task.finished_at = now
         if target_status == "cancel_requested":
             task.cancel_requested_at = now
+        if target_status == "cancelled" and task.business_type == "requirement_analysis":
+            analysis = await self.session.scalar(
+                select(RequirementAnalysis)
+                .where(RequirementAnalysis.ai_task_id == task.id)
+                .with_for_update()
+            )
+            if analysis is not None and analysis.status in {"queued", "running"}:
+                analysis.status = "cancelled"
+                analysis.finished_at = now
         task.error_code = error_code
         task.error_message = error_message
         if previous_status == "queued" and target_status == "cancelled":
