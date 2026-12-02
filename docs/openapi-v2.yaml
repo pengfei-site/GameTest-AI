@@ -126,6 +126,41 @@ paths:
               schema: {$ref: "#/components/schemas/SingleProjectEnvelope"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/ValidationError"}
+  /projects/{project_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+    get:
+      tags: [Projects]
+      operationId: getProject
+      responses:
+        "200":
+          description: Project details
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleProjectEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [Projects]
+      operationId: updateProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProjectUpdate"}
+      responses:
+        "200":
+          description: Updated project
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleProjectEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+    delete:
+      tags: [Projects]
+      operationId: deleteProject
+      responses:
+        "204": {description: Project soft-deleted}
+        "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/requirement-documents:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -771,8 +806,15 @@ components:
       required: [name, key]
       properties:
         name: {type: string, minLength: 1, maxLength: 160}
-        key: {type: string, pattern: "^[A-Z0-9_-]{2,32}$"}
+        key: {type: string, pattern: "^[A-Za-z0-9_-]{2,32}$"}
         description: {type: [string, "null"]}
+    ProjectUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: [string, "null"], minLength: 1, maxLength: 160}
+        description: {type: [string, "null"]}
+        status: {type: string, enum: [active, archived]}
     Project:
       type: object
       required: [id, organization_id, name, key, status, created_at]
