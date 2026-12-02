@@ -39,7 +39,7 @@
 *   存在一个失败的测试用例生成批次，但其中已经保存了 73 个候选。
 *   文档和需求分析的数据库 `is_active` 字段，与 Repository 返回的计算状态存在不一致。
 *   所有测试点生成批次的 `batch_status` 都是 `obsolete`，但这些批次仍然被测试用例生成批次作为来源使用。
-*   旧系统需求分析 Job 的业务实体与 V2.0 AI Task 的关系，仍需在最终架构中明确。
+*   旧系统需求分析 Job 与 V2.0 AI Task 的关系已在 ARCH-001 关闭：采用独立 Job，并通过 `ai_tasks.requirement_analysis_job_id` 建立 Job 1:N Task。
 
 最重要的结论：
 
