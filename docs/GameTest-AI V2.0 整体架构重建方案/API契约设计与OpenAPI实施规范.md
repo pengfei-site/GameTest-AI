@@ -2289,7 +2289,7 @@ API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。
 
 ### 20.1 核验发现
 
-对 0001～0008 共 54 张目标表逐域核对后，确认：Membership/Invitation 的角色作用域未闭环；AI Event/Usage 可分别指向不同 Task 与 Attempt；Provider/Model/Storage Config/Prompt 资产的 NULL 作用域不能仅依赖默认 MATCH SIMPLE 复合 FK；test_point_batch_tasks 缺少项目归属列；0005 测试用例九表的字段级复合 FK 尚未完整展开；audit_logs.task_id 缺组织复合归属；文件附件为多态引用。
+对 0001～0008 共 54 张目标表逐域核对后，确认：Membership/Invitation 已补角色作用域触发器设计；AI Event/Usage 已改为同 Task Attempt 复合 FK；Provider/Model/Storage Config/Prompt 资产的 NULL 作用域不能仅依赖默认 MATCH SIMPLE 复合 FK；test_point_batch_tasks 已补 project_id 与项目级复合 FK；0005 测试用例九表的字段级复合 FK 尚未完整展开；audit_logs.task_id 已补组织复合归属设计；文件附件为多态引用。
 
 ### 20.2 统一规则
 
@@ -2301,6 +2301,6 @@ API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。
 
 ### 20.3 产物与状态
 
-已在全库 ER 第九部分新增第十八章，覆盖 54 张表逐领域关系、候选键、NULL 作用域、删除策略和 Alembic 顺序。
+已在全库 ER 第九部分新增第十八章，覆盖 54 张表逐领域关系、候选键、NULL 作用域、删除策略和 Alembic 顺序；并同步修订 0001、0003、0004、0006、0007、0008 的 DDL 设计补充及相关字段字典。
 
 **MERGE-02：部分完成，仍阻断。** 必须继续同步 0001、0003～0008 DDL/字段字典，并完成实际 PostgreSQL 约束验证后才能关闭。
