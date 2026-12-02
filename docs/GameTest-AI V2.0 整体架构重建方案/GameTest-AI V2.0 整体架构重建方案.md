@@ -311,9 +311,10 @@ password_reset_tokens
 ```
 projects
 requirement_documents
-requirement_versions
+requirement_document_versions
+requirement_analysis_jobs
 requirement_analyses
-requirement_confirmations
+requirement_question_resolutions
 test_point_batches
 test_points
 test_point_histories
@@ -350,7 +351,7 @@ ai_usage_records
 audit_logs
 ```
 
-负责模型配置、Prompt 管理、任务执行、Token 统计和操作审计。
+负责模型配置、Prompt 管理、AI Task 与 Attempt 执行链、Token 统计和操作审计。需求分析 Job 作为独立业务实体位于项目与需求领域，通过 `ai_tasks.requirement_analysis_job_id` 关联一个或多个 AI Task。
 
 #### E. 文件与系统配置领域
 
