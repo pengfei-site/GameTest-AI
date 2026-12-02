@@ -956,12 +956,12 @@ requirement_analyses
 `0002_project_requirement` 的建议执行顺序：
 
 1.  创建 `projects`。
-2.  创建 `requirement_documents`，暂不添加当前版本外键。
+2.  创建 `requirement_documents`，先定义 `current_version_id`、`current_analysis_id` 和 `analysis_completion_sequence` 字段，暂不添加两个当前指针外键。
 3.  创建 `requirement_document_versions`。
 4.  创建 `requirement_analysis_jobs`。
-5.  创建 `requirement_analyses` 并添加 Job 复合外键。
+5.  创建 `requirement_analyses`，添加 Job 复合外键、文档完成序号唯一约束及成功状态约束。
 6.  创建 `requirement_question_resolutions`。
-7.  创建文档当前版本复合外键。
+7.  在版本表和分析表均创建后，添加文档当前版本及当前有效分析的复合外键。
 8.  创建所有索引。
 9.  创建必要的历史不可变性保护机制。
 
