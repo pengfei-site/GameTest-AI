@@ -45,7 +45,7 @@ class StoredFileService:
         project_id: UUID | None = None,
         max_size_bytes: int = 25 * 1024 * 1024,
     ) -> StoredFile:
-        safe_name = Path(filename).name.strip()
+        safe_name = Path(filename.replace("\\\\", "/")).name.strip()
         if not safe_name or len(safe_name) > 255:
             raise HTTPException(status_code=422, detail="Invalid filename")
         if not content or len(content) > max_size_bytes:
