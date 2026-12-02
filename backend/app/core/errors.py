@@ -1,7 +1,8 @@
 import logging
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -21,17 +22,19 @@ def _error(
     details: Any = None,
     status_code: int,
 ) -> JSONResponse:
+    request_id = _request_id(request)
     error: dict[str, Any] = {
         "code": code,
         "message": message,
-        "request_id": _request_id(request),
+        "request_id": request_id,
     }
     if details is not None:
-        error["details"] = details
+        error["details"] = jsonable_encoder(details)
+    headers = {"X-Request-ID": request_id} if request_id else None
     return JSONResponse(
         status_code=status_code,
         content={"error": error},
-        headers={"X-Request-ID": _request_id(request)} if _request_id(request) else None,
+        headers=headers,
     )
 
 
