@@ -924,14 +924,16 @@ CREATE INDEX idx_requirement_question_resolutions_status
 
 这样可以还原完整的确认过程。
 
-#### 待确认问题稳定标识与状态门禁（P0-04）
+#### 待确认问题稳定标识与状态门禁（P0-05）
 
 - `open_questions` 是需求分析结果中的问题集合。最终分析结果持久化时，后端必须为每个问题生成服务端 UUID 字符串作为 `question_key`；不得依赖问题文本、数组下标或模型自行生成的 ID 作为长期主键。
 - 同一个 `question_key` 在同一 `requirement_analysis_id` 内保持稳定，所有确认/修改操作沿用该 key 并递增 `revision_number`；重新分析会创建新的 Analysis 和新的 question_key，旧确认记录仍绑定旧 Analysis，不能用于新分析的门禁。
 - 后端必须把生成的 `question_key` 同时写入 `analysis_result.open_questions[]` 和对应的初始问题记录；初始记录为 `revision_number=1`、`resolution_status='pending'`。分析结果和问题记录必须在同一事务中持久化，键集合或数量不一致时不得将 Job/Analysis 标记为 succeeded。
 - 每次用户确认、拒绝、延期或要求补充信息，都追加一条新 revision，不覆盖旧记录。最新状态按同一分析、同一 question_key 的最大 revision_number 读取。
-- 门禁的最终解决状态只有 `confirmed` 和 `rejected`；`pending`、`deferred`、`needs_more_information` 均视为未解决。拒绝问题表示用户明确判定该问题不适用/不成立，属于有效终态。
+- **只有 `confirmed` 是已解决状态。** `pending`、`rejected`、`deferred`、`needs_more_information` 全部属于未解决状态，任意一个问题的最新状态不是 `confirmed`，都必须阻断测试点生成。`rejected` 表示用户明确拒绝该问题所述内容，但不等同于确认问题已解决。
 - 只有当前有效 Analysis 的问题记录参与测试点生成门禁；旧 Analysis 的确认记录只用于历史追溯，不能继承到新 Analysis。
+- 门禁判断必须以每个 `question_key` 的最大 `revision_number` 对应记录为准；不得因历史上曾出现 `confirmed` 就忽略后续的 `rejected`、`deferred` 或 `needs_more_information`。
+- `open_questions` 与问题记录的 question_key 集合必须完全一致；缺少记录、额外记录、重复 key 或没有有效最新 revision 均按数据完整性错误 fail-closed，不得放行。
 
 如果需要查询某个问题的最新状态：
 
