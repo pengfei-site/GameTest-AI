@@ -4,9 +4,9 @@
 - 状态：进行中（SecretStore、AI 配置模型、任务持久化、基础 Worker/Dispatcher 与任务查询/取消 API 已分批交付；真实模型执行链路仍未完成）
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
-- 最新通过 Backend CI 的代码提交：`a4278323f89befc13dcb3e4cd0a2df2c75738c86`；该提交之后仍有未验收的 API/测试增量
-- 本记录更新前当前分支 HEAD：`0efdd4a4ff8444eb718a65544204496534e1b529`
-- 最新文档提交（本记录更新前）：`5a2030df332d3a6e392eea54903ad917f72ce1dd`
+- 最新通过 Backend CI 的代码提交：`9ad6522ccdb663b333a72986a40dd4f61e76ec63`；该提交之后仍有未验收的 API 响应、重试专项测试和文档增量
+- 本记录更新前当前分支 HEAD：`024770a50e2533d7f1cc11ad9fe9792dc120998e`
+- 最新文档提交（本记录更新前）：`024770a50e2533d7f1cc11ad9fe9792dc120998e`
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
 ## 1. 阶段目标
@@ -120,9 +120,17 @@
 - pytest：27 passed。
 - 该 CI 覆盖任务表/迁移、幂等 Service、Worker/Outbox 核心逻辑、任务基础查询/取消 API 与 RBAC；不覆盖其后新增的项目级路由、API 响应对齐、retry backoff 专项测试和 OpenAPI 新增路径。
 
+### 项目级任务 API 与 RBAC CI
+
+- Backend CI：[#46922400019](https://github.com/pengfei-site/GameTest-AI/actions/runs/46922400019)
+- 验收提交：`9ad6522ccdb663b333a72986a40dd4f61e76ec63`
+- Ruff format/check、mypy、PostgreSQL 16 空库迁移、重复 upgrade、Alembic check 全通过。
+- pytest：27 passed。
+- 覆盖项目级任务列表、详情、事件查询、取消路由注册，以及任务权限种子和前序 Worker/Outbox 核心实现。
+
 ### 当前未执行/未验证
 
-- 尚未对当前最新 HEAD `0efdd4a4ff8444eb718a65544204496534e1b529` 完成新的 Backend CI；该 HEAD 包含 CI #46922151476 之后的项目级 API、API 响应调整、retry backoff 专项测试等增量。
+- 尚未对当前最新 HEAD `024770a50e2533d7f1cc11ad9fe9792dc120998e` 完成新的 Backend CI；该 HEAD 包含 CI #46922400019 之后的 API 响应契约调整、retry backoff 专项测试、路由注册测试和 Outbox 取消抑制逻辑。
 - 未接真实 Provider API 或外部模型。
 - 未实现 Provider/Model/Prompt 的完整 Service/API。
 - 尚未将需求分析创建流程改为 queued Analysis + AITask + Outbox + Idempotency 原子提交；真实 RequirementAnalysis 异步集成未完成。
