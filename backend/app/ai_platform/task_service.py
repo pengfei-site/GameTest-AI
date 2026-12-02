@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -97,6 +97,15 @@ class AITaskService:
         if existing is not None:
             return existing
 
+        await self.session.execute(
+            delete(IdempotencyRecord).where(
+                IdempotencyRecord.organization_id == organization_id,
+                IdempotencyRecord.actor_user_id == actor_user_id,
+                IdempotencyRecord.endpoint_key == endpoint_key,
+                IdempotencyRecord.idempotency_key == idempotency_key,
+                IdempotencyRecord.expires_at <= datetime.now(UTC),
+            )
+        )
         task = AITask(
             organization_id=organization_id,
             project_id=project_id,
