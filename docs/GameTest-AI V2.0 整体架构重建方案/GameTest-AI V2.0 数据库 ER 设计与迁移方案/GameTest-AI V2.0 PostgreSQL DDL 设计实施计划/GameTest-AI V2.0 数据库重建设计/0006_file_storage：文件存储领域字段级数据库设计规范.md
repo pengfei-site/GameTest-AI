@@ -937,3 +937,37 @@ file_storage_configs.created_by 必须同时出现在字段定义、字段字典
 - file_storage_configs.organization_id NULL 表示平台配置，非 NULL 时引用 organizations；平台/组织默认配置继续分开使用部分唯一索引。
 - file_attachments 使用 (org,file_id) 复合 FK。resource_type/resource_id 为多态引用，必须由类型分派触发器或附件服务事务验证目标存在、类型白名单和组织一致；不能声称普通 FK 已闭环。
 - 文件、物理对象、附件及配置生命周期不级联破坏历史；保留既有 7 天延迟删除规则。
+
+
+### MERGE-02 SQL 约束补充：物理对象引用存储配置作用域
+
+```sql
+CREATE OR REPLACE FUNCTION enforce_file_storage_config_scope()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_config_org UUID;
+BEGIN
+    SELECT organization_id INTO v_config_org
+      FROM file_storage_configs
+     WHERE id = NEW.storage_config_id
+     FOR KEY SHARE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Storage config does not exist' USING ERRCODE = '23503';
+    END IF;
+
+    IF v_config_org IS NOT NULL AND v_config_org <> NEW.organization_id THEN
+        RAISE EXCEPTION 'Storage config belongs to another organization'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_file_storage_object_config_scope
+BEFORE INSERT OR UPDATE OF organization_id, storage_config_id
+ON file_storage_objects
+FOR EACH ROW EXECUTE FUNCTION enforce_file_storage_config_scope();
+```
+
+该触发器配合 `storage_config_id → file_storage_configs.id` 单列 FK；平台配置可服务多个组织，组织配置仅服务本组织。resource_type/resource_id 多态附件仍需独立类型校验，不由该触发器代替。
