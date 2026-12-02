@@ -23,6 +23,7 @@ class StoredFile(Base):
     __tablename__ = "stored_files"
     __table_args__ = (
         UniqueConstraint("storage_provider", "bucket", "object_key", name="uq_stored_files_object"),
+        UniqueConstraint("id", "organization_id", name="uq_stored_files_id_org"),
         CheckConstraint("size_bytes >= 0", name="size_nonnegative"),
         CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="sha256_format"),
         CheckConstraint("status IN ('pending', 'available', 'deleted', 'failed')", name="status"),
