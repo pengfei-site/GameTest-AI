@@ -210,7 +210,6 @@ class PromptVersion(Base):
     )
 
 
-
 class AITask(Base):
     __tablename__ = "ai_tasks"
     __table_args__ = (
@@ -231,8 +230,10 @@ class AITask(Base):
             ["created_by"], ["users.id"], name="fk_ai_tasks_created_by", ondelete="RESTRICT"
         ),
         ForeignKeyConstraint(
-            ["prompt_version_id"], ["prompt_versions.id"],
-            name="fk_ai_tasks_prompt_version", ondelete="RESTRICT"
+            ["prompt_version_id"],
+            ["prompt_versions.id"],
+            name="fk_ai_tasks_prompt_version",
+            ondelete="RESTRICT",
         ),
         CheckConstraint(
             "task_type IN ('requirement_analysis', 'test_point_generation', "
@@ -244,7 +245,9 @@ class AITask(Base):
             "'cancel_requested', 'cancelled')",
             name="status",
         ),
-        CheckConstraint("progress_current >= 0 AND progress_total >= 0", name="progress_nonnegative"),
+        CheckConstraint(
+            "progress_current >= 0 AND progress_total >= 0", name="progress_nonnegative"
+        ),
         CheckConstraint("btrim(idempotency_key) <> ''", name="idempotency_key_nonempty"),
         CheckConstraint("btrim(business_type) <> ''", name="business_type_nonempty"),
         Index("ix_ai_tasks_org_status_created", "organization_id", "status", "created_at"),
@@ -282,9 +285,7 @@ class AITaskAttempt(Base):
     __table_args__ = (
         UniqueConstraint("task_id", "attempt_no", name="uq_ai_task_attempts_task_no"),
         CheckConstraint("attempt_no >= 1", name="attempt_no_positive"),
-        CheckConstraint(
-            "status IN ('running', 'succeeded', 'failed', 'cancelled')", name="status"
-        ),
+        CheckConstraint("status IN ('running', 'succeeded', 'failed', 'cancelled')", name="status"),
         Index("ix_ai_task_attempts_task_status", "task_id", "status"),
         Index("ix_ai_task_attempts_lease", "status", "lease_until"),
     )
@@ -373,22 +374,31 @@ class IdempotencyRecord(Base):
     __tablename__ = "idempotency_records"
     __table_args__ = (
         UniqueConstraint(
-            "organization_id", "actor_user_id", "endpoint_key", "idempotency_key",
+            "organization_id",
+            "actor_user_id",
+            "endpoint_key",
+            "idempotency_key",
             name="uq_idempotency_records_scope",
         ),
         ForeignKeyConstraint(
-            ["organization_id"], ["organizations.id"],
-            name="fk_idempotency_records_organization", ondelete="RESTRICT"
+            ["organization_id"],
+            ["organizations.id"],
+            name="fk_idempotency_records_organization",
+            ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
-            ["actor_user_id"], ["users.id"],
-            name="fk_idempotency_records_actor", ondelete="RESTRICT"
+            ["actor_user_id"],
+            ["users.id"],
+            name="fk_idempotency_records_actor",
+            ondelete="RESTRICT",
         ),
         CheckConstraint(
             "length(request_hash) = 64 AND request_hash !~ '[^0-9a-f]'",
             name="request_hash_format",
         ),
-        CheckConstraint("response_status >= 100 AND response_status <= 599", name="response_status"),
+        CheckConstraint(
+            "response_status >= 100 AND response_status <= 599", name="response_status"
+        ),
         Index("ix_idempotency_records_expires", "expires_at"),
     )
 
