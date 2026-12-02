@@ -99,7 +99,7 @@ class IdentityRepository:
             )
             .order_by(Organization.name, Organization.id)
         )
-        return list(result.tuples())
+        return [(organization, membership) for organization, membership in result]
 
     async def has_permission(
         self, user_id: UUID, organization_id: UUID, permission_code: str
