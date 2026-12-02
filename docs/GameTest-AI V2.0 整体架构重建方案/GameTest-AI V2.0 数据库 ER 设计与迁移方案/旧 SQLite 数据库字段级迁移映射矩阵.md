@@ -215,6 +215,15 @@
 4. 无法证明 Job 与某条历史分析关联时，分析记录设置 `job_id = NULL`、`is_legacy_import = TRUE`，并写入迁移异常说明；不得把全部历史分析强行关联到唯一旧 Job。
 5. 新建分析不适用 legacy 例外，必须绑定一个新 Job。
 
+### 当前有效分析指针迁移（P0-02）
+
+- 旧 `requirement_analyses.is_active` 不作为 V2.0 `requirement_documents.current_analysis_id` 的直接来源；旧审计已发现该字段与 Repository 计算结果存在不一致。
+- 不得使用 `created_at` 或 SQLite `rowid` 直接冒充成功完成顺序；除非旧服务证据能证明该字段就是最终分析成功完成时间。
+- 只有当某条历史分析的成功状态、所属文档主体及完成时间均有唯一、可靠证据时，才可为其分配该文档的 legacy `completion_sequence`，并据此设置 `current_analysis_id`。
+- 如果无法可靠证明同一文档下哪条分析最后成功完成，则保留全部分析记录，将 `current_analysis_id` 置空、`analysis_completion_sequence` 设为 0、历史 `completion_sequence` 保持 NULL，并写入迁移核对记录；不得猜测当前有效分析。
+- 若某条 legacy 分析被可靠选为当前有效分析，其 `completion_sequence` 和文档计数器必须同步写入；后续 V2.0 成功分析从该计数器继续递增。
+
+
 ## 3.5 requirement\_analysis\_question\_resolutions → requirement\_question\_resolutions
 
 旧表记录数：1
