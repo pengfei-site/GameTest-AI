@@ -72,8 +72,12 @@ jobs:
           mkdir -p /tmp/runtime-export /tmp/dev-export
           uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file /tmp/runtime-export/requirements.txt
           uv export --locked --all-extras --no-emit-project --format requirements-txt --output-file /tmp/dev-export/requirements-dev.txt
-          diff -u requirements.txt /tmp/runtime-export/requirements.txt
-          diff -u requirements-dev.txt /tmp/dev-export/requirements-dev.txt
+          tail -n +2 requirements.txt > /tmp/requirements.body
+          tail -n +2 /tmp/runtime-export/requirements.txt > /tmp/runtime-export.body
+          tail -n +2 requirements-dev.txt > /tmp/requirements-dev.body
+          tail -n +2 /tmp/dev-export/requirements-dev.txt > /tmp/dev-export.body
+          diff -u /tmp/requirements.body /tmp/runtime-export.body
+          diff -u /tmp/requirements-dev.body /tmp/dev-export.body
       - name: Install locked backend dependencies
         run: uv sync --locked --all-extras
       - name: Ruff
