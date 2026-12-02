@@ -48,7 +48,7 @@
 主要工作：
 
 - 全库字段字典第六部分已更新为 52 张目标表；0002 的 Requirement Analysis Job 已纳入，0004 新增三张测试点版本审核/确认记录表及一张 Python Validator 校验记录表。
-- 将 requirement_analysis_jobs 纳入项目与需求领域；随后经业务确认，0004 新增三张测试点版本审核/确认记录表，全库目标表由 48 张调整为 52 张。
+- 将 requirement_analysis_jobs 纳入项目与需求领域，全库由 47 张调整为 48 张；随后经业务确认，0004 新增三张测试点版本审核/确认记录表，调整为 51 张；P1-06 再新增 test_point_validations，调整为 52 张。
 - 将 Reviewer 确认表名统一为 test_case_reviewer_confirmations，同步全库清单、字段字典、总 ER 和跨模块引用。
 - 核对 8 个模块的表数量合计与表名，确保清单、模块文件、ER、字段字典一致。
 - 统一历史 User 操作者字段的正式命名，避免 DDL 与字段字典出现 created_by / created_by_user_id 等并行写法；只按已确认字段语义统一，不改变业务含义。
