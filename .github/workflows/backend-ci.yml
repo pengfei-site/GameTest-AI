@@ -69,10 +69,11 @@ jobs:
       - name: Verify dependency lock and pip requirement exports
         run: |
           uv lock --check
-          uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file /tmp/requirements.txt
-          uv export --locked --all-extras --no-emit-project --format requirements-txt --output-file /tmp/requirements-dev.txt
-          diff -u requirements.txt /tmp/requirements.txt
-          diff -u requirements-dev.txt /tmp/requirements-dev.txt
+          mkdir -p /tmp/runtime-export /tmp/dev-export
+          uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file /tmp/runtime-export/requirements.txt
+          uv export --locked --all-extras --no-emit-project --format requirements-txt --output-file /tmp/dev-export/requirements-dev.txt
+          diff -u requirements.txt /tmp/runtime-export/requirements.txt
+          diff -u requirements-dev.txt /tmp/dev-export/requirements-dev.txt
       - name: Install locked backend dependencies
         run: uv sync --locked --all-extras
       - name: Ruff
