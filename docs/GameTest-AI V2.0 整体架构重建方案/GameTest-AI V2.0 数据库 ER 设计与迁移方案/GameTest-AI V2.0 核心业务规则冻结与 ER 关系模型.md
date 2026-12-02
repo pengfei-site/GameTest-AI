@@ -199,7 +199,7 @@ V2 的分析不能修改 V1 的问题确认历史。
 
 - 一个 Job 固定绑定一个组织、项目、需求文档主体和具体文档版本。
 - 一个 Job 可以关联一个或多个 AI Task；通过 `ai_tasks.requirement_analysis_job_id` 专用外键表达一对多关系。
-- 一个 AI Task 最多归属一个需求分析 Job；需求分析 Task 的 `task_type` 为 `requirement_analysis`。
+- 一个 AI Task 最多归属一个需求分析 Job；需求分析 Task 的 `task_type` 为 `requirement_analysis`，且 `project_id` 必须与 Job 项目一致，由组织与项目复合外键强制保证。
 - 一个 AI Task 可以有多个 Attempt；技术重试只创建新的 Attempt，不创建新的 Task 或 Job。
 - 一个 Job 最多关联一条最终 `requirement_analyses` 结果记录；分析结果通过 `requirement_analyses.job_id` 关联 Job。
 - 中间阶段输出保留在对应 Task / Attempt 的结果和事件中，不创建多条最终分析记录冒充一个 Job 的多个最终结果。
