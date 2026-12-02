@@ -59,9 +59,7 @@ def _event(item: AITaskEvent) -> dict[str, object]:
 async def list_tasks(
     org_id: Annotated[UUID, Path()],
     request: Request,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_org_permission("ai_task.read"))
-    ],
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_task.read"))],
     session: Annotated[AsyncSession, Depends(get_session)],
     limit: int = Query(default=50, ge=1, le=100),
 ) -> dict[str, object]:
@@ -108,9 +106,7 @@ async def list_task_events(
 ) -> dict[str, object]:
     task = await _authorized_task(task_id, principal, session, "ai_task.read")
     result = await session.execute(
-        select(AITaskEvent)
-        .where(AITaskEvent.task_id == task.id)
-        .order_by(AITaskEvent.sequence_no)
+        select(AITaskEvent).where(AITaskEvent.task_id == task.id).order_by(AITaskEvent.sequence_no)
     )
     return {"data": [_event(item) for item in result.scalars()], "meta": _meta(request)}
 
