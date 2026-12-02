@@ -246,8 +246,6 @@ REFERENCES requirement_document_versions (
 
 ```
 erDiagram
-    REQUIREMENT_ANALYSIS_JOBS ||--o{ AI_TASKS : owns_requirement_analysis_tasks
-    AI_TASKS ||--o{ AI_TASK_ATTEMPTS : retries
     REQUIREMENT_ANALYSIS_JOBS ||--o{ AI_TASKS : owns
     AI_PROVIDERS ||--o{ AI_MODEL_CONFIGS : provides
     AI_PROVIDERS ||--o{ AI_TASK_ATTEMPTS : executes
