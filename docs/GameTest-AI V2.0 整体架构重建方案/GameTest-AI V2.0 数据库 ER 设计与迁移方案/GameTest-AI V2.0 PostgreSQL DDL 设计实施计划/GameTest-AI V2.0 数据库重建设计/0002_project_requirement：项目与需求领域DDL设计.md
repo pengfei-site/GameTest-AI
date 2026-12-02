@@ -424,6 +424,9 @@ CREATE TABLE requirement_analysis_jobs (
     CONSTRAINT uq_requirement_analysis_jobs_org_id
         UNIQUE (organization_id, id),
 
+    CONSTRAINT uq_requirement_analysis_jobs_org_project_id
+        UNIQUE (organization_id, project_id, id),
+
     CONSTRAINT uq_requirement_analysis_jobs_analysis_source
         UNIQUE (
             organization_id,
