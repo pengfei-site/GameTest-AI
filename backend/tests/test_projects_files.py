@@ -242,7 +242,9 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
                 await session.execute(delete(StoredFile).where(StoredFile.id == file_id))
             await session.execute(delete(Project).where(Project.id == project_id))
             await session.execute(
-                delete(Membership).where(Membership.organization_id == organization_id)
+                delete(Membership).where(
+                    Membership.organization_id.in_([organization_id, foreign_organization_id])
+                )
             )
             await session.execute(
                 delete(Organization).where(
