@@ -164,7 +164,7 @@ Prompt 的实际内容不直接保存在模板主体中，而是保存在版本�
 | 字段 | 类型 | 约束 | 说明 |
 | --- | --- | --- | --- |
 | `id` | UUID | PK | 版本 ID |
-| `organization_id` | UUID NOT NULL | FK | 执行 Task 所属组织；平台级模板执行时仍归属 Task 组织 |
+| `organization_id` | UUID NULL | FK | Prompt 资产所有者作用域；NULL 为平台版本，非 NULL 必须与模板组织一致 |
 | `template_id` | UUID | NOT NULL | 所属模板 |
 | `version_number` | INTEGER | NOT NULL | 版本序号 |
 | `system_prompt` | TEXT | NOT NULL | System Prompt |
@@ -270,7 +270,7 @@ Prompt 的实际内容不直接保存在模板主体中，而是保存在版本�
 | 字段 | 类型 | 约束 | 说明 |
 | --- | --- | --- | --- |
 | `id` | UUID | PK | 变量 ID |
-| `organization_id` | UUID NOT NULL | FK | 执行 Task 所属组织；平台级模板执行时仍归属 Task 组织 |
+| `organization_id` | UUID NULL | FK | Prompt 资产所有者作用域；NULL 为平台变量，非 NULL 必须与模板/版本组织一致 |
 | `template_id` | UUID | NOT NULL | 模板 ID |
 | `prompt_version_id` | UUID | NOT NULL | Prompt 版本 ID |
 | `variable_key` | VARCHAR(120) | NOT NULL | 变量名称 |
@@ -345,7 +345,7 @@ Prompt 的实际内容不直接保存在模板主体中，而是保存在版本�
 | 字段 | 类型 | 约束 | 说明 |
 | --- | --- | --- | --- |
 | `id` | UUID | PK | 快照 ID |
-| `organization_id` | UUID NULL | FK | 组织作用域 |
+| `organization_id` | UUID NOT NULL | FK | 实际执行 Task 所属组织；平台模板执行也必须记录 Task 组织 |
 | `ai_task_id` | UUID | NOT NULL | AI Task ID |
 | `attempt_id` | UUID | NOT NULL | AI Attempt ID |
 | `template_id` | UUID | NOT NULL | Prompt 模板 ID |
