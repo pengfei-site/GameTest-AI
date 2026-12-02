@@ -259,6 +259,7 @@ class AITask(Base):
         CheckConstraint("btrim(business_type) <> ''", name="business_type_nonempty"),
         Index("ix_ai_tasks_org_status_created", "organization_id", "status", "created_at"),
         Index("ix_ai_tasks_status_created", "status", "created_at"),
+        Index("ix_ai_tasks_available", "status", "available_at"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -273,6 +274,9 @@ class AITask(Base):
     prompt_version_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     execution_snapshot: Mapped[dict[str, object]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     progress_current: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     progress_total: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
