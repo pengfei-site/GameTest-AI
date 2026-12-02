@@ -1,0 +1,196 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import select
+
+from app.ai_platform.models import (
+    AIModelConfig,
+    AIProviderCatalog,
+    AIProviderConfig,
+    AITaskEvent,
+    IdempotencyRecord,
+    OutboxEvent,
+    PromptTemplate,
+    PromptVersion,
+)
+from app.ai_platform.task_service import AITaskService, canonical_request_hash
+from app.core.config import Settings
+from app.identity.models import Organization, User
+from app.identity.service import hash_password
+from app.infrastructure.db.session import create_engine, create_session_factory
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+    )
+
+
+def test_canonical_request_hash_is_order_independent() -> None:
+    assert canonical_request_hash({"a": 1, "b": 2}) == canonical_request_hash(
+        {"b": 2, "a": 1}
+    )
+    assert canonical_request_hash({"a": 1}) != canonical_request_hash({"a": 2})
+
+
+@pytest.mark.asyncio
+async def test_task_creation_idempotency_and_append_only_event_sequence() -> None:
+    engine = create_engine(_settings())
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:12]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"ai-task-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="AI Task Test",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(name="AI Task Test", slug=f"ai-task-{suffix}")
+            session.add_all([user, organization])
+            await session.flush()
+            catalog = (
+                await session.execute(
+                    select(AIProviderCatalog).where(
+                        AIProviderCatalog.code == "openai_compatible"
+                    )
+                )
+            ).scalar_one()
+            provider = AIProviderConfig(
+                organization_id=organization.id,
+                provider_catalog_id=catalog.id,
+                display_name="Test Provider",
+                base_url="https://example.invalid/v1",
+                credential_secret_ref="test-envelope-not-a-real-secret",
+                created_by=user.id,
+            )
+            session.add(provider)
+            await session.flush()
+            model = AIModelConfig(
+                organization_id=organization.id,
+                provider_config_id=provider.id,
+                model_code="test-model",
+                display_name="Test Model",
+            )
+            template = PromptTemplate(
+                organization_id=organization.id,
+                code=f"task-test-{suffix}",
+                name="Task Test Prompt",
+                business_type="requirement_analysis",
+            )
+            session.add_all([model, template])
+            await session.flush()
+            prompt = PromptVersion(
+                organization_id=organization.id,
+                prompt_template_id=template.id,
+                version_no=1,
+                template_text="Analyze: {{ input }}",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                created_by=user.id,
+            )
+            session.add(prompt)
+            await session.commit()
+            organization_id, user_id = organization.id, user.id
+            model_id, prompt_id = model.id, prompt.id
+
+        request_payload = {"document_version_id": str(uuid4()), "mode": "strict"}
+        request_hash = canonical_request_hash(request_payload)
+        async with factory() as session:
+            service = AITaskService(session)
+            task = await service.create_task(
+                organization_id=organization_id,
+                project_id=None,
+                actor_user_id=user_id,
+                task_type="requirement_analysis",
+                idempotency_key="same-request-key",
+                endpoint_key="requirements.analyze",
+                request_hash=request_hash,
+                business_type="requirement_analysis",
+                business_id=uuid4(),
+                model_config_id=model_id,
+                prompt_version_id=prompt_id,
+                execution_snapshot={"model_code": "test-model", "prompt_version": 1},
+            )
+            task_id = task.id
+
+        async with factory() as session:
+            repeated = await AITaskService(session).create_task(
+                organization_id=organization_id,
+                project_id=None,
+                actor_user_id=user_id,
+                task_type="requirement_analysis",
+                idempotency_key="same-request-key",
+                endpoint_key="requirements.analyze",
+                request_hash=request_hash,
+                business_type="requirement_analysis",
+                business_id=uuid4(),
+                model_config_id=model_id,
+                prompt_version_id=prompt_id,
+                execution_snapshot={"model_code": "test-model", "prompt_version": 1},
+            )
+            assert repeated.id == task_id
+
+        async with factory() as session:
+            with pytest.raises(HTTPException) as exc_info:
+                await AITaskService(session).create_task(
+                    organization_id=organization_id,
+                    project_id=None,
+                    actor_user_id=user_id,
+                    task_type="requirement_analysis",
+                    idempotency_key="same-request-key",
+                    endpoint_key="requirements.analyze",
+                    request_hash=canonical_request_hash({"different": True}),
+                    business_type="requirement_analysis",
+                    business_id=uuid4(),
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_id,
+                    execution_snapshot={},
+                )
+            assert exc_info.value.status_code == 409
+
+        async with factory() as session:
+            service = AITaskService(session)
+            await service.transition(task_id, "running", event_type="task.started")
+            await service.transition(task_id, "succeeded", event_type="task.succeeded")
+
+        async with factory() as session:
+            events = list(
+                (
+                    await session.execute(
+                        select(AITaskEvent)
+                        .where(AITaskEvent.task_id == task_id)
+                        .order_by(AITaskEvent.sequence_no)
+                    )
+                ).scalars()
+            )
+            assert [event.sequence_no for event in events] == [1, 2, 3]
+            assert [event.payload.get("to_status") for event in events[1:]] == [
+                "running",
+                "succeeded",
+            ]
+            outbox = list(
+                (
+                    await session.execute(
+                        select(OutboxEvent).where(OutboxEvent.task_id == task_id)
+                    )
+                ).scalars()
+            )
+            idem = list(
+                (
+                    await session.execute(
+                        select(IdempotencyRecord).where(
+                            IdempotencyRecord.resource_id == task_id
+                        )
+                    )
+                ).scalars()
+            )
+            assert len(outbox) == 1
+            assert len(idem) == 1
+    finally:
+        await engine.dispose()
