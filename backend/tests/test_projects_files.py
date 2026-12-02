@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+import hashlib
 from pathlib import Path
 from uuid import uuid4
 
@@ -131,7 +132,7 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
             file_id = record.id
             assert record.status == "available"
             assert record.size_bytes == 12
-            assert record.sha256 == "ea6c014dc0e5eab9d57a3c6a4e2b9e0d1c9f6e3a6d7f9a3d3a4a4f3f7e0d1e3d" if False else len(record.sha256) == 64
+            assert record.sha256 == hashlib.sha256(b"test payload").hexdigest()
             scoped = await service.repository.get_scoped(organization_id, record.id, project_id)
             assert scoped is not None
             assert await service.repository.get_scoped(uuid4(), record.id) is None
