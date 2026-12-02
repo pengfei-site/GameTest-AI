@@ -253,8 +253,6 @@
 | status | VARCHAR(30) | NOT NULL | 待确认 | Attempt 状态 |
 | provider\_id | UUID | NULL | NULL | 本次实际 Provider |
 | model\_config\_id | UUID | NULL | NULL | 本次实际模型 |
-| prompt\_version\_id | UUID | NULL | NULL | 本次 Prompt 版本，后续补 FK |
-| prompt\_snapshot\_id | UUID | NULL | NULL | Prompt 执行快照，后续补 FK |
 | started\_at | TIMESTAMPTZ | NULL | NULL | 开始时间 |
 | completed\_at | TIMESTAMPTZ | NULL | NULL | 完成时间 |
 | duration\_ms | BIGINT | NULL | NULL | 执行耗时 |
@@ -269,6 +267,7 @@
 *   PK：`id`
 *   FK：`task_id → ai_tasks.id`
 *   UNIQUE：`(task_id, attempt_number)`
+*   UNIQUE：`(organization_id, task_id, id)`，供 0007 Prompt Snapshot 复合外键引用
 *   INDEX：`organization_id`、`task_id`、`status`、`created_at`
 *   租户作用域：组织级。
 *   敏感字段：`result_json`、`result_text`、`error_message`。
@@ -624,8 +623,8 @@
 | ai\_tasks | requested\_by\_user\_id | users | 多对一，可空 | 发起人 |
 | ai\_tasks | current\_attempt\_id | ai\_task\_attempts | 多对一，可空 | 当前执行 |
 | ai\_task\_attempts | task\_id | ai\_tasks | 多对一 | 所属 Task |
-| ai\_task\_attempts | prompt\_version\_id | ai\_prompt\_versions | 多对一，可空 | 后续补 FK |
-| ai\_task\_attempts | prompt\_snapshot\_id | ai\_prompt\_execution\_snapshots | 多对一，可空 | 后续补 FK |
+| ai\_prompt\_execution\_snapshots | attempt\_id | ai\_task\_attempts | 一对一（Attempt 侧可选） | 每个 Prompt-managed Attempt 一条独立快照行；快照通过唯一 attempt_id 归属 Attempt |
+| ai\_prompt\_execution\_snapshots | source\_snapshot\_id | ai\_prompt\_execution\_snapshots | 多对一，可空 | 重试快照直接指向同 Task 首次 Attempt 的根快照 |
 | ai\_task\_events | task\_id | ai\_tasks | 多对一 | 事件所属 Task |
 | ai\_task\_events | attempt\_id | ai\_task\_attempts | 多对一，可空 | 事件所属 Attempt |
 | ai\_usage\_records | task\_id | ai\_tasks | 多对一 | 调用所属 Task |
