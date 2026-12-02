@@ -1775,3 +1775,186 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 | Pydantic/OpenAPI/服务/Worker/自动化测试 | 未实施 | 本轮仅为设计文档第一轮，不代表文件服务或物理清理已实现 |
 
 **本轮边界：** API-01 / 0006 第一轮字段核对完成（设计文档层面）。字段字典统一、附件撤销语义、跨组织存储配置约束、扫描状态模型和删除并发机制仍阻断 Schema/API 最终冻结。未执行真实 PostgreSQL DDL、Alembic、文件服务、对象存储、Worker 或自动化测试。
+
+
+## 17. API-01 逐域字段核对：0007 AI Prompt 模板与版本管理领域
+
+**核对范围：** `0007_ai_prompt_domain` DDL 设计稿、字段字典第四部分（0006～0007）、核心业务规则冻结与 ER 关系模型、现有 AI Task/Attempt API。  
+**核对状态：** 第一轮完成（设计文档）；模板、版本、变量、执行快照四类资源的 API 边界已补充。DDL 与字段字典存在系统性漂移，执行快照与 Attempt 的基数/重试复用规则存在文档内冲突，PR-01～PR-07 仍待业务冻结，均阻断 Schema/API 最终冻结。  
+**表数量基线：** 0007 仍为 4 张表：`ai_prompt_templates`、`ai_prompt_versions`、`ai_prompt_variables`、`ai_prompt_execution_snapshots`。本轮不新增表。
+
+### 17.1 领域资源与字段映射基线
+
+本轮 API 暂以 0007 DDL 设计稿作为持久化字段映射基线；字段字典冲突只登记，不静默合并。DTO 与数据库字段分离，API 不直接返回 ORM 行、内部 Secret、原始敏感变量、完整内部渲染内容或模型凭据。
+
+| API 资源 | 持久化实体 | 字段职责 |
+|---|---|---|
+| Prompt 模板 | `ai_prompt_templates` | `organization_id`、`template_key`、`name`、`description`、`scene`、`scope`、`status`、`current_published_version_id`、创建/更新操作者 |
+| Prompt 版本 | `ai_prompt_versions` | `template_id`、`organization_id`、`version_number`、System/User Prompt 正文、输出 Schema、模型参数、变更说明、版本状态、发布人/时间 |
+| 版本变量 | `ai_prompt_variables` | 所属模板/版本、变量 Key、显示名称、数据类型、必填、默认值、校验 Schema、敏感级别、启用状态和排序 |
+| 执行快照 | `ai_prompt_execution_snapshots` | Task/Attempt、模板/版本、来源快照、脱敏变量值、输入/渲染摘要、模型配置与有效参数快照、脱敏元数据 |
+
+模板主体不保存 Prompt 正文；Prompt 正文、输出 Schema 和模型参数属于具体版本。变量定义绑定具体版本，不能仅绑定模板。执行快照记录一次业务执行实际采用的版本与输入上下文，历史快照不得因模板发布指针变化而改变。
+
+### 17.2 Prompt 模板 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/prompt-templates` | 查询可用模板 | 按当前组织权限返回组织模板和可用平台模板；支持 scene、状态及分页过滤；不得允许客户端伪造 organization_id |
+| POST `/prompt-templates` | 创建组织模板 | 当前组织内授权管理员操作；服务端确定 organization_id 和 scope=organization；平台模板不得通过此端点创建 |
+| GET `/prompt-templates/{template_id}` | 模板详情 | 返回模板元数据、当前发布版本摘要及可见权限，不返回 Secret |
+| PATCH `/prompt-templates/{template_id}` | 修改模板元数据 | 仅允许修改名称、描述等主体元数据；不得借此修改 Prompt 正文或版本内容 |
+| POST `/prompt-templates/{template_id}/disable` | 停用模板 | 阻止新任务选择该模板；历史快照和版本仍可读取 |
+| POST `/prompt-templates/{template_id}/archive` | 归档模板 | 归档不物理删除版本、变量或执行快照；不得影响历史追溯 |
+
+平台模板的创建、修改、停用、归档必须使用平台管理权限；组织模板操作必须验证 active Membership 和对应组织权限。组织用户不能修改平台模板，也不能通过传入其他 organization_id 越权创建或读取模板。
+
+### 17.3 Prompt 版本与变量 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/prompt-templates/{template_id}/versions` | 版本列表 | 按 version_number 排序，返回版本状态、变更说明、创建/发布时间 |
+| POST `/prompt-templates/{template_id}/versions` | 创建 Draft | 创建新的 version_number；版本号由服务端在模板行锁事务内分配，客户端不得指定或复用 |
+| GET `/prompt-versions/{version_id}` | 版本详情 | 返回有权限查看的 Prompt 正文、Schema、模型参数和变量定义；敏感信息按权限控制 |
+| PATCH `/prompt-versions/{version_id}` | 修改 Draft | 仅 draft 可修改；published/retired 均拒绝原地修改；使用 expected_content_hash 或等价并发条件防止覆盖 |
+| GET `/prompt-versions/{version_id}/variables` | 查询版本变量 | 变量集合仅属于指定版本；返回敏感级别与校验规则，不返回实际执行值 |
+| POST `/prompt-versions/{version_id}/variables` | 新增变量 | 仅 draft 可变更；检查 variable_key 唯一、data_type、默认值及 validation_schema |
+| PATCH `/prompt-variables/{variable_id}` | 修改变量定义 | 仅所属版本为 draft 时允许；不得改变已发布版本变量 |
+| DELETE `/prompt-variables/{variable_id}` | 删除 Draft 变量 | 仅 draft 可删除；已发布版本变量不可删除 |
+
+版本号唯一约束为 `UNIQUE (template_id, version_number)`。创建版本时必须锁定模板主体并分配下一个版本号，避免并发创建重复版本。Prompt 正文、输出 Schema、模型参数、变量定义快照及 content hash 应在版本发布后不可变；如需调整必须创建新版本。
+
+### 17.4 发布、回滚与预览 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| POST `/prompt-versions/{version_id}/publish` | 发布指定版本 | 事务锁定模板主体，校验模板可用、版本归属、Prompt 正文、变量定义、输出 Schema、模型参数及发布权限，再更新当前发布版本指针 |
+| POST `/prompt-templates/{template_id}/rollback` | 回滚到历史版本 | 请求指定目标 version_id；必须验证目标版本属于该模板且内容完整；回滚只改变发布指针/发布生命周期，不修改历史正文 |
+| POST `/prompt-versions/{version_id}/preview` | 预览渲染结果 | 不创建正式 AI Task/Attempt，不产生正式执行快照；对输入变量执行相同类型、必填和 Schema 校验；默认不持久化原始敏感输入 |
+| GET `/prompt-templates/{template_id}/publication` | 查询当前发布状态 | 返回当前发布版本及发布时间；不将当前指针误作历史任务使用版本 |
+
+发布事务建议按以下顺序执行：锁模板主体 → 校验调用者发布权限 → 校验模板状态和目标版本归属 → 校验 Prompt 正文/变量/输出 Schema/模型参数 → 校验内容哈希 → 更新版本发布状态和发布时间/发布人 → 更新模板当前发布版本指针 → 写审计记录 → 提交。并发发布必须串行化。
+
+**回滚语义尚未冻结：** DDL 版本状态包含 draft/published/retired，而文档允许将指针回滚到旧版本，但没有明确旧版本从 retired 恢复为 published 的状态转换、原当前版本如何处理、是否允许回滚到任意历史版本。API 先定义目标版本参数与事务边界，不提前确定这些状态转换。
+
+### 17.5 执行快照与 AI Task/Attempt 关联 API
+
+执行快照属于服务端执行上下文，不开放客户端任意创建、修改或删除快照的通用 CRUD。
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/ai-tasks/{task_id}/prompt-snapshots` | 查询 Task 的 Prompt 快照 | 按当前任务权限返回模板/版本引用、输入摘要、有效参数摘要、创建时间和脱敏状态；敏感原文需额外授权 |
+| GET `/prompt-execution-snapshots/{snapshot_id}` | 查询指定执行快照 | 验证快照、Task、组织及 Attempt 的归属；默认只返回脱敏数据和摘要 |
+| POST `/ai-tasks/{task_id}/prompt-preview` | Task 上下文预览 | 仅用于创建正式执行前校验，不启动模型调用；不得改变 Task 已固定的执行上下文 |
+
+正式业务流程（例如需求分析、测试点生成、测试用例生成）创建 AI Task/Attempt 时，由服务端按场景选择模板、固定 Prompt 版本、验证变量并生成快照。不得开放绕过具体业务流程的通用 Task 创建接口。
+
+模板选择建议顺序为：当前组织启用的自定义模板优先，平台默认模板兜底；两者均不可用时拒绝创建执行上下文并返回明确错误。选择结果必须固定到快照，技术重试不得重新读取当前发布指针或重新执行模板优先级选择。组织自定义模板停用后回退平台默认模板的规则沿用 0007 设计建议，但 PR-01/PR-02 仍需正式冻结。
+
+### 17.6 技术重试与执行快照基数冲突（阻断）
+
+0007 文档当前存在两种互不等价的表达：
+
+- DDL 的 `ai_prompt_execution_snapshots` 包含必填 `attempt_id`，且约束建议 `UNIQUE (attempt_id)`；第五章示例又描述每个 Attempt 有自己的快照 S1/S2/S3，并通过 `source_snapshot_id` 指向首次快照。
+- 第四章“技术重试规则”同时写明 Attempt 继续引用同一个执行快照；并建议方案 A：在 `ai_task_attempts` 增加 `prompt_snapshot_id`，多个 Attempt 指向同一快照。
+
+两种方案的持久化关系不同，不能同时当作最终约束：
+
+| 方案 | 关系 | 影响 |
+|---|---|---|
+| A：每个 Attempt 一条快照记录 | Snapshot 带 attempt_id，attempt_id 唯一；重试创建新快照并以 source_snapshot_id 指向首次快照 | 每次 Attempt 有独立快照行，必须验证重试快照内容/参数与源快照完全一致；需定义快照内容复制和哈希一致性 |
+| B：多个 Attempt 复用同一快照 | Attempt 增加 prompt_snapshot_id；Snapshot 绑定 Task，不绑定单一 Attempt | 一个快照可被多个 Attempt 引用；需要在 0003 的 Attempt 关系上补字段/复合 FK，移除 Snapshot 的单 Attempt 唯一归属设计 |
+
+本轮不替项目选定 A/B。**在确认唯一权威模型前，API 不得声称重试一定创建新快照，也不得声称所有 Attempt 必然共享同一快照；该项阻断 0007 Snapshot DDL、0003/0007 跨迁移关系及重试 API 最终冻结。** 两种方案均必须保证技术重试使用同一 Prompt 版本、同一规范化输入和同一有效参数；用户主动重新生成则创建新 Task 和新的执行上下文/快照。
+
+### 17.7 敏感变量与快照读取边界
+
+1. `normal` 变量可按业务权限保存经必要过滤的值；`sensitive` 变量必须按场景脱敏或只保存受控引用；`secret` 变量不得以明文写入快照、日志或审计摘要。
+2. `input_snapshot`、`variable_values_snapshot`、Prompt 正文及渲染内容均可能包含商业机密或个人信息；普通任务读取权限不自动等于敏感快照原文读取权限。
+3. API 默认返回输入/渲染摘要、字段脱敏状态和 redaction metadata，不返回 Secret、访问令牌或完整原始敏感输入。
+4. `input_hash`、`rendered_prompt_hash` 和参数 hash 仅用于一致性校验，不是访问控制机制。
+5. 预览接口不得将敏感原始输入写入持久化执行快照；如未来需要保存预览审计，应只保存操作者、模板/版本、时间和脱敏摘要。
+6. 历史快照被 Task、Attempt、审核或审计引用时不得因模板停用/归档而不可读；保留期限与敏感原文加密规则仍待 PR-05/PR-06 冻结。
+
+### 17.8 错误码建议
+
+| 错误码 | HTTP | 使用场景 |
+|---|---:|---|
+| `PROMPT_TEMPLATE_NOT_FOUND` | 404 | 模板不存在或调用者无权访问 |
+| `PROMPT_TEMPLATE_DISABLED` | 409 | 模板已停用，不能用于新执行 |
+| `PROMPT_TEMPLATE_ARCHIVED` | 409 | 模板已归档，不能用于新执行 |
+| `PROMPT_VERSION_NOT_FOUND` | 404 | 版本不存在或无权访问 |
+| `PROMPT_VERSION_CONFLICT` | 409 | 版本状态/内容哈希与修改前提不一致 |
+| `PROMPT_VERSION_IMMUTABLE` | 409 | 尝试修改已发布或已退役版本 |
+| `PROMPT_VERSION_NOT_PUBLISHABLE` | 409 | 版本校验未通过或不满足发布条件 |
+| `PROMPT_VERSION_TEMPLATE_MISMATCH` | 422 | 目标版本不属于指定模板 |
+| `PROMPT_VARIABLE_INVALID` | 422 | 变量类型、默认值或 Schema 不合法 |
+| `PROMPT_REQUIRED_VARIABLE_MISSING` | 422 | 缺少必填变量 |
+| `PROMPT_RENDER_FAILED` | 422 | 模板渲染失败或占位符不匹配 |
+| `PROMPT_OUTPUT_SCHEMA_INVALID` | 422 | 输出 JSON Schema 无效 |
+| `PROMPT_MODEL_PARAMETERS_INVALID` | 422 | 模型参数不符合允许范围 |
+| `PROMPT_SNAPSHOT_NOT_FOUND` | 404 | 快照不存在或无权访问 |
+| `PROMPT_SNAPSHOT_IMMUTABLE` | 409 | 尝试修改/删除已创建的执行快照 |
+| `PROMPT_SNAPSHOT_ATTEMPT_MISMATCH` | 409 | 快照与 Task/Attempt 归属不一致 |
+| `PROMPT_SENSITIVE_DATA_FORBIDDEN` | 403 | 当前调用者无权读取敏感快照内容 |
+| `PROMPT_DEFAULT_UNAVAILABLE` | 409 | 组织模板和平台默认模板均不可用于新执行 |
+
+### 17.9 DDL 与字段字典漂移登记（未修复，阻断 Schema 冻结）
+
+| 对象 | 0007 DDL 设计稿 | 字段字典第四部分 | 结论 |
+|---|---|---|---|
+| `ai_prompt_templates` | `template_key VARCHAR(120)`、`name VARCHAR(160)`、`scene VARCHAR(80)`、`scope`、`status`、`current_published_version_id`、created_by/updated_by | `template_key VARCHAR(128)`、`display_name VARCHAR(255)`、`scenario VARCHAR(64)`、`is_enabled`、`published_version_id`、`archived_at`；缺 scope/status/created_by/updated_by | 名称、长度、场景字段、生命周期模型、发布指针和操作者字段不一致；AUTH-06 要求的四个历史操作者外键策略须同步正式 DDL/字典 |
+| `ai_prompt_versions` | DDL 使用 `organization_id`、`system_prompt NOT NULL`、`status`、`change_summary`、发布/创建人；未定义字典中的全部快照字段 | 字典使用 `system_prompt NULL`、`version_status`、`change_summary`、`variable_schema`、`content_hash`；未列 organization_id | 正文可空性、状态字段名、组织冗余及版本内容快照/hash字段存在漂移 |
+| `ai_prompt_variables` | `organization_id`、`template_id`、`prompt_version_id`、`is_sensitive`、`is_active`、`sort_order`；data_type VARCHAR(30) | `template_version_id`、`sensitivity_level`、`display_order`；data_type VARCHAR(32)；无 organization_id/template_id/is_active | 版本归属表达、敏感级别枚举/字段、启用状态、排序和长度不一致；复合归属 FK 设计不能直接互换 |
+| `ai_prompt_execution_snapshots` | `organization_id`、`ai_task_id`、必填 `attempt_id`、`template_id`、`prompt_version_id`、`variable_values`、`rendered_prompt_hash`、`input_snapshot_hash`、`model_config_snapshot`、`execution_parameters`、`redaction_metadata` | `organization_id`、`ai_task_id`、`prompt_template_id`、`prompt_version_id`、`input_snapshot`、`input_hash`、`effective_parameters`、`effective_parameters_hash`、`variable_values_snapshot`、`snapshot_status`；无 attempt_id/rendered_prompt_hash/model_config_snapshot/redaction_metadata | 字段集合、命名、模型配置快照、Attempt 归属及状态模型明显漂移；同时与重试复用基数冲突 |
+
+本轮不修改字段字典、不静默合并字段，也不新增第五张表。字段统一时必须逐项决定：模板生命周期用 status 还是 is_enabled/archived_at；模板发布指针字段名；版本 status 与 version_status；system_prompt 可空性；content_hash/variable_schema 是否进入最终 DDL；变量表采用复合归属字段还是单版本 FK；sensitivity_level 与 is_sensitive 的统一表达；快照字段命名/状态/Attempt 关系和哈希定义。
+
+### 17.10 DDL 约束与跨领域缺口
+
+1. **模板发布指针循环 FK：** 必须使用 `(template_id, id)` 复合唯一键确保当前发布版本属于当前模板；循环外键需在两张表创建后补充。不能只引用版本 ID。
+2. **模板作用域：** platform 必须与 organization_id NULL 同时成立，organization 必须与非 NULL organization_id 同时成立；平台模板与组织模板分别建立部分唯一索引，避免 NULL 唯一性漏洞。
+3. **版本/变量归属：** 变量必须属于指定模板的指定版本；版本、变量的 organization_id/template_id 冗余字段必须由复合 FK 或服务事务保证一致。平台级 NULL 作用域不得被普通复合 FK 的 NULL 行为误判为已验证。
+4. **Task/Attempt 归属：** 快照的 Task、Attempt 必须属于同一组织，Attempt 必须属于该 Task；0003 需要提供相应复合唯一键/FK，且与本节 17.6 的快照基数方案一致。
+5. **快照模板/版本归属：** `(template_id,prompt_version_id)` 必须指向同一模板版本；快照的 organization_id、Task 组织及模板作用域必须通过明确规则验证。
+6. **版本不可变：** API 拒绝修改不能代替数据库保护；正式实施需通过受控写入权限、trigger 或等价数据库机制阻止 published/retired 内容和变量定义被更新/删除，并测试并发发布。
+7. **版本号并发：** 在模板主体行锁事务内分配版本号，唯一约束作为最终防线；并发创建不得产生重复序号。
+8. **变量定义双重保存：** `ai_prompt_variables` 与版本 `variable_schema` 同时存在时，必须冻结唯一权威来源及发布时一致性校验，不能出现变量表已改、版本快照未改的漂移。
+9. **内容哈希：** 明确 content_hash 的规范化输入范围、编码、算法和重算时机；渲染 Prompt、输入快照和有效模型参数的 hash 需分别定义，不能混为一个 hash。
+10. **发布与回滚状态：** 必须明确旧当前版本在新版本发布后是否 retired、回滚时目标版本如何恢复可发布/当前状态、并发发布锁顺序和审计快照。
+11. **执行快照不可变：** 快照创建后不允许覆盖模板/版本/输入/参数/脱敏元数据；保留期限和敏感原文加密策略待冻结。
+12. **旧历史执行迁移：** 旧任务没有真实 Prompt 版本证据时不得将当前版本冒充历史版本；可标记 legacy_unversioned，但该状态应置于迁移映射/审计元数据，不能伪造 Prompt 版本或执行快照。
+13. **历史操作者外键：** 模板 created_by/updated_by、版本 created_by/published_by 均允许 NULL，正式 DDL 需按 AUTH-06 使用 ON DELETE RESTRICT；逻辑删除 User 后保留历史操作者 UUID。
+14. **平台模板复制与覆盖：** 组织能否复制平台模板、平台升级是否影响组织模板、覆盖选择与停用回退规则必须由 PR-01/PR-02 等业务决策冻结。
+15. **预览与审计：** 预览是否写审计、审计保存哪些摘要、是否执行模型调用及敏感输入保留规则必须明确；预览不能隐式创建正式 Task/快照。
+
+### 17.11 待业务冻结事项（沿用 0007 PR-01～PR-07）
+
+| 编号 | 待冻结事项 | 当前建议/缺口 | 对 API/DDL 的影响 |
+|---|---|---|---|
+| PR-01 | 平台模板与组织模板覆盖/复制规则 | 组织优先、平台兜底；组织复制平台模板后独立维护尚待确认 | 模板创建、选择和权限 |
+| PR-02 | 平台模板升级、停用及回滚 | 不自动覆盖组织模板；回滚旧版本但版本状态转换未定义 | 发布指针、状态机、选择回退 |
+| PR-03 | 变量定义权威来源 | 变量表作为编辑来源、版本 variable_schema 作为发布快照；发布一致性机制待确认 | 版本/变量双重存储与校验 |
+| PR-04 | 普通技术重试模型参数 | 建议完全复用原有效参数，不允许重试偷偷切换 | Attempt/快照基数与幂等 |
+| PR-05 | 敏感输入持久化 | 建议只存脱敏内容和外部引用；是否允许加密原文待确认 | 快照 DTO、加密和权限 |
+| PR-06 | Prompt 快照保留期限 | 按审计和客户部署要求确定 | 清理策略、数据保留和引用保护 |
+| PR-07 | Prompt 发布审批 | 第一版建议权限控制，是否需要独立审批流程待确认 | 发布 API、角色权限、审计流程 |
+
+上述事项在业务确认前保持待决，不视为已冻结；任何未确认决策均阻断对应 Schema/API 最终冻结。
+
+### 17.12 本领域第一轮验收结论
+
+| 工作项 | 当前状态 | 结论与阻断 |
+|---|---|---|
+| 4 张表职责与 API 资源边界 | 第一轮完成（设计文档） | 模板、版本、变量、执行快照职责明确 |
+| 模板/版本/变量管理 API | 第一轮完成（设计文档） | Draft 可编辑、发布版本不可变、变量绑定具体版本 |
+| 发布、回滚与预览 API | 第一轮完成（设计文档） | 已定义事务边界；回滚状态转换和 PR-01～PR-07 尚未冻结 |
+| Prompt 执行快照追溯 API | 第一轮完成（设计文档） | 采用服务端创建、默认脱敏读取；Task/Attempt 快照基数存在文档内冲突 |
+| DDL 与字段字典统一 | **未完成，阻断 Schema 冻结** | 四张表字段名、字段集合、可空性、状态和约束存在系统性漂移 |
+| 技术重试快照复用模型 | **未完成，阻断 Snapshot/Attempt Schema 冻结** | 每 Attempt 独立快照与多个 Attempt 共享同一快照两种方案并存 |
+| 跨领域租户与版本归属约束 | **未完成，阻断 DDL 冻结** | 模板/版本/变量/Task/Attempt/快照复合归属约束需统一 |
+| 发布/回滚状态机及变量快照权威来源 | 待业务冻结/待设计 | retired 回滚、变量表与 variable_schema 一致性未完全定义 |
+| 敏感快照与保留期限 | 待业务冻结 | 加密原文、脱敏、审计和保留期限未冻结 |
+| Pydantic/OpenAPI/服务/Worker/自动化测试 | 未实施 | 本轮仅完成设计文档第一轮，不代表 Prompt 管理与执行快照已实现 |
+
+**本轮边界：** API-01 / 0007 第一轮字段核对完成（设计文档层面）。字段字典统一、快照与 Attempt 基数、跨领域复合约束、发布/回滚状态机及 PR-01～PR-07 仍阻断最终冻结。0007 仍为 4 张表；未执行真实 PostgreSQL DDL、Alembic、Prompt 管理服务、执行快照写入、权限审计或自动化测试。
