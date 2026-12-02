@@ -27,7 +27,7 @@
 *   已发布 Prompt 版本不可直接修改。
 *   历史执行必须绑定确定的 Prompt 版本。
 *   平台默认模板与组织级模板共存。
-*   普通技术重试复用原始执行快照。
+*   普通技术重试为每个新 Attempt 创建独立快照行，并复制首次 Attempt 根快照的不可变执行上下文；多个 Attempt 不共享同一快照行。
 *   用户主动重新生成时创建新的执行上下文。
 *   敏感信息不允许无保护地写入执行快照。
 *   Prompt 的修改、发布和回滚不能改变历史任务记录。
@@ -48,7 +48,7 @@
 *   一个 Prompt 版本可以被多个执行快照引用。
 *   一个 AI Task 可以产生多个 Attempt。
 *   每次实际执行需要有可追溯的 Prompt 执行快照。
-*   普通技术重试复用原始快照，不重新生成 Prompt 输入。
+*   普通技术重试创建新的 Attempt 专属快照行，但复用根快照的 Prompt 版本、规范化输入和有效执行参数，不重新读取模板或重新渲染输入。
 *   用户主动重新生成时，创建新的业务执行上下文和快照。
 
 ## 三、公共字段规范
@@ -412,33 +412,26 @@ Prompt 的实际内容不直接保存在模板主体中，而是保存在版本�
 #### 约束与索引
 
 *   PK：`id`
-*   FK：`ai_task_id → ai_tasks.id`
-*   FK：`attempt_id → ai_task_attempts.id`
-*   FK：`template_id → ai_prompt_templates.id`
-*   FK：`prompt_version_id → ai_prompt_versions.id`
-*   FK：`source_snapshot_id → ai_prompt_execution_snapshots.id`
-*   UNIQUE：`attempt_id`
-*   INDEX：`(ai_task_id, created_at)`
-*   INDEX：`(organization_id, created_at)`
-*   INDEX：`(prompt_version_id, created_at)`
+*   FK：`(organization_id, ai_task_id) → ai_tasks(organization_id, id)`，ON DELETE RESTRICT。
+*   FK：`(organization_id, ai_task_id, attempt_id) → ai_task_attempts(organization_id, task_id, id)`，ON DELETE RESTRICT。
+*   FK：`template_id → ai_prompt_templates.id`。
+*   FK：`prompt_version_id → ai_prompt_versions.id`；并通过 `(template_id, prompt_version_id)` 确保版本属于对应模板。
+*   FK：`(organization_id, ai_task_id, source_snapshot_id) → ai_prompt_execution_snapshots(organization_id, ai_task_id, id)`，允许 NULL，ON DELETE RESTRICT。
+*   UNIQUE：`attempt_id`，确保一个 Attempt 最多关联一条执行快照。
+*   UNIQUE：`(organization_id, ai_task_id, id)`，供同 Task 根快照复合自引用。
+*   INDEX：`(ai_task_id, created_at)`、`(organization_id, created_at)`、`(prompt_version_id, created_at)`、`(source_snapshot_id)`。
 
-建议进一步使用复合外键：
+前置 0003 的 `ai_task_attempts` 必须提供 `UNIQUE (organization_id, task_id, id)`；`ai_tasks` 必须提供 `UNIQUE (organization_id, id)`。快照的 `organization_id` 必须与 AI Task 一致，不能因模板为平台级而置空。
 
-1.  `(ai_task_id, organization_id)` 对应同组织 AI Task。
-2.  `(attempt_id, ai_task_id)` 对应同一个 AI Task 下的 Attempt。
-3.  `(template_id, prompt_version_id)` 确保 Prompt 版本属于对应模板。
-
-前置 AI Task 和 Attempt 表需要补充相应复合唯一约束。
-
-平台级模板与组织级快照的作用域一致性仍需应用层显式校验，不能简单依赖 NULL 复合外键。
+`source_snapshot_id` 对首次 Attempt 根快照必须为 NULL；所有技术重试快照都直接引用同一 Task 的首次 Attempt 根快照。数据库复合外键保证来源快照与当前快照属于同一组织、同一 Task；服务事务/数据库触发器还必须验证来源记录本身是根快照，并验证执行上下文复制一致。平台级模板与组织级快照的模板作用域仍按模板规则单独验证，不能简单依赖 NULL 复合外键。
 
 #### 执行快照不可变规则
 
 1.  快照创建后不允许修改 Prompt 版本。
 2.  快照创建后不允许覆盖输入摘要。
 3.  快照创建后不允许修改模型参数快照。
-4.  快照不得被其他 AI Task 直接复用。
-5.  同一个 AI Task 的技术重试可以复用其原始快照。
+4.  一条快照只能归属一个 Attempt；一个 Prompt-managed Attempt 只能有一条快照。
+5.  同一 Task 的技术重试不得共享快照行；每个新 Attempt 创建自己的快照行，并复制根快照的不可变执行上下文。
 6.  用户主动重新生成必须创建新的执行上下文。
 
 ## 五、Prompt 与 AI Task 的关系
@@ -451,33 +444,25 @@ Prompt 的实际内容不直接保存在模板主体中，而是保存在版本�
 
 Prompt 快照需要遵循这一结构。
 
-### 5.1 普通技术重试
+### 5.1 普通技术重试（MERGE-01 已统一）
 
-示例：
+普通技术重试遵循每个 Attempt 一条独立快照记录的模型：
 
 ```
 AI Task A
-  ├── Attempt 1
-  │     └── Prompt Snapshot S1
-  │
-  ├── Attempt 2
-  │     └── Prompt Snapshot S2
-  │           source_snapshot_id = S1
-  │
-  └── Attempt 3
-        └── Prompt Snapshot S3
-              source_snapshot_id = S1
+  ├── Attempt 1 ── Prompt Snapshot S1 (root, source_snapshot_id = NULL)
+  ├── Attempt 2 ── Prompt Snapshot S2 (source_snapshot_id = S1)
+  └── Attempt 3 ── Prompt Snapshot S3 (source_snapshot_id = S1)
 ```
 
-说明：
+- 每个 Attempt 都有自己的快照关联记录；多个 Attempt 不共享同一快照行。
+- S2、S3 复制 S1 的 Prompt 版本、脱敏变量值、规范化输入、渲染 Prompt 哈希、模型配置快照、有效执行参数和脱敏元数据。
+- `source_snapshot_id` 始终直接指向首次执行的根快照 S1，不形成 S1→S2→S3 的链式来源。
+- 不因为技术重试重新读取当前发布的 Prompt，不重新渲染输入，不重新选择模板或模型参数。
+- 每次 Attempt 的请求/响应、状态、错误、耗时和 Usage 独立保存；Usage 仍允许一个 Attempt 多条。
+- 如果根快照缺失或上下文哈希/字段校验不一致，拒绝重试，不得静默重建上下文。
 
-*   每个 Attempt 都有自己的快照关联记录。
-*   S2、S3 明确复用 S1 的 Prompt 版本和执行输入。
-*   `source_snapshot_id` 指向首次执行快照。
-*   不因为技术重试重新读取当前发布的 Prompt。
-*   不因为 Prompt 后续修改而改变重试内容。
-
-这种方式既能保留每次 Attempt 的独立执行记录，也能追溯它们复用了哪个原始输入上下文。
+这种方式既保留每次 Attempt 的独立执行审计记录，也能通过根快照来源指针证明技术重试使用相同执行上下文。
 
 ### 5.2 用户主动重新生成
 
@@ -799,3 +784,13 @@ AI Task A
 - ai_prompt_versions.published_by
 
 ai_prompt_templates.created_by 与 updated_by 必须同时出现在全库字段字典；所有四个字段在正式 DDL 中均须明确外键及 ON DELETE RESTRICT。User 逻辑删除后保留已有操作者 UUID。
+
+
+### MERGE-01 决策补充：事务与数据保护
+
+- 首个 Prompt-managed Attempt 与根快照在同一事务创建；重试 Attempt 与其复制快照在同一事务创建。
+- 重试快照必须从根快照复制：`template_id`、`prompt_version_id`、`variable_values`、`rendered_prompt_hash`、`input_snapshot_hash`、`model_config_snapshot`、`execution_parameters`、`redaction_metadata`。
+- 复制一致性至少由服务事务校验，并由数据库触发器或等价强制机制保护；不得只依赖调用方约定。
+- 快照创建后不可 UPDATE/DELETE；数据库访问权限或触发器须阻止绕过服务层的修改。
+- 创建 Attempt、Snapshot、更新 Task 当前 Attempt 指针及 Outbox 入队按 0003 可靠性设计同事务提交。
+- 本决策不新增表，0007 仍为 4 张表。
