@@ -135,7 +135,7 @@ class AITaskWorker:
             async with session.begin():
                 task = await session.scalar(
                     select(AITask)
-                    .where(AITask.status == "queued")
+                    .where(AITask.status == "queued", AITask.available_at <= now)
                     .order_by(AITask.created_at, AITask.id)
                     .limit(1)
                     .with_for_update(skip_locked=True)
@@ -251,6 +251,9 @@ class AITaskWorker:
                     attempt.status = "failed"
                     task.status = "queued"
                     event_type = "task.retry_scheduled"
+                    retry_delay = min(5 * (2 ** min(attempt.attempt_no - 1, 10)), 3600)
+                    retry_at = now + timedelta(seconds=retry_delay)
+                    task.available_at = retry_at
                     session.add(
                         OutboxEvent(
                             organization_id=task.organization_id,
@@ -261,6 +264,7 @@ class AITaskWorker:
                                 "attempt_no": attempt.attempt_no + 1,
                             },
                             status="pending",
+                            next_attempt_at=retry_at,
                         )
                     )
                 else:
@@ -357,6 +361,8 @@ class AITaskWorker:
                             task.finished_at = now
                         else:
                             task.finished_at = None
+                            retry_delay = min(5 * (2 ** min(attempt.attempt_no - 1, 10)), 3600)
+                            task.available_at = now + timedelta(seconds=retry_delay)
                     last_sequence = int(
                         await session.scalar(
                             select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
@@ -384,6 +390,7 @@ class AITaskWorker:
                                     "attempt_no": attempt.attempt_no + 1,
                                 },
                                 status="pending",
+                                next_attempt_at=task.available_at,
                             )
                         )
                     recovered += 1
