@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,6 +50,13 @@ class AnalysisCreateRequest(BaseModel):
     analysis_schema_version: str = Field(default="1.0", min_length=1, max_length=40)
     analysis_result: dict[str, object]
     questions: list[QuestionInput] = Field(default_factory=list)
+
+
+class AnalysisTaskCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    model_config_id: UUID
+    prompt_version_id: UUID
+    analysis_schema_version: str = Field(default="1.0", min_length=1, max_length=40)
 
 
 class ResolutionEventCreateRequest(BaseModel):
@@ -241,6 +248,50 @@ async def create_analysis(
         analysis_schema_version=payload.analysis_schema_version,
     )
     return {"data": _analysis(item), "meta": _meta(request)}
+
+
+@router.post(
+    "/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analysis-tasks",
+    status_code=202,
+)
+async def create_analysis_task(
+    project_id: UUID,
+    document_id: UUID,
+    version_id: UUID,
+    payload: AnalysisTaskCreateRequest,
+    request: Request,
+    idempotency_key: Annotated[
+        str, Header(alias="Idempotency-Key", min_length=1, max_length=128)
+    ],
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_scope(project_id, principal, session, "requirement.analyze")
+    analysis, task = await RequirementService(session).create_analysis_task(
+        organization_id,
+        project_id,
+        document_id,
+        version_id,
+        principal.user.id,
+        model_config_id=payload.model_config_id,
+        prompt_version_id=payload.prompt_version_id,
+        idempotency_key=idempotency_key,
+        analysis_schema_version=payload.analysis_schema_version,
+    )
+    return {
+        "data": {
+            "analysis": _analysis(analysis),
+            "task": {
+                "id": task.id,
+                "task_type": task.task_type,
+                "status": task.status,
+                "business_type": task.business_type,
+                "business_id": task.business_id,
+                "created_at": task.created_at,
+            },
+        },
+        "meta": _meta(request),
+    }
 
 
 @router.get("/projects/{project_id}/requirement-documents/{document_id}/analyses")
