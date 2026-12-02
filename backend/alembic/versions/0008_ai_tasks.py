@@ -29,6 +29,7 @@ def upgrade() -> None:
         sa.Column("model_config_id", sa.Uuid(), nullable=False),
         sa.Column("prompt_version_id", sa.Uuid(), nullable=False),
         sa.Column("execution_snapshot", postgresql.JSONB(), server_default=sa.text("'{}'::jsonb"), nullable=False),
+        sa.Column("available_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("progress_current", sa.Integer(), server_default="0", nullable=False),
         sa.Column("progress_total", sa.Integer(), server_default="0", nullable=False),
         sa.Column("cancel_requested_at", sa.DateTime(timezone=True)),
@@ -53,6 +54,7 @@ def upgrade() -> None:
     )
     op.create_index("ix_ai_tasks_org_status_created", "ai_tasks", ["organization_id", "status", "created_at"])
     op.create_index("ix_ai_tasks_status_created", "ai_tasks", ["status", "created_at"])
+    op.create_index("ix_ai_tasks_available", "ai_tasks", ["status", "available_at"])
 
     op.create_table(
         "ai_task_attempts",
@@ -189,6 +191,7 @@ def downgrade() -> None:
     op.drop_index("ix_ai_task_attempts_lease", table_name="ai_task_attempts")
     op.drop_index("ix_ai_task_attempts_task_status", table_name="ai_task_attempts")
     op.drop_table("ai_task_attempts")
+    op.drop_index("ix_ai_tasks_available", table_name="ai_tasks")
     op.drop_index("ix_ai_tasks_status_created", table_name="ai_tasks")
     op.drop_index("ix_ai_tasks_org_status_created", table_name="ai_tasks")
     op.drop_table("ai_tasks")
