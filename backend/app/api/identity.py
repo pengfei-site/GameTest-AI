@@ -85,12 +85,12 @@ async def get_current_principal(
 
 def require_org_permission(permission_code: str):
     async def dependency(
-        organization_id: Annotated[UUID, Path()],
+        org_id: Annotated[UUID, Path()],
         principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
         session: Annotated[AsyncSession, Depends(get_session)],
     ) -> AuthenticatedPrincipal:
         allowed = await IdentityRepository(session).has_permission(
-            principal.user.id, organization_id, permission_code
+            principal.user.id, org_id, permission_code
         )
         if not allowed:
             raise HTTPException(status_code=404, detail="Organization not found")
