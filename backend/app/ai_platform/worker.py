@@ -397,6 +397,17 @@ class AITaskWorker:
                             task.finished_at = None
                             retry_delay = min(5 * (2 ** min(attempt.attempt_no - 1, 10)), 3600)
                             task.available_at = now + timedelta(seconds=retry_delay)
+                    if (
+                        self.result_writer is not None
+                        and task.business_type == "requirement_analysis"
+                        and task.status in {"failed", "cancelled"}
+                    ):
+                        await self.result_writer.apply(
+                            session,
+                            task,
+                            outcome=task.status,
+                            result=None,
+                        )
                     last_sequence = int(
                         await session.scalar(
                             select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
