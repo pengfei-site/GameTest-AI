@@ -191,25 +191,43 @@ V2 的分析不能修改 V1 的问题确认历史。
 
 ---
 
+## 3.4 Requirement Analysis Job 与分析结果
+
+`requirement_analysis_jobs` 是一次完整需求分析业务流程的实体，与 `ai_tasks`、`ai_task_attempts` 分层。
+
+关系定义：
+
+- 一个 Job 固定绑定一个组织、项目、需求文档主体和具体文档版本。
+- 一个 Job 可以关联一个或多个 AI Task；通过 `ai_tasks.requirement_analysis_job_id` 专用外键表达一对多关系。
+- 一个 AI Task 最多归属一个需求分析 Job；需求分析 Task 的 `task_type` 为 `requirement_analysis`。
+- 一个 AI Task 可以有多个 Attempt；技术重试只创建新的 Attempt，不创建新的 Task 或 Job。
+- 一个 Job 最多关联一条最终 `requirement_analyses` 结果记录；分析结果通过 `requirement_analyses.job_id` 关联 Job。
+- 中间阶段输出保留在对应 Task / Attempt 的结果和事件中，不创建多条最终分析记录冒充一个 Job 的多个最终结果。
+- 新创建的需求分析结果必须绑定 Job；仅迁移中无法从旧数据证明 Job 归属的历史分析允许 `job_id` 为空，并标记为 legacy，记录迁移异常或说明。
+- Job 成功完成必须与最终分析结果持久化保持一致；Job、Task、Attempt 各自维护状态，不互相覆盖。
+
+用户主动重新分析创建新 Job；系统技术重试沿用原 Job 和 Task，并新增 Attempt。
+
 # 四、AI 任务规则
 
 ## 4.1 三层模型
 
 ```
-业务对象
-   │
-   ▼
+需求分析业务流程：
+Requirement Analysis Job
+   ├── AI Task 1
+   │      └── Attempt 1..N
+   ├── AI Task 2（可选）
+   │      └── Attempt 1..N
+   └── 最终 Requirement Analysis 结果（0..1）
+
+其他生成业务：
 业务批次
-   │
-   ▼
-AI Task
-   │
-   ▼
-AI Attempt
-   │
-   ├── Task Events
-   ├── Usage Records
-   └── Prompt Snapshots
+   └── AI Task
+          └── AI Attempt
+                 ├── Task Events
+                 ├── Usage Records
+                 └── Prompt Snapshots
 ```
 
 每层职责：
@@ -599,8 +617,11 @@ erDiagram
     ORGANIZATIONS ||--o{ PROJECTS : owns
     PROJECTS ||--o{ REQUIREMENT_DOCUMENTS : contains
     REQUIREMENT_DOCUMENTS ||--o{ REQUIREMENT_DOCUMENT_VERSIONS : versions
-    PROJECTS ||--o{ REQUIREMENT_ANALYSES : contains
-    REQUIREMENT_DOCUMENT_VERSIONS ||--o{ REQUIREMENT_ANALYSES : analyzed
+    PROJECTS ||--o{ REQUIREMENT_ANALYSIS_JOBS : owns
+    REQUIREMENT_DOCUMENTS ||--o{ REQUIREMENT_ANALYSIS_JOBS : source_document
+    REQUIREMENT_DOCUMENT_VERSIONS ||--o{ REQUIREMENT_ANALYSIS_JOBS : source_version
+    REQUIREMENT_ANALYSIS_JOBS ||--o{ AI_TASKS : schedules
+    REQUIREMENT_ANALYSIS_JOBS ||--o| REQUIREMENT_ANALYSES : produces
     REQUIREMENT_ANALYSES ||--o{ REQUIREMENT_QUESTION_RESOLUTIONS : resolves
 ```
 
@@ -609,6 +630,7 @@ erDiagram
 ```
 erDiagram
     AI_PROVIDERS ||--o{ AI_MODEL_CONFIGS : provides
+    REQUIREMENT_ANALYSIS_JOBS ||--o{ AI_TASKS : owns_analysis_tasks
     AI_TASKS ||--o{ AI_TASK_ATTEMPTS : attempts
     AI_TASKS ||--o{ AI_TASK_EVENTS : emits
     AI_TASK_ATTEMPTS ||--o{ AI_USAGE_RECORDS : consumes
