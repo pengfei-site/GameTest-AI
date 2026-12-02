@@ -1351,3 +1351,144 @@ Usage DTO 字段白名单（按 0003 DDL）：
 - [ ] Pydantic v2 Schema、OpenAPI 生成、API/Worker 集成测试、并发和故障注入测试尚未实施。
 
 **结论：** API-01 / 0003 AI 平台与任务调度领域第一轮核对完成（设计文档层面）。字段字典漂移和跨实体完整性/可靠性缺口仍阻断 0003 Schema 与 API 契约最终冻结。本节不代表 Provider 接入、密钥加密、Celery Worker、Outbox、PostgreSQL DDL 或自动化测试已经实现。下一领域为 0004 测试点领域。
+
+
+---
+
+## 14. API-01 逐域字段核对：0004 测试点领域
+
+**核对范围：** `0004_test_point_domain` 当前 DDL、字段字典第二部分第 4 章、核心业务规则冻结文档，以及本 API 契约中已冻结的 P0/P1 规则。  
+**核对状态：** 第一轮完成（设计文档）；字段字典漂移、DDL 约束缺口和 API 工程验收仍阻断 Schema/API 最终冻结。  
+**DDL 基线：** 当前 0004 DDL 定义 11 张表；全库目标表基线为 54 张。不得沿用早期 10 张/53 张数字。
+
+### 14.1 资源边界与不可变性
+
+| 资源 | 持久化实体 | API 责任 |
+|---|---|---|
+| 测试点业务批次 | `test_point_batches` | 批次创建、查询及服务端汇总状态 |
+| 批次任务关联 | `test_point_batch_tasks` | 展示批次内任务用途、顺序及业务处理状态；不暴露任意写接口 |
+| 测试点主体 | `test_points` | 稳定身份、生命周期状态及当前历史版本指针 |
+| 测试点历史版本 | `test_point_histories` | 内容快照；只读历史，修改必须创建新版本 |
+| 来源关联 | `test_point_sources` | 版本级需求分析来源，只读查询/随版本事务创建 |
+| AI Reviewer 记录 | `test_point_review_records` | 追加式执行记录及原始 decision |
+| 多人确认记录 | `test_point_reviewer_confirmations` | 按审核记录和确认轮次追加；每轮 Reviewer 集合固定 |
+| 人工审核记录 | `test_point_manual_reviews` | 追加式人工结论 |
+| Validator 记录 | `test_point_validations` | 追加式校验尝试、重试链及结果 |
+| 版本状态投影 | `test_point_version_statuses` | 服务端派生、客户端只读 |
+| 主动重新生成来源 | `ai_task_regeneration_sources` | 记录新业务 Task 对来源 Task/批次/历史版本的逐条引用 |
+
+API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有资源按当前组织上下文进行授权和租户过滤；请求中的组织、项目、测试点、历史版本、批次、Task 之间必须由服务端重新验证归属。禁止客户端直接写入计数器、状态投影、当前版本指针、审核聚合结果、发布资格和 Task/Worker 执行字段。
+
+### 14.2 批次与测试点主体/历史版本 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| POST `/projects/{project_id}/test-point-batches` | 创建测试点生成批次 | 请求包含业务生成配置及幂等键；服务端创建批次、业务 Task、批次-Task 关联及可靠调度记录；不得接受 total/completed/failed 计数 |
+| GET `/projects/{project_id}/test-point-batches` | 批次列表 | 返回批次状态、服务端计数、创建时间和任务摘要；分页沿用全局分页规范 |
+| GET `/test-point-batches/{batch_id}` | 批次详情 | 返回批次及其 Task 关联摘要；校验项目和组织归属 |
+| GET `/test-point-batches/{batch_id}/tasks` | 批次任务列表 | 返回 task_id、task_role、execution_order、关联状态及 AI Task 当前摘要；Attempt 仍通过 AI Task API 查询 |
+| GET `/projects/{project_id}/test-points` | 测试点列表 | 返回主体身份、生命周期状态、current_history_id 及当前版本内容/四维状态摘要 |
+| POST `/projects/{project_id}/test-points` | 人工创建测试点 | 在一个事务内创建主体、V1、初始状态行、来源（如有）并设置 current_history_id；版本与状态行不可分开提交 |
+| GET `/test-points/{test_point_id}` | 主体详情 | 当前内容和状态必须通过 current_history_id 关联；不得把主体生命周期状态解释为审核状态 |
+| GET `/test-points/{test_point_id}/histories` | 历史版本列表 | 返回不可变版本摘要、version_number、change_type、来源批次/Task 和创建信息 |
+| GET `/test-point-histories/{history_id}` | 指定版本详情 | 返回该版本内容、来源、审核/校验记录摘要和四维状态；不自动替换为当前版本 |
+| PATCH `/test-points/{test_point_id}` | 修改测试点内容 | 必须提交 expected_current_history_id；服务端锁主体、验证乐观版本前置条件、创建新历史版本、状态行及 queued Validator 记录并原子提交；不得原地修改历史内容 |
+
+**版本冲突：** expected_current_history_id 与数据库当前指针不一致时返回 HTTP 409，建议错误码 `TEST_POINT_VERSION_CONFLICT`；不自动覆盖、不静默重试。创建版本、来源、状态行或必要 Validator 入队任一步失败，整个事务回滚。
+
+**生成门禁：** 只有当前有效 Analysis 所有 Open Questions 的最新 revision 均为 `confirmed` 才允许创建测试点生成批次。任一 `pending`、`rejected`、`deferred`、`needs_more_information` 均阻断；Analysis 必须绑定明确 Requirement Version，只有最新成功完成的 Analysis 才可成为当前有效 Analysis。该规则在批次创建服务端事务中执行，不由前端状态或客户端传入的“已确认”布尔值替代。
+
+### 14.3 Validator API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/test-point-histories/{history_id}/validations` | 校验尝试历史 | 返回 validation_group_id、attempt_number、状态、Validator 版本、输入哈希、结果摘要及时间；按权限脱敏 input_snapshot |
+| POST `/test-point-histories/{history_id}/validations` | 手动重新校验 | 创建新 validation_group_id、新 trigger_event_id 和 attempt 1；不修改旧轮次 |
+| GET `/test-point-validations/{validation_id}` | 单次尝试详情 | 返回该次尝试状态和结构化结果；不得返回服务器内部秘密 |
+
+人工修改保存时自动建立首条 queued 记录；客户端不得另行调用“入队”来补偿保存事务。Worker 使用数据库锁领取 queued 记录；自动重试追加同一 validation_group_id 的新 attempt_number 并指向前一条记录。只有最新校验轮次的最新 attempt 最终为 passed 才算该版本校验通过；旧版本结果不得覆盖新版本状态。
+
+### 14.4 AI Reviewer、多人确认与人工审核 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/test-point-histories/{history_id}/reviews` | AI Reviewer 审核记录列表 | 返回每次执行记录、review_status、原始 decision、摘要及脱敏 findings |
+| POST `/test-point-histories/{history_id}/reviews` | 创建 AI Reviewer 审核任务 | 由服务端创建业务审核 Task；返回异步资源标识，不接受客户端伪造 decision |
+| GET `/test-point-reviews/{review_record_id}` | AI Reviewer 记录详情 | 返回执行状态及原始 decision；失败/取消记录 decision 必须为空 |
+| POST `/test-point-reviews/{review_record_id}/confirmation-rounds` | 建立多人确认轮次 | 请求提交完整 reviewer_user_ids；服务端验证每位 Reviewer 当前组织成员资格及权限，在同一事务写入完整 pending 集合；集合提交后不可增删改身份 |
+| GET `/test-point-reviews/{review_record_id}/confirmation-rounds` | 确认轮次列表 | 返回轮次 ID、固定参与者集合、每人状态及聚合结果 |
+| PUT `/test-point-confirmations/{confirmation_id}` | Reviewer 提交自己的确认 | 仅允许本人对本人 pending 记录提交 approved/rejected；终态不可改写；重复请求按幂等规则处理 |
+| GET `/test-point-histories/{history_id}/manual-reviews` | 人工审核历史 | 返回追加式审核记录 |
+| POST `/test-point-histories/{history_id}/manual-reviews` | 提交人工审核 | 服务端从认证上下文确定 reviewer_user_id；客户端不能代填审核人；每次提交追加新记录 |
+
+多人确认聚合严格为：任意 rejected 则 rejected；否则仍有 pending 则 pending；仅所有已固定 Reviewer 均 approved 才 approved；零 Reviewer 不通过。调整人员必须新建 confirmation_round_id，不得改写旧轮次。多人确认状态与 AI Reviewer 原始 decision 分离；确认 approved 不能覆盖 AI Reviewer 的 needs_changes/rejected。
+
+人工审核状态取该历史版本最新人工审核记录（reviewed_at DESC、id DESC）；AI Reviewer 原始结论取最新审核记录（created_at DESC、id DESC）；确认状态取最新审核记录的最新确认轮次。上述明细为事实来源，状态表是可重建投影。
+
+### 14.5 版本状态与发布资格 API
+
+`test_point_version_statuses` 仅包含四个状态维度：validation_status、ai_review_status、reviewer_confirmation_status、manual_review_status。API 只读返回，不提供 PATCH/PUT；服务端在明细记录事务中锁定目标历史版本并重算状态投影。
+
+项目审核策略由 0002 的 `require_ai_review`、`require_reviewer_confirmation`、`require_manual_review` 表达，三字段全 NULL 或全非 NULL；未配置策略时 fail-closed。Validator 永远必需；策略标记为必需的审核环节必须对同一目标 history_id 明确 approved。若多人确认必需而 AI Reviewer decision 非必需，仍必须建立审核记录和完整确认轮次作为确认载体。
+
+发布资格仅供后端针对指定 `test_point_history_id` 即时派生。可提供只读资格解释端点（如 `GET /test-point-histories/{history_id}/release-eligibility`）作为诊断视图，但不能替代既有发布动作的事务内门禁；本轮不新建或重新定义发布动作。策略未配置、状态行缺失、版本归属异常、任何必需环节未通过均拒绝。既有发布动作与门禁必须同事务执行，按冻结锁顺序锁定项目主体、测试点主体、目标历史版本、状态行，并写入现有审计日志。
+
+建议错误码：
+- `TEST_POINT_VERSION_CONFLICT`：当前版本指针冲突（HTTP 409）。
+- `TEST_POINT_VERSION_RELEASE_BLOCKED`：目标版本不满足发布门禁（HTTP 409），附机器可读阻断原因。
+- `REVIEW_POLICY_NOT_CONFIGURED`：项目审核策略未配置（HTTP 409，可作为上述门禁错误的 detail code）。
+- `REVIEWER_NOT_ELIGIBLE`：指定 Reviewer 不属于当前组织或不具备所需审核权限（HTTP 403）。
+- `CONFIRMATION_ALREADY_FINAL`：该 Reviewer 的确认已进入终态（HTTP 409）。
+- `SOURCE_BATCH_OBSOLETE`：主动重新生成来源批次已 obsolete（HTTP 409）。
+- `TEST_POINT_VERSION_NOT_FOUND`：目标历史版本不存在或不属于当前组织/项目（HTTP 404；避免泄露跨租户资源存在性）。
+
+### 14.6 用户主动重新生成 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| POST `/projects/{project_id}/test-point-batches/{batch_id}/regenerations` | 从一个或多个来源版本主动重新生成 | 请求明确 source_batch_id、source_ai_task_id、source_test_point_history_id 列表及生成配置；服务端创建新业务批次、新 AI Task、批次-Task 关联及逐条来源关系 |
+| GET `/ai/tasks/{task_id}/regeneration-sources` | 查询主动重新生成来源链 | 返回直接来源的批次、Task、历史版本及关系创建时间 |
+
+每个新 Task 至少有一条来源；来源历史版本必须由对应来源批次和来源 Task 产生。新旧批次、Task、项目和组织归属必须匹配；来源批次创建时不得为 obsolete；来源图必须无环。新批次、Task、批次-Task 关联和所有来源行同事务提交。相同用户请求由 AI Task 幂等键保证创建幂等；来源关系唯一约束防止同一来源版本重复登记。普通技术重试仍只新增 Attempt，不调用主动重新生成 API。
+
+### 14.7 DDL 与字段字典漂移登记（未修复）
+
+本轮 API DTO 以当前 0004 DDL 的实际字段为映射基线；以下差异登记为阻断项，不能通过 API 层静默兼容两套字段：
+
+| 对象 | 当前 DDL | 字段字典第二部分 | 处理结论 |
+|---|---|---|---|
+| 0004 表数量 | 11 张（含 validations、version_statuses、regeneration_sources） | 文档顶部仍称 14 张总计，且旧 4.1～4.5 未列后续 6 张表 | 字典清单/计数需更新 |
+| test_point_batches | batch_number、generation_config、total_tasks/completed_tasks/failed_tasks/total_points、requested_by | total_count/completed_count/failed_count、requested_by_user_id；缺 batch_number/generation_config | 字段名、计数语义和必填性漂移 |
+| test_points | current_history_id、status、created_by、updated_by、archived_at | created_by_user_id、deleted_at；缺 updated_by/current 指针字段定义差异 | 操作者字段及生命周期字段漂移 |
+| test_point_histories | title、content、category、priority、tags、change_type、change_summary、source_batch_id、source_ai_task_id、created_by | description、preconditions、expected_result、content_snapshot、created_by_user_id；缺 tags/change_type/change_summary/source_batch_id/source_ai_task_id | 内容模型与来源字段漂移 |
+| test_point_sources | 包含 test_point_id；source_type 受 CHECK 限定；source_reference 为 JSONB；relevance_note；唯一键按 history + analysis | 缺 test_point_id/relevance_note；source_reference 为 VARCHAR；source_type 待确认；唯一键额外包含 source_type | 字段类型、字段集合及唯一性漂移 |
+| test_point_batch_tasks | task_role、execution_order、status、is_required；唯一关系及顺序约束 | project_id、relation_type、status；缺 task_role/execution_order/is_required | 关联实体字段与约束漂移 |
+| 审核/校验/状态/来源追溯 6 张新增表 | DDL 均已定义 | 字典只覆盖审核、Validator、状态及来源的部分摘要，缺少完整字段级矩阵和逐表外键/索引 | 需要补齐完整字段字典 |
+
+### 14.8 DDL 约束与服务层边界缺口
+
+1. **Reviewer 确认轮次固定性：** 当前 confirmations 表以 confirmation_round_id 分组并对每位 Reviewer 建唯一约束，但没有独立轮次实体或数据库机制阻止提交后再插入/删除参与者、修改 reviewer_user_id。必须以事务内完整写入、提交后只允许更新本人 pending→approved/rejected、禁止参与者集合变更的服务规则实现；如要求数据库层强制不可变，需设计轮次封存/触发器或独立轮次表后再冻结 Schema。
+2. **审核记录与 AI Task 项目归属：** review_records 的 AI Task 外键当前只校验 (organization_id, ai_task_id)，不能单凭该 FK 证明 Task 与 review_record 的 project_id 相同。需补充复合候选键/外键或明确受事务保护的服务校验。
+3. **批次任务与项目归属：** test_point_batch_tasks 当前主要通过组织与批次/Task 关联；若要求数据库独立保证 Task 的 project_id 与批次 project_id 一致，需增加项目维度复合约束或服务层强校验，并明确通用 AI Task project_id 允许 NULL 的场景。
+4. **Reviewer 成员资格：** confirmation/manual review 的 reviewer_user_id 外键只保证用户存在，不保证用户在该组织为 active Member 或具有 Reviewer 权限。创建轮次及提交审核时必须检查 Membership、User 状态和权限；不得只凭客户端传入用户 ID 授权。
+5. **来源链服务约束：** 来源无环、每个新 Task 至少一条来源、来源批次创建时非 obsolete 属服务事务约束；复合外键负责组织/项目/批次/Task/历史版本归属，不能替代这些时序规则。
+6. **版本状态一对一创建：** UNIQUE 只能保证最多一条状态行，不能保证每个历史版本必有一行；必须由版本创建事务保证恰有一行，并提供缺失检测/重建任务。状态表是投影，不得接受客户端写入。
+7. **来源/分析归属：** test_point_sources 的 requirement_analysis 复合外键依赖 0002 对应候选键；必须在迁移依赖核验中确认候选键先于 0004 建立。
+
+### 14.9 本领域第一轮验收结论
+
+| 工作项 | 状态 | 结论 |
+|---|---|---|
+| 批次/主体/历史版本 API DTO 与不可变边界 | 第一轮完成（设计文档） | 明确当前版本指针、expected_current_history_id 和版本冲突 |
+| Validator API 与自动重试链 | 第一轮完成（设计文档） | 手动重验新 group；系统重试同 group 新 attempt；最新轮次门禁 |
+| AI Reviewer/多人确认/人工审核 API | 第一轮完成（设计文档） | 追加历史、固定 Reviewer 集合、本人确认、独立状态维度 |
+| 状态投影与发布资格 | 第一轮完成（设计文档） | 四维状态只读；发布资格即时派生、指定版本、fail-closed |
+| 主动重新生成来源 API | 第一轮完成（设计文档） | 新批次/新 Task/逐条来源关系原子提交；技术重试分离 |
+| DDL 与字段字典统一 | **未完成，阻断 Schema 冻结** | 4.1～4.5 存在字段名、字段集合、类型、唯一性和计数语义漂移 |
+| 0004 跨实体归属约束 | **未完成，阻断 DDL 冻结** | AI Reviewer Task 项目归属、批次 Task 项目归属及 Reviewer Membership 需明确数据库/服务保证 |
+| 确认轮次不可变性 | **未完成，阻断确认机制冻结** | 当前 DDL 无法单独强制提交后参与者集合不可变 |
+| 0004 表数量及迁移基线 | **需同步** | 0004 已 11 张、全库 54 张；旧实施计划仍写 10/53 |
+| 权限矩阵、幂等、分页、审计细节 | 未完成 | 纳入 API-02～API-08，不视为本轮已冻结 |
+| Pydantic/OpenAPI/服务实现/自动化测试 | 未实施 | 仅完成设计文档第一轮，不代表运行系统可用 |
+
+**本轮边界：** API-01 / 0004 第一轮核对完成，不等于 0004 Schema 或 API 最终冻结。字段字典统一、跨实体归属约束、确认轮次不可变性和真实工程测试仍为阻断项。0005 测试用例领域将独立核对，不把本领域审核/发布门禁自动套用到测试用例版本。
