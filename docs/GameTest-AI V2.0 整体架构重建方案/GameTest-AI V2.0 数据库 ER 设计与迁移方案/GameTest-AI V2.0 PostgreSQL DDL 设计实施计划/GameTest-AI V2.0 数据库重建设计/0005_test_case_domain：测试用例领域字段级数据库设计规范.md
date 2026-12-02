@@ -1038,3 +1038,88 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 | test_case_reviewer_confirmations | memberships | (org,confirmed_by_user_id) → (org,user_id) |
 
 所有父候选键必须真实存在；current_version_id 使用 (org,project,candidate,current_version_id) 循环复合 FK，后置创建。可选引用整组为空或整组有效。审核/确认用户外键 RESTRICT；Membership 历史行保留。AI 执行上下文中的 Model/Prompt 作用域也必须校验。
+
+
+## MERGE-02 补充：0005 九张表字段级候选键与复合外键冻结草案
+
+### 父表候选键（必须在 FK 前建立）
+
+- `test_case_generation_batches`：`UNIQUE (organization_id, project_id, id)`。
+- `test_case_batch_points`：`UNIQUE (organization_id, project_id, batch_id, id)`；如需按选点精确关联，再建立 `UNIQUE (organization_id, project_id, batch_id, test_point_id, id)`。
+- `test_case_generation_batch_tasks`：`UNIQUE (organization_id, project_id, batch_id, ai_task_id)`。
+- `test_case_candidates`：`UNIQUE (organization_id, project_id, id)`。
+- `test_case_versions`：`UNIQUE (organization_id, project_id, candidate_id, id)`。
+- `test_case_review_records`：`UNIQUE (organization_id, project_id, candidate_id, version_id, id)`。
+- 被引用的上游表必须提供既有候选键：projects(org,id)、test_points(org,project,id)、test_point_histories(org,project,test_point,id)、ai_tasks(org,project,id)、ai_task_attempts(org,task,id)。
+
+### 九张表必须建立的引用
+
+```sql
+-- 批次与项目
+FOREIGN KEY (organization_id, project_id)
+REFERENCES projects (organization_id, id)
+ON DELETE RESTRICT;
+
+-- 批次选点：批次、测试点主体、精确历史版本
+FOREIGN KEY (organization_id, project_id, batch_id)
+REFERENCES test_case_generation_batches (organization_id, project_id, id)
+ON DELETE RESTRICT;
+
+FOREIGN KEY (organization_id, project_id, test_point_id)
+REFERENCES test_points (organization_id, project_id, id)
+ON DELETE RESTRICT;
+
+FOREIGN KEY (organization_id, project_id, test_point_id, test_point_history_id)
+REFERENCES test_point_histories (organization_id, project_id, test_point_id, id)
+ON DELETE RESTRICT;
+
+-- 批次与 AI Task：必须同组织、同项目
+FOREIGN KEY (organization_id, project_id, batch_id)
+REFERENCES test_case_generation_batches (organization_id, project_id, id)
+ON DELETE RESTRICT;
+
+FOREIGN KEY (organization_id, project_id, ai_task_id)
+REFERENCES ai_tasks (organization_id, project_id, id)
+ON DELETE RESTRICT;
+
+-- 候选主体与批次/主要来源选点
+FOREIGN KEY (organization_id, project_id, generation_batch_id)
+REFERENCES test_case_generation_batches (organization_id, project_id, id)
+ON DELETE RESTRICT;
+
+FOREIGN KEY (organization_id, project_id, generation_batch_id, source_batch_point_id)
+REFERENCES test_case_batch_points (organization_id, project_id, batch_id, id)
+ON DELETE RESTRICT;
+
+-- 版本与候选主体、来源 Task
+FOREIGN KEY (organization_id, project_id, candidate_id)
+REFERENCES test_case_candidates (organization_id, project_id, id)
+ON DELETE RESTRICT;
+
+FOREIGN KEY (organization_id, project_id, source_task_id)
+REFERENCES ai_tasks (organization_id, project_id, id)
+ON DELETE RESTRICT;
+
+-- 校验、AI 审核、人工审核、Reviewer 确认都绑定精确版本
+FOREIGN KEY (organization_id, project_id, candidate_id, version_id)
+REFERENCES test_case_versions (organization_id, project_id, candidate_id, id)
+ON DELETE RESTRICT;
+```
+
+上面为约束列组合规范；实际 DDL 生成时每条约束必须分配唯一名称并放入对应子表，不得把同一段 SQL 原样重复创建在多张表。
+
+### AI Reviewer 执行上下文
+
+- `test_case_review_records.ai_task_id` 与 `task_attempt_id` 作为一个可选引用组：两者必须同时 NULL 或同时非 NULL；非 NULL 时用 `(organization_id,ai_task_id,task_attempt_id)` → `ai_task_attempts(organization_id,task_id,id)`。
+- AI Task 本身另用 `(organization_id,project_id,ai_task_id)` → `ai_tasks(organization_id,project_id,id)`，防止 Reviewer Task 属于其他项目。
+- `model_config_id`、`prompt_version_id` 非 NULL 时必须验证其平台/组织作用域允许当前审核组织；Model 还必须属于实际 Provider。复用 0003/0007 的 NULL-safe 触发器模式，不得只验证 ID 存在。
+- 人工审核 `reviewer_user_id`、确认 `confirmed_by_user_id` 非 NULL 时，分别用 `(organization_id,user_id)` 引用 `memberships(organization_id,user_id)`；Membership 保留 removed/suspended 历史行。
+- `test_case_reviewer_confirmations.review_record_id` 非 NULL 时，必须使用 `(organization_id,project_id,candidate_id,version_id,review_record_id)` 复合 FK，确认记录不能引用另一候选或另一版本的审核记录。
+
+### 可选引用与删除规则
+
+- source_batch_point_id、source_task_id、review_record_id、reviewer_user_id、confirmed_by_user_id 等可空引用，必须明确整组 NULL 或整组有效；不允许部分列 NULL 绕过 MATCH SIMPLE。
+- Candidate.current_version_id 使用 `(organization_id,project_id,candidate_id,current_version_id)` → `test_case_versions(organization_id,project_id,candidate_id,id)`，在候选和版本表创建后分阶段添加。
+- 所有批次、选点、候选、版本、校验、审核和确认历史 FK 使用 ON DELETE RESTRICT。
+- 此矩阵不决定测试用例审核通过策略或发布门禁；不得套用 0004 测试点策略。
+
