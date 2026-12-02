@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from typing import Protocol
+from uuid import UUID
 from urllib.parse import urlsplit
 
 import httpx
@@ -191,11 +192,34 @@ class AIModelExecutionService:
         self.secret_store = secret_store
         self.registry = registry or ProviderAdapterRegistry()
 
+    def _decrypt_api_key(self, organization_id: UUID, provider: AIProviderConfig) -> str:
+        try:
+            credentials = json.loads(
+                self.secret_store.decrypt(
+                    provider.credential_secret_ref,
+                    associated_data=provider_secret_aad(organization_id, provider.id),
+                )
+            )
+        except (SecretDecryptionError, ValueError, TypeError):
+            raise ProviderExecutionError(
+                "PROVIDER_CREDENTIALS_UNAVAILABLE",
+                "Provider credentials could not be loaded",
+                retryable=False,
+            ) from None
+        api_key = credentials.get("api_key") if isinstance(credentials, dict) else None
+        if not isinstance(api_key, str) or not api_key.strip():
+            raise ProviderExecutionError(
+                "PROVIDER_API_KEY_MISSING",
+                "Provider API key is not configured",
+                retryable=False,
+            )
+        return api_key
+
     async def complete(
         self,
         *,
-        organization_id,
-        model_config_id,
+        organization_id: UUID,
+        model_config_id: UUID,
         messages: list[dict[str, object]],
     ) -> ProviderCompletion:
         result = await self.session.execute(
@@ -225,33 +249,58 @@ class AIModelExecutionService:
                 "Provider base URL is not configured",
                 retryable=False,
             )
+        api_key = self._decrypt_api_key(organization_id, provider)
+        request = ProviderCompletionRequest(
+            base_url=provider.base_url,
+            api_key=api_key,
+            model_code=model.model_code,
+            messages=messages,
+            parameters=dict(model.parameters or {}),
+        )
+        adapter = self.registry.get(catalog.adapter_key)
+        await self.session.rollback()
+        return await adapter.complete(request)
+
+    async def complete_snapshot(
+        self,
+        *,
+        organization_id: UUID,
+        execution_snapshot: dict[str, object],
+        messages: list[dict[str, object]],
+    ) -> ProviderCompletion:
         try:
-            credentials = json.loads(
-                self.secret_store.decrypt(
-                    provider.credential_secret_ref,
-                    associated_data=provider_secret_aad(organization_id, provider.id),
-                )
-            )
-        except (SecretDecryptionError, ValueError, TypeError):
+            provider_id = UUID(str(execution_snapshot["provider_config_id"]))
+            adapter_key = str(execution_snapshot["provider_adapter_key"])
+            base_url = str(execution_snapshot["provider_base_url"])
+            model_code = str(execution_snapshot["model_code"])
+            parameters = dict(execution_snapshot.get("model_parameters") or {})
+        except (KeyError, TypeError, ValueError):
             raise ProviderExecutionError(
-                "PROVIDER_CREDENTIALS_UNAVAILABLE",
-                "Provider credentials could not be loaded",
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Task execution snapshot is incomplete",
                 retryable=False,
             ) from None
-        api_key = credentials.get("api_key") if isinstance(credentials, dict) else None
-        if not isinstance(api_key, str) or not api_key.strip():
-            raise ProviderExecutionError(
-                "PROVIDER_API_KEY_MISSING",
-                "Provider API key is not configured",
-                retryable=False,
-            )
-        adapter = self.registry.get(catalog.adapter_key)
-        return await adapter.complete(
-            ProviderCompletionRequest(
-                base_url=provider.base_url,
-                api_key=api_key,
-                model_code=model.model_code,
-                messages=messages,
-                parameters=dict(model.parameters or {}),
+        provider = await self.session.scalar(
+            select(AIProviderConfig).where(
+                AIProviderConfig.id == provider_id,
+                AIProviderConfig.organization_id == organization_id,
+                AIProviderConfig.status == "active",
             )
         )
+        if provider is None:
+            raise ProviderExecutionError(
+                "PROVIDER_CONFIGURATION_UNAVAILABLE",
+                "Provider configuration is no longer active",
+                retryable=False,
+            )
+        api_key = self._decrypt_api_key(organization_id, provider)
+        request = ProviderCompletionRequest(
+            base_url=base_url,
+            api_key=api_key,
+            model_code=model_code,
+            messages=messages,
+            parameters=parameters,
+        )
+        adapter = self.registry.get(adapter_key)
+        await self.session.rollback()
+        return await adapter.complete(request)
