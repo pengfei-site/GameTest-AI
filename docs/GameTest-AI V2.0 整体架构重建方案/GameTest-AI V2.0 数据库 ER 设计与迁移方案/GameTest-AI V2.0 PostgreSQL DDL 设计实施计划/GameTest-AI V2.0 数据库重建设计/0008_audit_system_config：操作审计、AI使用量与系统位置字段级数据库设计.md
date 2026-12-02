@@ -783,3 +783,20 @@ AI Usage 应当记录调用时实际发生的数据。
 - organization_settings.organization_id NOT NULL → organizations.id，UNIQUE(org,setting_key)；updated_by 是全局 User FK + RESTRICT。
 - system_settings 是平台级表，不增加 organization_id；updated_by 是全局 User FK + RESTRICT。
 - user_preferences.user_id 是全局 User FK、UNIQUE(user_id)，按既有规则 CASCADE；不作为组织级配置。
+
+
+### MERGE-02 SQL 约束补充：审计 Task 租户归属
+
+```sql
+ALTER TABLE audit_logs
+    ADD CONSTRAINT ck_audit_logs_task_requires_organization
+    CHECK (task_id IS NULL OR organization_id IS NOT NULL);
+
+ALTER TABLE audit_logs
+    ADD CONSTRAINT fk_audit_logs_task_scope
+    FOREIGN KEY (organization_id, task_id)
+    REFERENCES ai_tasks (organization_id, id)
+    ON DELETE RESTRICT;
+```
+
+若当前表已存在 `task_id → ai_tasks.id` 单列 FK，应以此复合 FK 替代，避免重复约束。task_id 为空的平台级审计不引用 Task；一旦引用 Task，organization_id 必须同时存在且匹配。actor_user_id 仍是全局 User 历史引用，不要求当前 Membership。
