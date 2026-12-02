@@ -742,3 +742,14 @@ V2.0 current\_version\_id 是 UUID 外键。
 下一阶段应进入：
 
 **第十阶段：需求文档版本、测试点历史版本、测试用例版本的历史数据重建规则设计。**
+
+---
+
+## 测试点版本审核记录迁移补充（P1-03 / P1-04 / P1-05）
+
+V2.0 新增 test_point_review_records、test_point_manual_reviews、test_point_reviewer_confirmations 三张 0004 领域表。
+
+- 若旧 SQLite 中不存在可证明属于具体测试点历史版本的 AI Reviewer 审核、人工审核或多人确认数据，三张表执行空迁移，不生成占位审核记录。
+- 不得将 test_case_review_records、test_case_manual_reviews 或 test_case_review_confirmations 的测试用例审核数据迁移到测试点审核表。
+- 若旧数据确实包含测试点审核证据，必须先证明旧记录与目标 test_point_id、test_point_history_id、审核人、审核时间及结论的对应关系；无法证明的记录进入迁移异常清单，不得猜测版本归属。
+- 多人确认数据迁移时，必须还原每轮指定 Reviewer 集合；若旧数据不能证明完整指定集合，则不得把已迁移的部分通过记录视为“全部通过”。
