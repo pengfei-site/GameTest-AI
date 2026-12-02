@@ -8,6 +8,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import DBAPIError
 
+from app.ai_platform.execution import RequirementAnalysisResultWriter
+from app.ai_platform.worker import AITaskWorker
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
@@ -336,6 +338,46 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 )
                 is not None
             )
+
+        analysis_worker = AITaskWorker(
+            factory,
+            worker_id="requirement-analysis-test-worker",
+            result_writer=RequirementAnalysisResultWriter(),
+        )
+        claimed = await analysis_worker.claim_one(task_id=queued_task_id)
+        assert claimed is not None
+        claimed_task_id, attempt_id = claimed
+        assert claimed_task_id == queued_task_id
+        assert (
+            await analysis_worker.finish_attempt(
+                attempt_id,
+                outcome="succeeded",
+                result={
+                    "analysis_result": {"summary": "Refunds must be idempotent"},
+                    "questions": [
+                        {
+                            "question_key": "Q-AI-01",
+                            "question_text": "What happens when a refund times out?",
+                            "source_text": "Refund timeout handling",
+                        }
+                    ],
+                    "usage": {"total_tokens": 42},
+                },
+            )
+            == "succeeded"
+        )
+        async with factory() as session:
+            completed = await session.get(RequirementAnalysis, queued_analysis_id)
+            assert completed is not None
+            assert completed.status == "succeeded"
+            assert completed.analysis_result == {"summary": "Refunds must be idempotent"}
+            assert completed.analysis_sha256 is not None
+            questions = await RequirementService(session).list_questions(
+                organization_id, project_id, queued_analysis_id
+            )
+            assert len(questions) == 1
+            assert questions[0]["question_key"] == "Q-AI-01"
+            assert questions[0]["current_status"] == "pending"
     finally:
         async with factory() as session:
             if document_id is not None:
