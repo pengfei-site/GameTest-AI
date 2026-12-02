@@ -38,13 +38,9 @@ projects
              │
              └── test_points
                     │
-                    ├── test_point_histories
-                    │       │
-                    │       └── test_point_sources
-                    │                 │
-                    │                 └── requirement_analyses
-                    │
                     └── test_point_histories
+                            ├── test_point_sources
+                            │       └── requirement_analyses
                             └── test_point_version_statuses
 ```
 
@@ -748,6 +744,8 @@ BEGIN
     │
     ├── 创建 test_point_histories V1
     │
+    ├── 创建 test_point_version_statuses 初始状态行
+    │
     ├── 创建 test_point_sources
     │
     └── 更新 test_points.current_history_id
@@ -767,6 +765,8 @@ BEGIN
     │
     ├── 创建新的 test_point_histories
     │
+    ├── 创建该版本的 test_point_version_statuses 状态行
+    │
     ├── 创建新版本对应的来源关联
     │
     └── 更新 current_history_id
@@ -774,6 +774,8 @@ COMMIT
 ```
 
 ### AI 批次生成
+
+批次生成过程中每次成功写入新的 `test_point_histories` 时，也必须在同一事务写入该版本的 `test_point_version_statuses` 初始状态行；不得先提交版本、再异步补建状态行。
 
 ```
 BEGIN
