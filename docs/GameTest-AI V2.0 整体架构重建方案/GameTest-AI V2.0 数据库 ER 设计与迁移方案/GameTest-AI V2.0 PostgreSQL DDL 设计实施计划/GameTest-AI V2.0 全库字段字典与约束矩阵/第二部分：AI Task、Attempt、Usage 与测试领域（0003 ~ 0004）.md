@@ -968,6 +968,15 @@ test_point_validations 属于 0004 测试点领域，绑定具体 test_point_his
 - P0-05 的问题 `confirmed` 门禁仍是测试点生成前置条件，不在此处改变为发布状态。
 
 
+## 测试点历史版本来源 AI Task 字段补充
+
+| 字段 | 类型 | 必填 | 说明 / 约束 |
+|---|---|---:|---|
+| `source_batch_id` | UUID | 否 | 产生该历史版本的测试点业务批次 |
+| `source_ai_task_id` | UUID | 否 | 实际产生该历史版本的 AI Task；V2 新建 AI 生成版本必须填写，与 source_batch_id 共同通过 test_point_batch_tasks 外键校验；人工编辑或无法证明来源的 legacy 版本可为空 |
+
+约束：`source_ai_task_id` 非空时 `source_batch_id` 必须非空；二者共同关联 `test_point_batch_tasks(organization_id, batch_id, ai_task_id)`。主动重新生成来源表进一步要求来源历史版本上的 `source_ai_task_id` 与来源行中的 `source_ai_task_id` 完全一致。
+
 ## 用户主动重新生成来源追溯表（0004）
 
 ### `ai_task_regeneration_sources`
