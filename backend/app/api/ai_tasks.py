@@ -289,13 +289,13 @@ async def stream_project_task_events(
                 )
                 await stream_session.rollback()
 
-            for item in events:
-                cursor = item.sequence_no
-                payload = json.dumps(_event(item), ensure_ascii=False, default=str)
+            for sequence_no, event_type, event_payload in events:
+                cursor = sequence_no
+                payload = json.dumps(event_payload, ensure_ascii=False, default=str)
                 yield (
-                    f"id: {cursor}\n"
-                    f"event: {item.event_type}\n"
-                    f"data: {payload}\n\n"
+                    f"id: {cursor}\\n"
+                    f"event: {event_type}\\n"
+                    f"data: {payload}\\n\\n"
                 )
 
             if current_status in {"succeeded", "partial", "failed", "cancelled"}:
