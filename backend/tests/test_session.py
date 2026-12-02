@@ -1,4 +1,5 @@
 import asyncio
+from typing import Annotated
 
 from fastapi import Depends
 from fastapi.testclient import TestClient
@@ -56,7 +57,7 @@ def test_session_rolls_back_when_request_fails() -> None:
 
     @app.post("/_test/rollback")
     async def insert_then_fail(
-        session: AsyncSession = Depends(get_session),
+        session: Annotated[AsyncSession, Depends(get_session)],
     ) -> dict[str, str]:
         await session.execute(
             text(f"INSERT INTO {TABLE_NAME} (id, marker) VALUES (1, 'must-rollback')")
