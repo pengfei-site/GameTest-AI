@@ -1405,3 +1405,66 @@ CREATE INDEX idx_test_point_version_statuses_manual_review
 - [ ] 并发写入同一历史版本的审核/校验明细时，状态投影更新串行化，无丢失更新或旧投影覆盖新投影。
 - [ ] 状态投影重建任务重复执行具有幂等性；从明细重算结果与状态表当前值一致。
 - [ ] 对跨组织、跨项目、跨测试点引用执行负向测试，复合外键拒绝非法关联。
+
+---
+## 十三、测试点历史版本发布门禁（P1-08）
+
+### 13.1 设计边界
+发布仍沿用项目既有发布定义和既有发布动作。本节只补充发布动作前的版本级资格校验，不重新定义发布对象、发布后的生命周期、发布渠道或发布结果。
+
+- 发布资格由后端根据目标历史版本状态与所属项目审核策略即时派生，不作为第五个版本状态维度。
+- 不在 `test_point_version_statuses`、`test_point_histories` 或 `test_points` 增加发布状态、发布时间或发布资格字段；不新增发布资格表或发布记录表。
+- 发布拒绝原因及本次判断使用的策略/版本状态写入现有审计日志，不改变既有发布事实记录。
+
+### 13.2 项目级审核策略
+在既有 `projects` 表增加三个独立字段：`require_ai_review`、`require_reviewer_confirmation`、`require_manual_review`。TRUE 表示该环节必须通过，FALSE 表示该环节不作为发布阻断条件。
+
+- 三个字段全部 NULL：项目尚未配置策略，发布一律拒绝（fail-closed）。
+- 三个字段全部 TRUE/FALSE：策略已明确配置；不允许部分配置，由 `ck_projects_test_point_review_policy_complete` 保证。
+- 三项策略相互独立。多人确认记录仍以 AI Reviewer 审核记录为父记录；若要求多人确认但不要求 AI Reviewer decision 通过，系统仍须产生对应审核记录及完整确认轮次作为确认载体，但 AI Reviewer decision 本身不作为发布条件。确认结果不得回写或覆盖 AI Reviewer 原始 decision。
+- 策略变更仅影响变更后执行的发布判断，不回写历史审核事实或已发生的发布事实；变更须校验项目管理权限并记录现有审计日志。
+
+### 13.3 版本级发布资格组合
+对准备发布的 `test_point_history_id` 读取该版本唯一的 `test_point_version_statuses`：
+
+1. **Python Validator 永远必需。** `validation_status` 必须为 `passed`；`not_started`、`queued`、`running`、`failed`、`canceled` 均阻断。
+2. 当 `require_ai_review=TRUE` 时，`ai_review_status` 必须为 `approved`；`needs_changes`、`rejected`、`failed`、`canceled`、`not_started` 均阻断。
+3. 当 `require_reviewer_confirmation=TRUE` 时，`reviewer_confirmation_status` 必须为 `approved`；`not_started`、`not_required`、`pending`、`rejected` 均阻断。只有最新确认轮次所有指定 Reviewer 均 approved 才能通过。
+4. 当 `require_manual_review=TRUE` 时，`manual_review_status` 必须为 `approved`；`not_reviewed`、`needs_changes`、`rejected` 均阻断。
+5. 某环节策略为 FALSE 时，只忽略该环节的通过条件，不得把原始状态改写为 approved。
+6. 策略未配置、状态行缺失、版本/项目归属异常、必需环节未明确通过或读取异常，一律拒绝；不得将 NULL 或服务错误解释为通过。
+
+```text
+eligible =
+    (validation_status == passed)
+    AND policy_is_configured
+    AND (NOT require_ai_review OR ai_review_status == approved)
+    AND (NOT require_reviewer_confirmation OR reviewer_confirmation_status == approved)
+    AND (NOT require_manual_review OR manual_review_status == approved)
+```
+
+### 13.4 后端事务与并发
+- 发布接口不接受客户端提交的审核状态、资格结论或策略快照作为可信依据。
+- 后端在同一事务校验操作者权限、目标版本归属、项目当前策略和目标版本状态行；必须使用请求指定的 `test_point_history_id`，不得隐式替换为当前版本。
+- 锁顺序统一为项目主体、测试点主体、目标历史版本、状态行；项目策略更新与发布读取、版本审核/校验更新与发布读取必须串行化。
+- 门禁通过后，既有发布动作在同一事务完成；若有事务外部副作用，副作用执行前再次门禁校验。
+- 发布拒绝建议统一错误码 `TEST_POINT_VERSION_RELEASE_BLOCKED`，附机器可识别的阻断原因；策略未配置可附 `REVIEW_POLICY_NOT_CONFIGURED`。HTTP 状态码留待 API 契约定义。
+
+### 13.5 与其他门禁的边界
+- P0-05 的问题 `confirmed` 门禁仍属于测试点生成前置条件，不在本节改写为发布审核状态。
+- AI Reviewer 原始 decision、多人确认和人工审核仍按 P1-07 分别记录；多人确认 approved 不得覆盖 AI Reviewer 的 `needs_changes` 或 `rejected`。
+- 新历史版本不继承旧版本校验/审核结果；门禁只使用目标版本自身状态。
+- 不允许通过修改旧版本状态或借用其他版本审核结果绕过门禁。
+
+### 13.6 验收标准
+- [ ] 三个策略字段全 NULL 时发布拒绝；部分 NULL 时数据库 CHECK 拒绝。
+- [ ] 策略明确配置后，FALSE 环节被忽略但原始状态不改写。
+- [ ] Validator 未 passed 时，不论审核策略如何配置均拒绝。
+- [ ] 各审核环节被标记必需但状态未 approved 时拒绝；非必需时不参与资格判断。
+- [ ] 多人确认必需但最新确认轮次未全员 approved、为空或 not_required 时拒绝。
+- [ ] 多人确认必需时必须关联具体 AI Reviewer 审核记录，且不得覆盖原始 decision。
+- [ ] 策略未配置、状态行缺失、跨组织/项目/测试点/版本引用或读取异常均 fail-closed。
+- [ ] 指定历史版本发布只读取该版本状态，不借用当前指针或其他历史版本状态。
+- [ ] 并发修改项目策略、审核状态、Validator 状态与发布操作时无竞态放行。
+- [ ] 绕过前端直接调用发布接口仍不能绕过后端门禁。
+- [ ] 不新增发布资格表，不把发布资格加入 P1-07 状态汇总，不改变既有发布定义和动作。
