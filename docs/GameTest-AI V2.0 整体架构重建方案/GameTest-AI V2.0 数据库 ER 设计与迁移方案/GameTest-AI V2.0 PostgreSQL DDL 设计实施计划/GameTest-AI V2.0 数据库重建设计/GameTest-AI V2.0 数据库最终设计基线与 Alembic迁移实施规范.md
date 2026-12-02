@@ -709,6 +709,7 @@ ai_prompt_templates
 *   `requirement_analysis_jobs(organization_id, project_id, document_id, document_version_id, id)`
 *   `requirement_analyses(organization_id, project_id, id)`
 *   `requirement_analyses(organization_id, project_id, document_id, id)`
+*   `requirement_analyses(organization_id, document_id, completion_sequence)`：同一文档的成功完成序号唯一；legacy 未知顺序允许 NULL。
 *   `ai_tasks(organization_id, project_id, id)`
 *   `ai_task_attempts(organization_id, task_id, id)`
 *   `test_points(organization_id, project_id, id)`
