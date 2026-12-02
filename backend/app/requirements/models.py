@@ -26,7 +26,9 @@ from app.infrastructure.db.base import Base
 class RequirementDocument(Base):
     __tablename__ = "requirement_documents"
     __table_args__ = (
-        UniqueConstraint("id", "organization_id", "project_id", name="uq_requirement_documents_scope"),
+        UniqueConstraint(
+            "id", "organization_id", "project_id", name="uq_requirement_documents_scope"
+        ),
         ForeignKeyConstraint(
             ["organization_id", "project_id"],
             ["projects.organization_id", "projects.id"],
@@ -60,10 +62,17 @@ class RequirementDocument(Base):
 class RequirementDocumentVersion(Base):
     __tablename__ = "requirement_document_versions"
     __table_args__ = (
-        UniqueConstraint("requirement_document_id", "version_no", name="uq_requirement_document_versions_no"),
-        UniqueConstraint("id", "organization_id", "project_id", name="uq_requirement_document_versions_scope"),
         UniqueConstraint(
-            "id", "requirement_document_id", "organization_id", "project_id",
+            "requirement_document_id", "version_no", name="uq_requirement_document_versions_no"
+        ),
+        UniqueConstraint(
+            "id", "organization_id", "project_id", name="uq_requirement_document_versions_scope"
+        ),
+        UniqueConstraint(
+            "id",
+            "requirement_document_id",
+            "organization_id",
+            "project_id",
             name="uq_requirement_document_versions_analysis_scope",
         ),
         ForeignKeyConstraint(
@@ -109,7 +118,9 @@ class RequirementDocumentVersion(Base):
     parse_metadata: Mapped[dict[str, object]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
-    parse_status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="succeeded")
+    parse_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="succeeded"
+    )
     created_by: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
@@ -121,8 +132,12 @@ class RequirementDocumentVersion(Base):
 class RequirementAnalysis(Base):
     __tablename__ = "requirement_analyses"
     __table_args__ = (
-        UniqueConstraint("document_version_id", "revision_no", name="uq_requirement_analyses_version_revision"),
-        UniqueConstraint("id", "organization_id", "project_id", name="uq_requirement_analyses_scope"),
+        UniqueConstraint(
+            "document_version_id", "revision_no", name="uq_requirement_analyses_version_revision"
+        ),
+        UniqueConstraint(
+            "id", "organization_id", "project_id", name="uq_requirement_analyses_scope"
+        ),
         ForeignKeyConstraint(
             ["document_version_id", "requirement_document_id", "organization_id", "project_id"],
             [
@@ -191,7 +206,10 @@ class RequirementQuestion(Base):
         UniqueConstraint("analysis_id", "question_no", name="uq_requirement_questions_no"),
         UniqueConstraint("analysis_id", "question_key", name="uq_requirement_questions_key"),
         UniqueConstraint(
-            "id", "analysis_id", "organization_id", "project_id",
+            "id",
+            "analysis_id",
+            "organization_id",
+            "project_id",
             name="uq_requirement_questions_scope",
         ),
         ForeignKeyConstraint(
@@ -229,7 +247,9 @@ class RequirementQuestion(Base):
 class QuestionResolutionEvent(Base):
     __tablename__ = "question_resolution_events"
     __table_args__ = (
-        UniqueConstraint("analysis_id", "revision_no", name="uq_question_resolution_events_analysis_revision"),
+        UniqueConstraint(
+            "analysis_id", "revision_no", name="uq_question_resolution_events_analysis_revision"
+        ),
         ForeignKeyConstraint(
             ["question_id", "analysis_id", "organization_id", "project_id"],
             [

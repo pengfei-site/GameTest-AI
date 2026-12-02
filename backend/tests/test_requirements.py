@@ -215,9 +215,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 await session.execute(
                     text("ALTER TABLE requirement_document_versions DISABLE TRIGGER USER")
                 )
-                await session.execute(
-                    text("ALTER TABLE requirement_analyses DISABLE TRIGGER USER")
-                )
+                await session.execute(text("ALTER TABLE requirement_analyses DISABLE TRIGGER USER"))
                 analysis_ids = select(RequirementAnalysis.id).where(
                     RequirementAnalysis.requirement_document_id == document_id
                 )
@@ -244,9 +242,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 await session.execute(
                     delete(RequirementDocument).where(RequirementDocument.id == document_id)
                 )
-                await session.execute(
-                    text("ALTER TABLE requirement_analyses ENABLE TRIGGER USER")
-                )
+                await session.execute(text("ALTER TABLE requirement_analyses ENABLE TRIGGER USER"))
                 await session.execute(
                     text("ALTER TABLE requirement_document_versions ENABLE TRIGGER USER")
                 )
