@@ -93,6 +93,21 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 )
                 == '{"api_key":"do-not-return-this-secret"}'
             )
+            with pytest.raises(SecretDecryptionError):
+                secret_store.decrypt(
+                    provider.credential_secret_ref,
+                    associated_data=provider_secret_aad(other_organization_id, provider_id),
+                )
+            with pytest.raises(HTTPException) as cross_tenant_model:
+                await service.create_model(
+                    organization_id=other_organization_id,
+                    provider_config_id=provider_id,
+                    model_code="cross-tenant-model",
+                    display_name="Cross Tenant Model",
+                    parameters={},
+                    capabilities={},
+                )
+            assert cross_tenant_model.value.status_code == 422
 
             model = await service.create_model(
                 organization_id=organization_id,
