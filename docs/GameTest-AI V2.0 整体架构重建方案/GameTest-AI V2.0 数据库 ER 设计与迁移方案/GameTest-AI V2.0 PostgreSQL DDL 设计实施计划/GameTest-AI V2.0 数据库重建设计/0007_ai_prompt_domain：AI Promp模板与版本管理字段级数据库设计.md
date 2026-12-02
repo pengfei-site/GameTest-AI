@@ -806,3 +806,60 @@ ai_prompt_templates.created_by 与 updated_by 必须同时出现在全库字段�
 4. Variables 以 prompt_version_id 单列 FK 保证版本存在；触发器验证 template_id、version_id 和 organization_id 与版本/模板完全一致。
 5. Snapshot organization_id NOT NULL；Task/Attempt/root Snapshot 继续遵循 MERGE-01；template/version 单列 FK + 触发器验证版本属于该模板、模板作用域为平台 NULL 或当前 Snapshot 组织。
 6. Prompt 历史引用 RESTRICT。任何平台/组织 NULL 作用域跨表关系均不得依赖默认 MATCH SIMPLE 复合 FK。
+
+
+### MERGE-02 SQL 约束补充：Prompt 资产 NULL-safe 作用域
+
+```sql
+CREATE OR REPLACE FUNCTION enforce_prompt_version_template_scope()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_template_org UUID;
+BEGIN
+    SELECT organization_id INTO v_template_org
+      FROM ai_prompt_templates
+     WHERE id = NEW.template_id
+     FOR KEY SHARE;
+
+    IF NOT FOUND OR NEW.organization_id IS DISTINCT FROM v_template_org THEN
+        RAISE EXCEPTION 'Prompt version/template scope mismatch'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_prompt_version_template_scope
+BEFORE INSERT OR UPDATE OF organization_id, template_id
+ON ai_prompt_versions
+FOR EACH ROW EXECUTE FUNCTION enforce_prompt_version_template_scope();
+
+
+CREATE OR REPLACE FUNCTION enforce_prompt_variable_version_scope()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_org UUID;
+    v_template UUID;
+BEGIN
+    SELECT organization_id, template_id INTO v_org, v_template
+      FROM ai_prompt_versions
+     WHERE id = NEW.prompt_version_id
+     FOR KEY SHARE;
+
+    IF NOT FOUND
+       OR NEW.organization_id IS DISTINCT FROM v_org
+       OR NEW.template_id IS DISTINCT FROM v_template THEN
+        RAISE EXCEPTION 'Prompt variable/version/template scope mismatch'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_prompt_variable_version_scope
+BEFORE INSERT OR UPDATE OF organization_id, template_id, prompt_version_id
+ON ai_prompt_variables
+FOR EACH ROW EXECUTE FUNCTION enforce_prompt_variable_version_scope();
+```
+
+Prompt Snapshot 另需 BEFORE INSERT 触发器验证：Task.organization_id = Snapshot.organization_id；模板/版本存在且版本属于模板；模板 organization_id 为 NULL 或等于 Snapshot.organization_id。Snapshot 的 Attempt/Task/root 快照复合 FK 继续按 MERGE-01 执行。以上作用域字段在引用后不可原位变更。
