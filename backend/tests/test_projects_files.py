@@ -163,12 +163,33 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
             scoped = await service.repository.get_scoped(organization_id, record.id, project_id)
             assert scoped is not None
             assert await service.repository.get_scoped(uuid4(), record.id) is None
+
+        async with factory() as session:
+            session.add(
+                StoredFile(
+                    organization_id=foreign_organization_id,
+                    project_id=project_id,
+                    storage_provider="test",
+                    bucket="test",
+                    object_key=f"{foreign_organization_id}/{uuid4()}",
+                    original_filename="cross-tenant.txt",
+                    content_type="text/plain",
+                    size_bytes=1,
+                    sha256=hashlib.sha256(b"x").hexdigest(),
+                    created_by=user.id,
+                )
+            )
+            with pytest.raises(IntegrityError):
+                await session.commit()
+            await session.rollback()
     finally:
         async with factory() as session:
             if file_id is not None:
                 await session.execute(delete(StoredFile).where(StoredFile.id == file_id))
             await session.execute(delete(Project).where(Project.id == project_id))
-            await session.execute(delete(Organization).where(Organization.id == organization_id))
+            await session.execute(
+                delete(Organization).where(Organization.id.in_([organization_id, foreign_organization_id]))
+            )
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
