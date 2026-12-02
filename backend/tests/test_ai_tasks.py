@@ -265,4 +265,5 @@ def test_ai_task_api_routes_are_registered() -> None:
     assert "/api/v1/projects/{project_id}/tasks" in paths
     assert "/api/v1/projects/{project_id}/tasks/{task_id}" in paths
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/events" in paths
+    assert "/api/v1/projects/{project_id}/tasks/{task_id}/events/stream" in paths
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/cancel" in paths
