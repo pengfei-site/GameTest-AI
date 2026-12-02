@@ -742,8 +742,23 @@
 *   当前检查范围内没有外键违规及跨表归属不一致。
 *   测试用例领域的数据关系相对完整，能够建立较清晰的迁移映射。
 *   需求文档、文件存储、AI 任务及用户身份领域需要额外迁移策略。
-*   旧库不能直接平移到 V2.0 的 47 张目标表。
+*   旧库不能直接平移到 V2.0 的 48 张目标表。
 
 **当前结论：旧库结构审计第一轮通过，可以进入字段级迁移映射设计；尚不具备直接执行生产迁移的条件。**
 
 本报告仅记录真实审计结果和设计判断，不代表已经执行任何数据库修改、DDL 或迁移操作。
+
+---
+
+# 十一、P0-01 架构修复补充：需求分析 Job 独立迁移
+
+基于后续确认的 P0-01，V2.0 将旧 `requirement_analysis_jobs` 迁移为独立业务 Job，不再把它转换成 AI Task。
+
+- 旧 1 条 Job 迁移为 1 条 `requirement_analysis_jobs`。
+- V2.0 一个 Job 可关联多个 AI Task，使用 `ai_tasks.requirement_analysis_job_id` 专用复合外键；一个 Task 最多归属一个 Job。
+- AI Task 下可有多个 Attempt；旧库没有独立 AI Task / Attempt 的可靠明细，不补造记录。
+- 旧 8 条分析全部保留；只有能通过来源文档版本和执行时间等证据唯一确认时才关联 Job。无法证明的历史分析以 `job_id=NULL`、`is_legacy_import=TRUE` 迁移并登记异常。
+- 旧 Job 的触发用户未知，迁移时使用 `trigger_source='legacy_import'`、`requested_by=NULL`。
+- 目标数据库表数量从旧 47 张基线调整为 48 张；Requirement Analysis Job 归入 0002，AI Task 在 0003 增加 Job 外键。
+
+本补充更新目标架构与迁移规则，不改变本报告对旧 SQLite 实际结构和记录数量的历史审计结论。
