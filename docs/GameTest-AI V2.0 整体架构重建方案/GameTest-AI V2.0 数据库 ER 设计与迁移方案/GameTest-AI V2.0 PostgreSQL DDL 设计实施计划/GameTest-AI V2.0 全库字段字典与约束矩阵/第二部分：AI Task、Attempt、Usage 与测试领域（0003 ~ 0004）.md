@@ -196,8 +196,9 @@
 
 *   PK：`id`
 *   FK：`organization_id → organizations.id`
-*   FK：`requirement_analysis_job_id → requirement_analysis_jobs.id`，采用 `(organization_id, requirement_analysis_job_id)` 复合外键；一个 Job 可关联多个 Task，一个 Task 最多归属一个 Job。
-*   CHECK：`task_type = 'requirement_analysis'` 时 `requirement_analysis_job_id` 必须非空；其他 Task 类型该字段必须为空。
+*   FK：`project_id → projects.id`，采用 `(organization_id, project_id)` 复合外键。
+*   FK：`requirement_analysis_job_id → requirement_analysis_jobs.id`，采用 `(organization_id, project_id, requirement_analysis_job_id)` 复合外键，确保 Task 与 Job 属于同一项目；一个 Job 可关联多个 Task，一个 Task 最多归属一个 Job。
+*   CHECK：`task_type = 'requirement_analysis'` 时 `project_id` 和 `requirement_analysis_job_id` 必须非空；其他 Task 类型 `requirement_analysis_job_id` 必须为空。
 *   FK：`project_id → projects.id`，需复合外键保证组织一致。
 *   FK：`provider_id → ai_providers.id`，待租户作用域复合关系核对。
 *   FK：`model_config_id → ai_model_configs.id`。
@@ -212,10 +213,10 @@
 **重要设计要求**
 
 1.  一个 AI Task 表示一个逻辑 AI 执行任务。
-2.  需求分析 Task 必须通过 `requirement_analysis_job_id` 关联独立 Job；一个 Job 可以有多个 Task。
-3.  `requirement_analysis_job_id` 为空的 Task 不属于需求分析 Job；非空时任务类型必须为 `requirement_analysis`。
-2.  技术重试不创建新 Task。
-3.  Task 输入应保留可追溯快照。
+2.  需求分析 Task 必须通过 `requirement_analysis_job_id` 关联独立 Job；一个 Job 可以有多个 Task，且 Task 的 `project_id` 必须与 Job 项目一致。
+3.  非需求分析 Task 的 `requirement_analysis_job_id` 必须为空。
+4.  技术重试不创建新 Task。
+5.  Task 输入应保留可追溯快照。
 4.  Task 创建时需要明确任务类型。
 5.  任务状态与业务批次状态分开。
 6.  幂等键不能跨组织造成冲突。
