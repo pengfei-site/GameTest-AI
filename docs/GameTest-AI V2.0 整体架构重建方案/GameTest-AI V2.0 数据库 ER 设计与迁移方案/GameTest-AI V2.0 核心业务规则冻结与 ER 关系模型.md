@@ -705,7 +705,7 @@ erDiagram
     AI_TASKS ||--o{ AI_TASK_ATTEMPTS : attempts
     AI_TASKS ||--o{ AI_TASK_EVENTS : emits
     AI_TASK_ATTEMPTS ||--o{ AI_USAGE_RECORDS : consumes
-    AI_TASK_ATTEMPTS ||--o{ AI_PROMPT_EXECUTION_SNAPSHOTS : executes
+    AI_TASK_ATTEMPTS ||--o| AI_PROMPT_EXECUTION_SNAPSHOTS : owns_one_prompt_snapshot
     AI_MODEL_CONFIGS ||--o{ AI_USAGE_RECORDS : used_by
 ```
 
@@ -755,7 +755,7 @@ erDiagram
 | ER-01 | `test_point_histories` 版本唯一性 | 增加组织、测试点和版本号联合唯一约束 |
 | ER-02 | `test_case_batch_points` 历史引用与批次唯一性 | 使用 `test_point_history_id` 绑定具体版本，并以 `(organization_id, batch_id, test_point_id)` 唯一约束防止同一测试点多版本重复进入批次 |
 | ER-03 | `ai_usage_records` 用户归属 | 建议增加 `user_id`，记录发起调用的用户 |
-| ER-04 | `ai_prompt_execution_snapshots` 任务归属 | 关联具体 Attempt，允许一次 Attempt 有多个 Prompt 执行 |
+| ER-04 | `ai_prompt_execution_snapshots` 任务归属 | 每条快照归属一个 Attempt；每个新 Prompt-managed Attempt 在同一事务中创建且仅创建一条快照；技术重试各建新快照行并指向首次 Attempt 根快照 |
 | ER-05 | `test_case_candidates.current_version_id` | 使用复合外键确保版本属于当前候选 |
 | ER-06 | `file_attachments` 多态关系 | 由文件服务校验资源存在和组织一致性 |
 | ER-07 | AI Task 与业务批次 | 需要明确一对多还是一对一，避免把任务 ID 固定在不适合的字段中 |
@@ -872,3 +872,56 @@ DDL 设计需要交付：
 ### ER 关系补充：主动重新生成来源链
 
 `test_point_batches` / `test_point_batch_tasks` / `test_point_histories` 与 `ai_task_regeneration_sources` 建立来源关系。该表以一行表示一个新 Task 对一个来源 Task、来源批次及来源历史版本的引用；一个新 Task 可对应多行。技术重试不进入该关系表，只在 `ai_task_attempts` 中增加 Attempt。
+
+
+---
+
+## 13. MERGE-01：Prompt Snapshot 与 Attempt 基数冻结
+
+### 13.1 唯一采用模型
+
+采用**每个 Prompt-managed Attempt 一条独立 Prompt Execution Snapshot 记录**。不采用多个 Attempt 共享同一 Snapshot 行的模型。
+
+关系：
+
+- 一个 AI Task 有多个 Attempt。
+- 一个 Prompt-managed Attempt 对应且仅对应一条 Prompt Execution Snapshot。
+- 每条 Snapshot 必须且只能属于一个 Attempt。
+- Attempt 与 Snapshot 的数据库引用方向固定为 Snapshot 的 `attempt_id` 外键指向 Attempt；Attempt 不保存反向 `prompt_snapshot_id`，也不重复保存 `prompt_version_id`。
+- 一个 Attempt 仍可产生多条 Usage；Prompt Snapshot 不改变 Usage 的一对多关系。
+
+### 13.2 技术重试的根快照复制规则
+
+首次 Attempt 的 Snapshot 是该 Task 执行上下文的根快照，`source_snapshot_id=NULL`。每次技术重试创建新 Attempt 和新 Snapshot 行，新 Snapshot 的 `source_snapshot_id` 直接指向根快照，不指向上一轮重试。
+
+所有重试快照必须复制并保持一致的内容：
+
+- Prompt 模板 ID、Prompt 版本 ID；
+- 脱敏变量值与规范化业务输入；
+- 渲染 Prompt 哈希、输入快照哈希；
+- 实际模型配置快照、有效执行参数；
+- 脱敏元数据及用于验证复用一致性的上下文摘要。
+
+每次 Attempt 的请求/响应、状态、错误、耗时和 Usage 独立记录。上下文相同不意味着模型响应、Token 用量或费用相同。
+
+用户主动重新生成创建新业务 Task 和新的根快照，不能引用原 Task 的 Snapshot。
+
+### 13.3 数据库与事务约束
+
+1. 0003 `ai_task_attempts` 增加候选键 `UNIQUE (organization_id, task_id, id)`，供 0007 复合外键引用。
+2. 0007 `ai_prompt_execution_snapshots` 的 `attempt_id` NOT NULL 且 UNIQUE。
+3. Snapshot 通过 `(organization_id, ai_task_id, attempt_id)` 复合外键引用 Attempt 的 `(organization_id, task_id, id)`；Task 通过 `(organization_id, ai_task_id)` 复合外键验证组织归属。
+4. Snapshot 的 `(organization_id, ai_task_id, id)` 唯一，`source_snapshot_id` 使用 `(organization_id, ai_task_id, source_snapshot_id)` 复合自引用，防止跨组织或跨 Task 引用。
+5. 根快照的 `source_snapshot_id` 必须为 NULL；重试快照必须直接指向同 Task 首次 Attempt 的根快照。服务事务/数据库触发器验证来源是根快照且复制上下文一致。
+6. 创建 Prompt-managed Attempt 时，Attempt、Snapshot、Task 当前 Attempt 指针及可靠入队记录按 0003 的统一事务/Outbox 规则提交。数据库唯一约束防止一个 Attempt 有多条 Snapshot；服务事务保证新 Attempt 至少有一条。
+7. Snapshot 创建后不可更新或删除。历史 Attempt 缺少 Prompt 证据时不补造快照，不把当前 Prompt 版本冒充历史版本。
+8. 0007 执行快照的 `organization_id` 必须 NOT NULL 并等于 Task 的组织；平台级 Prompt 模板可供组织 Task 使用，但 Snapshot 不属于平台级组织作用域。
+
+### 13.4 迁移与验收边界
+
+- 0003 仍为 6 张表；0007 仍为 4 张表；不新增表。
+- 0003/0007 字段字典、DDL、ER 和 API 必须统一为上述关联方向。
+- 迁移旧 Attempt 时，仅在能证明真实 Prompt 版本、输入和执行参数的情况下创建历史 Snapshot；无法证明则保留无快照状态并登记异常，不推断。
+- 自动化验收必须覆盖：首个 Attempt 根快照、连续两次重试均指向同一根快照、跨 Task/组织来源被拒绝、同 Attempt 重复快照被唯一约束拒绝、上下文任一字段变化被拒绝、用户主动重新生成创建独立根快照、一个 Attempt 多条 Usage 不受影响。
+
+**状态：MERGE-01 设计决策已冻结；DDL/字段字典同步已完成后仍需真实 PostgreSQL 约束、事务和自动化测试验收。**
