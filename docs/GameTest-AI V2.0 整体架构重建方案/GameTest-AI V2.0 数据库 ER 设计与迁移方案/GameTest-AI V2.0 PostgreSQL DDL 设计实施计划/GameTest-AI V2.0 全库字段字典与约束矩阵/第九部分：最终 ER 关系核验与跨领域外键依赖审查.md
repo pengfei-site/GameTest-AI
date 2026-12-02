@@ -1195,7 +1195,7 @@ ER 关系审查通过需要满足：
 - [ ] 失败、取消、未完成分析及文档新版本上传不会错误覆盖当前有效分析。
 - [ ] `open_questions[]` 每个问题都有服务端生成的 question_key，并与问题确认记录一一对应。
 - [ ] 新 Analysis 使用新的 question_key；旧 Analysis 的确认历史不能继承到新 Analysis。
-- [ ] 最新 revision 只有 confirmed/rejected 算已解决；其他状态必须阻断测试点生成。
+- [ ] 只有最新 revision 的 confirmed 算已解决；pending、rejected、deferred、needs_more_information 均必须阻断测试点生成。
 - [ ] 测试点生成任务创建在同一事务内锁定当前 Analysis、检查所有问题并创建批次/Task/Outbox；映射缺失时失败关闭。
 - [ ] 每张业务表的组织归属规则明确。
 - [ ] 所有核心外键具有明确的目标表。
