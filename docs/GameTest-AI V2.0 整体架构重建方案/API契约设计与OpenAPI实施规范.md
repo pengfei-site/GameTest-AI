@@ -845,3 +845,260 @@ GET 返回 name、slug、description、status、created_at、updated_at、archiv
 - [ ] 对应 Pydantic v2 Schema、OpenAPI 生成文件和 API 集成测试完成。
 
 **结论：** API-01 的 0001 身份与组织领域字段边界第一轮核对完成；属于设计文档层面的候选契约，不代表字段字典、DDL、后端代码或自动化测试已完成。下一域为 0002 项目与需求。
+
+
+---
+
+## 12. API-01 逐域字段核对：0002 项目与需求领域
+
+**核对范围：** `0002_project_requirement` DDL、全库字段字典第一部分（0001～0002）、核心业务规则冻结文档及本契约第 4.3、4.4 节候选端点。
+
+**本轮结论：** 0002 的业务边界与主要事务规则可以形成 API DTO 基线；字段字典仍有多处明显旧版字段漂移，因此本节是以当前 0002 DDL 为依据的候选 API 契约，不代表 ORM、Pydantic Schema 或迁移已经完成。不得以旧字段字典反向改变 DDL 业务含义。
+
+### 12.1 资源关系与不可越界原则
+
+- Project 属于一个 Organization；所有读取、修改和关联均以已认证用户的组织 Membership 与权限为前置条件。
+- Requirement Document 属于一个 Project；Document 主体与不可覆盖的 Document Version 分离。
+- Requirement Analysis Job 固定绑定一个 Project、Document 和 Document Version；Job 是完整业务流程，不是 AI Task，也不是 Attempt。
+- 一个 Job 可以关联一个或多个 AI Task；Job 与首个 Task 及其关联必须同一事务创建。技术重试沿用原 Job/Task 并新增 Attempt；用户主动重新分析创建新 Job。
+- 一个 Job 最多产生一条最终 Requirement Analysis；正常新建 Analysis 必须绑定 Job。仅无法可靠恢复旧 Job 归属的历史迁移记录允许 `job_id=null` 且 `is_legacy_import=true`。
+- Analysis 固定绑定一个 Document Version；后续上传新版本不改变既有 Job/Analysis 的输入版本。
+- 问题确认记录属于具体 Analysis，并以 `question_key` 标识问题；同一问题的每次确认或修改均追加 revision，不覆盖历史。
+- API 使用稳定业务 DTO，不直接序列化 ORM 对象或数据库行；所有资源 ID、关联关系和查询均须校验组织/项目归属。
+
+### 12.2 Project 与审核策略
+
+#### POST /api/v1/organizations/{organization_id}/projects
+
+请求字段白名单：
+
+```json
+{
+  "name": "支付平台改造",
+  "code": "PAYMENT-V2",
+  "description": "项目描述"
+}
+```
+
+- `name`、`code` 必填；`description` 可空。
+- `status`、三个审核策略字段、`created_by`、`updated_by`、时间字段均由服务端控制，不接受客户端赋值。
+- 创建者必须是当前组织内有权创建项目的有效成员。
+- 项目编码在同一组织内唯一；冲突返回 HTTP 409，建议错误码 `PROJECT_CODE_ALREADY_EXISTS`。
+- 创建成功返回 `id`、`organization_id`、`name`、`code`、`description`、`status`、审核策略配置状态（未配置时三个字段均为 null）、`created_at`、`updated_at`。
+
+#### GET /api/v1/organizations/{organization_id}/projects 与 GET /api/v1/organizations/{organization_id}/projects/{project_id}
+
+- 列表和详情响应使用相同的 Project DTO；列表必须分页并限定组织作用域。
+- Project DTO 字段：`id`、`organization_id`、`name`、`code`、`description`、`status`、`review_policy`（三个策略字段或 null）、`created_at`、`updated_at`、`archived_at`。
+- 不返回 `created_by`、`updated_by` 的内部数据库字段名；如界面需要操作者信息，应通过独立用户摘要 DTO 提供。
+
+#### PATCH /api/v1/organizations/{organization_id}/projects/{project_id}
+
+- 仅允许修改 `name`、`code`、`description`。
+- 不允许通过通用 Project PATCH 修改 `status`、`archived_at` 或三个审核策略字段。
+- 项目归档使用既有归档端点；归档不是删除。
+- 任何客户端提交的只读字段均按统一请求校验规则拒绝，不得静默写入。
+
+#### GET/PUT /api/v1/organizations/{organization_id}/projects/{project_id}/review-policy
+
+读取响应：
+
+```json
+{
+  "require_ai_review": null,
+  "require_reviewer_confirmation": null,
+  "require_manual_review": null,
+  "configured": false
+}
+```
+
+PUT 请求：
+
+```json
+{
+  "require_ai_review": true,
+  "require_reviewer_confirmation": true,
+  "require_manual_review": false
+}
+```
+
+- PUT 必须一次提交三个非空 Boolean；不接受部分字段、null 或隐式默认值。
+- 三个字段全 null 表示尚未配置；全非 null 表示已配置。旧项目迁移后为全 null，必须由有权限的项目管理员显式配置。
+- 未配置时测试点版本发布门禁 fail-closed；本策略仅定义测试点发布审核要求，不得误用为需求问题确认或测试用例审核策略。
+- 策略更新须校验项目管理权限、并发版本/更新冲突，并写入现有审计日志。建议错误码：`REVIEW_POLICY_NOT_CONFIGURED`（读取/发布门禁上下文）、`INVALID_REVIEW_POLICY`（部分配置或类型错误）。
+
+### 12.3 Requirement Document 主体
+
+#### POST /api/v1/organizations/{organization_id}/projects/{project_id}/requirements
+
+请求字段白名单：
+
+```json
+{
+  "title": "支付退款需求",
+  "description": "需求文档说明",
+  "document_type": "requirement"
+}
+```
+
+- `title` 必填；`description` 可空；`document_type` 允许 `requirement`、`feature_specification`、`technical_specification`、`other`。
+- `status`、`current_version_id`、`current_analysis_id`、`analysis_completion_sequence`、操作者和时间字段均为服务端只读字段。
+- 创建成功时尚无版本和分析：两个 current 指针为 null，完成序号为 0。
+
+#### GET /api/v1/organizations/{organization_id}/projects/{project_id}/requirements 与 GET /api/v1/requirements/{requirement_id}
+
+Document DTO 白名单：
+
+- `id`、`organization_id`、`project_id`、`title`、`description`、`document_type`、`status`。
+- `current_version`：当前版本摘要（`id`、`version_number`、`original_filename`、`file_type`、`created_at`），不存在时为 null。
+- `current_analysis`：当前有效 Analysis 摘要（`id`、`document_version_id`、`status`、`completed_at`、`completion_sequence`），不存在时为 null。
+- `created_at`、`updated_at`、`archived_at`。
+- 不向客户端暴露内部 `current_version_id`、`current_analysis_id`、`analysis_completion_sequence` 作为可写字段；如 DTO 为客户端提供这些 ID，也只能作为只读关联标识。
+
+#### PATCH /api/v1/requirements/{requirement_id}
+
+- 仅允许修改 `title`、`description`、`document_type`。
+- 不允许修改 `project_id`、`organization_id`、`status`、current 指针、完成序号、创建者或时间字段。
+- 归档走单独归档端点；归档文档不得上传新版本或创建新分析。
+
+### 12.4 Requirement Document Version
+
+#### POST /api/v1/requirements/{requirement_id}/versions
+
+- 使用文件上传协议提交文件及可选 `change_summary`；文件上传鉴权、大小/MIME 限制和对象存储流程依 API-07 与 0006 文件领域契约。
+- 客户端不得提交 `version_number`、`source_file_id`、`file_hash`、`parsed_content`、`parsed_content_hash`、`page_count`、`char_count`、`created_by` 或 `created_at`。
+- 文件接收、格式校验和内容解析成功后，服务端锁定 Document 主体，计算下一个版本号，创建不可变版本，并在同一数据库事务更新 `current_version_id`。
+- 失败或事务回滚不得留下半成品版本或提前切换当前指针；对象存储已写入但数据库事务失败时执行补偿清理或登记孤立对象。
+- 成功响应返回 Version DTO：`id`、`organization_id`、`document_id`、`version_number`、`source_file_id`（仅授权场景）、`original_filename`、`file_type`、`file_hash`、`parsed_content_hash`、`page_count`、`char_count`、`change_summary`、`created_at`。解析正文是否返回由独立读取权限和内容大小策略控制，不在列表响应中默认返回。
+- 新版本自动成为当前版本；不提供将历史版本回退为当前版本的 API。
+
+#### GET /api/v1/requirements/{requirement_id}/versions、GET /api/v1/requirement-versions/{version_id}
+
+- 返回只读 Version DTO；历史版本内容不可通过 PATCH/PUT 覆盖。
+- 下载原文件必须经过文件模块授权，不直接暴露对象存储内部路径或永久签名地址。
+
+### 12.5 Requirement Analysis Job
+
+#### POST /api/v1/requirements/{requirement_id}/analysis-jobs
+
+请求仅接受必要的业务触发信息，例如：
+
+```json
+{
+  "trigger_metadata": {
+    "reason": "用户主动重新分析"
+  }
+}
+```
+
+- 文档版本由服务端从当前 Document 的 `current_version_id` 读取并固定；客户端不得指定任意历史版本绕过当前版本规则。若产品未来需要对历史版本重新分析，必须另设明确授权的操作契约，不在本轮默认开放。
+- `trigger_source`、`requested_by`、Job/Task 状态、错误字段、时间字段均由服务端控制。用户触发时 `trigger_source=user` 且 `requested_by` 为当前用户。
+- 创建 Job、首个 AI Task 及关联必须同一业务事务完成；创建失败整体回滚。Job 不等于 Task，Task 不等于 Attempt。
+- 新建一次完整分析请求创建新 Job；技术重试不创建新 Job 或新 Task，只创建新的 Attempt。
+- 成功响应建议 HTTP 202，返回 `job` 摘要和首个 `task` 摘要，并提供 `status_url`；不得把 Job 返回为已成功或伪造完成结果。
+- 同一幂等键和同一请求体返回原业务请求结果；同一幂等键对应不同请求体返回 HTTP 409、`IDEMPOTENCY_KEY_REUSED`。
+
+#### GET /api/v1/analysis-jobs/{job_id} 与 POST /api/v1/analysis-jobs/{job_id}/cancel
+
+Job DTO：`id`、`organization_id`、`project_id`、`document_id`、`document_version_id`、`status`、`trigger_source`、`requested_by`（按权限映射为用户摘要）、`error_code`、脱敏后的 `error_message`、`started_at`、`completed_at`、`failed_at`、`canceled_at`、`created_at`、`updated_at`。
+
+- 查询返回 Job 当前状态、关联 Task 摘要和最终 Analysis 摘要（若已产生）；不将 Task/Attempt 状态合并伪装成 Job 状态。
+- 取消仅对允许取消的非终态 Job 生效；Job 进入终态后不可重新打开。取消流程与关联 Task 的取消协调由服务端执行，保留已发生的 Attempt/事件历史。
+- Job 级内部错误和 Worker 异常必须脱敏；不返回密钥、Prompt 内部机密或原始 Provider 响应。
+
+### 12.6 Requirement Analysis
+
+#### GET /api/v1/requirements/{requirement_id}/analyses 与 GET /api/v1/requirement-analyses/{analysis_id}
+
+Analysis DTO：
+
+- `id`、`organization_id`、`project_id`、`document_id`、`document_version_id`、`job_id`（历史迁移记录可为空）。
+- `status`、`analysis_number`、`is_legacy_import`（仅管理/迁移审计场景公开）、`analysis_summary`、`analysis_result`（按内容读取权限）、`model_name`、`prompt_version_id`、`error_message`（脱敏）、`started_at`、`completed_at`、`completion_sequence`、`created_at`、`updated_at`。
+- 正常新建 Analysis 必须有 Job；不得将中间 Attempt 输出作为最终 Analysis 返回。
+- Analysis 的状态及其最终结果由服务端任务完成事务写入，客户端不得创建或 PATCH Analysis 结果、状态、完成序号或当前指针。
+
+#### 当前有效 Analysis 指针规则
+
+- `requirement_documents.current_analysis_id` 是唯一当前有效 Analysis 指针，与 `current_version_id` 相互独立。
+- 只有 Job 的全部必需 Task 成功且最终 Analysis 与全部问题记录已持久化，才能在成功完成事务中递增 `analysis_completion_sequence`、写入 Analysis `completion_sequence`、将 Job/Analysis 标记 succeeded 并更新当前指针。
+- 完成事务先锁定 Document 主体行；上述变更同事务提交。并发成功完成以完成事务取得的单调递增序号为准。
+- 失败、取消、未完成或结果未持久化的分析不得改变当前指针。上传新文档版本只改变 `current_version_id`，不清空 `current_analysis_id`。
+- 不提供客户端设置、清空或回退 `current_analysis_id` 的接口。
+
+### 12.7 Open Questions 与追加式确认
+
+建议将第 4.4 节的候选路径明确为 Analysis 范围内的稳定问题键，避免使用无法证明稳定性的 `question_id`：
+
+- `GET /api/v1/requirement-analyses/{analysis_id}/open-questions`
+- `GET /api/v1/requirement-analyses/{analysis_id}/open-questions/{question_key}/revisions`
+- `POST /api/v1/requirement-analyses/{analysis_id}/open-questions/{question_key}/revisions`
+
+问题 DTO 字段：`question_key`、`question_content`、`question_category`、`latest_resolution_status`、`latest_revision_number`、`resolution_content`、`resolution_note`、`resolved_by`（用户摘要）、`resolved_at`。问题集合必须来自指定 Analysis 的 `analysis_result.open_questions[]` 与问题记录的严格映射，不得跨 Analysis 复用 key。
+
+POST revision 请求白名单：
+
+```json
+{
+  "resolution_status": "confirmed",
+  "resolution_content": "确认退款成功后原支付单不可再次退款",
+  "resolution_note": "已与产品负责人确认"
+}
+```
+
+- 允许状态：`confirmed`、`rejected`、`deferred`、`needs_more_information`；客户端不得创建新的 `pending` revision。初始 pending 记录由分析完成事务创建。
+- `revision_number`、`question_key`、`requirement_analysis_id`、`organization_id`、`project_id`、`resolved_by`、`resolved_at`、`created_at` 均由服务端确定。
+- 同一问题并发确认/修改时必须锁定问题逻辑键或采用等效并发控制，在事务中读取当前最大 revision 并追加下一 revision；唯一约束作为最终并发防线。
+- Revision 记录不可 PATCH/DELETE；纠正结论必须再追加一条 revision。
+- 返回新 revision 和更新后的问题摘要。不存在、跨组织或不属于指定 Analysis 的 key 按统一资源隐藏策略处理。
+
+### 12.8 测试点生成资格门禁（与 API-01 领域 DTO 的连接）
+
+创建测试点生成 Job/Task 的端点虽属于后续 0003/0004 契约，本领域必须提供以下不可绕过的前置约束：
+
+1. 后端从 Document 读取当前有效 `current_analysis_id`，不得信任客户端任意指定旧 Analysis。
+2. 必须确认当前有效 Analysis 存在、属于该 Document/Project/Organization，且状态为 succeeded。
+3. 对该 Analysis 的 `open_questions[]` 与问题记录 `question_key` 集合做双向一致性检查；缺少记录、额外记录、重复 key、没有有效最新 revision 均按数据完整性错误 fail-closed。
+4. 对每个 key 只读取最大 `revision_number` 的最新记录；只有状态为 `confirmed` 才算已解决。任意 `pending`、`rejected`、`deferred` 或 `needs_more_information` 均阻断生成。
+5. 门禁检查、生成批次/Job、首个 Task、关联及 Outbox（如适用）必须处于同一一致性事务或具备等价的防竞态机制；不能只在前端禁用按钮。
+6. 失败响应应包含稳定错误码及可安全展示的问题摘要，不泄露其他组织数据。建议错误码：`REQUIREMENT_ANALYSIS_NOT_READY`、`OPEN_QUESTIONS_UNRESOLVED`、`OPEN_QUESTIONS_INTEGRITY_ERROR`。
+
+### 12.9 0002 字段字典与 DDL 差异登记
+
+以下按当前 0002 DDL 对照字段字典第一部分核对。标记为“待统一”的项目不得直接生成最终 ORM/Pydantic Schema；本轮不修改 DDL 或字段字典。
+
+| 对象 | 当前 0002 DDL | 字段字典现状 | 处理结论 |
+|---|---|---|---|
+| projects.status | VARCHAR(20)，active/archived/suspended，默认 active | VARCHAR(30)，枚举与默认值待确认 | 类型长度、枚举和默认值需统一 |
+| projects 创建/更新操作者 | created_by NOT NULL、updated_by NULL | created_by_user_id；缺 updated_by | 字段名及审计字段需统一 |
+| projects 生命周期 | archived_at；无 deleted_at | deleted_at | 归档/删除语义冲突，字典需改为 archived_at |
+| requirement_documents 描述与类型 | title、description、document_type（四值枚举） | source_type；缺 description/document_type | 字段模型需统一，不能将 source_type 直接映射为 document_type |
+| requirement_documents 生命周期 | status active/archived；archived_at | status 待确认；deleted_at | 状态枚举与归档字段需统一 |
+| requirement_documents 操作者 | created_by、updated_by | uploaded_by_user_id | 语义和字段名需统一 |
+| requirement_documents 当前指针 | current_version_id、current_analysis_id、analysis_completion_sequence | 已有三字段，但字典需完整反映 DDL 约束 | 同步复合外键、单调序号及事务规则 |
+| requirement_document_versions 归属 | organization_id、document_id；无 project_id | 字典包含 project_id | 删除字典中未由 DDL 定义的 project_id，复合归属由 Document 关系保证 |
+| requirement_document_versions 文件关联 | source_file_id | file_id | 字段名统一，并补 0006 外键依赖 |
+| requirement_document_versions 文件元数据 | original_filename VARCHAR(500)、file_type VARCHAR(50) | VARCHAR(255)、VARCHAR(100) | 长度按最终 DDL 统一 |
+| requirement_document_versions 内容完整性 | parsed_content_hash、change_summary | 字典缺失 | 补字段定义及哈希语义 |
+| requirement_document_versions 统计/操作者 | char_count INTEGER、created_by | char_count BIGINT、created_by_user_id | 类型和字段名统一 |
+| requirement_analysis_jobs | 字段主体基本一致；DDL 含完整时间/错误字段和复合唯一外键 | 字典需核对字段长度、可空性、索引及全部复合约束 | 逐列回读后确认，不据摘要直接视为一致 |
+| requirement_analyses 结果字段 | analysis_result JSONB、analysis_summary TEXT | result_json JSONB、result_text TEXT | 统一字段名及语义 |
+| requirement_analyses 其他字段 | analysis_number、model_name、error_message、started_at、updated_at 等 | 字典缺少或字段名不同；status 待确认 | 补齐字段、状态枚举和可空性 |
+| requirement_analyses 迁移/Job 约束 | job_id 可空仅限 is_legacy_import=true；正常新建必须关联 Job | 字典需完整反映 | 同步 CHECK、复合外键、每 Job 唯一最终 Analysis |
+| requirement_question_resolutions | question_key、revision_number、状态枚举及内容字段 | 核心字段基本一致 | 继续核对全部 FK/唯一约束/索引；不得丢弃追加历史规则 |
+
+### 12.10 本领域验收结论
+
+- [x] Project、Document、Document Version、Analysis Job、Analysis、Question Resolution 的资源边界已按 0002 DDL 梳理。
+- [x] Project 三项审核策略采用独立读写端点，整体配置，未配置 fail-closed。
+- [x] Document 新版本自动成为当前版本；不提供历史版本回退接口。
+- [x] Job、Task、Attempt 分层；新 Job 与首个 Task 同事务创建；技术重试只新增 Attempt。
+- [x] Analysis 固定绑定 Document Version；只有成功完成事务可更新当前有效 Analysis 指针。
+- [x] 问题使用 question_key 和追加式 revision；只有最新 revision confirmed 才算已解决。
+- [x] 测试点生成门禁要求当前有效 Analysis、问题键集合完整一致及所有最新状态 confirmed。
+- [x] 0002 DDL 与字段字典差异已逐项登记，未擅自修改业务基线。
+- [ ] 0002 字段字典与 DDL 统一并回读验收。
+- [ ] Project/Document/Version/Job/Analysis/Question 的完整权限矩阵和跨组织隐藏策略冻结。
+- [ ] 幂等键、分页、文件上传协议、安全限制及 SSE 事件细节按 API-02～API-08 统一冻结。
+- [ ] Pydantic v2 DTO、OpenAPI 生成文件、API 集成测试与并发测试尚未实施。
+
+**结论：** API-01 / 0002 项目与需求领域第一轮字段核对完成（设计文档层面）。当前契约明确以 0002 DDL 为映射基准；字段字典漂移仍是 Schema 冻结阻断项。本结论不代表真实 API、DDL、ORM、迁移或自动化测试已经实现。下一领域为 0003 AI 平台与任务调度。
