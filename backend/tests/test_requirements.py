@@ -520,6 +520,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
     org = Organization(name="PR04 API Org", slug=f"pr04-api-{uuid4().hex[:12]}")
     project_id = None
     document_id = None
+    sse_task_id = None
     try:
         async with factory() as session:
             session.add_all([user, org])
@@ -769,6 +770,31 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                     "question_resolution_events",
                 ):
                     await session.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER USER"))
+            if sse_task_id is not None:
+                await session.execute(text("ALTER TABLE ai_task_events DISABLE TRIGGER USER"))
+                await session.execute(text("ALTER TABLE prompt_versions DISABLE TRIGGER USER"))
+                task_ids = select(AITask.id).where(AITask.organization_id == org.id)
+                await session.execute(delete(AITaskEvent).where(AITaskEvent.task_id.in_(task_ids)))
+                await session.execute(delete(OutboxEvent).where(OutboxEvent.task_id.in_(task_ids)))
+                await session.execute(
+                    delete(IdempotencyRecord).where(IdempotencyRecord.resource_id.in_(task_ids))
+                )
+                await session.execute(delete(AITaskAttempt).where(AITaskAttempt.task_id.in_(task_ids)))
+                await session.execute(delete(AITask).where(AITask.id.in_(task_ids)))
+                await session.execute(
+                    delete(PromptVersion).where(PromptVersion.organization_id == org.id)
+                )
+                await session.execute(
+                    delete(PromptTemplate).where(PromptTemplate.organization_id == org.id)
+                )
+                await session.execute(
+                    delete(AIModelConfig).where(AIModelConfig.organization_id == org.id)
+                )
+                await session.execute(
+                    delete(AIProviderConfig).where(AIProviderConfig.organization_id == org.id)
+                )
+                await session.execute(text("ALTER TABLE ai_task_events ENABLE TRIGGER USER"))
+                await session.execute(text("ALTER TABLE prompt_versions ENABLE TRIGGER USER"))
             if project_id is not None:
                 await session.execute(delete(Project).where(Project.id == project_id))
             await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
