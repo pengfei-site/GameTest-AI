@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -135,3 +135,34 @@ class StoredFileService:
         await self.session.commit()
         await self.session.refresh(record)
         return record
+
+    async def purge_expired(self, retention_days: int = 7, batch_size: int = 100) -> int:
+        """Physically remove objects and metadata after the configured soft-delete window."""
+        if retention_days < 1:
+            raise ValueError("retention_days must be at least 1")
+        if batch_size < 1 or batch_size > 1000:
+            raise ValueError("batch_size must be between 1 and 1000")
+        cutoff = datetime.now(UTC) - timedelta(days=retention_days)
+        result = await self.session.execute(
+            select(StoredFile)
+            .where(
+                StoredFile.status == "deleted",
+                StoredFile.deleted_at.is_not(None),
+                StoredFile.deleted_at <= cutoff,
+            )
+            .order_by(StoredFile.deleted_at, StoredFile.id)
+            .limit(batch_size)
+            .with_for_update(skip_locked=True)
+        )
+        expired = list(result.scalars().all())
+        if not expired:
+            return 0
+        try:
+            for record in expired:
+                await self.storage.delete(record.bucket, record.object_key)
+                await self.session.delete(record)
+            await self.session.commit()
+        except BaseException:
+            await self.session.rollback()
+            raise
+        return len(expired)
