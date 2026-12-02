@@ -80,18 +80,18 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
     finally:
         async with factory() as session:
             if document_id is not None:
-                await session.execute(text("ALTER TABLE question_resolution_events DISABLE TRIGGER trg_question_resolution_events_immutable"))
-                await session.execute(text("ALTER TABLE requirement_questions DISABLE TRIGGER trg_requirement_questions_immutable"))
-                await session.execute(text("ALTER TABLE requirement_document_versions DISABLE TRIGGER trg_requirement_document_versions_immutable"))
+                await session.execute(text("ALTER TABLE question_resolution_events DISABLE TRIGGER USER"))
+                await session.execute(text("ALTER TABLE requirement_questions DISABLE TRIGGER USER"))
+                await session.execute(text("ALTER TABLE requirement_document_versions DISABLE TRIGGER USER"))
                 analysis_ids = select(RequirementAnalysis.id).where(RequirementAnalysis.requirement_document_id == document_id)
                 await session.execute(delete(QuestionResolutionEvent).where(QuestionResolutionEvent.analysis_id.in_(analysis_ids)))
                 await session.execute(delete(RequirementQuestion).where(RequirementQuestion.analysis_id.in_(analysis_ids)))
                 await session.execute(delete(RequirementAnalysis).where(RequirementAnalysis.requirement_document_id == document_id))
                 await session.execute(delete(RequirementDocumentVersion).where(RequirementDocumentVersion.requirement_document_id == document_id))
                 await session.execute(delete(RequirementDocument).where(RequirementDocument.id == document_id))
-                await session.execute(text("ALTER TABLE requirement_document_versions ENABLE TRIGGER trg_requirement_document_versions_immutable"))
-                await session.execute(text("ALTER TABLE requirement_questions ENABLE TRIGGER trg_requirement_questions_immutable"))
-                await session.execute(text("ALTER TABLE question_resolution_events ENABLE TRIGGER trg_question_resolution_events_immutable"))
+                await session.execute(text("ALTER TABLE requirement_document_versions ENABLE TRIGGER USER"))
+                await session.execute(text("ALTER TABLE requirement_questions ENABLE TRIGGER USER"))
+                await session.execute(text("ALTER TABLE question_resolution_events ENABLE TRIGGER USER"))
             if project is not None:
                 await session.execute(delete(Project).where(Project.id == project.id))
             await session.execute(delete(Membership).where(Membership.user_id == user.id))
