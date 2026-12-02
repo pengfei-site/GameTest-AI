@@ -1037,3 +1037,7 @@ FOR EACH ROW EXECUTE FUNCTION enforce_file_attachment_target_scope();
 ### MERGE-02 并发保护：Storage Config 作用域不可原位迁移
 
 file_storage_configs.organization_id 在已有 file_storage_objects 引用时不得原位变更。对象创建触发器对配置行使用 FOR SHARE 锁；配置作用域迁移必须创建新配置并迁移未来对象，不改变历史物理对象归属。
+
+### MERGE-02 补充：多态附件目标的反向完整性与并发锁
+
+附件写入触发器只能证明 INSERT/UPDATE 当时目标存在且属于同一 organization_id；由于 resource_type/resource_id 无普通 FK，不能阻止目标随后被删除或迁移组织。当前白名单四类目标（project、requirement_document、requirement_document_version、test_case_generation_batch）必须增加目标侧 DELETE/organization_id UPDATE 保护，或由受控服务事务在目标行上加锁并检查有效 file_attachments 引用。目标删除/组织迁移与附件创建必须使用一致的父行锁协议；存在有效附件时拒绝删除/迁移，或在同一事务中先按业务规则解除附件。不得仅依赖附件 INSERT 触发器宣称引用完整性闭环。新增 resource_type 必须同时实现正向存在性校验、反向删除保护和并发测试。
