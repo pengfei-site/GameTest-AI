@@ -60,7 +60,7 @@
 
 ---
 
-# 二、47 张目标表最终清单
+# 二、48 张目标表最终清单
 
 ## 2.1 0001\_identity\_organization：身份与组织
 
@@ -81,15 +81,16 @@
 
 ## 2.2 0002\_project\_requirement：项目与需求
 
-共 5 张。
+共 6 张。
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
 | 11 | `projects` | 项目主体 |
 | 12 | `requirement_documents` | 需求文档主体 |
 | 13 | `requirement_document_versions` | 需求文档历史版本 |
-| 14 | `requirement_analyses` | 需求分析记录 |
-| 15 | `requirement_question_resolutions` | 需求问题确认记录 |
+| 14 | `requirement_analysis_jobs` | 需求分析业务 Job |
+| 15 | `requirement_analyses` | 需求分析记录 |
+| 16 | `requirement_question_resolutions` | 需求问题确认记录 |
 
 ## 2.3 0003\_ai\_platform\_tasks：AI 平台与任务
 
@@ -97,12 +98,12 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 16 | `ai_providers` | AI 服务提供商 |
-| 17 | `ai_model_configs` | 模型配置 |
-| 18 | `ai_tasks` | AI 任务主体 |
-| 19 | `ai_task_attempts` | AI 任务执行尝试 |
-| 20 | `ai_task_events` | AI 任务事件 |
-| 21 | `ai_usage_records` | AI 使用量记录 |
+| 17 | `ai_providers` | AI 服务提供商 |
+| 18 | `ai_model_configs` | 模型配置 |
+| 19 | `ai_tasks` | AI 任务主体 |
+| 20 | `ai_task_attempts` | AI 任务执行尝试 |
+| 21 | `ai_task_events` | AI 任务事件 |
+| 22 | `ai_usage_records` | AI 使用量记录 |
 
 ## 2.4 0004\_test\_point\_domain：测试点领域
 
@@ -110,11 +111,11 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 22 | `test_point_batches` | 测试点业务批次 |
-| 23 | `test_points` | 测试点主体 |
-| 24 | `test_point_histories` | 测试点历史版本 |
-| 25 | `test_point_sources` | 测试点需求来源 |
-| 26 | `test_point_batch_tasks` | 测试点批次与 AI Task 关联 |
+| 23 | `test_point_batches` | 测试点业务批次 |
+| 24 | `test_points` | 测试点主体 |
+| 25 | `test_point_histories` | 测试点历史版本 |
+| 26 | `test_point_sources` | 测试点需求来源 |
+| 27 | `test_point_batch_tasks` | 测试点批次与 AI Task 关联 |
 
 ## 2.5 0005\_test\_case\_domain：测试用例领域
 
@@ -122,15 +123,15 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 27 | `test_case_generation_batches` | 用例生成业务批次 |
-| 28 | `test_case_batch_points` | 批次选中的测试点 |
-| 29 | `test_case_generation_batch_tasks` | 用例生成批次与 AI Task 关联 |
-| 30 | `test_case_candidates` | 用例候选主体 |
-| 31 | `test_case_versions` | 用例历史版本 |
-| 32 | `test_case_validations` | 用例校验记录 |
-| 33 | `test_case_review_records` | AI Reviewer 审核记录 |
-| 34 | `test_case_manual_reviews` | 人工审核记录 |
-| 35 | `test_case_review_confirmations` | Reviewer 确认记录 |
+| 28 | `test_case_generation_batches` | 用例生成业务批次 |
+| 29 | `test_case_batch_points` | 批次选中的测试点 |
+| 30 | `test_case_generation_batch_tasks` | 用例生成批次与 AI Task 关联 |
+| 31 | `test_case_candidates` | 用例候选主体 |
+| 32 | `test_case_versions` | 用例历史版本 |
+| 33 | `test_case_validations` | 用例校验记录 |
+| 34 | `test_case_review_records` | AI Reviewer 审核记录 |
+| 35 | `test_case_manual_reviews` | 人工审核记录 |
+| 36 | `test_case_review_confirmations` | Reviewer 确认记录 |
 
 ## 2.6 0006\_file\_storage：文件存储
 
@@ -138,10 +139,10 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 36 | `stored_files` | 文件元数据 |
-| 37 | `file_storage_objects` | 物理存储对象 |
-| 38 | `file_attachments` | 文件业务关联 |
-| 39 | `file_storage_configs` | 文件存储配置 |
+| 37 | `stored_files` | 文件元数据 |
+| 38 | `file_storage_objects` | 物理存储对象 |
+| 39 | `file_attachments` | 文件业务关联 |
+| 40 | `file_storage_configs` | 文件存储配置 |
 
 ## 2.7 0007\_ai\_prompt\_domain：Prompt 管理
 
@@ -149,10 +150,10 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 40 | `ai_prompt_templates` | Prompt 模板 |
-| 41 | `ai_prompt_versions` | Prompt 版本 |
-| 42 | `ai_prompt_variables` | Prompt 变量 |
-| 43 | `ai_prompt_execution_snapshots` | Prompt 执行快照 |
+| 41 | `ai_prompt_templates` | Prompt 模板 |
+| 42 | `ai_prompt_versions` | Prompt 版本 |
+| 43 | `ai_prompt_variables` | Prompt 变量 |
+| 44 | `ai_prompt_execution_snapshots` | Prompt 执行快照 |
 
 ## 2.8 0008\_audit\_system\_config：审计与系统配置
 
@@ -160,24 +161,24 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 44 | `audit_logs` | 操作审计 |
-| 45 | `organization_settings` | 组织配置 |
-| 46 | `user_preferences` | 用户偏好 |
-| 47 | `system_settings` | 平台配置 |
+| 45 | `audit_logs` | 操作审计 |
+| 46 | `organization_settings` | 组织配置 |
+| 47 | `user_preferences` | 用户偏好 |
+| 48 | `system_settings` | 平台配置 |
 
 ### 2.9 表数量核对
 
 | 迁移 | 表数量 |
 | --- | --- |
 | 0001 | 10 |
-| 0002 | 5 |
+| 0002 | 6 |
 | 0003 | 6 |
 | 0004 | 5 |
 | 0005 | 9 |
 | 0006 | 4 |
 | 0007 | 4 |
 | 0008 | 4 |
-| **合计** | **47** |
+| **合计** | **48** |
 
 `ai_usage_records` 已在 0003 中设计，0008 只复用，不重复创建。
 
@@ -455,8 +456,11 @@ users
 projects
   └── requirement_documents
         └── requirement_document_versions
-              └── requirement_analyses
-                    └── requirement_question_resolutions
+              └── requirement_analysis_jobs
+                    ├── ai_tasks（0..N）
+                    │     └── ai_task_attempts（1..N）
+                    └── requirement_analyses（0..1）
+                          └── requirement_question_resolutions
 ```
 
 核心规则：
@@ -489,7 +493,8 @@ ai_tasks
 *   技术重试不创建新的 AI Task。
 *   一个 Attempt 可以有多次真实模型调用。
 *   每次真实模型调用产生一条 Usage 记录。
-*   Task 与业务批次通过专用关联表关联。
+*   需求分析 Job 与 AI Task 通过 `ai_tasks.requirement_analysis_job_id` 专用外键建立 1:N 关系；测试点、测试用例业务批次继续通过各自专用关联表关联。
+*   一个 Job 最多关联一条最终 `requirement_analyses` 结果；结果通过 `job_id` 绑定 Job。
 
 状态必须区分 Task、Attempt 和业务批次，不允许混用。
 
@@ -1190,7 +1195,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 
 ## 15.1 表清单
 
-- [ ] 47 张表名称和领域归属一致。
+- [ ] 48 张表名称和领域归属一致。
 - [ ] 没有重复创建 ai\_usage\_records。
 - [ ] 没有遗漏 organization\_invitations。
 - [ ] 没有遗漏 test\_point\_sources。
@@ -1246,7 +1251,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 ## 16.1 已完成
 
 *   8 个领域迁移设计覆盖。
-*   47 张目标表清单建立。
+*   48 张目标表清单建立。
 *   核心业务关系已经梳理。
 *   多租户原则已经建立。
 *   多 Owner 规则已经确认。
@@ -1258,7 +1263,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 
 ## 16.2 尚未完成
 
-*   全部 47 张表的最终字段级统一核对。
+*   全部 48 张表的最终字段级统一核对。
 *   所有复合外键的最终列组合核对。
 *   全部索引与唯一约束的最终清单。
 *   所有删除策略的最终冻结。
@@ -1269,7 +1274,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 
 ## 16.3 当前结论
 
-**47 张目标表已完成领域覆盖，但尚未达到正式 DDL 冻结条件。**
+**48 张目标表已完成领域覆盖，但尚未达到正式 DDL 冻结条件。**
 
 不能因为 8 份领域文档都已经输出，就直接开始执行建表。
 
