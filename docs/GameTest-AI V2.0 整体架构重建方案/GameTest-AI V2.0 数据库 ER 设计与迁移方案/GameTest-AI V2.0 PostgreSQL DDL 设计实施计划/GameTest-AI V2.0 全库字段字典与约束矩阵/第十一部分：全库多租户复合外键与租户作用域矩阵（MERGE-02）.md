@@ -219,7 +219,7 @@ audit_logs.resource_type/resource_id 是多态资源标识，当前设计由产�
 - requirement_documents(org,id)、(org,project,id)；requirement_document_versions(org,id)、(org,document,id)、(org,document,id/version_number)；requirement_analysis_jobs(org,project,id)；requirement_analyses(org,project,id) 及完整文档上下文候选键。
 - ai_providers(id,organization_id) 或等效候选键；ai_model_configs(org,provider,id)；ai_tasks(org,id)、(org,project,id)；ai_task_attempts(org,id)、(org,task,id)。
 - test_point_batches(org,project,id)；test_points(org,project,id)；test_point_histories(org,project,id)、(org,project,test_point,id)；test_point_batch_tasks(org,project,batch,task)。
-- test_case_generation_batches(org,project,id)；test_case_batch_points(org,project,batch,id)；test_case_candidates(org,project,id)；test_case_versions(org,project,candidate,id)；test_case_review_records(org,project,candidate,version,id)。
+- test_case_generation_batches(org,project,id)；test_case_batch_points(org,project,batch,id)；test_case_candidates(org,project,id)；test_case_versions(org,project,candidate,id)；test_case_review_records(org,project,candidate,test_case_version_id,id)。
 - stored_files(org,id)；ai_prompt_versions(template,id)；ai_prompt_execution_snapshots(org,task,id)。
 
 以上为跨域引用最低候选键集合。各 DDL 还可保留自身业务唯一键；不得用业务唯一键替代组织/项目上下文候选键。
