@@ -21,6 +21,7 @@ tags:
   - name: TestPoints
   - name: TestCases
   - name: Tasks
+  - name: AIConfiguration
 paths:
   /auth/login:
     post:
@@ -32,7 +33,64 @@ paths:
         content:
           application/json:
             schema: {$ref: "#/components/schemas/LoginRequest"}
-      responses:
+        AIProviderConfigCreate:
+      type: object
+      additionalProperties: false
+      required: [provider_catalog_id, display_name, credentials]
+      properties:
+        provider_catalog_id: {$ref: "#/components/schemas/UUID"}
+        display_name: {type: string, minLength: 1, maxLength: 120}
+        base_url: {type: [string, "null"], maxLength: 2048}
+        credentials: {type: object, minProperties: 1, additionalProperties: true, writeOnly: true}
+    AIProviderConfigUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name: {type: [string, "null"], minLength: 1, maxLength: 120}
+        base_url: {type: [string, "null"], maxLength: 2048}
+        status: {type: string, enum: [active, disabled]}
+        credentials: {type: [object, "null"], minProperties: 1, additionalProperties: true, writeOnly: true}
+    AIModelConfigCreate:
+      type: object
+      additionalProperties: false
+      required: [provider_config_id, model_code, display_name]
+      properties:
+        provider_config_id: {$ref: "#/components/schemas/UUID"}
+        model_code: {type: string, minLength: 1, maxLength: 160}
+        display_name: {type: string, minLength: 1, maxLength: 120}
+        parameters: {type: object, additionalProperties: true}
+        capabilities: {type: object, additionalProperties: true}
+    AIModelConfigUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name: {type: [string, "null"], minLength: 1, maxLength: 120}
+        parameters: {type: [object, "null"], additionalProperties: true}
+        capabilities: {type: [object, "null"], additionalProperties: true}
+        is_enabled: {type: [boolean, "null"]}
+    PromptTemplateCreate:
+      type: object
+      additionalProperties: false
+      required: [code, name, business_type, template_text]
+      properties:
+        code: {type: string, minLength: 1, maxLength: 100}
+        name: {type: string, minLength: 1, maxLength: 160}
+        description: {type: [string, "null"]}
+        business_type: {type: string, enum: [requirement_analysis, test_point_generation, test_case_generation, validation]}
+        template_text: {type: string, minLength: 1}
+        variables_schema: {type: object, additionalProperties: true}
+        output_schema: {type: object, additionalProperties: true}
+        change_summary: {type: [string, "null"]}
+    PromptVersionCreate:
+      type: object
+      additionalProperties: false
+      required: [template_text]
+      properties:
+        template_text: {type: string, minLength: 1}
+        variables_schema: {type: object, additionalProperties: true}
+        output_schema: {type: object, additionalProperties: true}
+        change_summary: {type: [string, "null"]}
+  responses:
         "200":
           description: Bearer access token
           content:
@@ -95,6 +153,177 @@ paths:
               schema: {$ref: "#/components/schemas/SingleOrganizationEnvelope"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/ValidationError"}
+  /ai/providers/catalog:
+    get:
+      tags: [AIConfiguration]
+      operationId: listAIProviderCatalog
+      responses:
+        "200":
+          description: Enabled provider adapter catalog
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+  /organizations/{org_id}/ai/providers:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+    get:
+      tags: [AIConfiguration]
+      operationId: listAIProviderConfigs
+      responses:
+        "200":
+          description: Organization provider configurations; credentials are never returned
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+    post:
+      tags: [AIConfiguration]
+      operationId: createAIProviderConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AIProviderConfigCreate"}
+      responses:
+        "201":
+          description: Provider configuration created with encrypted credentials
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+        "503": {description: AI secret encryption is not configured}
+  /organizations/{org_id}/ai/providers/{provider_config_id}:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+      - name: provider_config_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    patch:
+      tags: [AIConfiguration]
+      operationId: updateAIProviderConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AIProviderConfigUpdate"}
+      responses:
+        "200":
+          description: Provider configuration updated
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "503": {description: AI secret encryption is not configured when credentials are rotated}
+  /organizations/{org_id}/ai/models:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+    get:
+      tags: [AIConfiguration]
+      operationId: listAIModelConfigs
+      responses:
+        "200":
+          description: Organization model configurations
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+    post:
+      tags: [AIConfiguration]
+      operationId: createAIModelConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AIModelConfigCreate"}
+      responses:
+        "201":
+          description: Model configuration created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /organizations/{org_id}/ai/models/{model_config_id}:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+      - name: model_config_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    patch:
+      tags: [AIConfiguration]
+      operationId: updateAIModelConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AIModelConfigUpdate"}
+      responses:
+        "200":
+          description: Model configuration updated
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /organizations/{org_id}/prompts:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+    get:
+      tags: [AIConfiguration]
+      operationId: listPromptTemplates
+      responses:
+        "200":
+          description: Organization prompts and read-only system prompts
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+    post:
+      tags: [AIConfiguration]
+      operationId: createPromptTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PromptTemplateCreate"}
+      responses:
+        "201":
+          description: Prompt template and immutable version 1 created atomically
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /organizations/{org_id}/prompts/{prompt_template_id}/versions:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+      - name: prompt_template_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    get:
+      tags: [AIConfiguration]
+      operationId: listPromptVersions
+      responses:
+        "200":
+          description: Immutable prompt versions, newest first
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      tags: [AIConfiguration]
+      operationId: createPromptVersion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PromptVersionCreate"}
+      responses:
+        "201":
+          description: New immutable prompt version created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /organizations/{org_id}/ai-tasks:
     parameters:
       - {$ref: "#/components/parameters/OrgId"}
