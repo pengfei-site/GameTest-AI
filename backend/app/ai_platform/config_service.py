@@ -20,9 +20,8 @@ from app.ai_platform.secrets import SecretStore
 
 def provider_secret_aad(organization_id: UUID, provider_config_id: UUID) -> bytes:
     return (
-        f"organization:{organization_id}:provider_config:{provider_config_id}:"
-        "secret:credentials"
-    ).encode("utf-8")
+        f"organization:{organization_id}:provider_config:{provider_config_id}:secret:credentials"
+    ).encode()
 
 
 class AIConfigurationService:
@@ -62,7 +61,9 @@ class AIConfigurationService:
         if not credentials:
             raise HTTPException(status_code=422, detail="Provider credentials must not be empty")
         provider_id = uuid4()
-        serialized = json.dumps(credentials, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        serialized = json.dumps(
+            credentials, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
         envelope = self.secret_store.encrypt(
             serialized,
             associated_data=provider_secret_aad(organization_id, provider_id),
@@ -81,7 +82,9 @@ class AIConfigurationService:
             await self.session.commit()
         except IntegrityError as exc:
             await self.session.rollback()
-            raise HTTPException(status_code=409, detail="Provider configuration conflicts with existing data") from exc
+            raise HTTPException(
+                status_code=409, detail="Provider configuration conflicts with existing data"
+            ) from exc
         await self.session.refresh(provider)
         return provider
 
@@ -111,8 +114,12 @@ class AIConfigurationService:
             provider.status = status
         if credentials is not None:
             if not credentials:
-                raise HTTPException(status_code=422, detail="Provider credentials must not be empty")
-            serialized = json.dumps(credentials, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                raise HTTPException(
+                    status_code=422, detail="Provider credentials must not be empty"
+                )
+            serialized = json.dumps(
+                credentials, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            )
             provider.credential_secret_ref = self.secret_store.encrypt(
                 serialized,
                 associated_data=provider_secret_aad(organization_id, provider.id),
@@ -161,7 +168,9 @@ class AIConfigurationService:
             await self.session.commit()
         except IntegrityError as exc:
             await self.session.rollback()
-            raise HTTPException(status_code=409, detail="Model configuration conflicts with existing data") from exc
+            raise HTTPException(
+                status_code=409, detail="Model configuration conflicts with existing data"
+            ) from exc
         await self.session.refresh(model)
         return model
 
@@ -244,7 +253,9 @@ class AIConfigurationService:
             await self.session.commit()
         except IntegrityError as exc:
             await self.session.rollback()
-            raise HTTPException(status_code=409, detail="Prompt code already exists in this organization") from exc
+            raise HTTPException(
+                status_code=409, detail="Prompt code already exists in this organization"
+            ) from exc
         await self.session.refresh(template)
         await self.session.refresh(version)
         return template, version
