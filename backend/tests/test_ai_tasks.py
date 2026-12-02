@@ -278,9 +278,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
                 )
                 return item.id
 
-        concurrent_ids = await asyncio.gather(
-            create_concurrent_task(), create_concurrent_task()
-        )
+        concurrent_ids = await asyncio.gather(create_concurrent_task(), create_concurrent_task())
         assert concurrent_ids[0] == concurrent_ids[1]
         async with factory() as session:
             cancelled = await AITaskService(session).request_cancel(concurrent_ids[0])
