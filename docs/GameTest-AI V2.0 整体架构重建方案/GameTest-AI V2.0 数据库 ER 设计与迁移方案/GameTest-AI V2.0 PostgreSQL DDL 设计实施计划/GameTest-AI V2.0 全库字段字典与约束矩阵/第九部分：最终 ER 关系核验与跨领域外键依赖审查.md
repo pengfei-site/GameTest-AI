@@ -829,7 +829,7 @@ erDiagram
 | requirement\_analyses | requirement\_document\_versions | N:1 | 精确文档版本 |
 | requirement\_documents | requirement\_analyses | 0..1 current pointer | current_analysis_id 复合外键确保当前分析属于同一文档 |
 | requirement\_analyses | requirement\_documents | N:1 | completion_sequence 在同一文档主体内唯一，记录成功完成顺序 |
-| requirement\_question\_resolutions | requirement\_analyses | N:1 | 分析归属 |
+| requirement\_question\_resolutions | requirement\_analyses | N:1 | (organization_id, project_id, requirement_analysis_id) 复合外键；问题键和修订号绑定具体 Analysis |
 | ai\_model\_configs | ai\_providers | N:1 | Provider 一致性 |
 | ai\_tasks | projects | N:1 | 项目归属 |
 | ai\_task\_attempts | ai\_tasks | N:1 | Task 归属 |
@@ -1193,6 +1193,10 @@ ER 关系审查通过需要满足：
 - [ ] `requirement_documents.current_analysis_id` 只能指向同一文档主体下的分析结果。
 - [ ] 成功分析通过文档行锁、完成序号和同一事务更新当前有效分析指针。
 - [ ] 失败、取消、未完成分析及文档新版本上传不会错误覆盖当前有效分析。
+- [ ] `open_questions[]` 每个问题都有服务端生成的 question_key，并与问题确认记录一一对应。
+- [ ] 新 Analysis 使用新的 question_key；旧 Analysis 的确认历史不能继承到新 Analysis。
+- [ ] 最新 revision 只有 confirmed/rejected 算已解决；其他状态必须阻断测试点生成。
+- [ ] 测试点生成任务创建在同一事务内锁定当前 Analysis、检查所有问题并创建批次/Task/Outbox；映射缺失时失败关闭。
 - [ ] 每张业务表的组织归属规则明确。
 - [ ] 所有核心外键具有明确的目标表。
 - [ ] 文档版本 current\_version\_id 归属约束完整。
