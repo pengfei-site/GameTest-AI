@@ -4,6 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -184,6 +185,11 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
             scoped = await service.get(organization_id, user.id, record.id, project_id)
             assert scoped.id == record.id
             assert await service.repository.get_scoped(uuid4(), record.id) is None
+            deleted = await service.mark_deleted(organization_id, user.id, record.id)
+            assert deleted.status == "deleted"
+            with pytest.raises(HTTPException) as missing:
+                await service.get(organization_id, user.id, record.id, project_id)
+            assert missing.value.status_code == 404
 
         async with factory() as session:
             session.add(
