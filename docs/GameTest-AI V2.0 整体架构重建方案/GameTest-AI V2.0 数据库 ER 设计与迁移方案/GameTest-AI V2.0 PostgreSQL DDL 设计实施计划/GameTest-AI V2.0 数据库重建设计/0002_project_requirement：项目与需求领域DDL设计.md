@@ -4,7 +4,7 @@
 **文档状态：** DDL 设计稿  
 **迁移编号：** `0002_project_requirement`  
 **目标数据库：** PostgreSQL 16+  
-**目标表数量：** 5 张
+**目标表数量：** 6 张
 
 ---
 
@@ -17,8 +17,9 @@
 | 1 | `projects` | 项目基础信息 |
 | 2 | `requirement_documents` | 需求文档主体 |
 | 3 | `requirement_document_versions` | 需求文档不可覆盖的历史版本 |
-| 4 | `requirement_analyses` | AI 需求分析记录 |
-| 5 | `requirement_question_resolutions` | 需求分析问题确认记录 |
+| 4 | `requirement_analysis_jobs` | 一次完整需求分析业务流程 |
+| 5 | `requirement_analyses` | AI 需求分析结果记录 |
+| 6 | `requirement_question_resolutions` | 需求分析问题确认记录 |
 
 ### 核心关系
 
@@ -31,9 +32,11 @@ organizations
                     │
                     └── requirement_document_versions
                               │
-                              └── requirement_analyses
+                              └── requirement_analysis_jobs
                                         │
-                                        └── requirement_question_resolutions
+                                        ├── requirement_analyses（最终分析结果，0..1）
+                                        │
+                                        └── AI Task 通过 0003 的 ai_tasks.requirement_analysis_job_id 关联
 ```
 
 其中：
@@ -192,6 +195,9 @@ CREATE TABLE requirement_documents (
     CONSTRAINT uq_requirement_documents_org_id
         UNIQUE (organization_id, id),
 
+    CONSTRAINT uq_requirement_documents_org_project_id
+        UNIQUE (organization_id, project_id, id),
+
     CONSTRAINT fk_requirement_documents_project
         FOREIGN KEY (organization_id, project_id)
         REFERENCES projects(organization_id, id)
@@ -266,6 +272,9 @@ CREATE TABLE requirement_document_versions (
 
     CONSTRAINT uq_requirement_document_versions_org_id
         UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_requirement_document_versions_document_id
+        UNIQUE (organization_id, document_id, id),
 
     CONSTRAINT uq_requirement_document_versions_number
         UNIQUE (organization_id, document_id, version_number),
@@ -369,7 +378,146 @@ ON DELETE RESTRICT;
 
 ---
 
-### 4\. requirement\_analyses
+---
+
+### 4. requirement_analysis_jobs
+
+一次完整需求分析业务流程的主体记录。它不代表某一次 AI 执行，也不与单个 AI Task 一对一。
+
+```
+CREATE TABLE requirement_analysis_jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    document_id UUID NOT NULL,
+    document_version_id UUID NOT NULL,
+
+    status VARCHAR(30) NOT NULL DEFAULT 'pending'
+        CHECK (status IN (
+            'pending',
+            'queued',
+            'running',
+            'succeeded',
+            'failed',
+            'canceled'
+        )),
+
+    trigger_source VARCHAR(30) NOT NULL DEFAULT 'user'
+        CHECK (trigger_source IN ('user', 'system')),
+
+    trigger_metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
+
+    requested_by UUID,
+
+    error_code VARCHAR(100),
+    error_message TEXT,
+
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    canceled_at TIMESTAMPTZ,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_requirement_analysis_jobs_org_id
+        UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_requirement_analysis_jobs_analysis_source
+        UNIQUE (
+            organization_id,
+            project_id,
+            document_id,
+            document_version_id,
+            id
+        ),
+
+    CONSTRAINT fk_requirement_analysis_jobs_project_document
+        FOREIGN KEY (organization_id, project_id, document_id)
+        REFERENCES requirement_documents(
+            organization_id,
+            project_id,
+            id
+        )
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_requirement_analysis_jobs_document_version
+        FOREIGN KEY (
+            organization_id,
+            document_id,
+            document_version_id
+        )
+        REFERENCES requirement_document_versions(
+            organization_id,
+            document_id,
+            id
+        )
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_requirement_analysis_jobs_requested_by
+        FOREIGN KEY (requested_by)
+        REFERENCES users(id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT ck_requirement_analysis_jobs_user_trigger
+        CHECK (
+            trigger_source <> 'user'
+            OR requested_by IS NOT NULL
+        )
+);
+
+CREATE INDEX idx_requirement_analysis_jobs_document_status
+    ON requirement_analysis_jobs(
+        organization_id,
+        document_id,
+        status,
+        created_at DESC
+    );
+
+CREATE INDEX idx_requirement_analysis_jobs_project_status
+    ON requirement_analysis_jobs(
+        organization_id,
+        project_id,
+        status,
+        created_at DESC
+    );
+```
+
+#### 字段与关系说明
+
+| 字段 | 说明 |
+| --- | --- |
+| `organization_id` | 组织归属，所有关联必须处于同一组织 |
+| `project_id` | 需求分析所属项目 |
+| `document_id` | 需求文档主体 |
+| `document_version_id` | 本次分析固定使用的需求文档版本 |
+| `status` | Job 业务流程状态，不等同于 AI Task 或 Attempt 状态 |
+| `trigger_source` | 触发来源：用户主动请求或系统触发 |
+| `trigger_metadata` | 触发上下文快照，不保存密钥或认证信息 |
+| `requested_by` | 用户主动触发时的用户 ID；系统触发可为空 |
+| `completed_at` | 业务流程成功结束时间 |
+| `error_code / error_message` | Job 级最终失败信息 |
+
+#### 业务规则
+
+1. 一个 Job 固定绑定一个项目、一份需求文档主体和一个具体文档版本。
+2. 一个 Job 可以关联一个或多个 AI Task；关系通过 0003 中 `ai_tasks.requirement_analysis_job_id` 外键表达。
+3. 一个 AI Task 最多归属一个 Requirement Analysis Job；需求分析 Task 不得只依赖 JSON 输入快照或自由文本建立业务归属。
+4. 一个 Job 最多产生一条最终 `requirement_analyses` 结果记录；中间阶段输出保存在对应 Task / Attempt 执行结果中，不伪装成多条最终分析记录。
+5. 新发起一次完整需求分析必须创建新 Job；同一业务流程内的技术重试沿用原 Job 和 Task，仅新增 Attempt。
+6. Job、Task、Attempt 使用各自独立状态字段和状态机。
+7. Job 成功完成必须同时满足：所需 AI Task 已达到成功终态，最终分析结果已持久化，且结果绑定本 Job。
+8. Job 创建、首个 AI Task 创建及两者关联必须在同一业务事务内完成；不得产生已进入执行态但没有 Task 的 Job。
+9. Job 的文档版本在创建后不可变；文档后续上传新版本不得改变该 Job 的输入版本。
+10. Job 的当前有效分析切换遵循阶段 0 P0-02：仅成功完成后参与当前有效分析切换，按完成顺序原子更新。
+
+#### 删除与历史规则
+
+- Job、Task、Attempt 和分析结果均为历史业务记录，采用 RESTRICT / 逻辑归档策略，不允许级联删除执行历史。
+- 失败、取消或部分执行的 Job 保留其已创建 Task、Attempt 和事件记录。
+- 不因 Job 失败而删除已经持久化的历史分析结果；结果是否成为当前有效分析由 P0-02 规则独立决定。
+
+### 5\. requirement\_analyses
 
 AI 需求分析记录。
 
@@ -383,6 +531,8 @@ CREATE TABLE requirement_analyses (
     project_id UUID NOT NULL,
     document_id UUID NOT NULL,
     document_version_id UUID NOT NULL,
+    job_id UUID,
+    is_legacy_import BOOLEAN NOT NULL DEFAULT FALSE,
 
     analysis_number INTEGER NOT NULL DEFAULT 1,
 
@@ -401,8 +551,6 @@ CREATE TABLE requirement_analyses (
 
     model_name VARCHAR(150),
     prompt_version_id UUID,
-    ai_task_id UUID,
-
     error_message TEXT,
 
     created_by UUID,
@@ -422,6 +570,29 @@ CREATE TABLE requirement_analyses (
             document_version_id,
             analysis_number
         ),
+
+    CONSTRAINT uq_requirement_analyses_job
+        UNIQUE (organization_id, job_id),
+
+    CONSTRAINT fk_requirement_analyses_job
+        FOREIGN KEY (
+            organization_id,
+            project_id,
+            document_id,
+            document_version_id,
+            job_id
+        )
+        REFERENCES requirement_analysis_jobs(
+            organization_id,
+            project_id,
+            document_id,
+            document_version_id,
+            id
+        )
+        ON DELETE RESTRICT,
+
+    CONSTRAINT ck_requirement_analyses_job_required
+        CHECK (job_id IS NOT NULL OR is_legacy_import = TRUE),
 
     CONSTRAINT fk_requirement_analyses_project
         FOREIGN KEY (organization_id, project_id)
@@ -501,17 +672,18 @@ V2 分析不能覆盖 V1 分析结果。
 *   `analysis_summary`：分析摘要。
 *   `model_name`：本次使用的模型名称快照。
 *   `prompt_version_id`：使用的 Prompt 版本。
-*   `ai_task_id`：关联 AI 执行任务。
+*   `job_id`：关联本次需求分析业务 Job；正常新建分析必须填写。
+*   `is_legacy_import`：仅用于迁移无法可靠关联旧 Job 的历史分析；新建分析必须为 FALSE。
 
-其中 `prompt_version_id` 和 `ai_task_id` 暂不建立外键，因为对应表在后续迁移阶段创建。
+AI 执行任务通过 `ai_tasks.requirement_analysis_job_id` 关联 Job，因此一个 Job 可以有多个 Task，而分析结果不再直接绑定某一个 Task。
 
-后续迁移完成后再补充外键。
+`prompt_version_id` 暂不建立外键，因为 Prompt 版本表在后续迁移阶段创建；后续迁移完成后再补充外键。
 
 `model_name` 仅用于记录当时实际使用的模型信息，不替代 AI Usage 详细调用记录。
 
 ---
 
-### 5\. requirement\_question\_resolutions
+### 6\. requirement\_question\_resolutions
 
 需求分析问题确认记录。
 
@@ -694,16 +866,17 @@ requirement_analyses
 1.  创建 `projects`。
 2.  创建 `requirement_documents`，暂不添加当前版本外键。
 3.  创建 `requirement_document_versions`。
-4.  创建 `requirement_analyses`。
-5.  创建 `requirement_question_resolutions`。
-6.  创建文档当前版本复合外键。
-7.  创建所有索引。
-8.  创建必要的历史不可变性保护机制。
+4.  创建 `requirement_analysis_jobs`。
+5.  创建 `requirement_analyses` 并添加 Job 复合外键。
+6.  创建 `requirement_question_resolutions`。
+7.  创建文档当前版本复合外键。
+8.  创建所有索引。
+9.  创建必要的历史不可变性保护机制。
 
 依赖说明：
 
 *   `organizations`、`users` 来自 `0001_identity_organization`。
-*   `ai_task_id` 依赖后续 AI 任务模块。
+*   `ai_tasks.requirement_analysis_job_id` 依赖 0002 创建的 Job；由 0003 创建 AI Task 时建立外键。
 *   `prompt_version_id` 依赖后续 Prompt 模块。
 *   `source_file_id` 依赖后续文件模块。
 
