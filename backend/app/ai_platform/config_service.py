@@ -244,18 +244,19 @@ class AIConfigurationService:
             business_type=business_type,
         )
         self.session.add(template)
-        version = PromptVersion(
-            organization_id=organization_id,
-            prompt_template_id=template.id,
-            version_no=1,
-            template_text=template_text,
-            variables_schema=variables_schema,
-            output_schema=output_schema,
-            change_summary=change_summary,
-            created_by=actor_user_id,
-        )
-        self.session.add(version)
         try:
+            await self.session.flush()
+            version = PromptVersion(
+                organization_id=organization_id,
+                prompt_template_id=template.id,
+                version_no=1,
+                template_text=template_text,
+                variables_schema=variables_schema,
+                output_schema=output_schema,
+                change_summary=change_summary,
+                created_by=actor_user_id,
+            )
+            self.session.add(version)
             await self.session.commit()
         except IntegrityError as exc:
             await self.session.rollback()
