@@ -11,6 +11,7 @@ from app.main import create_app
 
 @pytest.mark.asyncio
 async def test_liveness_endpoint() -> None:
+    """验证存活探针返回成功状态和合法的请求追踪 ID。"""
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://test:test@localhost/test_db",
@@ -31,6 +32,7 @@ async def test_liveness_endpoint() -> None:
 
 @pytest.mark.asyncio
 async def test_http_errors_use_common_envelope() -> None:
+    """验证 HTTP 404 错误使用统一错误响应结构并携带请求 ID。"""
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://test:test@localhost/test_db",
@@ -52,6 +54,7 @@ async def test_http_errors_use_common_envelope() -> None:
 
 @pytest.mark.asyncio
 async def test_request_validation_uses_common_error_envelope() -> None:
+    """验证请求参数校验失败时返回统一错误响应结构。"""
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://test:test@localhost/test_db",
