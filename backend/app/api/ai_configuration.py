@@ -1,8 +1,9 @@
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_platform.config_service import AIConfigurationService
@@ -25,12 +26,28 @@ from app.infrastructure.db.session import get_session
 router = APIRouter(tags=["AI Configuration"])
 
 
+def _validate_base_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("base_url must be an absolute HTTP or HTTPS URL")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("base_url must not contain embedded credentials")
+    return value.rstrip("/")
+
+
 class ProviderCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     provider_catalog_id: UUID
     display_name: str = Field(min_length=1, max_length=120)
     base_url: str | None = Field(default=None, max_length=2048)
     credentials: dict[str, object] = Field(min_length=1)
+
+    @field_validator("base_url")
+    @classmethod
+    def validate_base_url(cls, value: str | None) -> str | None:
+        return _validate_base_url(value)
 
 
 class ProviderUpdateRequest(BaseModel):
@@ -39,6 +56,11 @@ class ProviderUpdateRequest(BaseModel):
     base_url: str | None = Field(default=None, max_length=2048)
     status: Literal["active", "disabled"] | None = None
     credentials: dict[str, object] | None = None
+
+    @field_validator("base_url")
+    @classmethod
+    def validate_base_url(cls, value: str | None) -> str | None:
+        return _validate_base_url(value)
 
 
 class ModelCreateRequest(BaseModel):
