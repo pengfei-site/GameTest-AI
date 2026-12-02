@@ -808,3 +808,17 @@ DDL 设计需要交付：
 10.  数据库约束自动化测试。
 
 **冻结原则：** 只有经过确认的业务规则才能进入正式 DDL。尚未确认的规则必须标记为待定，不应由开发者在实现时自行猜测。
+
+---
+
+# 十五、测试点历史版本审核规则（P1-03 / P1-04 / P1-05）
+
+本节适用于 test_point_histories。0005 的 test_case_review_records、test_case_manual_reviews、test_case_reviewer_confirmations 仍只适用于 test_case_versions。
+
+1. 同一测试点历史版本允许多次 AI Reviewer 审核；每次执行追加一条 test_point_review_records，不覆盖历史。
+2. 同一测试点历史版本允许多次人工审核；每次执行追加一条 test_point_manual_reviews，不覆盖历史。
+3. 多人 Reviewer 确认针对一条 AI Reviewer 审核记录，以 confirmation_round_id 区分确认轮次；每位被指定 Reviewer 在该轮各有一条独立记录。
+4. 确认轮次创建时必须在同一事务内写入完整 Reviewer 集合，提交后集合固定；调整人员必须创建新轮次。
+5. 本轮全部 Reviewer approved 才算通过；任意 rejected 则本轮不通过；仍有 pending 则待确认；空集合不能通过。
+6. AI Reviewer 审核失败或取消的执行记录仍保留，但不产生审核通过结论。
+7. 审核记录必须绑定具体 test_point_history_id。新版本不继承旧版本审核状态；旧版本审核记录继续保留。
