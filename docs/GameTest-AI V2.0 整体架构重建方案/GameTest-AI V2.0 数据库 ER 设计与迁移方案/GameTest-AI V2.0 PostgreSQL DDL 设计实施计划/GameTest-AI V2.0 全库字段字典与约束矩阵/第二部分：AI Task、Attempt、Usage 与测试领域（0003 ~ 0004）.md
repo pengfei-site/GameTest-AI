@@ -4,7 +4,7 @@
 **文档状态：字段级核对稿**  
 **适用版本：V2.0**  
 **涉及迁移：0003\_ai\_platform\_tasks、0004\_test\_point\_domain**  
-**涉及数据表：11 张**
+**涉及数据表：14 张**
 
 ---
 
@@ -864,3 +864,48 @@
 *   旧库 8 张测试用例表到新结构的迁移映射。
 
 **本阶段结论：** 0003～0004 的业务关系和字段级结构已经形成第一轮核对基线。AI 执行链路的四层模型和测试点多来源关系保持明确，但 Provider 作用域、Prompt 快照、状态枚举及部分字段仍需联合核验，尚未达到 DDL 冻结条件。
+
+---
+
+## 4.6 测试点版本审核记录字段（P1-03 / P1-04 / P1-05）
+
+以下三张表属于 0004 测试点领域，全部绑定 test_point_histories；不与 0005 的测试用例审核表复用。
+
+### test_point_review_records（AI Reviewer）
+
+- 主键：id；组织/项目/测试点/历史版本作用域字段：organization_id、project_id、test_point_id、test_point_history_id。
+- ai_task_id：关联触发本次审核的 AI Task，可为空；复合外键为 (organization_id, ai_task_id)。
+- review_status：completed / failed / canceled。
+- decision：approved / needs_changes / rejected；仅 completed 时必填，失败或取消时必须为空。
+- summary：审核摘要；findings：结构化发现 JSONB。
+- model_metadata、prompt_metadata：执行时模型和 Prompt 元数据快照。
+- started_at、completed_at、created_at：执行和记录时间。
+- 每次审核新增一行；不设置限制同一历史版本审核次数的唯一约束。
+- 复合外键 (organization_id, project_id, test_point_id, test_point_history_id) 指向 test_point_histories 同一版本。
+
+### test_point_manual_reviews（人工审核）
+
+- 主键：id；organization_id、project_id、test_point_id、test_point_history_id 精确绑定审核版本。
+- reviewer_user_id：执行审核的用户，外键指向 users.id。
+- decision：approved / needs_changes / rejected。
+- comment：审核意见；details：补充结构化信息 JSONB。
+- reviewed_at、created_at：审核时间和记录创建时间。
+- 每次人工审核新增一行，不覆盖既有记录；不设置限制同一版本审核次数的唯一约束。
+
+### test_point_reviewer_confirmations（多人 Reviewer 确认）
+
+- 主键：id；review_record_id 指向一条 test_point_review_records。
+- confirmation_round_id：UUID，标识一次独立确认轮次。
+- reviewer_user_id：本轮被指定的 Reviewer。
+- confirmation_status：pending / approved / rejected；confirmed_at 在 pending 时为空，终态时必填。
+- comment：Reviewer 意见；created_at：记录创建时间。
+- 唯一约束 (organization_id, review_record_id, confirmation_round_id, reviewer_user_id)，确保同一 Reviewer 在同一轮只有一条记录。
+- 一轮创建时须在同一事务中写入完整 Reviewer 集合；集合提交后固定。增删 Reviewer 必须新建轮次。
+
+### 确认结果聚合
+
+- 全部指定 Reviewer 均 approved：本轮 approved。
+- 任意一人 rejected：本轮 rejected。
+- 尚有 pending：本轮 pending。
+- 空 Reviewer 集合不得视为通过。
+- 历史轮次和每位 Reviewer 的结论均保留，不覆盖。
