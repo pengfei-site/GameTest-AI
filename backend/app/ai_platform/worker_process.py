@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+import signal
+from uuid import uuid4
+
+from app.ai_platform.execution import (
+    RequirementAnalysisResultWriter,
+    RequirementAnalysisTaskExecutor,
+)
+from app.ai_platform.secrets import create_secret_store
+from app.ai_platform.worker import (
+    AITaskRuntime,
+    AITaskWorker,
+    OutboxDispatcher,
+    OutboxDispatcherRuntime,
+    PostgresNotifyPublisher,
+)
+from app.core.config import get_settings
+from app.infrastructure.db.session import create_engine, create_session_factory
+
+
+async def run_worker_process() -> None:
+    settings = get_settings()
+    engine = create_engine(settings)
+    session_factory = create_session_factory(engine)
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for shutdown_signal in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(shutdown_signal, stop_event.set)
+        except NotImplementedError:
+            pass
+
+    try:
+        secret_store = create_secret_store(settings)
+        worker = AITaskWorker(
+            session_factory,
+            worker_id=settings.ai_worker_id or f"ai-worker-{uuid4().hex[:12]}",
+            lease_seconds=settings.ai_worker_lease_seconds,
+            max_attempts=settings.ai_worker_max_attempts,
+            result_writer=RequirementAnalysisResultWriter(),
+        )
+        executor = RequirementAnalysisTaskExecutor(session_factory, secret_store)
+        runtime = AITaskRuntime(
+            worker,
+            executor,
+            session_factory,
+            poll_interval_seconds=settings.ai_worker_poll_interval_seconds,
+            heartbeat_interval_seconds=settings.ai_worker_heartbeat_interval_seconds,
+        )
+        dispatcher = OutboxDispatcher(
+            session_factory,
+            PostgresNotifyPublisher(session_factory),
+        )
+        dispatcher_runtime = OutboxDispatcherRuntime(
+            dispatcher,
+            poll_interval_seconds=settings.ai_outbox_poll_interval_seconds,
+        )
+        logging.getLogger(__name__).info("AI worker process started")
+        await asyncio.gather(
+            runtime.run(stop_event),
+            dispatcher_runtime.run(stop_event),
+        )
+    finally:
+        await engine.dispose()
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(run_worker_process())
+
+
+if __name__ == "__main__":
+    main()
