@@ -950,7 +950,7 @@ BEGIN
     SELECT organization_id INTO v_config_org
       FROM file_storage_configs
      WHERE id = NEW.storage_config_id
-     FOR KEY SHARE;
+     FOR SHARE;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Storage config does not exist' USING ERRCODE = '23503';
@@ -1004,7 +1004,7 @@ BEGIN
     END IF;
 
     EXECUTE format(
-        'SELECT organization_id FROM %I WHERE id = $1 FOR KEY SHARE',
+        'SELECT organization_id FROM %I WHERE id = $1 FOR SHARE',
         v_table_name
     )
     INTO v_target_org
@@ -1030,3 +1030,8 @@ FOR EACH ROW EXECUTE FUNCTION enforce_file_attachment_target_scope();
 ```
 
 触发器校验必须与附件写入处于同一事务；文件删除/恢复仍按统一 stored_files 行锁协议执行。新增 resource_type 时必须同时更新白名单触发器与服务校验，不得仅扩展 API 枚举。
+
+
+### MERGE-02 并发保护：Storage Config 作用域不可原位迁移
+
+file_storage_configs.organization_id 在已有 file_storage_objects 引用时不得原位变更。对象创建触发器对配置行使用 FOR SHARE 锁；配置作用域迁移必须创建新配置并迁移未来对象，不改变历史物理对象归属。
