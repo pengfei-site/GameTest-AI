@@ -49,6 +49,7 @@ def _settings() -> Settings:
 
 @pytest.mark.asyncio
 async def test_requirement_versions_analysis_isolation_and_append_only_clarification() -> None:
+    """验证需求文档版本隔离、分析结果绑定指定版本，以及澄清事件只追加不覆盖。"""
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
@@ -532,6 +533,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
 
 @pytest.mark.asyncio
 async def test_requirement_api_document_analysis_and_clarification_flow() -> None:
+    """验证需求文档 API、异步分析任务及澄清确认流程的端到端行为。"""
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
