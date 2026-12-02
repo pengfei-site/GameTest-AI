@@ -10,7 +10,7 @@
 
 ## 一、设计范围
 
-本次创建 5 张表：
+本次创建 9 张表：
 
 | 序号 | 表名 | 用途 |
 | --- | --- | --- |
@@ -1152,9 +1152,12 @@ CREATE TABLE test_point_validations (
     CONSTRAINT fk_test_point_validations_triggered_by
         FOREIGN KEY (triggered_by) REFERENCES users (id) ON DELETE RESTRICT,
     CONSTRAINT ck_test_point_validations_attempt CHECK
-        (attempt_number > 0 AND ((attempt_number = 1 AND retry_of_validation_id IS NULL) OR (attempt_number > 1 AND retry_of_validation_id IS NOT NULL))),
+        (attempt_number > 0 AND ((attempt_number = 1 AND retry_of_validation_id IS NULL AND trigger_type IN ('manual_update', 'manual_retry')) OR (attempt_number > 1 AND retry_of_validation_id IS NOT NULL AND trigger_type = 'system_retry'))),
     CONSTRAINT ck_test_point_validations_time CHECK
-        ((status IN ('queued', 'canceled') AND completed_at IS NULL) OR status IN ('running', 'passed', 'failed')),
+        ((status = 'queued' AND started_at IS NULL AND completed_at IS NULL)
+         OR (status = 'running' AND started_at IS NOT NULL AND completed_at IS NULL)
+         OR (status IN ('passed', 'failed') AND started_at IS NOT NULL AND completed_at IS NOT NULL)
+         OR (status = 'canceled' AND completed_at IS NOT NULL)),
     CONSTRAINT ck_test_point_validations_result CHECK
         (status <> 'passed' OR error_message IS NULL)
 );
