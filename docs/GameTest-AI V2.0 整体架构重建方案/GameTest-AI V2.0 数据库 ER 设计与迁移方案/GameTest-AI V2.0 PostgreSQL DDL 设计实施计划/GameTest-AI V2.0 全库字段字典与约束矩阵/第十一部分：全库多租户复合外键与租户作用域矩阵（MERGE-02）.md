@@ -139,7 +139,7 @@
 |---|---|---|
 | test_case_generation_batches | 组织/项目 | UNIQUE(org,project,id)；→ Projects(org,id) |
 | test_case_batch_points | 组织/项目/批次/测试点历史 | → Batch、Test Point、精确 History；UNIQUE(org,project,batch,test_point) |
-| test_case_generation_batch_tasks | 组织/项目/批次/Task | → 同项目 Batch 与 AI Task；UNIQUE(org,project,batch,task_id) |
+| test_case_generation_batch_tasks | 组织/项目/批次/Task | → 同项目 Batch 与 AI Task；UNIQUE(org,project,batch_id,task_id) |
 | test_case_candidates | 组织/项目/生成批次/来源选点 | → Batch；可选来源 Batch Point 必须同批次 |
 | test_case_versions | 组织/项目/Candidate/来源 Task | → Candidate；可选 source_task→同组织同项目 AI Task；UNIQUE(org,project,candidate,id) |
 | test_case_validations | 组织/项目/Candidate/Version | 精确绑定同一 Candidate 的 Version；校验重试链同组同版本 |
@@ -238,10 +238,10 @@ audit_logs.resource_type/resource_id 是多态资源标识，当前设计由产�
 
 ### 10.3 可选列组 CHECK 模式
 
-任何可选复合 FK（例如 task_id + attempt_id、source_batch_id + source_task_id）必须明确采用以下逻辑等价检查：
+任何包含多个可选业务 ID 的复合 FK（例如 task_id + attempt_id、source_batch_id + source_ai_task_id）必须明确采用以下逻辑等价检查；organization_id/project_id 等必填租户上下文列不纳入此 CHECK：
 
-- 所有列均 NULL；或
-- 所有列均 NOT NULL。
+- 所有可选业务 ID 均 NULL；或
+- 所有可选业务 ID 均 NOT NULL。
 
 对于允许平台 NULL 的作用域字段，不使用上述可选业务引用模式，而采用单列 FK + NULL-safe 触发器。
 
