@@ -43,7 +43,7 @@
 
 最重要的结论：
 
-**目前的 47 张表设计基线已经覆盖主要业务领域，但还不能直接进入 DDL 实施。需要先处理本报告列出的几个关系和迁移语义问题。**
+**目前的 48 张表设计基线已经覆盖主要业务领域，但还不能直接进入 DDL 实施。需要先处理本报告列出的几个关系和迁移语义问题。**
 
 ---
 
@@ -462,7 +462,7 @@ Repository 的 `get_requirement_analysis()` 和 `list_requirement_analyses()` �
 
 # 八、旧 16 张表到 V2.0 目标领域的迁移映射
 
-当前 V2.0 目标基线为 47 张表。
+当前 V2.0 目标基线为 48 张表。
 
 旧库的 16 张表不能简单按表名一对一映射。
 
@@ -474,7 +474,7 @@ Repository 的 `get_requirement_analysis()` 和 `list_requirement_analyses()` �
 | `documents` | requirement\_documents、requirement\_document\_versions | 文档主体与版本拆分 |
 | `documents` 文件字段 | stored\_files、file\_storage\_objects | 文件元数据与物理对象拆分 |
 | `requirement_analyses` | requirement\_analyses | 记录迁移，保留文档版本关联 |
-| `requirement_analysis_jobs` | ai\_tasks / 待确认的业务 Job 实体 | 不可直接假设一对一 |
+| `requirement_analysis_jobs` | `requirement_analysis_jobs` | 独立 Job 实体迁移；不映射为 AI Task 或 Attempt |
 | `requirement_analysis_question_resolutions` | requirement\_question\_resolutions | 记录迁移 |
 | `generation_batches` | test\_point\_batches | 批次主体与状态映射 |
 | `test_points` | test\_points | 当前内容和审核状态迁移 |
@@ -671,7 +671,7 @@ V2.0 必须保留部分成功数据，不能因为批次失败而级联删除候
 
 *   物理文件目录核验。
 *   ARCH-001～ARCH-007 业务规则冻结。
-*   47 张表最终关系复审。
+*   48 张表最终关系复审。
 *   Alembic revision 依赖和循环外键最终复核。
 *   PostgreSQL DDL。
 *   迁移脚本。
