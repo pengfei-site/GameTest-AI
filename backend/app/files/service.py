@@ -36,7 +36,10 @@ class StoredFileService:
         self.storage = storage
 
     async def get(
-        self, organization_id: UUID, actor_user_id: UUID, file_id: UUID,
+        self,
+        organization_id: UUID,
+        actor_user_id: UUID,
+        file_id: UUID,
         project_id: UUID | None = None,
     ) -> StoredFile:
         if not await IdentityRepository(self.session).has_permission(
