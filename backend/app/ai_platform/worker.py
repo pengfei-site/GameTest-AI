@@ -550,7 +550,13 @@ class AITaskRuntime:
                 pass
 
     async def run(self, stop_event: asyncio.Event) -> None:
+        loop = asyncio.get_running_loop()
+        last_recovery = 0.0
         while not stop_event.is_set():
+            now = loop.time()
+            if now - last_recovery >= min(self.worker.lease_seconds / 2, 30):
+                await self.worker.recover_expired_leases()
+                last_recovery = now
             claimed = await self.worker.claim_one()
             if claimed is None:
                 try:
