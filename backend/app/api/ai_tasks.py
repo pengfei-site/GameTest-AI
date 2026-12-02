@@ -33,8 +33,13 @@ def _task(item: AITask) -> dict[str, object]:
         "business_id": item.business_id,
         "model_config_id": item.model_config_id,
         "prompt_version_id": item.prompt_version_id,
-        "progress_current": item.progress_current,
-        "progress_total": item.progress_total,
+        "progress": {"current": item.progress_current, "total": item.progress_total},
+        "result_resource": None,
+        "error": (
+            {"code": item.error_code, "message": item.error_message}
+            if item.error_code or item.error_message
+            else None
+        ),
         "error_code": item.error_code,
         "error_message": item.error_message,
         "created_by": item.created_by,
@@ -61,15 +66,27 @@ async def list_tasks(
     request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_task.read"))],
     session: Annotated[AsyncSession, Depends(get_session)],
-    limit: int = Query(default=50, ge=1, le=100),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, object]:
+    from sqlalchemy import func
+
+    total = int(
+        await session.scalar(
+            select(func.count(AITask.id)).where(AITask.organization_id == org_id)
+        )
+        or 0
+    )
     result = await session.execute(
         select(AITask)
         .where(AITask.organization_id == org_id)
         .order_by(AITask.created_at.desc(), AITask.id)
-        .limit(limit)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     )
-    return {"data": [_task(item) for item in result.scalars()], "meta": _meta(request)}
+    meta = _meta(request)
+    meta.update({"page": page, "page_size": page_size, "total": total})
+    return {"data": [_task(item) for item in result.scalars()], "meta": meta}
 
 
 async def _authorized_task(
@@ -160,9 +177,11 @@ async def list_project_tasks(
     request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
-    limit: int = Query(default=50, ge=1, le=100),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, object]:
     from app.projects.models import Project
+    from sqlalchemy import func
 
     project = await session.scalar(
         select(Project).where(Project.id == project_id, Project.deleted_at.is_(None))
@@ -171,16 +190,21 @@ async def list_project_tasks(
         principal.user.id, project.organization_id, "ai_task.read"
     ):
         raise HTTPException(status_code=404, detail="Project not found")
+    filters = (
+        AITask.organization_id == project.organization_id,
+        AITask.project_id == project_id,
+    )
+    total = int(await session.scalar(select(func.count(AITask.id)).where(*filters)) or 0)
     result = await session.execute(
         select(AITask)
-        .where(
-            AITask.organization_id == project.organization_id,
-            AITask.project_id == project_id,
-        )
+        .where(*filters)
         .order_by(AITask.created_at.desc(), AITask.id)
-        .limit(limit)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     )
-    return {"data": [_task(item) for item in result.scalars()], "meta": _meta(request)}
+    meta = _meta(request)
+    meta.update({"page": page, "page_size": page_size, "total": total})
+    return {"data": [_task(item) for item in result.scalars()], "meta": meta}
 
 
 @router.get("/projects/{project_id}/tasks/{task_id}")
