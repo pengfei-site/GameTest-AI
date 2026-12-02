@@ -496,35 +496,24 @@ Repository 的 `get_requirement_analysis()` 和 `list_requirement_analyses()` �
 
 # 九、发现的 V2.0 架构待决问题
 
-## ARCH-001：需求分析 Job 是否需要独立目标表？
+## ARCH-001：需求分析 Job 是否需要独立目标表？（已决策）
 
-旧系统存在：
+**状态：已解决，按用户已确认的 P0-01 执行。**
 
-`requirement_analysis_jobs`
+旧系统的 `requirement_analysis_jobs` 表达需求分析业务执行流程。V2.0 采用独立的 `requirement_analysis_jobs` 表，不将其转换为 AI Task。
 
-它表达的是需求分析业务执行流程。
+关系冻结如下：
 
-V2.0 当前有：
+- 一个 Requirement Analysis Job 可以关联一个或多个 AI Task。
+- `ai_tasks.requirement_analysis_job_id` 是专用外键，实现 Job 1:N Task；一个 Task 最多归属一个 Job。
+- 一个 AI Task 可以有多个 Attempt；技术重试只创建新 Attempt。
+- `requirement_analyses.job_id` 关联最终分析结果，一个 Job 最多一条最终结果。
+- Job、Task、Attempt 分别维护业务流程状态、AI 工作项状态和单次执行状态。
+- 用户主动重新分析创建新 Job；技术重试沿用原 Job / Task 并创建新 Attempt。
 
-*   `ai_tasks`
-*   `ai_task_attempts`
-*   `ai_task_events`
+数据库基线保持 48 张：原 47 张基线加独立 `requirement_analysis_jobs`。该 Job 表归入 0002；0003 的 `ai_tasks` 增加 `requirement_analysis_job_id`，不新增中间关联表。
 
-但此前设计又明确区分：
-
-*   业务 Job。
-*   AI Task。
-*   技术 Attempt。
-
-因此，需要决定：
-
-**方案 A：** 需求分析业务 Job 直接由 `ai_tasks` 承载，Task 本身就是需求分析的业务执行实体。
-
-**方案 B：** 增加独立的 `requirement_analysis_jobs`，再通过外键关联一个或多个 AI Task。
-
-如果选择 B，当前 47 张表基线需要调整。
-
-不能在设计文档中一边说 Job 与 Task 不同，一边又没有定义 Job 的目标存储位置。
+旧库迁移时，1 条旧 Job 映射为 1 条新 Job；旧库没有独立 AI Task / Attempt 证据，不得补造。8 条旧分析全部保留，只有在来源版本和执行时间等证据唯一匹配时才填写 `job_id`；无法证明的历史分析保留为 legacy 未关联记录并生成迁移说明。
 
 ## ARCH-002：文档当前版本的选择规则
 
