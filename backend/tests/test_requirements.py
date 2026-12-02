@@ -658,6 +658,74 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                     headers=headers,
                 )
                 assert refreshed.json()["data"][0]["current_status"] == "pending"
+
+                async with factory() as session:
+                    catalog = await session.scalar(
+                        select(AIProviderCatalog).where(
+                            AIProviderCatalog.code == "openai_compatible"
+                        )
+                    )
+                    assert catalog is not None
+                    provider = AIProviderConfig(
+                        organization_id=org.id,
+                        provider_catalog_id=catalog.id,
+                        display_name="SSE Test Provider",
+                        base_url="https://provider.example/v1",
+                        credential_secret_ref="test-secret-envelope",
+                        created_by=user.id,
+                    )
+                    session.add(provider)
+                    await session.flush()
+                    model = AIModelConfig(
+                        organization_id=org.id,
+                        provider_config_id=provider.id,
+                        model_code="sse-test-model",
+                        display_name="SSE Test Model",
+                    )
+                    template = PromptTemplate(
+                        organization_id=org.id,
+                        code=f"sse-prompt-{uuid4().hex[:8]}",
+                        name="SSE Test Prompt",
+                        business_type="requirement_analysis",
+                    )
+                    session.add_all([model, template])
+                    await session.flush()
+                    prompt = PromptVersion(
+                        organization_id=org.id,
+                        prompt_template_id=template.id,
+                        version_no=1,
+                        template_text="Analyze {{ requirement }}",
+                        variables_schema={},
+                        output_schema={},
+                        created_by=user.id,
+                    )
+                    session.add(prompt)
+                    await session.flush()
+                    sse_task = await AITaskService(session).create_task(
+                        organization_id=org.id,
+                        project_id=project_id,
+                        actor_user_id=user.id,
+                        task_type="requirement_analysis",
+                        idempotency_key=f"sse-task-{uuid4().hex}",
+                        endpoint_key="tests.sse",
+                        request_hash="sse-test-request-hash",
+                        business_type="requirement_analysis",
+                        business_id=uuid4(),
+                        model_config_id=model.id,
+                        prompt_version_id=prompt.id,
+                        execution_snapshot={},
+                    )
+                    sse_task_id = sse_task.id
+                    await AITaskService(session).request_cancel(sse_task_id)
+
+                stream_response = await client.get(
+                    f"/api/v1/projects/{project_id}/tasks/{sse_task_id}/events/stream",
+                    headers=headers,
+                )
+                assert stream_response.status_code == 200
+                assert stream_response.headers["content-type"].startswith("text/event-stream")
+                assert "id: 1\\nevent: task.queued\\n" in stream_response.text
+                assert "id: 2\\nevent: task.cancelled\\n" in stream_response.text
     finally:
         async with factory() as session:
             if document_id is not None:
