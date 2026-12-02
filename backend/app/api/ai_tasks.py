@@ -1,7 +1,10 @@
+import asyncio
+import json
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -239,6 +242,77 @@ async def list_project_task_events(
         .limit(limit)
     )
     return {"data": [_event(item) for item in result.scalars()], "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/tasks/{task_id}/events/stream")
+async def stream_project_task_events(
+    project_id: Annotated[UUID, Path()],
+    task_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    after_sequence: int = Query(default=0, ge=0),
+    last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+) -> StreamingResponse:
+    task = await _authorized_project_task(
+        project_id, task_id, principal, session, "ai_task.read"
+    )
+    cursor = after_sequence
+    if last_event_id is not None:
+        try:
+            cursor = max(cursor, int(last_event_id))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Last-Event-ID must be an integer") from None
+    session_factory = request.app.state.session_factory
+
+    async def event_stream():
+        nonlocal cursor
+        heartbeat_ticks = 0
+        while not await request.is_disconnected():
+            async with session_factory() as stream_session:
+                rows = await stream_session.execute(
+                    select(AITaskEvent)
+                    .where(
+                        AITaskEvent.task_id == task_id,
+                        AITaskEvent.sequence_no > cursor,
+                    )
+                    .order_by(AITaskEvent.sequence_no)
+                    .limit(100)
+                )
+                events = list(rows.scalars())
+                current_status = await stream_session.scalar(
+                    select(AITask.status).where(AITask.id == task_id)
+                )
+                await stream_session.rollback()
+
+            for item in events:
+                cursor = item.sequence_no
+                payload = json.dumps(_event(item), ensure_ascii=False, default=str)
+                yield (
+                    f"id: {cursor}\n"
+                    f"event: {item.event_type}\n"
+                    f"data: {payload}\n\n"
+                )
+
+            if current_status in {"succeeded", "partial", "failed", "cancelled"}:
+                if not events:
+                    break
+            if not events:
+                heartbeat_ticks += 1
+                if heartbeat_ticks >= 15:
+                    yield ": keep-alive\n\n"
+                    heartbeat_ticks = 0
+                await asyncio.sleep(1)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
 
 
 @router.post("/projects/{project_id}/tasks/{task_id}/cancel")
