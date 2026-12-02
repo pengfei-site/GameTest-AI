@@ -362,7 +362,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                         RequirementQuestion.analysis_id.in_(analysis_ids)
                     )
                 )
-                task_ids = select(AITask.id).where(AITask.business_id.in_(analysis_ids))
+                task_ids = select(AITask.id).where(AITask.organization_id == organization_id)
                 await session.execute(
                     delete(RequirementAnalysis).where(
                         RequirementAnalysis.requirement_document_id == document_id
