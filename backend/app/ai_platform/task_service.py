@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime, timedelta
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -11,7 +11,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_platform.models import AITask, AITaskEvent, IdempotencyRecord, OutboxEvent
-
 
 _ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "queued": {"running", "cancelled"},
@@ -59,11 +58,16 @@ class AITaskService:
         if record.request_hash != request_hash:
             raise HTTPException(
                 status_code=409,
-                detail={"code": "IDEMPOTENCY_KEY_REUSED", "message": "Idempotency key was used with a different request"},
+                detail={
+                    "code": "IDEMPOTENCY_KEY_REUSED",
+                    "message": "Idempotency key was used with a different request",
+                },
             )
         task = await self.session.get(AITask, record.resource_id)
         if task is None or task.organization_id != organization_id:
-            raise HTTPException(status_code=409, detail="Idempotency resource is no longer available")
+            raise HTTPException(
+                status_code=409, detail="Idempotency resource is no longer available"
+            )
         return task
 
     async def create_task(

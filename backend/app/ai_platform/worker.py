@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
@@ -41,8 +40,7 @@ class OutboxDispatcher:
                         or_(
                             (OutboxEvent.status == "pending")
                             & (OutboxEvent.next_attempt_at <= now),
-                            (OutboxEvent.status == "dispatching")
-                            & (OutboxEvent.lease_until < now),
+                            (OutboxEvent.status == "dispatching") & (OutboxEvent.lease_until < now),
                         )
                     )
                     .order_by(OutboxEvent.next_attempt_at, OutboxEvent.created_at)
@@ -64,9 +62,7 @@ class OutboxDispatcher:
                 async with self.session_factory() as session:
                     async with session.begin():
                         event = await session.scalar(
-                            select(OutboxEvent)
-                            .where(OutboxEvent.id == event_id)
-                            .with_for_update()
+                            select(OutboxEvent).where(OutboxEvent.id == event_id).with_for_update()
                         )
                         if event is None or event.status != "dispatching":
                             continue
@@ -83,9 +79,7 @@ class OutboxDispatcher:
                 async with self.session_factory() as session:
                     async with session.begin():
                         event = await session.scalar(
-                            select(OutboxEvent)
-                            .where(OutboxEvent.id == event_id)
-                            .with_for_update()
+                            select(OutboxEvent).where(OutboxEvent.id == event_id).with_for_update()
                         )
                         if event is not None and event.status == "dispatching":
                             event.status = "dispatched"
@@ -124,14 +118,17 @@ class AITaskWorker:
                 )
                 if task is None:
                     return None
-                attempt_no = int(
-                    await session.scalar(
-                        select(func.coalesce(func.max(AITaskAttempt.attempt_no), 0)).where(
-                            AITaskAttempt.task_id == task.id
+                attempt_no = (
+                    int(
+                        await session.scalar(
+                            select(func.coalesce(func.max(AITaskAttempt.attempt_no), 0)).where(
+                                AITaskAttempt.task_id == task.id
+                            )
                         )
+                        or 0
                     )
-                    or 0
-                ) + 1
+                    + 1
+                )
                 task.status = "running"
                 task.started_at = task.started_at or now
                 attempt = AITaskAttempt(
