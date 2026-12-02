@@ -5,7 +5,7 @@
 **旧库表数量：** 16 张  
 **旧库记录数量：** 3,112 条  
 **目标数据库：** PostgreSQL  
-**目标架构：** V2.0，47 张目标表  
+**目标架构：** V2.0，48 张目标表  
 **当前状态：** 字段映射设计稿，待业务规则确认
 
 ---
@@ -646,6 +646,9 @@ V2.0 current\_version\_id 是 UUID 外键。
 建议按以下顺序执行字段迁移：
 
 1.  projects
+2.  requirement_documents 与 requirement_document_versions
+3.  requirement_analysis_jobs
+4.  requirement_analyses（仅有可靠 Job 证据时关联 job_id）
 2.  documents → requirement\_documents / requirement\_document\_versions
 3.  requirement\_analyses
 4.  requirement\_analysis\_jobs → ai\_tasks
