@@ -196,16 +196,16 @@
 
 *   PK：`id`
 *   FK：`organization_id → organizations.id`
-*   FK：`project_id → projects.id`，采用 `(organization_id, project_id)` 复合外键。
-*   FK：`requirement_analysis_job_id → requirement_analysis_jobs.id`，采用 `(organization_id, project_id, requirement_analysis_job_id)` 复合外键，确保 Task 与 Job 属于同一项目；一个 Job 可关联多个 Task，一个 Task 最多归属一个 Job。
+*   FK：`(organization_id, project_id) → projects(organization_id, id)`。
+*   FK：`(organization_id, project_id, requirement_analysis_job_id) → requirement_analysis_jobs(organization_id, project_id, id)`，确保 Task 与 Job 属于同一组织、同一项目；一个 Job 可关联多个 Task，一个 Task 最多归属一个 Job。
 *   CHECK：`task_type = 'requirement_analysis'` 时 `project_id` 和 `requirement_analysis_job_id` 必须非空；其他 Task 类型 `requirement_analysis_job_id` 必须为空。
-*   FK：`project_id → projects.id`，需复合外键保证组织一致。
 *   FK：`provider_id → ai_providers.id`，待租户作用域复合关系核对。
 *   FK：`model_config_id → ai_model_configs.id`。
 *   FK：`requested_by_user_id → users.id`
 *   FK：`current_attempt_id → ai_task_attempts.id`，后续迁移补充并确保 Attempt 属于该 Task。
+*   UNIQUE：`(organization_id, project_id, id)`，供项目范围复合外键引用。
 *   UNIQUE：`idempotency_key` 的唯一性需要按组织和任务场景确定。
-*   INDEX：`(organization_id, status)`、`(organization_id, requirement_analysis_job_id)`（非空时）、`project_id`、`task_type`、`priority`、`created_at`。
+*   INDEX：`(organization_id, status)`、`(organization_id, project_id)`、`(organization_id, project_id, requirement_analysis_job_id)`（Job 非空时）、`task_type`、`priority`、`created_at`。
 *   租户作用域：组织级。
 *   敏感字段：`input_snapshot`、`error_message` 可能包含业务敏感信息。
 *   迁移来源：旧 AI 任务执行记录及业务执行代码，待核验。
