@@ -712,3 +712,7 @@ migrations/
 - 将 pending 转为 expired 时，受控事务必须在取得邀请对象锁及邀请行锁后，使用数据库时间确认 expires_at <= clock_timestamp()；邀请接受操作也必须在锁后重新判断有效期。
 - 邀请接受时：不存在 Membership 则创建 active；active 则拒绝；removed 则恢复原记录、保留 joined_at 并采用新邀请 role_id；suspended 则拒绝自动恢复。Membership 的 UNIQUE (organization_id, user_id) 是防重保障。
 - User 最终物理删除必须独立执行；只有所有历史关联依赖达到各自保留期限并依法清理后才可评估。不得为方便删除而清空历史 User UUID。
+
+## MERGE-02 补充：组织角色作用域引用
+
+`memberships.role_id` 与 `organization_invitations.role_id` 的单列 FK 只保证角色存在，不能保证角色为平台角色或当前组织角色。保留 role_id → roles.id 单列 FK，并增加数据库触发器：允许 `roles.organization_id IS NULL`（平台预置角色）或等于子记录 organization_id；拒绝其他组织角色。触发器覆盖 INSERT/UPDATE，并阻止已被引用角色改变作用域。邀请接受时在同一事务再次校验。role_permissions 继续由现有角色/权限 scope 触发器验证。User 是全局身份，历史操作者不强制要求当前 Membership；需要当前成员资格的审核行为另引用 memberships。平台角色的 NULL 作用域不能用 MATCH FULL 替代。
