@@ -601,7 +601,7 @@ CREATE INDEX idx_ai_tasks_created_at
 需求分析 Task 使用 `requirement_analysis_job_id` 外键关联 `requirement_analysis_jobs`：
 
 - 一个 Job 可以关联多个 AI Task。
-- 一个 AI Task 最多归属一个需求分析 Job。
+- 一个 AI Task 最多归属一个需求分析 Job，且 Task 的 `project_id` 必须与 Job 的 `project_id` 一致；数据库复合外键强制保证。
 - 该字段为空的 Task 不属于需求分析 Job。
 - 字段非空时，`task_type` 必须为 `requirement_analysis`。
 - 外键同时校验 organization_id，禁止跨组织关联。
