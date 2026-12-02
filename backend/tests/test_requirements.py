@@ -377,7 +377,9 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 await session.execute(
                     delete(IdempotencyRecord).where(IdempotencyRecord.resource_id.in_(task_ids))
                 )
-                await session.execute(delete(AITaskAttempt).where(AITaskAttempt.task_id.in_(task_ids)))
+                await session.execute(
+                    delete(AITaskAttempt).where(AITaskAttempt.task_id.in_(task_ids))
+                )
                 await session.execute(delete(AITask).where(AITask.id.in_(task_ids)))
                 await session.execute(delete(PromptVersion).where(PromptVersion.id.in_(prompt_ids)))
                 await session.execute(
@@ -390,7 +392,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                     )
                 )
                 await session.execute(
-                    delete(RequirementDocumentVersion).where(                        RequirementDocumentVersion.requirement_document_id == document_id
+                    delete(RequirementDocumentVersion).where(
+                        RequirementDocumentVersion.requirement_document_id == document_id
                     )
                 )
                 await session.execute(
