@@ -1362,7 +1362,7 @@ CREATE INDEX idx_test_point_version_statuses_manual_review
 1. 没有 AI Reviewer 记录时为 `not_started`；最新 AI Reviewer 记录失败或取消时为 `not_required`。
 2. 最新 AI Reviewer 记录完成但尚未建立确认轮次时为 `not_required`。
 3. 若存在确认轮次，只聚合该审核记录最新的 `confirmation_round_id`：全部指定 Reviewer 为 `approved` 时为 `approved`；任意一人为 `rejected` 时为 `rejected`；仍有 `pending` 时为 `pending`。空确认集合不得通过。
-4. 确认轮次按该轮记录的 `created_at` 排序，时间相同时以 `confirmation_round_id` 稳定排序。新确认轮次成为最新事实后，只重算确认状态，不改写 AI Reviewer 的 decision。
+4. 确认轮次以该轮记录 `MIN(created_at)` 作为轮次创建时间，按该时间倒序；时间相同时以 `confirmation_round_id` 稳定排序。新确认轮次成为最新事实后，只重算确认状态，不改写 AI Reviewer 的 decision。
 5. 新审核记录成为最新事实后，重新计算 AI Reviewer 结论和确认状态；旧审核和旧轮次记录保留，不覆盖。
 
 **人工审核（`manual_review_status`）**
@@ -1374,7 +1374,7 @@ CREATE INDEX idx_test_point_version_statuses_manual_review
 ### 12.4 状态创建、更新与并发规则
 
 1. 每次创建 `test_point_histories` 新版本时，必须在同一事务创建对应 `test_point_version_statuses` 行；版本内容、主体当前版本指针和状态行不得部分提交。
-2. 初始版本默认状态为 `not_started / not_started / not_reviewed`。若同一事务同时创建 Validator queued 记录（例如人工修改），状态行的 `validation_status` 必须初始化为 `queued`。
+2. 初始版本默认状态为 `validation_status='not_started'`、`ai_review_status='not_started'`、`reviewer_confirmation_status='not_started'`、`manual_review_status='not_reviewed'`。若同一事务同时创建 Validator queued 记录（例如人工修改），状态行的 `validation_status` 必须初始化为 `queued`。
 3. AI Reviewer、Reviewer 确认、人工审核或 Validator 每次写入/推进明细记录时，必须在同一事务锁定对应历史版本及状态行，按本节规则重算并更新状态行；不得只更新汇总状态而缺少明细事实。
 4. 对同一历史版本的状态重算必须串行化（锁定对应 `test_point_histories` 行或采用等效事务级并发控制），避免并发审核/校验完成时旧投影覆盖新投影。
 5. 状态行只能由后端领域服务维护；客户端不得直接提交状态字段。提供定期或运维触发的重建任务，从四类明细记录重新计算投影，以修复历史投影漂移。
