@@ -2201,7 +2201,7 @@ API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。
 | 编号 | 严重级别 | 跨领域问题 | 当前结论与必须完成事项 |
 |---|---|---|---|
 | MERGE-01 | **已解决（设计层面）** | Prompt Snapshot 与 Attempt 基数冲突 | 已统一为每个 Prompt-managed Attempt 一条独立 Snapshot 行；技术重试创建新快照行并复制根快照上下文，source_snapshot_id 直接指向首次 Attempt 根快照。Attempt 不保存反向 prompt_snapshot_id/prompt_version_id；0003/0007 DDL、字段字典、ER 与 API 已同步。真实数据库约束、事务、触发器及自动化测试仍待实施。 |
-| MERGE-02 | **阻断** | 多租户复合外键未形成可执行的全库闭环 | ER 第九部分明确部分关键复合关系，但矩阵声明并非全部外键；多个 DDL 仍保留单列 FK 或将复合 FK 留作建议。需逐表列出父表候选键、子表 FK 列、组织/项目一致性、平台级 NULL 作用域处理、ON DELETE 行为，并验证 PostgreSQL 可创建顺序。 |
+| MERGE-02 | **部分完成，仍阻断** | 全库多租户复合外键与租户作用域矩阵 | 已新增字段字典第十一部分，覆盖 54 张表、T0～T7 作用域模式、候选键、复合 FK、平台 NULL-safe 触发器、多态引用例外、ON DELETE 与 Alembic 顺序；0001/0003/0004/0005/0006/0007/0008 领域补充已盘点。仍需将矩阵逐项落实到最终 DDL/字段字典，核验 0002 当前指针、0004 batch-task、0005 九表及多态附件，执行 PostgreSQL 约束/并发/负向测试。 |
 | MERGE-03 | **阻断** | AI Task/Attempt/Usage/Provider/Model 归属约束不完整 | 0003 已明确 Attempt 与 Task 同组织、Usage 每次真实模型调用一条、Attempt 可有多条 Usage、Provider/Model 必须一致；仍需落地 Attempt→Task、Attempt→Model/Provider、Usage→Attempt/Task/Model/Provider 的复合约束，并保证 Model 属于 Provider、组织或平台作用域正确。Usage 不得对 attempt_id 加 UNIQUE。 |
 | MERGE-04 | **阻断** | AI 调度可靠性字段与 API 行为尚未闭环 | 0003 的 Worker lease、heartbeat、timeout、retry、redelivery、Transactional Outbox、Task current_attempt_id 等仍有缺口。业务 API 创建 Task、批次关联、队列投递必须原子可靠；不得只靠进程内回调或客户端轮询弥补。 |
 | MERGE-05 | **阻断** | 需求分析结果、Job、文档当前指针与问题门禁必须一致 | Job 固定绑定组织/项目/文档/版本；一个 Job 最多一条最终 Analysis；只有最新成功完成 Analysis 切换 current pointer。测试点生成只读取当前有效 Analysis，且该 Analysis 所有 Open Questions 的最新 revision 必须全部为 confirmed；pending/rejected/deferred/needs_more_information 均阻断。必须由服务端在一致性事务/锁协议下校验，不得由前端过滤或只检查问题总数。 |
@@ -2303,4 +2303,11 @@ API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。
 
 已在全库 ER 第九部分新增第十八章，覆盖 54 张表逐领域关系、候选键、NULL 作用域、删除策略和 Alembic 顺序；并同步修订 0001、0003、0004、0006、0007、0008 的 DDL 设计补充及相关字段字典。
 
-**MERGE-02：部分完成，仍阻断。** 必须继续同步 0001、0003～0008 DDL/字段字典，并完成实际 PostgreSQL 约束验证后才能关闭。
+**MERGE-02：部分完成，仍阻断。** 已新增字段字典第十一部分作为 54 张表跨领域矩阵；仍需逐项将候选键/FK/触发器纳入正式 DDL 与字段字典，并完成真实 PostgreSQL 约束、并发和跨租户负向测试后才能关闭。
+
+
+### 20.4 本轮 MERGE-02 矩阵产物
+
+新增文件：字段字典第十一部分《全库多租户复合外键与租户作用域矩阵（MERGE-02）》。该文件覆盖 0001～0008 共 54 张目标表，明确 T0～T7 约束模式、全局身份与 Membership 区别、平台 NULL-safe 作用域、父候选键、精确父主体引用、可选复合列组、ON DELETE 与 Alembic 创建顺序。该矩阵是设计审查产物，不代表所有条目已进入最终 CREATE TABLE/ALTER TABLE 脚本。
+
+**仍未关闭的关键集成点：** 0002 current_version/current_analysis 循环复合 FK；0004 test_point_batch_tasks.project_id 与来源关系；0005 九表字段级候选键/FK 与可选 AI Attempt 引用；0006 多态附件目标白名单完整性；0003/0007 NULL-safe 触发器并发保护；所有 FK 的实际 PostgreSQL 可创建性和历史数据 VALIDATE。
