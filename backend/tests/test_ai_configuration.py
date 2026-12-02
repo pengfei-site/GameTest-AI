@@ -1,0 +1,141 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+
+from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
+from app.ai_platform.models import (
+    AIProviderCatalog,
+    AIProviderConfig,
+    AIModelConfig,
+    PromptTemplate,
+    PromptVersion,
+)
+from app.ai_platform.secrets import create_secret_store
+from app.core.config import Settings
+from app.identity.models import Organization, User
+from app.identity.service import hash_password
+from app.infrastructure.db.session import create_engine, create_session_factory
+from app.main import create_app
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+        ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        ai_secret_encryption_key_version="test-v1",
+    )
+
+
+def test_ai_configuration_routes_are_registered() -> None:
+    app = create_app(_settings())
+    paths = set(app.openapi()["paths"])
+    assert "/api/v1/ai/providers/catalog" in paths
+    assert "/api/v1/organizations/{org_id}/ai/providers" in paths
+    assert "/api/v1/organizations/{org_id}/ai/models" in paths
+    assert "/api/v1/organizations/{org_id}/prompts" in paths
+    assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}/versions" in paths
+
+
+@pytest.mark.asyncio
+async def test_provider_model_and_prompt_configuration_service() -> None:
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:12]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"ai-config-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="AI Configuration Test",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(name="AI Configuration Test", slug=f"ai-config-{suffix}")
+            session.add_all([user, organization])
+            await session.flush()
+            catalog = (
+                await session.execute(
+                    select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+                )
+            ).scalar_one()
+            organization_id, user_id, catalog_id = organization.id, user.id, catalog.id
+            await session.commit()
+
+        secret_store = create_secret_store(settings)
+        async with factory() as session:
+            service = AIConfigurationService(session, secret_store)
+            provider = await service.create_provider(
+                organization_id=organization_id,
+                actor_user_id=user_id,
+                provider_catalog_id=catalog_id,
+                display_name="Integration Provider",
+                base_url="https://api.example.invalid/v1",
+                credentials={"api_key": "do-not-return-this-secret"},
+            )
+            provider_id = provider.id
+            assert provider.credential_secret_ref != "do-not-return-this-secret"
+            assert secret_store.decrypt(
+                provider.credential_secret_ref,
+                associated_data=provider_secret_aad(organization_id, provider_id),
+            ) == '{"api_key":"do-not-return-this-secret"}'
+
+            model = await service.create_model(
+                organization_id=organization_id,
+                provider_config_id=provider_id,
+                model_code="example-model",
+                display_name="Example Model",
+                parameters={"temperature": 0.2},
+                capabilities={"json_mode": True},
+            )
+            assert model.provider_config_id == provider_id
+
+            template, first_version = await service.create_prompt(
+                organization_id=organization_id,
+                actor_user_id=user_id,
+                code=f"requirements-{suffix}",
+                name="Requirements Analysis",
+                description="Test prompt",
+                business_type="requirement_analysis",
+                template_text="Analyze {{ requirement }}",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                change_summary="Initial version",
+            )
+            second_version = await service.create_prompt_version(
+                organization_id=organization_id,
+                prompt_template_id=template.id,
+                actor_user_id=user_id,
+                template_text="Analyze carefully {{ requirement }}",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                change_summary="Refine instructions",
+            )
+            assert first_version.version_no == 1
+            assert second_version.version_no == 2
+            versions = await service.list_prompt_versions(organization_id, template.id)
+            assert [item.version_no for item in versions] == [2, 1]
+            assert versions[1].template_text == "Analyze {{ requirement }}"
+
+        async with factory() as session:
+            stored = await session.get(AIProviderConfig, provider_id)
+            assert stored is not None
+            assert "do-not-return-this-secret" not in stored.credential_secret_ref
+            assert await session.scalar(
+                select(AIModelConfig.id).where(
+                    AIModelConfig.organization_id == organization_id,
+                    AIModelConfig.provider_config_id == provider_id,
+                )
+            ) is not None
+            assert await session.scalar(
+                select(PromptTemplate.id).where(PromptTemplate.organization_id == organization_id)
+            ) is not None
+            assert await session.scalar(
+                select(PromptVersion.id).where(PromptVersion.prompt_template_id == template.id)
+            ) is not None
+    finally:
+        await engine.dispose()
