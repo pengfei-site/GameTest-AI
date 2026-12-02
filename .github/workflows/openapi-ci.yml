@@ -1,0 +1,27 @@
+name: OpenAPI Contract CI
+
+on:
+  push:
+    branches: [refactor/v2.0.0-architecture]
+    paths:
+      - "docs/openapi-v2.yaml"
+      - ".github/workflows/openapi-ci.yml"
+  pull_request:
+    branches: [refactor/v2.0.0-architecture]
+    paths:
+      - "docs/openapi-v2.yaml"
+      - ".github/workflows/openapi-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate OpenAPI 3.1 contract
+        run: npx --yes @redocly/cli lint docs/openapi-v2.yaml --extends=spec
