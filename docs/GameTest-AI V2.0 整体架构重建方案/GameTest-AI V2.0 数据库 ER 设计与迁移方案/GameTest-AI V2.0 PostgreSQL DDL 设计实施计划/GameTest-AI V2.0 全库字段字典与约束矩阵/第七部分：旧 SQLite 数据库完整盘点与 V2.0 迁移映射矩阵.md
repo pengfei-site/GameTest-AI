@@ -5,7 +5,7 @@
 **旧库版本基准：** `release/v1.1.0`  
 **旧数据库类型：** SQLite  
 **目标数据库：** PostgreSQL  
-**目标架构：** GameTest-AI V2.0，47 张目标表  
+**目标架构：** GameTest-AI V2.0，48 张目标表  
 **当前阶段：** 只做分析与设计，不执行 DDL、不修改代码、不迁移数据
 
 ---
@@ -205,16 +205,15 @@ V2.0 拆分为：
 
 迁移注意：
 
-*   旧 Job 与最终分析结果分离。
-*   新架构统一到 `ai_tasks`。
-*   需要区分任务类型，例如 `requirement_analysis`。
-*   旧 Job 没有独立 Attempt 和 Event 历史。
-*   不得为旧任务虚构重试次数、模型调用记录和 Token 用量。
+*   旧 Job 与最终分析结果分离，迁移到独立 `requirement_analysis_jobs`，不得映射为 AI Task。
+*   新架构通过 `ai_tasks.requirement_analysis_job_id` 实现一个 Job 关联一个或多个 Task。
+*   旧 Job 没有独立 AI Task、Attempt 和 Event 历史，不得补造重试次数、模型调用记录和 Token 用量。
+*   旧 `requirement_analyses` 的 `job_id` 只有在来源文档版本及执行时间等证据能够唯一确认时才填写；无法证明的历史分析设置 `job_id = NULL`、`is_legacy_import = TRUE` 并记录迁移说明。新建分析必须绑定 Job。
 
 目标表：
 
-*   `ai_tasks`
-*   必要时关联 `ai_task_attempts`，但仅迁移有真实证据的执行信息。
+*   `requirement_analysis_jobs`
+*   `ai_tasks`、`ai_task_attempts` 仅迁移有独立、可验证历史执行证据的记录；当前旧库没有此类明细时记录数为 0。
 
 ## 2.5 `requirement_analysis_question_resolutions` —— 需求问题确认
 
@@ -619,7 +618,7 @@ V2.0 拆分为：
 | `documents` | `file_storage_objects` | 条件迁移 | 真实文件对象迁移后建立 |
 | `documents` | `file_attachments` | 条件迁移 | 建立文档与文件关系 |
 | `requirement_analyses` | `requirement_analyses` | 直接迁移 + 扩展 | 绑定新文档版本 |
-| `requirement_analysis_jobs` | `ai_tasks` | 语义转换 | 转换为需求分析任务 |
+| `requirement_analysis_jobs` | `requirement_analysis_jobs` | 直接迁移 + 状态转换 | 保留独立业务 Job；不映射为 AI Task |
 | `requirement_analysis_question_resolutions` | `requirement_question_resolutions` | 直接迁移 + 语义调整 | 保留旧处理状态 |
 | `generation_batches` | `test_point_batches` | 直接迁移 + 拆分 | 业务批次与任务分离 |
 | `generation_batches` | `test_point_batch_tasks` | 条件迁移 | 仅有真实任务关系时建立 |
@@ -642,7 +641,7 @@ V2.0 拆分为：
 
 1.  旧 `documents` 到新文档主体：必须按逻辑标识聚合。
 2.  旧 `documents.file_path` 到新对象存储：必须验证文件真实存在。
-3.  旧 `requirement_analysis_jobs` 到 AI Task Attempt：旧表没有真实重试明细，不能推造 Attempt。
+3.  旧 `requirement_analysis_jobs` 只迁移到独立 Job 表；不能转换成 AI Task 或 Attempt。旧库无真实 AI Task / Attempt 明细时不得补造。
 4.  旧 `generation_batches` 到多个 AI Task：旧表没有足够证据时不能补造任务关联。
 5.  旧 `test_points` 到多条历史版本：没有历史数据的部分不得推导完整编辑过程。
 6.  旧 `test_case_candidates.current_version` 到版本表：不能用版本计数代替真实版本号。
