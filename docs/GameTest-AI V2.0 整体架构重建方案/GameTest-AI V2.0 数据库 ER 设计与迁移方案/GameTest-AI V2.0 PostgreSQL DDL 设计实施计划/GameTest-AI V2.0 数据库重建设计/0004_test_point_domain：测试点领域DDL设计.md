@@ -1183,7 +1183,7 @@ CREATE INDEX idx_test_point_validations_group
 2. 校验当前版本指针与请求中的 expected_current_history_id 一致；不一致时返回版本冲突，不得覆盖他人的修改。
 3. 创建新的 test_point_histories，change_type='manual_updated'。
 4. 更新 test_points.current_history_id 指向新版本。
-5. 在同一事务内创建 test_point_version_statuses：validation_status='queued'、ai_review_status='not_started'、manual_review_status='not_reviewed'。
+5. 在同一事务内创建 test_point_version_statuses：validation_status='queued'、ai_review_status='not_started'、reviewer_confirmation_status='not_started'、manual_review_status='not_reviewed'。
 6. 在同一事务内创建 test_point_validations：status='queued'、trigger_type='manual_update'、attempt_number=1、新建 validation_group_id、为本次保存生成稳定 trigger_event_id；input_hash 基于本次保存版本的规范化校验输入计算，input_snapshot 保存 Validator 实际使用的不可变输入快照。
 7. 提交事务。只有提交成功后，Worker 才能领取该校验记录。
 
@@ -1224,7 +1224,7 @@ CREATE INDEX idx_test_point_validations_group
 
 - `test_points.status` 继续只表示主体生命周期：`active / archived / deleted`。
 - `test_point_histories` 继续只保存不可覆盖的版本内容与版本元数据；不增加审核/校验状态字段。
-- `test_point_version_statuses` 保存该历史版本当前的 Validator、AI Reviewer、人工审核三个独立维度的状态投影。
+- `test_point_version_statuses` 保存该历史版本当前的 Validator、AI Reviewer 结论、多人 Reviewer 确认、人工审核四个独立维度的状态投影。
 - 主体列表和主体详情通过 `test_points.current_history_id` 关联当前版本状态；历史版本详情通过自身 `test_point_history_id` 关联状态。不得把状态复制到主体字段或用当前版本状态覆盖历史版本。
 - 状态汇总不得包含发布状态或发布资格结论；P1-08 的版本级发布门禁另行定义，不在本节提前冻结发布定义。
 
@@ -1252,12 +1252,20 @@ CREATE TABLE test_point_version_statuses (
     ai_review_status VARCHAR(20) NOT NULL DEFAULT 'not_started'
         CHECK (ai_review_status IN (
             'not_started',
-            'pending',
             'approved',
             'needs_changes',
             'rejected',
             'failed',
             'canceled'
+        )),
+
+    reviewer_confirmation_status VARCHAR(20) NOT NULL DEFAULT 'not_started'
+        CHECK (reviewer_confirmation_status IN (
+            'not_started',
+            'not_required',
+            'pending',
+            'approved',
+            'rejected'
         )),
 
     manual_review_status VARCHAR(20) NOT NULL DEFAULT 'not_reviewed'
@@ -1321,6 +1329,12 @@ CREATE INDEX idx_test_point_version_statuses_ai_review
         ai_review_status
     );
 
+CREATE INDEX idx_test_point_version_statuses_reviewer_confirmation
+    ON test_point_version_statuses (
+        organization_id,
+        reviewer_confirmation_status
+    );
+
 CREATE INDEX idx_test_point_version_statuses_manual_review
     ON test_point_version_statuses (
         organization_id,
@@ -1328,7 +1342,7 @@ CREATE INDEX idx_test_point_version_statuses_manual_review
     );
 ```
 
-### 12.3 三个状态维度的计算规则
+### 12.3 四个状态维度的计算规则
 
 **Python Validator（`validation_status`）**
 
@@ -1337,13 +1351,19 @@ CREATE INDEX idx_test_point_version_statuses_manual_review
 3. 新版本人工修改创建时，状态记录与首条 `queued` 校验记录同事务创建，初始 `validation_status='queued'`。
 4. 旧版本的校验记录完成或重试，只能更新该旧版本自己的状态行。
 
-**AI Reviewer（`ai_review_status`）**
+**AI Reviewer 结论（`ai_review_status`）**
 
 1. 取该版本最新一条 `test_point_review_records`（按 `created_at DESC, id DESC`）。
 2. 没有审核记录时为 `not_started`；最新记录 `review_status='failed'` 或 `'canceled'` 时分别映射为 `failed` 或 `canceled`。
-3. 最新记录完成时，若尚无多人确认记录，则按其 `decision` 映射为 `approved / needs_changes / rejected`。
-4. 若最新审核记录存在确认轮次，只聚合该审核记录最新的 `confirmation_round_id`：全部指定 Reviewer 为 `approved` 才为 `approved`；任意一人为 `rejected` 则为 `rejected`；仍有 `pending` 则为 `pending`。空确认集合不得通过。确认轮次按该轮记录的 `created_at` 排序，时间相同时以稳定 ID 排序。
-5. 新审核或新确认轮次成为最新事实后，重算本版本状态；旧审核和旧轮次记录保留，不覆盖。
+3. 最新记录完成时，严格按其 `decision` 映射为 `approved / needs_changes / rejected`；多人确认不得改写 AI Reviewer 原始结论。
+
+**多人 Reviewer 确认（`reviewer_confirmation_status`）**
+
+1. 没有 AI Reviewer 记录时为 `not_started`；最新 AI Reviewer 记录失败或取消时为 `not_required`。
+2. 最新 AI Reviewer 记录完成但尚未建立确认轮次时为 `not_required`。
+3. 若存在确认轮次，只聚合该审核记录最新的 `confirmation_round_id`：全部指定 Reviewer 为 `approved` 时为 `approved`；任意一人为 `rejected` 时为 `rejected`；仍有 `pending` 时为 `pending`。空确认集合不得通过。
+4. 确认轮次按该轮记录的 `created_at` 排序，时间相同时以 `confirmation_round_id` 稳定排序。新确认轮次成为最新事实后，只重算确认状态，不改写 AI Reviewer 的 decision。
+5. 新审核记录成为最新事实后，重新计算 AI Reviewer 结论和确认状态；旧审核和旧轮次记录保留，不覆盖。
 
 **人工审核（`manual_review_status`）**
 
@@ -1364,7 +1384,7 @@ CREATE INDEX idx_test_point_version_statuses_manual_review
 ### 12.5 迁移规则
 
 - 对每条成功迁移的 `test_point_histories` 建立一条 `test_point_version_statuses`。
-- 旧数据没有可证明绑定到具体版本的 Validator、AI Reviewer 或人工审核证据时，分别初始化为 `not_started`、`not_started`、`not_reviewed`；不得根据旧主体状态推断版本审核/校验通过。
+- 旧数据没有可证明绑定到具体版本的 Validator、AI Reviewer 或人工审核证据时，分别初始化为 `not_started`、`not_started`、`not_started`、`not_reviewed`；不得根据旧主体状态推断版本审核/校验通过。
 - 若旧库存在可证明绑定到具体版本的审核或校验记录，先完成版本归属与来源证据核验，再按 12.3 的规则生成状态投影；不可靠数据进入迁移异常清单。
 - 该表不迁移或推断发布状态、发布时间或发布资格。
 
@@ -1375,6 +1395,7 @@ CREATE INDEX idx_test_point_version_statuses_manual_review
 - [ ] 新建版本与状态行在同一事务提交；任一步失败整体回滚。
 - [ ] 人工修改版本、首条 queued Validator 记录和 queued 状态投影原子提交。
 - [ ] Validator 自动重试、手动重验只更新目标历史版本状态。
+- [ ] AI Reviewer 原始 decision 与多人确认状态分开保存、分开重算；确认通过不得覆盖 needs_changes / rejected。
 - [ ] AI Reviewer 多次审核、失败/取消及多人确认轮次按规则重算。
 - [ ] 人工多次审核只更新该版本投影，旧明细记录完整保留。
 - [ ] 创建 V2 后主体展示 V2 状态，V1 状态不变；查询 V1 仍返回 V1 的审核和校验状态。
