@@ -27,6 +27,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app_title = settings.app_name if settings else "GameTest AI API"
     app = FastAPI(title=app_title, version="2.0.0", lifespan=lifespan)
+    if settings is not None:
+        app.dependency_overrides[get_settings] = lambda: settings
     app.add_middleware(RequestContextMiddleware)
     register_exception_handlers(app)
     app.include_router(health_router)
