@@ -170,14 +170,23 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
             select(Role).where(Role.code == "owner", Role.organization_id.is_(None))
         )
         owner_role = owner_role_result.scalar_one()
-        session.add(
-            Membership(
-                organization_id=organization_id,
-                user_id=user.id,
-                role_id=owner_role.id,
-                status="active",
-                joined_at=datetime.now(UTC),
-            )
+        session.add_all(
+            [
+                Membership(
+                    organization_id=organization_id,
+                    user_id=user.id,
+                    role_id=owner_role.id,
+                    status="active",
+                    joined_at=datetime.now(UTC),
+                ),
+                Membership(
+                    organization_id=foreign_organization_id,
+                    user_id=user.id,
+                    role_id=owner_role.id,
+                    status="active",
+                    joined_at=datetime.now(UTC),
+                ),
+            ]
         )
         await session.commit()
     try:
@@ -200,7 +209,9 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
             assert record.sha256 == hashlib.sha256(b"test payload").hexdigest()
             scoped = await service.get(organization_id, user.id, record.id, project_id)
             assert scoped.id == record.id
-            assert await service.repository.get_scoped(uuid4(), record.id) is None
+            with pytest.raises(HTTPException) as foreign_scope:
+                await service.get(foreign_organization_id, user.id, record.id)
+            assert foreign_scope.value.status_code == 404
             deleted = await service.mark_deleted(organization_id, user.id, record.id)
             assert deleted.status == "deleted"
             with pytest.raises(HTTPException) as missing:
