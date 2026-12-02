@@ -197,7 +197,7 @@
 *   PK：`id`
 *   FK：`organization_id → organizations.id`
 *   FK：`requirement_analysis_job_id → requirement_analysis_jobs.id`，采用 `(organization_id, requirement_analysis_job_id)` 复合外键；一个 Job 可关联多个 Task，一个 Task 最多归属一个 Job。
-*   CHECK：`requirement_analysis_job_id` 非空时，`task_type` 必须为 `requirement_analysis`。
+*   CHECK：`task_type = 'requirement_analysis'` 时 `requirement_analysis_job_id` 必须非空；其他 Task 类型该字段必须为空。
 *   FK：`project_id → projects.id`，需复合外键保证组织一致。
 *   FK：`provider_id → ai_providers.id`，待租户作用域复合关系核对。
 *   FK：`model_config_id → ai_model_configs.id`。
