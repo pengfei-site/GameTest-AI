@@ -932,6 +932,6 @@ test_point_validations 属于 0004 测试点领域，绑定具体 test_point_his
 - 每次执行尝试独立新增一行；不覆盖失败尝试。重试通过 validation_group_id 聚合，attempt_number 递增，retry_of_validation_id 串联。
 - 同一保存事件通过 UNIQUE (organization_id, trigger_event_id) 幂等；版本保存与 queued 记录必须同一事务提交。
 - Worker 通过 SELECT FOR UPDATE SKIP LOCKED 领取 queued 记录；结果只写回记录绑定的历史版本。
-- 只有该版本最新 validation_group_id 的最终状态为 passed，才算校验通过；queued、running、failed、canceled 或无校验记录均不能视为通过。
+- 最新校验轮次按 attempt_number=1 的首条记录 created_at DESC、id DESC 确定；轮次内最新尝试按 attempt_number DESC 确定。只有最新轮次最新尝试最终状态为 passed，才算校验通过；queued、running、failed、canceled 或无校验记录均不能视为通过。
 - 自动重试次数上限与退避策略由服务配置管理；手动重新校验创建新 validation_group_id，不修改旧轮次。
 - 无法证明历史校验记录属于具体测试点历史版本时，旧库执行空迁移；不得从 test_case_validations 复制数据。
