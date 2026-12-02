@@ -289,7 +289,6 @@ class AIModelExecutionService:
             select(AIProviderConfig).where(
                 AIProviderConfig.id == provider_id,
                 AIProviderConfig.organization_id == organization_id,
-                AIProviderConfig.status == "active",
             )
         )
         if provider is None:
