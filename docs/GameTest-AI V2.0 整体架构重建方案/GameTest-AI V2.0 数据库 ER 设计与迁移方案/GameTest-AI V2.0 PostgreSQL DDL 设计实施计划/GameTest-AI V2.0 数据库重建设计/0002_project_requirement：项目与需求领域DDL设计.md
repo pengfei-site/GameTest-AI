@@ -919,6 +919,10 @@ requirement_analyses
 注意：
 
 *   旧 `requirement_analysis_jobs` 记录直接迁移为独立 Job；旧库没有可证明的 AI Task、Attempt、Event 和 Usage 明细，不得补造。
+*   旧 Job 状态显式映射：`pending → pending`、`running → running`、`completed → succeeded`、`failed → failed`；未知值保留原始值并进入人工核对。
+*   旧 Job 没有可靠触发用户字段，迁移时设置 `trigger_source = 'legacy_import'`、`requested_by = NULL`，不得伪造用户或误标为 system 触发。
+*   旧 `completed_at` 仅在原状态为 completed 时映射到新 `completed_at`。原状态为 failed 且旧完成时间语义无法证明时，将原值保存在迁移元数据中，`failed_at` 留空并记录异常。
+*   旧 Job 的 `document_id` 必须通过旧文档版本映射同时解析出新 `document_id` 和 `document_version_id`；无法唯一解析时停止该记录迁移并报告异常。
 *   旧分析结果仅在来源文档版本和 Job 执行时间等证据能够唯一确认时关联 `job_id`；无法证明的历史分析保留 `job_id = NULL` 并标记 `is_legacy_import = TRUE`，同时记录迁移说明。
 *   旧数据没有的用户 ID 不得伪造。
 *   无法确定来源版本的 AI 分析不得随意绑定到最新版本。
