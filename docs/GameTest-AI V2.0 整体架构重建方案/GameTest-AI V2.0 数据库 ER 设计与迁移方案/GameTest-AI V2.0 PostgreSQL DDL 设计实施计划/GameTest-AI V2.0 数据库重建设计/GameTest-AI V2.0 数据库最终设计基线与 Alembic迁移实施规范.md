@@ -1330,3 +1330,13 @@ PostgreSQL 不会自动为所有外键列创建索引。
 **《GameTest-AI V2.0 全库字段字典与约束矩阵》**
 
 该文档将作为正式编写 PostgreSQL DDL 和 Alembic 迁移脚本的直接依据。
+
+---
+## P1-08 项目审核策略与测试点版本发布门禁基线
+
+- 目标表数量保持 **53 张**；本项仅在既有 `projects` 表增加三个审核策略字段，不新增数据库表，不改变 0001～0008 的表数量和编号。
+- `projects` 增加 `require_ai_review`、`require_reviewer_confirmation`、`require_manual_review` 三个 BOOLEAN 字段；全 NULL 表示未配置，全非 NULL 表示已配置，CHECK 拒绝部分配置。
+- 旧项目迁移时三个字段均置 NULL；项目审核策略必须由有权限的项目管理人员显式配置，未配置时发布拒绝。
+- 发布资格由后端按目标历史版本状态即时派生：Validator 永远 passed；策略要求的 AI Reviewer、多人确认、人工审核均须 approved。
+- 不新增发布资格/发布状态表，不把发布资格加入 `test_point_version_statuses`，不改变既有发布定义和动作。
+- Alembic 实施时在 0002 项目领域迁移中添加字段和 CHECK；发布服务的事务锁、门禁和审计属于应用层实施要求。
