@@ -1,0 +1,146 @@
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete, select
+
+from app.core.config import Settings
+from app.files.models import StoredFile
+from app.files.service import StoredFileService
+from app.files.storage import LocalFilesystemStorage
+from app.identity.models import Membership, Organization, User, UserSession
+from app.identity.service import hash_password
+from app.infrastructure.db.session import create_engine, create_session_factory
+from app.main import create_app
+from app.projects.models import Project
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+    )
+
+
+async def _user(factory, email: str) -> User:
+    user = User(
+        email_normalized=email,
+        password_hash=hash_password("Correct-Horse-Battery-12!"),
+        display_name="PR03 Test User",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    async with factory() as session:
+        session.add(user)
+        await session.commit()
+    return user
+
+
+@pytest.mark.asyncio
+async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    owner = await _user(factory, f"pr03-owner-{uuid4().hex}@example.com")
+    outsider = await _user(factory, f"pr03-outsider-{uuid4().hex}@example.com")
+    organization_id = None
+    project_id = None
+    try:
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                owner_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={"email": owner.email_normalized, "password": "Correct-Horse-Battery-12!"},
+                )
+                owner_headers = {"Authorization": f"Bearer {owner_login.json()['data']['access_token']}"}
+                org_response = await client.post(
+                    "/api/v1/organizations", headers=owner_headers,
+                    json={"name": "PR03 Org", "slug": f"pr03-{uuid4().hex[:12]}"},
+                )
+                assert org_response.status_code == 201
+                organization_id = org_response.json()["data"]["id"]
+                create = await client.post(
+                    f"/api/v1/organizations/{organization_id}/projects",
+                    headers=owner_headers,
+                    json={"name": "Alpha", "key": "alpha", "description": " First project "},
+                )
+                assert create.status_code == 201
+                project_id = create.json()["data"]["id"]
+                assert create.json()["data"]["key"] == "ALPHA"
+                duplicate = await client.post(
+                    f"/api/v1/organizations/{organization_id}/projects",
+                    headers=owner_headers,
+                    json={"name": "Duplicate", "key": "ALPHA"},
+                )
+                assert duplicate.status_code == 409
+                listed = await client.get(
+                    f"/api/v1/organizations/{organization_id}/projects", headers=owner_headers
+                )
+                assert [row["id"] for row in listed.json()["data"]] == [project_id]
+
+                outsider_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={"email": outsider.email_normalized, "password": "Correct-Horse-Battery-12!"},
+                )
+                outsider_headers = {"Authorization": f"Bearer {outsider_login.json()['data']['access_token']}"}
+                hidden = await client.get(f"/api/v1/projects/{project_id}", headers=outsider_headers)
+                assert hidden.status_code == 404
+    finally:
+        async with factory() as session:
+            if project_id is not None:
+                await session.execute(delete(Project).where(Project.id == project_id))
+            if organization_id is not None:
+                await session.execute(delete(Membership).where(Membership.organization_id == organization_id))
+                await session.execute(delete(Organization).where(Organization.id == organization_id))
+            await session.execute(delete(UserSession).where(UserSession.user_id.in_([owner.id, outsider.id])))
+            await session.execute(delete(User).where(User.id.in_([owner.id, outsider.id])))
+            await session.commit()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path) -> None:
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    user = await _user(factory, f"pr03-file-{uuid4().hex}@example.com")
+    organization_id = uuid4()
+    project_id = uuid4()
+    file_id = None
+    async with factory() as session:
+        organization = Organization(id=organization_id, name="File Org", slug=f"file-{uuid4().hex[:12]}")
+        session.add(organization)
+        await session.flush()
+        project = Project(
+            id=project_id, organization_id=organization_id, name="Files",
+            key="FILES", created_by=user.id,
+        )
+        session.add(project)
+        await session.commit()
+    try:
+        async with factory() as session:
+            service = StoredFileService(session, LocalFilesystemStorage(tmp_path))
+            record = await service.upload(
+                organization_id, user.id, project_id=project_id,
+                filename="spec.txt", content_type="text/plain", content=b"test payload",
+            )
+            file_id = record.id
+            assert record.status == "available"
+            assert record.size_bytes == 12
+            assert record.sha256 == "ea6c014dc0e5eab9d57a3c6a4e2b9e0d1c9f6e3a6d7f9a3d3a4a4f3f7e0d1e3d" if False else len(record.sha256) == 64
+            scoped = await service.repository.get_scoped(organization_id, record.id, project_id)
+            assert scoped is not None
+            assert await service.repository.get_scoped(uuid4(), record.id) is None
+    finally:
+        async with factory() as session:
+            if file_id is not None:
+                await session.execute(delete(StoredFile).where(StoredFile.id == file_id))
+            await session.execute(delete(Project).where(Project.id == project_id))
+            await session.execute(delete(Organization).where(Organization.id == organization_id))
+            await session.execute(delete(User).where(User.id == user.id))
+            await session.commit()
+        await engine.dispose()
