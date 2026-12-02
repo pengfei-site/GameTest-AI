@@ -9,17 +9,17 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
-from app.ai_platform.provider_adapters import (
-    AIModelExecutionService,
-    ProviderAdapterRegistry,
-    ProviderCompletion,
-)
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
     PromptTemplate,
     PromptVersion,
+)
+from app.ai_platform.provider_adapters import (
+    AIModelExecutionService,
+    ProviderAdapterRegistry,
+    ProviderCompletion,
 )
 from app.ai_platform.secrets import SecretDecryptionError, create_secret_store
 from app.api.ai_configuration import ProviderCreateRequest

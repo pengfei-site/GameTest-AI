@@ -1,7 +1,5 @@
 import json
 
-import json
-
 import httpx
 import pytest
 
