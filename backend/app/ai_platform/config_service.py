@@ -64,6 +64,10 @@ class AIConfigurationService:
         serialized = json.dumps(
             credentials, ensure_ascii=False, sort_keys=True, separators=(",", ":")
         )
+        if self.secret_store is None:
+            raise HTTPException(
+                status_code=503, detail="AI secret encryption is not configured"
+            )
         envelope = self.secret_store.encrypt(
             serialized,
             associated_data=provider_secret_aad(organization_id, provider_id),
@@ -120,6 +124,10 @@ class AIConfigurationService:
             serialized = json.dumps(
                 credentials, ensure_ascii=False, sort_keys=True, separators=(",", ":")
             )
+            if self.secret_store is None:
+                raise HTTPException(
+                    status_code=503, detail="AI secret encryption is not configured"
+                )
             provider.credential_secret_ref = self.secret_store.encrypt(
                 serialized,
                 associated_data=provider_secret_aad(organization_id, provider.id),
