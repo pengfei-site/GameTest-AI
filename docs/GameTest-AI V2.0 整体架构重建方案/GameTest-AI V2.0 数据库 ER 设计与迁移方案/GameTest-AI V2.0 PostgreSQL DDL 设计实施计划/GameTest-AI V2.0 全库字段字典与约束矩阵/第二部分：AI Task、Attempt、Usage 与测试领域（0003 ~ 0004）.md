@@ -1005,3 +1005,12 @@ Prompt 版本及执行上下文的唯一权威来源为 `ai_prompt_execution_sna
 ## MERGE-02 字段字典同步：0004 test_point_batch_tasks 项目归属
 
 `test_point_batch_tasks` 增加 `project_id UUID NOT NULL`。该字段必须与关联的 test_point_batches 和 ai_tasks 项目一致。复合唯一键为 `UNIQUE (organization_id, project_id, batch_id, ai_task_id)`；批次 FK 使用 `(organization_id,project_id,batch_id)`，Task FK 使用 `(organization_id,project_id,ai_task_id)`。test_point_histories 的来源批次/Task FK 同步使用四列关系键。索引按 `(organization_id,project_id,batch_id,...)` 和 `(organization_id,project_id,ai_task_id)` 建立。source_batch_id/source_ai_task_id 必须成对 NULL 或成对非 NULL。
+
+
+## MERGE-02 字段字典同步：AI Task / Attempt / Event / Usage
+
+- `ai_task_events` 的 Attempt FK 统一为 `(organization_id,task_id,attempt_id)` → `ai_task_attempts(organization_id,task_id,id))。attempt_id 可 NULL，表示 Task 级事件。
+- `ai_usage_records` 的 Attempt FK 必须使用相同三列复合引用，保证 task_id 与 attempt_id 属于同一 Task；attempt_id 不得 UNIQUE。
+- Provider/Model 允许平台 NULL 或同组织作用域；单列 ID FK 保证存在，数据库触发器 NULL-safe 校验作用域与 Model.provider_id。
+- Usage Provider/Model 必须与所属 Attempt 实际调用配置一致。
+- `test_point_batch_tasks` 已增加 project_id，见本部分 MERGE-02 同步条目；所有来源关系必须包含 project_id。
