@@ -181,6 +181,38 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
         assert await worker.heartbeat(attempt_id) is True
         assert await worker.finish_attempt(attempt_id, outcome="succeeded") == "succeeded"
 
+        async with factory() as session:
+            retry_task = await AITaskService(session).create_task(
+                organization_id=organization_id,
+                project_id=None,
+                actor_user_id=user_id,
+                task_type="requirement_analysis",
+                idempotency_key="retry-task-key",
+                endpoint_key="requirements.analyze",
+                request_hash=canonical_request_hash({"retry": True}),
+                business_type="requirement_analysis",
+                business_id=uuid4(),
+                model_config_id=model_id,
+                prompt_version_id=prompt_id,
+                execution_snapshot={"model_code": "test-model", "prompt_version": 1},
+            )
+            retry_task_id = retry_task.id
+
+        retry_claim = await worker.claim_one()
+        assert retry_claim is not None
+        retry_claimed_task_id, retry_attempt_id = retry_claim
+        assert retry_claimed_task_id == retry_task_id
+        assert (
+            await worker.finish_attempt(
+                retry_attempt_id,
+                outcome="failed",
+                retryable=True,
+                error_code="TEMPORARY_PROVIDER_ERROR",
+            )
+            == "queued"
+        )
+        assert await worker.claim_one() is None
+
         class RecordingPublisher:
             def __init__(self) -> None:
                 self.task_ids: list[UUID] = []
@@ -190,8 +222,8 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
 
         publisher = RecordingPublisher()
         dispatcher = OutboxDispatcher(factory, publisher)
-        assert await dispatcher.dispatch_once(batch_size=10) == 2
-        assert set(publisher.task_ids) == {task_id, second_task_id}
+        assert await dispatcher.dispatch_once(batch_size=10) == 3
+        assert set(publisher.task_ids) == {task_id, second_task_id, retry_task_id}
 
         async with factory() as session:
             events = list(
