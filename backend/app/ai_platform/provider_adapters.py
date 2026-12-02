@@ -275,6 +275,10 @@ class AIModelExecutionService:
             model_code = str(execution_snapshot["model_code"])
             raw_parameters = execution_snapshot.get("model_parameters")
             parameters = dict(raw_parameters) if isinstance(raw_parameters, dict) else {}
+            raw_capabilities = execution_snapshot.get("model_capabilities")
+            capabilities = raw_capabilities if isinstance(raw_capabilities, dict) else {}
+            if capabilities.get("json_mode") is True:
+                parameters.setdefault("response_format", {"type": "json_object"})
         except (KeyError, TypeError, ValueError):
             raise ProviderExecutionError(
                 "AI_EXECUTION_SNAPSHOT_INVALID",
