@@ -157,6 +157,8 @@ def _service(
     session: AsyncSession,
     settings: Settings,
 ) -> AIConfigurationService:
+    if settings.ai_secret_encryption_key is None:
+        return AIConfigurationService(session)
     try:
         return AIConfigurationService(session, create_secret_store(settings))
     except SecretStoreError as exc:
