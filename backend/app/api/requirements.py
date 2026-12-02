@@ -259,7 +259,13 @@ async def list_analyses(
 
 
 @router.get("/projects/{project_id}/analyses/{analysis_id}")
-async def get_analysis(project_id: UUID, analysis_id: UUID, request: Request, principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)], session: Annotated[AsyncSession, Depends(get_session)]) -> dict[str, object]:
+async def get_analysis(
+    project_id: UUID,
+    analysis_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.read")
     item = await RequirementService(session).get_analysis(organization_id, project_id, analysis_id)
     return {"data": _analysis(item), "meta": _meta(request)}
