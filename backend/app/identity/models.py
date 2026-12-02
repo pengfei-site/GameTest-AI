@@ -60,7 +60,11 @@ class Permission(Base):
 class Role(Base):
     __tablename__ = "roles"
     __table_args__ = (
-        CheckConstraint("(is_system = true AND organization_id IS NULL) OR (is_system = false AND organization_id IS NOT NULL)", name="system_scope"),
+        CheckConstraint(
+            "(is_system = true AND organization_id IS NULL) "
+            "OR (is_system = false AND organization_id IS NOT NULL)",
+            name="system_scope",
+        ),
         Index("uq_roles_system_code", "code", unique=True, postgresql_where=text("organization_id IS NULL")),
         Index("uq_roles_org_code", "organization_id", "code", unique=True, postgresql_where=text("organization_id IS NOT NULL")),
     )
