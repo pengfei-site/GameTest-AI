@@ -431,7 +431,7 @@ Test Point Batch #1
 - 只有该版本最新 validation_group_id 的最终状态为 passed，才表示版本校验通过。新版本不得继承旧版本的通过结果。
 - 手动重新校验创建新 validation_group_id；旧轮次保留。无法证明历史校验数据绑定具体测试点版本时执行空迁移。
 
-## 4.4 测试点当前历史版本
+## 4.7 测试点当前历史版本
 
 `test_points.current_history_id` 必须引用属于自身的历史版本。
 
