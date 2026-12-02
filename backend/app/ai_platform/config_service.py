@@ -267,6 +267,35 @@ class AIConfigurationService:
         await self.session.refresh(version)
         return template, version
 
+    async def update_prompt_template(
+        self,
+        *,
+        organization_id: UUID,
+        prompt_template_id: UUID,
+        name: str | None = None,
+        description: str | None = None,
+        is_enabled: bool | None = None,
+    ) -> PromptTemplate:
+        template = await self.session.scalar(
+            select(PromptTemplate)
+            .where(
+                PromptTemplate.id == prompt_template_id,
+                PromptTemplate.organization_id == organization_id,
+            )
+            .with_for_update()
+        )
+        if template is None:
+            raise HTTPException(status_code=404, detail="Organization prompt template not found")
+        if name is not None:
+            template.name = name.strip()
+        if description is not None:
+            template.description = description
+        if is_enabled is not None:
+            template.is_enabled = is_enabled
+        await self.session.commit()
+        await self.session.refresh(template)
+        return template
+
     async def list_prompt_versions(
         self, organization_id: UUID, prompt_template_id: UUID
     ) -> list[PromptVersion]:
@@ -315,7 +344,13 @@ class AIConfigurationService:
             created_by=actor_user_id,
         )
         self.session.add(version)
-        await self.session.commit()
+        try:
+            await self.session.commit()
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise HTTPException(
+                status_code=409, detail="Prompt version could not be created"
+            ) from exc
         await self.session.refresh(version)
         return version
 
