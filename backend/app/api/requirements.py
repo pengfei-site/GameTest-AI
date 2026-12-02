@@ -273,10 +273,14 @@ async def list_questions(
     data = []
     for item in items:
         event = item["latest_event"]
-        data.append({
-            **item,
-            "latest_event": _event(event) if isinstance(event, QuestionResolutionEvent) else None,
-        })
+        data.append(
+            {
+                **item,
+                "latest_event": _event(event)
+                if isinstance(event, QuestionResolutionEvent)
+                else None,
+            }
+        )
     return {"data": data, "meta": _meta(request)}
 
 
