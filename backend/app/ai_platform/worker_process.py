@@ -49,6 +49,7 @@ async def run_worker_process() -> None:
             session_factory,
             poll_interval_seconds=settings.ai_worker_poll_interval_seconds,
             heartbeat_interval_seconds=settings.ai_worker_heartbeat_interval_seconds,
+            task_type="requirement_analysis",
         )
         dispatcher = OutboxDispatcher(
             session_factory,
