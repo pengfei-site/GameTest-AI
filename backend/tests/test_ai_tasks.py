@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -255,6 +256,35 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             )
             assert len(outbox) == 1
             assert len(idem) == 1
+
+        concurrent_business_id = uuid4()
+        concurrent_hash = canonical_request_hash({"concurrent_idempotency": True})
+
+        async def create_concurrent_task() -> UUID:
+            async with factory() as concurrent_session:
+                item = await AITaskService(concurrent_session).create_task(
+                    organization_id=organization_id,
+                    project_id=None,
+                    actor_user_id=user_id,
+                    task_type="requirement_analysis",
+                    idempotency_key="concurrent-idempotency-key",
+                    endpoint_key="requirements.analyze",
+                    request_hash=concurrent_hash,
+                    business_type="requirement_analysis",
+                    business_id=concurrent_business_id,
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_id,
+                    execution_snapshot={"model_code": "test-model"},
+                )
+                return item.id
+
+        concurrent_ids = await asyncio.gather(
+            create_concurrent_task(), create_concurrent_task()
+        )
+        assert concurrent_ids[0] == concurrent_ids[1]
+        async with factory() as session:
+            cancelled = await AITaskService(session).request_cancel(concurrent_ids[0])
+            assert cancelled.status == "cancelled"
     finally:
         await engine.dispose()
 
