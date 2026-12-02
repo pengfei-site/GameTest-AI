@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     auth_access_token_ttl_minutes: int = Field(default=30, ge=5, le=1440)
     file_storage_local_root: Path = Path("./var/files")
     file_deleted_retention_days: int = Field(default=7, ge=1, le=3650)
+    ai_secret_encryption_key: SecretStr | None = None
+    ai_secret_encryption_key_version: str = Field(default="v1", min_length=1, max_length=32)
 
 
 @lru_cache

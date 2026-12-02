@@ -43,3 +43,13 @@ def test_deleted_file_retention_must_be_positive() -> None:
             auth_jwt_secret="test-secret",
             file_deleted_retention_days=0,
         )
+
+
+def test_ai_secret_encryption_configuration_is_optional_until_ai_secrets_are_enabled() -> None:
+    settings = Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
+    )
+    assert settings.ai_secret_encryption_key is None
+    assert settings.ai_secret_encryption_key_version == "v1"
