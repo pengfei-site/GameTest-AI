@@ -227,6 +227,19 @@ class AITaskService:
             task.cancel_requested_at = now
         task.error_code = error_code
         task.error_message = error_message
+        if previous_status == "queued" and target_status == "cancelled":
+            pending_outbox = await self.session.execute(
+                select(OutboxEvent)
+                .where(
+                    OutboxEvent.task_id == task_id,
+                    OutboxEvent.status.in_({"pending", "dispatching"}),
+                )
+                .with_for_update()
+            )
+            for outbox_event in pending_outbox.scalars():
+                outbox_event.status = "failed"
+                outbox_event.lease_until = None
+                outbox_event.last_error = "Task cancelled before dispatch"
         await self.append_event(
             task_id,
             event_type,
