@@ -5,8 +5,9 @@
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
 - 最新通过 Backend CI 的代码提交：`b606881e3d3fa32e27c788318572d39c6d41701a`
-- 本记录更新前当前分支 HEAD：`b606881e3d3fa32e27c788318572d39c6d41701a`
-- 本次记录同步提交：见本文件最新 Git 历史；同步内容不改变后端代码
+- 第一批最新通过 Backend CI 的代码提交：`b606881e3d3fa32e27c788318572d39c6d41701a`
+- 第二批当前待验收 HEAD：`4f9be8675970d0b94fe348e8e34ac86c47017f07`
+- 本次记录更新只同步实施进度与验收状态，不改变后端代码
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
 ## 1. 阶段目标
@@ -94,6 +95,23 @@
 - 新增 `backend/tests/test_ai_tasks.py`，覆盖 request hash 稳定性、幂等重复/冲突、事件序号、Worker claim/heartbeat/finish、Outbox 投递与 retry backoff。
 - 字段字典已同步 execution_snapshot、available_at、Attempt heartbeat/lease 字段。
 
+### 4.4 Provider / Model / Prompt Service 与 API（第二批初版）
+
+- 新增 `backend/app/ai_platform/config_service.py`：
+  - Provider Catalog 查询；组织 Provider Config 列表、创建和更新。
+  - Model Config 列表、创建和更新；创建时验证 Provider 属于同一组织且处于 active。
+  - Prompt Template 列表（组织模板 + 只读系统模板）、创建模板并原子创建 v1、追加新 Prompt Version。
+  - 追加 Prompt Version 时锁定模板行并计算版本号；Prompt Version 仍由 PostgreSQL trigger 强制不可变。
+- 新增 `backend/app/api/ai_configuration.py` 并注册路由：
+  - `GET /ai/providers/catalog`
+  - `GET/POST /organizations/{org_id}/ai/providers`、`PATCH .../ai/providers/{provider_config_id}`
+  - `GET/POST /organizations/{org_id}/ai/models`、`PATCH .../ai/models/{model_config_id}`
+  - `GET/POST /organizations/{org_id}/prompts`、`GET/POST .../prompts/{prompt_template_id}/versions`
+- 新增 Migration `0009_ai_config_permissions`，为 Owner、Admin、Test Lead 分配 `ai_config.read` / `ai_config.manage`。
+- Provider credentials 只接受写入；通过 AES-256-GCM SecretStore 加密，AAD 绑定 organization_id、provider_config_id 和 credentials secret 名称。API 只返回 `credential_configured`，不返回密文或明文；无密钥时允许读取 catalog/config，但凭据写入 fail closed。
+- 新增 `backend/tests/test_ai_configuration.py`，覆盖 Service、API 路由注册、凭据不泄露、组织数据隔离和 Prompt Version 递增。
+- 同步 `docs/openapi-v2.yaml` 的 Provider / Model / Prompt API 契约。该第二批代码和合约变更尚未取得 CI 验收，不得视为已通过。
+
 ## 5. CI 与验证证据
 
 ### SecretStore 切片
@@ -137,22 +155,21 @@
 
 ### 当前未执行/未验证
 
-- 未接真实 Provider API 或外部模型。
-- 未实现 Provider/Model/Prompt 的完整 Service/API。
+- 第二批当前 HEAD `4f9be8675970d0b94fe348e8e34ac86c47017f07` 尚未取得 Backend CI 结果；本次通过 GitHub 内容接口提交后未观察到对应 Actions run。
+- 第二批更新后的 `docs/openapi-v2.yaml` 尚未取得 OpenAPI Contract CI 结果；此前 #46922817912 校验的是旧合约版本。
 - 尚未将需求分析创建流程改为 queued Analysis + AITask + Outbox + Idempotency 原子提交；真实 RequirementAnalysis 异步集成未完成。
 - 尚未实现可运行的常驻 Worker/Dispatcher 进程入口、调度部署配置与运行监控。
 - 未完成 SSE 实时任务事件流。
 - 未执行生产环境密钥注入、轮换或灾备演练。
-- OpenAPI 任务查询/取消路径已由 #46922817912 成功校验；后续只在合约文件发生变化时重新运行。
 
 ## 6. 剩余实施顺序
 
-1. **第二批（当前开始）：** Provider Config / Model Config / Prompt Template / Prompt Version Service 与 API，完善权限、租户隔离与密钥 AAD 管理。
-2. 补强任务创建/查询/取消 API 的契约、幂等并发与权限测试。
+1. 完成第二批当前 HEAD 的 Backend CI 和 OpenAPI Contract CI，修复检查或测试发现的问题。
+2. 补强配置 API 的租户/RBAC/并发测试，并完善 Provider / Model / Prompt API 契约。
 3. Provider adapter interface 与至少一个真实兼容协议实现；网络调用不得处于长 DB 事务。
-5. RequirementAnalysis 真实异步任务：创建 queued analysis + task + outbox + idempotency 原子提交；Worker 成功后落 analysis snapshot/questions；失败/取消状态一致。
-6. 实现常驻 Worker/Dispatcher 进程入口、配置、监控与部署/故障恢复说明；补并发、崩溃恢复和重复投递测试。
-7. 完成 OpenAPI、字段字典、架构/时序文档与全阶段验收。
+4. RequirementAnalysis 真实异步任务：创建 queued analysis + task + outbox + idempotency 原子提交；Worker 成功后落 analysis snapshot/questions；失败/取消状态一致。
+5. 实现常驻 Worker/Dispatcher 进程入口、配置、监控与部署/故障恢复说明；补并发、崩溃恢复和重复投递测试。
+6. 完成 SSE 实时事件流、字段字典、架构/时序文档与全阶段验收。
 
 ## 7. 阶段验收门槛
 
