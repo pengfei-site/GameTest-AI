@@ -4,7 +4,7 @@
 **文档状态：** DDL 设计稿  
 **迁移编号：** `0004_test_point_domain`  
 **目标数据库：** PostgreSQL 16+  
-**目标表数量：** 10 张
+**目标表数量：** 11 张
 
 ---
 
@@ -42,7 +42,10 @@ projects
                     └── test_point_histories
                             ├── test_point_sources
                             │       └── requirement_analyses
-                            └── test_point_version_statuses
+                            ├── test_point_version_statuses
+                            └── ai_task_regeneration_sources
+                                    ├── 新 Task / 新批次
+                                    └── 来源 Task / 来源批次 / 来源历史版本
 ```
 
 设计原则：
