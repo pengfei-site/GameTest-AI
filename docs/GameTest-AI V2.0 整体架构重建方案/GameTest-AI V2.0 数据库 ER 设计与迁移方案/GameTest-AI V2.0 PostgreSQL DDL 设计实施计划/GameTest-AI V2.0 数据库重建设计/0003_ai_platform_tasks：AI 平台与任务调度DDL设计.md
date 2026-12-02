@@ -1449,6 +1449,8 @@ ai_providers.created_by、ai_providers.updated_by、ai_tasks.requested_by 均为
 
 ## MERGE-02 可执行触发器规范：Provider / Model 作用域一致性
 
+**优先级说明：** 本节及后续 MERGE-02 规则统一替代第四章“建议将 Provider/Model 关系进一步改为复合外键”的早期建议。由于 Provider/Model 的 organization_id 可为 NULL 表示平台资源，最终采用单列 ID FK + NULL-safe 作用域触发器；Task/Attempt/Usage 与 Task 的组织/项目/Attempt 关系仍必须使用可表达的复合 FK。
+
 以下触发器为平台 NULL 与组织作用域共存时的数据库强制约束。它们与上方单列 ID 外键配套：单列 FK 保证引用目标存在，触发器负责 NULL-safe 作用域比较。不得保留会错误拒绝平台配置的 `(provider_id,organization_id)` / `(model_config_id,organization_id)` 普通复合 FK 作为唯一约束。
 
 ```sql
