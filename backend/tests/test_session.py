@@ -43,7 +43,7 @@ async def test_session_rolls_back_when_request_fails() -> None:
 
         async with app.router.lifespan_context(app):
             async with AsyncClient(
-                transport=ASGITransport(app=app),
+                transport=ASGITransport(app=app, raise_app_exceptions=False),
                 base_url="http://test",
             ) as client:
                 response = await client.post("/_test/rollback")
