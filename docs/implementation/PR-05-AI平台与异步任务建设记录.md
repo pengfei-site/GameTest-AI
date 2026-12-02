@@ -137,21 +137,19 @@
 
 ### 当前未执行/未验证
 
-- 尚未接真实 Provider API 或外部模型。
 - 未接真实 Provider API 或外部模型。
 - 未实现 Provider/Model/Prompt 的完整 Service/API。
 - 尚未将需求分析创建流程改为 queued Analysis + AITask + Outbox + Idempotency 原子提交；真实 RequirementAnalysis 异步集成未完成。
 - 尚未实现可运行的常驻 Worker/Dispatcher 进程入口、调度部署配置与运行监控。
 - 未完成 SSE 实时任务事件流。
 - 未执行生产环境密钥注入、轮换或灾备演练。
-- OpenAPI 文档已补任务查询/取消路径，但该更新尚未取得新的 OpenAPI Contract CI 证据。
+- OpenAPI 任务查询/取消路径已由 #46922817912 成功校验；后续只在合约文件发生变化时重新运行。
 
 ## 6. 剩余实施顺序
 
 1. **第二批（当前开始）：** Provider Config / Model Config / Prompt Template / Prompt Version Service 与 API，完善权限、租户隔离与密钥 AAD 管理。
-2. Provider adapter interface 与至少一个真实兼容协议实现；网络调用不得处于长 DB 事务。
-3. 补强任务创建/查询/取消 API 的契约、幂等并发与权限测试。
-4. Provider adapter interface 与至少一个真实兼容协议实现；网络调用不得处于长 DB 事务。
+2. 补强任务创建/查询/取消 API 的契约、幂等并发与权限测试。
+3. Provider adapter interface 与至少一个真实兼容协议实现；网络调用不得处于长 DB 事务。
 5. RequirementAnalysis 真实异步任务：创建 queued analysis + task + outbox + idempotency 原子提交；Worker 成功后落 analysis snapshot/questions；失败/取消状态一致。
 6. 实现常驻 Worker/Dispatcher 进程入口、配置、监控与部署/故障恢复说明；补并发、崩溃恢复和重复投递测试。
 7. 完成 OpenAPI、字段字典、架构/时序文档与全阶段验收。
