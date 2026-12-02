@@ -14,14 +14,14 @@ router = APIRouter(tags=["Projects"])
 
 
 class ProjectCreateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=160)
     key: str = Field(pattern=r"^[A-Za-z0-9_-]{2,32}$")
     description: str | None = None
 
 
 class ProjectUpdateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str | None = Field(default=None, min_length=1, max_length=160)
     description: str | None = None
     status: str | None = Field(default=None, pattern=r"^(active|archived)$")
