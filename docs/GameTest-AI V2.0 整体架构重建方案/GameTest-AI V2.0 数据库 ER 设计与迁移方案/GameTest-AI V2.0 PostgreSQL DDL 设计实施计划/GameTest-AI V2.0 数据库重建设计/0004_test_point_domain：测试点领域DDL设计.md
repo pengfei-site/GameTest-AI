@@ -405,8 +405,8 @@ CREATE TABLE test_point_histories (
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_test_point_histories_batch
-        FOREIGN KEY (organization_id, source_batch_id)
-        REFERENCES test_point_batches(organization_id, id)
+        FOREIGN KEY (organization_id, project_id, source_batch_id)
+        REFERENCES test_point_batches(organization_id, project_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_test_point_histories_created_by
@@ -1202,7 +1202,11 @@ CREATE TABLE test_point_manual_reviews (
         REFERENCES test_point_histories (organization_id, project_id, test_point_id, id)
         ON DELETE RESTRICT,
     CONSTRAINT fk_test_point_manual_reviews_reviewer
-        FOREIGN KEY (reviewer_user_id) REFERENCES users (id) ON DELETE RESTRICT
+        FOREIGN KEY (reviewer_user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_test_point_manual_reviews_membership
+        FOREIGN KEY (organization_id, reviewer_user_id)
+        REFERENCES memberships (organization_id, user_id)
+        ON DELETE RESTRICT
 );
 CREATE INDEX idx_test_point_manual_reviews_history
     ON test_point_manual_reviews
@@ -1238,6 +1242,10 @@ CREATE TABLE test_point_reviewer_confirmations (
         ON DELETE RESTRICT,
     CONSTRAINT fk_test_point_reviewer_confirmations_reviewer
         FOREIGN KEY (reviewer_user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_test_point_reviewer_confirmations_membership
+        FOREIGN KEY (organization_id, reviewer_user_id)
+        REFERENCES memberships (organization_id, user_id)
+        ON DELETE RESTRICT,
     CONSTRAINT ck_test_point_reviewer_confirmations_time
         CHECK (
             (confirmation_status = 'pending' AND confirmed_at IS NULL)
@@ -1320,6 +1328,10 @@ CREATE TABLE test_point_validations (
         ON DELETE RESTRICT,
     CONSTRAINT fk_test_point_validations_triggered_by
         FOREIGN KEY (triggered_by) REFERENCES users (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_test_point_validations_trigger_membership
+        FOREIGN KEY (organization_id, triggered_by)
+        REFERENCES memberships (organization_id, user_id)
+        ON DELETE RESTRICT,
     CONSTRAINT ck_test_point_validations_attempt CHECK
         (attempt_number > 0 AND ((attempt_number = 1 AND retry_of_validation_id IS NULL AND trigger_type IN ('manual_update', 'manual_retry')) OR (attempt_number > 1 AND retry_of_validation_id IS NOT NULL AND trigger_type = 'system_retry'))),
     CONSTRAINT ck_test_point_validations_time CHECK
