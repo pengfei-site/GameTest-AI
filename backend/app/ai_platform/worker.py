@@ -61,18 +61,18 @@ class OutboxDispatcher:
                 retry_delay = min(5 * (2 ** min(attempt_count - 1, 10)), 3600)
                 async with self.session_factory() as session:
                     async with session.begin():
-                        event = await session.scalar(
+                        updated_event = await session.scalar(
                             select(OutboxEvent).where(OutboxEvent.id == event_id).with_for_update()
                         )
-                        if event is None or event.status != "dispatching":
+                        if updated_event is None or updated_event.status != "dispatching":
                             continue
-                        event.last_error = type(exc).__name__
-                        event.lease_until = None
-                        if event.attempt_count >= self.max_attempts:
-                            event.status = "failed"
+                        updated_event.last_error = type(exc).__name__
+                        updated_event.lease_until = None
+                        if updated_event.attempt_count >= self.max_attempts:
+                            updated_event.status = "failed"
                         else:
-                            event.status = "pending"
-                            event.next_attempt_at = datetime.now(UTC) + timedelta(
+                            updated_event.status = "pending"
+                            updated_event.next_attempt_at = datetime.now(UTC) + timedelta(
                                 seconds=retry_delay
                             )
             else:
@@ -81,11 +81,11 @@ class OutboxDispatcher:
                         event = await session.scalar(
                             select(OutboxEvent).where(OutboxEvent.id == event_id).with_for_update()
                         )
-                        if event is not None and event.status == "dispatching":
-                            event.status = "dispatched"
-                            event.dispatched_at = datetime.now(UTC)
+                        if updated_event is not None and updated_event.status == "dispatching":
+                            updated_event.status = "dispatched"
+                            updated_event.dispatched_at = datetime.now(UTC)
                             event.lease_until = None
-                            event.last_error = None
+                            updated_event.last_error = None
         return len(claimed_ids)
 
 
