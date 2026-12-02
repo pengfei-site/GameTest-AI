@@ -342,8 +342,8 @@ CREATE TABLE ai_model_configs (
         UNIQUE (id, organization_id),
 
     CONSTRAINT fk_ai_model_configs_provider
-        FOREIGN KEY (provider_id, organization_id)
-        REFERENCES ai_providers(id, organization_id)
+        FOREIGN KEY (provider_id)
+        REFERENCES ai_providers(id)
         ON DELETE RESTRICT,
 
     CONSTRAINT ck_ai_model_context_window
@@ -541,13 +541,13 @@ CREATE TABLE ai_tasks (
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_tasks_model_config
-        FOREIGN KEY (model_config_id, organization_id)
-        REFERENCES ai_model_configs(id, organization_id)
+        FOREIGN KEY (model_config_id)
+        REFERENCES ai_model_configs(id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_tasks_provider
-        FOREIGN KEY (provider_id, organization_id)
-        REFERENCES ai_providers(id, organization_id)
+        FOREIGN KEY (provider_id)
+        REFERENCES ai_providers(id)
         ON DELETE RESTRICT,
 
     CONSTRAINT ck_ai_tasks_attempt_count
@@ -1443,6 +1443,138 @@ ai_providers.created_by、ai_providers.updated_by、ai_tasks.requested_by 均为
 - 为支持 0007 的复合外键，`ai_task_attempts` 增加候选键 `UNIQUE (organization_id, task_id, id)`。该键不改变 Attempt 编号唯一性，也不改变一个 Task 多个 Attempt 的基数。
 - 每个 Prompt-managed Attempt 必须恰有一条 Snapshot；`UNIQUE (attempt_id)` 保证最多一条，Attempt 与快照的创建必须由服务在同一事务中保证至少一条。历史迁移记录若缺乏 Prompt 证据，不补造 Snapshot。
 - 每个 Attempt 仍可有多条 Usage；Snapshot 的一对一归属不得扩展为 Usage 唯一约束。
+
+## MERGE-02 可执行触发器规范：Provider / Model 作用域一致性
+
+以下触发器为平台 NULL 与组织作用域共存时的数据库强制约束。它们与上方单列 ID 外键配套：单列 FK 保证引用目标存在，触发器负责 NULL-safe 作用域比较。不得保留会错误拒绝平台配置的 `(provider_id,organization_id)` / `(model_config_id,organization_id)` 普通复合 FK 作为唯一约束。
+
+```sql
+CREATE OR REPLACE FUNCTION enforce_ai_model_provider_scope()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_provider_org UUID;
+BEGIN
+    SELECT organization_id INTO v_provider_org
+      FROM ai_providers
+     WHERE id = NEW.provider_id
+     FOR KEY SHARE;
+
+    IF NOT FOUND OR v_provider_org IS DISTINCT FROM NEW.organization_id THEN
+        RAISE EXCEPTION 'AI model and provider scope mismatch'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_ai_model_provider_scope
+BEFORE INSERT OR UPDATE OF organization_id, provider_id
+ON ai_model_configs
+FOR EACH ROW EXECUTE FUNCTION enforce_ai_model_provider_scope();
+
+
+CREATE OR REPLACE FUNCTION enforce_ai_task_ai_config_scope()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_provider_org UUID;
+    v_model_org UUID;
+    v_model_provider UUID;
+BEGIN
+    IF NEW.provider_id IS NOT NULL THEN
+        SELECT organization_id INTO v_provider_org
+          FROM ai_providers WHERE id = NEW.provider_id FOR KEY SHARE;
+        IF NOT FOUND OR (v_provider_org IS NOT NULL AND v_provider_org <> NEW.organization_id) THEN
+            RAISE EXCEPTION 'AI Task Provider is outside task organization'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+
+    IF NEW.model_config_id IS NOT NULL THEN
+        SELECT organization_id, provider_id
+          INTO v_model_org, v_model_provider
+          FROM ai_model_configs WHERE id = NEW.model_config_id FOR KEY SHARE;
+        IF NOT FOUND OR (v_model_org IS NOT NULL AND v_model_org <> NEW.organization_id) THEN
+            RAISE EXCEPTION 'AI Task Model is outside task organization'
+                USING ERRCODE = '23514';
+        END IF;
+        IF NEW.provider_id IS NOT NULL AND NEW.provider_id <> v_model_provider THEN
+            RAISE EXCEPTION 'AI Task Provider does not own selected Model'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_ai_task_ai_config_scope
+BEFORE INSERT OR UPDATE OF organization_id, provider_id, model_config_id
+ON ai_tasks
+FOR EACH ROW EXECUTE FUNCTION enforce_ai_task_ai_config_scope();
+
+
+CREATE OR REPLACE FUNCTION enforce_ai_attempt_ai_config_scope()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_task_provider UUID;
+    v_task_model UUID;
+    v_provider_org UUID;
+    v_model_org UUID;
+    v_model_provider UUID;
+BEGIN
+    SELECT provider_id, model_config_id
+      INTO v_task_provider, v_task_model
+      FROM ai_tasks
+     WHERE organization_id = NEW.organization_id
+       AND id = NEW.task_id
+     FOR KEY SHARE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'AI Attempt parent Task does not exist'
+            USING ERRCODE = '23503';
+    END IF;
+
+    IF NEW.provider_id IS NOT NULL THEN
+        SELECT organization_id INTO v_provider_org
+          FROM ai_providers WHERE id = NEW.provider_id FOR KEY SHARE;
+        IF NOT FOUND OR (v_provider_org IS NOT NULL AND v_provider_org <> NEW.organization_id) THEN
+            RAISE EXCEPTION 'AI Attempt Provider is outside task organization'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+
+    IF NEW.model_config_id IS NOT NULL THEN
+        SELECT organization_id, provider_id
+          INTO v_model_org, v_model_provider
+          FROM ai_model_configs WHERE id = NEW.model_config_id FOR KEY SHARE;
+        IF NOT FOUND OR (v_model_org IS NOT NULL AND v_model_org <> NEW.organization_id) THEN
+            RAISE EXCEPTION 'AI Attempt Model is outside task organization'
+                USING ERRCODE = '23514';
+        END IF;
+        IF NEW.provider_id IS DISTINCT FROM v_model_provider THEN
+            RAISE EXCEPTION 'AI Attempt Provider does not own selected Model'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+
+    IF v_task_provider IS NOT NULL AND NEW.provider_id IS DISTINCT FROM v_task_provider THEN
+        RAISE EXCEPTION 'AI Attempt Provider differs from Task pinned Provider'
+            USING ERRCODE = '23514';
+    END IF;
+    IF v_task_model IS NOT NULL AND NEW.model_config_id IS DISTINCT FROM v_task_model THEN
+        RAISE EXCEPTION 'AI Attempt Model differs from Task pinned Model'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_ai_attempt_ai_config_scope
+BEFORE INSERT OR UPDATE OF organization_id, task_id, provider_id, model_config_id
+ON ai_task_attempts
+FOR EACH ROW EXECUTE FUNCTION enforce_ai_attempt_ai_config_scope();
+```
+
+**并发与可变性补充：** Provider/Model 的 organization_id 与 Model.provider_id 在被 Task/Attempt/Usage 引用后不得通过普通 UPDATE 改变作用域或 Provider 归属；相关配置需要迁移时采用新记录，不原位改变历史引用。Usage 的 provider_id/model_config_id 必须与所属 Attempt 实际值一致，使用 BEFORE INSERT 触发器或等价约束触发器验证。
 
 ## MERGE-02 补充：AI 执行链租户约束
 
