@@ -180,39 +180,40 @@
 
 迁移时应保留整个 JSON 结构，不应只抽取部分业务规则而丢弃原始内容。
 
-## 3.4 requirement\_analysis\_jobs → ai\_tasks
+## 3.4 requirement\_analysis\_jobs → requirement\_analysis\_jobs
 
 旧表记录数：1
 
+旧业务 Job 迁移为 V2.0 独立业务 Job，不得映射成 AI Task。
+
 | 旧字段 | 新字段 | 迁移方式 | 说明 |
 | --- | --- | --- | --- |
-| id | id | TRANSFORM | 旧 ID 映射 |
-| project\_id | project\_id | TRANSFORM | 项目关联 |
-| document\_id | source\_document\_id / 输入快照 | REVIEW | 需结合新任务输入快照结构 |
-| status | status | TRANSFORM | 状态映射 |
-| error\_message | error\_message | DIRECT | 保留原错误信息 |
-| created\_at | created\_at | TRANSFORM | 时间转换 |
-| updated\_at | updated\_at | TRANSFORM | 时间转换 |
-| completed\_at | completed\_at | TRANSFORM | 时间转换 |
+| id | id | TRANSFORM | 通过迁移 ID Map 保留旧 Job 与新 UUID 的映射 |
+| project\_id | project\_id | TRANSFORM | 通过项目 ID Map 转换 |
+| document\_id | document\_id + document\_version\_id | TRANSFORM / REVIEW | 必须通过旧文档版本映射同时解析文档主体与具体版本；无法唯一解析时停止该记录并报告 |
+| status | status | TRANSFORM | pending→pending、running→running、completed→succeeded、failed→failed；未知状态保留原值并人工核对 |
+| error\_message | error\_message | DIRECT | 保留原错误信息，不将空字符串伪装成新的错误 |
+| created\_at | created\_at | TRANSFORM | 保留原时间并统一时区 |
+| updated\_at | updated\_at | TRANSFORM | 保留原时间并统一时区 |
+| completed\_at | completed\_at / failed\_at | TRANSFORM / REVIEW | completed 状态映射为 completed_at；failed 状态只有在旧服务语义可证明时才映射 failed_at，否则原值保留在迁移元数据 |
 
-需要新增或初始化：
+新增字段：
 
-| 新字段 | 处理方式 |
-| --- | --- |
-| organization\_id | DERIVED |
-| task\_type | DERIVED / REVIEW |
-| input\_snapshot | UNKNOWN / REVIEW |
-| priority | NEW |
-| idempotency\_key | UNKNOWN |
-| attempt\_count | UNKNOWN |
-| created\_by | UNKNOWN |
+| 新字段 | 处理方式 | 说明 |
+| --- | --- | --- |
+| organization\_id | DERIVED | 从所属项目映射得到 |
+| trigger\_source | NEW | 固定为 `legacy_import`，旧表没有可靠触发来源信息 |
+| trigger\_metadata | NEW | 保存来源表、来源 ID、原始状态等迁移上下文，不放密钥 |
+| requested\_by | UNKNOWN | 保持 NULL；旧表没有可靠发起用户字段，不得伪造 |
+| failed\_at | REVIEW | 只有旧 completed_at 的失败时间语义可以证明时才填写 |
 
-注意：
+迁移要求：
 
-*   旧库只存在 1 条任务记录，状态为 completed。
-*   不得根据任务存在就补造 ai\_task\_attempts。
-*   不得补造模型调用记录和 AI Usage。
-*   旧任务的任务类型可根据旧表来源识别为需求分析，但具体任务枚举值必须与 V2.0 字典统一。
+1. 旧 Job 的唯一记录迁移为一条 `requirement_analysis_jobs`，保留原 ID 映射、项目、文档版本、状态及时间信息。
+2. 旧库没有独立 AI Task、Attempt、Event 或 Usage 明细，因此该 Job 不创建任何 AI Task 或 Attempt；相关目标记录数为 0。
+3. 旧库 8 条 `requirement_analyses` 全部保留。只有在文档版本和执行时间等证据能够唯一确认时，才将分析记录的 `job_id` 指向该 Job。
+4. 无法证明 Job 与某条历史分析关联时，分析记录设置 `job_id = NULL`、`is_legacy_import = TRUE`，并写入迁移异常说明；不得把全部历史分析强行关联到唯一旧 Job。
+5. 新建分析不适用 legacy 例外，必须绑定一个新 Job。
 
 ## 3.5 requirement\_analysis\_question\_resolutions → requirement\_question\_resolutions
 
