@@ -5,7 +5,7 @@
 *   **文档类型**：全库数据库整合审查
 *   **覆盖迁移**：0001～0008
 *   **目标数据库**：PostgreSQL 16+
-*   **目标表数量**：51 张
+*   **目标表数量**：52 张
 *   **旧数据库**：SQLite，实际 16 张表
 *   **当前状态**：全库整合审查中
 *   **实施限制**：当前阶段只进行设计，不修改代码、不执行 DDL、不操作 GitHub
@@ -60,7 +60,7 @@
 
 ---
 
-# 二、51 张目标表最终清单
+# 二、52 张目标表最终清单
 
 ## 2.1 0001\_identity\_organization：身份与组织
 
@@ -107,7 +107,7 @@
 
 ## 2.4 0004\_test\_point\_domain：测试点领域
 
-共 8 张。
+共 9 张。
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
@@ -119,6 +119,7 @@
 | 28 | test_point_review_records | 测试点历史版本 AI Reviewer 审核 |
 | 29 | test_point_manual_reviews | 测试点历史版本人工审核 |
 | 30 | test_point_reviewer_confirmations | AI Reviewer 多人确认 |
+| 31 | test_point_validations | 测试点历史版本 Python Validator 校验记录 |
 
 ## 2.5 0005\_test\_case\_domain：测试用例领域
 
@@ -126,15 +127,15 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 31 | test_case_generation_batches | 用例生成业务批次 |
-| 32 | test_case_batch_points | 批次选中的测试点 |
-| 33 | test_case_generation_batch_tasks | 用例生成批次与 AI Task 关联 |
-| 34 | test_case_candidates | 用例候选主体 |
-| 35 | test_case_versions | 用例历史版本 |
-| 36 | test_case_validations | 用例校验记录 |
-| 37 | test_case_review_records | AI Reviewer 审核记录 |
-| 38 | test_case_manual_reviews | 人工审核记录 |
-| 39 | test_case_review_confirmations | Reviewer 确认记录 |
+| 32 | test_case_generation_batches | 用例生成业务批次 |
+| 33 | test_case_batch_points | 批次选中的测试点 |
+| 34 | test_case_generation_batch_tasks | 用例生成批次与 AI Task 关联 |
+| 35 | test_case_candidates | 用例候选主体 |
+| 36 | test_case_versions | 用例历史版本 |
+| 37 | test_case_validations | 用例校验记录 |
+| 38 | test_case_review_records | AI Reviewer 审核记录 |
+| 39 | test_case_manual_reviews | 人工审核记录 |
+| 40 | test_case_review_confirmations | Reviewer 确认记录 |
 
 ## 2.6 0006\_file\_storage：文件存储
 
@@ -142,10 +143,10 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 40 | stored_files | 文件元数据 |
-| 41 | file_storage_objects | 物理存储对象 |
-| 42 | file_attachments | 文件业务关联 |
-| 43 | file_storage_configs | 文件存储配置 |
+| 41 | stored_files | 文件元数据 |
+| 42 | file_storage_objects | 物理存储对象 |
+| 43 | file_attachments | 文件业务关联 |
+| 44 | file_storage_configs | 文件存储配置 |
 
 ## 2.7 0007\_ai\_prompt\_domain：Prompt 管理
 
@@ -153,10 +154,10 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 44 | ai_prompt_templates | Prompt 模板 |
-| 45 | ai_prompt_versions | Prompt 版本 |
-| 46 | ai_prompt_variables | Prompt 变量 |
-| 47 | ai_prompt_execution_snapshots | Prompt 执行快照 |
+| 45 | ai_prompt_templates | Prompt 模板 |
+| 46 | ai_prompt_versions | Prompt 版本 |
+| 47 | ai_prompt_variables | Prompt 变量 |
+| 48 | ai_prompt_execution_snapshots | Prompt 执行快照 |
 
 ## 2.8 0008\_audit\_system\_config：审计与系统配置
 
@@ -164,10 +165,10 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 48 | audit_logs | 操作审计 |
-| 49 | organization_settings | 组织配置 |
-| 50 | user_preferences | 用户偏好 |
-| 51 | system_settings | 平台配置 |
+| 49 | audit_logs | 操作审计 |
+| 50 | organization_settings | 组织配置 |
+| 51 | user_preferences | 用户偏好 |
+| 52 | system_settings | 平台配置 |
 
 ### 2.9 表数量核对
 
@@ -176,12 +177,12 @@
 | 0001 | 10 |
 | 0002 | 6 |
 | 0003 | 6 |
-| 0004 | 8 |
+| 0004 | 9 |
 | 0005 | 9 |
 | 0006 | 4 |
 | 0007 | 4 |
 | 0008 | 4 |
-| **合计** | **51** |
+| **合计** | **52** |
 
 `ai_usage_records` 已在 0003 中设计，0008 只复用，不重复创建。
 
@@ -1030,7 +1031,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 | `migration_batch_id` | 迁移批次 |
 | `migrated_at` | 迁移时间 |
 
-该映射可以作为迁移工具的临时数据，不一定进入正式 51 张业务表。
+该映射可以作为迁移工具的临时数据，不一定进入正式 52 张业务表。
 
 ## 11.5 数据真实性要求
 
@@ -1219,7 +1220,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 
 ## 15.1 表清单
 
-- [ ] 51 张表名称和领域归属一致。
+- [ ] 52 张表名称和领域归属一致。
 - [ ] 没有重复创建 ai\_usage\_records。
 - [ ] 没有遗漏 organization\_invitations。
 - [ ] 没有遗漏 test\_point\_sources。
@@ -1275,7 +1276,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 ## 16.1 已完成
 
 *   8 个领域迁移设计覆盖。
-*   51 张目标表清单建立。
+*   52 张目标表清单建立。
 *   核心业务关系已经梳理。
 *   多租户原则已经建立。
 *   多 Owner 规则已经确认。
@@ -1287,7 +1288,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 
 ## 16.2 尚未完成
 
-*   全部 51 张表的最终字段级统一核对。
+*   全部 52 张表的最终字段级统一核对。
 *   所有复合外键的最终列组合核对。
 *   全部索引与唯一约束的最终清单。
 *   所有删除策略的最终冻结。
@@ -1298,7 +1299,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 
 ## 16.3 当前结论
 
-**51 张目标表已完成领域覆盖，但尚未达到正式 DDL 冻结条件。**
+**52 张目标表已完成领域覆盖，但尚未达到正式 DDL 冻结条件。**
 
 不能因为 8 份领域文档都已经输出，就直接开始执行建表。
 
