@@ -4,7 +4,7 @@
 **文档状态：** DDL 设计稿  
 **迁移编号：** `0004_test_point_domain`  
 **目标数据库：** PostgreSQL 16+  
-**目标表数量：** 5 张
+**目标表数量：** 8 张
 
 ---
 
@@ -19,6 +19,9 @@
 | 3 | `test_point_histories` | 测试点历史版本 |
 | 4 | `test_point_sources` | 测试点与需求分析来源关联 |
 | 5 | `test_point_batch_tasks` | 测试点业务批次与 AI Task 关联 |
+| 6 | `test_point_review_records` | 测试点历史版本的 AI Reviewer 审核记录（追加式） |
+| 7 | `test_point_manual_reviews` | 测试点历史版本的人工审核记录（追加式） |
+| 8 | `test_point_reviewer_confirmations` | AI Reviewer 审核轮次中的多人确认记录 |
 
 ### 核心关系
 
@@ -949,3 +952,145 @@ REFERENCES test_points(
 #### User 历史操作者外键保留规则（AUTH-06）
 
 test_point_batches.requested_by、test_points.created_by、test_points.updated_by、test_point_histories.created_by 均为历史操作者关联，统一采用 ON DELETE RESTRICT。User 逻辑删除后保留原 User UUID；相关历史记录达到各自合法清理条件并完成清理后，才可评估 User 最终物理删除。本规则不改变字段当前 NULL 属性，也不擅自统一字段命名。
+
+
+---
+
+## 九、测试点历史版本审核与多人确认记录（P1-03 / P1-04 / P1-05）
+
+本节审核对象为 test_point_histories，不是测试用例版本。0005 中的 test_case_review_records、test_case_manual_reviews、test_case_reviewer_confirmations 继续专用于 test_case_versions，不得跨领域复用。
+
+### 9.1 test_point_review_records：AI Reviewer 审核记录
+
+每次 AI Reviewer 执行都追加一条新记录；同一测试点历史版本允许多次审核，不覆盖既有结论。
+
+~~~sql
+CREATE TABLE test_point_review_records (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    test_point_id UUID NOT NULL,
+    test_point_history_id UUID NOT NULL,
+    ai_task_id UUID,
+    review_status VARCHAR(20) NOT NULL DEFAULT 'completed'
+        CHECK (review_status IN ('completed', 'failed', 'canceled')),
+    decision VARCHAR(30)
+        CHECK (decision IN ('approved', 'needs_changes', 'rejected')),
+    summary TEXT,
+    findings JSONB NOT NULL DEFAULT '[]'::JSONB,
+    model_metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
+    prompt_metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_test_point_review_records_org_id UNIQUE (organization_id, id),
+    CONSTRAINT uq_test_point_review_records_scope
+        UNIQUE (organization_id, project_id, test_point_id, id),
+    CONSTRAINT fk_test_point_review_records_history
+        FOREIGN KEY (organization_id, project_id, test_point_id, test_point_history_id)
+        REFERENCES test_point_histories (organization_id, project_id, test_point_id, id)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_test_point_review_records_task
+        FOREIGN KEY (organization_id, ai_task_id)
+        REFERENCES ai_tasks (organization_id, id)
+        ON DELETE RESTRICT,
+    CONSTRAINT ck_test_point_review_records_decision
+        CHECK (
+            (review_status = 'completed' AND decision IS NOT NULL)
+            OR (review_status <> 'completed' AND decision IS NULL)
+        )
+);
+CREATE INDEX idx_test_point_review_records_history
+    ON test_point_review_records
+    (organization_id, project_id, test_point_id, test_point_history_id, created_at DESC);
+CREATE INDEX idx_test_point_review_records_task
+    ON test_point_review_records (organization_id, ai_task_id)
+    WHERE ai_task_id IS NOT NULL;
+~~~
+
+### 9.2 test_point_manual_reviews：人工审核记录
+
+每次人工审核追加一条新记录。审核人、结论、意见和时间均绑定具体历史版本。
+
+~~~sql
+CREATE TABLE test_point_manual_reviews (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    test_point_id UUID NOT NULL,
+    test_point_history_id UUID NOT NULL,
+    reviewer_user_id UUID NOT NULL,
+    decision VARCHAR(30) NOT NULL
+        CHECK (decision IN ('approved', 'needs_changes', 'rejected')),
+    comment TEXT,
+    details JSONB NOT NULL DEFAULT '{}'::JSONB,
+    reviewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_test_point_manual_reviews_org_id UNIQUE (organization_id, id),
+    CONSTRAINT fk_test_point_manual_reviews_history
+        FOREIGN KEY (organization_id, project_id, test_point_id, test_point_history_id)
+        REFERENCES test_point_histories (organization_id, project_id, test_point_id, id)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_test_point_manual_reviews_reviewer
+        FOREIGN KEY (reviewer_user_id) REFERENCES users (id) ON DELETE RESTRICT
+);
+CREATE INDEX idx_test_point_manual_reviews_history
+    ON test_point_manual_reviews
+    (organization_id, project_id, test_point_id, test_point_history_id, reviewed_at DESC);
+CREATE INDEX idx_test_point_manual_reviews_reviewer
+    ON test_point_manual_reviews (reviewer_user_id, reviewed_at DESC);
+~~~
+
+### 9.3 test_point_reviewer_confirmations：多人 Reviewer 确认记录
+
+确认记录针对一条 AI Reviewer 审核记录。confirmation_round_id 标识一次确认轮次；同一轮中每个被指定 Reviewer 预先建立一条 pending 记录。确认轮次建立后，指定 Reviewer 集合固定；新增或替换 Reviewer 必须创建新轮次，不得改写旧轮次参与者或结论。
+
+~~~sql
+CREATE TABLE test_point_reviewer_confirmations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    test_point_id UUID NOT NULL,
+    review_record_id UUID NOT NULL,
+    confirmation_round_id UUID NOT NULL,
+    reviewer_user_id UUID NOT NULL,
+    confirmation_status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (confirmation_status IN ('pending', 'approved', 'rejected')),
+    comment TEXT,
+    confirmed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_test_point_reviewer_confirmations_org_id UNIQUE (organization_id, id),
+    CONSTRAINT uq_test_point_reviewer_confirmations_reviewer_round
+        UNIQUE (organization_id, review_record_id, confirmation_round_id, reviewer_user_id),
+    CONSTRAINT fk_test_point_reviewer_confirmations_review
+        FOREIGN KEY (organization_id, project_id, test_point_id, review_record_id)
+        REFERENCES test_point_review_records (organization_id, project_id, test_point_id, id)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_test_point_reviewer_confirmations_reviewer
+        FOREIGN KEY (reviewer_user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CONSTRAINT ck_test_point_reviewer_confirmations_time
+        CHECK (
+            (confirmation_status = 'pending' AND confirmed_at IS NULL)
+            OR (confirmation_status <> 'pending' AND confirmed_at IS NOT NULL)
+        )
+);
+CREATE INDEX idx_test_point_reviewer_confirmations_round
+    ON test_point_reviewer_confirmations
+    (organization_id, review_record_id, confirmation_round_id, confirmation_status);
+CREATE INDEX idx_test_point_reviewer_confirmations_reviewer
+    ON test_point_reviewer_confirmations (reviewer_user_id, created_at DESC);
+~~~
+
+### 9.4 审核历史与最终状态规则
+
+1. AI Reviewer 每次执行均新增 test_point_review_records；人工每次审核均新增 test_point_manual_reviews。历史记录不可覆盖。
+2. AI Reviewer 失败或取消时仍保留执行记录，但 decision 必须为空；只有 review_status=completed 且有明确 decision 的记录才构成有效审核结论。
+3. 多人确认按 review_record_id + confirmation_round_id 聚合。该轮所有指定 Reviewer 均为 approved 时，本轮最终通过；任意一人为 rejected 时，本轮不通过；仍存在 pending 时，本轮待确认。
+4. 空确认轮次不得被视为通过。确认轮次创建时必须在同一事务中写入完整指定 Reviewer 集合；提交后集合固定。
+5. 每位 Reviewer 在同一轮只能有一条确认记录。需要重新确认时创建新轮次，不覆盖上一轮记录。
+6. test_points.status 继续表示主体生命周期状态，不承载审核状态。每个 test_point_history 的审核结果从绑定该版本的审核/人工审核/确认记录计算；主体展示状态由当前历史版本状态投影，不得将旧版本通过状态套用到新版本。
+7. 以上审核记录仅适用于测试点历史版本。测试用例版本审核继续使用 0005 的三张测试用例审核表。
+
+### 9.5 迁移规则
+
+旧库没有可证明的测试点 AI Reviewer、人工审核或多人确认历史时，三张新表保持空迁移；不得从测试用例审核表复制数据，也不得根据当前状态伪造历史审核记录。若旧库确有对应证据，必须先建立来源映射和版本归属证明，再逐条迁移并保留原始时间、审核人及结论。
