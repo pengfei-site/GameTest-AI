@@ -141,11 +141,13 @@ class RequirementAnalysis(Base):
             name="status",
         ),
         CheckConstraint(
-            "analysis_sha256 IS NULL OR (length(analysis_sha256) = 64 AND analysis_sha256 !~ '[^0-9a-f]')",
+            "analysis_sha256 IS NULL OR "
+            "(length(analysis_sha256) = 64 AND analysis_sha256 !~ '[^0-9a-f]')",
             name="analysis_sha256_format",
         ),
         CheckConstraint(
-            "status != 'succeeded' OR (analysis_result IS NOT NULL AND analysis_sha256 IS NOT NULL)",
+            "status != 'succeeded' OR "
+            "(analysis_result IS NOT NULL AND analysis_sha256 IS NOT NULL)",
             name="result_required_when_succeeded",
         ),
         Index(
@@ -242,7 +244,9 @@ class QuestionResolutionEvent(Base):
         CheckConstraint("revision_no >= 1", name="revision_positive"),
         CheckConstraint("action IN ('resolved', 'revised', 'reopened')", name="action"),
         CheckConstraint(
-            "(action IN ('resolved', 'revised') AND resolution_text IS NOT NULL AND btrim(resolution_text) <> '') OR action = 'reopened'",
+            "(action IN ('resolved', 'revised') "
+            "AND resolution_text IS NOT NULL AND btrim(resolution_text) <> '') "
+            "OR action = 'reopened'",
             name="resolution_required",
         ),
         Index("ix_question_resolution_events_question_revision", "question_id", "revision_no"),
