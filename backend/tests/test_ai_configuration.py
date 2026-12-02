@@ -3,10 +3,12 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
+from app.api.ai_configuration import ProviderCreateRequest
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
@@ -30,6 +32,23 @@ def _settings() -> Settings:
         ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         ai_secret_encryption_key_version="test-v1",
     )
+
+
+def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
+    with pytest.raises(ValidationError):
+        ProviderCreateRequest(
+            provider_catalog_id=uuid4(),
+            display_name="Invalid Provider",
+            base_url="file:///etc/passwd",
+            credentials={"api_key": "secret"},
+        )
+    with pytest.raises(ValidationError):
+        ProviderCreateRequest(
+            provider_catalog_id=uuid4(),
+            display_name="Invalid Provider",
+            base_url="https://user:password@example.com/v1",
+            credentials={"api_key": "secret"},
+        )
 
 
 def test_ai_configuration_routes_are_registered() -> None:
