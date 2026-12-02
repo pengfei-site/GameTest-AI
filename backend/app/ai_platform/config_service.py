@@ -237,7 +237,6 @@ class AIConfigurationService:
             business_type=business_type,
         )
         self.session.add(template)
-        await self.session.flush()
         version = PromptVersion(
             organization_id=organization_id,
             prompt_template_id=template.id,
