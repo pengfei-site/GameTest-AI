@@ -174,6 +174,7 @@ erDiagram
     ORGANIZATIONS ||--o{ PROJECTS : owns
     PROJECTS ||--o{ REQUIREMENT_DOCUMENTS : contains
     REQUIREMENT_DOCUMENTS ||--o{ REQUIREMENT_DOCUMENT_VERSIONS : versions
+    REQUIREMENT_DOCUMENTS ||--o| REQUIREMENT_ANALYSES : current_analysis
     REQUIREMENT_DOCUMENTS ||--o{ REQUIREMENT_ANALYSIS_JOBS : analyzed_document
     REQUIREMENT_DOCUMENT_VERSIONS ||--o{ REQUIREMENT_ANALYSIS_JOBS : analyzed_version
     REQUIREMENT_ANALYSIS_JOBS ||--o{ AI_TASKS : schedules
@@ -188,6 +189,10 @@ erDiagram
 *   一个项目可以有多个需求文档。
 *   一个需求文档可以有多个版本。
 *   一次需求分析业务流程由独立的 `requirement_analysis_jobs` 表示，固定绑定一个需求文档主体和具体版本。
+*   每个需求文档主体通过 `current_analysis_id` 指向当前有效分析；该指针与 `current_version_id` 独立。
+*   同一文档主体下成功完成的分析按 `completion_sequence` 排序；每次成功完成在文档行锁保护下递增序号并更新当前指针。
+*   失败、取消、未完成分析不参与当前指针切换；上传新文档版本也不清空已有当前分析。
+
 *   一个 Job 可以关联多个 AI Task；需求分析 Task 通过 `ai_tasks.requirement_analysis_job_id` 专用外键关联，且 Task 与 Job 必须属于同一组织、同一项目。
 *   一个 Job 最多产生一条最终 `requirement_analyses` 结果；分析结果通过 `requirement_analyses.job_id` 关联 Job。新建分析必须绑定 Job；仅无法从旧数据证明关联的历史导入记录允许不绑定，并标记 legacy。
 *   AI Task 的技术重试通过 `ai_task_attempts` 追加 Attempt，不创建新的 Job 或 Task。
@@ -239,6 +244,25 @@ REFERENCES requirement_document_versions (
 并确保这几个归属关系一致。
 
 不能允许一个项目的需求分析引用另一个项目的文档版本。
+
+`requirement_documents.current_analysis_id` 也必须绑定同一文档主体：
+
+```
+FOREIGN KEY (
+    organization_id,
+    project_id,
+    id,
+    current_analysis_id
+)
+REFERENCES requirement_analyses(
+    organization_id,
+    project_id,
+    document_id,
+    id
+)
+```
+
+`requirement_analyses` 需要提供对应的复合唯一键 `(organization_id, project_id, document_id, id)`。
 
 ---
 
@@ -803,6 +827,8 @@ erDiagram
 | ai\_tasks | requirement\_analysis\_jobs | N:1 | (organization_id, project_id, job_id) 复合外键；仅需求分析 Task 可关联 |
 | requirement\_analyses | requirement\_analysis\_jobs | 0..1:1 | 一个 Job 最多一条最终分析结果，复合外键校验来源范围 |
 | requirement\_analyses | requirement\_document\_versions | N:1 | 精确文档版本 |
+| requirement\_documents | requirement\_analyses | 0..1 current pointer | current_analysis_id 复合外键确保当前分析属于同一文档 |
+| requirement\_analyses | requirement\_documents | N:1 | completion_sequence 在同一文档主体内唯一，记录成功完成顺序 |
 | requirement\_question\_resolutions | requirement\_analyses | N:1 | 分析归属 |
 | ai\_model\_configs | ai\_providers | N:1 | Provider 一致性 |
 | ai\_tasks | projects | N:1 | 项目归属 |
@@ -1164,6 +1190,9 @@ ER 关系审查通过需要满足：
 - [ ] `ai_tasks` 使用 (organization_id, project_id, requirement_analysis_job_id) 复合外键，确保需求分析 Task 与 Job 同组织、同项目。
 - [ ] 一个 Job 最多关联一条最终 `requirement_analyses` 结果。
 - [ ] 0003 Alembic revision 依赖 0002，确保 Job 表先于 AI Task 外键创建。
+- [ ] `requirement_documents.current_analysis_id` 只能指向同一文档主体下的分析结果。
+- [ ] 成功分析通过文档行锁、完成序号和同一事务更新当前有效分析指针。
+- [ ] 失败、取消、未完成分析及文档新版本上传不会错误覆盖当前有效分析。
 - [ ] 每张业务表的组织归属规则明确。
 - [ ] 所有核心外键具有明确的目标表。
 - [ ] 文档版本 current\_version\_id 归属约束完整。
