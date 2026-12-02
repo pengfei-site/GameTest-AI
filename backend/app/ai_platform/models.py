@@ -216,8 +216,10 @@ class AITask(Base):
     __table_args__ = (
         UniqueConstraint("id", "organization_id", name="uq_ai_tasks_scope"),
         ForeignKeyConstraint(
-            ["organization_id"], ["organizations.id"],
-            name="fk_ai_tasks_organization", ondelete="RESTRICT",
+            ["organization_id"],
+            ["organizations.id"],
+            name="fk_ai_tasks_organization",
+            ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
             ["organization_id", "project_id"],
