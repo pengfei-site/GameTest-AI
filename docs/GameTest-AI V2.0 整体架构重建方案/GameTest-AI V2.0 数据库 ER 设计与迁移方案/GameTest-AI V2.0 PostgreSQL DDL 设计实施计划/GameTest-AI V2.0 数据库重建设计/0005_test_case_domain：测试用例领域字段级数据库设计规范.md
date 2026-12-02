@@ -357,7 +357,8 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 *   外键：`generation_batch_id` 关联生成批次。
 *   外键：`source_batch_point_id` 关联批次选点记录。
 *   复合外键：确保候选用例与生成批次属于相同组织和项目。
-*   复合外键：`(organization_id, project_id, generation_batch_id) → test_case_generation_batches(organization_id, project_id, id)`；`generation_batch_id` 必填。\n*   可选来源选点复合外键：`(organization_id, project_id, generation_batch_id, source_batch_point_id) → test_case_batch_points(organization_id, project_id, batch_id, id)`；非空时必须属于同一批次。
+*   复合外键：`(organization_id, project_id, generation_batch_id) → test_case_generation_batches(organization_id, project_id, id)`；`generation_batch_id` 必填。
+*   可选来源选点复合外键：`(organization_id, project_id, generation_batch_id, source_batch_point_id) → test_case_batch_points(organization_id, project_id, batch_id, id)`；非空时必须属于同一批次。
 *   复合唯一约束：`UNIQUE (organization_id, project_id, id)`。
 *   `current_version_id` 通过复合外键引用自身候选用例的版本。
 
@@ -525,7 +526,10 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `status` | VARCHAR(24) | NOT NULL | 校验状态 |
 | `result_summary` | TEXT | NULL | 校验摘要 |
 | `result_details` | JSONB | NOT NULL | 详细校验结果 |
-| `score` | NUMERIC(8,4) | NULL | 可选校验评分，评分口径未冻结前仅作扩展数据 |\n| `error_count` | INTEGER | NOT NULL DEFAULT 0 | 错误数量 |\n| `warning_count` | INTEGER | NOT NULL DEFAULT 0 | 警告数量 |\n| `input_hash` | VARCHAR(128) | NULL | 输入内容摘要 |
+| `score` | NUMERIC(8,4) | NULL | 可选校验评分，评分口径未冻结前仅作扩展数据 |
+| `error_count` | INTEGER | NOT NULL DEFAULT 0 | 错误数量 |
+| `warning_count` | INTEGER | NOT NULL DEFAULT 0 | 警告数量 |
+| `input_hash` | VARCHAR(128) | NULL | 输入内容摘要 |
 | `started_at` | TIMESTAMPTZ | NULL | 开始时间 |
 | `completed_at` | TIMESTAMPTZ | NULL | 完成时间 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
@@ -595,7 +599,8 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `decision` | VARCHAR(24) | NULL | 审核结论 |
 | `review_summary` | TEXT | NULL | 审核摘要 |
 | `findings` | JSONB | NOT NULL | 问题明细 |
-| `review_snapshot` | JSONB | NOT NULL | 审核输入快照（原始输入证据） |\n| `review_result` | JSONB | NOT NULL | 规范化审核结果及结构化结论 |
+| `review_snapshot` | JSONB | NOT NULL | 审核输入快照（原始输入证据） |
+| `review_result` | JSONB | NOT NULL | 规范化审核结果及结构化结论 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
 | `completed_at` | TIMESTAMPTZ | NULL | 完成时间 |
 
@@ -663,7 +668,8 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `reviewer_name_snapshot` | VARCHAR(200) | NULL | 审核人名称快照 |
 | `decision` | VARCHAR(24) | NOT NULL | 审核结论 |
 | `comment` | TEXT | NULL | 审核意见 |
-| `review_details` | JSONB | NOT NULL | 结构化审核内容 |\n| `rejection_reason` | TEXT | NULL | 拒绝原因 |
+| `review_details` | JSONB | NOT NULL | 结构化审核内容 |
+| `rejection_reason` | TEXT | NULL | 拒绝原因 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 审核时间 |
 
 ### 11.4 审核结论
@@ -721,7 +727,8 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `review_record_id` | UUID | NULL | AI Reviewer 记录 ID |
 | `confirmed_by_user_id` | UUID | NULL | Reviewer 确认用户 ID |
 | `decision` | VARCHAR(24) | NOT NULL | 确认结论 |
-| `comment` | TEXT | NULL | 确认意见 |\n| `confirmed_at` | TIMESTAMPTZ | NULL | 实际确认时间 |
+| `comment` | TEXT | NULL | 确认意见 |
+| `confirmed_at` | TIMESTAMPTZ | NULL | 实际确认时间 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 确认时间 |
 
 ### 12.4 确认结论
