@@ -201,7 +201,7 @@ class RequirementAnalysis(Base):
     is_current: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="succeeded")
     analysis_schema_version: Mapped[str] = mapped_column(String(40), nullable=False)
-    analysis_result: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    analysis_result: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))
     analysis_sha256: Mapped[str | None] = mapped_column(CHAR(64))
     source_content_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
     # AI Platform is PR-05. These nullable integration references are populated there.
