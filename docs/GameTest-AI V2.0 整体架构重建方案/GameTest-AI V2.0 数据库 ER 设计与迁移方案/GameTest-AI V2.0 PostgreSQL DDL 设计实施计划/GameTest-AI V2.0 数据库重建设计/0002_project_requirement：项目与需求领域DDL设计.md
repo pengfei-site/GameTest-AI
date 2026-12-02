@@ -184,6 +184,8 @@ CREATE TABLE requirement_documents (
         )),
 
     current_version_id UUID,
+    current_analysis_id UUID,
+    analysis_completion_sequence BIGINT NOT NULL DEFAULT 0,
 
     created_by UUID,
     updated_by UUID,
@@ -197,6 +199,9 @@ CREATE TABLE requirement_documents (
 
     CONSTRAINT uq_requirement_documents_org_project_id
         UNIQUE (organization_id, project_id, id),
+
+    CONSTRAINT ck_requirement_documents_analysis_completion_sequence
+        CHECK (analysis_completion_sequence >= 0),
 
     CONSTRAINT fk_requirement_documents_project
         FOREIGN KEY (organization_id, project_id)
@@ -219,6 +224,14 @@ CREATE INDEX idx_requirement_documents_project
 
 CREATE INDEX idx_requirement_documents_status
     ON requirement_documents(organization_id, status);
+
+CREATE INDEX idx_requirement_documents_current_analysis
+    ON requirement_documents(
+        organization_id,
+        project_id,
+        current_analysis_id
+    )
+    WHERE current_analysis_id IS NOT NULL;
 ```
 
 #### 设计说明
@@ -533,6 +546,19 @@ CREATE INDEX idx_requirement_analysis_jobs_project_status
 5. `completed_at` 仅在 succeeded 时写入，`failed_at` 仅在 failed 时写入，`canceled_at` 仅在 canceled 时写入。
 6. Job 进入终态后不允许复用；用户主动重新分析必须创建新 Job。
 
+#### 当前有效分析切换规则（P0-02）
+
+- `requirement_documents.current_analysis_id` 是该需求文档主体当前有效分析的唯一指针；它与 `current_version_id` 分离，分别表示当前文档版本和当前有效分析。
+- `requirement_documents.analysis_completion_sequence` 是文档级单调递增计数器；每个成功完成的分析在该文档范围内取得一个新的序号。
+- `requirement_analyses.completion_sequence` 记录该分析的成功完成顺序；同一组织、同一文档下不得重复。
+- 新分析只有在 Job 的全部必需 Task 成功、最终分析结果已持久化后，才可进入成功完成事务并参与当前指针切换。
+- 成功完成事务必须先对对应 `requirement_documents` 行执行 `SELECT ... FOR UPDATE`，再递增文档计数器、写入分析的 `completion_sequence` 与 `completed_at`、将 Job 和 Analysis 标记为 succeeded，并更新 `current_analysis_id`；上述操作在同一数据库事务中提交。
+- 并发分析通过文档行锁串行化；成功完成事务取得更大序号，最后完成提交的成功分析成为当前有效分析。序号是权威顺序，不能用创建时间、启动时间或模型请求开始时间替代。
+- 失败、取消、尚未完成或最终结果未能持久化的 Job 不得递增序号，也不得改变当前有效分析指针；原当前有效分析继续保留。
+- 上传新需求文档版本只更新 `current_version_id`，不清空或覆盖 `current_analysis_id`；旧有效分析持续生效，直到同一文档主体下有新的分析成功完成。
+- 当前指针的复合外键确保所指分析属于同一组织、项目和文档主体；业务服务必须额外确保目标分析状态为 succeeded。
+- 历史分析及其完成序号不可因后续分析完成而覆盖或删除。
+
 #### 删除与历史规则
 
 - Job、Task、Attempt 和分析结果均为历史业务记录，采用 RESTRICT / 逻辑归档策略，不允许级联删除执行历史。
@@ -579,12 +605,19 @@ CREATE TABLE requirement_analyses (
 
     started_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
+    completion_sequence BIGINT,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT uq_requirement_analyses_org_id
         UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_requirement_analyses_org_project_document_id
+        UNIQUE (organization_id, project_id, document_id, id),
+
+    CONSTRAINT uq_requirement_analyses_document_completion_sequence
+        UNIQUE (organization_id, document_id, completion_sequence),
 
     CONSTRAINT uq_requirement_analyses_number
         UNIQUE (
@@ -645,7 +678,20 @@ CREATE TABLE requirement_analyses (
         ON DELETE RESTRICT,
 
     CONSTRAINT ck_requirement_analyses_number
-        CHECK (analysis_number > 0)
+        CHECK (analysis_number > 0),
+
+    CONSTRAINT ck_requirement_analyses_completion_sequence
+        CHECK (
+            completion_sequence IS NULL
+            OR (status = 'succeeded' AND completion_sequence > 0)
+        ),
+
+    CONSTRAINT ck_requirement_analyses_succeeded_sequence
+        CHECK (
+            is_legacy_import = TRUE
+            OR status <> 'succeeded'
+            OR completion_sequence IS NOT NULL
+        )
 );
 
 CREATE INDEX idx_requirement_analyses_document
@@ -663,6 +709,30 @@ CREATE INDEX idx_requirement_analyses_version
 
 CREATE INDEX idx_requirement_analyses_status
     ON requirement_analyses(organization_id, status);
+
+CREATE INDEX idx_requirement_analyses_document_completion
+    ON requirement_analyses(
+        organization_id,
+        document_id,
+        completion_sequence DESC
+    )
+    WHERE completion_sequence IS NOT NULL;
+
+ALTER TABLE requirement_documents
+ADD CONSTRAINT fk_requirement_documents_current_analysis
+FOREIGN KEY (
+    organization_id,
+    project_id,
+    id,
+    current_analysis_id
+)
+REFERENCES requirement_analyses(
+    organization_id,
+    project_id,
+    document_id,
+    id
+)
+ON DELETE RESTRICT;
 ```
 
 #### 关键设计
