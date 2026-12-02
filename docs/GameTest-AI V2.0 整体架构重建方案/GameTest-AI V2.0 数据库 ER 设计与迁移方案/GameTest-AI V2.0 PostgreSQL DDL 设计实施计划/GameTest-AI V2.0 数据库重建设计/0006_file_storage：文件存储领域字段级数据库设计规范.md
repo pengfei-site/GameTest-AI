@@ -652,6 +652,23 @@ status = available
 
 ---
 
+### 9.4 删除期限快照、恢复窗口与配置变更（P1-10）
+
+1. 部署配置键为 `FILE_DELETE_GRACE_PERIOD_SECONDS`，默认值 `604800`（7 天），必须为正整数；部署未显式配置时使用默认值。
+2. 文件从可用状态转入 `pending_delete` 的同一事务中读取当前配置，并写入 `delete_grace_period_seconds` 与 `physical_delete_after = deleted_at + interval '1 second' * delete_grace_period_seconds`。两字段是该次删除请求的不可变策略快照。
+3. 修改部署配置只影响之后进入 `pending_delete` 的文件，不延长、不缩短、不重算已进入待删除状态文件的截止时间。
+4. 恢复窗口为 `deleted_at <= now() < physical_delete_after`。恢复和 Worker 领取删除任务都必须锁定同一 `stored_files` 行；先成功取得锁并完成状态转换的一方生效。
+5. 恢复时要求所有 `file_storage_objects` 尚未进入 `deleting` 或 `deleted`。恢复后清空删除期限快照并将逻辑文件恢复为 `available`；已解除的业务附件不自动恢复。
+6. 截止时间到达后，Worker 再次检查附件引用及运行中任务。检查必须与附件创建使用相同的文件行锁顺序；附件创建在文件为 `pending_delete` 时必须拒绝，避免检查与删除之间出现竞态。
+7. 多个物理副本逐个幂等删除；对象存储返回对象不存在时视为删除成功。只有全部副本确认删除后，才将 `stored_files.status` 设为 `deleted`。
+8. 删除失败只影响对应物理对象；记录失败次数、错误摘要、重试时间和租约。采用指数退避，最长间隔 24 小时；连续失败 5 次告警，后台仍持续重试，不能把失败标记成成功。
+9. `deleting` 状态任务必须设置租约截止时间；Worker 崩溃或租约过期后允许其他 Worker 重新领取。清理操作必须可重复执行。
+10. 逻辑文件元数据及必要审计信息保留，不因物理对象删除成功而立即删除数据库记录。
+
+**0006 目标表数量仍为 4 张，不新增删除任务表；删除期限快照落在 `stored_files`，逐对象重试信息落在 `file_storage_objects`。**
+
+---
+
 ## 十、与其他业务领域的关联
 
 ### 10.1 项目领域
@@ -911,19 +928,3 @@ status = available
 - file_storage_configs.created_by：User 外键，允许 NULL，ON DELETE RESTRICT。
 
 file_storage_configs.created_by 必须同时出现在字段定义、字段字典和约束矩阵中；User 逻辑删除不清空这些历史操作者 UUID。
-
-
-### 9.4 删除期限快照、恢复窗口与配置变更（P1-10）
-
-1. 部署配置键为 `FILE_DELETE_GRACE_PERIOD_SECONDS`，默认值 `604800`（7 天），必须为正整数；部署未显式配置时使用默认值。
-2. 文件从可用状态转入 `pending_delete` 的同一事务中读取当前配置，并写入 `delete_grace_period_seconds` 与 `physical_delete_after = deleted_at + interval '1 second' * delete_grace_period_seconds`。两字段是该次删除请求的不可变策略快照。
-3. 修改部署配置只影响之后进入 `pending_delete` 的文件，不延长、不缩短、不重算已进入待删除状态文件的截止时间。
-4. 恢复窗口为 `deleted_at <= now() < physical_delete_after`。恢复和 Worker 领取删除任务都必须锁定同一 `stored_files` 行；先成功取得锁并完成状态转换的一方生效。
-5. 恢复时要求所有 `file_storage_objects` 尚未进入 `deleting` 或 `deleted`。恢复后清空删除期限快照并将逻辑文件恢复为 `available`；已解除的业务附件不自动恢复。
-6. 截止时间到达后，Worker 再次检查附件引用及运行中任务。检查必须与附件创建使用相同的文件行锁顺序；附件创建在文件为 `pending_delete` 时必须拒绝，避免检查与删除之间出现竞态。
-7. 多个物理副本逐个幂等删除；对象存储返回对象不存在时视为删除成功。只有全部副本确认删除后，才将 `stored_files.status` 设为 `deleted`。
-8. 删除失败只影响对应物理对象；记录失败次数、错误摘要、重试时间和租约。采用指数退避，最长间隔 24 小时；连续失败 5 次告警，后台仍持续重试，不能把失败标记成成功。
-9. `deleting` 状态任务必须设置租约截止时间；Worker 崩溃或租约过期后允许其他 Worker 重新领取。清理操作必须可重复执行。
-10. 逻辑文件元数据及必要审计信息保留，不因物理对象删除成功而立即删除数据库记录。
-
-**0006 目标表数量仍为 4 张，不新增删除任务表；删除期限快照落在 `stored_files`，逐对象重试信息落在 `file_storage_objects`。**
