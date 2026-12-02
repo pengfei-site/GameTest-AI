@@ -15,6 +15,7 @@ TABLE_NAME = "pr01_session_rollback_probe"
 
 @pytest.mark.asyncio
 async def test_session_rolls_back_when_request_fails() -> None:
+    """验证请求处理中发生异常时，数据库 Session 会回滚未提交的数据。"""
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
