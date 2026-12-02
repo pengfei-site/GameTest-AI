@@ -909,3 +909,29 @@
 - 尚有 pending：本轮 pending。
 - 空 Reviewer 集合不得视为通过。
 - 历史轮次和每位 Reviewer 的结论均保留，不覆盖。
+
+
+---
+
+## 4.7 测试点历史版本 Python Validator 校验记录（P1-06）
+
+test_point_validations 属于 0004 测试点领域，绑定具体 test_point_histories，不复用 0005 的 test_case_validations。
+
+- id：校验执行尝试主键。
+- organization_id、project_id、test_point_id、test_point_history_id：校验目标版本作用域；复合外键指向同一测试点历史版本。
+- validation_group_id：一次校验请求及其自动重试链的分组 ID。
+- attempt_number：该校验轮次内的执行尝试序号，从 1 递增。
+- retry_of_validation_id：重试时指向同一 validation_group_id 的上一条尝试记录；首次执行为空。
+- trigger_event_id：保存或重新校验事件的幂等键，组织内唯一。
+- trigger_type：manual_update / manual_retry / system_retry。人工保存和手动重校验创建新轮次；系统重试追加同一轮次的下一次尝试。
+- status：queued / running / passed / failed / canceled。
+- validator_name、validator_version：执行器标识及版本。
+- input_hash：本次校验输入的规范化哈希；input_snapshot 保存不可变输入快照，保证可复现。
+- result：结构化校验结果 JSONB；error_message：本次尝试错误。
+- triggered_by：触发用户；queued_at、started_at、completed_at、created_at：队列、执行及记录时间。
+- 每次执行尝试独立新增一行；不覆盖失败尝试。重试通过 validation_group_id 聚合，attempt_number 递增，retry_of_validation_id 串联。
+- 同一保存事件通过 UNIQUE (organization_id, trigger_event_id) 幂等；版本保存与 queued 记录必须同一事务提交。
+- Worker 通过 SELECT FOR UPDATE SKIP LOCKED 领取 queued 记录；结果只写回记录绑定的历史版本。
+- 只有该版本最新 validation_group_id 的最终状态为 passed，才算校验通过；queued、running、failed、canceled 或无校验记录均不能视为通过。
+- 自动重试次数上限与退避策略由服务配置管理；手动重新校验创建新 validation_group_id，不修改旧轮次。
+- 无法证明历史校验记录属于具体测试点历史版本时，旧库执行空迁移；不得从 test_case_validations 复制数据。
