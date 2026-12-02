@@ -263,7 +263,7 @@
 | final\_status | final\_status | REVIEW | 需制定状态映射 |
 | generated\_at | generated\_at | TRANSFORM | 时间转换 |
 | created\_at | created\_at | TRANSFORM | 时间转换 |
-| batch\_status | status | REVIEW | obsolete 不得直接等同于某个新状态 |
+| batch\_status | status | DIRECT | 旧值 obsolete 显式映射为新值 obsolete，保留原始语义 |
 
 新增字段：
 
@@ -277,7 +277,9 @@
 *   final\_status 全部为 needs\_manual\_review。
 *   batch\_status 全部为 obsolete。
 
-不能将 obsolete 直接迁移为 archived、cancelled 或 failed，必须确认其业务语义。
+旧库 5 个批次的 `batch_status` 均为 `obsolete`，统一映射为 V2.0 `test_point_batches.status='obsolete'`。不得映射为 archived、cancelled 或 failed。
+
+迁移后必须保留批次、关联测试点、历史版本、Task 关联和审计记录；这些记录允许历史查看与追溯，但后端必须拒绝将 `obsolete` 批次作为新任务输入来源，返回 `SOURCE_BATCH_OBSOLETE`。
 
 ## 4.2 test\_points → test\_points
 
