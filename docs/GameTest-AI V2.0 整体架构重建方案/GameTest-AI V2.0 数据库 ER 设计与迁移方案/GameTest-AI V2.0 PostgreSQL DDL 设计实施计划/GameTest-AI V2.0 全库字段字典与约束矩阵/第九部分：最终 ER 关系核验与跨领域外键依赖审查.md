@@ -1459,7 +1459,30 @@ audit_logs.resource_type/resource_id 是多态标识，由产生审计记录的�
 
 删除策略：业务主体、版本、Task、Attempt、分析、审核、校验、确认、快照、审计历史引用 RESTRICT；令牌和用户偏好沿用各自已冻结生命周期；文件继续遵守既有 7 天延迟删除。不得用 CASCADE 规避跨租户约束。
 
-## 18.4 MERGE-02 状态
+### 18.4A ON DELETE 行为矩阵（本领域复合引用）
+
+| 子表/关系 | ON DELETE | 依据 |
+|---|---|---|
+| memberships → organizations/users/roles | RESTRICT | 成员历史与角色分配保留 |
+| role_permissions → roles/permissions | RESTRICT | 权限配置显式迁移，不级联抹除 |
+| user_sessions → users | RESTRICT | 会话由受控失效流程处理 |
+| email_verification_tokens/password_reset_tokens → users | CASCADE | 一次性认证令牌生命周期；不承载业务历史 |
+| organization_invitations → organizations/roles/inviter | RESTRICT | 邀请审计与角色引用保留 |
+| projects → organizations；需求文档/版本/Job/Analysis/Question 之间 | RESTRICT | 需求历史和分析来源保留 |
+| AI Model/Task/Attempt/Event/Usage 之间 | RESTRICT | 执行与费用审计历史保留 |
+| 测试点主体/历史/来源/批次任务/审核/校验/状态 | RESTRICT | 版本、来源及审核证据保留 |
+| 测试用例批次/选点/候选/版本/校验/审核/确认 | RESTRICT | 用例生成快照和审核历史保留 |
+| stored_files/file_storage_objects/file_attachments | RESTRICT + 受控生命周期 | 继续执行 7 天延迟删除和物理副本检查，不因 FK 级联物理删除 |
+| file_storage_objects → file_storage_configs | RESTRICT | 配置被引用时不得物理删除 |
+| Prompt templates/versions/variables/snapshots | RESTRICT | Prompt 执行历史不可因模板变更丢失 |
+| audit_logs → organizations/actors/tasks | RESTRICT | 审计历史保留；平台级 organization_id 可 NULL |
+| organization_settings → organizations | RESTRICT | 组织配置受控清理 |
+| user_preferences → users | CASCADE | 按既有用户偏好生命周期规则 |
+| system_settings.updated_by → users | RESTRICT | 保留平台配置修改人历史 |
+
+该矩阵不改变已冻结的令牌清理、User 逻辑删除、文件 7 天延迟删除规则。CASCADE 只限明确的一次性令牌和个人偏好，不得扩展到业务历史。
+
+## 18.5 MERGE-02 状态
 
 **本轮形成了 54 张表逐领域矩阵和约束模式，但 MERGE-02 仍不关闭。** 尚需把下列事项同步到 DDL/字段字典并验证：
 
