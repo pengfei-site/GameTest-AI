@@ -264,7 +264,9 @@ class AITaskWorker:
                         )
                     )
                 else:
-                    attempt.status = "succeeded" if outcome in {"succeeded", "partial"} else "failed"
+                    attempt.status = (
+                        "succeeded" if outcome in {"succeeded", "partial"} else "failed"
+                    )
                     task.status = outcome
                     event_type = f"task.{outcome}"
 
