@@ -119,6 +119,9 @@
 | 28 | `test_point_review_records` | 测试点历史版本 AI Reviewer 审核 |
 | 29 | `test_point_manual_reviews` | 测试点历史版本人工审核 |
 | 30 | `test_point_reviewer_confirmations` | AI Reviewer 多人确认 |
+| 28 | `test_point_review_records` | 测试点历史版本 AI Reviewer 审核 |
+| 29 | `test_point_manual_reviews` | 测试点历史版本人工审核 |
+| 30 | `test_point_reviewer_confirmations` | AI Reviewer 多人确认 |
 
 ## 2.5 0005\_test\_case\_domain：测试用例领域
 
