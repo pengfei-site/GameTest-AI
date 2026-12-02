@@ -121,3 +121,117 @@ async def cancel_task(
     await _authorized_task(task_id, principal, session, "ai_task.cancel")
     task = await AITaskService(session).request_cancel(task_id)
     return {"data": _task(task), "meta": _meta(request)}
+
+
+async def _authorized_project_task(
+    project_id: UUID,
+    task_id: UUID,
+    principal: AuthenticatedPrincipal,
+    session: AsyncSession,
+    permission: str,
+) -> AITask:
+    from app.projects.models import Project
+
+    project = await session.scalar(
+        select(Project).where(
+            Project.id == project_id,
+            Project.deleted_at.is_(None),
+        )
+    )
+    if project is None or not await IdentityRepository(session).has_permission(
+        principal.user.id, project.organization_id, permission
+    ):
+        raise HTTPException(status_code=404, detail="Project not found")
+    task = await session.scalar(
+        select(AITask).where(
+            AITask.id == task_id,
+            AITask.organization_id == project.organization_id,
+            AITask.project_id == project_id,
+        )
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="AI task not found")
+    return task
+
+
+@router.get("/projects/{project_id}/tasks")
+async def list_project_tasks(
+    project_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    limit: int = Query(default=50, ge=1, le=100),
+) -> dict[str, object]:
+    from app.projects.models import Project
+
+    project = await session.scalar(
+        select(Project).where(Project.id == project_id, Project.deleted_at.is_(None))
+    )
+    if project is None or not await IdentityRepository(session).has_permission(
+        principal.user.id, project.organization_id, "ai_task.read"
+    ):
+        raise HTTPException(status_code=404, detail="Project not found")
+    result = await session.execute(
+        select(AITask)
+        .where(
+            AITask.organization_id == project.organization_id,
+            AITask.project_id == project_id,
+        )
+        .order_by(AITask.created_at.desc(), AITask.id)
+        .limit(limit)
+    )
+    return {"data": [_task(item) for item in result.scalars()], "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/tasks/{task_id}")
+async def get_project_task(
+    project_id: Annotated[UUID, Path()],
+    task_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    task = await _authorized_project_task(
+        project_id, task_id, principal, session, "ai_task.read"
+    )
+    return {"data": _task(task), "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/tasks/{task_id}/events")
+async def list_project_task_events(
+    project_id: Annotated[UUID, Path()],
+    task_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    after_sequence: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+) -> dict[str, object]:
+    task = await _authorized_project_task(
+        project_id, task_id, principal, session, "ai_task.read"
+    )
+    result = await session.execute(
+        select(AITaskEvent)
+        .where(
+            AITaskEvent.task_id == task.id,
+            AITaskEvent.sequence_no > after_sequence,
+        )
+        .order_by(AITaskEvent.sequence_no)
+        .limit(limit)
+    )
+    return {"data": [_event(item) for item in result.scalars()], "meta": _meta(request)}
+
+
+@router.post("/projects/{project_id}/tasks/{task_id}/cancel")
+async def cancel_project_task(
+    project_id: Annotated[UUID, Path()],
+    task_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    await _authorized_project_task(
+        project_id, task_id, principal, session, "ai_task.cancel"
+    )
+    task = await AITaskService(session).request_cancel(task_id)
+    return {"data": _task(task), "meta": _meta(request)}
