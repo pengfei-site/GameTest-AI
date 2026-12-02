@@ -39,13 +39,15 @@
 ```
 organizations
     │
-    └── ai_tasks
+    └── requirement_analysis_jobs
            │
-           ├── ai_task_attempts
-           │       │
-           │       └── ai_usage_records
-           │
-           └── ai_task_events
+           └── ai_tasks（0..N，通过 requirement_analysis_job_id 关联）
+                    │
+                    ├── ai_task_attempts
+                    │       │
+                    │       └── ai_usage_records
+                    │
+                    └── ai_task_events
 
 ai_providers
     │
@@ -82,7 +84,7 @@ ai_providers
     └── AI Task 6
 ```
 
-业务批次与 AI Task 的关系由各业务领域的专用关联表维护，不在 `ai_tasks` 中使用通用的 `resource_type + resource_id` 多态外键。
+业务批次与 AI Task 的关系由各业务领域的明确关联关系维护，不在 `ai_tasks` 中使用通用的 `resource_type + resource_id` 多态外键。需求分析 Job 通过 `ai_tasks.requirement_analysis_job_id` 专用外键建立 1:N 关系；测试点批次和测试用例批次仍使用各自的专用关联表。
 
 后续通过：
 
