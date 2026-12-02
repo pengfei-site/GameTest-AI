@@ -5,7 +5,9 @@
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
 - 最新通过 Backend CI 的代码提交（第一批）：`b606881e3d3fa32e27c788318572d39c6d41701a`
-- 第二批代码 HEAD（本次记录同步前）：`3c25e9af5a1e9af2be21cc1ed2b8cd904a905fec`
+- 第二批 Backend CI 验收提交：`de203486c2b6a866f1fef52186e89cd9119000d4`
+- 第二批 OpenAPI CI 验收提交：`bf6943bcf29518ee7c0167c14f14b5d8a56a403d`
+- 本次记录更新前分支 HEAD（OpenAPI 合约提交）：`bf6943bcf29518ee7c0167c14f14b5d8a56a403d`
 - 本次记录更新只同步实施进度与验收状态，不改变后端代码
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
@@ -109,7 +111,7 @@
 - 新增 Migration `0009_ai_config_permissions`，为 Owner、Admin、Test Lead 分配 `ai_config.read` / `ai_config.manage`。
 - Provider credentials 只接受写入；通过 AES-256-GCM SecretStore 加密，AAD 绑定 organization_id、provider_config_id 和 credentials secret 名称。API 只返回 `credential_configured`，不返回密文或明文；无密钥时允许读取 catalog/config，但凭据写入 fail closed。Provider base_url 限制为绝对 HTTP(S) URL，拒绝 URL 内嵌用户名/密码。
 - 新增 `backend/tests/test_ai_configuration.py`，覆盖 Service、API 路由注册、凭据不泄露、AAD 绑定、组织数据隔离、跨租户 Model 创建拒绝、Prompt Version 递增和 Provider URL 校验。
-- 同步 `docs/openapi-v2.yaml` 的 Provider / Model / Prompt API 契约。该第二批代码和合约变更尚未取得 CI 验收，不得视为已通过。
+- 同步 `docs/openapi-v2.yaml` 的 Provider / Model / Prompt API 契约；第二批 Backend CI 和 OpenAPI Contract CI 已通过，具体证据见第 5 节。
 
 ## 5. CI 与验证证据
 
@@ -152,10 +154,16 @@
 - Backend CI：[#46925509638](https://github.com/pengfei-site/GameTest-AI/actions/runs/46925509638)，精确运行于 HEAD `b606881e3d3fa32e27c788318572d39c6d41701a`，结论 success；PostgreSQL 16 初始化、依赖锁一致性、Ruff format、Ruff、mypy、Alembic 空库升级/重复升级/check 与 pytest 全部通过，pytest 为 **28 passed**。
 - OpenAPI Contract CI：[#46922817912](https://github.com/pengfei-site/GameTest-AI/actions/runs/46922817912)，结论 success。该运行的 SHA 早于当前 HEAD；其后 compare 确认没有修改 `docs/openapi-v2.yaml` 或 OpenAPI workflow，因此合约文件仍有成功验收证据，但该 workflow 并非在 `b606881...` 上重新运行。
 
+### Provider / Model / Prompt Service 与 API（第二批）CI
+
+- 首次 Backend CI：[#46927767569](https://github.com/pengfei-site/GameTest-AI/actions/runs/46927767569)，测试提交 `3c25e9af5a1e9af2be21cc1ed2b8cd904a905fec`；静态检查、mypy、Alembic 均通过，但 pytest 为 30 passed / 2 failed。根因是创建 Prompt Template 后未先 flush，SQLAlchemy 尚未生成 template UUID，导致 Prompt Version 的 `prompt_template_id` 为 null。
+- 修复提交：[`de203486c2b6a866f1fef52186e89cd9119000d4`](https://github.com/pengfei-site/GameTest-AI/commit/de203486c2b6a866f1fef52186e89cd9119000d4)，先 flush Prompt Template，再创建并提交 v1；保留同一事务和重复 code 冲突处理。
+- Backend CI：[#46927946826](https://github.com/pengfei-site/GameTest-AI/actions/runs/46927946826)，运行于 `de203486c2b6a866f1fef52186e89cd9119000d4`，结论 success；Ruff format/check、mypy、PostgreSQL 16 Alembic 空库迁移及 pytest 全部通过，pytest **32 passed**。
+- 首次 OpenAPI Contract CI：[#46926805048](https://github.com/pengfei-site/GameTest-AI/actions/runs/46926805048) 失败，原因是新增 schemas 被插入到 /auth/login 的 requestBody 节点，而非 components.schemas，导致结构校验和 $ref 解析失败。
+- 合约修复提交：[`bf6943bcf29518ee7c0167c14f14b5d8a56a403d`](https://github.com/pengfei-site/GameTest-AI/commit/bf6943bcf29518ee7c0167c14f14b5d8a56a403d)，将 Provider / Model / Prompt schemas 移入 components.schemas。
+- OpenAPI Contract CI：[#46927978412](https://github.com/pengfei-site/GameTest-AI/actions/runs/46927978412)，运行于 `bf6943bcf29518ee7c0167c14f14b5d8a56a403d`，结论 success。
 ### 当前未执行/未验证
 
-- 第二批当前代码 HEAD `3c25e9af5a1e9af2be21cc1ed2b8cd904a905fec` 尚未取得 Backend CI 结果；本次通过 GitHub 内容接口提交后未观察到对应 Actions run。
-- 第二批更新后的 `docs/openapi-v2.yaml` 尚未取得 OpenAPI Contract CI 结果；此前 #46922817912 校验的是旧合约版本。
 - 尚未将需求分析创建流程改为 queued Analysis + AITask + Outbox + Idempotency 原子提交；真实 RequirementAnalysis 异步集成未完成。
 - 尚未实现可运行的常驻 Worker/Dispatcher 进程入口、调度部署配置与运行监控。
 - 未完成 SSE 实时任务事件流。
@@ -163,12 +171,11 @@
 
 ## 6. 剩余实施顺序
 
-1. 完成第二批当前 HEAD 的 Backend CI 和 OpenAPI Contract CI，修复检查或测试发现的问题。
-2. 补强配置 API 的租户/RBAC/并发测试，并完善 Provider / Model / Prompt API 契约。
-3. Provider adapter interface 与至少一个真实兼容协议实现；网络调用不得处于长 DB 事务。
-4. RequirementAnalysis 真实异步任务：创建 queued analysis + task + outbox + idempotency 原子提交；Worker 成功后落 analysis snapshot/questions；失败/取消状态一致。
-5. 实现常驻 Worker/Dispatcher 进程入口、配置、监控与部署/故障恢复说明；补并发、崩溃恢复和重复投递测试。
-6. 完成 SSE 实时事件流、字段字典、架构/时序文档与全阶段验收。
+1. 补强配置 API 的 RBAC、跨租户、并发和错误路径测试；评估 Prompt Template 元数据启停 API 是否纳入本批。
+2. Provider adapter interface 与至少一个真实兼容协议实现；网络调用不得处于长 DB 事务。
+3. RequirementAnalysis 真实异步任务：创建 queued analysis + task + outbox + idempotency 原子提交；Worker 成功后落 analysis snapshot/questions；失败/取消状态一致。
+4. 实现常驻 Worker/Dispatcher 进程入口、配置、监控与部署/故障恢复说明；补并发、崩溃恢复和重复投递测试。
+5. 完成 SSE 实时事件流、字段字典、架构/时序文档与全阶段验收。
 
 ## 7. 阶段验收门槛
 
