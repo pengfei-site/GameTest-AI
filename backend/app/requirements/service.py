@@ -439,11 +439,13 @@ class RequirementService:
             await self.session.rollback()
             raise
         if task.id != task_id:
+            existing_task_id = task.id
+            existing_analysis_id = task.business_id
             await self.session.rollback()
             existing_analysis = await self.session.scalar(
                 select(RequirementAnalysis).where(
-                    RequirementAnalysis.id == task.business_id,
-                    RequirementAnalysis.ai_task_id == task.id,
+                    RequirementAnalysis.id == existing_analysis_id,
+                    RequirementAnalysis.ai_task_id == existing_task_id,
                     RequirementAnalysis.organization_id == organization_id,
                     RequirementAnalysis.project_id == project_id,
                 )
