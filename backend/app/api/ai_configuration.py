@@ -156,8 +156,14 @@ def _version(item: PromptVersion) -> dict[str, object]:
 def _service(
     session: AsyncSession,
     settings: Settings,
+    *,
+    require_secret_store: bool = False,
 ) -> AIConfigurationService:
     if settings.ai_secret_encryption_key is None:
+        if require_secret_store:
+            raise HTTPException(
+                status_code=503, detail="AI secret encryption is not configured"
+            )
         return AIConfigurationService(session)
     try:
         return AIConfigurationService(session, create_secret_store(settings))
@@ -205,7 +211,7 @@ async def create_provider(
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:
-    service = _service(session, settings)
+    service = _service(session, settings, require_secret_store=True)
     item = await service.create_provider(
         organization_id=org_id,
         actor_user_id=principal.user.id,
@@ -229,7 +235,7 @@ async def update_provider(
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:
-    service = _service(session, settings)
+    service = _service(session, settings, require_secret_store=payload.credentials is not None)
     item = await service.update_provider(
         organization_id=org_id,
         provider_config_id=provider_config_id,
