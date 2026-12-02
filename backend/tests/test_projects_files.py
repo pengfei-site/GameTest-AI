@@ -1,11 +1,11 @@
-from datetime import UTC, datetime
 import hashlib
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 
 from app.core.config import Settings
 from app.files.models import StoredFile
@@ -52,14 +52,19 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
     try:
         app = create_app(settings)
         async with app.router.lifespan_context(app):
-            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
                 owner_login = await client.post(
                     "/api/v1/auth/login",
                     json={"email": owner.email_normalized, "password": "Correct-Horse-Battery-12!"},
                 )
-                owner_headers = {"Authorization": f"Bearer {owner_login.json()['data']['access_token']}"}
+                owner_headers = {
+                    "Authorization": f"Bearer {owner_login.json()['data']['access_token']}"
+                }
                 org_response = await client.post(
-                    "/api/v1/organizations", headers=owner_headers,
+                    "/api/v1/organizations",
+                    headers=owner_headers,
                     json={"name": "PR03 Org", "slug": f"pr03-{uuid4().hex[:12]}"},
                 )
                 assert org_response.status_code == 201
@@ -85,19 +90,32 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
 
                 outsider_login = await client.post(
                     "/api/v1/auth/login",
-                    json={"email": outsider.email_normalized, "password": "Correct-Horse-Battery-12!"},
+                    json={
+                        "email": outsider.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
                 )
-                outsider_headers = {"Authorization": f"Bearer {outsider_login.json()['data']['access_token']}"}
-                hidden = await client.get(f"/api/v1/projects/{project_id}", headers=outsider_headers)
+                outsider_headers = {
+                    "Authorization": f"Bearer {outsider_login.json()['data']['access_token']}"
+                }
+                hidden = await client.get(
+                    f"/api/v1/projects/{project_id}", headers=outsider_headers
+                )
                 assert hidden.status_code == 404
     finally:
         async with factory() as session:
             if project_id is not None:
                 await session.execute(delete(Project).where(Project.id == project_id))
             if organization_id is not None:
-                await session.execute(delete(Membership).where(Membership.organization_id == organization_id))
-                await session.execute(delete(Organization).where(Organization.id == organization_id))
-            await session.execute(delete(UserSession).where(UserSession.user_id.in_([owner.id, outsider.id])))
+                await session.execute(
+                    delete(Membership).where(Membership.organization_id == organization_id)
+                )
+                await session.execute(
+                    delete(Organization).where(Organization.id == organization_id)
+                )
+            await session.execute(
+                delete(UserSession).where(UserSession.user_id.in_([owner.id, outsider.id]))
+            )
             await session.execute(delete(User).where(User.id.in_([owner.id, outsider.id])))
             await session.commit()
         await engine.dispose()
@@ -113,12 +131,17 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
     project_id = uuid4()
     file_id = None
     async with factory() as session:
-        organization = Organization(id=organization_id, name="File Org", slug=f"file-{uuid4().hex[:12]}")
+        organization = Organization(
+            id=organization_id, name="File Org", slug=f"file-{uuid4().hex[:12]}"
+        )
         session.add(organization)
         await session.flush()
         project = Project(
-            id=project_id, organization_id=organization_id, name="Files",
-            key="FILES", created_by=user.id,
+            id=project_id,
+            organization_id=organization_id,
+            name="Files",
+            key="FILES",
+            created_by=user.id,
         )
         session.add(project)
         await session.commit()
@@ -126,8 +149,12 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
         async with factory() as session:
             service = StoredFileService(session, LocalFilesystemStorage(tmp_path))
             record = await service.upload(
-                organization_id, user.id, project_id=project_id,
-                filename="spec.txt", content_type="text/plain", content=b"test payload",
+                organization_id,
+                user.id,
+                project_id=project_id,
+                filename="spec.txt",
+                content_type="text/plain",
+                content=b"test payload",
             )
             file_id = record.id
             assert record.status == "available"
