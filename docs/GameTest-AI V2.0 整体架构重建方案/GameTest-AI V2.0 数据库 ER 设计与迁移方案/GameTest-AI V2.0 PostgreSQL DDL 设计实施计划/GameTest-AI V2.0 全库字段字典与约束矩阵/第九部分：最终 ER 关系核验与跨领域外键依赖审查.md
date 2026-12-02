@@ -83,7 +83,6 @@
 | 30 | test_point_reviewer_confirmations | AI Reviewer 多人确认记录 |
 | 31 | test_point_validations | 测试点历史版本 Python Validator 校验记录 |
 | 32 | test_point_version_statuses | 测试点历史版本审核与质量校验状态汇总 |
-| 32 | test_point_version_statuses | 测试点历史版本审核与质量校验状态汇总 |
 
 ## 2.5 测试用例领域：9 张
 
