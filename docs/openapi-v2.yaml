@@ -910,6 +910,28 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/SingleTaskEnvelope"}
         "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/tasks/{task_id}/events/stream:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/TaskId"}
+    get:
+      tags: [Tasks]
+      operationId: streamProjectTaskEvents
+      parameters:
+        - name: after_sequence
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+        - name: Last-Event-ID
+          in: header
+          schema: {type: string}
+      responses:
+        "200":
+          description: Replayable task event stream using SSE sequence IDs
+          content:
+            text/event-stream:
+              schema: {type: string}
+        "400": {description: Invalid Last-Event-ID}
+        "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/tasks/{task_id}/cancel:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
