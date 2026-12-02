@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -322,7 +323,7 @@ class AITaskEvent(Base):
     task_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("ai_tasks.id", ondelete="RESTRICT"), nullable=False
     )
-    sequence_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    sequence_no: Mapped[int] = mapped_column(BigInteger, nullable=False)
     event_type: Mapped[str] = mapped_column(String(80), nullable=False)
     payload: Mapped[dict[str, object]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
