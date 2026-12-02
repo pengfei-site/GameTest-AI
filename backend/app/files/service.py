@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.files.models import StoredFile
 from app.files.storage import StorageBackend
+from app.identity.service import IdentityRepository
 from app.projects.models import Project
 
 
@@ -34,6 +35,21 @@ class StoredFileService:
         self.session = session
         self.storage = storage
 
+    async def get(
+        self, organization_id: UUID, actor_user_id: UUID, file_id: UUID,
+        project_id: UUID | None = None,
+    ) -> StoredFile:
+        if not await IdentityRepository(self.session).has_permission(
+            actor_user_id, organization_id, "file.read"
+        ):
+            raise HTTPException(status_code=404, detail="File not found")
+        record = await StoredFileRepository(self.session).get_scoped(
+            organization_id, file_id, project_id
+        )
+        if record is None:
+            raise HTTPException(status_code=404, detail="File not found")
+        return record
+
     async def upload(
         self,
         organization_id: UUID,
@@ -45,6 +61,10 @@ class StoredFileService:
         project_id: UUID | None = None,
         max_size_bytes: int = 25 * 1024 * 1024,
     ) -> StoredFile:
+        if not await IdentityRepository(self.session).has_permission(
+            actor_user_id, organization_id, "file.upload"
+        ):
+            raise HTTPException(status_code=404, detail="Organization not found")
         safe_name = Path(filename.replace(chr(92), "/")).name.strip()
         if not safe_name or len(safe_name) > 255:
             raise HTTPException(status_code=422, detail="Invalid filename")
