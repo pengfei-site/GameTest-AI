@@ -280,6 +280,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert queued_task.execution_snapshot["document_version_id"] == str(version_id)
             assert queued_task.execution_snapshot["prompt_version_id"] == str(prompt.id)
             assert "credential_secret_ref" not in queued_task.execution_snapshot
+            queued_analysis_id = queued_analysis.id
+            queued_task_id = queued_task.id
 
             repeated_analysis, repeated_task = await RequirementService(
                 session
@@ -313,8 +315,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             await session.rollback()
 
         async with factory() as session:
-            stored_analysis = await session.get(RequirementAnalysis, queued_analysis.id)
-            stored_task = await session.get(AITask, queued_task.id)
+            stored_analysis = await session.get(RequirementAnalysis, queued_analysis_id)
+            stored_task = await session.get(AITask, queued_task_id)
             assert stored_analysis is not None and stored_task is not None
             assert stored_analysis.status == "queued"
             assert stored_analysis.is_current is True
