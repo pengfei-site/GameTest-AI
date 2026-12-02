@@ -688,9 +688,6 @@ CREATE TABLE test_point_batch_tasks (
             execution_order
         ),
 
-    CONSTRAINT uq_test_point_batch_tasks_scope
-        UNIQUE (organization_id, project_id, batch_id, ai_task_id),
-
     CONSTRAINT fk_test_point_batch_tasks_batch
         FOREIGN KEY (organization_id, project_id, batch_id)
         REFERENCES test_point_batches(organization_id, project_id, id)
@@ -712,12 +709,13 @@ CREATE TABLE test_point_batch_tasks (
 CREATE INDEX idx_test_point_batch_tasks_batch
     ON test_point_batch_tasks(
         organization_id,
+        project_id,
         batch_id,
         execution_order
     );
 
 CREATE INDEX idx_test_point_batch_tasks_task
-    ON test_point_batch_tasks(ai_task_id);
+    ON test_point_batch_tasks(organization_id, project_id, ai_task_id);
 
 CREATE INDEX idx_test_point_batch_tasks_status
     ON test_point_batch_tasks(
