@@ -1307,3 +1307,169 @@ ER 关系审查通过需要满足：
 0004 新增 `ai_task_regeneration_sources`，每行绑定新批次、新 Task、来源批次、来源 Task 和来源测试点历史版本。关系通过复合外键同时约束 organization_id、project_id、批次-Task 关联及历史版本所属批次；采用 RESTRICT 保留历史。一个新 Task 可有多条来源行，唯一约束阻止同一来源版本重复登记。服务层校验来源批次创建时非 obsolete、至少一条来源、来源链无环，并在一个事务内创建新批次、新 Task、批次关联和来源行。
 
 该表位于 0004 测试点领域，避免 0003 AI 平台领域反向依赖测试点批次/历史版本。全库目标表数由 53 调整为 54；0004 由 10 调整为 11 张。技术重试仍只增加 Attempt，不增加业务批次或来源关系。
+
+
+---
+
+# 十八、MERGE-02：全库多租户复合外键矩阵
+
+**范围：** 0001～0008 全部 54 张目标表。  
+**目的：** 逐条验证父资源 ID、组织、项目及精确父主体归属；区分数据库 FK、NULL-safe 作用域触发器和多态关系例外。本节是本轮 MERGE-02 的统一设计补充。
+
+## 18.1 约束模式
+
+| 模式 | 适用情形 | 约束方式 |
+|---|---|---|
+| T1 组织级 | 同组织父子资源 | UNIQUE(org,id) + 复合 FK |
+| T2 项目级 | 同组织同项目 | UNIQUE(org,project,id) + 复合 FK |
+| T3 精确父主体 | 版本/审核/校验/确认 | FK 同时包含 org、project、parent_id、child_id |
+| T4 平台或组织可选作用域 | 父 organization_id 可 NULL | 单列 ID FK + CHECK + NULL-safe 触发器 |
+| T5 可选复合引用 | Attempt 等可空引用 | CHECK 整组全空或全有效 + 复合 FK |
+| T6 全局身份 | User 等身份主体 | User FK + RESTRICT；需要成员资格时另 FK Membership |
+| T7 多态引用 | resource_type/resource_id | 类型触发器或同事务服务校验，明确登记例外 |
+
+默认 PostgreSQL MATCH SIMPLE 在任一引用列为 NULL 时会跳过整组 FK。故平台 NULL 作用域不能被描述为已由普通复合 FK 验证。全局历史 User 引用也不等于当前组织 Membership。
+
+## 18.2 54 张表逐领域矩阵
+
+### 0001 身份与组织（10 张）
+
+| 表 | 父表/引用 | 归属约束 |
+|---|---|---|
+| users | — | 全局根表 |
+| organizations | — | 租户根表 |
+| roles | organizations | organization_id NULL=平台角色；非 NULL=组织角色；CHECK + 部分唯一索引 |
+| permissions | — | 全局目录，scope 区分 platform/organization |
+| memberships | organizations/users/roles | org FK、User FK；role_id 单列 FK + 触发器只允许平台角色或同组织角色 |
+| role_permissions | roles/permissions | 两个 ID FK + 现有权限作用域触发器 |
+| user_sessions | users | 全局 User FK，RESTRICT |
+| email_verification_tokens | users | 全局 User FK，按令牌生命周期处理 |
+| password_reset_tokens | users | 全局 User FK，按令牌生命周期处理 |
+| organization_invitations | organizations/roles/users | org、role、inviter FK；role 作用域触发器 |
+
+### 0002 项目与需求（6 张）
+
+| 子表 | 父表 | 必须引用列 |
+|---|---|---|
+| projects | organizations | organization_id |
+| requirement_documents | projects | (org,project_id) |
+| requirement_document_versions | documents | (org,document_id) |
+| requirement_analysis_jobs | documents/versions | (org,project,document_id)；(org,project,document_id,document_version_id) |
+| requirement_analyses | jobs/projects/documents/versions | (org,project,job_id)；(org,project)；(org,document_id)；(org,project,document_id,version_id) |
+| requirement_question_resolutions | analyses/projects | (org,project)；(org,project,analysis_id) |
+
+Document 的 current_version/current_analysis 指针必须绑定同组织、同项目、同文档主体；循环 FK 后置创建。0002 既有复合键继续作为后续领域依赖。
+
+### 0003 AI 平台与任务（6 张）
+
+| 子表 | 父表 | 必须验证 |
+|---|---|---|
+| ai_providers | organizations | 平台 NULL 或有效组织；部分唯一索引 |
+| ai_model_configs | ai_providers | Provider 存在；Model 与 Provider 作用域 NULL-safe 相等 |
+| ai_tasks | organizations/projects/jobs/providers/models/users | (org,project)、(org,project,job)；Provider/Model 为平台或同组织；requested_by 为全局 User |
+| ai_task_attempts | tasks/providers/models | (org,task)；实际 Provider/Model 属于平台或同组织且彼此一致，并与 Task 固定配置一致 |
+| ai_task_events | tasks/attempts | (org,task)；(org,task,attempt) |
+| ai_usage_records | tasks/attempts/providers/models | (org,task)；(org,task,attempt)；Provider/Model 与 Attempt 实际调用一致 |
+
+候选键：ai_tasks UNIQUE(org,id)、UNIQUE(org,project,id)；ai_task_attempts UNIQUE(org,id)、UNIQUE(org,task,id)；ai_model_configs 补 UNIQUE(org,provider_id,id) 供组织级关系引用。Provider/Model 的 nullable scope 使用单列 FK + NULL-safe 触发器；不得依赖 MATCH SIMPLE。Usage.attempt_id 不得 UNIQUE。
+
+### 0004 测试点（11 张）
+
+| 子表 | 父表 | 必须验证 |
+|---|---|---|
+| test_point_batches | projects | (org,project) |
+| test_points | projects | (org,project) |
+| test_point_histories | points/batches/batch_tasks | (org,project,test_point)；来源批次同项目；来源 Task 确实属于来源批次 |
+| test_point_sources | histories/analyses | (org,project,test_point,history)；(org,project,analysis) |
+| test_point_batch_tasks | batches/ai_tasks | **增加 project_id**；(org,project,batch)、(org,project,task) |
+| ai_task_regeneration_sources | batches/tasks/batch_tasks/histories | 保留现有完整 org/project/batch/task/history 复合 FK |
+| test_point_review_records | histories/ai_tasks | 精确 history；可选 Task (org,project,task) |
+| test_point_manual_reviews | histories/memberships | 精确 history；(org,reviewer_user_id) |
+| test_point_reviewer_confirmations | review_records/memberships | (org,project,test_point,review_record)；(org,reviewer_user_id) |
+| test_point_validations | histories/self retry/memberships | 精确 history、自引用同轮次；triggered_by 非空时 (org,user) |
+| test_point_version_statuses | histories | 精确 history；UNIQUE(org,history_id) |
+
+**项目级缺口：** 当前 test_point_batch_tasks 只有 organization_id，无法证明批次与 AI Task 属于同一项目。增加 NOT NULL project_id、项目级候选键和复合 FK；source_batch_id/source_ai_task_id 必须同时 NULL 或同时非 NULL。
+
+### 0005 测试用例（9 张）
+
+| 子表 | 父表 | 必须引用列 |
+|---|---|---|
+| test_case_generation_batches | projects | (org,project) |
+| test_case_batch_points | batches | (org,project,batch_id) |
+| test_case_batch_points | test_points | (org,project,test_point_id) |
+| test_case_batch_points | histories | (org,project,test_point_id,history_id) |
+| test_case_generation_batch_tasks | batches/ai_tasks | (org,project,batch_id)；(org,project,task_id) |
+| test_case_candidates | batches/batch_points | (org,project,generation_batch_id)；(org,project,batch_id,source_batch_point_id) |
+| test_case_versions | candidates/ai_tasks | (org,project,candidate_id)；source_task 可选 (org,project,task_id) |
+| test_case_validations | versions | (org,project,candidate_id,version_id) |
+| test_case_review_records | versions/tasks/attempts/models/prompts | 精确版本；Task (org,project,task)；Attempt (org,task,attempt)；Model/Prompt 另验作用域 |
+| test_case_manual_reviews | versions/memberships | 精确版本；(org,reviewer_user_id) |
+| test_case_reviewer_confirmations | versions/review_records/memberships | 精确版本；review_record 同 candidate/version；(org,confirmed_by_user_id) |
+
+Candidate.current_version_id 使用 (org,project,candidate,current_version_id) 复合 FK，循环约束后置创建。所有可选复合引用整组全空或全有效。
+
+### 0006 文件存储（4 张）
+
+| 子表 | 父表 | 必须验证 |
+|---|---|---|
+| stored_files | organizations/users | org FK；uploaded_by 为全局 User |
+| file_storage_objects | stored_files/storage_configs | (org,file_id)；配置为平台 NULL 或同组织 |
+| file_attachments | stored_files/业务对象 | (org,file_id)；多态目标由类型触发器/服务事务校验存在及组织 |
+| file_storage_configs | organizations/users | NULL=平台，否则组织 FK；平台/组织默认唯一索引分开 |
+
+Storage Config 使用单列 FK + NULL-safe 触发器。多态附件明确为 T7 例外，不以普通 FK 冒充闭环。
+
+### 0007 AI Prompt（4 张）
+
+| 子表 | 父表 | 必须验证 |
+|---|---|---|
+| ai_prompt_templates | organizations/users | NULL=平台模板，否则组织 FK；scope CHECK |
+| ai_prompt_versions | templates/users | template 存在；版本作用域与模板 NULL-safe 相等；当前发布版本属于同模板 |
+| ai_prompt_variables | versions/templates | template_id、version_id、organization_id 三者一致 |
+| ai_prompt_execution_snapshots | tasks/attempts/templates/versions/self | Snapshot org NOT NULL 且等于 Task；Attempt 属于同 Task；Prompt 版本属于模板；模板为平台或同组织；source 指向同 Task 根快照 |
+
+**字段语义修订：** Template 的 organization_id 表示资产所有者作用域；Version/Variable 必须与 Template 作用域一致，允许 NULL。Snapshot 的 organization_id 表示执行租户，必须 NOT NULL。版本/变量旧字段说明中“NOT NULL、执行 Task 组织”的语义冲突必须修正。跨 NULL 作用域关系用单列 FK + NULL-safe 触发器。
+
+### 0008 审计与系统配置（4 张）
+
+| 子表 | 父表 | 必须验证 |
+|---|---|---|
+| audit_logs | organizations/users/ai_tasks | task_id 非空则 organization_id 非空；(org,task) 复合 FK；actor 是全局 User |
+| organization_settings | organizations/users | org FK；UNIQUE(org,setting_key)；updated_by 全局 User |
+| user_preferences | users | User FK；UNIQUE(user_id) |
+| system_settings | users | 平台级，不设 organization_id；updated_by 全局 User |
+
+audit_logs.resource_type/resource_id 是多态标识，由产生审计记录的业务事务保证组织上下文。
+
+## 18.3 候选键、删除策略和 Alembic 顺序
+
+| 领域 | 必须先有的父表候选键 |
+|---|---|
+| 0001 | memberships UNIQUE(org,user)；角色作用域由触发器验证 |
+| 0002 | projects UNIQUE(org,id)；documents UNIQUE(org,project,id)；versions/jobs/analyses 的 org/project/document 组合候选键 |
+| 0003 | tasks UNIQUE(org,id)、UNIQUE(org,project,id)；attempts UNIQUE(org,task,id)；models UNIQUE(org,provider,id) |
+| 0004 | batches/points/histories 的 org/project/主体候选键；batch_tasks UNIQUE(org,project,batch,task) |
+| 0005 | candidates UNIQUE(org,project,id)；versions UNIQUE(org,project,candidate,id) |
+| 0006 | stored_files UNIQUE(org,id)；storage config scope 索引 |
+| 0007 | templates/versions UNIQUE(template_id,id) 等 |
+| 0008 | tasks UNIQUE(org,id) 供 audit_logs 复合 FK |
+
+迁移依赖：0001 → 0002 → 0003 → 0004 → 0005；0006 依赖 0001/0002；0007 依赖 0001/0003；0008 依赖 0001/0003。循环 current_version/current_analysis/current_history/current_published_version 约束在主体和版本表都创建后单独添加。触发器在所依赖的父表、候选键均就绪后创建。
+
+删除策略：业务主体、版本、Task、Attempt、分析、审核、校验、确认、快照、审计历史引用 RESTRICT；令牌和用户偏好沿用各自已冻结生命周期；文件继续遵守既有 7 天延迟删除。不得用 CASCADE 规避跨租户约束。
+
+## 18.4 MERGE-02 状态
+
+**本轮形成了 54 张表逐领域矩阵和约束模式，但 MERGE-02 仍不关闭。** 尚需把下列事项同步到 DDL/字段字典并验证：
+
+1. 0004 test_point_batch_tasks.project_id 增列及项目级 FK。
+2. 0003 Task/Attempt Provider/Model 平台或组织作用域触发器、Event/Usage 同 Task Attempt 复合 FK。
+3. 0001 Membership/Invitation 角色作用域触发器。
+4. 0005 九表逐字段 FK、候选键和触发器规范。
+5. 0006 Storage Config NULL-safe 约束和附件多态关系实现边界。
+6. 0007 Prompt Version/Variable organization_id 语义修正。
+7. 0008 audit_logs Task 组织复合 FK 和 CHECK。
+8. 全部 FK 列顺序、候选键、MATCH、ON DELETE、索引和 Alembic 创建顺序完成 PostgreSQL 实际验证。
+
+**状态：部分完成（矩阵已形成），仍为阻断项。**
