@@ -1242,7 +1242,7 @@ Attempt DTO 字段白名单：
 - Attempt Number 在锁定 Task 行的事务中分配，唯一约束 `UNIQUE (organization_id, task_id, attempt_number)` 作为最终防线；不得仅用无锁的 `MAX(attempt_number)+1`。
 - 当前规则允许状态：pending、queued、running、succeeded、failed、canceled。只允许 DDL/状态机定义的合法迁移；终态不可重开。
 - 一次 Attempt 失败但 Task 尚有重试次数时：Attempt 标记 failed，Task 回到 queued，并创建下一 Attempt；Job 保持 running。重试耗尽后 Task failed，由业务 Job 的必需 Task 规则决定 Job 失败。
-- 自动重试沿用原 Task、Job、输入快照和 Prompt 执行快照；新 Attempt 保存实际执行 Provider/Model 和本次请求/响应快照。
+- 自动重试沿用原 Task、Job、输入快照和 Prompt 执行上下文；每个新 Attempt 创建独立 Prompt Snapshot 行，复制首次 Attempt 根快照的 Prompt 版本、规范化输入和有效参数，并以 source_snapshot_id 指向根快照。新 Attempt 的请求/响应、状态、错误和 Usage 独立记录。
 - `worker_id`、错误、请求/响应快照均按敏感运维数据保护；不得将 Provider 凭据或完整认证头写入快照。
 - 当前 DDL 未定义 Attempt 超时、租约、心跳和自动恢复字段；不能仅凭 `worker_id` 推断 Worker 存活或任务可安全重领。
 
@@ -1851,21 +1851,34 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 
 模板选择建议顺序为：当前组织启用的自定义模板优先，平台默认模板兜底；两者均不可用时拒绝创建执行上下文并返回明确错误。选择结果必须固定到快照，技术重试不得重新读取当前发布指针或重新执行模板优先级选择。组织自定义模板停用后回退平台默认模板的规则沿用 0007 设计建议，但 PR-01/PR-02 仍需正式冻结。
 
-### 17.6 技术重试与执行快照基数冲突（阻断）
+### 17.6 MERGE-01 决策：每个 Attempt 一条独立快照记录（已冻结）
 
-0007 文档当前存在两种互不等价的表达：
+**唯一采用模型：** 每个 Prompt-managed Attempt 对应一条独立的 `ai_prompt_execution_snapshots` 记录。Snapshot 的 `attempt_id` NOT NULL 且 UNIQUE；Attempt 不保存反向 `prompt_snapshot_id`，也不重复保存 `prompt_version_id`。Prompt 版本及执行上下文的唯一权威来源是 Snapshot。
 
-- DDL 的 `ai_prompt_execution_snapshots` 包含必填 `attempt_id`，且约束建议 `UNIQUE (attempt_id)`；第五章示例又描述每个 Attempt 有自己的快照 S1/S2/S3，并通过 `source_snapshot_id` 指向首次快照。
-- 第四章“技术重试规则”同时写明 Attempt 继续引用同一个执行快照；并建议方案 A：在 `ai_task_attempts` 增加 `prompt_snapshot_id`，多个 Attempt 指向同一快照。
+关系示意：
 
-两种方案的持久化关系不同，不能同时当作最终约束：
+```
+AI Task A
+  ├── Attempt 1 ── Snapshot S1 (root, source_snapshot_id = NULL)
+  ├── Attempt 2 ── Snapshot S2 (source_snapshot_id = S1)
+  └── Attempt 3 ── Snapshot S3 (source_snapshot_id = S1)
+```
 
-| 方案 | 关系 | 影响 |
-|---|---|---|
-| A：每个 Attempt 一条快照记录 | Snapshot 带 attempt_id，attempt_id 唯一；重试创建新快照并以 source_snapshot_id 指向首次快照 | 每次 Attempt 有独立快照行，必须验证重试快照内容/参数与源快照完全一致；需定义快照内容复制和哈希一致性 |
-| B：多个 Attempt 复用同一快照 | Attempt 增加 prompt_snapshot_id；Snapshot 绑定 Task，不绑定单一 Attempt | 一个快照可被多个 Attempt 引用；需要在 0003 的 Attempt 关系上补字段/复合 FK，移除 Snapshot 的单 Attempt 唯一归属设计 |
+具体规则：
 
-本轮不替项目选定 A/B。**在确认唯一权威模型前，API 不得声称重试一定创建新快照，也不得声称所有 Attempt 必然共享同一快照；该项阻断 0007 Snapshot DDL、0003/0007 跨迁移关系及重试 API 最终冻结。** 两种方案均必须保证技术重试使用同一 Prompt 版本、同一规范化输入和同一有效参数；用户主动重新生成则创建新 Task 和新的执行上下文/快照。
+1. 首次 Attempt 创建根快照，`source_snapshot_id=NULL`。
+2. 每次技术重试创建新 Attempt 和新 Snapshot 行；新快照的 `source_snapshot_id` 直接指向首次 Attempt 根快照，不指向前一轮重试。
+3. 重试快照必须复制根快照的模板 ID、Prompt 版本 ID、脱敏变量值、渲染 Prompt 哈希、规范化输入哈希、模型配置快照、有效执行参数和脱敏元数据；这些上下文必须一致，不重新读取模板发布指针、不重新渲染输入、不重新选择模板或模型参数。
+4. 每次 Attempt 的状态、错误、请求/响应快照、耗时和 Usage 独立保存；上下文相同不意味着模型响应或 Usage 相同。
+5. Snapshot 通过 `(organization_id, ai_task_id, attempt_id)` 复合外键引用同组织同 Task 的 Attempt；`source_snapshot_id` 通过同组织同 Task 的复合自引用指向根快照。
+6. 0003 `ai_task_attempts` 增加候选键 `UNIQUE (organization_id, task_id, id)`；不增加 `prompt_snapshot_id` 或重复的 `prompt_version_id`。
+7. Prompt-managed Attempt 的创建、Snapshot 创建、Task 当前 Attempt 指针更新和可靠入队记录按统一事务提交。数据库唯一约束保证每个 Attempt 最多一条快照，服务事务保证新 Attempt 至少一条。
+8. 用户主动重新生成创建新的业务 Task 和新的根快照，不引用旧 Task 的 Snapshot。
+9. 历史 Attempt 若缺乏可验证 Prompt 证据，不补造 Snapshot，也不得将当前 Prompt 版本冒充历史执行版本。
+
+此决策统一替代本节此前 A/B 两方案讨论，以及 0007 中“Attempt 共享同一 Snapshot 行”的旧表述。0003 仍 6 张表、0007 仍 4 张表，不新增表。
+
+**尚未完成的工程验收：** 复合外键/自引用约束、快照不可变保护、根快照上下文复制一致性触发器或等价服务事务、并发重试、旧历史迁移和自动化测试仍须实施；不因设计决策冻结而视为代码或数据库已完成。
 
 ### 17.7 敏感变量与快照读取边界
 
@@ -2187,7 +2200,7 @@ API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。
 
 | 编号 | 严重级别 | 跨领域问题 | 当前结论与必须完成事项 |
 |---|---|---|---|
-| MERGE-01 | **阻断** | Prompt Snapshot 与 Attempt 基数冲突 | 0007 DDL 定义必填 attempt_id 和 UNIQUE(attempt_id)，倾向每 Attempt 一条快照；重试示例又为每个新 Attempt 创建新快照并用 source_snapshot_id 指向原始快照，而 ER/业务文字又出现“Attempt 复用同一快照”的表述。必须在每 Attempt 快照行与跨 Attempt 共享快照/执行引用模型之间明确选择；同步 0003 Attempt、0007 Snapshot DDL、字段字典、API 和重试规则。未确认前不擅自删 UNIQUE 或增加引用表。 |
+| MERGE-01 | **已解决（设计层面）** | Prompt Snapshot 与 Attempt 基数冲突 | 已统一为每个 Prompt-managed Attempt 一条独立 Snapshot 行；技术重试创建新快照行并复制根快照上下文，source_snapshot_id 直接指向首次 Attempt 根快照。Attempt 不保存反向 prompt_snapshot_id/prompt_version_id；0003/0007 DDL、字段字典、ER 与 API 已同步。真实数据库约束、事务、触发器及自动化测试仍待实施。 |
 | MERGE-02 | **阻断** | 多租户复合外键未形成可执行的全库闭环 | ER 第九部分明确部分关键复合关系，但矩阵声明并非全部外键；多个 DDL 仍保留单列 FK 或将复合 FK 留作建议。需逐表列出父表候选键、子表 FK 列、组织/项目一致性、平台级 NULL 作用域处理、ON DELETE 行为，并验证 PostgreSQL 可创建顺序。 |
 | MERGE-03 | **阻断** | AI Task/Attempt/Usage/Provider/Model 归属约束不完整 | 0003 已明确 Attempt 与 Task 同组织、Usage 每次真实模型调用一条、Attempt 可有多条 Usage、Provider/Model 必须一致；仍需落地 Attempt→Task、Attempt→Model/Provider、Usage→Attempt/Task/Model/Provider 的复合约束，并保证 Model 属于 Provider、组织或平台作用域正确。Usage 不得对 attempt_id 加 UNIQUE。 |
 | MERGE-04 | **阻断** | AI 调度可靠性字段与 API 行为尚未闭环 | 0003 的 Worker lease、heartbeat、timeout、retry、redelivery、Transactional Outbox、Task current_attempt_id 等仍有缺口。业务 API 创建 Task、批次关联、队列投递必须原子可靠；不得只靠进程内回调或客户端轮询弥补。 |
@@ -2211,7 +2224,7 @@ API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。
 | 0004 测试点 | 一个历史版本多来源；人工修改自动新版本+Validator 入队；四状态维度分离；项目审核策略 fail-closed | 不得把主体生命周期状态当版本审核状态；不得绕过版本发布门禁 |
 | 0005 测试用例 | 选点保存精确历史快照；Candidate 与 Version 分离；所有校验/审核记录绑定精确版本 | 不得直接复用 0004 的项目审核策略、确认轮次或发布门禁 |
 | 0006 文件 | 文件元数据/物理对象/业务附件三层分离；默认 7 天延迟删除可配置 | 不得把逻辑删除当物理删除；不得忽略附件引用并发 |
-| 0007 Prompt | 模板/不可变版本/变量/执行快照分离；技术 retry 固定 Prompt/输入/有效参数 | Snapshot 与 Attempt 基数未决前不得定稿 FK/UNIQUE |
+| 0007 Prompt | 模板/不可变版本/变量/执行快照分离；技术 retry 固定 Prompt/输入/有效参数 | Snapshot 与 Attempt 基数已按每 Attempt 一行冻结；复合 FK/根快照复制一致性仍待工程验收 |
 | 0008 审计/配置 | 审计与 Task Event/版本历史分离；组织配置、用户偏好、平台配置分权 | 不得让用户偏好覆盖安全/权限/计费策略；不得在 API 或日志回显 Secret |
 
 ### 19.5 API-01 字段和契约一致性检查
@@ -2245,7 +2258,7 @@ API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。
 - 只有 `confirmed` 才算需求问题已解决；其他状态均阻断测试点生成。
 
 **仍待冻结或工程验收的事项：**
-- MERGE-01 Prompt Snapshot 与 Attempt 的真实基数/引用模型。
+- MERGE-01 已完成设计决策；待真实 PostgreSQL 复合外键、快照不可变/复制一致性保护、事务并发和自动化测试验收。
 - 0005 Reviewer 确认轮次、参与者固定、重复确认/撤销与候选状态派生；不得挪用 0004 规则。
 - 0005 是否存在任何发布动作/发布资格，以及其独立业务策略；当前不得假定存在。
 - 0003 Outbox、Worker lease/heartbeat、timeout、retry/redelivery、Task current_attempt_id。
@@ -2263,11 +2276,11 @@ API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。
 | 全库目标表数量与 0004 表清单 | 已修正文档残留 | 当前 54 张；仍需正式 DDL 生成前机器校验 |
 | API 路径版本前缀 | 已修正文档表达 | 第 14～18 节补齐 /api/v1；尚未生成 OpenAPI/路由 |
 | 跨领域业务边界 | 已核对并登记 | 明确 Task/Attempt、Analysis 门禁、版本审核、文件、Prompt、审计边界 |
-| Prompt Snapshot 基数 | **未通过，阻断** | MERGE-01 |
+| Prompt Snapshot 基数 | **设计层面已通过** | 每个 Prompt-managed Attempt 一条快照行；重试新建行并复制根快照上下文；工程约束与测试待实施 |
 | 全库字段字典与 DDL 一致性 | **未通过，阻断** | MERGE-10 |
 | 多租户复合外键与平台级作用域 | **未通过，阻断** | MERGE-02/MERGE-03 |
 | API DTO/Pydantic/OpenAPI 完整一致性 | 未实施 | 仍需统一字段主表与自动化校验 |
 | 旧 SQLite 迁移核验 | 未完成 | MERGE-13 |
 | 服务、Worker、审计、配置与自动化测试 | 未实施/未验收 | 不能以设计文档完成替代工程验收 |
 
-**最终结论：API-01 全领域合并核验第一轮完成（文档层面），但 API-01 不通过最终冻结验收。** 当前工作应继续留在阶段 0；先解决 MERGE-01～MERGE-13 中的结构与业务阻断，完成字段主表、复合外键矩阵和待决事项确认，再进入正式 OpenAPI/Pydantic 生成与工程验收。不得开始生产 DDL 或进入阶段 1。
+**最终结论：API-01 全领域合并核验第一轮完成（文档层面），但 API-01 不通过最终冻结验收。** 当前工作应继续留在阶段 0；先解决 MERGE-02～MERGE-13 中的结构与业务阻断，完成字段主表、复合外键矩阵和待决事项确认，再进入正式 OpenAPI/Pydantic 生成与工程验收。不得开始生产 DDL 或进入阶段 1。
