@@ -343,6 +343,11 @@ class RequirementService:
         if model_row is None:
             raise HTTPException(status_code=422, detail="Enabled AI model configuration not found")
         model, provider, catalog = model_row
+        if not provider.base_url or not provider.credential_secret_ref:
+            raise HTTPException(
+                status_code=422,
+                detail="Provider endpoint and encrypted credentials must be configured",
+            )
 
         prompt_result = await self.session.execute(
             select(PromptVersion, PromptTemplate)
