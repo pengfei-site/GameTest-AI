@@ -70,6 +70,28 @@ class OutboxDispatcher:
                         updated_event.lease_until = None
                         if updated_event.attempt_count >= self.max_attempts:
                             updated_event.status = "failed"
+                            task = await session.scalar(
+                                select(AITask).where(AITask.id == task_id).with_for_update()
+                            )
+                            if task is not None and task.status == "queued":
+                                task.status = "failed"
+                                task.finished_at = datetime.now(UTC)
+                                task.error_code = "OUTBOX_DELIVERY_FAILED"
+                                task.error_message = "Task could not be dispatched"
+                                last_sequence = int(
+                                    await session.scalar(
+                                        select(func.coalesce(func.max(AITaskEvent.sequence_no), 0))
+                                        .where(AITaskEvent.task_id == task.id)
+                                    ) or 0
+                                )
+                                session.add(
+                                    AITaskEvent(
+                                        task_id=task.id,
+                                        sequence_no=last_sequence + 1,
+                                        event_type="task.dispatch_failed",
+                                        payload={"error_code": "OUTBOX_DELIVERY_FAILED"},
+                                    )
+                                )
                         else:
                             updated_event.status = "pending"
                             updated_event.next_attempt_at = datetime.now(UTC) + timedelta(
@@ -237,5 +259,15 @@ class AITaskWorker:
                             payload={"attempt_no": attempt.attempt_no, "next_status": task.status},
                         )
                     )
+                    if task.status == "queued":
+                        session.add(
+                            OutboxEvent(
+                                organization_id=task.organization_id,
+                                task_id=task.id,
+                                event_type=f"task.retry.{attempt.attempt_no}",
+                                payload={"task_id": str(task.id), "attempt_no": attempt.attempt_no + 1},
+                                status="pending",
+                            )
+                        )
                     recovered += 1
         return recovered
