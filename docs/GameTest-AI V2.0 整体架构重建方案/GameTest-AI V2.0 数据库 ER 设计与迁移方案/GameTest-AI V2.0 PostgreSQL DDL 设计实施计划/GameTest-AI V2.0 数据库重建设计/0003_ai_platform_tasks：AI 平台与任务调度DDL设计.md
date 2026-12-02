@@ -494,6 +494,7 @@ CREATE TABLE ai_tasks (
     queued_at TIMESTAMPTZ,
     started_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
+    failed_at TIMESTAMPTZ,
 
     cancel_requested_at TIMESTAMPTZ,
 
@@ -582,6 +583,8 @@ CREATE INDEX idx_ai_tasks_created_at
 
 | 字段 | 说明 |
 | --- | --- |
+| `project_id` | 任务所属项目；需求分析 Task 必须与 Job 项目一致 | 
+| `requirement_analysis_job_id` | 需求分析 Task 的业务 Job；一个 Job 可关联多个 Task | 
 | `task_type` | AI 工作类型 |
 | `status` | 任务状态 |
 | `priority` | 调度优先级 |
