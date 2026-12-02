@@ -144,13 +144,16 @@ class AITaskWorker:
         self.max_attempts = max_attempts
         self.result_writer = result_writer
 
-    async def claim_one(self) -> tuple[UUID, UUID] | None:
+    async def claim_one(self, *, task_id: UUID | None = None) -> tuple[UUID, UUID] | None:
         now = datetime.now(UTC)
         async with self.session_factory() as session:
             async with session.begin():
+                filters = [AITask.status == "queued", AITask.available_at <= now]
+                if task_id is not None:
+                    filters.append(AITask.id == task_id)
                 task = await session.scalar(
                     select(AITask)
-                    .where(AITask.status == "queued", AITask.available_at <= now)
+                    .where(*filters)
                     .order_by(AITask.created_at, AITask.id)
                     .limit(1)
                     .with_for_update(skip_locked=True)
