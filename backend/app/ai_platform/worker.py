@@ -78,13 +78,13 @@ class OutboxDispatcher:
             else:
                 async with self.session_factory() as session:
                     async with session.begin():
-                        event = await session.scalar(
+                        updated_event = await session.scalar(
                             select(OutboxEvent).where(OutboxEvent.id == event_id).with_for_update()
                         )
                         if updated_event is not None and updated_event.status == "dispatching":
                             updated_event.status = "dispatched"
                             updated_event.dispatched_at = datetime.now(UTC)
-                            event.lease_until = None
+                            updated_event.lease_until = None
                             updated_event.last_error = None
         return len(claimed_ids)
 
