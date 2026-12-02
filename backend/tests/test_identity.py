@@ -7,7 +7,7 @@ from sqlalchemy import delete, select
 
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Role, User, UserSession
-from app.identity.service import hash_password
+from app.identity.service import hash_password, verify_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
 
@@ -149,8 +149,6 @@ async def test_organization_creation_assigns_owner_membership_and_is_scoped() ->
 
 
 def test_password_hash_uses_argon2id_and_verifies_password() -> None:
-    from app.identity.service import hash_password, verify_password
-
     encoded = hash_password("Correct-Horse-Battery-12!")
     assert encoded.startswith("$argon2id$")
     assert verify_password(encoded, "Correct-Horse-Battery-12!")
