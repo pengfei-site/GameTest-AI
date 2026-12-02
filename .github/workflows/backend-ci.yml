@@ -103,5 +103,6 @@ jobs:
         run: |
           uv run alembic upgrade head
           uv run alembic upgrade head
+          uv run alembic check
       - name: Unit and API smoke tests
         run: uv run pytest
