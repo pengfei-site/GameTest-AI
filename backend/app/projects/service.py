@@ -1,0 +1,94 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.projects.models import Project
+
+
+class ProjectRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def list_for_organization(self, organization_id: UUID) -> list[Project]:
+        result = await self.session.execute(
+            select(Project)
+            .where(
+                Project.organization_id == organization_id,
+                Project.deleted_at.is_(None),
+            )
+            .order_by(Project.name, Project.id)
+        )
+        return list(result.scalars())
+
+    async def get_scoped(
+        self, organization_id: UUID, project_id: UUID, *, include_archived: bool = True
+    ) -> Project | None:
+        statement = select(Project).where(
+            Project.organization_id == organization_id,
+            Project.id == project_id,
+            Project.deleted_at.is_(None),
+        )
+        if not include_archived:
+            statement = statement.where(Project.status == "active")
+        result = await self.session.execute(statement)
+        return result.scalar_one_or_none()
+
+
+class ProjectService:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+        self.repository = ProjectRepository(session)
+
+    async def list(self, organization_id: UUID) -> list[Project]:
+        return await self.repository.list_for_organization(organization_id)
+
+    async def get(self, organization_id: UUID, project_id: UUID) -> Project:
+        project = await self.repository.get_scoped(organization_id, project_id)
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return project
+
+    async def create(
+        self, organization_id: UUID, actor_user_id: UUID, *,
+        name: str, key: str, description: str | None,
+    ) -> Project:
+        project = Project(
+            organization_id=organization_id,
+            created_by=actor_user_id,
+            name=name.strip(),
+            key=key.upper(),
+            description=description.strip() if description else None,
+        )
+        self.session.add(project)
+        try:
+            await self.session.commit()
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise HTTPException(status_code=409, detail="Project key already exists in organization") from exc
+        await self.session.refresh(project)
+        return project
+
+    async def update(
+        self, organization_id: UUID, project_id: UUID, *,
+        name: str | None, description: str | None, status: str | None,
+    ) -> Project:
+        project = await self.get(organization_id, project_id)
+        if name is not None:
+            project.name = name.strip()
+        if description is not None:
+            project.description = description.strip() or None
+        if status is not None:
+            project.status = status
+        await self.session.commit()
+        await self.session.refresh(project)
+        return project
+
+    async def soft_delete(self, organization_id: UUID, project_id: UUID) -> None:
+        project = await self.get(organization_id, project_id)
+        project.deleted_at = datetime.now(UTC)
+        project.status = "archived"
+        await self.session.commit()
