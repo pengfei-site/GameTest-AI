@@ -144,13 +144,17 @@ class AITaskWorker:
         self.max_attempts = max_attempts
         self.result_writer = result_writer
 
-    async def claim_one(self, *, task_id: UUID | None = None) -> tuple[UUID, UUID] | None:
+    async def claim_one(
+        self, *, task_id: UUID | None = None, task_type: str | None = None
+    ) -> tuple[UUID, UUID] | None:
         now = datetime.now(UTC)
         async with self.session_factory() as session:
             async with session.begin():
                 filters = [AITask.status == "queued", AITask.available_at <= now]
                 if task_id is not None:
                     filters.append(AITask.id == task_id)
+                if task_type is not None:
+                    filters.append(AITask.task_type == task_type)
                 task = await session.scalar(
                     select(AITask)
                     .where(*filters)
@@ -476,12 +480,14 @@ class AITaskRuntime:
         *,
         poll_interval_seconds: float = 1.0,
         heartbeat_interval_seconds: float = 25.0,
+        task_type: str | None = None,
     ) -> None:
         self.worker = worker
         self.executor = executor
         self.session_factory = session_factory
         self.poll_interval_seconds = poll_interval_seconds
         self.heartbeat_interval_seconds = heartbeat_interval_seconds
+        self.task_type = task_type
 
     async def _load_execution_context(
         self, task_id: UUID
@@ -557,7 +563,7 @@ class AITaskRuntime:
             if now - last_recovery >= min(self.worker.lease_seconds / 2, 30):
                 await self.worker.recover_expired_leases()
                 last_recovery = now
-            claimed = await self.worker.claim_one()
+            claimed = await self.worker.claim_one(task_type=self.task_type)
             if claimed is None:
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=self.poll_interval_seconds)
