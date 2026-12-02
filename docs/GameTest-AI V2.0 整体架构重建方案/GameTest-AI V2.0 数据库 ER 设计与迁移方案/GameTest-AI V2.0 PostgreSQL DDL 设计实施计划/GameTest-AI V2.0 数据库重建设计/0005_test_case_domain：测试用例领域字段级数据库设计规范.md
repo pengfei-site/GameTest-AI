@@ -525,7 +525,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `status` | VARCHAR(24) | NOT NULL | 校验状态 |
 | `result_summary` | TEXT | NULL | 校验摘要 |
 | `result_details` | JSONB | NOT NULL | 详细校验结果 |
-| `input_hash` | VARCHAR(128) | NULL | 输入内容摘要 |
+| `score` | NUMERIC(8,4) | NULL | 可选校验评分，评分口径未冻结前仅作扩展数据 |\n| `error_count` | INTEGER | NOT NULL DEFAULT 0 | 错误数量 |\n| `warning_count` | INTEGER | NOT NULL DEFAULT 0 | 警告数量 |\n| `input_hash` | VARCHAR(128) | NULL | 输入内容摘要 |
 | `started_at` | TIMESTAMPTZ | NULL | 开始时间 |
 | `completed_at` | TIMESTAMPTZ | NULL | 完成时间 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
@@ -663,7 +663,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `reviewer_name_snapshot` | VARCHAR(200) | NULL | 审核人名称快照 |
 | `decision` | VARCHAR(24) | NOT NULL | 审核结论 |
 | `comment` | TEXT | NULL | 审核意见 |
-| `review_details` | JSONB | NOT NULL | 结构化审核内容 |
+| `review_details` | JSONB | NOT NULL | 结构化审核内容 |\n| `rejection_reason` | TEXT | NULL | 拒绝原因 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 审核时间 |
 
 ### 11.4 审核结论
@@ -721,7 +721,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `review_record_id` | UUID | NULL | AI Reviewer 记录 ID |
 | `confirmed_by_user_id` | UUID | NULL | Reviewer 确认用户 ID |
 | `decision` | VARCHAR(24) | NOT NULL | 确认结论 |
-| `comment` | TEXT | NULL | 确认意见 |
+| `comment` | TEXT | NULL | 确认意见 |\n| `confirmed_at` | TIMESTAMPTZ | NULL | 实际确认时间 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 确认时间 |
 
 ### 12.4 确认结论
@@ -1025,7 +1025,7 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 | test_case_batch_points | test_points | (org,project,test_point_id) → 同列 |
 | test_case_batch_points | histories | (org,project,test_point_id,test_point_history_id) → (org,project,test_point_id,id) |
 | test_case_generation_batch_tasks | batches | (org,project,batch_id) → (org,project,id) |
-| test_case_generation_batch_tasks | ai_tasks | (org,project,ai_task_id) → (org,project,id) |
+| test_case_generation_batch_tasks | ai_tasks | (org,project,task_id) → (org,project,id) |
 | test_case_candidates | batches | (org,project,generation_batch_id) → (org,project,id) |
 | test_case_candidates | batch_points | (org,project,generation_batch_id,source_batch_point_id) → 对应候选键 |
 | test_case_versions | candidates | (org,project,candidate_id) → (org,project,id) |
@@ -1046,7 +1046,7 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 
 - `test_case_generation_batches`：`UNIQUE (organization_id, project_id, id)`。
 - `test_case_batch_points`：`UNIQUE (organization_id, project_id, batch_id, id)`；如需按选点精确关联，再建立 `UNIQUE (organization_id, project_id, batch_id, test_point_id, id)`。
-- `test_case_generation_batch_tasks`：`UNIQUE (organization_id, project_id, batch_id, ai_task_id)`。
+- `test_case_generation_batch_tasks`：`UNIQUE (organization_id, project_id, batch_id, task_id)`。
 - `test_case_candidates`：`UNIQUE (organization_id, project_id, id)`。
 - `test_case_versions`：`UNIQUE (organization_id, project_id, candidate_id, id)`。
 - `test_case_review_records`：`UNIQUE (organization_id, project_id, candidate_id, test_case_version_id, id)`。
@@ -1112,14 +1112,14 @@ ON DELETE RESTRICT;
 
 - `test_case_review_records.ai_task_id` 与 `task_attempt_id` 作为一个可选引用组：两者必须同时 NULL 或同时非 NULL；非 NULL 时用 `(organization_id,ai_task_id,task_attempt_id)` → `ai_task_attempts(organization_id,task_id,id)`。
 - AI Task 本身另用 `(organization_id,project_id,ai_task_id)` → `ai_tasks(organization_id,project_id,id)`，防止 Reviewer Task 属于其他项目。
-- `model_config_id`、`prompt_version_id` 非 NULL 时必须验证其平台/组织作用域允许当前审核组织；Model 还必须属于实际 Provider。复用 0003/0007 的 NULL-safe 触发器模式，不得只验证 ID 存在。
+- `reviewer_model_id`、`prompt_version_id` 非 NULL 时必须验证其平台/组织作用域允许当前审核组织；Model 还必须属于实际 Provider。复用 0003/0007 的 NULL-safe 触发器模式，不得只验证 ID 存在。
 - 人工审核 `reviewer_user_id`、确认 `confirmed_by_user_id` 非 NULL 时，分别用 `(organization_id,user_id)` 引用 `memberships(organization_id,user_id)`；Membership 保留 removed/suspended 历史行。
 - `test_case_reviewer_confirmations.review_record_id` 非 NULL 时，必须使用 `(organization_id,project_id,candidate_id,test_case_version_id,review_record_id)` 复合 FK，确认记录不能引用另一候选或另一版本的审核记录。
 
 ### 可选引用与删除规则
 
 - source_batch_point_id、source_task_id、review_record_id、reviewer_user_id、confirmed_by_user_id 等可空引用，必须明确整组 NULL 或整组有效；不允许部分列 NULL 绕过 MATCH SIMPLE。
-- Candidate.current_version_id 使用 `(organization_id,project_id,candidate_id,current_version_id)` → `test_case_versions(organization_id,project_id,candidate_id,id)`，在候选和版本表创建后分阶段添加。
+- Candidate.current_version_id 使用 `(organization_id,project_id,id,current_version_id)` → `test_case_versions(organization_id,project_id,candidate_id,id)`，在候选和版本表创建后分阶段添加。
 - 所有批次、选点、候选、版本、校验、审核和确认历史 FK 使用 ON DELETE RESTRICT。
 - 此矩阵不决定测试用例审核通过策略或发布门禁；不得套用 0004 测试点策略。
 
