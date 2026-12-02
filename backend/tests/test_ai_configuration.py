@@ -181,6 +181,8 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                         finish_reason="stop",
                     )
 
+            provider.status = "disabled"
+            await session.commit()
             frozen_execution = await AIModelExecutionService(
                 session,
                 secret_store,
