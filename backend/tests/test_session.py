@@ -25,10 +25,7 @@ async def test_session_rolls_back_when_request_fails() -> None:
         async with engine.begin() as connection:
             await connection.execute(text(f"DROP TABLE IF EXISTS {TABLE_NAME}"))
             await connection.execute(
-                text(
-                    f"CREATE TABLE {TABLE_NAME} "
-                    "(id integer PRIMARY KEY, marker text NOT NULL)"
-                )
+                text(f"CREATE TABLE {TABLE_NAME} (id integer PRIMARY KEY, marker text NOT NULL)")
             )
 
         app = create_app(settings)

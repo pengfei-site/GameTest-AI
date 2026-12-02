@@ -11,7 +11,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.identity.models import Membership, Organization, Permission, Role, RolePermission, User, UserSession
+from app.identity.models import (
+    Membership,
+    Organization,
+    Permission,
+    Role,
+    RolePermission,
+    User,
+    UserSession,
+)
 
 _password_hasher = PasswordHasher()
 
@@ -35,8 +43,12 @@ def issue_access_token(settings: Settings, user_id: UUID, session_id: UUID) -> t
     now = datetime.now(UTC)
     expires_at = now + timedelta(minutes=settings.auth_access_token_ttl_minutes)
     claims = {
-        "sub": str(user_id), "sid": str(session_id), "iat": now, "exp": expires_at,
-        "iss": settings.auth_jwt_issuer, "aud": settings.auth_jwt_audience,
+        "sub": str(user_id),
+        "sid": str(session_id),
+        "iat": now,
+        "exp": expires_at,
+        "iss": settings.auth_jwt_issuer,
+        "aud": settings.auth_jwt_audience,
     }
     token = jwt.encode(claims, settings.auth_jwt_secret.get_secret_value(), algorithm="HS256")
     return token, expires_at
@@ -70,7 +82,9 @@ class IdentityRepository:
 
     async def system_role(self, code: str) -> Role | None:
         result = await self.session.execute(
-            select(Role).where(Role.code == code, Role.organization_id.is_(None), Role.is_system.is_(True))
+            select(Role).where(
+                Role.code == code, Role.organization_id.is_(None), Role.is_system.is_(True)
+            )
         )
         return result.scalar_one_or_none()
 
@@ -78,12 +92,18 @@ class IdentityRepository:
         result = await self.session.execute(
             select(Organization, Membership)
             .join(Membership, Membership.organization_id == Organization.id)
-            .where(Membership.user_id == user_id, Membership.status == "active", Organization.status == "active")
+            .where(
+                Membership.user_id == user_id,
+                Membership.status == "active",
+                Organization.status == "active",
+            )
             .order_by(Organization.name, Organization.id)
         )
         return list(result.tuples())
 
-    async def has_permission(self, user_id: UUID, organization_id: UUID, permission_code: str) -> bool:
+    async def has_permission(
+        self, user_id: UUID, organization_id: UUID, permission_code: str
+    ) -> bool:
         result = await self.session.execute(
             select(Membership.id)
             .join(Role, Role.id == Membership.role_id)
@@ -111,12 +131,21 @@ class AuthService:
 
     async def login(self, email: str, password: str) -> tuple[str, datetime]:
         user = await self.repository.user_by_email(email.strip().casefold())
-        if user is None or user.status != "active" or not verify_password(user.password_hash, password):
+        if (
+            user is None
+            or user.status != "active"
+            or not verify_password(user.password_hash, password)
+        ):
             raise HTTPException(status_code=401, detail="Invalid email or password")
         session_id = uuid4()
         token, expires_at = issue_access_token(self.settings, user.id, session_id)
         self.session.add(
-            UserSession(id=session_id, user_id=user.id, token_hash=token_digest(token), expires_at=expires_at)
+            UserSession(
+                id=session_id,
+                user_id=user.id,
+                token_hash=token_digest(token),
+                expires_at=expires_at,
+            )
         )
         await self.session.commit()
         return token, expires_at

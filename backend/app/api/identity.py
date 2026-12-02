@@ -12,7 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.identity.models import User, UserSession
 from app.identity.service import (
-    AuthService, IdentityRepository, OrganizationService, decode_access_token, token_digest,
+    AuthService,
+    IdentityRepository,
+    OrganizationService,
+    decode_access_token,
+    token_digest,
 )
 from app.infrastructure.db.session import get_session
 
@@ -91,6 +95,7 @@ def require_org_permission(permission_code: str):
         if not allowed:
             raise HTTPException(status_code=404, detail="Organization not found")
         return principal
+
     return dependency
 
 
@@ -101,8 +106,13 @@ async def login(
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:
-    token, expires_at = await AuthService(session, settings).login(str(payload.email), payload.password)
-    return {"data": {"access_token": token, "token_type": "bearer", "expires_at": expires_at}, "meta": _meta(request)}
+    token, expires_at = await AuthService(session, settings).login(
+        str(payload.email), payload.password
+    )
+    return {
+        "data": {"access_token": token, "token_type": "bearer", "expires_at": expires_at},
+        "meta": _meta(request),
+    }
 
 
 @router.post("/auth/logout", status_code=204)

@@ -32,7 +32,9 @@ async def create_user(email: str, display_name: str, password: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="GameTest AI backend administration")
     commands = parser.add_subparsers(dest="command", required=True)
-    create = commands.add_parser("create-user", help="Provision an account from a trusted operator shell")
+    create = commands.add_parser(
+        "create-user", help="Provision an account from a trusted operator shell"
+    )
     create.add_argument("--email", required=True)
     create.add_argument("--display-name", required=True)
     args = parser.parse_args()

@@ -44,7 +44,9 @@ async def test_login_me_and_logout_revoke_session() -> None:
     try:
         app = create_app(settings)
         async with app.router.lifespan_context(app):
-            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
                 anonymous = await client.get("/api/v1/me")
                 assert anonymous.status_code == 401
 
@@ -89,7 +91,9 @@ async def test_organization_creation_assigns_owner_membership_and_is_scoped() ->
     try:
         app = create_app(settings)
         async with app.router.lifespan_context(app):
-            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
                 login = await client.post(
                     "/api/v1/auth/login",
                     json={"email": user.email_normalized, "password": "Correct-Horse-Battery-12!"},
@@ -136,7 +140,9 @@ async def test_organization_creation_assigns_owner_membership_and_is_scoped() ->
             await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
             await session.execute(delete(Membership).where(Membership.user_id == user.id))
             if organization_id is not None:
-                await session.execute(delete(Organization).where(Organization.id == organization_id))
+                await session.execute(
+                    delete(Organization).where(Organization.id == organization_id)
+                )
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
