@@ -8,6 +8,18 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import DBAPIError
 
+from app.ai_platform.models import (
+    AIModelConfig,
+    AIProviderCatalog,
+    AIProviderConfig,
+    AITask,
+    AITaskAttempt,
+    AITaskEvent,
+    IdempotencyRecord,
+    OutboxEvent,
+    PromptTemplate,
+    PromptVersion,
+)
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Role, User, UserSession
 from app.identity.service import hash_password
@@ -205,6 +217,126 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 )
                 await session.commit()
             await session.rollback()
+
+        async with factory() as session:
+            catalog = (
+                await session.execute(
+                    select(AIProviderCatalog).where(
+                        AIProviderCatalog.code == "openai_compatible"
+                    )
+                )
+            ).scalar_one()
+            provider = AIProviderConfig(
+                organization_id=organization_id,
+                provider_catalog_id=catalog.id,
+                display_name="Queued Analysis Provider",
+                base_url="https://provider.example/v1",
+                credential_secret_ref="encrypted-test-envelope",
+                created_by=user_id,
+            )
+            session.add(provider)
+            await session.flush()
+            model = AIModelConfig(
+                organization_id=organization_id,
+                provider_config_id=provider.id,
+                model_code="analysis-model",
+                display_name="Analysis Model",
+            )
+            template = PromptTemplate(
+                organization_id=organization_id,
+                code=f"analysis-prompt-{uuid4().hex[:8]}",
+                name="Requirement Analysis Prompt",
+                business_type="requirement_analysis",
+            )
+            session.add_all([model, template])
+            await session.flush()
+            prompt = PromptVersion(
+                organization_id=organization_id,
+                prompt_template_id=template.id,
+                version_no=1,
+                template_text="Analyze the requirement: {{ requirement }}",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                created_by=user_id,
+            )
+            session.add(prompt)
+            await session.flush()
+
+            queued_analysis, queued_task = await RequirementService(
+                session
+            ).create_analysis_task(
+                organization_id,
+                project_id,
+                document.id,
+                version.id,
+                user_id,
+                model_config_id=model.id,
+                prompt_version_id=prompt.id,
+                idempotency_key="analysis-request-001",
+                analysis_schema_version="1.0",
+            )
+            assert queued_analysis.status == "queued"
+            assert queued_analysis.analysis_result is None
+            assert queued_analysis.ai_task_id == queued_task.id
+            assert queued_task.status == "queued"
+            assert queued_task.business_id == queued_analysis.id
+            assert queued_task.execution_snapshot["document_version_id"] == str(version.id)
+            assert queued_task.execution_snapshot["prompt_version_id"] == str(prompt.id)
+            assert "credential_secret_ref" not in queued_task.execution_snapshot
+
+            repeated_analysis, repeated_task = await RequirementService(
+                session
+            ).create_analysis_task(
+                organization_id,
+                project_id,
+                document.id,
+                version.id,
+                user_id,
+                model_config_id=model.id,
+                prompt_version_id=prompt.id,
+                idempotency_key="analysis-request-001",
+                analysis_schema_version="1.0",
+            )
+            assert repeated_analysis.id == queued_analysis.id
+            assert repeated_task.id == queued_task.id
+
+            with pytest.raises(HTTPException) as reused_key:
+                await RequirementService(session).create_analysis_task(
+                    organization_id,
+                    project_id,
+                    document.id,
+                    version.id,
+                    user_id,
+                    model_config_id=model.id,
+                    prompt_version_id=prompt.id,
+                    idempotency_key="analysis-request-001",
+                    analysis_schema_version="2.0",
+                )
+            assert reused_key.value.status_code == 409
+            await session.rollback()
+
+        async with factory() as session:
+            stored_analysis = await session.get(RequirementAnalysis, queued_analysis.id)
+            stored_task = await session.get(AITask, queued_task.id)
+            assert stored_analysis is not None and stored_task is not None
+            assert stored_analysis.status == "queued"
+            assert stored_analysis.is_current is True
+            assert stored_analysis.ai_task_id == stored_task.id
+            assert stored_task.status == "queued"
+            assert (
+                await session.scalar(
+                    select(OutboxEvent.id).where(OutboxEvent.task_id == stored_task.id)
+                )
+                is not None
+            )
+            assert (
+                await session.scalar(
+                    select(IdempotencyRecord.id).where(
+                        IdempotencyRecord.resource_id == stored_task.id
+                    )
+                )
+                is not None
+            )
     finally:
         async with factory() as session:
             if document_id is not None:
