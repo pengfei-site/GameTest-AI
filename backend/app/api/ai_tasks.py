@@ -254,16 +254,16 @@ async def stream_project_task_events(
     after_sequence: int = Query(default=0, ge=0),
     last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
 ) -> StreamingResponse:
-    await _authorized_project_task(
-        project_id, task_id, principal, session, "ai_task.read"
-    )
+    await _authorized_project_task(project_id, task_id, principal, session, "ai_task.read")
     await session.rollback()
     cursor = after_sequence
     if last_event_id is not None:
         try:
             cursor = max(cursor, int(last_event_id))
         except ValueError:
-            raise HTTPException(status_code=400, detail="Last-Event-ID must be an integer") from None
+            raise HTTPException(
+                status_code=400, detail="Last-Event-ID must be an integer"
+            ) from None
     session_factory = request.app.state.session_factory
 
     async def event_stream():
@@ -281,8 +281,7 @@ async def stream_project_task_events(
                     .limit(100)
                 )
                 events = [
-                    (item.sequence_no, item.event_type, _event(item))
-                    for item in rows.scalars()
+                    (item.sequence_no, item.event_type, _event(item)) for item in rows.scalars()
                 ]
                 current_status = await stream_session.scalar(
                     select(AITask.status).where(AITask.id == task_id)
@@ -292,11 +291,7 @@ async def stream_project_task_events(
             for sequence_no, event_type, event_payload in events:
                 cursor = sequence_no
                 payload = json.dumps(event_payload, ensure_ascii=False, default=str)
-                yield (
-                    f"id: {cursor}\n"
-                    f"event: {event_type}\n"
-                    f"data: {payload}\n\n"
-                )
+                yield (f"id: {cursor}\nevent: {event_type}\ndata: {payload}\n\n")
 
             if current_status in {"succeeded", "partial", "failed", "cancelled"}:
                 if not events:

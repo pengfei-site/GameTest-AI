@@ -431,7 +431,6 @@ class AITaskWorker:
         return recovered
 
 
-
 class PostgresNotifyPublisher:
     """Publishes a lightweight PostgreSQL wake-up; workers retain database polling fallback."""
 
@@ -462,9 +461,7 @@ class OutboxDispatcherRuntime:
             dispatched = await self.dispatcher.dispatch_once()
             if dispatched == 0:
                 try:
-                    await asyncio.wait_for(
-                        stop_event.wait(), timeout=self.poll_interval_seconds
-                    )
+                    await asyncio.wait_for(stop_event.wait(), timeout=self.poll_interval_seconds)
                 except TimeoutError:
                     pass
 
@@ -489,9 +486,7 @@ class AITaskRuntime:
         self.heartbeat_interval_seconds = heartbeat_interval_seconds
         self.task_type = task_type
 
-    async def _load_execution_context(
-        self, task_id: UUID
-    ) -> tuple[UUID, dict[str, object]] | None:
+    async def _load_execution_context(self, task_id: UUID) -> tuple[UUID, dict[str, object]] | None:
         async with self.session_factory() as session:
             task = await session.get(AITask, task_id)
             if task is None:
@@ -503,9 +498,7 @@ class AITaskRuntime:
     async def _heartbeat(self, attempt_id: UUID, stop_event: asyncio.Event) -> None:
         while not stop_event.is_set():
             try:
-                await asyncio.wait_for(
-                    stop_event.wait(), timeout=self.heartbeat_interval_seconds
-                )
+                await asyncio.wait_for(stop_event.wait(), timeout=self.heartbeat_interval_seconds)
             except TimeoutError:
                 if not await self.worker.heartbeat(attempt_id):
                     return
