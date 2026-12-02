@@ -72,9 +72,7 @@ async def list_tasks(
     from sqlalchemy import func
 
     total = int(
-        await session.scalar(
-            select(func.count(AITask.id)).where(AITask.organization_id == org_id)
-        )
+        await session.scalar(select(func.count(AITask.id)).where(AITask.organization_id == org_id))
         or 0
     )
     result = await session.execute(
@@ -180,8 +178,9 @@ async def list_project_tasks(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, object]:
-    from app.projects.models import Project
     from sqlalchemy import func
+
+    from app.projects.models import Project
 
     project = await session.scalar(
         select(Project).where(Project.id == project_id, Project.deleted_at.is_(None))
