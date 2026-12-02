@@ -5,6 +5,7 @@ from app.core.config import Settings
 
 
 def test_secrets_are_masked_in_settings_repr() -> None:
+    """验证 Settings repr 不会泄漏数据库账号、密码或 JWT 等敏感配置。"""
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://sensitive-user:sensitive-password@localhost/test_db",
@@ -16,6 +17,7 @@ def test_secrets_are_masked_in_settings_repr() -> None:
 
 
 def test_pool_size_must_be_positive() -> None:
+    """验证数据库连接池大小必须为正数。"""
     with pytest.raises(ValidationError):
         Settings(
             app_env="test",
@@ -26,6 +28,7 @@ def test_pool_size_must_be_positive() -> None:
 
 
 def test_deleted_file_retention_defaults_to_seven_days_and_is_configurable() -> None:
+    """验证已删除文件默认保留七天，并支持通过配置调整保留期限。"""
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://test:test@localhost/test_db",
@@ -36,6 +39,7 @@ def test_deleted_file_retention_defaults_to_seven_days_and_is_configurable() -> 
 
 
 def test_deleted_file_retention_must_be_positive() -> None:
+    """验证已删除文件保留天数必须为正数。"""
     with pytest.raises(ValidationError):
         Settings(
             app_env="test",
@@ -46,6 +50,7 @@ def test_deleted_file_retention_must_be_positive() -> None:
 
 
 def test_ai_secret_encryption_configuration_is_optional_until_ai_secrets_are_enabled() -> None:
+    """验证启用 AI 凭据功能前，加密密钥配置可以保持可选。"""
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://test:test@localhost/test_db",
