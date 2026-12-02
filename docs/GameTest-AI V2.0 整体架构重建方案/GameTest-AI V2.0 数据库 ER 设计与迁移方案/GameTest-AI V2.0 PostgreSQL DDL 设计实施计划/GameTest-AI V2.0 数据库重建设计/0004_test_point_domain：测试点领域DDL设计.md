@@ -143,7 +143,8 @@ CREATE TABLE test_point_batches (
             'partially_completed',
             'completed',
             'failed',
-            'canceled'
+            'canceled',
+            'obsolete'
         )),
 
     generation_config JSONB NOT NULL DEFAULT '{}'::JSONB,
@@ -801,6 +802,17 @@ Celery Worker 执行
 | `completed` | 全部必要任务完成 |
 | `failed` | 批次无法继续完成 |
 | `canceled` | 批次已取消 |
+| `obsolete` | 已失效的历史批次，仅供查看和追溯，不允许作为新任务来源 |
+
+### `obsolete` 批次来源门禁（P0-03）
+
+- `obsolete` 表示批次已失效但仍是有效的历史业务记录；它不是 deleted、archived、failed 或 canceled 的别名。
+- `obsolete` 批次及其关联测试点、历史版本、Task 关联和审计信息必须保留，允许有权限的用户查看和追溯。
+- 任何新建任务流程只要将测试点批次作为输入来源，都必须由后端业务服务检查批次状态；当状态为 `obsolete` 时拒绝创建任务。
+- 拒绝时返回稳定业务错误码 `SOURCE_BATCH_OBSOLETE`，并返回批次标识和当前状态，便于前端提示。
+- 不能只依赖前端隐藏或禁用入口；直接调用 API、Repository 或其他服务路径也必须执行相同校验。
+- `obsolete` 为终态，不允许通过普通状态更新恢复为可用来源；需要新的生成流程时创建新批次，不复用 obsolete 批次。
+- 历史查询、详情查看和审计追溯不受来源门禁影响。
 
 ### AI Task 状态
 
