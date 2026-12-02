@@ -55,70 +55,71 @@
 | 12 | requirement\_documents | 需求文档主体 |
 | 13 | requirement\_document\_versions | 需求文档版本 |
 | 14 | requirement\_analysis\_jobs | 需求分析业务 Job |
+| 14 | requirement\_analysis\_jobs | 需求分析业务 Job |
 | 15 | requirement\_analyses | 需求分析结果 |
-| 16 | requirement\_question\_resolutions | 需求问题确认记录 |
+| 17 | requirement\_question\_resolutions | 需求问题确认记录 |
 
 ## 2.3 AI 平台与任务领域：6 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 17 | ai\_providers | AI 服务提供商 |
-| 18 | ai\_model\_configs | AI 模型配置 |
-| 19 | ai\_tasks | AI 业务任务 |
-| 20 | ai\_task\_attempts | AI 任务执行尝试 |
-| 21 | ai\_task\_events | AI 任务事件 |
-| 22 | ai\_usage\_records | AI 模型调用用量 |
+| 18 | ai\_providers | AI 服务提供商 |
+| 19 | ai\_model\_configs | AI 模型配置 |
+| 20 | ai\_tasks | AI 业务任务 |
+| 21 | ai\_task\_attempts | AI 任务执行尝试 |
+| 22 | ai\_task\_events | AI 任务事件 |
+| 23 | ai\_usage\_records | AI 模型调用用量 |
 
 ## 2.4 测试点领域：5 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 23 | test\_point\_batches | 测试点生成批次 |
-| 24 | test\_points | 测试点主体 |
-| 25 | test\_point\_histories | 测试点历史版本 |
-| 26 | test\_point\_sources | 测试点需求分析来源 |
-| 27 | test\_point\_batch\_tasks | 测试点批次与 AI Task 关联 |
+| 24 | test\_point\_batches | 测试点生成批次 |
+| 25 | test\_points | 测试点主体 |
+| 26 | test\_point\_histories | 测试点历史版本 |
+| 27 | test\_point\_sources | 测试点需求分析来源 |
+| 28 | test\_point\_batch\_tasks | 测试点批次与 AI Task 关联 |
 
 ## 2.5 测试用例领域：9 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 28 | test\_case\_generation\_batches | 测试用例生成批次 |
-| 29 | test\_case\_batch\_points | 批次选点 |
-| 30 | test\_case\_generation\_batch\_tasks | 用例批次与 AI Task 关联 |
-| 31 | test\_case\_candidates | 测试用例候选主体 |
-| 32 | test\_case\_versions | 测试用例版本 |
-| 33 | test\_case\_validations | 测试用例校验记录 |
-| 34 | test\_case\_review\_records | AI Reviewer 审核记录 |
-| 35 | test\_case\_manual\_reviews | 人工审核记录 |
-| 36 | test\_case\_review\_confirmations | Reviewer 确认记录 |
+| 29 | test\_case\_generation\_batches | 测试用例生成批次 |
+| 30 | test\_case\_batch\_points | 批次选点 |
+| 31 | test\_case\_generation\_batch\_tasks | 用例批次与 AI Task 关联 |
+| 32 | test\_case\_candidates | 测试用例候选主体 |
+| 33 | test\_case\_versions | 测试用例版本 |
+| 34 | test\_case\_validations | 测试用例校验记录 |
+| 35 | test\_case\_review\_records | AI Reviewer 审核记录 |
+| 36 | test\_case\_manual\_reviews | 人工审核记录 |
+| 37 | test\_case\_review\_confirmations | Reviewer 确认记录 |
 
 ## 2.6 文件存储领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 37 | stored\_files | 文件逻辑元数据 |
-| 38 | file\_storage\_objects | 文件物理存储对象 |
-| 39 | file\_attachments | 文件业务附件关系 |
-| 40 | file\_storage\_configs | 文件存储配置 |
+| 38 | stored\_files | 文件逻辑元数据 |
+| 39 | file\_storage\_objects | 文件物理存储对象 |
+| 40 | file\_attachments | 文件业务附件关系 |
+| 41 | file\_storage\_configs | 文件存储配置 |
 
 ## 2.7 AI Prompt 领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 41 | ai\_prompt\_templates | Prompt 模板主体 |
-| 42 | ai\_prompt\_versions | Prompt 不可变版本 |
-| 43 | ai\_prompt\_variables | Prompt 变量定义 |
-| 44 | ai\_prompt\_execution\_snapshots | Prompt 执行快照 |
+| 42 | ai\_prompt\_templates | Prompt 模板主体 |
+| 43 | ai\_prompt\_versions | Prompt 不可变版本 |
+| 44 | ai\_prompt\_variables | Prompt 变量定义 |
+| 45 | ai\_prompt\_execution\_snapshots | Prompt 执行快照 |
 
 ## 2.8 审计与系统配置领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 45 | audit\_logs | 操作审计日志 |
-| 46 | organization\_settings | 组织配置 |
-| 47 | user\_preferences | 用户偏好 |
-| 48 | system\_settings | 平台系统配置 |
+| 46 | audit\_logs | 操作审计日志 |
+| 47 | organization\_settings | 组织配置 |
+| 48 | user\_preferences | 用户偏好 |
+| 49 | system\_settings | 平台系统配置 |
 
 **合计：48 张目标表。**
 
@@ -191,8 +192,10 @@ erDiagram
 *   一个 Job 可以关联多个 AI Task；需求分析 Task 通过 `ai_tasks.requirement_analysis_job_id` 专用外键关联，且 Task 与 Job 必须属于同一组织、同一项目。
 *   一个 Job 最多产生一条最终 `requirement_analyses` 结果；分析结果通过 `requirement_analyses.job_id` 关联 Job。
 *   AI Task 的技术重试通过 `ai_task_attempts` 追加 Attempt，不创建新的 Job 或 Task。
-*   一次需求分析必须绑定一个明确的文档版本。
-*   一个需求分析可以产生多个待确认问题。
+*   一次需求分析业务流程由独立 `requirement_analysis_jobs` 表示，并固定绑定一个明确的文档版本。
+*   一个 Job 可以关联一个或多个 AI Task；AI Task 通过 `requirement_analysis_job_id` 专用复合外键关联 Job，且组织、项目必须一致。
+*   一个 Job 最多关联一条最终 `requirement_analyses` 结果，结果通过 `job_id` 关联；新建分析必须绑定 Job，无法证明关联的旧历史分析除外。
+*   一个需求分析结果可以产生多个待确认问题。
 *   问题确认记录应保留历史，不覆盖原始分析结果。
 
 ### 关键外键
@@ -249,6 +252,7 @@ REFERENCES requirement_document_versions (
 erDiagram
     REQUIREMENT_ANALYSIS_JOBS ||--o{ AI_TASKS : owns_requirement_analysis_tasks
     AI_TASKS ||--o{ AI_TASK_ATTEMPTS : retries
+    REQUIREMENT_ANALYSIS_JOBS ||--o{ AI_TASKS : owns
     AI_PROVIDERS ||--o{ AI_MODEL_CONFIGS : provides
     AI_PROVIDERS ||--o{ AI_TASK_ATTEMPTS : executes
     AI_MODEL_CONFIGS ||--o{ AI_TASK_ATTEMPTS : uses
