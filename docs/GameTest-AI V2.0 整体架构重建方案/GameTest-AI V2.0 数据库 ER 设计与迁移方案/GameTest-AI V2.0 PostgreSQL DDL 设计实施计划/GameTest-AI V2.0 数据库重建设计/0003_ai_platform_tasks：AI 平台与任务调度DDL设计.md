@@ -1460,7 +1460,7 @@ BEGIN
     SELECT organization_id INTO v_provider_org
       FROM ai_providers
      WHERE id = NEW.provider_id
-     FOR KEY SHARE;
+     FOR SHARE;
 
     IF NOT FOUND OR v_provider_org IS DISTINCT FROM NEW.organization_id THEN
         RAISE EXCEPTION 'AI model and provider scope mismatch'
@@ -1485,7 +1485,7 @@ DECLARE
 BEGIN
     IF NEW.provider_id IS NOT NULL THEN
         SELECT organization_id INTO v_provider_org
-          FROM ai_providers WHERE id = NEW.provider_id FOR KEY SHARE;
+          FROM ai_providers WHERE id = NEW.provider_id FOR SHARE;
         IF NOT FOUND OR (v_provider_org IS NOT NULL AND v_provider_org <> NEW.organization_id) THEN
             RAISE EXCEPTION 'AI Task Provider is outside task organization'
                 USING ERRCODE = '23514';
@@ -1495,7 +1495,7 @@ BEGIN
     IF NEW.model_config_id IS NOT NULL THEN
         SELECT organization_id, provider_id
           INTO v_model_org, v_model_provider
-          FROM ai_model_configs WHERE id = NEW.model_config_id FOR KEY SHARE;
+          FROM ai_model_configs WHERE id = NEW.model_config_id FOR SHARE;
         IF NOT FOUND OR (v_model_org IS NOT NULL AND v_model_org <> NEW.organization_id) THEN
             RAISE EXCEPTION 'AI Task Model is outside task organization'
                 USING ERRCODE = '23514';
@@ -1529,7 +1529,7 @@ BEGIN
       FROM ai_tasks
      WHERE organization_id = NEW.organization_id
        AND id = NEW.task_id
-     FOR KEY SHARE;
+     FOR SHARE;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'AI Attempt parent Task does not exist'
@@ -1538,7 +1538,7 @@ BEGIN
 
     IF NEW.provider_id IS NOT NULL THEN
         SELECT organization_id INTO v_provider_org
-          FROM ai_providers WHERE id = NEW.provider_id FOR KEY SHARE;
+          FROM ai_providers WHERE id = NEW.provider_id FOR SHARE;
         IF NOT FOUND OR (v_provider_org IS NOT NULL AND v_provider_org <> NEW.organization_id) THEN
             RAISE EXCEPTION 'AI Attempt Provider is outside task organization'
                 USING ERRCODE = '23514';
@@ -1548,7 +1548,7 @@ BEGIN
     IF NEW.model_config_id IS NOT NULL THEN
         SELECT organization_id, provider_id
           INTO v_model_org, v_model_provider
-          FROM ai_model_configs WHERE id = NEW.model_config_id FOR KEY SHARE;
+          FROM ai_model_configs WHERE id = NEW.model_config_id FOR SHARE;
         IF NOT FOUND OR (v_model_org IS NOT NULL AND v_model_org <> NEW.organization_id) THEN
             RAISE EXCEPTION 'AI Attempt Model is outside task organization'
                 USING ERRCODE = '23514';
@@ -1605,7 +1605,7 @@ BEGIN
      WHERE organization_id = NEW.organization_id
        AND task_id = NEW.task_id
        AND id = NEW.attempt_id
-     FOR KEY SHARE;
+     FOR SHARE;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Usage Attempt does not belong to the referenced Task'
@@ -1628,3 +1628,8 @@ FOR EACH ROW EXECUTE FUNCTION enforce_ai_usage_attempt_context();
 ```
 
 此触发器与 (organization_id,task_id,attempt_id) 复合 FK 共同工作；复合 FK 防止 Task/Attempt 串接，触发器保证 Provider/Model 与该 Attempt 实际调用一致。
+
+
+### MERGE-02 并发保护：Provider / Model 作用域不可原位迁移
+
+Provider.organization_id 在存在 Model、Task 或 Attempt 引用时不得原位变更；Model.organization_id/provider_id 在存在 Task、Attempt 或 Usage 引用时不得原位变更。通过 BEFORE UPDATE 触发器拒绝这些更新；迁移作用域时创建新配置并显式迁移后续任务，不改写历史引用。子表插入触发器对父配置使用 FOR SHARE 锁，避免与作用域更新并发穿透。
