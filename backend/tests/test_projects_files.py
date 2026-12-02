@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import Settings
 from app.files.models import StoredFile
@@ -129,12 +130,16 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
     user = await _user(factory, f"pr03-file-{uuid4().hex}@example.com")
     organization_id = uuid4()
     project_id = uuid4()
+    foreign_organization_id = uuid4()
     file_id = None
     async with factory() as session:
         organization = Organization(
             id=organization_id, name="File Org", slug=f"file-{uuid4().hex[:12]}"
         )
-        session.add(organization)
+        foreign_organization = Organization(
+            id=foreign_organization_id, name="Foreign Org", slug=f"foreign-{uuid4().hex[:12]}"
+        )
+        session.add_all([organization, foreign_organization])
         await session.flush()
         project = Project(
             id=project_id,
