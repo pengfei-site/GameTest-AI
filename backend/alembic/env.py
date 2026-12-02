@@ -10,6 +10,7 @@ from app.infrastructure.db.base import Base
 import app.identity.models  # noqa: F401
 import app.projects.models  # noqa: F401
 import app.files.models  # noqa: F401
+import app.requirements.models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
