@@ -81,6 +81,20 @@ jobs:
           diff -u /tmp/requirements-dev.body /tmp/dev-export.body
       - name: Install locked backend dependencies
         run: uv sync --locked --all-extras
+      - name: Format and autofix Python sources (branch pushes only)
+        if: github.event_name == 'push'
+        run: |
+          uv run ruff check --fix app tests
+          uv run ruff format app tests
+          if ! git diff --quiet -- app tests; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add app tests
+            git commit -m "style: format backend Python sources"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - name: Ruff format check
+        run: uv run ruff format --check app tests
       - name: Ruff
         run: uv run ruff check app tests
       - name: Mypy

@@ -22,6 +22,32 @@ tags:
   - name: TestCases
   - name: Tasks
 paths:
+  /auth/login:
+    post:
+      tags: [Identity]
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LoginRequest"}
+      responses:
+        "200":
+          description: Bearer access token
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TokenEnvelope"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /auth/logout:
+    post:
+      tags: [Identity]
+      operationId: logout
+      responses:
+        "204":
+          description: Current session revoked
+        "401": {$ref: "#/components/responses/Unauthorized"}
   /me:
     get:
       tags: [Identity]
@@ -45,7 +71,7 @@ paths:
               schema: {$ref: "#/components/schemas/OrganizationListEnvelope"}
   /organizations:
     get:
-      tags: [Projects]
+      tags: [Identity]
       operationId: listOrganizations
       responses:
         "200":
@@ -54,7 +80,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/OrganizationListEnvelope"}
     post:
-      tags: [Projects]
+      tags: [Identity]
       operationId: createOrganization
       requestBody:
         required: true
@@ -67,6 +93,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/SingleOrganizationEnvelope"}
+        "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/ValidationError"}
   /organizations/{org_id}/projects:
     parameters:
@@ -665,6 +692,26 @@ components:
       in: query
       schema: {type: integer, minimum: 1, maximum: 100, default: 20}
   schemas:
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: {type: string, format: email, maxLength: 320}
+        password: {type: string, minLength: 1, maxLength: 256}
+    AccessToken:
+      type: object
+      required: [access_token, token_type, expires_at]
+      properties:
+        access_token: {type: string}
+        token_type: {type: string, const: bearer}
+        expires_at: {$ref: "#/components/schemas/Timestamp"}
+    TokenEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/AccessToken"}
+        meta: {$ref: "#/components/schemas/Meta"}
     UUID: {type: string, format: uuid}
     Timestamp: {type: string, format: date-time}
     Meta:
