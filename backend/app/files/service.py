@@ -50,6 +50,7 @@ class StoredFileService:
             raise HTTPException(status_code=422, detail="Invalid filename")
         if not content or len(content) > max_size_bytes:
             raise HTTPException(status_code=413, detail="File is empty or exceeds size limit")
+        content_type = content_type.strip()
         if not content_type or len(content_type) > 160:
             raise HTTPException(status_code=422, detail="Invalid content type")
         if project_id is not None:
