@@ -170,6 +170,7 @@
 | --- | --- | --- | --- | --- |
 | id | UUID | NOT NULL | UUID 生成 | PK |
 | organization\_id | UUID | NOT NULL | 无 | 所属组织 |
+| requirement\_analysis\_job\_id | UUID | NULL | NULL | 需求分析 Task 所属 Job；Job 可关联多个 Task |
 | project\_id | UUID | NULL | NULL | 所属项目 |
 | task\_type | VARCHAR(80) | NOT NULL | 无 | AI 任务类型 |
 | status | VARCHAR(30) | NOT NULL | 待确认 | 任务状态 |
@@ -195,13 +196,15 @@
 
 *   PK：`id`
 *   FK：`organization_id → organizations.id`
+*   FK：`requirement_analysis_job_id → requirement_analysis_jobs.id`，采用 `(organization_id, requirement_analysis_job_id)` 复合外键；一个 Job 可关联多个 Task，一个 Task 最多归属一个 Job。
+*   CHECK：`requirement_analysis_job_id` 非空时，`task_type` 必须为 `requirement_analysis`。
 *   FK：`project_id → projects.id`，需复合外键保证组织一致。
 *   FK：`provider_id → ai_providers.id`，待租户作用域复合关系核对。
 *   FK：`model_config_id → ai_model_configs.id`。
 *   FK：`requested_by_user_id → users.id`
 *   FK：`current_attempt_id → ai_task_attempts.id`，后续迁移补充并确保 Attempt 属于该 Task。
 *   UNIQUE：`idempotency_key` 的唯一性需要按组织和任务场景确定。
-*   INDEX：`(organization_id, status)`、`project_id`、`task_type`、`priority`、`created_at`。
+*   INDEX：`(organization_id, status)`、`(organization_id, requirement_analysis_job_id)`（非空时）、`project_id`、`task_type`、`priority`、`created_at`。
 *   租户作用域：组织级。
 *   敏感字段：`input_snapshot`、`error_message` 可能包含业务敏感信息。
 *   迁移来源：旧 AI 任务执行记录及业务执行代码，待核验。
@@ -209,6 +212,8 @@
 **重要设计要求**
 
 1.  一个 AI Task 表示一个逻辑 AI 执行任务。
+2.  需求分析 Task 必须通过 `requirement_analysis_job_id` 关联独立 Job；一个 Job 可以有多个 Task。
+3.  `requirement_analysis_job_id` 为空的 Task 不属于需求分析 Job；非空时任务类型必须为 `requirement_analysis`。
 2.  技术重试不创建新 Task。
 3.  Task 输入应保留可追溯快照。
 4.  Task 创建时需要明确任务类型。
