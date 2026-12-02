@@ -282,7 +282,7 @@
 4.  一个 Attempt 可以有多次真实模型调用。
 5.  一个 Attempt 的执行结果不得覆盖其他 Attempt 的历史结果。
 6.  Attempt 的 Provider 和 Model 必须记录实际执行使用的配置。
-7.  Prompt 版本和快照需要与后续 0007 统一。
+7.  Prompt 版本及执行上下文只以 `ai_prompt_execution_snapshots` 为权威；Attempt 表不冗余保存 `prompt_version_id` 或 `prompt_snapshot_id`。一个 Prompt-managed Attempt 对应一条快照行，由快照的唯一 `attempt_id` 关联。
 
 **待确认事项**
 
@@ -996,3 +996,8 @@ test_point_validations 属于 0004 测试点领域，绑定具体 test_point_his
 唯一约束：`UNIQUE (organization_id, new_ai_task_id, source_test_point_history_id)`。所有新旧批次、Task、批次-Task 关联及来源历史版本均由复合外键校验组织、项目和实际归属；来源关系禁止级联删除。一个新 Task 可以有多条来源行。新 Task 至少一条来源行及来源链无环由服务层在事务中校验。
 
 技术重试不创建该表记录；用户主动重新生成必须创建新批次、新 Task，并在同一事务中创建来源行。
+
+
+### MERGE-01 补充：Attempt 不冗余保存 Prompt 指针
+
+Prompt 版本及执行上下文的唯一权威来源为 `ai_prompt_execution_snapshots`。因此 `ai_task_attempts` 不增加 `prompt_snapshot_id`，也不重复保存 `prompt_version_id`；通过 Snapshot 的唯一 `attempt_id` 反向查询该 Attempt 的快照。每个 Prompt-managed Attempt 在创建事务中必须有且仅有一条快照记录；历史记录缺乏可验证 Prompt 证据时允许无快照，不得伪造。
