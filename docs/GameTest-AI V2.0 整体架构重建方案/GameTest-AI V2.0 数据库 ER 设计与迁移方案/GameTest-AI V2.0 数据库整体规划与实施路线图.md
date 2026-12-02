@@ -76,7 +76,7 @@
 按依赖链处理：
 
 1. **身份与组织：** User、Organization、Membership、Role、Permission 的作用域和关联。
-2. **项目与需求：** Project → Requirement Document → Document Version → Analysis；Analysis Job 与 AI Task 一对一；分析结果精确绑定文档版本。
+2. **项目与需求：** Project → Requirement Document → Document Version → Requirement Analysis Job；Job 通过 `ai_tasks.requirement_analysis_job_id` 关联一个或多个 AI Task，最终分析结果通过 `requirement_analyses.job_id` 与 Job 建立 0..1 关系，并精确绑定文档版本。
 3. **AI 执行：** AI Task → Attempt → Event / Usage；一次实际模型调用对应 Usage Record，并归属具体 Attempt。
 4. **测试点：** Test Point → History；来源关联必须绑定具体 History；批次与多个 AI Task 通过批次任务关联表表达。
 5. **测试用例：** Generation Batch → Batch Points / Candidates；Batch Points 同时保留测试点历史版本引用和输入内容快照；候选与版本、校验、Reviewer、人工审核、最终确认之间建立版本级关系。
@@ -86,7 +86,7 @@
 
 **当前明确需要处理的跨模块问题：**
 
-- requirement_analysis_jobs.ai_task_id 与 ai_tasks 一对一，业务 Job 和技术 Task 生命周期分离。
+- `ai_tasks.requirement_analysis_job_id` 是需求分析 Task 到 Job 的专用外键，实现 Job 1:N Task；Job 不保存单个 `ai_task_id`。
 - test_point_batch_tasks、test_case_generation_batch_tasks 表达一个业务批次关联多个 AI Task。
 - Usage Record 必须关联具体 Attempt，而不只关联 AI Task。
 - Prompt Snapshot 必须关联具体 Attempt；一个 Attempt 允许关联多个 Snapshot。
@@ -237,7 +237,7 @@
 | P0 | 48 张目标表与 47 张全库清单不一致（REQ-08） | 先统一表清单，并补齐 requirement_analysis_jobs 正式定义 |
 | P0 | Reviewer 确认表名不一致（TC-08） | 统一为 test_case_reviewer_confirmations 并同步全库引用 |
 | P0 | Prompt Snapshot 对 Attempt 的唯一约束冲突（PR-03） | 删除错误的一对一假设，落实一个 Attempt 多 Snapshot 及 Task/Attempt 一致性 |
-| P1 | 需求文档版本、分析、Job 的循环指针与一对一关系 | 统一关系模型并安排 Alembic 分阶段外键 |
+| P1 | 需求文档版本、分析与 Job 的关联及当前有效分析指针 | 统一关系模型并安排 Alembic 分阶段外键 |
 | P1 | AI Task、Attempt、Usage、Event、Snapshot 关系未完全统一 | 完成执行链关系矩阵 |
 | P1 | 测试点历史来源、批次任务、测试用例版本审核关系 | 完成版本级复合外键与多 Task 关联 |
 | P1 | 全库组织隔离与复合外键 | 统一父表复合唯一约束和子表复合外键 |
