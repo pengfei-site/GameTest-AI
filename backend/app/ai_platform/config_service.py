@@ -15,7 +15,7 @@ from app.ai_platform.models import (
     PromptTemplate,
     PromptVersion,
 )
-from app.ai_platform.secrets import SecretStore
+from app.ai_platform.secrets import SecretStore, SecretStoreError
 
 
 def provider_secret_aad(organization_id: UUID, provider_config_id: UUID) -> bytes:
@@ -25,7 +25,7 @@ def provider_secret_aad(organization_id: UUID, provider_config_id: UUID) -> byte
 
 
 class AIConfigurationService:
-    def __init__(self, session: AsyncSession, secret_store: SecretStore) -> None:
+    def __init__(self, session: AsyncSession, secret_store: SecretStore | None = None) -> None:
         self.session = session
         self.secret_store = secret_store
 
