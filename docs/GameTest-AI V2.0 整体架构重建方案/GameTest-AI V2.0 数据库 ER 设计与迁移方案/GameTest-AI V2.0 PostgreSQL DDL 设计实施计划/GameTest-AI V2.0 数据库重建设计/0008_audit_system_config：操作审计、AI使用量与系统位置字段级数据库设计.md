@@ -775,3 +775,11 @@ AI Usage 应当记录调用时实际发生的数据。
 - user_preferences.user_id：NOT NULL，FK → users.id，ON DELETE CASCADE。User 逻辑删除事务中主动删除对应偏好记录；CASCADE 是最终物理删除时的数据库保障。
 
 审计日志整体保留期限仍需另行确定；本次外键策略不意味着永久保留所有原始个人信息。审计脱敏、追加式保护和普通业务账号不得 UPDATE/DELETE 的要求继续适用。
+
+## MERGE-02 补充：审计与系统配置归属
+
+- audit_logs.organization_id 可 NULL 表示平台级审计；task_id 非 NULL 时 CHECK 要求 organization_id 非 NULL，并使用 (organization_id,task_id) → ai_tasks(org,id) 复合 FK。
+- audit_logs.actor_user_id 是全局历史 User 引用，RESTRICT；不强制操作者当前仍有组织 Membership。resource_type/resource_id 是多态资源标识，由产生审计记录的业务事务保证组织上下文。
+- organization_settings.organization_id NOT NULL → organizations.id，UNIQUE(org,setting_key)；updated_by 是全局 User FK + RESTRICT。
+- system_settings 是平台级表，不增加 organization_id；updated_by 是全局 User FK + RESTRICT。
+- user_preferences.user_id 是全局 User FK、UNIQUE(user_id)，按既有规则 CASCADE；不作为组织级配置。
