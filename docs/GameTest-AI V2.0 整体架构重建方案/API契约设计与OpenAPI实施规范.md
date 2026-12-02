@@ -1102,3 +1102,252 @@ POST revision 请求白名单：
 - [ ] Pydantic v2 DTO、OpenAPI 生成文件、API 集成测试与并发测试尚未实施。
 
 **结论：** API-01 / 0002 项目与需求领域第一轮字段核对完成（设计文档层面）。当前契约明确以 0002 DDL 为映射基准；字段字典漂移仍是 Schema 冻结阻断项。本结论不代表真实 API、DDL、ORM、迁移或自动化测试已经实现。下一领域为 0003 AI 平台与任务调度。
+
+
+---
+
+## 13. API-01 逐域字段核对：0003 AI 平台与任务调度领域
+
+**核对范围：** `0003_ai_platform_tasks` DDL、全库字段字典第二部分（0003～0004）、核心业务规则冻结文档及本契约第 4、6、7 节候选端点。
+
+**本轮结论：** Provider、Model Config、AI Task、Attempt、Event、Usage 六类资源的 API 边界已形成第一轮基线。当前字段字典与 DDL 存在多处实质漂移；此外，DDL 中 Attempt/Usage 跨实体归属约束、当前 Attempt 指针和 Worker 恢复机制仍有结构缺口。以下契约以当前 DDL 的实际字段为基础，同时将无法由现有 DDL 保证的约束明确列为冻结阻断项。
+
+### 13.1 资源与生命周期边界
+
+- Provider 和 Model Config 是配置资源；AI Task、Attempt、Event、Usage 是运行记录。配置修改不得覆盖运行历史。
+- Provider 支持平台级（`organization_id=null`）和组织级（`organization_id` 非空）两种作用域。组织只能管理本组织配置；平台级配置仅由平台权限管理。组织级配置优先级及平台配置可见性必须由服务端策略确定，不能由客户端传入任意 Provider ID 绕过。
+- Model Config 必须与 Provider 属于相同作用域；平台模型只能关联平台 Provider，组织模型只能关联同组织 Provider。
+- 业务批次与 AI Task 不采用通用多态资源外键。需求分析使用 `requirement_analysis_job_id` 专用关联；测试点、测试用例批次使用各自领域的关联表。
+- Job 是业务流程，Task 是可独立调度的 AI 工作项，Attempt 是单次技术执行，Usage 是一次真实模型调用的计量记录。四者不可合并。
+- 普通技术重试：沿用原 Task/Job/业务批次，新增 Attempt；不得创建新 Task 或新业务批次。
+- 用户主动重新生成：属于新的业务请求，按对应业务领域创建新批次和新 Task，并保存来源关系；不能把它伪装成原 Task 的技术重试。通用 Task API 不提供客户端直接创建任意 task_type 的能力。
+- Task 状态由服务端状态机驱动，客户端不得 PATCH 状态、进度、Attempt 计数、结果或错误字段。
+- Event 和 Usage 采用追加式记录。不得通过普通 API 修改或删除历史记录。
+
+### 13.2 Provider 配置 API
+
+建议端点：
+
+- `GET /api/v1/ai/providers`
+- `POST /api/v1/ai/providers`
+- `GET /api/v1/ai/providers/{provider_id}`
+- `PATCH /api/v1/ai/providers/{provider_id}`
+- `POST /api/v1/ai/providers/{provider_id}/disable`
+- `POST /api/v1/ai/providers/{provider_id}/enable`
+- `POST /api/v1/ai/providers/{provider_id}/set-default`
+- `POST /api/v1/ai/providers/{provider_id}/rotate-credential`
+
+创建请求白名单：
+
+```json
+{
+  "code": "openai-primary",
+  "name": "OpenAI Primary",
+  "provider_type": "openai",
+  "base_url": "https://api.example.com/v1",
+  "auth_type": "api_key",
+  "api_key": "write-only-secret",
+  "extra_config": {}
+}
+```
+
+- `organization_id` 由路由上下文和权限决定；普通组织管理员不得通过请求体创建平台级 Provider。
+- `api_key` 是仅写入字段，服务端加密后写入 DDL 的 `api_key_encrypted`；`api_key_encryption_key_id` 由服务端密钥管理机制维护。若使用外部 Secret，引用标识也不得被当作可读密钥返回。
+- 响应 DTO 仅包含 `id`、`organization_id`、`code`、`name`、`provider_type`、`base_url`、`auth_type`、`status`、`is_default`、`extra_config`、`credential_configured`、`created_at`、`updated_at`。
+- 禁止响应 `api_key_encrypted`、解密后的 API Key、加密密钥 ID、外部 Secret 内容及可复原凭据的信息。日志、异常、审计详情也不得记录明文密钥。
+- PATCH 仅允许修改 `name`、`base_url`、`extra_config`；Provider 类型和作用域不允许原地改变。凭据更新必须走 rotate-credential，且新凭据只接收不回显。
+- 同一作用域 `code` 唯一；同一作用域最多一个默认 Provider。设置默认值必须在事务内原子更新，避免并发产生多个默认值。
+- 禁用 Provider 后禁止新任务选择它；已创建 Task、Attempt、Usage 的历史引用保持可追溯。不得级联删除历史记录。
+- 组织级调用方只能看到本组织 Provider；平台 Provider 是否可见仅返回可供当前组织使用的非敏感摘要，不能暴露平台凭据或内部扩展配置。
+- 建议错误码：`AI_PROVIDER_CODE_ALREADY_EXISTS`、`AI_PROVIDER_NOT_AVAILABLE`、`AI_PROVIDER_CREDENTIAL_INVALID`、`AI_PROVIDER_DEFAULT_CONFLICT`。
+
+### 13.3 Model Config API
+
+建议端点：
+
+- `GET /api/v1/ai/providers/{provider_id}/models`
+- `POST /api/v1/ai/providers/{provider_id}/models`
+- `GET /api/v1/ai/model-configs/{model_config_id}`
+- `PATCH /api/v1/ai/model-configs/{model_config_id}`
+- `POST /api/v1/ai/model-configs/{model_config_id}/disable`
+- `POST /api/v1/ai/model-configs/{model_config_id}/enable`
+
+创建请求白名单（以 0003 DDL 为准）：
+
+```json
+{
+  "model_code": "model-x",
+  "display_name": "Model X",
+  "model_family": "general",
+  "context_window": 128000,
+  "max_output_tokens": 8192,
+  "temperature": 0.2,
+  "top_p": 1.0,
+  "input_price_per_million": 0.5,
+  "output_price_per_million": 2.0,
+  "price_currency": "USD",
+  "supports_json_mode": true,
+  "supports_streaming": true,
+  "supports_vision": false,
+  "extra_config": {}
+}
+```
+
+- Provider 作用域由父级 Provider 确定，客户端不得提交或修改 `organization_id`、`provider_id`。
+- 当前 DDL 字段：`model_code`、`display_name`、`model_family`、`context_window`、`max_output_tokens`、`temperature`、`top_p`、`input_price_per_million`、`output_price_per_million`、`price_currency`、`supports_json_mode`、`supports_streaming`、`supports_vision`、`status`、`extra_config`。
+- `status`、创建/更新时间及作用域字段为服务端管理；创建时状态由服务端设为 active。
+- 数值约束遵循 DDL：上下文窗口和最大输出 Token 为正整数；temperature 在 0～2；top_p 在 0～1；价格非负；价格使用十进制定点数，不使用浮点数存储。
+- Model Config 响应可返回模型公开配置和价格，但不返回 Provider 凭据。任务创建后选用的模型配置必须固定，不能在 Attempt 执行过程中静默切换。
+- 停用或 deprecated 模型不得被新 Task 选择；历史 Task/Attempt/Usage 仍保留原关联和快照。
+- 价格或模型能力发生变化时，不得回写历史 Usage 成本；历史成本以 Usage 记录当时保存的金额和币种为准。
+- 建议错误码：`AI_MODEL_CODE_ALREADY_EXISTS`、`AI_MODEL_CONFIG_NOT_AVAILABLE`、`AI_MODEL_CONFIG_INVALID`。
+
+### 13.4 AI Task API
+
+Task 的创建属于具体业务领域操作，不开放通用的 `POST /ai/tasks` 供客户端任意指定 `task_type`、组织或资源关联。业务端点通过服务端事务创建 Task，并写入对应业务批次关联及可靠投递记录。
+
+建议通用读取/控制端点：
+
+- `GET /api/v1/ai/tasks`：按当前组织分页查询；可按 `project_id`、`task_type`、`status`、`created_at` 范围过滤。
+- `GET /api/v1/ai/tasks/{task_id}`：返回 Task DTO、当前可见的 Attempt 摘要及累计 Usage 汇总。
+- `POST /api/v1/ai/tasks/{task_id}/cancel`：请求取消非终态 Task。
+- `GET /api/v1/ai/tasks/{task_id}/events`：按事件序号分页读取历史事件。
+- `GET /api/v1/ai/tasks/{task_id}/events/stream`：SSE 订阅事件。
+
+Task DTO 字段白名单：
+
+`id`、`organization_id`、`project_id`、`requirement_analysis_job_id`、`task_type`、`status`、`priority`、`requested_by`（用户摘要）、`provider`（非敏感摘要）、`model_config`（非敏感摘要）、`input_snapshot`（经授权且脱敏后）、`result_data`（成功且有读取权限时）、`error_code`、`error_message`（脱敏）、`total_attempts`、`max_attempts`、`progress`、`queued_at`、`started_at`、`completed_at`、`failed_at`、`cancel_requested_at`、`created_at`、`updated_at`。
+
+- `input_snapshot` 和 `result_data` 可能包含业务敏感内容，必须执行项目权限和字段级脱敏；不得包含 API Key、密码、认证 Token 或 Provider Secret。
+- `total_attempts` 是已实际创建 Attempt 的数量，只能由服务端在 Attempt 创建事务中递增；不能预先计数。
+- `progress` 是服务端展示进度，不作为业务成功判断；只有 Task 状态和业务 Job 的正式完成规则决定完成。
+- `idempotency_key` 用于创建时防重，不在普通 Task DTO 中返回。唯一范围为组织；同组织相同 key 重放相同业务请求返回既有 Task，若同 key 对应不同请求体/业务意图则 HTTP 409，错误码 `IDEMPOTENCY_KEY_REUSED`。
+- 任务创建、业务关联、初始事件和 Outbox 投递记录必须原子提交。当前 0003 DDL 尚无 Outbox 表，见 13.9 阻断项；不得宣称已有可靠投递实现。
+- 任务取消端点仅提交取消请求；对已发送到 Provider 的请求不承诺瞬时中止。Worker 观察取消信号后协调 Attempt/Task 状态。终态 Task 不得重新打开。
+- 禁止客户端通过 PATCH 修改 `status`、`progress`、`total_attempts`、`result_data`、`error_code`、`error_message`、时间字段或关联 ID。
+- 建议错误码：`AI_TASK_NOT_CANCELABLE`、`AI_TASK_ALREADY_TERMINAL`、`AI_TASK_NOT_FOUND`。
+
+### 13.5 Attempt API
+
+建议端点：
+
+- `GET /api/v1/ai/tasks/{task_id}/attempts`
+- `GET /api/v1/ai/attempts/{attempt_id}`
+
+Attempt DTO 字段白名单：
+
+`id`、`organization_id`、`task_id`、`attempt_number`、`status`、`worker_id`（仅运维权限）、`provider`（实际 Provider 摘要）、`model_config`（实际模型摘要）、`model_name_snapshot`、`provider_name_snapshot`、`request_snapshot`（脱敏且有权限时）、`response_snapshot`（脱敏且有权限时）、`error_code`、`error_message`（脱敏）、`started_at`、`completed_at`、`created_at`。
+
+- Attempt 由调度/Worker 服务端创建，不提供客户端直接创建、重开、重用或修改终态的接口。
+- Attempt Number 在锁定 Task 行的事务中分配，唯一约束 `UNIQUE (organization_id, task_id, attempt_number)` 作为最终防线；不得仅用无锁的 `MAX(attempt_number)+1`。
+- 当前规则允许状态：pending、queued、running、succeeded、failed、canceled。只允许 DDL/状态机定义的合法迁移；终态不可重开。
+- 一次 Attempt 失败但 Task 尚有重试次数时：Attempt 标记 failed，Task 回到 queued，并创建下一 Attempt；Job 保持 running。重试耗尽后 Task failed，由业务 Job 的必需 Task 规则决定 Job 失败。
+- 自动重试沿用原 Task、Job、输入快照和 Prompt 执行快照；新 Attempt 保存实际执行 Provider/Model 和本次请求/响应快照。
+- `worker_id`、错误、请求/响应快照均按敏感运维数据保护；不得将 Provider 凭据或完整认证头写入快照。
+- 当前 DDL 未定义 Attempt 超时、租约、心跳和自动恢复字段；不能仅凭 `worker_id` 推断 Worker 存活或任务可安全重领。
+
+### 13.6 Event 与 SSE API
+
+Event 是 Task 时间线的持久化事实，SSE 只是传输方式。
+
+Event DTO 字段白名单：`id`、`organization_id`、`task_id`、`attempt_id`、`sequence_number`、`event_type`、`event_payload`（脱敏）、`created_at`。
+
+- Event 只能由服务端追加，禁止客户端创建、修改或删除。
+- 同一 Task 的 `sequence_number` 严格递增且唯一；并发分配必须锁定 Task 行、维护原子计数器或采用等价可靠机制，不能只读取 MAX 后加一。
+- Event 的 `attempt_id` 非空时必须属于同一个 `task_id`；当前 DDL 的外键尚未充分表达该跨列归属约束，见 13.9。
+- `GET .../events?after_sequence={n}` 按 sequence_number 升序返回游标之后的事件；支持 limit 和稳定分页。
+- SSE 使用事件序号作为稳定事件 ID；客户端通过 `Last-Event-ID` 或等效游标断线续传。重连后先补齐游标之后的持久化事件，再继续实时推送，避免只依赖 Redis Pub/Sub 丢失事件。
+- SSE 事件不能替代数据库事件记录；心跳包不计入业务 Event，除非明确作为独立事件持久化。
+- `event_payload` 不得包含密钥、认证 Token、完整请求头、未授权业务正文或跨组织数据。
+
+### 13.7 Usage API 与计费边界
+
+建议端点：
+
+- `GET /api/v1/ai/tasks/{task_id}/usage`
+- `GET /api/v1/ai/attempts/{attempt_id}/usage`
+- `GET /api/v1/ai/usage`（有组织用量管理权限时）
+
+Usage DTO 字段白名单（按 0003 DDL）：
+
+`id`、`organization_id`、`task_id`、`attempt_id`、`provider`（非敏感摘要）、`model_config`（非敏感摘要）、`provider_name_snapshot`、`model_name_snapshot`、`call_type`、`input_tokens`、`output_tokens`、`total_tokens`、`cached_input_tokens`、`reasoning_tokens`、`input_cost`、`output_cost`、`total_cost`、`currency`、`latency_ms`、`request_id`、`usage_source`、`created_at`。
+
+- 每次真实模型调用产生一条 Usage；一个 Attempt 可有多条 Usage，不得对 `attempt_id` 建唯一约束。
+- Token 数量必须为非负整数；成本使用 NUMERIC 十进制定点数且非负；延迟非负。
+- `usage_source` 区分 provider、estimated、manual。Provider 未返回实际用量时，不得把估算数据伪装成 provider 实际数据。
+- Task/Attempt 汇总费用由 Usage 记录聚合，Task 主表累计值不得作为唯一成本凭据。
+- 费用币种必须随金额返回；跨币种汇总不得直接相加，必须按明确汇率和统计时点转换。
+- Usage 为审计/计量记录，只能服务端追加；禁止客户端修改 Token、费用、Provider、模型或请求 ID。
+- 当前 DDL 未保存明确的调用时价格快照字段；若业务要求可复核计费，应增加价格快照或独立价格版本关联，不能通过当前 Model Config 价格反算历史成本。
+
+### 13.8 任务列表、权限和数据隔离
+
+- 所有 Task、Attempt、Event、Usage 查询必须从当前用户的有效组织 Membership 和权限派生组织范围；不能只凭路径 ID 查询。
+- Project 非空时同时验证 Project 与 Task 的组织归属；Job 非空时验证 Job 与 Task 的组织和项目归属。
+- 组织级 Provider/Model 仅本组织授权人员可管理；平台级配置仅平台权限可写，组织用户只能使用被明确授权的可用配置。
+- 任务详情中的 `input_snapshot`、`result_data`、Attempt 请求/响应、Event payload 和 Usage metadata（未来字段）均按敏感业务数据处理。
+- 无权资源统一按项目安全策略返回 404 或权限错误，禁止泄露其他组织资源是否存在。
+- Provider/Model 的管理权限、Task 查看权限、取消权限、Usage 账单权限应分别定义，不得用单一“AI 管理员”权限隐式覆盖所有操作。
+
+### 13.9 0003 DDL 与字段字典差异及结构阻断登记
+
+以下差异以当前 0003 DDL 为基准；本轮不修改 DDL 或字段字典。
+
+| 对象 | 当前 0003 DDL | 字段字典现状 | 结论 |
+|---|---|---|---|
+| ai_providers 启用/状态 | `status` active/disabled/error；`is_default`；`auth_type` | `is_enabled`；无 status/auth_type/is_default 的完整映射 | 状态字段与配置语义冲突，必须统一 |
+| ai_providers Secret | `api_key_encrypted`、`api_key_encryption_key_id` | `api_key_encrypted`、`secret_reference` | 外部 Secret 引用字段缺失于 DDL；需决定是否正式纳入并明确互斥/优先级 |
+| ai_providers 扩展配置 | `extra_config` NOT NULL DEFAULT {} | `config_json` nullable | 字段名、可空性、默认值不一致 |
+| ai_providers 软删除 | DDL 无 `deleted_at` | 字典有 `deleted_at` | 不得假设已支持软删除；需统一生命周期策略 |
+| ai_model_configs 模型分类 | DDL `model_family` 可空 | 字典 `model_type` NOT NULL | 字段名、语义、可空性不一致 |
+| ai_model_configs 能力字段 | DDL 分别为 supports_json_mode/streaming/vision | 字典为 capabilities_json | 结构不同，需决定标准化 Boolean 字段或 JSON 能力集合 |
+| ai_model_configs 价格币种 | DDL `price_currency` NOT NULL DEFAULT USD | 字典 `currency` NOT NULL，默认待确认 | 字段名及默认值需统一 |
+| ai_model_configs 额外配置 | DDL `extra_config` NOT NULL DEFAULT {} | 字典 `capabilities_json` nullable | 需区分能力与 Provider/模型扩展参数 |
+| ai_tasks status | DDL VARCHAR(20)，默认 pending，六状态 | 字典 VARCHAR(30)，默认待确认 | 长度、默认值和状态机定义需统一 |
+| ai_tasks priority | DDL SMALLINT DEFAULT 5 | 字典 SMALLINT DEFAULT 0 | 默认调度优先级不一致 |
+| ai_tasks 幂等键 | DDL NOT NULL，UNIQUE(organization_id,idempotency_key) | 字典 nullable，唯一范围待确认 | 可空性及唯一范围冲突；以 DDL 为当前基线 |
+| ai_tasks 发起人 | DDL `requested_by` | 字典 `requested_by_user_id` | 字段名需统一 |
+| ai_tasks 输入摘要 | DDL 无 `input_hash` | 字典有 NOT NULL `input_hash` | DDL 缺失字段，是否纳入需明确 |
+| ai_tasks Attempt 计数 | DDL `total_attempts` INTEGER DEFAULT 0 | 字典 `attempt_count` SMALLINT DEFAULT 0 | 字段名、类型、范围需统一 |
+| ai_tasks 最大尝试次数 | DDL INTEGER DEFAULT 3 | 字典 SMALLINT，默认待确认 | 类型与默认值需统一 |
+| ai_tasks 当前 Attempt | DDL 无 `current_attempt_id` | 字典有该字段及后续补 FK 说明 | DDL 缺失字段，且必须保证 Attempt 属于当前 Task |
+| ai_tasks 进度与排队时间 | DDL 有 `progress`、`queued_at`、`cancel_requested_at` | 字典未完整反映 | 字典需补齐 DDL 字段 |
+| ai_task_attempts 执行快照 | DDL 有 worker_id、provider/model 名称快照、request/response_snapshot | 字典另有 Prompt 版本/快照、duration_ms、result_json/result_text；缺 worker 与请求响应快照 | 字段职责和后续 0007 关系需统一 |
+| ai_task_attempts 组织约束 | DDL 有 (organization_id, task_id) 复合 FK | 字典只列 task_id FK | 字典需补租户复合约束 |
+| ai_task_attempts Provider/Model | DDL 使用单列 FK | 字典只列普通 FK，未强制模型与 Provider/组织作用域一致 | DDL 与字典均未充分保证实际配置匹配 |
+| ai_task_events event_payload | DDL NOT NULL DEFAULT {} | 字典 nullable | 可空性冲突 |
+| ai_task_events attempt 归属 | DDL 仅分别 FK (organization_id, task_id) 与 (organization_id, attempt_id) | 字典要求 attempt_id 必须属于同一 task | 缺少跨列复合约束 |
+| ai_usage_records 模型快照 | DDL provider/model name snapshot | 字典 model_code_snapshot NOT NULL | 快照字段名和必填要求不同 |
+| ai_usage_records Token 字段 | DDL cached_input_tokens、reasoning_tokens 均 NOT NULL DEFAULT 0 | 字典 cached_input_tokens nullable，缺 reasoning_tokens | 可空性和字段缺失 |
+| ai_usage_records 费用结构 | DDL input_cost/output_cost/total_cost | 字典单一 cost_amount | 无法直接映射，需统一 |
+| ai_usage_records 币种/耗时 | DDL currency NOT NULL DEFAULT USD、latency_ms | 字典 currency/duration_ms 可空 | 字段名和可空性冲突 |
+| ai_usage_records 调用状态 | DDL 无 call_status/error_code/usage_metadata | 字典有 call_status、error_code、usage_metadata | 字典字段未在 DDL 实现 |
+| ai_usage_records 外键归属 | DDL 分别 FK Task 和 Attempt，但未保证 Attempt 属于该 Task；Provider/Model 为单列 FK | 字典同样未列出完整跨实体约束 | 需增加可验证的复合关系约束，防止错配 |
+
+**额外结构阻断（不只是字段字典漂移）：**
+
+1. **Attempt 配置一致性：** 现有 Attempt 的 `provider_id`、`model_config_id` 分别单列 FK，不能保证 Provider 与 Model 属于同一作用域，也不能保证实际模型属于所记录 Provider；Task 已选定的 Provider/Model 与 Attempt 实际配置之间也缺少明确一致性约束。需要复合外键或事务级服务校验，并明确允许任务级配置为空、由调度时解析默认配置的规则。
+2. **Event Attempt 归属：** 现有 Event 可分别引用一个 Task 和一个同组织 Attempt，但不能证明该 Attempt 属于这个 Task。建议增加 `UNIQUE (organization_id, task_id, id)` 的 Attempt 候选键，并让 Event 使用 `(organization_id, task_id, attempt_id)` 复合外键；attempt_id 为空时仍允许 Task 级事件。
+3. **Usage Attempt 归属：** 当前 Usage 的 Task FK 和 Attempt FK 独立，可能形成 Task A 的 Usage 指向 Task B 的 Attempt。必须增加复合外键或等效数据库约束，保证 Usage 的 task_id 与 attempt_id 是同一 Task。
+4. **Usage Provider/Model 一致性：** 必须保证 Usage 实际 Provider 与 Model 归属一致，并能追溯对应 Attempt 实际执行配置；不能仅靠分别引用有效 UUID。
+5. **Task 当前 Attempt：** 字段字典提到 `current_attempt_id`，但当前 DDL 未定义。需决定是否保留指针；若保留，必须使用包含 organization_id/task_id 的复合 FK，保证当前 Attempt 属于当前 Task。不能只增加单列外键。
+6. **Outbox 与 Worker 恢复：** 0003 DDL 只有六张业务表；Transactional Outbox、Attempt lease/heartbeat、超时回收、重投递状态和去重键尚未纳入正式表结构。现有设计文字提出建议，不等于机制已存在。需在基础设施设计中明确持久化方案、锁协议和至少一次投递下的幂等消费。
+7. **Usage 计费复核：** 当前 DDL 未保留价格版本/调用时单价快照；若业务要求历史成本可审计复算，需增加价格快照字段或价格版本关联。
+
+### 13.10 本领域验收结论
+
+- [x] Provider 平台级/组织级作用域、密钥写入边界和响应脱敏已定义。
+- [x] Model Config 与 Provider 作用域、模型配置字段及价格精度 API 边界已定义。
+- [x] Task、Attempt、Event、Usage 四层资源和业务批次关系已区分。
+- [x] 技术重试沿用 Task/Job，仅新增 Attempt；主动重新生成属于新业务 Task。
+- [x] Task 状态由服务端驱动；取消、事件游标、SSE 续传和 Usage 计量边界已定义。
+- [x] 0003 DDL 与字段字典字段差异已登记，未擅自修改数据库设计。
+- [x] Attempt/Event/Usage 跨实体归属约束和 Outbox/Worker 恢复结构缺口已登记。
+- [ ] 0003 DDL 与字段字典统一，字段级 Schema 才可冻结。
+- [ ] Attempt、Event、Usage 的复合外键/事务一致性约束完成设计并回读。
+- [ ] Outbox、Worker 租约/心跳/超时恢复、消息重复消费策略冻结。
+- [ ] Usage 调用时价格快照与计费复核策略冻结。
+- [ ] Provider/Model/Task/Usage 端点级权限矩阵、平台配置授权和审计要求冻结。
+- [ ] Pydantic v2 Schema、OpenAPI 生成、API/Worker 集成测试、并发和故障注入测试尚未实施。
+
+**结论：** API-01 / 0003 AI 平台与任务调度领域第一轮核对完成（设计文档层面）。字段字典漂移和跨实体完整性/可靠性缺口仍阻断 0003 Schema 与 API 契约最终冻结。本节不代表 Provider 接入、密钥加密、Celery Worker、Outbox、PostgreSQL DDL 或自动化测试已经实现。下一领域为 0004 测试点领域。
