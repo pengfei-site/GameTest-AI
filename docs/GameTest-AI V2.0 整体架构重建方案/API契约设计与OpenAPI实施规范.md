@@ -1958,3 +1958,187 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 | Pydantic/OpenAPI/服务/Worker/自动化测试 | 未实施 | 本轮仅完成设计文档第一轮，不代表 Prompt 管理与执行快照已实现 |
 
 **本轮边界：** API-01 / 0007 第一轮字段核对完成（设计文档层面）。字段字典统一、快照与 Attempt 基数、跨领域复合约束、发布/回滚状态机及 PR-01～PR-07 仍阻断最终冻结。0007 仍为 4 张表；未执行真实 PostgreSQL DDL、Alembic、Prompt 管理服务、执行快照写入、权限审计或自动化测试。
+
+
+## 18. API-01 逐域字段核对：0008 操作审计、AI 使用量与系统配置领域
+
+**核对范围：** 0008 DDL 设计稿、字段字典第五部分、0003 `ai_usage_records` DDL/API、核心业务规则第十章及现有 API 目录。  
+**核对状态：** 第一轮完成（设计文档）；审计查询、组织配置、用户偏好、平台配置及 AI 使用量查询 API 边界已补充。0008 DDL 与字段字典存在字段级漂移；0003 Usage DDL/字典/API 字段也不一致；审计必记事件、保留策略、配置历史/审批及多租户约束仍有待冻结，阻断最终 Schema/API 冻结。  
+**表数量基线：** 0008 新增 4 张表：`audit_logs`、`organization_settings`、`user_preferences`、`system_settings`。`ai_usage_records` 继续复用 0003，禁止在 0008 重复建表。
+
+### 18.1 领域职责与边界
+
+| 资源 | 权威数据源 | 粒度与职责 |
+|---|---|---|
+| 操作审计 | `audit_logs` | 一次重要业务/系统操作；记录操作者、组织、动作、目标、结果和追踪信息 |
+| AI 使用量 | 0003 `ai_usage_records` | 一次真实模型调用；记录模型、Token、费用、币种、耗时和调用来源 |
+| Task 执行事件 | 0003 `ai_task_events` | AI Task 生命周期时间线；不替代操作审计或 Usage |
+| 组织配置 | `organization_settings` | 组织级业务默认值和允许覆盖的配置 |
+| 用户偏好 | `user_preferences` | 用户个人 UI/交互偏好，不承载权限、安全、计费配置 |
+| 平台配置 | `system_settings` | 平台级运行配置和全局默认值 |
+
+一个 Attempt 可以有多次真实模型调用，因此可以关联多条 Usage；技术重试发生新的真实模型调用时追加新 Usage。Usage 只能服务端追加，客户端不得创建、修改或删除 Token、成本、模型或调用记录。Usage 不是财务结算账本。
+
+审计日志不是需求/测试点/用例版本历史，也不是 AI Task Event。审计只记录关键操作摘要和结果，不复制完整业务正文、Prompt 输入、文件内容或敏感请求体。
+
+### 18.2 操作审计 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/audit-logs` | 查询当前授权范围的审计记录 | 支持 action、actor_user_id、resource_type、resource_id、result、request_id、correlation_id、task_id、时间范围及游标分页；组织范围从已验证上下文派生 |
+| GET `/audit-logs/{audit_log_id}` | 查询单条审计记录 | 验证平台/组织审计权限；返回脱敏 metadata |
+
+约束：
+
+1. 不开放 POST/PATCH/DELETE 审计日志通用接口。审计记录只能由受信任服务端业务流程追加；修改、归档、清理只能由独立维护流程按保留策略执行。
+2. 普通组织审计查询必须验证 active Membership 和独立审计读取权限；普通项目读取权限不自动授予组织全量审计权限。
+3. 平台级审计记录允许 organization_id 为 NULL，只能由平台审计权限查询；组织查询不得包含 NULL 组织记录。
+4. 关键操作失败、拒绝和部分成功也应按审计策略记录；不得将审计写入失败的关键操作错误地报告为成功。
+5. 高风险业务变更若要求强制审计，业务变更和审计 INSERT 应在同一数据库事务内提交；若异步投递，必须另行设计可靠 Outbox/补偿。
+6. metadata 仅允许白名单字段和脱敏摘要；禁止密码、验证码、Cookie、Session/Access/Refresh Token、API Key、Secret、对象存储凭据、完整 Prompt/模型输入、完整文件内容。
+7. 审计查询本身是否需要写入审计，以及如何避免查询审计导致无限递归，纳入 AU-04 冻结。
+
+### 18.3 AI 使用量查询 API（复用 0003）
+
+0003 已有 API 目录，本节统一其使用量管理边界，不创建重复路由或数据表：
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/api/v1/ai/tasks/{task_id}/usage` | 查询 Task Usage | 校验 Task 组织归属；稳定排序和分页 |
+| GET `/api/v1/ai/attempts/{attempt_id}/usage` | 查询 Attempt Usage | 验证 Attempt 属于当前组织及其 Task；允许多条调用记录 |
+| GET `/api/v1/ai/usage` | 组织级用量查询 | 需要独立 usage/billing read 权限；支持项目、Task、Attempt、Provider、模型、scene、时间范围和分页 |
+
+Usage DTO 暂按 0003 DDL/API 白名单：组织、Task、Attempt、Provider/Model 非敏感摘要、模型名称快照、调用类型、Token 分类、成本、币种、延迟、request_id、usage_source、created_at。密钥、Secret、完整请求/响应正文不得出现在 DTO。组织/项目/用户范围从 Task/Attempt 真实归属派生，不能依赖客户端过滤参数授权。
+
+费用使用 NUMERIC 定点数；币种随金额返回，不同币种不得直接相加。历史费用不得随当前 Model Config 价格变化而覆盖。若要求可审计复算，需保存调用时价格快照或价格版本关联；当前 0003 DDL 尚缺明确价格快照（AIU-01 待冻结）。provider、estimated、manual 等来源必须区分，估算数据不得伪装成真实 Provider 用量。
+
+### 18.4 组织配置 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/organizations/{organization_id}/settings` | 查询当前组织允许查看的配置 | 仅返回当前组织授权可见键；敏感值返回脱敏状态/Secret 引用摘要 |
+| GET `/organizations/{organization_id}/settings/{setting_key}` | 查询单项配置 | 服务端确认配置键允许组织管理/读取 |
+| PUT `/organizations/{organization_id}/settings/{setting_key}` | 创建或替换单项配置 | 请求含 setting_value 和可选 expected_updated_at/version；服务端确定 organization_id/updated_by |
+| DELETE `/organizations/{organization_id}/settings/{setting_key}` | 删除组织覆盖项 | 仅对明确允许删除并回退平台默认值的配置键开放 |
+
+写入必须验证 active Membership、配置管理权限、setting_key 注册表、JSON Schema、配置分类和可覆盖范围。配置更新和对应审计记录应在同一事务中完成。组织配置不得覆盖平台强制安全策略、认证策略、权限模型或计费边界；未知配置键默认拒绝。
+
+### 18.5 用户个人偏好 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/users/me/preferences` | 查询当前用户偏好 | 仅访问当前 Session 对应 User；无记录时返回经确认的应用默认值 |
+| PUT `/users/me/preferences` | 创建或整体更新偏好 | 仅允许 theme、language、timezone、density 和白名单 preferences；不接受 user_id、角色、权限或 Secret |
+
+theme 仅允许 system/light/dark；density 仅允许 comfortable/compact。timezone 使用 IANA 名称，不得根据 IP 强制覆盖用户选择。preferences 必须通过白名单和版本化 Schema 校验，不得存权限、Token、API Key、安全策略或组织业务数据。用户只能修改自己的偏好；组织管理员不得通过普通组织设置强制覆盖用户主题。
+
+### 18.6 平台系统配置 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/admin/system-settings` | 查询平台配置 | 仅平台配置读取权限；敏感值只返回脱敏状态或 Secret 引用 |
+| GET `/admin/system-settings/{setting_key}` | 查询单项平台配置 | 不回显 Secret 明文 |
+| PUT `/admin/system-settings/{setting_key}` | 修改平台配置 | 仅平台管理员/对应权限；校验 is_editable、Schema、部署级覆盖和生效策略；写入审计 |
+
+`is_editable=false` 的配置不能通过普通管理 API 修改。平台配置变更必须校验平台权限、配置键注册表和 Schema；不得由普通组织管理员访问或修改。部署级环境变量/密钥注入和不可覆盖的安全基线优先于数据库平台配置。配置更新后按类别执行缓存失效，并明确即时生效或仅新任务生效。
+
+### 18.7 配置解析优先级与安全边界
+
+不得把“平台 → 组织 → 用户”理解为所有键都能逐层覆盖。有效配置由注册表按类别决定：
+
+| 配置类别 | 有效值来源 |
+|---|---|
+| UI 主题、密度等个人体验偏好 | 用户偏好优先，平台默认兜底 |
+| 语言、时区 | 用户偏好可覆盖允许的默认值 |
+| AI Provider/模型和业务生成参数 | 组织允许的配置覆盖平台默认；用户偏好不得覆盖 |
+| Session、安全、权限、计费及强制策略 | 平台/部署安全基线；组织和用户不可覆盖 |
+| 平台功能开关 | 平台决定；组织只能在明确授权范围内覆盖 |
+| Secret/凭据 | 外部 Secret Manager 或加密引用；普通 JSON 配置不存明文 |
+
+每个配置键必须有注册的类型、Schema、可修改范围、敏感等级、覆盖策略、生效范围和审计要求。is_sensitive 只是分类标记，不等于加密已实现；is_editable 不能代替端点权限检查。
+
+### 18.8 DDL 与字段字典漂移登记（未修复，阻断 Schema 冻结）
+
+| 对象 | 0008 DDL 设计稿 | 字段字典第五部分 | 结论 |
+|---|---|---|---|
+| `audit_logs` 操作者类型 | actor_type VARCHAR(30)，user/system/worker/api | VARCHAR(32)，user/system/service/worker | api 与 service 语义不一致；长度和枚举需统一 |
+| `audit_logs` 操作结果 | result VARCHAR(20)，success/failure | VARCHAR(32)，success/failure/denied/partial | 字典包含 denied/partial，DDL 未覆盖 |
+| `audit_logs` 资源字段 | resource_type NOT NULL VARCHAR(80)，resource_id VARCHAR(128) | resource_type NULL VARCHAR(64)，resource_id UUID NULL | 必填性、长度和资源 ID 类型冲突；多态资源不能假设均为 UUID |
+| `audit_logs` 请求追踪 | request_id VARCHAR(128)、task_id UUID | request_id、correlation_id，缺 task_id | DDL 缺 correlation_id；字典缺 task_id |
+| `audit_logs` 来源字段 | ip_address INET | source_ip INET | 命名不一致 |
+| `audit_logs` 摘要/metadata | metadata JSONB NOT NULL；无 summary | summary TEXT、metadata JSONB NULL | 摘要字段缺失，metadata 可空性冲突 |
+| `audit_logs` 索引 | organization/time、actor/time、resource/time、action/time、request_id | 另有 correlation_id 索引 | 缺 correlation_id 索引；需复核 task_id 检索索引 |
+| `organization_settings` | setting_key VARCHAR(160)、value_type VARCHAR(30)、is_sensitive | setting_key VARCHAR(128)、value_type VARCHAR(32)，无 is_sensitive | 长度冲突；敏感标记仅 DDL 存在 |
+| `organization_settings` 索引 | UNIQUE(org,key)，INDEX(org,updated_at DESC) | UNIQUE(org,key)，INDEX(org,key) | 普通索引不一致；需检查冗余 |
+| `user_preferences` | theme/language/timezone/density 长度 20/20/80/20；preferences NOT NULL | 16/16/64/16；preferences NULL | 长度和 JSON 可空性冲突 |
+| `user_preferences` 字段集合 | 无 date_format、sidebar_collapsed | 有 date_format、sidebar_collapsed | 字典字段未进入 DDL |
+| `user_preferences` 默认值 | timezone Asia/Taipei；preferences NOT NULL | timezone UTC；preferences NULL | 默认时区和可空性冲突 |
+| `system_settings` | setting_key VARCHAR(160)、value_type VARCHAR(30)、is_editable | setting_key VARCHAR(128)、value_type VARCHAR(32)，无 is_editable | 长度冲突；is_editable 字典缺失 |
+| `system_settings` 索引 | UNIQUE(setting_key)，INDEX(updated_at DESC) | UNIQUE(setting_key)，INDEX(setting_key) | 唯一索引已覆盖 setting_key 前缀；需复核冗余索引 |
+
+本轮不修改 DDL 或字段字典。字段统一时必须确认：审计 actor_type/result 枚举、resource_type/resource_id 空值与类型、request_id/correlation_id/task_id、ip_address/source_ip、summary/metadata 空值、组织配置敏感标记、用户偏好日期格式/侧栏字段、时区默认值、平台 is_editable，以及冗余索引。
+
+### 18.9 0003 AI Usage DDL/字典/API 差异与结构阻断
+
+0008 字段字典的 Usage 复核字段不能覆盖或重建 0003。现有差异包括：
+
+- DDL 使用 provider/model name snapshot；字典要求 model_code_snapshot。
+- DDL 的 cached_input_tokens、reasoning_tokens 为 NOT NULL DEFAULT 0；字典 cached_tokens nullable 且未完整列出 reasoning_tokens。
+- DDL 使用 input_cost/output_cost/total_cost；字典使用单一 cost_amount。
+- DDL 使用 latency_ms；字典使用 duration_ms。
+- DDL 有 usage_source 等字段；字典另列 usage_status、request_count 等字段，语义需统一。
+- DDL 分别引用 Task 与 Attempt，但尚未保证 Attempt 属于同一 Task；Provider 与 Model 的作用域/归属也需复合约束。
+- 当前 DDL 未保存调用时价格快照，历史费用可审计复算能力不足。
+
+API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。最终统一必须同步 0003 DDL、字段字典、API DTO、Pydantic 模型、统计查询和迁移测试。
+
+### 18.10 跨领域约束与不可变性缺口
+
+1. **审计组织与 Task 归属：** audit_logs 同时具有 organization_id 与 task_id 时，必须保证 Task 属于该组织；不能只用 task_id 单列 FK。平台级事件和系统事件需定义 NULL 组织/操作者组合规则。
+2. **审计操作者：** actor_user_id 可为空（system/worker/service），非空时 FK 使用 ON DELETE RESTRICT；不能因 User 物理删除级联删除审计记录。组织/平台配置 updated_by 也需保留历史操作者。
+3. **组织配置修改人：** 普通成员修改时，服务层验证 Membership active 且拥有该配置键写权限，不能只验证 users.id 存在。
+4. **审计追加保护：** 数据库运行账号不应拥有普通 UPDATE/DELETE 权限；维护清理使用独立身份和可审计流程。哈希链/外部不可变存储由 AU-02 决策。
+5. **配置 Schema 注册表：** JSONB setting_key 必须映射后端版本化 Schema、数据类型、敏感等级、允许作用域、覆盖策略和生效范围；未知键默认拒绝。
+6. **配置更新并发：** 使用 expected_updated_at/版本条件防止覆盖；配置更新、缓存失效事件和强制审计须保证一致性，缓存失效失败要可重试。
+7. **Secret 生命周期：** is_sensitive 不是加密机制；凭据使用外部 Secret Manager 或加密引用，API 不回显密文，审计只记引用/轮换摘要。
+8. **用户偏好删除：** User 逻辑删除时按同一事务清理偏好；偏好可随 User 物理删除 CASCADE，但 audit_logs 必须 RESTRICT 保留。
+9. **Usage 归属：** organization_id、task_id、attempt_id、provider_id、model_config_id 必须彼此一致；Attempt 必须属于同 Task，Model 必须属于记录的 Provider 和允许的组织作用域。
+10. **历史 Usage 不可变：** Usage 只能追加；价格/模型配置变化不能改写既有调用成本；费用更正采用追加式调整/独立修正机制。
+11. **审计/Usage 保留与分区：** 确定保留期限、归档/清理流程、分区键及分区表约束；不能把“未来可分区”当作当前 DDL 已实现。
+
+### 18.11 待业务冻结事项（沿用 0008）
+
+| 编号 | 待冻结事项 | 当前建议/缺口 | 对 API/DDL 的影响 |
+|---|---|---|---|
+| AU-01 | 审计日志保留期限 | 按部署类型、客户合同和合规要求配置 | 查询边界、归档/清理和存储成本 |
+| AU-02 | 哈希链/外部不可变存储 | 第一版数据库权限隔离+追加式记录；增强防篡改待决定 | DDL、Worker、完整性验证 |
+| AU-03 | 审计日志分区 | 按写入量和保留期限评估 | 分区键、索引、唯一性和 FK 限制 |
+| AU-04 | 必须强制审计的业务操作 | 登录失败、权限变更、发布、删除、配置变更等优先；最终清单待确认 | 服务事务、Outbox、失败补偿和测试 |
+| US-01 | 用户时区默认值 | DDL Asia/Taipei 与字典 UTC 冲突 | DDL default、API 默认值、初始化数据 |
+| US-02 | 组织是否强制主题 | 当前建议不覆盖用户主题选择 | 配置覆盖和偏好 API |
+| OR-01 | 组织配置版本历史 | 第一版可由审计追踪；是否保存配置历史快照待定 | 更新模型、审计元数据、回滚能力 |
+| OR-02 | 组织配置审批 | 第一版不强制引入审批流 | 写 API、状态机和权限 |
+| SY-01 | 系统配置灰度生效 | 高风险配置可后续增加 | 配置版本、生效 API |
+| SY-02 | Secret 管理方式 | 优先外部 Secret 管理；密钥轮换策略待定 | 配置 DTO、密钥引用和部署要求 |
+| AIU-01 | Token 价格历史/价格快照 | 建议记录调用时价格快照 | Usage DDL、费用复核和报表 |
+| AIU-02 | 多币种展示与结算 | 存储 ISO 4217 币种；换算规则待定 | 汇总 API、汇率来源和统计时点 |
+
+上述事项尚未被用户确认前保持待决，不得将建议写成已冻结；未确认事项继续阻断相关 Schema/API 最终冻结。
+
+### 18.12 本领域第一轮验收结论
+
+| 工作项 | 当前状态 | 结论与阻断 |
+|---|---|---|
+| 审计日志查询 API | 第一轮完成（设计文档） | 只读、权限过滤、脱敏和追踪字段已定义 |
+| AI Usage 查询 API | 第一轮完成（设计文档） | 复用 0003；一个 Attempt 多条 Usage；字段冲突阻断最终统一 |
+| 组织配置 API | 第一轮完成（设计文档） | 配置键注册、Schema 校验、权限和审计事务边界已定义 |
+| 用户偏好 API | 第一轮完成（设计文档） | 仅当前用户读写，UI 偏好与权限/安全配置分离 |
+| 平台系统配置 API | 第一轮完成（设计文档） | 平台权限、is_editable、Secret 脱敏和部署级覆盖已定义 |
+| 0008 DDL 与字段字典统一 | **未完成，阻断 Schema 冻结** | 四张表均有字段命名、长度、可空性、默认值或字段集合差异 |
+| 0003 Usage 字段统一 | **未完成，阻断 Usage DTO/Schema 冻结** | 成本、Token、模型快照、耗时、状态及归属约束不一致 |
+| 审计必记清单与保留/防篡改 | 待业务冻结 | AU-01～AU-04 未确认 |
+| 配置历史/审批/灰度/Secret | 待业务冻结 | OR-01/02、SY-01/02 未确认 |
+| 价格快照和多币种规则 | 待业务冻结 | AIU-01/02 未确认 |
+| Pydantic/OpenAPI/服务/审计写入/报表/自动化测试 | 未实施 | 本轮仅完成设计文档第一轮，不代表审计或配置服务已实现 |
+
+**本轮边界：** API-01 / 0008 第一轮字段核对完成（设计文档层面）。0008 仍为 4 张新表；0003 `ai_usage_records` 继续复用，不重复建表。DDL/字典字段统一、Usage 归属复合约束、审计保留/防篡改、配置变更可靠审计和 AU/US/OR/SY/AIU 待决事项仍阻断最终冻结。未执行真实 PostgreSQL DDL、Alembic、审计写入服务、配置管理服务、Usage 报表、Pydantic/OpenAPI 生成或自动化测试。
