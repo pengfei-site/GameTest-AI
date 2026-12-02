@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from typing import Protocol
-from uuid import UUID
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import httpx
 from sqlalchemy import select
