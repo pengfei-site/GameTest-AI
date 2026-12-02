@@ -208,6 +208,19 @@ V2 的分析不能修改 V1 的问题确认历史。
 
 用户主动重新分析创建新 Job；系统技术重试沿用原 Job 和 Task，并新增 Attempt。
 
+### 状态边界
+
+| 层级 | 状态职责 | 核心规则 |
+| --- | --- | --- |
+| Job | 完整业务流程 | pending → queued → running → succeeded / failed / canceled；终态不可重新打开 |
+| Task | 单个 AI 工作项 | pending → queued → running；Attempt 可重试时 Task 回到 queued；成功、失败、取消为终态 |
+| Attempt | 单次技术执行 | pending / queued → running → succeeded / failed / canceled；终态不可复用 |
+
+- Attempt 失败但仍可重试时，Task 保持同一 ID 并重新排队，Job 保持 running；只新增 Attempt。
+- 必需 Task 耗尽重试后进入 failed，Job 随之失败；用户取消 Job 时，未终结 Task 进入取消流程。
+- Job 只有在所有必需 Task 成功且最终分析结果持久化后才可 succeeded。
+- 具体状态转换、时间戳和数据库约束以 0002 / 0003 DDL 设计为准。
+
 # 四、AI 任务规则
 
 ## 4.1 三层模型
