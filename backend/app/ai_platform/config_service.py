@@ -15,7 +15,7 @@ from app.ai_platform.models import (
     PromptTemplate,
     PromptVersion,
 )
-from app.ai_platform.secrets import SecretStore, SecretStoreError
+from app.ai_platform.secrets import SecretStore
 
 
 def provider_secret_aad(organization_id: UUID, provider_config_id: UUID) -> bytes:

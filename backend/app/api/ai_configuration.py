@@ -161,9 +161,7 @@ def _service(
 ) -> AIConfigurationService:
     if settings.ai_secret_encryption_key is None:
         if require_secret_store:
-            raise HTTPException(
-                status_code=503, detail="AI secret encryption is not configured"
-            )
+            raise HTTPException(status_code=503, detail="AI secret encryption is not configured")
         return AIConfigurationService(session)
     try:
         return AIConfigurationService(session, create_secret_store(settings))
