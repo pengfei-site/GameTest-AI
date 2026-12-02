@@ -213,23 +213,27 @@
 
 ## 6. 剩余实施顺序
 
-1. 补强配置 API 的 RBAC、跨租户、并发和错误路径测试；评估 Prompt Template 元数据启停 API 是否纳入本批。
-2. Provider adapter interface 与至少一个真实兼容协议实现；网络调用不得处于长 DB 事务。
-3. RequirementAnalysis 真实异步任务：创建 queued analysis + task + outbox + idempotency 原子提交；Worker 成功后落 analysis snapshot/questions；失败/取消状态一致。
-4. 实现常驻 Worker/Dispatcher 进程入口、配置、监控与部署/故障恢复说明；补并发、崩溃恢复和重复投递测试。
-5. 完成 SSE 实时事件流、字段字典、架构/时序文档与全阶段验收。
+1. 在具备真实 Provider 凭据的安全环境完成 OpenAI-compatible 真实端点 smoke test，验证请求、响应、认证失败、限流、超时和网络重试。
+2. 接入生产监控平台：Worker 存活/心跳、queued backlog、最老任务年龄、Outbox failed、expired lease、Provider 错误率和 SSE 连接指标；实现告警规则。
+3. 完成 SecretStore 多版本密钥轮换、Provider credential revoke/rotate 控制面与灾备演练，明确禁用 Provider 与撤销凭据的不同语义。
+4. 完成多 Worker 并发、Worker 进程崩溃、Outbox 重复投递、lease 回收、最大重试和退避策略的故障注入。
+5. 完成 SSE 客户端断线重连、Last-Event-ID 恢复、长连接资源回收和负载测试。
+6. 完成 PR-05 字段字典、架构/时序图、生产运行手册和阶段验收；在上述门槛通过前不将 PR-05 标记完成。
 
 ## 7. 阶段验收门槛
 
 - 空 PostgreSQL 16 数据库可升级到 head，重复升级无变化，Alembic check 干净。
 - SecretStore 正常加解密、错误密钥/篡改密文/缺失密钥 fail closed；密钥与明文不出现在日志/API/数据库。
-- Prompt 发布后不可变，任务执行读取创建时快照。
-- 同租户隔离、跨租户外键拒绝。
-- 幂等重复请求返回同一结果；同 key 不同 payload 409。
+- Prompt 发布后不可变；任务执行使用创建时冻结的 Provider endpoint、Model 参数和 Prompt Version。
+- Provider Config 禁用阻止新任务使用，但不会破坏已创建任务；凭据撤销另有明确操作流程。
+- Provider Adapter 覆盖成功、认证、限流、客户端错误、服务端错误、网络异常和无效响应；网络调用不持有数据库事务。
+- 同租户隔离、跨租户外键拒绝；配置读写权限符合 RBAC。
+- 幂等重复请求返回同一结果；并发同键创建不会产生重复 Analysis / AITask；同 key 不同 payload 409。
 - Outbox 与任务原子提交；重复投递不重复执行；崩溃后 lease 可回收。
 - Attempt 重试独立、退避和最大次数生效；TaskEvent 序号唯一且不可修改/删除。
-- PR-04 Analysis 成功/失败/取消状态一致，澄清和 reopen 规则不回归。
-- Ruff、mypy、pytest、Backend CI、OpenAPI CI 通过。
+- RequirementAnalysis 只允许首次 queued/running → succeeded 写入结果；最终化后快照不可修改/删除；成功/失败/取消状态一致。
+- SSE 支持 Last-Event-ID 续传、单调序号、终态关闭和项目级权限隔离。
+- Ruff、mypy、pytest、Backend CI、OpenAPI CI 通过；生产 Provider、密钥轮换、监控与故障注入另行完成运行验收。
 
 ## 8. 阶段交接
 
