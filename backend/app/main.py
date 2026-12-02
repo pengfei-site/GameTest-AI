@@ -5,7 +5,9 @@ from fastapi import FastAPI
 
 from app.api.health import router as health_router
 from app.core.config import Settings, get_settings
+from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.middleware import RequestContextMiddleware
 from app.infrastructure.db.session import create_engine, create_session_factory
 
 
@@ -24,6 +26,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app_title = settings.app_name if settings else "GameTest AI API"
     app = FastAPI(title=app_title, version="2.0.0", lifespan=lifespan)
+    app.add_middleware(RequestContextMiddleware)
+    register_exception_handlers(app)
     app.include_router(health_router)
     return app
 
