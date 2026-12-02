@@ -260,9 +260,7 @@ async def create_analysis_task(
     version_id: UUID,
     payload: AnalysisTaskCreateRequest,
     request: Request,
-    idempotency_key: Annotated[
-        str, Header(alias="Idempotency-Key", min_length=1, max_length=128)
-    ],
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=128)],
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
