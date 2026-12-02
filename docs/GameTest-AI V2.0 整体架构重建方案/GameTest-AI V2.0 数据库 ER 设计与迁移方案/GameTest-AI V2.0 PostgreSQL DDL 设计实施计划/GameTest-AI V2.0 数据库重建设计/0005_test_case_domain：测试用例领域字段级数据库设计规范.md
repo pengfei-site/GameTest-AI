@@ -594,6 +594,8 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `ai_task_id` | UUID | NULL | AI Task ID |
 | `task_attempt_id` | UUID | NULL | AI Task 执行 Attempt |
 | `reviewer_model_id` | UUID | NULL | Reviewer 模型配置 ID |
+| `reviewer_type` | VARCHAR(50) | NOT NULL | Reviewer 类型 |
+| `score` | NUMERIC(8,4) | NULL | 可选审核评分 |
 | `prompt_version_id` | UUID | NULL | Prompt 版本 ID |
 | `status` | VARCHAR(24) | NOT NULL | 执行状态 |
 | `decision` | VARCHAR(24) | NULL | 审核结论 |
@@ -668,6 +670,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `reviewer_name_snapshot` | VARCHAR(200) | NULL | 审核人名称快照 |
 | `decision` | VARCHAR(24) | NOT NULL | 审核结论 |
 | `comment` | TEXT | NULL | 审核意见 |
+| `reviewed_at` | TIMESTAMPTZ | NULL | 实际审核时间 |
 | `review_details` | JSONB | NOT NULL | 结构化审核内容 |
 | `rejection_reason` | TEXT | NULL | 拒绝原因 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 审核时间 |
