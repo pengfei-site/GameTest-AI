@@ -966,24 +966,6 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/TaskEventListEnvelope"}
-  /projects/{project_id}/tasks/{task_id}/events/stream:
-    parameters:
-      - {$ref: "#/components/parameters/ProjectId"}
-      - {$ref: "#/components/parameters/TaskId"}
-    get:
-      tags: [Tasks]
-      operationId: streamTaskEvents
-      parameters:
-        - name: Last-Event-ID
-          in: header
-          required: false
-          schema: {type: string}
-      responses:
-        "200":
-          description: Persisted server-sent events
-          content:
-            text/event-stream:
-              schema: {type: string}
 components:
   securitySchemes:
     bearerAuth:
