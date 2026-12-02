@@ -254,9 +254,10 @@ async def stream_project_task_events(
     after_sequence: int = Query(default=0, ge=0),
     last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
 ) -> StreamingResponse:
-    task = await _authorized_project_task(
+    await _authorized_project_task(
         project_id, task_id, principal, session, "ai_task.read"
     )
+    await session.rollback()
     cursor = after_sequence
     if last_event_id is not None:
         try:
@@ -279,7 +280,10 @@ async def stream_project_task_events(
                     .order_by(AITaskEvent.sequence_no)
                     .limit(100)
                 )
-                events = list(rows.scalars())
+                events = [
+                    (item.sequence_no, item.event_type, _event(item))
+                    for item in rows.scalars()
+                ]
                 current_status = await stream_session.scalar(
                     select(AITask.status).where(AITask.id == task_id)
                 )
