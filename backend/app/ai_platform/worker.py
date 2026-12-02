@@ -202,33 +202,141 @@ class AITaskWorker:
                 attempt.lease_until = now + timedelta(seconds=self.lease_seconds)
                 return True
 
+    async def finish_attempt(
+        self,
+        attempt_id: UUID,
+        *,
+        outcome: str,
+        retryable: bool = False,
+        error_code: str | None = None,
+        error_message: str | None = None,
+    ) -> str | None:
+        if outcome not in {"succeeded", "partial", "failed"}:
+            raise ValueError("Unsupported attempt outcome")
+        async with self.session_factory() as session:
+            async with session.begin():
+                task_id = await session.scalar(
+                    select(AITaskAttempt.task_id).where(AITaskAttempt.id == attempt_id)
+                )
+                if task_id is None:
+                    return None
+                task = await session.scalar(
+                    select(AITask).where(AITask.id == task_id).with_for_update()
+                )
+                if task is None:
+                    return None
+                attempt = await session.scalar(
+                    select(AITaskAttempt)
+                    .where(
+                        AITaskAttempt.id == attempt_id,
+                        AITaskAttempt.worker_id == self.worker_id,
+                        AITaskAttempt.status == "running",
+                    )
+                    .with_for_update()
+                )
+                now = datetime.now(UTC)
+                if (
+                    attempt is None
+                    or attempt.lease_until is None
+                    or attempt.lease_until <= now
+                    or task.status not in {"running", "cancel_requested"}
+                ):
+                    return None
+
+                if task.status == "cancel_requested":
+                    attempt.status = "cancelled"
+                    task.status = "cancelled"
+                    event_type = "task.cancelled"
+                elif outcome == "failed" and retryable and attempt.attempt_no < self.max_attempts:
+                    attempt.status = "failed"
+                    task.status = "queued"
+                    event_type = "task.retry_scheduled"
+                    session.add(
+                        OutboxEvent(
+                            organization_id=task.organization_id,
+                            task_id=task.id,
+                            event_type=f"task.retry.{attempt.attempt_no}",
+                            payload={
+                                "task_id": str(task.id),
+                                "attempt_no": attempt.attempt_no + 1,
+                            },
+                            status="pending",
+                        )
+                    )
+                else:
+                    attempt.status = "succeeded" if outcome in {"succeeded", "partial"} else "failed"
+                    task.status = outcome
+                    event_type = f"task.{outcome}"
+
+                attempt.finished_at = now
+                attempt.error_code = error_code
+                attempt.error_message = error_message
+                if task.status in {"succeeded", "partial", "failed", "cancelled"}:
+                    task.finished_at = now
+                else:
+                    task.finished_at = None
+                task.error_code = error_code
+                task.error_message = error_message
+                last_sequence = int(
+                    await session.scalar(
+                        select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
+                            AITaskEvent.task_id == task.id
+                        )
+                    )
+                    or 0
+                )
+                session.add(
+                    AITaskEvent(
+                        task_id=task.id,
+                        sequence_no=last_sequence + 1,
+                        event_type=event_type,
+                        payload={
+                            "attempt_no": attempt.attempt_no,
+                            "to_status": task.status,
+                            "error_code": error_code,
+                        },
+                    )
+                )
+                return task.status
+
     async def recover_expired_leases(self) -> int:
         now = datetime.now(UTC)
         recovered = 0
         async with self.session_factory() as session:
             async with session.begin():
-                result = await session.execute(
-                    select(AITaskAttempt)
+                tasks_result = await session.execute(
+                    select(AITask)
+                    .join(AITaskAttempt, AITaskAttempt.task_id == AITask.id)
                     .where(
+                        AITask.status.in_({"running", "cancel_requested"}),
                         AITaskAttempt.status == "running",
                         AITaskAttempt.lease_until < now,
                     )
                     .order_by(AITaskAttempt.lease_until)
                     .limit(100)
-                    .with_for_update(skip_locked=True)
+                    .with_for_update(of=AITask, skip_locked=True)
                 )
-                expired = list(result.scalars())
-                for attempt in expired:
-                    task = await session.scalar(
-                        select(AITask).where(AITask.id == attempt.task_id).with_for_update()
+                tasks = list(tasks_result.scalars().unique())
+                for task in tasks:
+                    attempt = await session.scalar(
+                        select(AITaskAttempt)
+                        .where(
+                            AITaskAttempt.task_id == task.id,
+                            AITaskAttempt.status == "running",
+                            AITaskAttempt.lease_until < now,
+                        )
+                        .order_by(AITaskAttempt.attempt_no.desc())
+                        .limit(1)
+                        .with_for_update()
                     )
-                    if task is None or task.status not in {"running", "cancel_requested"}:
+                    if attempt is None:
                         continue
                     attempt.status = "failed"
                     attempt.finished_at = now
                     attempt.error_code = "WORKER_LEASE_EXPIRED"
                     attempt.error_message = "Worker lease expired"
                     if task.status == "cancel_requested":
+                        attempt.status = "cancelled"
                         task.status = "cancelled"
                         task.finished_at = now
                     else:
@@ -245,6 +353,8 @@ class AITaskWorker:
                             task.error_code = "MAX_ATTEMPTS_EXCEEDED"
                             task.error_message = "Task exhausted its retry attempts"
                             task.finished_at = now
+                        else:
+                            task.finished_at = None
                     last_sequence = int(
                         await session.scalar(
                             select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
