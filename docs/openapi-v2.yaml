@@ -5,6 +5,9 @@ info:
   description: |
     Frozen V2.0 API contract. Tenant and project scope are resolved by the server.
     Test point generation always rechecks unresolved questions transactionally.
+    Stable business conflict codes include UNRESOLVED_QUESTIONS, ANALYSIS_NOT_READY,
+    CLARIFICATION_REVISION_CONFLICT, IDEMPOTENCY_KEY_REUSED, RESOURCE_VERSION_CONFLICT,
+    SOURCE_BATCH_NOT_READY, and TASK_NOT_CANCELLABLE. Validation errors use VALIDATION_ERROR.
     No manual review or AI reviewer workflow is part of this version.
 servers:
   - url: /api/v1
