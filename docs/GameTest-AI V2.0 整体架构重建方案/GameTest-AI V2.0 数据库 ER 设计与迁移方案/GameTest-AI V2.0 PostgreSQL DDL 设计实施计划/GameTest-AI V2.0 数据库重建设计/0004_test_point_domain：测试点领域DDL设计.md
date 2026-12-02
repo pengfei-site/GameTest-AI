@@ -10,7 +10,7 @@
 
 ## 一、设计范围
 
-本次创建 10 张表：
+本次创建 11 张表：
 
 | 序号 | 表名 | 用途 |
 | --- | --- | --- |
@@ -24,6 +24,7 @@
 | 8 | `test_point_reviewer_confirmations` | AI Reviewer 审核轮次中的多人确认记录 |
 | 9 | `test_point_validations` | 测试点历史版本的 Python Validator 执行与重试记录 |
 | 10 | `test_point_version_statuses` | 测试点历史版本的审核与质量校验状态汇总 |
+| 11 | `ai_task_regeneration_sources` | 用户主动重新生成的新 Task 与来源 Task、批次、历史版本的逐条追溯关系 |
 
 ### 核心关系
 
@@ -168,6 +169,9 @@ CREATE TABLE test_point_batches (
 
     CONSTRAINT uq_test_point_batches_org_id
         UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_test_point_batches_org_project_id
+        UNIQUE (organization_id, project_id, id),
 
     CONSTRAINT uq_test_point_batches_number
         UNIQUE (organization_id, project_id, batch_number),
@@ -358,6 +362,12 @@ CREATE TABLE test_point_histories (
 
     CONSTRAINT uq_test_point_histories_org_id
         UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_test_point_histories_org_project_id
+        UNIQUE (organization_id, project_id, id),
+
+    CONSTRAINT uq_test_point_histories_org_project_batch_id
+        UNIQUE (organization_id, project_id, source_batch_id, id),
 
     CONSTRAINT uq_test_point_histories_point_version
         UNIQUE (
@@ -731,6 +741,121 @@ supplement       补充生成
 
 ---
 
+### 6. ai_task_regeneration_sources
+
+用户主动重新生成时，新业务批次及新 AI Task 必须通过本表逐条记录来源任务、来源批次和来源测试点历史版本。一个新 Task 可以引用多个来源 Task / 批次 / 历史版本；每条记录表示一个明确的来源版本，不使用 JSON 多态 ID 代替外键。
+
+```
+CREATE TABLE ai_task_regeneration_sources (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+
+    new_batch_id UUID NOT NULL,
+    new_ai_task_id UUID NOT NULL,
+
+    source_batch_id UUID NOT NULL,
+    source_ai_task_id UUID NOT NULL,
+    source_test_point_history_id UUID NOT NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_ai_task_regeneration_sources_version
+        UNIQUE (organization_id, new_ai_task_id, source_test_point_history_id),
+
+    CONSTRAINT fk_ai_task_regeneration_sources_new_batch
+        FOREIGN KEY (organization_id, project_id, new_batch_id)
+        REFERENCES test_point_batches(organization_id, project_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_ai_task_regeneration_sources_new_task
+        FOREIGN KEY (organization_id, project_id, new_ai_task_id)
+        REFERENCES ai_tasks(organization_id, project_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_ai_task_regeneration_sources_source_batch
+        FOREIGN KEY (organization_id, project_id, source_batch_id)
+        REFERENCES test_point_batches(organization_id, project_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_ai_task_regeneration_sources_source_task
+        FOREIGN KEY (organization_id, project_id, source_ai_task_id)
+        REFERENCES ai_tasks(organization_id, project_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_ai_task_regeneration_sources_new_batch_task
+        FOREIGN KEY (organization_id, new_batch_id, new_ai_task_id)
+        REFERENCES test_point_batch_tasks(organization_id, batch_id, ai_task_id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_ai_task_regeneration_sources_source_batch_task
+        FOREIGN KEY (organization_id, source_batch_id, source_ai_task_id)
+        REFERENCES test_point_batch_tasks(organization_id, batch_id, ai_task_id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_ai_task_regeneration_sources_history
+        FOREIGN KEY (
+            organization_id,
+            project_id,
+            source_batch_id,
+            source_test_point_history_id
+        )
+        REFERENCES test_point_histories(
+            organization_id,
+            project_id,
+            source_batch_id,
+            id
+        )
+        ON DELETE RESTRICT,
+
+    CONSTRAINT ck_ai_task_regeneration_sources_distinct
+        CHECK (
+            new_batch_id <> source_batch_id
+            AND new_ai_task_id <> source_ai_task_id
+        )
+);
+```
+
+索引：
+
+```
+CREATE INDEX idx_ai_task_regeneration_sources_new_task
+    ON ai_task_regeneration_sources(organization_id, new_ai_task_id);
+
+CREATE INDEX idx_ai_task_regeneration_sources_source_task
+    ON ai_task_regeneration_sources(organization_id, source_ai_task_id);
+
+CREATE INDEX idx_ai_task_regeneration_sources_source_batch
+    ON ai_task_regeneration_sources(organization_id, source_batch_id);
+```
+
+#### 外键所需候选键补充
+
+在前述表定义中增加以下唯一约束，供本表使用：
+
+- `test_point_batches`：`UNIQUE (organization_id, project_id, id)`。
+- `test_point_histories`：`UNIQUE (organization_id, project_id, id)` 及 `UNIQUE (organization_id, project_id, source_batch_id, id)`。
+
+`test_point_batch_tasks` 已具有 `UNIQUE (organization_id, batch_id, ai_task_id)`；`ai_tasks` 已具有 `UNIQUE (organization_id, project_id, id)`。以上复合外键共同保证来源与目标均属于同一组织、同一项目，且来源 Task 确实关联来源批次、目标 Task 确实关联新批次，来源历史版本确实由来源批次产生。
+
+#### 业务约束
+
+1. 本表只记录用户主动重新生成的业务来源；普通技术重试不写入本表。
+2. 新 Task 可有多条来源记录，以支持一次重新生成引用多个历史版本、多个来源批次或多个来源 Task。
+3. 新批次、新 Task、目标批次任务关联及全部来源记录必须在同一事务中创建；任一来源无法校验则整体回滚。
+4. 用户主动重新生成时，来源批次必须属于同一组织和项目，且创建当时不得为 `obsolete`；否则返回 `SOURCE_BATCH_OBSOLETE`。
+5. 来源版本必须属于所记录的来源批次；来源历史版本不可被替换为该测试点的“当前版本”。
+6. 每个新 Task 至少有一条来源记录；此最小基数由任务创建服务在事务提交前校验。
+7. 来源批次、来源 Task、来源历史版本均采用 `ON DELETE RESTRICT`；历史记录通过归档/obsolete 保留，不通过物理删除断开来源链。
+8. 多次主动重新生成形成有向来源链；每条边均指向更早创建的来源任务/批次/版本，服务层拒绝自引用和循环引用。关系表保留每一跳，不将链压缩成只指向最初任务。
+9. `ai_tasks.idempotency_key` 仍负责同一用户请求的创建幂等；来源表唯一约束负责同一新 Task 内同一来源版本不重复。两者不可互相替代。
+10. `input_snapshot` 保存本次重新生成实际使用的输入内容/配置快照；来源表保存可校验的关系 ID。快照不得替代外键，来源关系也不得替代执行输入快照。
+
+普通技术重试沿用原 AI Task、原业务批次和原输入快照，仅新增 `ai_task_attempts`；不新增批次、不新增来源关系。用户主动重新生成则创建新批次、新 AI Task、新 Attempt 生命周期，并写入本表，原批次与原结果完整保留。
+
+---
+
 ## 四、测试点创建和更新事务
 
 ### 创建测试点
@@ -774,6 +899,8 @@ COMMIT
 ```
 
 ### AI 批次生成
+
+用户主动重新生成的事务在创建新批次和新 Task 后，必须写入 `ai_task_regeneration_sources`；来源 Task、来源批次和每个被使用的来源历史版本均逐条落库。新批次、Task、`test_point_batch_tasks` 关联和来源关系原子提交。
 
 批次生成过程中每次成功写入新的 `test_point_histories` 时，也必须在同一事务写入该版本的 `test_point_version_statuses` 初始状态行；不得先提交版本、再异步补建状态行。
 
@@ -905,6 +1032,9 @@ REFERENCES test_points(
 - [ ] 一个测试点具有稳定 ID。
 - [ ] 当前版本指针必须指向自己的历史版本。
 - [ ] 不同组织的数据不能互相引用。
+- [ ] 用户主动重新生成创建新批次、新 Task，并逐条保存来源 Task、来源批次及来源历史版本。
+- [ ] 来源关系拒绝跨组织、跨项目、跨批次版本错配和物理删除来源。
+- [ ] 技术重试只新增 Attempt，不新增批次或重新生成来源关系。
 
 ### 历史版本
 
