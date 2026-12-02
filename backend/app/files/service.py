@@ -110,7 +110,13 @@ class StoredFileService:
         await self.session.refresh(record)
         return record
 
-    async def mark_deleted(self, organization_id: UUID, file_id: UUID) -> StoredFile:
+    async def mark_deleted(
+        self, organization_id: UUID, actor_user_id: UUID, file_id: UUID
+    ) -> StoredFile:
+        if not await IdentityRepository(self.session).has_permission(
+            actor_user_id, organization_id, "file.delete"
+        ):
+            raise HTTPException(status_code=404, detail="File not found")
         result = await self.session.execute(
             select(StoredFile).where(
                 StoredFile.organization_id == organization_id,
