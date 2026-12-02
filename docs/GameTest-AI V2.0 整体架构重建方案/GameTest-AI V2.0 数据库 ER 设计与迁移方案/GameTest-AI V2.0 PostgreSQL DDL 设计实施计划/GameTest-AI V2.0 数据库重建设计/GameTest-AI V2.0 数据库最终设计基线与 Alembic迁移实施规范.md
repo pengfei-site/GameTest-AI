@@ -1340,3 +1340,12 @@ PostgreSQL 不会自动为所有外键列创建索引。
 - 发布资格由后端按目标历史版本状态即时派生：Validator 永远 passed；策略要求的 AI Reviewer、多人确认、人工审核均须 approved。
 - 不新增发布资格/发布状态表，不把发布资格加入 `test_point_version_statuses`，不改变既有发布定义和动作。
 - Alembic 实施时在 0002 项目领域迁移中添加字段和 CHECK；发布服务的事务锁、门禁和审计属于应用层实施要求。
+
+
+## ACC-P1-06（P1-09）来源追溯表与迁移依赖补充
+
+- 0004 测试点领域新增第 11 张表 `ai_task_regeneration_sources`；全库目标表基线由 53 调整为 54。
+- 该表依赖 0002 的项目/组织关系、0003 的 `ai_tasks`，以及 0004 的 `test_point_batches`、`test_point_batch_tasks`、`test_point_histories`。因此在 0004 内创建，不能提前放入 0003。
+- 先为批次和历史版本建立所需复合候选键，再创建来源表及索引。Alembic downgrade 顺序与 FK 依赖相反；不得级联删除业务来源。
+- 旧库无法证明来源 Task、批次和具体历史版本三者一致时，不得根据时间或文本推断来源；不创建伪造来源行，保留 legacy 来源说明并写入迁移异常报告。
+- 技术重试迁移仍映射为同一 Task 下的多个 Attempt；用户主动重新生成只有在旧记录可证明为独立业务请求且来源三元组可核验时才建立来源关系。
