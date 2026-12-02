@@ -94,6 +94,13 @@ class PromptCreateRequest(BaseModel):
     change_summary: str | None = None
 
 
+class PromptTemplateUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    description: str | None = None
+    is_enabled: bool | None = None
+
+
 class PromptVersionCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     template_text: str = Field(min_length=1)
@@ -368,6 +375,29 @@ async def create_prompt(
         "data": {"template": _prompt(template), "initial_version": _version(version)},
         "meta": _meta(request),
     }
+
+
+@router.patch("/organizations/{org_id}/prompts/{prompt_template_id}")
+async def update_prompt_template(
+    org_id: Annotated[UUID, Path()],
+    prompt_template_id: Annotated[UUID, Path()],
+    payload: PromptTemplateUpdateRequest,
+    request: Request,
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))
+    ],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    item = await service.update_prompt_template(
+        organization_id=org_id,
+        prompt_template_id=prompt_template_id,
+        name=payload.name,
+        description=payload.description,
+        is_enabled=payload.is_enabled,
+    )
+    return {"data": _prompt(item), "meta": _meta(request)}
 
 
 @router.get("/organizations/{org_id}/prompts/{prompt_template_id}/versions")
