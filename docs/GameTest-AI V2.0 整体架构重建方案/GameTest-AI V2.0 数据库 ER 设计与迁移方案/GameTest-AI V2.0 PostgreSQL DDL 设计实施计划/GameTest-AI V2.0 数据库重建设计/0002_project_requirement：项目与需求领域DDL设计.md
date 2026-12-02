@@ -415,6 +415,7 @@ CREATE TABLE requirement_analysis_jobs (
 
     started_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
+    failed_at TIMESTAMPTZ,
     canceled_at TIMESTAMPTZ,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -510,6 +511,24 @@ CREATE INDEX idx_requirement_analysis_jobs_project_status
 8. Job 创建、首个 AI Task 创建及两者关联必须在同一业务事务内完成；不得产生已进入执行态但没有 Task 的 Job。
 9. Job 的文档版本在创建后不可变；文档后续上传新版本不得改变该 Job 的输入版本。
 10. Job 的当前有效分析切换遵循阶段 0 P0-02：仅成功完成后参与当前有效分析切换，按完成顺序原子更新。
+
+#### Job 状态流转
+
+| 当前状态 | 允许的下一状态 | 触发条件 |
+| --- | --- | --- |
+| pending | queued / canceled / failed | Job 已建立并创建首个 Task 后进入调度；也可在开始前取消或因初始化错误失败 |
+| queued | running / canceled / failed | Worker 开始执行；或取消、调度失败 |
+| running | succeeded / failed / canceled | 所需 Task 全部成功且最终分析结果已持久化；必要 Task 耗尽重试失败；或用户取消流程 |
+| succeeded / failed / canceled | 无 | 终态，不允许重新打开 |
+
+补充规则：
+
+1. Job 处于 running 时，某个 Task 的 Attempt 失败但仍有可用重试次数，Job 保持 running；Task 重新排队并创建新的 Attempt。
+2. Job 只有在所有必需 Task 达到 succeeded，且唯一最终 `requirement_analyses` 结果已在同一业务完成事务中持久化后，才可转为 succeeded。
+3. 任一必需 Task 达到 failed 终态，或最终分析结果无法持久化时，Job 转为 failed。
+4. 用户取消 Job 时，所有未终结 Task 应进入取消流程；已完成的 Attempt 和事件记录保留。
+5. `completed_at` 仅在 succeeded 时写入，`failed_at` 仅在 failed 时写入，`canceled_at` 仅在 canceled 时写入。
+6. Job 进入终态后不允许复用；用户主动重新分析必须创建新 Job。
 
 #### 删除与历史规则
 
