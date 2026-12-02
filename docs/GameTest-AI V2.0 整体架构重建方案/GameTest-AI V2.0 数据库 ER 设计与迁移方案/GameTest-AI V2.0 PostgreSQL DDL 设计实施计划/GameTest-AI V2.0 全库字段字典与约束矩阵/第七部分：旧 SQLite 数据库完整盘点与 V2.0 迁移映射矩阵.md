@@ -208,6 +208,10 @@ V2.0 拆分为：
 *   旧 Job 与最终分析结果分离，迁移到独立 `requirement_analysis_jobs`，不得映射为 AI Task。
 *   新架构通过 `ai_tasks.requirement_analysis_job_id` 实现一个 Job 关联一个或多个 Task。
 *   旧 Job 没有独立 AI Task、Attempt 和 Event 历史，不得补造重试次数、模型调用记录和 Token 用量。
+*   旧 Job 状态按明确映射转换：`pending → pending`、`running → running`、`completed → succeeded`、`failed → failed`；遇到未列出的状态必须保留原始值并进入人工核对，不得猜测转换。
+*   旧表没有可靠的触发用户字段，因此迁移 Job 的 `trigger_source` 设置为 `legacy_import`，`requested_by` 保持 NULL；不得伪造用户或误标为 system 触发。
+*   `created_at`、`updated_at` 按原值迁移；旧 `completed_at` 在 status=completed 时映射为新 Job 的 `completed_at`。若 status=failed 且旧 `completed_at` 含义不能由旧服务代码证明，则保留原始值到迁移元数据并将 `failed_at` 留空，进入异常核对。
+*   旧 `document_id` 必须通过文档版本映射同时解析出新文档主体 ID 和具体版本 ID；无法唯一解析时不得创建伪造的 Job 版本关联，必须记录迁移异常。
 *   旧 `requirement_analyses` 的 `job_id` 只有在来源文档版本及执行时间等证据能够唯一确认时才填写；无法证明的历史分析设置 `job_id = NULL`、`is_legacy_import = TRUE` 并记录迁移说明。新建分析必须绑定 Job。
 
 目标表：
