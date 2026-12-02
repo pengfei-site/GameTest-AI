@@ -573,18 +573,27 @@ class AITaskRuntime:
                 last_recovery = now
             claimed = await self.worker.claim_one(task_type=self.task_type)
             if claimed is None:
-                try:
-                    if wake_event is None:
+                if wake_event is None:
+                    try:
                         await asyncio.wait_for(
                             stop_event.wait(), timeout=self.poll_interval_seconds
                         )
-                    else:
-                        await asyncio.wait_for(
-                            wake_event.wait(), timeout=self.poll_interval_seconds
-                        )
+                    except TimeoutError:
+                        pass
+                else:
+                    wake_task = asyncio.create_task(wake_event.wait())
+                    stop_task = asyncio.create_task(stop_event.wait())
+                    done, pending = await asyncio.wait(
+                        {wake_task, stop_task},
+                        timeout=self.poll_interval_seconds,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if wake_task in done:
                         wake_event.clear()
-                except TimeoutError:
-                    pass
+                    for pending_task in pending:
+                        pending_task.cancel()
+                    if pending:
+                        await asyncio.gather(*pending, return_exceptions=True)
                 continue
             task_id, attempt_id = claimed
             await self._process(task_id, attempt_id)
