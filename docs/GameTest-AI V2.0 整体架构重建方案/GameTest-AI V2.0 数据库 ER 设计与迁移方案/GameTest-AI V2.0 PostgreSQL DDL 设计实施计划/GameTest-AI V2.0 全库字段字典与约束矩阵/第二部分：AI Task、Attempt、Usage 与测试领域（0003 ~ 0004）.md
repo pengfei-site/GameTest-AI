@@ -966,3 +966,24 @@ test_point_validations 属于 0004 测试点领域，绑定具体 test_point_his
 - 所有资格判断绑定同一 `test_point_history_id`；策略未配置、状态行缺失、必需环节未通过或版本归属不匹配均拒绝。
 - 发布资格不落入 `test_point_version_statuses`，不新增发布资格表；既有发布动作与业务定义保持不变。后端同事务锁定项目策略和目标版本状态并执行发布，审计写入现有审计日志。
 - P0-05 的问题 `confirmed` 门禁仍是测试点生成前置条件，不在此处改变为发布状态。
+
+
+## 用户主动重新生成来源追溯表（0004）
+
+### `ai_task_regeneration_sources`
+
+| 字段 | 类型 | 必填 | 说明 / 约束 |
+|---|---|---:|---|
+| `id` | UUID | 是 | 主键 |
+| `organization_id` | UUID | 是 | 组织作用域 |
+| `project_id` | UUID | 是 | 项目作用域；新旧批次及 Task 必须属于同一项目 |
+| `new_batch_id` | UUID | 是 | 本次主动重新生成创建的新批次 |
+| `new_ai_task_id` | UUID | 是 | 本次主动重新生成创建的新 Task |
+| `source_batch_id` | UUID | 是 | 直接来源批次 |
+| `source_ai_task_id` | UUID | 是 | 直接来源 Task |
+| `source_test_point_history_id` | UUID | 是 | 本次实际使用的来源测试点历史版本 |
+| `created_at` | TIMESTAMPTZ | 是 | 来源关系创建时间 |
+
+唯一约束：`UNIQUE (organization_id, new_ai_task_id, source_test_point_history_id)`。所有新旧批次、Task、批次-Task 关联及来源历史版本均由复合外键校验组织、项目和实际归属；来源关系禁止级联删除。一个新 Task 可以有多条来源行。新 Task 至少一条来源行及来源链无环由服务层在事务中校验。
+
+技术重试不创建该表记录；用户主动重新生成必须创建新批次、新 Task，并在同一事务中创建来源行。
