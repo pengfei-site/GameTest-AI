@@ -41,7 +41,7 @@ def _project(project) -> dict[str, object]:
     }
 
 
-def _meta(request: Request) -> dict[str, str | None]:
+def _meta(request: Request) -> dict[str, object]:
     return {"request_id": getattr(request.state, "request_id", None)}
 
 
