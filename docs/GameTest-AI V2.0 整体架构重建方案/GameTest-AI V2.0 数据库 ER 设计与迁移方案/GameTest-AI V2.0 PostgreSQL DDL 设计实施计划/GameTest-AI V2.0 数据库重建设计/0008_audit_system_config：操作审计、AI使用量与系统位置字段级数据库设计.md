@@ -174,7 +174,7 @@ metadata 不应无差别保存完整请求体、密码、API Key 或完整 Promp
 *   PK：`id`
 *   FK：`organization_id → organizations.id`
 *   FK：`actor_user_id → users.id`，ON DELETE RESTRICT
-*   FK：`task_id → ai_tasks.id`
+*   FK：`(organization_id, task_id) → ai_tasks(organization_id, id)`，ON DELETE RESTRICT；并以 CHECK 要求 task_id 非 NULL 时 organization_id 非 NULL
 *   INDEX：`(organization_id, created_at DESC)`
 *   INDEX：`(actor_user_id, created_at DESC)`
 *   INDEX：`(resource_type, resource_id, created_at DESC)`
