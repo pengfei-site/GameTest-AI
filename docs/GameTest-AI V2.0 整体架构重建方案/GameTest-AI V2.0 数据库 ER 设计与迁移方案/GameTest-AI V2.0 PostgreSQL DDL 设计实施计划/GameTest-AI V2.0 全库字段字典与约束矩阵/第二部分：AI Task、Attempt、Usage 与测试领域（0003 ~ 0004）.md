@@ -953,4 +953,4 @@ test_point_validations 属于 0004 测试点领域，绑定具体 test_point_his
 - created_at、updated_at：状态行创建与最近一次投影更新时间。
 - 状态表是明细事实的可重建投影；审核/校验明细表仍为事实来源。领域服务在写入明细的同一事务中锁定版本并重算状态；客户端不得直接修改状态。
 - 新版本与状态行必须同事务创建；新版本不继承旧版本状态。主体当前展示状态通过 `current_history_id` 关联当前版本状态。
-- 旧数据缺少可证明绑定具体版本的审核/校验证据时，分别初始化为 `not_started / not_started / not_reviewed`，不得推断通过。
+- 旧数据缺少可证明绑定具体版本的审核/校验证据时，分别初始化为 `validation_status='not_started'`、`ai_review_status='not_started'`、`reviewer_confirmation_status='not_started'`、`manual_review_status='not_reviewed'`，不得推断通过。
