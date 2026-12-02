@@ -1443,3 +1443,13 @@ ai_providers.created_by、ai_providers.updated_by、ai_tasks.requested_by 均为
 - 为支持 0007 的复合外键，`ai_task_attempts` 增加候选键 `UNIQUE (organization_id, task_id, id)`。该键不改变 Attempt 编号唯一性，也不改变一个 Task 多个 Attempt 的基数。
 - 每个 Prompt-managed Attempt 必须恰有一条 Snapshot；`UNIQUE (attempt_id)` 保证最多一条，Attempt 与快照的创建必须由服务在同一事务中保证至少一条。历史迁移记录若缺乏 Prompt 证据，不补造 Snapshot。
 - 每个 Attempt 仍可有多条 Usage；Snapshot 的一对一归属不得扩展为 Usage 唯一约束。
+
+## MERGE-02 补充：AI 执行链租户约束
+
+- Provider/Model 的 organization_id：NULL 表示平台级；非 NULL 表示组织级。Model 必须与 Provider 的 organization_id NULL-safe 相等，且 provider_id 必须指向该 Provider。
+- 对 Provider/Model 的可空作用域引用采用单列 ID FK 保证存在，再由数据库触发器用 `IS NOT DISTINCT FROM` 比较作用域；禁止依赖默认 MATCH SIMPLE 复合 FK。组织 Task 可使用平台配置或同组织配置；Task 创建时固定配置。
+- ai_tasks 的 project/job 复合 FK 保留。Task 的 Provider/Model 引用改为单列 FK + 作用域/Provider 一致性触发器；Attempt 的实际 Provider/Model 也采用同样方式，并验证与 Task 已固定配置一致。
+- 保留 ai_task_attempts 候选键 `UNIQUE(organization_id,task_id,id)`。
+- ai_task_events 新增 `(organization_id,task_id,attempt_id)` → ai_task_attempts 同三列复合 FK；attempt_id NULL 表示 Task 级事件。
+- ai_usage_records 将 Attempt 关系改为 `(organization_id,task_id,attempt_id)` 复合 FK，禁止 Task A 的 Usage 指向 Task B 的 Attempt。attempt_id 不得 UNIQUE。Usage 的 Provider/Model 必须与该 Attempt 实际调用一致。
+- 执行历史引用统一 RESTRICT。可选 Attempt 引用须用 CHECK 保证整组可空，不允许部分列组合。
