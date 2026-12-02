@@ -18,7 +18,11 @@ def upgrade() -> None:
     INSERT INTO permissions (id, code, description)
     VALUES
         (gen_random_uuid(), 'ai_config.read', 'Read AI provider, model and prompt configuration'),
-        (gen_random_uuid(), 'ai_config.manage', 'Manage AI provider, model and prompt configuration')
+        (
+            gen_random_uuid(),
+            'ai_config.manage',
+            'Manage AI provider, model and prompt configuration'
+        )
     ON CONFLICT (code) DO NOTHING
     """)
     op.execute("""
