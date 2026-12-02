@@ -205,6 +205,12 @@ V2 的分析不能修改 V1 的问题确认历史。
 - 中间阶段输出保留在对应 Task / Attempt 的结果和事件中，不创建多条最终分析记录冒充一个 Job 的多个最终结果。
 - 新创建的需求分析结果必须绑定 Job；仅迁移中无法从旧数据证明 Job 归属的历史分析允许 `job_id` 为空，并标记为 legacy，记录迁移异常或说明。
 - Job 成功完成必须与最终分析结果持久化保持一致；Job、Task、Attempt 各自维护状态，不互相覆盖。
+- 同一需求文档主体的当前有效分析由 `requirement_documents.current_analysis_id` 指向；该指针与 `current_version_id` 独立，上传新文档版本不清空旧的当前有效分析。
+- 每条成功完成的分析取得文档范围内递增的 `completion_sequence`；按成功完成事务顺序排序，不按 Job 创建时间、分析创建时间或启动时间排序。
+- 成功完成时必须先锁定对应 `requirement_documents` 行（`SELECT ... FOR UPDATE`），再在同一事务内写入分析结果、Job/Analysis 成功状态、完成时间、完成序号和当前有效分析指针。
+- 并发成功完成通过文档行锁串行化；后提交的成功完成事件取得更大序号并成为当前有效分析。
+- 失败、取消、未完成或最终结果未持久化的 Job 不得改变当前有效分析指针；原当前有效分析继续有效。
+- 当前指针只能引用同一组织、项目和文档主体下的分析；业务服务必须确保被指向的分析状态为 succeeded。
 
 用户主动重新分析创建新 Job；系统技术重试沿用原 Job 和 Task，并新增 Attempt。
 
@@ -218,7 +224,7 @@ V2 的分析不能修改 V1 的问题确认历史。
 
 - Attempt 失败但仍可重试时，Task 保持同一 ID 并重新排队，Job 保持 running；只新增 Attempt。
 - 必需 Task 耗尽重试后进入 failed，Job 随之失败；用户取消 Job 时，未终结 Task 进入取消流程。
-- Job 只有在所有必需 Task 成功且最终分析结果持久化后才可 succeeded。
+- Job 只有在所有必需 Task 成功且最终分析结果持久化后才可 succeeded；Job、Analysis 成功状态及文档当前有效分析指针必须在同一事务中完成更新。
 - 具体状态转换、时间戳和数据库约束以 0002 / 0003 DDL 设计为准。
 
 # 四、AI 任务规则
@@ -630,6 +636,7 @@ erDiagram
     ORGANIZATIONS ||--o{ PROJECTS : owns
     PROJECTS ||--o{ REQUIREMENT_DOCUMENTS : contains
     REQUIREMENT_DOCUMENTS ||--o{ REQUIREMENT_DOCUMENT_VERSIONS : versions
+    REQUIREMENT_DOCUMENTS ||--o| REQUIREMENT_ANALYSES : current_analysis
     PROJECTS ||--o{ REQUIREMENT_ANALYSIS_JOBS : owns
     REQUIREMENT_DOCUMENTS ||--o{ REQUIREMENT_ANALYSIS_JOBS : source_document
     REQUIREMENT_DOCUMENT_VERSIONS ||--o{ REQUIREMENT_ANALYSIS_JOBS : source_version
