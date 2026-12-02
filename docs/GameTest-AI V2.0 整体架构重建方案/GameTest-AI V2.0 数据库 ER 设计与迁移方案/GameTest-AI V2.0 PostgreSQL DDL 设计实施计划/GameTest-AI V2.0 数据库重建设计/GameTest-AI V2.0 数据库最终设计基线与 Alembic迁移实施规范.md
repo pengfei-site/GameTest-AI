@@ -697,8 +697,10 @@ ai_prompt_templates
 *   `projects(organization_id, id)`
 *   `requirement_documents(organization_id, id)`
 *   `requirement_document_versions(organization_id, document_id, id)`
+*   `requirement_analysis_jobs(organization_id, project_id, id)`
+*   `requirement_analysis_jobs(organization_id, project_id, document_id, document_version_id, id)`
 *   `requirement_analyses(organization_id, project_id, id)`
-*   `ai_tasks(organization_id, id)`
+*   `ai_tasks(organization_id, project_id, id)`
 *   `ai_task_attempts(organization_id, task_id, id)`
 *   `test_points(organization_id, project_id, id)`
 *   `test_point_histories(organization_id, test_point_id, id)`
@@ -1069,8 +1071,8 @@ PostgreSQL 不会自动为所有外键列创建索引。
 
 实际迁移中：
 
-*   0002 依赖 0001。
-*   0003 依赖 0001。
+*   0002 依赖 0001；在 0002 内创建需求分析 Job、分析结果及其复合外键。
+*   0003 依赖 0001、0002；因为 `ai_tasks.requirement_analysis_job_id` 在 0003 引用 0002 创建的 `requirement_analysis_jobs`，不得只依赖 0001。
 *   0004 依赖 0001、0002、0003。
 *   0005 依赖 0001、0002、0003、0004。
 *   0006 依赖 0001。
