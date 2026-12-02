@@ -93,7 +93,7 @@ async def create_project(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
     project = await ProjectService(session).create(
-        organization_id,
+        org_id,
         principal.user.id,
         name=payload.name,
         key=payload.key,
