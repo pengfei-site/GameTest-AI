@@ -1621,3 +1621,12 @@ eligible =
 - [ ] 并发修改项目策略、审核状态、Validator 状态与发布操作时无竞态放行。
 - [ ] 绕过前端直接调用发布接口仍不能绕过后端门禁。
 - [ ] 不新增发布资格表，不把发布资格加入 P1-07 状态汇总，不改变既有发布定义和动作。
+
+## MERGE-02 补充：测试点领域项目级归属
+
+1. batches、points 使用 `UNIQUE(organization_id,project_id,id)`，各自复合引用 projects。
+2. histories 精确引用 points；source_batch 必须同组织同项目；source_batch_id 与 source_ai_task_id 必须同时 NULL 或同时非 NULL。
+3. **test_point_batch_tasks 增加 NOT NULL project_id**，增加 `UNIQUE(organization_id,project_id,batch_id,ai_task_id)`；分别通过 (org,project,batch) 引用批次、(org,project,ai_task) 引用 AI Task。父表提供对应候选键。history 的来源批次/Task 改用该项目级关联候选键。当前仅按 organization_id 的关联不能防止同组织跨项目串接。
+4. test_point_review_records 的可空 ai_task_id 改用 `(organization_id,project_id,ai_task_id)` → ai_tasks(org,project,id)。
+5. test_point_manual_reviews.reviewer_user_id、test_point_reviewer_confirmations.reviewer_user_id 通过 (organization_id,reviewer_user_id) 引用 memberships(org,user)；Membership 移除/暂停时保留行。test_point_validations.triggered_by 非 NULL 时同样属于当前组织 Membership。
+6. test_point_sources、version_statuses、history/current pointer 保持精确组织/项目/主体/版本复合引用及 RESTRICT。
