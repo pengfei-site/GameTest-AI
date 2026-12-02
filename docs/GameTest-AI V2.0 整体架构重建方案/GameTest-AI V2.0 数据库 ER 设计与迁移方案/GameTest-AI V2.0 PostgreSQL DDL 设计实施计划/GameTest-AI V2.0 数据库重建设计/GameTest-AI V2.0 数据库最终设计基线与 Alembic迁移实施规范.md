@@ -107,7 +107,7 @@
 
 ## 2.4 0004\_test\_point\_domain：测试点领域
 
-共 9 张。
+共 10 张。
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
@@ -121,6 +121,7 @@
 | 30 | test_point_reviewer_confirmations | AI Reviewer 多人确认 |
 | 31 | test_point_validations | 测试点历史版本 Python Validator 校验记录 |
 | 32 | test_point_version_statuses | 测试点历史版本审核与质量校验状态汇总 |
+| 32 | test_point_version_statuses | 测试点历史版本审核与质量校验状态汇总 |
 
 ## 2.5 0005\_test\_case\_domain：测试用例领域
 
@@ -128,15 +129,15 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 53 | test_case_generation_batches | 用例生成业务批次 |
-| 33 | test_case_batch_points | 批次选中的测试点 |
-| 34 | test_case_generation_batch_tasks | 用例生成批次与 AI Task 关联 |
-| 35 | test_case_candidates | 用例候选主体 |
-| 36 | test_case_versions | 用例历史版本 |
-| 37 | test_case_validations | 用例校验记录 |
-| 38 | test_case_review_records | AI Reviewer 审核记录 |
-| 39 | test_case_manual_reviews | 人工审核记录 |
-| 40 | test_case_review_confirmations | Reviewer 确认记录 |
+| 33 | test_case_generation_batches | 用例生成业务批次 |
+| 34 | test_case_batch_points | 批次选中的测试点 |
+| 35 | test_case_generation_batch_tasks | 用例生成批次与 AI Task 关联 |
+| 36 | test_case_candidates | 用例候选主体 |
+| 37 | test_case_versions | 用例历史版本 |
+| 38 | test_case_validations | 用例校验记录 |
+| 39 | test_case_review_records | AI Reviewer 审核记录 |
+| 40 | test_case_manual_reviews | 人工审核记录 |
+| 41 | test_case_review_confirmations | Reviewer 确认记录 |
 
 ## 2.6 0006\_file\_storage：文件存储
 
@@ -144,10 +145,10 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 41 | stored_files | 文件元数据 |
-| 42 | file_storage_objects | 物理存储对象 |
-| 43 | file_attachments | 文件业务关联 |
-| 44 | file_storage_configs | 文件存储配置 |
+| 42 | stored_files | 文件元数据 |
+| 43 | file_storage_objects | 物理存储对象 |
+| 44 | file_attachments | 文件业务关联 |
+| 45 | file_storage_configs | 文件存储配置 |
 
 ## 2.7 0007\_ai\_prompt\_domain：Prompt 管理
 
@@ -155,10 +156,10 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 45 | ai_prompt_templates | Prompt 模板 |
-| 46 | ai_prompt_versions | Prompt 版本 |
-| 47 | ai_prompt_variables | Prompt 变量 |
-| 48 | ai_prompt_execution_snapshots | Prompt 执行快照 |
+| 46 | ai_prompt_templates | Prompt 模板 |
+| 47 | ai_prompt_versions | Prompt 版本 |
+| 48 | ai_prompt_variables | Prompt 变量 |
+| 49 | ai_prompt_execution_snapshots | Prompt 执行快照 |
 
 ## 2.8 0008\_audit\_system\_config：审计与系统配置
 
@@ -166,10 +167,10 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 49 | audit_logs | 操作审计 |
-| 50 | organization_settings | 组织配置 |
-| 51 | user_preferences | 用户偏好 |
-| 52 | system_settings | 平台配置 |
+| 50 | audit_logs | 操作审计 |
+| 51 | organization_settings | 组织配置 |
+| 52 | user_preferences | 用户偏好 |
+| 53 | system_settings | 平台配置 |
 
 ### 2.9 表数量核对
 
