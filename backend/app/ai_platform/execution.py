@@ -121,7 +121,7 @@ class RequirementAnalysisTaskExecutor:
                 retryable=False,
             )
         try:
-            parsed_model_id = UUID(model_config_id)
+            UUID(model_config_id)
         except ValueError:
             raise ProviderExecutionError(
                 "AI_EXECUTION_SNAPSHOT_INVALID",
