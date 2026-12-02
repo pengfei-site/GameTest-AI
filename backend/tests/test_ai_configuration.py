@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
@@ -13,7 +14,7 @@ from app.ai_platform.models import (
     PromptTemplate,
     PromptVersion,
 )
-from app.ai_platform.secrets import create_secret_store
+from app.ai_platform.secrets import SecretDecryptionError, create_secret_store
 from app.core.config import Settings
 from app.identity.models import Organization, User
 from app.identity.service import hash_password
@@ -57,14 +58,19 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 email_verified_at=datetime.now(UTC),
             )
             organization = Organization(name="AI Configuration Test", slug=f"ai-config-{suffix}")
-            session.add_all([user, organization])
+            other_organization = Organization(
+                name="Other AI Configuration Test", slug=f"ai-config-other-{suffix}"
+            )
+            session.add_all([user, organization, other_organization])
             await session.flush()
             catalog = (
                 await session.execute(
                     select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
                 )
             ).scalar_one()
-            organization_id, user_id, catalog_id = organization.id, user.id, catalog.id
+            organization_id = organization.id
+            other_organization_id = other_organization.id
+            user_id, catalog_id = user.id, catalog.id
             await session.commit()
 
         secret_store = create_secret_store(settings)
@@ -195,6 +201,13 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 )
                 assert organization.status_code == 201
                 org_id = organization.json()["data"]["id"]
+                other_organization = await client.post(
+                    "/api/v1/organizations",
+                    headers=headers,
+                    json={"name": "Other AI Config API", "slug": f"ai-config-other-{suffix}"},
+                )
+                assert other_organization.status_code == 201
+                other_org_id = other_organization.json()["data"]["id"]
 
                 catalog = await client.get("/api/v1/ai/providers/catalog", headers=headers)
                 assert catalog.status_code == 200
@@ -213,6 +226,17 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 assert provider_data["credential_configured"] is True
                 assert "credential_secret_ref" not in provider_data
                 assert "api-secret-must-not-leak" not in provider.text
+                isolated = await client.get(
+                    f"/api/v1/organizations/{other_org_id}/ai/providers", headers=headers
+                )
+                assert isolated.status_code == 200
+                assert isolated.json()["data"] == []
+                cross_tenant_update = await client.patch(
+                    f"/api/v1/organizations/{other_org_id}/ai/providers/{provider_data['id']}",
+                    headers=headers,
+                    json={"status": "disabled"},
+                )
+                assert cross_tenant_update.status_code == 404
 
                 model = await client.post(
                     f"/api/v1/organizations/{org_id}/ai/models",
