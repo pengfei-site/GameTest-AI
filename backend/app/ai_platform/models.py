@@ -208,3 +208,203 @@ class PromptVersion(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+
+class AITask(Base):
+    __tablename__ = "ai_tasks"
+    __table_args__ = (
+        UniqueConstraint("id", "organization_id", name="uq_ai_tasks_scope"),
+        ForeignKeyConstraint(
+            ["organization_id", "project_id"],
+            ["projects.organization_id", "projects.id"],
+            name="fk_ai_tasks_project_scope",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["model_config_id", "organization_id"],
+            ["ai_model_configs.id", "ai_model_configs.organization_id"],
+            name="fk_ai_tasks_model_scope",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["created_by"], ["users.id"], name="fk_ai_tasks_created_by", ondelete="RESTRICT"
+        ),
+        ForeignKeyConstraint(
+            ["prompt_version_id"], ["prompt_versions.id"],
+            name="fk_ai_tasks_prompt_version", ondelete="RESTRICT"
+        ),
+        CheckConstraint(
+            "task_type IN ('requirement_analysis', 'test_point_generation', "
+            "'test_case_generation', 'validation')",
+            name="task_type",
+        ),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'succeeded', 'partial', 'failed', "
+            "'cancel_requested', 'cancelled')",
+            name="status",
+        ),
+        CheckConstraint("progress_current >= 0 AND progress_total >= 0", name="progress_nonnegative"),
+        CheckConstraint("btrim(idempotency_key) <> ''", name="idempotency_key_nonempty"),
+        CheckConstraint("btrim(business_type) <> ''", name="business_type_nonempty"),
+        Index("ix_ai_tasks_org_status_created", "organization_id", "status", "created_at"),
+        Index("ix_ai_tasks_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    project_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    task_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, server_default="queued")
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    business_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    business_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    model_config_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    prompt_version_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    execution_snapshot: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    progress_current: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    progress_total: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error_code: Mapped[str | None] = mapped_column(String(80))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AITaskAttempt(Base):
+    __tablename__ = "ai_task_attempts"
+    __table_args__ = (
+        UniqueConstraint("task_id", "attempt_no", name="uq_ai_task_attempts_task_no"),
+        CheckConstraint("attempt_no >= 1", name="attempt_no_positive"),
+        CheckConstraint(
+            "status IN ('running', 'succeeded', 'failed', 'cancelled')", name="status"
+        ),
+        Index("ix_ai_task_attempts_task_status", "task_id", "status"),
+        Index("ix_ai_task_attempts_lease", "status", "lease_until"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    task_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("ai_tasks.id", ondelete="RESTRICT"), nullable=False
+    )
+    attempt_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="running")
+    worker_id: Mapped[str | None] = mapped_column(String(120))
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error_code: Mapped[str | None] = mapped_column(String(80))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AITaskEvent(Base):
+    __tablename__ = "ai_task_events"
+    __table_args__ = (
+        UniqueConstraint("task_id", "sequence_no", name="uq_ai_task_events_task_sequence"),
+        CheckConstraint("sequence_no >= 1", name="sequence_positive"),
+        Index("ix_ai_task_events_task_created", "task_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    task_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("ai_tasks.id", ondelete="RESTRICT"), nullable=False
+    )
+    sequence_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    payload: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class OutboxEvent(Base):
+    __tablename__ = "outbox_events"
+    __table_args__ = (
+        UniqueConstraint("task_id", "event_type", name="uq_outbox_events_task_type"),
+        ForeignKeyConstraint(
+            ["task_id", "organization_id"],
+            ["ai_tasks.id", "ai_tasks.organization_id"],
+            name="fk_outbox_events_task_scope",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'dispatching', 'dispatched', 'failed')", name="status"
+        ),
+        CheckConstraint("attempt_count >= 0", name="attempt_count_nonnegative"),
+        Index("ix_outbox_events_dispatch", "status", "next_attempt_at"),
+        Index("ix_outbox_events_lease", "status", "lease_until"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    task_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    payload: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="pending")
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    next_attempt_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class IdempotencyRecord(Base):
+    __tablename__ = "idempotency_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "actor_user_id", "endpoint_key", "idempotency_key",
+            name="uq_idempotency_records_scope",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id"], ["organizations.id"],
+            name="fk_idempotency_records_organization", ondelete="RESTRICT"
+        ),
+        ForeignKeyConstraint(
+            ["actor_user_id"], ["users.id"],
+            name="fk_idempotency_records_actor", ondelete="RESTRICT"
+        ),
+        CheckConstraint(
+            "length(request_hash) = 64 AND request_hash !~ '[^0-9a-f]'",
+            name="request_hash_format",
+        ),
+        CheckConstraint("response_status >= 100 AND response_status <= 599", name="response_status"),
+        Index("ix_idempotency_records_expires", "expires_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    actor_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    endpoint_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    response_status: Mapped[int] = mapped_column(Integer, nullable=False)
+    response_body: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    resource_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    resource_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
