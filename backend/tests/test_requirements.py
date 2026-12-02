@@ -106,6 +106,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 parse_metadata={},
             )
             assert version.version_no == 1
+            version_id = version.id
             result = {"summary": "Refund flow"}
             questions = [
                 {"question_key": "Q-01", "question_text": "Can a refund be submitted twice?"}
@@ -263,8 +264,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             queued_analysis, queued_task = await RequirementService(session).create_analysis_task(
                 organization_id,
                 project_id,
-                document.id,
-                version.id,
+                document_id,
+                version_id,
                 user_id,
                 model_config_id=model.id,
                 prompt_version_id=prompt.id,
@@ -276,7 +277,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert queued_analysis.ai_task_id == queued_task.id
             assert queued_task.status == "queued"
             assert queued_task.business_id == queued_analysis.id
-            assert queued_task.execution_snapshot["document_version_id"] == str(version.id)
+            assert queued_task.execution_snapshot["document_version_id"] == str(version_id)
             assert queued_task.execution_snapshot["prompt_version_id"] == str(prompt.id)
             assert "credential_secret_ref" not in queued_task.execution_snapshot
 
@@ -285,8 +286,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             ).create_analysis_task(
                 organization_id,
                 project_id,
-                document.id,
-                version.id,
+                document_id,
+                version_id,
                 user_id,
                 model_config_id=model.id,
                 prompt_version_id=prompt.id,
@@ -300,8 +301,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 await RequirementService(session).create_analysis_task(
                     organization_id,
                     project_id,
-                    document.id,
-                    version.id,
+                    document_id,
+                    version_id,
                     user_id,
                     model_config_id=model.id,
                     prompt_version_id=prompt.id,
