@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
@@ -151,5 +152,99 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 )
                 is not None
             )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope() -> None:
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:12]
+    user = User(
+        email_normalized=f"ai-config-api-{suffix}@example.com",
+        password_hash=hash_password("Correct-Horse-Battery-12!"),
+        display_name="AI Configuration API Test",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    async with factory() as session:
+        session.add(user)
+        await session.commit()
+
+    app = create_app(settings)
+    try:
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": user.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert login.status_code == 200
+                headers = {
+                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
+                }
+                organization = await client.post(
+                    "/api/v1/organizations",
+                    headers=headers,
+                    json={"name": "AI Config API", "slug": f"ai-config-api-{suffix}"},
+                )
+                assert organization.status_code == 201
+                org_id = organization.json()["data"]["id"]
+
+                catalog = await client.get("/api/v1/ai/providers/catalog", headers=headers)
+                assert catalog.status_code == 200
+                provider = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/providers",
+                    headers=headers,
+                    json={
+                        "provider_catalog_id": catalog.json()["data"][0]["id"],
+                        "display_name": "Encrypted Provider",
+                        "base_url": "https://api.example.invalid/v1",
+                        "credentials": {"api_key": "api-secret-must-not-leak"},
+                    },
+                )
+                assert provider.status_code == 201
+                provider_data = provider.json()["data"]
+                assert provider_data["credential_configured"] is True
+                assert "credential_secret_ref" not in provider_data
+                assert "api-secret-must-not-leak" not in provider.text
+
+                model = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/models",
+                    headers=headers,
+                    json={
+                        "provider_config_id": provider_data["id"],
+                        "model_code": "api-model",
+                        "display_name": "API Model",
+                    },
+                )
+                assert model.status_code == 201
+
+                prompt = await client.post(
+                    f"/api/v1/organizations/{org_id}/prompts",
+                    headers=headers,
+                    json={
+                        "code": f"api-prompt-{suffix}",
+                        "name": "API Prompt",
+                        "business_type": "requirement_analysis",
+                        "template_text": "Analyze {{ requirement }}",
+                    },
+                )
+                assert prompt.status_code == 201
+                prompt_id = prompt.json()["data"]["template"]["id"]
+                version = await client.post(
+                    f"/api/v1/organizations/{org_id}/prompts/{prompt_id}/versions",
+                    headers=headers,
+                    json={"template_text": "Analyze carefully {{ requirement }}"},
+                )
+                assert version.status_code == 201
+                assert version.json()["data"]["version_no"] == 2
     finally:
         await engine.dispose()
