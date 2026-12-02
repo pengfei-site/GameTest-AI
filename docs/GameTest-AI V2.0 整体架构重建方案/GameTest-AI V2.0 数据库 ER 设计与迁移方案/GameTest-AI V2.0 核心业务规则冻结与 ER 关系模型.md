@@ -849,7 +849,7 @@ DDL 设计需要交付：
 1. 发布仍使用项目既有发布定义和动作；本规则只增加发布动作前的版本级资格校验，不重新定义发布对象、生命周期或发布结果。
 2. Python Validator 对每个目标历史版本始终必需，最新有效校验轮次必须为 `passed`。
 3. 项目审核策略分别明确 AI Reviewer 原始结论、多人 Reviewer 确认、人工审核是否为发布必需环节。必需环节必须在目标版本上明确 approved；非必需环节不参与资格判断，但不得改写其原始状态。
-4. 项目策略三项必须全部配置或全部未配置；未配置时发布拒绝，部分配置非法。TRUE/FALSE 分别表示必需/非必需。
+4. 项目策略三项必须全部配置或全部未配置；未配置时发布拒绝，部分配置非法。TRUE/FALSE 分别表示必需/非必需。 对应字段为 `projects.require_ai_review`、`projects.require_reviewer_confirmation`、`projects.require_manual_review`。
 5. 多人确认记录仍关联 AI Reviewer 审核记录。若多人确认必需而 AI Reviewer decision 非必需，仍须产生审核记录及完整确认轮次作为确认载体；确认结果不覆盖 AI Reviewer 原始 decision。
 6. 发布资格由后端按目标 `test_point_history_id` 即时派生；必需条件未通过、策略未配置、状态行缺失或归属校验失败均拒绝（fail-closed）。
 7. 发布门禁与既有发布动作在同一事务执行；项目策略和目标版本状态并发变更必须串行化。拒绝原因及策略/状态快照写入现有审计日志。
