@@ -235,6 +235,28 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
         "409": {$ref: "#/components/responses/Conflict"}
+  /organizations/{org_id}/prompts/{prompt_template_id}:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+      - name: prompt_template_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    patch:
+      tags: [AIConfiguration]
+      operationId: updatePromptTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PromptTemplateUpdate"}
+      responses:
+        "200":
+          description: Organization prompt metadata and activation state updated
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /organizations/{org_id}/prompts/{prompt_template_id}/versions:
     parameters:
       - {$ref: "#/components/parameters/OrgId"}
@@ -1015,6 +1037,13 @@ components:
         variables_schema: {type: object, additionalProperties: true}
         output_schema: {type: object, additionalProperties: true}
         change_summary: {type: [string, "null"]}
+    PromptTemplateUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: [string, "null"], minLength: 1, maxLength: 160}
+        description: {type: [string, "null"]}
+        is_enabled: {type: [boolean, "null"]}
     PromptVersionCreate:
       type: object
       additionalProperties: false
