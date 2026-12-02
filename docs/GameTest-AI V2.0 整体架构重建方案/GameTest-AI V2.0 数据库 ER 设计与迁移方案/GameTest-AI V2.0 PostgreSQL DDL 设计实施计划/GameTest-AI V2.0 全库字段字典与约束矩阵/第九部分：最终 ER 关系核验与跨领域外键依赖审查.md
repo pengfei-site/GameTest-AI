@@ -69,7 +69,7 @@
 | 21 | ai\_task\_events | AI 任务事件 |
 | 22 | ai\_usage\_records | AI 模型调用用量 |
 
-## 2.4 测试点领域：9 张
+## 2.4 测试点领域：10 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
@@ -83,47 +83,48 @@
 | 30 | test_point_reviewer_confirmations | AI Reviewer 多人确认记录 |
 | 31 | test_point_validations | 测试点历史版本 Python Validator 校验记录 |
 | 32 | test_point_version_statuses | 测试点历史版本审核与质量校验状态汇总 |
+| 32 | test_point_version_statuses | 测试点历史版本审核与质量校验状态汇总 |
 
 ## 2.5 测试用例领域：9 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 32 | test\_case\_generation\_batches | 测试用例生成批次 |
-| 33 | test\_case\_batch\_points | 批次选点 |
-| 34 | test\_case\_generation\_batch\_tasks | 用例批次与 AI Task 关联 |
-| 35 | test\_case\_candidates | 测试用例候选主体 |
-| 36 | test\_case\_versions | 测试用例版本 |
-| 37 | test\_case\_validations | 测试用例校验记录 |
-| 38 | test\_case\_review\_records | AI Reviewer 审核记录 |
-| 39 | test\_case\_manual\_reviews | 人工审核记录 |
-| 40 | test\_case\_review\_confirmations | Reviewer 确认记录 |
+| 33 | test\_case\_generation\_batches | 测试用例生成批次 |
+| 34 | test\_case\_batch\_points | 批次选点 |
+| 35 | test\_case\_generation\_batch\_tasks | 用例批次与 AI Task 关联 |
+| 36 | test\_case\_candidates | 测试用例候选主体 |
+| 37 | test\_case\_versions | 测试用例版本 |
+| 38 | test\_case\_validations | 测试用例校验记录 |
+| 39 | test\_case\_review\_records | AI Reviewer 审核记录 |
+| 40 | test\_case\_manual\_reviews | 人工审核记录 |
+| 41 | test\_case\_review\_confirmations | Reviewer 确认记录 |
 
 ## 2.6 文件存储领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 41 | stored\_files | 文件逻辑元数据 |
-| 42 | file\_storage\_objects | 文件物理存储对象 |
-| 43 | file\_attachments | 文件业务附件关系 |
-| 44 | file\_storage\_configs | 文件存储配置 |
+| 42 | stored\_files | 文件逻辑元数据 |
+| 43 | file\_storage\_objects | 文件物理存储对象 |
+| 44 | file\_attachments | 文件业务附件关系 |
+| 45 | file\_storage\_configs | 文件存储配置 |
 
 ## 2.7 AI Prompt 领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 45 | ai\_prompt\_templates | Prompt 模板主体 |
-| 46 | ai\_prompt\_versions | Prompt 不可变版本 |
-| 47 | ai\_prompt\_variables | Prompt 变量定义 |
-| 48 | ai\_prompt\_execution\_snapshots | Prompt 执行快照 |
+| 46 | ai\_prompt\_templates | Prompt 模板主体 |
+| 47 | ai\_prompt\_versions | Prompt 不可变版本 |
+| 48 | ai\_prompt\_variables | Prompt 变量定义 |
+| 49 | ai\_prompt\_execution\_snapshots | Prompt 执行快照 |
 
 ## 2.8 审计与系统配置领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 49 | audit\_logs | 操作审计日志 |
-| 50 | organization\_settings | 组织配置 |
-| 51 | user\_preferences | 用户偏好 |
-| 52 | system\_settings | 平台系统配置 |
+| 50 | audit\_logs | 操作审计日志 |
+| 51 | organization\_settings | 组织配置 |
+| 52 | user\_preferences | 用户偏好 |
+| 53 | system\_settings | 平台系统配置 |
 
 **合计：53 张目标表。**
 
@@ -440,9 +441,9 @@ Test Point Batch #1
 - 状态汇总不承载发布状态或发布资格；P1-08 单独处理。
 - 手动重新校验创建新 validation_group_id；旧轮次保留。无法证明历史校验数据绑定具体测试点版本时执行空迁移。
 
-## 4.7 测试点当前历史版本
+## 4.8 测试点当前历史版本
 
-`test_points.current_history_id` 必须引用属于自身的历史版本。
+`test_points.current_history_id` 必须引用属于自身的历史版本；主体当前状态展示通过该指针关联 `test_point_version_statuses`，历史版本状态则直接按自身 history ID 查询。
 
 建议复合外键：
 
