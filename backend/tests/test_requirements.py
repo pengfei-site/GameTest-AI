@@ -779,7 +779,9 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 await session.execute(
                     delete(IdempotencyRecord).where(IdempotencyRecord.resource_id.in_(task_ids))
                 )
-                await session.execute(delete(AITaskAttempt).where(AITaskAttempt.task_id.in_(task_ids)))
+                await session.execute(
+                    delete(AITaskAttempt).where(AITaskAttempt.task_id.in_(task_ids))
+                )
                 await session.execute(delete(AITask).where(AITask.id.in_(task_ids)))
                 await session.execute(
                     delete(PromptVersion).where(PromptVersion.organization_id == org.id)
