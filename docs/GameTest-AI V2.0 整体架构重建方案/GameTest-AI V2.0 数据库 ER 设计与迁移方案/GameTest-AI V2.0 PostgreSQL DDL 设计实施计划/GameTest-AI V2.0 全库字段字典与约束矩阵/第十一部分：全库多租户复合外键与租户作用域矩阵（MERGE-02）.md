@@ -36,7 +36,7 @@
 3. 引用版本、历史或审核记录时，必须同时验证其主体、父批次/Task 和版本归属，不能只验证 UUID 存在。
 4. 所有可选复合引用必须增加 CHECK，确保引用列整组 NULL 或整组非 NULL；不得因 MATCH SIMPLE 的部分 NULL 绕过校验。
 5. 历史、审计、审核、Usage、执行快照和来源链默认 ON DELETE RESTRICT；不得以 CASCADE 清除可追溯记录。
-6. User 是全局身份。历史操作者只要求 User 存在并 RESTRICT；需要当前成员资格的 Reviewer/审批行为另以 (organization_id,user_id) 引用 Membership。
+6. User 是全局身份。历史操作者只要求 User 存在并 RESTRICT；需要当前成员资格的 Reviewer/审批行为另以 (organization_id,user_id) 引用 Membership。Membership FK 只证明该用户有该组织的成员记录；执行审核/确认动作时还必须在同一业务事务验证 Membership.status=active 和所需权限，removed/suspended 历史行仅用于保留归属，不赋予当前操作权。
 7. 复合 FK 的父列组合必须有真实 UNIQUE/PRIMARY KEY 候选键。不能引用“看起来唯一”但未建唯一约束的列组合。
 8. 触发器必须覆盖 INSERT 和所有可能改变作用域的 UPDATE；父作用域行应使用 FOR SHARE 等锁定方式，防止子表写入与父作用域变更并发穿透。
 9. 已被引用的组织作用域、Provider/Model 归属、Prompt 资产归属、Storage Config 归属不得原位迁移；应创建新资源并保留旧引用。
@@ -124,7 +124,7 @@
 | test_point_batch_tasks | 组织/项目/批次/Task | project_id NOT NULL；UNIQUE(org,project,batch,task_id)；同时引用同项目 Batch 和 AI Task |
 | ai_task_regeneration_sources | 组织/项目/新旧批次与 Task/历史版本 | 新批次/新 Task 与来源批次/来源 Task/来源 History 均同组织同项目；新旧批次 Task 关联必须真实存在 |
 | test_point_review_records | 组织/项目/测试点历史/Task | 精确引用 history；可选 ai_task 必须同组织同项目 |
-| test_point_manual_reviews | 组织/项目/历史版本/Reviewer | 精确引用 history；reviewer_user_id→memberships(org,user) |
+| test_point_manual_reviews | 组织/项目/历史版本/Reviewer | 精确引用 history；reviewer_user_id→memberships(org,user)，动作时另校验 Membership active 与权限 |
 | test_point_reviewer_confirmations | 组织/项目/审核记录/Reviewer | 精确引用 Review Record；reviewer_user_id→memberships(org,user) |
 | test_point_validations | 组织/项目/历史版本/重试链 | 精确引用 history；retry_of 必须属于同组织/项目/测试点/历史版本/validation_group；triggered_by 需要当前 Membership 时引用 memberships(org,user) |
 | test_point_version_statuses | 组织/项目/历史版本 | 与 history 一对一；UNIQUE(org,history_id)，精确绑定同一测试点历史版本 |
