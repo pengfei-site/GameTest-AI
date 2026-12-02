@@ -166,6 +166,25 @@ def upgrade() -> None:
         "requirement_analyses", "prompt_versions", ["prompt_version_id"], ["id"],
         ondelete="RESTRICT",
     )
+    op.execute("""
+    INSERT INTO permissions (id, code, description)
+    VALUES
+        (gen_random_uuid(), 'ai_task.read', 'Read AI tasks and events'),
+        (gen_random_uuid(), 'ai_task.create', 'Create AI tasks'),
+        (gen_random_uuid(), 'ai_task.cancel', 'Cancel AI tasks')
+    ON CONFLICT (code) DO NOTHING
+    """)
+    op.execute("""
+    INSERT INTO role_permissions (role_id, permission_id)
+    SELECT roles.id, permissions.id
+    FROM roles
+    CROSS JOIN permissions
+    WHERE roles.organization_id IS NULL
+      AND roles.code IN ('owner', 'admin', 'test_lead')
+      AND permissions.code IN ('ai_task.read', 'ai_task.create', 'ai_task.cancel')
+    ON CONFLICT DO NOTHING
+    """)
+
     op.create_foreign_key(
         "fk_requirement_analyses_model_config",
         "requirement_analyses", "ai_model_configs",
@@ -175,6 +194,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("""
+    DELETE FROM role_permissions
+    WHERE permission_id IN (
+        SELECT id FROM permissions
+        WHERE code IN ('ai_task.read', 'ai_task.create', 'ai_task.cancel')
+    )
+    """)
+    op.execute("DELETE FROM permissions WHERE code IN ('ai_task.read', 'ai_task.create', 'ai_task.cancel')")
     op.drop_constraint("fk_requirement_analyses_model_config", "requirement_analyses", type_="foreignkey")
     op.drop_constraint("fk_requirement_analyses_prompt_version", "requirement_analyses", type_="foreignkey")
     op.drop_constraint("fk_requirement_analyses_ai_task", "requirement_analyses", type_="foreignkey")
