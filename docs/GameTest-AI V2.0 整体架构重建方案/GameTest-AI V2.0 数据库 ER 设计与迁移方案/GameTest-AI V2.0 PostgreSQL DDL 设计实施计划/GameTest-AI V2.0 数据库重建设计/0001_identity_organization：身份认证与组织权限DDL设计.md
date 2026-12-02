@@ -729,7 +729,7 @@ BEGIN
     SELECT organization_id INTO v_role_org
       FROM roles
      WHERE id = NEW.role_id
-     FOR KEY SHARE;
+     FOR SHARE;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Role does not exist' USING ERRCODE = '23503';
