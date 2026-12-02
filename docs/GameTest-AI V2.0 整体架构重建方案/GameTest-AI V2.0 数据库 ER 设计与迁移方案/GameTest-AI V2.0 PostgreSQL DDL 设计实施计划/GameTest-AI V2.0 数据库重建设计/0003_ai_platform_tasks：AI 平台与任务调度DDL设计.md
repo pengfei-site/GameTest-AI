@@ -504,6 +504,9 @@ CREATE TABLE ai_tasks (
     CONSTRAINT uq_ai_tasks_org_id
         UNIQUE (organization_id, id),
 
+    CONSTRAINT uq_ai_tasks_org_project_id
+        UNIQUE (organization_id, project_id, id),
+
     CONSTRAINT uq_ai_tasks_idempotency
         UNIQUE (organization_id, idempotency_key),
 
@@ -561,8 +564,12 @@ CREATE TABLE ai_tasks (
 CREATE INDEX idx_ai_tasks_org_status
     ON ai_tasks(organization_id, status, created_at DESC);
 
+CREATE INDEX idx_ai_tasks_org_project
+    ON ai_tasks(organization_id, project_id)
+    WHERE project_id IS NOT NULL;
+
 CREATE INDEX idx_ai_tasks_requirement_analysis_job
-    ON ai_tasks(organization_id, requirement_analysis_job_id)
+    ON ai_tasks(organization_id, project_id, requirement_analysis_job_id)
     WHERE requirement_analysis_job_id IS NOT NULL;
 
 CREATE INDEX idx_ai_tasks_org_type
