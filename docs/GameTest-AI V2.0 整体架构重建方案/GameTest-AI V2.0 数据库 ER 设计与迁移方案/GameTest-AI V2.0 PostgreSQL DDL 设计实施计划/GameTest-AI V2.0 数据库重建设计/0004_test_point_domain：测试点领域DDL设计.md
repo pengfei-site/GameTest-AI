@@ -4,7 +4,7 @@
 **文档状态：** DDL 设计稿  
 **迁移编号：** `0004_test_point_domain`  
 **目标数据库：** PostgreSQL 16+  
-**目标表数量：** 9 张
+**目标表数量：** 10 张
 
 ---
 
@@ -23,6 +23,7 @@
 | 7 | `test_point_manual_reviews` | 测试点历史版本的人工审核记录（追加式） |
 | 8 | `test_point_reviewer_confirmations` | AI Reviewer 审核轮次中的多人确认记录 |
 | 9 | `test_point_validations` | 测试点历史版本的 Python Validator 执行与重试记录 |
+| 10 | `test_point_version_statuses` | 测试点历史版本的审核与质量校验状态汇总 |
 
 ### 核心关系
 
@@ -44,6 +45,7 @@ projects
                     │                 └── requirement_analyses
                     │
                     └── test_point_histories
+                            └── test_point_version_statuses
 ```
 
 设计原则：
@@ -1179,10 +1181,11 @@ CREATE INDEX idx_test_point_validations_group
 2. 校验当前版本指针与请求中的 expected_current_history_id 一致；不一致时返回版本冲突，不得覆盖他人的修改。
 3. 创建新的 test_point_histories，change_type='manual_updated'。
 4. 更新 test_points.current_history_id 指向新版本。
-5. 在同一事务内创建 test_point_validations：status='queued'、trigger_type='manual_update'、attempt_number=1、新建 validation_group_id、为本次保存生成稳定 trigger_event_id；input_hash 基于本次保存版本的规范化校验输入计算，input_snapshot 保存 Validator 实际使用的不可变输入快照。
-6. 提交事务。只有提交成功后，Worker 才能领取该校验记录。
+5. 在同一事务内创建 test_point_version_statuses：validation_status='queued'、ai_review_status='not_started'、manual_review_status='not_reviewed'。
+6. 在同一事务内创建 test_point_validations：status='queued'、trigger_type='manual_update'、attempt_number=1、新建 validation_group_id、为本次保存生成稳定 trigger_event_id；input_hash 基于本次保存版本的规范化校验输入计算，input_snapshot 保存 Validator 实际使用的不可变输入快照。
+7. 提交事务。只有提交成功后，Worker 才能领取该校验记录。
 
-新版本保存与校验任务入队必须原子提交：版本创建失败不产生校验任务；入队记录创建失败则整个版本保存事务回滚。不得先提交版本，再依赖前端或进程内回调补发校验任务。
+新版本保存、状态行创建与校验任务入队必须原子提交：版本创建失败不产生状态行或校验任务；状态行或入队记录创建失败则整个版本保存事务回滚。不得先提交版本，再依赖前端或进程内回调补发校验任务。
 
 ### 11.4 Worker、幂等与重试
 
@@ -1207,3 +1210,171 @@ CREATE INDEX idx_test_point_validations_group
 ### 11.6 迁移规则
 
 旧库没有可证明绑定到具体测试点历史版本的 Python Validator 执行记录时，新表空迁移。不得把 test_case_validations 的测试用例版本校验记录复制到测试点版本。若旧记录具备明确版本归属、输入和结果证据，才允许按映射逐条迁移；无法确认版本归属的记录进入迁移异常清单。
+
+
+---
+
+## 十二、测试点历史版本状态汇总（P1-07）
+
+### 12.1 设计目标与职责边界
+
+`test_point_version_statuses` 为每条 `test_point_histories` 提供一条一对一状态汇总记录。状态表是审核与质量校验明细记录的可重建投影，不替代 `test_point_review_records`、`test_point_manual_reviews`、`test_point_reviewer_confirmations` 或 `test_point_validations`。
+
+- `test_points.status` 继续只表示主体生命周期：`active / archived / deleted`。
+- `test_point_histories` 继续只保存不可覆盖的版本内容与版本元数据；不增加审核/校验状态字段。
+- `test_point_version_statuses` 保存该历史版本当前的 Validator、AI Reviewer、人工审核三个独立维度的状态投影。
+- 主体列表和主体详情通过 `test_points.current_history_id` 关联当前版本状态；历史版本详情通过自身 `test_point_history_id` 关联状态。不得把状态复制到主体字段或用当前版本状态覆盖历史版本。
+- 状态汇总不得包含发布状态或发布资格结论；P1-08 的版本级发布门禁另行定义，不在本节提前冻结发布定义。
+
+### 12.2 DDL
+
+```sql
+CREATE TABLE test_point_version_statuses (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    test_point_id UUID NOT NULL,
+    test_point_history_id UUID NOT NULL,
+
+    validation_status VARCHAR(20) NOT NULL DEFAULT 'not_started'
+        CHECK (validation_status IN (
+            'not_started',
+            'queued',
+            'running',
+            'passed',
+            'failed',
+            'canceled'
+        )),
+
+    ai_review_status VARCHAR(20) NOT NULL DEFAULT 'not_started'
+        CHECK (ai_review_status IN (
+            'not_started',
+            'pending',
+            'approved',
+            'needs_changes',
+            'rejected',
+            'failed',
+            'canceled'
+        )),
+
+    manual_review_status VARCHAR(20) NOT NULL DEFAULT 'not_reviewed'
+        CHECK (manual_review_status IN (
+            'not_reviewed',
+            'approved',
+            'needs_changes',
+            'rejected'
+        )),
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_test_point_version_statuses_org_id
+        UNIQUE (organization_id, id),
+
+    CONSTRAINT uq_test_point_version_statuses_history
+        UNIQUE (organization_id, test_point_history_id),
+
+    CONSTRAINT uq_test_point_version_statuses_scope
+        UNIQUE (
+            organization_id,
+            project_id,
+            test_point_id,
+            test_point_history_id
+        ),
+
+    CONSTRAINT fk_test_point_version_statuses_history
+        FOREIGN KEY (
+            organization_id,
+            project_id,
+            test_point_id,
+            test_point_history_id
+        )
+        REFERENCES test_point_histories (
+            organization_id,
+            project_id,
+            test_point_id,
+            id
+        )
+        ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_test_point_version_statuses_point
+    ON test_point_version_statuses (
+        organization_id,
+        project_id,
+        test_point_id,
+        updated_at DESC
+    );
+
+CREATE INDEX idx_test_point_version_statuses_validation
+    ON test_point_version_statuses (
+        organization_id,
+        validation_status
+    );
+
+CREATE INDEX idx_test_point_version_statuses_ai_review
+    ON test_point_version_statuses (
+        organization_id,
+        ai_review_status
+    );
+
+CREATE INDEX idx_test_point_version_statuses_manual_review
+    ON test_point_version_statuses (
+        organization_id,
+        manual_review_status
+    );
+```
+
+### 12.3 三个状态维度的计算规则
+
+**Python Validator（`validation_status`）**
+
+1. 按 11.4/11.5 的规则，定位该历史版本最新的 `validation_group_id`，再取该轮次最高 `attempt_number` 的尝试。
+2. 没有任何校验轮次时为 `not_started`；最新尝试的状态直接映射为 `queued / running / passed / failed / canceled`。
+3. 新版本人工修改创建时，状态记录与首条 `queued` 校验记录同事务创建，初始 `validation_status='queued'`。
+4. 旧版本的校验记录完成或重试，只能更新该旧版本自己的状态行。
+
+**AI Reviewer（`ai_review_status`）**
+
+1. 取该版本最新一条 `test_point_review_records`（按 `created_at DESC, id DESC`）。
+2. 没有审核记录时为 `not_started`；最新记录 `review_status='failed'` 或 `'canceled'` 时分别映射为 `failed` 或 `canceled`。
+3. 最新记录完成时，若尚无多人确认记录，则按其 `decision` 映射为 `approved / needs_changes / rejected`。
+4. 若最新审核记录存在确认轮次，只聚合该审核记录最新的 `confirmation_round_id`：全部指定 Reviewer 为 `approved` 才为 `approved`；任意一人为 `rejected` 则为 `rejected`；仍有 `pending` 则为 `pending`。空确认集合不得通过。确认轮次按该轮记录的 `created_at` 排序，时间相同时以稳定 ID 排序。
+5. 新审核或新确认轮次成为最新事实后，重算本版本状态；旧审核和旧轮次记录保留，不覆盖。
+
+**人工审核（`manual_review_status`）**
+
+1. 取该版本最新一条 `test_point_manual_reviews`（按 `reviewed_at DESC, id DESC`）。
+2. 没有人工审核记录时为 `not_reviewed`；否则映射其 `decision`：`approved / needs_changes / rejected`。
+3. 每次人工审核追加明细记录并更新该版本状态行；不得改写旧审核记录。
+
+### 12.4 状态创建、更新与并发规则
+
+1. 每次创建 `test_point_histories` 新版本时，必须在同一事务创建对应 `test_point_version_statuses` 行；版本内容、主体当前版本指针和状态行不得部分提交。
+2. 初始版本默认状态为 `not_started / not_started / not_reviewed`。若同一事务同时创建 Validator queued 记录（例如人工修改），状态行的 `validation_status` 必须初始化为 `queued`。
+3. AI Reviewer、Reviewer 确认、人工审核或 Validator 每次写入/推进明细记录时，必须在同一事务锁定对应历史版本及状态行，按本节规则重算并更新状态行；不得只更新汇总状态而缺少明细事实。
+4. 对同一历史版本的状态重算必须串行化（锁定对应 `test_point_histories` 行或采用等效事务级并发控制），避免并发审核/校验完成时旧投影覆盖新投影。
+5. 状态行只能由后端领域服务维护；客户端不得直接提交状态字段。提供定期或运维触发的重建任务，从四类明细记录重新计算投影，以修复历史投影漂移。
+6. `test_point_version_statuses` 对历史版本最多一行；版本创建服务必须保证每个历史版本恰有一行。迁移和自动化测试必须检查缺失及重复状态行。
+7. 查询主体当前状态时必须沿 `current_history_id` 读取对应状态行；禁止使用旧版本状态回填新版本或将状态汇总写回 `test_points.status`。
+
+### 12.5 迁移规则
+
+- 对每条成功迁移的 `test_point_histories` 建立一条 `test_point_version_statuses`。
+- 旧数据没有可证明绑定到具体版本的 Validator、AI Reviewer 或人工审核证据时，分别初始化为 `not_started`、`not_started`、`not_reviewed`；不得根据旧主体状态推断版本审核/校验通过。
+- 若旧库存在可证明绑定到具体版本的审核或校验记录，先完成版本归属与来源证据核验，再按 12.3 的规则生成状态投影；不可靠数据进入迁移异常清单。
+- 该表不迁移或推断发布状态、发布时间或发布资格。
+
+### 12.6 0004 迁移验收
+
+- [ ] 每条历史版本恰有一条状态汇总记录；不存在重复或缺失。
+- [ ] 状态行复合外键确保组织、项目、测试点和历史版本一致。
+- [ ] 新建版本与状态行在同一事务提交；任一步失败整体回滚。
+- [ ] 人工修改版本、首条 queued Validator 记录和 queued 状态投影原子提交。
+- [ ] Validator 自动重试、手动重验只更新目标历史版本状态。
+- [ ] AI Reviewer 多次审核、失败/取消及多人确认轮次按规则重算。
+- [ ] 人工多次审核只更新该版本投影，旧明细记录完整保留。
+- [ ] 创建 V2 后主体展示 V2 状态，V1 状态不变；查询 V1 仍返回 V1 的审核和校验状态。
+- [ ] 旧记录无法证明版本归属时不伪造通过结论。
+- [ ] 不将发布状态或发布资格混入本表。
