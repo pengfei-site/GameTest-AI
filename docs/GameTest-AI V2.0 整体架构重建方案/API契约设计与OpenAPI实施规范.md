@@ -1558,7 +1558,7 @@ API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有对象
 
 **已冻结业务要求：** 人工修改创建新版本后自动进入待校验状态；版本创建与 Validator 入队记录必须同一数据库事务提交；Validator 异步执行；失败、取消、重试均保留历史；最新校验轮次最终 passed 才能认定该版本校验通过；Worker 需要行锁与 `SKIP LOCKED`，重复触发需幂等。
 
-**当前 DDL 缺口：** `test_case_validations` 只有单次记录字段，未定义 `validation_group_id`、`attempt_number`、`trigger_event_id`、前序尝试关系、入队/领取租约和重试调度字段。核心业务规则的测试用例段落误写“绑定具体 test_point_history_id”，应在规则文档统一时更正为 `test_case_version_id`。在重试分组和任务入队模型冻结前，不将手动重验端点视为可实现契约。
+**当前 DDL 缺口：** `test_case_validations` 只有单次记录字段，未定义 `validation_group_id`、`attempt_number`、`trigger_event_id`、前序尝试关系、入队/领取租约和重试调度字段。核心业务规则中的测试用例段落原误写“绑定具体 test_point_history_id”，已更正为 `test_case_version_id`。在重试分组和任务入队模型冻结前，不将手动重验端点视为可实现契约。
 
 ### 15.5 AI Reviewer API
 
