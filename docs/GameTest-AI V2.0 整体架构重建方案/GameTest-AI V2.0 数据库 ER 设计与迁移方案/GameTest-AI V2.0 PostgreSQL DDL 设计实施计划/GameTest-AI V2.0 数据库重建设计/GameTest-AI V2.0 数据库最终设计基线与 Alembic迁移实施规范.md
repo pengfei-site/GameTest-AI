@@ -111,17 +111,14 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 23 | `test_point_batches` | 测试点业务批次 |
-| 24 | `test_points` | 测试点主体 |
-| 25 | `test_point_histories` | 测试点历史版本 |
-| 26 | `test_point_sources` | 测试点需求来源 |
-| 27 | `test_point_batch_tasks` | 测试点批次与 AI Task 关联 |
-| 28 | `test_point_review_records` | 测试点历史版本 AI Reviewer 审核 |
-| 29 | `test_point_manual_reviews` | 测试点历史版本人工审核 |
-| 30 | `test_point_reviewer_confirmations` | AI Reviewer 多人确认 |
-| 28 | `test_point_review_records` | 测试点历史版本 AI Reviewer 审核 |
-| 29 | `test_point_manual_reviews` | 测试点历史版本人工审核 |
-| 30 | `test_point_reviewer_confirmations` | AI Reviewer 多人确认 |
+| 23 | test_point_batches | 测试点业务批次 |
+| 24 | test_points | 测试点主体 |
+| 25 | test_point_histories | 测试点历史版本 |
+| 26 | test_point_sources | 测试点需求来源 |
+| 27 | test_point_batch_tasks | 测试点批次与 AI Task 关联 |
+| 28 | test_point_review_records | 测试点历史版本 AI Reviewer 审核 |
+| 29 | test_point_manual_reviews | 测试点历史版本人工审核 |
+| 30 | test_point_reviewer_confirmations | AI Reviewer 多人确认 |
 
 ## 2.5 0005\_test\_case\_domain：测试用例领域
 
@@ -129,15 +126,15 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 28 | `test_case_generation_batches` | 用例生成业务批次 |
-| 29 | `test_case_batch_points` | 批次选中的测试点 |
-| 30 | `test_case_generation_batch_tasks` | 用例生成批次与 AI Task 关联 |
-| 31 | `test_case_candidates` | 用例候选主体 |
-| 32 | `test_case_versions` | 用例历史版本 |
-| 33 | `test_case_validations` | 用例校验记录 |
-| 34 | `test_case_review_records` | AI Reviewer 审核记录 |
-| 35 | `test_case_manual_reviews` | 人工审核记录 |
-| 36 | `test_case_review_confirmations` | Reviewer 确认记录 |
+| 31 | test_case_generation_batches | 用例生成业务批次 |
+| 32 | test_case_batch_points | 批次选中的测试点 |
+| 33 | test_case_generation_batch_tasks | 用例生成批次与 AI Task 关联 |
+| 34 | test_case_candidates | 用例候选主体 |
+| 35 | test_case_versions | 用例历史版本 |
+| 36 | test_case_validations | 用例校验记录 |
+| 37 | test_case_review_records | AI Reviewer 审核记录 |
+| 38 | test_case_manual_reviews | 人工审核记录 |
+| 39 | test_case_review_confirmations | Reviewer 确认记录 |
 
 ## 2.6 0006\_file\_storage：文件存储
 
@@ -145,10 +142,10 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 37 | `stored_files` | 文件元数据 |
-| 38 | `file_storage_objects` | 物理存储对象 |
-| 39 | `file_attachments` | 文件业务关联 |
-| 40 | `file_storage_configs` | 文件存储配置 |
+| 40 | stored_files | 文件元数据 |
+| 41 | file_storage_objects | 物理存储对象 |
+| 42 | file_attachments | 文件业务关联 |
+| 43 | file_storage_configs | 文件存储配置 |
 
 ## 2.7 0007\_ai\_prompt\_domain：Prompt 管理
 
@@ -156,10 +153,10 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 41 | `ai_prompt_templates` | Prompt 模板 |
-| 42 | `ai_prompt_versions` | Prompt 版本 |
-| 43 | `ai_prompt_variables` | Prompt 变量 |
-| 44 | `ai_prompt_execution_snapshots` | Prompt 执行快照 |
+| 44 | ai_prompt_templates | Prompt 模板 |
+| 45 | ai_prompt_versions | Prompt 版本 |
+| 46 | ai_prompt_variables | Prompt 变量 |
+| 47 | ai_prompt_execution_snapshots | Prompt 执行快照 |
 
 ## 2.8 0008\_audit\_system\_config：审计与系统配置
 
@@ -167,10 +164,10 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 45 | `audit_logs` | 操作审计 |
-| 46 | `organization_settings` | 组织配置 |
-| 47 | `user_preferences` | 用户偏好 |
-| 48 | `system_settings` | 平台配置 |
+| 48 | audit_logs | 操作审计 |
+| 49 | organization_settings | 组织配置 |
+| 50 | user_preferences | 用户偏好 |
+| 51 | system_settings | 平台配置 |
 
 ### 2.9 表数量核对
 
@@ -184,7 +181,7 @@
 | 0006 | 4 |
 | 0007 | 4 |
 | 0008 | 4 |
-| **合计** | **48** |
+| **合计** | **51** |
 
 `ai_usage_records` 已在 0003 中设计，0008 只复用，不重复创建。
 
