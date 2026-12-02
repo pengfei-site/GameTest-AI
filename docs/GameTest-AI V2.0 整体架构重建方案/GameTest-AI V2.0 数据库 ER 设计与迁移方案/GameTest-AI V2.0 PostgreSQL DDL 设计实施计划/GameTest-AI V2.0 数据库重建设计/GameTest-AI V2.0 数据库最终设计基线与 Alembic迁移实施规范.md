@@ -5,7 +5,7 @@
 *   **文档类型**：全库数据库整合审查
 *   **覆盖迁移**：0001～0008
 *   **目标数据库**：PostgreSQL 16+
-*   **目标表数量**：52 张
+*   **目标表数量**：53 张
 *   **旧数据库**：SQLite，实际 16 张表
 *   **当前状态**：全库整合审查中
 *   **实施限制**：当前阶段只进行设计，不修改代码、不执行 DDL、不操作 GitHub
@@ -60,7 +60,7 @@
 
 ---
 
-# 二、52 张目标表最终清单
+# 二、53 张目标表最终清单
 
 ## 2.1 0001\_identity\_organization：身份与组织
 
@@ -120,6 +120,7 @@
 | 29 | test_point_manual_reviews | 测试点历史版本人工审核 |
 | 30 | test_point_reviewer_confirmations | AI Reviewer 多人确认 |
 | 31 | test_point_validations | 测试点历史版本 Python Validator 校验记录 |
+| 32 | test_point_version_statuses | 测试点历史版本审核与质量校验状态汇总 |
 
 ## 2.5 0005\_test\_case\_domain：测试用例领域
 
@@ -127,7 +128,7 @@
 
 | 序号 | 表名 | 作用 |
 | --- | --- | --- |
-| 32 | test_case_generation_batches | 用例生成业务批次 |
+| 53 | test_case_generation_batches | 用例生成业务批次 |
 | 33 | test_case_batch_points | 批次选中的测试点 |
 | 34 | test_case_generation_batch_tasks | 用例生成批次与 AI Task 关联 |
 | 35 | test_case_candidates | 用例候选主体 |
@@ -1031,7 +1032,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 | `migration_batch_id` | 迁移批次 |
 | `migrated_at` | 迁移时间 |
 
-该映射可以作为迁移工具的临时数据，不一定进入正式 52 张业务表。
+该映射可以作为迁移工具的临时数据，不一定进入正式 53 张业务表。
 
 ## 11.5 数据真实性要求
 
@@ -1220,7 +1221,8 @@ PostgreSQL 不会自动为所有外键列创建索引。
 
 ## 15.1 表清单
 
-- [ ] 52 张表名称和领域归属一致。
+- [ ] 53 张表名称和领域归属一致。
+- [ ] test_point_histories 与 test_point_version_statuses 一对一，且状态行与版本创建事务一致。
 - [ ] 没有重复创建 ai\_usage\_records。
 - [ ] 没有遗漏 organization\_invitations。
 - [ ] 没有遗漏 test\_point\_sources。
@@ -1276,7 +1278,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 ## 16.1 已完成
 
 *   8 个领域迁移设计覆盖。
-*   52 张目标表清单建立。
+*   53 张目标表清单建立。
 *   核心业务关系已经梳理。
 *   多租户原则已经建立。
 *   多 Owner 规则已经确认。
@@ -1288,7 +1290,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 
 ## 16.2 尚未完成
 
-*   全部 52 张表的最终字段级统一核对。
+*   全部 53 张表的最终字段级统一核对。
 *   所有复合外键的最终列组合核对。
 *   全部索引与唯一约束的最终清单。
 *   所有删除策略的最终冻结。
@@ -1299,7 +1301,7 @@ PostgreSQL 不会自动为所有外键列创建索引。
 
 ## 16.3 当前结论
 
-**52 张目标表已完成领域覆盖，但尚未达到正式 DDL 冻结条件。**
+**53 张目标表已完成领域覆盖，但尚未达到正式 DDL 冻结条件。**
 
 不能因为 8 份领域文档都已经输出，就直接开始执行建表。
 
