@@ -26,6 +26,7 @@ def _request() -> ProviderCompletionRequest:
 
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_sends_chat_completion_and_parses_usage() -> None:
+    """验证 OpenAI 兼容适配器发送正确的 Chat Completions 请求，并解析回复、Token 用量及请求元数据。"""
     observed: dict[str, object] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -73,6 +74,7 @@ async def test_openai_compatible_adapter_sends_chat_completion_and_parses_usage(
 
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_maps_auth_rate_limit_and_server_errors() -> None:
+    """验证 Provider 认证失败、限流和服务端错误被映射为正确的异常及重试策略。"""
     async def run_status(status_code: int) -> None:
         adapter = OpenAICompatibleAdapter(
             transport=httpx.MockTransport(
@@ -91,6 +93,7 @@ async def test_openai_compatible_adapter_maps_auth_rate_limit_and_server_errors(
 
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_rejects_invalid_endpoint_and_response() -> None:
+    """验证 Provider endpoint 非法或响应结构无效时，适配器拒绝执行结果。"""
     adapter = OpenAICompatibleAdapter(
         transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"choices": []}))
     )
@@ -112,6 +115,7 @@ async def test_openai_compatible_adapter_rejects_invalid_endpoint_and_response()
 
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_rejects_client_errors_without_echoing_body() -> None:
+    """验证 Provider 客户端错误被安全映射，异常信息不会回显上游响应正文。"""
     adapter = OpenAICompatibleAdapter(
         transport=httpx.MockTransport(
             lambda request: httpx.Response(400, text="private-provider-error")
@@ -128,6 +132,7 @@ async def test_openai_compatible_adapter_rejects_client_errors_without_echoing_b
 
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_maps_network_errors_to_retryable_failure() -> None:
+    """验证网络异常被映射为可重试的 Provider 不可用错误。"""
     def handler(_: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("network details must not be surfaced")
 
