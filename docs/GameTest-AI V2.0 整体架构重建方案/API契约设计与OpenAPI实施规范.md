@@ -1383,16 +1383,16 @@ API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有资源
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| POST `/projects/{project_id}/test-point-batches` | 创建测试点生成批次 | 请求包含业务生成配置及幂等键；服务端创建批次、业务 Task、批次-Task 关联及可靠调度记录；不得接受 total/completed/failed 计数 |
-| GET `/projects/{project_id}/test-point-batches` | 批次列表 | 返回批次状态、服务端计数、创建时间和任务摘要；分页沿用全局分页规范 |
-| GET `/test-point-batches/{batch_id}` | 批次详情 | 返回批次及其 Task 关联摘要；校验项目和组织归属 |
-| GET `/test-point-batches/{batch_id}/tasks` | 批次任务列表 | 返回 task_id、task_role、execution_order、关联状态及 AI Task 当前摘要；Attempt 仍通过 AI Task API 查询 |
-| GET `/projects/{project_id}/test-points` | 测试点列表 | 返回主体身份、生命周期状态、current_history_id 及当前版本内容/四维状态摘要 |
-| POST `/projects/{project_id}/test-points` | 人工创建测试点 | 在一个事务内创建主体、V1、初始状态行、来源（如有）并设置 current_history_id；版本与状态行不可分开提交 |
-| GET `/test-points/{test_point_id}` | 主体详情 | 当前内容和状态必须通过 current_history_id 关联；不得把主体生命周期状态解释为审核状态 |
-| GET `/test-points/{test_point_id}/histories` | 历史版本列表 | 返回不可变版本摘要、version_number、change_type、来源批次/Task 和创建信息 |
-| GET `/test-point-histories/{history_id}` | 指定版本详情 | 返回该版本内容、来源、审核/校验记录摘要和四维状态；不自动替换为当前版本 |
-| PATCH `/test-points/{test_point_id}` | 修改测试点内容 | 必须提交 expected_current_history_id；服务端锁主体、验证乐观版本前置条件、创建新历史版本、状态行及 queued Validator 记录并原子提交；不得原地修改历史内容 |
+| POST `/api/v1/projects/{project_id}/test-point-batches` | 创建测试点生成批次 | 请求包含业务生成配置及幂等键；服务端创建批次、业务 Task、批次-Task 关联及可靠调度记录；不得接受 total/completed/failed 计数 |
+| GET `/api/v1/projects/{project_id}/test-point-batches` | 批次列表 | 返回批次状态、服务端计数、创建时间和任务摘要；分页沿用全局分页规范 |
+| GET `/api/v1/test-point-batches/{batch_id}` | 批次详情 | 返回批次及其 Task 关联摘要；校验项目和组织归属 |
+| GET `/api/v1/test-point-batches/{batch_id}/tasks` | 批次任务列表 | 返回 task_id、task_role、execution_order、关联状态及 AI Task 当前摘要；Attempt 仍通过 AI Task API 查询 |
+| GET `/api/v1/projects/{project_id}/test-points` | 测试点列表 | 返回主体身份、生命周期状态、current_history_id 及当前版本内容/四维状态摘要 |
+| POST `/api/v1/projects/{project_id}/test-points` | 人工创建测试点 | 在一个事务内创建主体、V1、初始状态行、来源（如有）并设置 current_history_id；版本与状态行不可分开提交 |
+| GET `/api/v1/test-points/{test_point_id}` | 主体详情 | 当前内容和状态必须通过 current_history_id 关联；不得把主体生命周期状态解释为审核状态 |
+| GET `/api/v1/test-points/{test_point_id}/histories` | 历史版本列表 | 返回不可变版本摘要、version_number、change_type、来源批次/Task 和创建信息 |
+| GET `/api/v1/test-point-histories/{history_id}` | 指定版本详情 | 返回该版本内容、来源、审核/校验记录摘要和四维状态；不自动替换为当前版本 |
+| PATCH `/api/v1/test-points/{test_point_id}` | 修改测试点内容 | 必须提交 expected_current_history_id；服务端锁主体、验证乐观版本前置条件、创建新历史版本、状态行及 queued Validator 记录并原子提交；不得原地修改历史内容 |
 
 **版本冲突：** expected_current_history_id 与数据库当前指针不一致时返回 HTTP 409，建议错误码 `TEST_POINT_VERSION_CONFLICT`；不自动覆盖、不静默重试。创建版本、来源、状态行或必要 Validator 入队任一步失败，整个事务回滚。
 
@@ -1402,9 +1402,9 @@ API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有资源
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/test-point-histories/{history_id}/validations` | 校验尝试历史 | 返回 validation_group_id、attempt_number、状态、Validator 版本、输入哈希、结果摘要及时间；按权限脱敏 input_snapshot |
-| POST `/test-point-histories/{history_id}/validations` | 手动重新校验 | 创建新 validation_group_id、新 trigger_event_id 和 attempt 1；不修改旧轮次 |
-| GET `/test-point-validations/{validation_id}` | 单次尝试详情 | 返回该次尝试状态和结构化结果；不得返回服务器内部秘密 |
+| GET `/api/v1/test-point-histories/{history_id}/validations` | 校验尝试历史 | 返回 validation_group_id、attempt_number、状态、Validator 版本、输入哈希、结果摘要及时间；按权限脱敏 input_snapshot |
+| POST `/api/v1/test-point-histories/{history_id}/validations` | 手动重新校验 | 创建新 validation_group_id、新 trigger_event_id 和 attempt 1；不修改旧轮次 |
+| GET `/api/v1/test-point-validations/{validation_id}` | 单次尝试详情 | 返回该次尝试状态和结构化结果；不得返回服务器内部秘密 |
 
 人工修改保存时自动建立首条 queued 记录；客户端不得另行调用“入队”来补偿保存事务。Worker 使用数据库锁领取 queued 记录；自动重试追加同一 validation_group_id 的新 attempt_number 并指向前一条记录。只有最新校验轮次的最新 attempt 最终为 passed 才算该版本校验通过；旧版本结果不得覆盖新版本状态。
 
@@ -1412,14 +1412,14 @@ API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有资源
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/test-point-histories/{history_id}/reviews` | AI Reviewer 审核记录列表 | 返回每次执行记录、review_status、原始 decision、摘要及脱敏 findings |
-| POST `/test-point-histories/{history_id}/reviews` | 创建 AI Reviewer 审核任务 | 由服务端创建业务审核 Task；返回异步资源标识，不接受客户端伪造 decision |
-| GET `/test-point-reviews/{review_record_id}` | AI Reviewer 记录详情 | 返回执行状态及原始 decision；失败/取消记录 decision 必须为空 |
-| POST `/test-point-reviews/{review_record_id}/confirmation-rounds` | 建立多人确认轮次 | 请求提交完整 reviewer_user_ids；服务端验证每位 Reviewer 当前组织成员资格及权限，在同一事务写入完整 pending 集合；集合提交后不可增删改身份 |
-| GET `/test-point-reviews/{review_record_id}/confirmation-rounds` | 确认轮次列表 | 返回轮次 ID、固定参与者集合、每人状态及聚合结果 |
-| PUT `/test-point-confirmations/{confirmation_id}` | Reviewer 提交自己的确认 | 仅允许本人对本人 pending 记录提交 approved/rejected；终态不可改写；重复请求按幂等规则处理 |
-| GET `/test-point-histories/{history_id}/manual-reviews` | 人工审核历史 | 返回追加式审核记录 |
-| POST `/test-point-histories/{history_id}/manual-reviews` | 提交人工审核 | 服务端从认证上下文确定 reviewer_user_id；客户端不能代填审核人；每次提交追加新记录 |
+| GET `/api/v1/test-point-histories/{history_id}/reviews` | AI Reviewer 审核记录列表 | 返回每次执行记录、review_status、原始 decision、摘要及脱敏 findings |
+| POST `/api/v1/test-point-histories/{history_id}/reviews` | 创建 AI Reviewer 审核任务 | 由服务端创建业务审核 Task；返回异步资源标识，不接受客户端伪造 decision |
+| GET `/api/v1/test-point-reviews/{review_record_id}` | AI Reviewer 记录详情 | 返回执行状态及原始 decision；失败/取消记录 decision 必须为空 |
+| POST `/api/v1/test-point-reviews/{review_record_id}/confirmation-rounds` | 建立多人确认轮次 | 请求提交完整 reviewer_user_ids；服务端验证每位 Reviewer 当前组织成员资格及权限，在同一事务写入完整 pending 集合；集合提交后不可增删改身份 |
+| GET `/api/v1/test-point-reviews/{review_record_id}/confirmation-rounds` | 确认轮次列表 | 返回轮次 ID、固定参与者集合、每人状态及聚合结果 |
+| PUT `/api/v1/test-point-confirmations/{confirmation_id}` | Reviewer 提交自己的确认 | 仅允许本人对本人 pending 记录提交 approved/rejected；终态不可改写；重复请求按幂等规则处理 |
+| GET `/api/v1/test-point-histories/{history_id}/manual-reviews` | 人工审核历史 | 返回追加式审核记录 |
+| POST `/api/v1/test-point-histories/{history_id}/manual-reviews` | 提交人工审核 | 服务端从认证上下文确定 reviewer_user_id；客户端不能代填审核人；每次提交追加新记录 |
 
 多人确认聚合严格为：任意 rejected 则 rejected；否则仍有 pending 则 pending；仅所有已固定 Reviewer 均 approved 才 approved；零 Reviewer 不通过。调整人员必须新建 confirmation_round_id，不得改写旧轮次。多人确认状态与 AI Reviewer 原始 decision 分离；确认 approved 不能覆盖 AI Reviewer 的 needs_changes/rejected。
 
@@ -1431,7 +1431,7 @@ API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有资源
 
 项目审核策略由 0002 的 `require_ai_review`、`require_reviewer_confirmation`、`require_manual_review` 表达，三字段全 NULL 或全非 NULL；未配置策略时 fail-closed。Validator 永远必需；策略标记为必需的审核环节必须对同一目标 history_id 明确 approved。若多人确认必需而 AI Reviewer decision 非必需，仍必须建立审核记录和完整确认轮次作为确认载体。
 
-发布资格仅供后端针对指定 `test_point_history_id` 即时派生。可提供只读资格解释端点（如 `GET /test-point-histories/{history_id}/release-eligibility`）作为诊断视图，但不能替代既有发布动作的事务内门禁；本轮不新建或重新定义发布动作。策略未配置、状态行缺失、版本归属异常、任何必需环节未通过均拒绝。既有发布动作与门禁必须同事务执行，按冻结锁顺序锁定项目主体、测试点主体、目标历史版本、状态行，并写入现有审计日志。
+发布资格仅供后端针对指定 `test_point_history_id` 即时派生。可提供只读资格解释端点（如 `GET /api/v1/test-point-histories/{history_id}/release-eligibility`）作为诊断视图，但不能替代既有发布动作的事务内门禁；本轮不新建或重新定义发布动作。策略未配置、状态行缺失、版本归属异常、任何必需环节未通过均拒绝。既有发布动作与门禁必须同事务执行，按冻结锁顺序锁定项目主体、测试点主体、目标历史版本、状态行，并写入现有审计日志。
 
 建议错误码：
 - `TEST_POINT_VERSION_CONFLICT`：当前版本指针冲突（HTTP 409）。
@@ -1446,8 +1446,8 @@ API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有资源
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| POST `/projects/{project_id}/test-point-batches/{batch_id}/regenerations` | 从一个或多个来源版本主动重新生成 | 请求明确 source_batch_id、source_ai_task_id、source_test_point_history_id 列表及生成配置；服务端创建新业务批次、新 AI Task、批次-Task 关联及逐条来源关系 |
-| GET `/ai/tasks/{task_id}/regeneration-sources` | 查询主动重新生成来源链 | 返回直接来源的批次、Task、历史版本及关系创建时间 |
+| POST `/api/v1/projects/{project_id}/test-point-batches/{batch_id}/regenerations` | 从一个或多个来源版本主动重新生成 | 请求明确 source_batch_id、source_ai_task_id、source_test_point_history_id 列表及生成配置；服务端创建新业务批次、新 AI Task、批次-Task 关联及逐条来源关系 |
+| GET `/api/v1/ai/tasks/{task_id}/regeneration-sources` | 查询主动重新生成来源链 | 返回直接来源的批次、Task、历史版本及关系创建时间 |
 
 每个新 Task 至少有一条来源；来源历史版本必须由对应来源批次和来源 Task 产生。新旧批次、Task、项目和组织归属必须匹配；来源批次创建时不得为 obsolete；来源图必须无环。新批次、Task、批次-Task 关联和所有来源行同事务提交。相同用户请求由 AI Task 幂等键保证创建幂等；来源关系唯一约束防止同一来源版本重复登记。普通技术重试仍只新增 Attempt，不调用主动重新生成 API。
 
@@ -1522,13 +1522,13 @@ API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有对象
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| POST `/projects/{project_id}/test-case-generation-batches` | 创建用例生成业务批次 | 请求包含批次名称、生成配置、选中的 test_point_id + test_point_history_id；服务端校验项目/组织归属并保存选点内容快照 |
-| GET `/projects/{project_id}/test-case-generation-batches` | 批次列表 | 返回批次状态、选点数量、候选数量及时间摘要 |
-| GET `/test-case-generation-batches/{batch_id}` | 批次详情 | 返回批次信息、选点摘要、Task 关联摘要及服务端统计 |
-| GET `/test-case-generation-batches/{batch_id}/points` | 查询批次选点 | 返回主体 ID、历史版本 ID、选择顺序和不可变输入快照 |
-| POST `/test-case-generation-batches/{batch_id}/points` | 追加选点 | 仅允许批次处于允许编辑的状态；同一主体不得在同一批次重复出现 |
-| GET `/test-case-generation-batches/{batch_id}/tasks` | 查询批次 Task | 返回业务关联角色、顺序、关联状态及 AI Task 摘要；Attempt 仍走 AI Task API |
-| GET `/test-case-generation-batches/{batch_id}/candidates` | 查询批次候选用例 | 返回候选主体、当前版本摘要及候选生命周期状态 |
+| POST `/api/v1/projects/{project_id}/test-case-generation-batches` | 创建用例生成业务批次 | 请求包含批次名称、生成配置、选中的 test_point_id + test_point_history_id；服务端校验项目/组织归属并保存选点内容快照 |
+| GET `/api/v1/projects/{project_id}/test-case-generation-batches` | 批次列表 | 返回批次状态、选点数量、候选数量及时间摘要 |
+| GET `/api/v1/test-case-generation-batches/{batch_id}` | 批次详情 | 返回批次信息、选点摘要、Task 关联摘要及服务端统计 |
+| GET `/api/v1/test-case-generation-batches/{batch_id}/points` | 查询批次选点 | 返回主体 ID、历史版本 ID、选择顺序和不可变输入快照 |
+| POST `/api/v1/test-case-generation-batches/{batch_id}/points` | 追加选点 | 仅允许批次处于允许编辑的状态；同一主体不得在同一批次重复出现 |
+| GET `/api/v1/test-case-generation-batches/{batch_id}/tasks` | 查询批次 Task | 返回业务关联角色、顺序、关联状态及 AI Task 摘要；Attempt 仍走 AI Task API |
+| GET `/api/v1/test-case-generation-batches/{batch_id}/candidates` | 查询批次候选用例 | 返回候选主体、当前版本摘要及候选生命周期状态 |
 
 批次和 AI Task 是不同业务对象，一个批次可以关联多个 AI Task。普通技术重试只在原 Task 下创建新 Attempt，不创建新批次或新批次任务关联；补充生成/用户主动重新生成等新业务活动按真实业务动作创建相应 Task 并新增关联。批次任务关联使用 DDL 的 `task_role`、`execution_order`、`relation_status`；字段字典中的 `task_id`/`relation_type` 不作为第二套 API 字段。
 
@@ -1538,11 +1538,11 @@ API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有对象
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/projects/{project_id}/test-case-candidates` | 候选用例列表 | 返回主体 ID、来源批次、生命周期状态、current_version_id 及当前版本摘要 |
-| GET `/test-case-candidates/{candidate_id}` | 候选详情 | 主体状态与版本内容分开返回；当前内容通过 current_version_id 关联 |
-| GET `/test-case-candidates/{candidate_id}/versions` | 版本历史列表 | 返回 version_number、change_type、change_summary、source_task_id 和创建信息 |
-| GET `/test-case-versions/{version_id}` | 指定版本详情 | 返回该版本完整结构化内容；不自动替换为当前版本 |
-| PATCH `/test-case-candidates/{candidate_id}` | 修改用例内容 | 必须提交 expected_current_version_id；服务端创建新版本并推进 current_version_id，不允许原地覆盖历史版本 |
+| GET `/api/v1/projects/{project_id}/test-case-candidates` | 候选用例列表 | 返回主体 ID、来源批次、生命周期状态、current_version_id 及当前版本摘要 |
+| GET `/api/v1/test-case-candidates/{candidate_id}` | 候选详情 | 主体状态与版本内容分开返回；当前内容通过 current_version_id 关联 |
+| GET `/api/v1/test-case-candidates/{candidate_id}/versions` | 版本历史列表 | 返回 version_number、change_type、change_summary、source_task_id 和创建信息 |
+| GET `/api/v1/test-case-versions/{version_id}` | 指定版本详情 | 返回该版本完整结构化内容；不自动替换为当前版本 |
+| PATCH `/api/v1/test-case-candidates/{candidate_id}` | 修改用例内容 | 必须提交 expected_current_version_id；服务端创建新版本并推进 current_version_id，不允许原地覆盖历史版本 |
 
 版本内容 DTO 以当前 0005 DDL 设计稿为暂定映射基线：`title`、`preconditions`、`steps`、`expected_results`、`priority`、`tags`、`case_content`、`change_type`、`change_summary`、`source_task_id`。JSONB 的 `steps`、`expected_results`、`tags`、`case_content` 必须由统一 Pydantic v2 Schema 定义；字段字典旧字段不直接暴露为兼容别名。
 
@@ -1552,9 +1552,9 @@ API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有对象
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/test-case-versions/{version_id}/validations` | 查询校验历史 | 返回指定版本的校验记录、校验器信息、状态、摘要、结果详情及时间 |
-| GET `/test-case-validations/{validation_id}` | 校验记录详情 | 返回单次执行结果；敏感输入按权限脱敏 |
-| POST `/test-case-versions/{version_id}/validations` | 手动重新校验 | 仅在重试分组/幂等字段设计冻结后开放；创建新的校验业务轮次，不得覆盖历史记录 |
+| GET `/api/v1/test-case-versions/{version_id}/validations` | 查询校验历史 | 返回指定版本的校验记录、校验器信息、状态、摘要、结果详情及时间 |
+| GET `/api/v1/test-case-validations/{validation_id}` | 校验记录详情 | 返回单次执行结果；敏感输入按权限脱敏 |
+| POST `/api/v1/test-case-versions/{version_id}/validations` | 手动重新校验 | 仅在重试分组/幂等字段设计冻结后开放；创建新的校验业务轮次，不得覆盖历史记录 |
 
 **已冻结业务要求：** 人工修改创建新版本后自动进入待校验状态；版本创建与 Validator 入队记录必须同一数据库事务提交；Validator 异步执行；失败、取消、重试均保留历史；最新校验轮次最终 passed 才能认定该版本校验通过；Worker 需要行锁与 `SKIP LOCKED`，重复触发需幂等。
 
@@ -1564,9 +1564,9 @@ API DTO 使用稳定业务字段，不直接序列化 ORM/DDL 行。所有对象
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/test-case-versions/{version_id}/reviews` | 查询 AI Reviewer 历史 | 返回执行状态、decision、review_summary、findings 摘要及模型/Prompt 版本信息 |
-| POST `/test-case-versions/{version_id}/reviews` | 发起 AI Reviewer | 服务端创建审核业务 Task 并绑定指定版本；客户端不能提交或伪造审核结论 |
-| GET `/test-case-review-records/{review_record_id}` | 审核记录详情 | 返回指定审核执行及其 decision；失败/取消不解释为业务拒绝 |
+| GET `/api/v1/test-case-versions/{version_id}/reviews` | 查询 AI Reviewer 历史 | 返回执行状态、decision、review_summary、findings 摘要及模型/Prompt 版本信息 |
+| POST `/api/v1/test-case-versions/{version_id}/reviews` | 发起 AI Reviewer | 服务端创建审核业务 Task 并绑定指定版本；客户端不能提交或伪造审核结论 |
+| GET `/api/v1/test-case-review-records/{review_record_id}` | 审核记录详情 | 返回指定审核执行及其 decision；失败/取消不解释为业务拒绝 |
 
 DDL 的执行状态与业务结论分开：`status` 为 pending/running/completed/failed/canceled；`decision` 为 approved/rejected/needs_revision/warning。仅 status=completed 才有有效审核结论；warning 不得被 API 静默映射成 approved。每条记录固定关联一个 candidate_id + version_id；若记录 AI Task、Attempt、Model Config、Prompt Version，必须验证这些执行上下文的组织/项目归属一致。普通 Task 技术重试仍沿用原 Task 并追加 Attempt，审核记录必须能明确指向实际执行 Attempt。
 
@@ -1574,10 +1574,10 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/test-case-versions/{version_id}/manual-reviews` | 查询人工审核历史 | 返回追加式审核记录、审核人身份/名称快照、decision 和意见 |
-| POST `/test-case-versions/{version_id}/manual-reviews` | 提交人工审核 | 服务端从认证上下文确定 reviewer_user_id；客户端不能代填审核人；每次提交新增记录 |
-| GET `/test-case-versions/{version_id}/reviewer-confirmations` | 查询 Reviewer 确认历史 | 返回每次确认、关联 review_record_id（如有）、确认人和结论 |
-| POST `/test-case-versions/{version_id}/reviewer-confirmations` | 提交 Reviewer 确认 | 服务端确定 confirmed_by_user_id；如提供 review_record_id，必须验证它属于同组织、项目、候选主体和同一版本 |
+| GET `/api/v1/test-case-versions/{version_id}/manual-reviews` | 查询人工审核历史 | 返回追加式审核记录、审核人身份/名称快照、decision 和意见 |
+| POST `/api/v1/test-case-versions/{version_id}/manual-reviews` | 提交人工审核 | 服务端从认证上下文确定 reviewer_user_id；客户端不能代填审核人；每次提交新增记录 |
+| GET `/api/v1/test-case-versions/{version_id}/reviewer-confirmations` | 查询 Reviewer 确认历史 | 返回每次确认、关联 review_record_id（如有）、确认人和结论 |
+| POST `/api/v1/test-case-versions/{version_id}/reviewer-confirmations` | 提交 Reviewer 确认 | 服务端确定 confirmed_by_user_id；如提供 review_record_id，必须验证它属于同组织、项目、候选主体和同一版本 |
 
 人工审核 decision 当前 DDL 值为 approved/rejected/needs_revision；Reviewer 确认 decision 为 confirmed/rejected/re_review/needs_revision。二者是不同动作，不合并为一个状态字段。每次提交追加新记录，不覆盖历史。Reviewer 确认可以关联 AI Reviewer 记录，也可以为空，这是当前 DDL 的可空设计；是否必须关联、是否允许多人、同一用户能否重复确认、撤销/重新确认如何处理仍待业务冻结。
 
@@ -1671,15 +1671,15 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| POST `/files` | 创建上传文件记录 | 请求包含原始文件名、分类、MIME 声明、预期大小等元数据；服务端确定 organization_id、uploaded_by、upload_source 和文件 ID，创建 uploading 文件及待写入物理对象 |
-| PUT `/files/{file_id}/content` | 上传文件内容 | 采用服务端流式上传，或返回一次性、短时有效的受限上传目标；不得将长期对象存储凭据交给客户端 |
-| POST `/files/{file_id}/complete` | 完成上传与校验 | 服务端校验真实大小、SHA-256、物理对象状态及必要安全扫描；成功后才允许文件进入 available，失败保留失败记录 |
-| GET `/files` | 文件列表 | 按认证组织、分类、状态和创建时间分页；不得允许客户端指定其他组织 |
-| GET `/files/{file_id}` | 文件详情 | 返回文件元数据、状态、删除窗口及可见附件摘要 |
-| GET `/files/{file_id}/download` | 下载文件 | 服务端校验组织、文件状态、业务对象权限；仅对 available 且存在可访问授权路径的文件提供下载 |
-| GET `/files/{file_id}/attachments` | 查询文件关联 | 返回该文件当前附件关联摘要 |
-| POST `/files/{file_id}/attachments` | 建立业务附件关联 | 请求包含受控 resource_type、resource_id、attachment_role、可选展示名/排序；服务端验证业务对象存在、组织一致、操作者权限及文件 available |
-| DELETE `/file-attachments/{attachment_id}` | 解除附件关联 | 仅解除指定关联，不直接删除物理文件；解除后若无其他有效引用且无运行中处理任务，服务端可在同一生命周期规则下将文件转入 pending_delete |
+| POST `/api/v1/files` | 创建上传文件记录 | 请求包含原始文件名、分类、MIME 声明、预期大小等元数据；服务端确定 organization_id、uploaded_by、upload_source 和文件 ID，创建 uploading 文件及待写入物理对象 |
+| PUT `/api/v1/files/{file_id}/content` | 上传文件内容 | 采用服务端流式上传，或返回一次性、短时有效的受限上传目标；不得将长期对象存储凭据交给客户端 |
+| POST `/api/v1/files/{file_id}/complete` | 完成上传与校验 | 服务端校验真实大小、SHA-256、物理对象状态及必要安全扫描；成功后才允许文件进入 available，失败保留失败记录 |
+| GET `/api/v1/files` | 文件列表 | 按认证组织、分类、状态和创建时间分页；不得允许客户端指定其他组织 |
+| GET `/api/v1/files/{file_id}` | 文件详情 | 返回文件元数据、状态、删除窗口及可见附件摘要 |
+| GET `/api/v1/files/{file_id}/download` | 下载文件 | 服务端校验组织、文件状态、业务对象权限；仅对 available 且存在可访问授权路径的文件提供下载 |
+| GET `/api/v1/files/{file_id}/attachments` | 查询文件关联 | 返回该文件当前附件关联摘要 |
+| POST `/api/v1/files/{file_id}/attachments` | 建立业务附件关联 | 请求包含受控 resource_type、resource_id、attachment_role、可选展示名/排序；服务端验证业务对象存在、组织一致、操作者权限及文件 available |
+| DELETE `/api/v1/file-attachments/{attachment_id}` | 解除附件关联 | 仅解除指定关联，不直接删除物理文件；解除后若无其他有效引用且无运行中处理任务，服务端可在同一生命周期规则下将文件转入 pending_delete |
 
 0006 没有独立上传会话表，因此本轮不承诺可恢复分片上传、持久化 multipart session 或独立上传任务资源。上传初始化记录以 `stored_files` 和 `file_storage_objects` 表达；分片/断点续传如确有需求，须另行评估持久化模型，不能在 API 中虚构数据库状态。上传完成前不得建立可供业务使用的有效附件。
 
@@ -1687,9 +1687,9 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| DELETE `/files/{file_id}` | 发起逻辑删除 | 仅在无有效附件引用且无运行中处理任务时，将文件转入 pending_delete；同一事务写入 deleted_at、delete_grace_period_seconds、physical_delete_after |
-| POST `/files/{file_id}/restore` | 恢复待删除文件 | 仅在 deleted_at <= 当前数据库时间 < physical_delete_after，且所有物理对象均未进入 deleting/deleted 时允许；恢复为 available 并清空本轮期限字段，不自动重建附件 |
-| GET `/files/{file_id}/deletion` | 查询删除窗口 | 返回 pending_delete 状态、请求时间、期限秒数快照和截止时间；不暴露 Worker 租约及物理对象内部细节 |
+| DELETE `/api/v1/files/{file_id}` | 发起逻辑删除 | 仅在无有效附件引用且无运行中处理任务时，将文件转入 pending_delete；同一事务写入 deleted_at、delete_grace_period_seconds、physical_delete_after |
+| POST `/api/v1/files/{file_id}/restore` | 恢复待删除文件 | 仅在 deleted_at <= 当前数据库时间 < physical_delete_after，且所有物理对象均未进入 deleting/deleted 时允许；恢复为 available 并清空本轮期限字段，不自动重建附件 |
+| GET `/api/v1/files/{file_id}/deletion` | 查询删除窗口 | 返回 pending_delete 状态、请求时间、期限秒数快照和截止时间；不暴露 Worker 租约及物理对象内部细节 |
 
 **删除期限与恢复规则（严格沿用已冻结定义）：**
 
@@ -1707,11 +1707,11 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/file-storage-configs` | 查询可管理的存储配置 | 仅返回当前管理员有权管理的组织级配置及可见平台默认配置；凭据只返回是否已配置/引用状态，不返回秘密 |
-| POST `/file-storage-configs` | 新建存储配置 | 仅授权管理员；服务端校验作用域、后端类型、默认配置唯一性和凭据引用 |
-| PATCH `/file-storage-configs/{config_id}` | 修改存储配置 | 不允许修改后使既有物理对象失去可定位能力；凭据轮换不得回显旧值 |
-| POST `/file-storage-configs/{config_id}/test` | 测试连接 | 返回脱敏的连接结果；不得输出凭据或完整内部异常 |
-| POST `/file-storage-configs/{config_id}/deactivate` | 停用配置 | 存在仍使用该配置的物理对象时拒绝停用，或先完成明确的迁移流程；不能破坏历史文件定位 |
+| GET `/api/v1/file-storage-configs` | 查询可管理的存储配置 | 仅返回当前管理员有权管理的组织级配置及可见平台默认配置；凭据只返回是否已配置/引用状态，不返回秘密 |
+| POST `/api/v1/file-storage-configs` | 新建存储配置 | 仅授权管理员；服务端校验作用域、后端类型、默认配置唯一性和凭据引用 |
+| PATCH `/api/v1/file-storage-configs/{config_id}` | 修改存储配置 | 不允许修改后使既有物理对象失去可定位能力；凭据轮换不得回显旧值 |
+| POST `/api/v1/file-storage-configs/{config_id}/test` | 测试连接 | 返回脱敏的连接结果；不得输出凭据或完整内部异常 |
+| POST `/api/v1/file-storage-configs/{config_id}/deactivate` | 停用配置 | 存在仍使用该配置的物理对象时拒绝停用，或先完成明确的迁移流程；不能破坏历史文件定位 |
 
 存储配置管理属于高权限管理能力；平台级配置仅由平台管理权限操作，组织级配置仅由该组织具备相应权限的管理员操作。默认配置在平台级和组织级分别保证唯一，组织级配置优先级高于平台级默认配置。API 不提供物理副本任意删除、租约修改或 Worker 重试次数修改端点，这些属于内部 Worker/运维能力。
 
@@ -1800,12 +1800,12 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/prompt-templates` | 查询可用模板 | 按当前组织权限返回组织模板和可用平台模板；支持 scene、状态及分页过滤；不得允许客户端伪造 organization_id |
-| POST `/prompt-templates` | 创建组织模板 | 当前组织内授权管理员操作；服务端确定 organization_id 和 scope=organization；平台模板不得通过此端点创建 |
-| GET `/prompt-templates/{template_id}` | 模板详情 | 返回模板元数据、当前发布版本摘要及可见权限，不返回 Secret |
-| PATCH `/prompt-templates/{template_id}` | 修改模板元数据 | 仅允许修改名称、描述等主体元数据；不得借此修改 Prompt 正文或版本内容 |
-| POST `/prompt-templates/{template_id}/disable` | 停用模板 | 阻止新任务选择该模板；历史快照和版本仍可读取 |
-| POST `/prompt-templates/{template_id}/archive` | 归档模板 | 归档不物理删除版本、变量或执行快照；不得影响历史追溯 |
+| GET `/api/v1/prompt-templates` | 查询可用模板 | 按当前组织权限返回组织模板和可用平台模板；支持 scene、状态及分页过滤；不得允许客户端伪造 organization_id |
+| POST `/api/v1/prompt-templates` | 创建组织模板 | 当前组织内授权管理员操作；服务端确定 organization_id 和 scope=organization；平台模板不得通过此端点创建 |
+| GET `/api/v1/prompt-templates/{template_id}` | 模板详情 | 返回模板元数据、当前发布版本摘要及可见权限，不返回 Secret |
+| PATCH `/api/v1/prompt-templates/{template_id}` | 修改模板元数据 | 仅允许修改名称、描述等主体元数据；不得借此修改 Prompt 正文或版本内容 |
+| POST `/api/v1/prompt-templates/{template_id}/disable` | 停用模板 | 阻止新任务选择该模板；历史快照和版本仍可读取 |
+| POST `/api/v1/prompt-templates/{template_id}/archive` | 归档模板 | 归档不物理删除版本、变量或执行快照；不得影响历史追溯 |
 
 平台模板的创建、修改、停用、归档必须使用平台管理权限；组织模板操作必须验证 active Membership 和对应组织权限。组织用户不能修改平台模板，也不能通过传入其他 organization_id 越权创建或读取模板。
 
@@ -1813,14 +1813,14 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/prompt-templates/{template_id}/versions` | 版本列表 | 按 version_number 排序，返回版本状态、变更说明、创建/发布时间 |
-| POST `/prompt-templates/{template_id}/versions` | 创建 Draft | 创建新的 version_number；版本号由服务端在模板行锁事务内分配，客户端不得指定或复用 |
-| GET `/prompt-versions/{version_id}` | 版本详情 | 返回有权限查看的 Prompt 正文、Schema、模型参数和变量定义；敏感信息按权限控制 |
-| PATCH `/prompt-versions/{version_id}` | 修改 Draft | 仅 draft 可修改；published/retired 均拒绝原地修改；使用 expected_content_hash 或等价并发条件防止覆盖 |
-| GET `/prompt-versions/{version_id}/variables` | 查询版本变量 | 变量集合仅属于指定版本；返回敏感级别与校验规则，不返回实际执行值 |
-| POST `/prompt-versions/{version_id}/variables` | 新增变量 | 仅 draft 可变更；检查 variable_key 唯一、data_type、默认值及 validation_schema |
-| PATCH `/prompt-variables/{variable_id}` | 修改变量定义 | 仅所属版本为 draft 时允许；不得改变已发布版本变量 |
-| DELETE `/prompt-variables/{variable_id}` | 删除 Draft 变量 | 仅 draft 可删除；已发布版本变量不可删除 |
+| GET `/api/v1/prompt-templates/{template_id}/versions` | 版本列表 | 按 version_number 排序，返回版本状态、变更说明、创建/发布时间 |
+| POST `/api/v1/prompt-templates/{template_id}/versions` | 创建 Draft | 创建新的 version_number；版本号由服务端在模板行锁事务内分配，客户端不得指定或复用 |
+| GET `/api/v1/prompt-versions/{version_id}` | 版本详情 | 返回有权限查看的 Prompt 正文、Schema、模型参数和变量定义；敏感信息按权限控制 |
+| PATCH `/api/v1/prompt-versions/{version_id}` | 修改 Draft | 仅 draft 可修改；published/retired 均拒绝原地修改；使用 expected_content_hash 或等价并发条件防止覆盖 |
+| GET `/api/v1/prompt-versions/{version_id}/variables` | 查询版本变量 | 变量集合仅属于指定版本；返回敏感级别与校验规则，不返回实际执行值 |
+| POST `/api/v1/prompt-versions/{version_id}/variables` | 新增变量 | 仅 draft 可变更；检查 variable_key 唯一、data_type、默认值及 validation_schema |
+| PATCH `/api/v1/prompt-variables/{variable_id}` | 修改变量定义 | 仅所属版本为 draft 时允许；不得改变已发布版本变量 |
+| DELETE `/api/v1/prompt-variables/{variable_id}` | 删除 Draft 变量 | 仅 draft 可删除；已发布版本变量不可删除 |
 
 版本号唯一约束为 `UNIQUE (template_id, version_number)`。创建版本时必须锁定模板主体并分配下一个版本号，避免并发创建重复版本。Prompt 正文、输出 Schema、模型参数、变量定义快照及 content hash 应在版本发布后不可变；如需调整必须创建新版本。
 
@@ -1828,10 +1828,10 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| POST `/prompt-versions/{version_id}/publish` | 发布指定版本 | 事务锁定模板主体，校验模板可用、版本归属、Prompt 正文、变量定义、输出 Schema、模型参数及发布权限，再更新当前发布版本指针 |
-| POST `/prompt-templates/{template_id}/rollback` | 回滚到历史版本 | 请求指定目标 version_id；必须验证目标版本属于该模板且内容完整；回滚只改变发布指针/发布生命周期，不修改历史正文 |
-| POST `/prompt-versions/{version_id}/preview` | 预览渲染结果 | 不创建正式 AI Task/Attempt，不产生正式执行快照；对输入变量执行相同类型、必填和 Schema 校验；默认不持久化原始敏感输入 |
-| GET `/prompt-templates/{template_id}/publication` | 查询当前发布状态 | 返回当前发布版本及发布时间；不将当前指针误作历史任务使用版本 |
+| POST `/api/v1/prompt-versions/{version_id}/publish` | 发布指定版本 | 事务锁定模板主体，校验模板可用、版本归属、Prompt 正文、变量定义、输出 Schema、模型参数及发布权限，再更新当前发布版本指针 |
+| POST `/api/v1/prompt-templates/{template_id}/rollback` | 回滚到历史版本 | 请求指定目标 version_id；必须验证目标版本属于该模板且内容完整；回滚只改变发布指针/发布生命周期，不修改历史正文 |
+| POST `/api/v1/prompt-versions/{version_id}/preview` | 预览渲染结果 | 不创建正式 AI Task/Attempt，不产生正式执行快照；对输入变量执行相同类型、必填和 Schema 校验；默认不持久化原始敏感输入 |
+| GET `/api/v1/prompt-templates/{template_id}/publication` | 查询当前发布状态 | 返回当前发布版本及发布时间；不将当前指针误作历史任务使用版本 |
 
 发布事务建议按以下顺序执行：锁模板主体 → 校验调用者发布权限 → 校验模板状态和目标版本归属 → 校验 Prompt 正文/变量/输出 Schema/模型参数 → 校验内容哈希 → 更新版本发布状态和发布时间/发布人 → 更新模板当前发布版本指针 → 写审计记录 → 提交。并发发布必须串行化。
 
@@ -1843,9 +1843,9 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/ai-tasks/{task_id}/prompt-snapshots` | 查询 Task 的 Prompt 快照 | 按当前任务权限返回模板/版本引用、输入摘要、有效参数摘要、创建时间和脱敏状态；敏感原文需额外授权 |
-| GET `/prompt-execution-snapshots/{snapshot_id}` | 查询指定执行快照 | 验证快照、Task、组织及 Attempt 的归属；默认只返回脱敏数据和摘要 |
-| POST `/ai-tasks/{task_id}/prompt-preview` | Task 上下文预览 | 仅用于创建正式执行前校验，不启动模型调用；不得改变 Task 已固定的执行上下文 |
+| GET `/api/v1/ai-tasks/{task_id}/prompt-snapshots` | 查询 Task 的 Prompt 快照 | 按当前任务权限返回模板/版本引用、输入摘要、有效参数摘要、创建时间和脱敏状态；敏感原文需额外授权 |
+| GET `/api/v1/prompt-execution-snapshots/{snapshot_id}` | 查询指定执行快照 | 验证快照、Task、组织及 Attempt 的归属；默认只返回脱敏数据和摘要 |
+| POST `/api/v1/ai-tasks/{task_id}/prompt-preview` | Task 上下文预览 | 仅用于创建正式执行前校验，不启动模型调用；不得改变 Task 已固定的执行上下文 |
 
 正式业务流程（例如需求分析、测试点生成、测试用例生成）创建 AI Task/Attempt 时，由服务端按场景选择模板、固定 Prompt 版本、验证变量并生成快照。不得开放绕过具体业务流程的通用 Task 创建接口。
 
@@ -1985,8 +1985,8 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/audit-logs` | 查询当前授权范围的审计记录 | 支持 action、actor_user_id、resource_type、resource_id、result、request_id、correlation_id、task_id、时间范围及游标分页；组织范围从已验证上下文派生 |
-| GET `/audit-logs/{audit_log_id}` | 查询单条审计记录 | 验证平台/组织审计权限；返回脱敏 metadata |
+| GET `/api/v1/audit-logs` | 查询当前授权范围的审计记录 | 支持 action、actor_user_id、resource_type、resource_id、result、request_id、correlation_id、task_id、时间范围及游标分页；组织范围从已验证上下文派生 |
+| GET `/api/v1/audit-logs/{audit_log_id}` | 查询单条审计记录 | 验证平台/组织审计权限；返回脱敏 metadata |
 
 约束：
 
@@ -2016,10 +2016,10 @@ Usage DTO 暂按 0003 DDL/API 白名单：组织、Task、Attempt、Provider/Mod
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/organizations/{organization_id}/settings` | 查询当前组织允许查看的配置 | 仅返回当前组织授权可见键；敏感值返回脱敏状态/Secret 引用摘要 |
-| GET `/organizations/{organization_id}/settings/{setting_key}` | 查询单项配置 | 服务端确认配置键允许组织管理/读取 |
-| PUT `/organizations/{organization_id}/settings/{setting_key}` | 创建或替换单项配置 | 请求含 setting_value 和可选 expected_updated_at/version；服务端确定 organization_id/updated_by |
-| DELETE `/organizations/{organization_id}/settings/{setting_key}` | 删除组织覆盖项 | 仅对明确允许删除并回退平台默认值的配置键开放 |
+| GET `/api/v1/organizations/{organization_id}/settings` | 查询当前组织允许查看的配置 | 仅返回当前组织授权可见键；敏感值返回脱敏状态/Secret 引用摘要 |
+| GET `/api/v1/organizations/{organization_id}/settings/{setting_key}` | 查询单项配置 | 服务端确认配置键允许组织管理/读取 |
+| PUT `/api/v1/organizations/{organization_id}/settings/{setting_key}` | 创建或替换单项配置 | 请求含 setting_value 和可选 expected_updated_at/version；服务端确定 organization_id/updated_by |
+| DELETE `/api/v1/organizations/{organization_id}/settings/{setting_key}` | 删除组织覆盖项 | 仅对明确允许删除并回退平台默认值的配置键开放 |
 
 写入必须验证 active Membership、配置管理权限、setting_key 注册表、JSON Schema、配置分类和可覆盖范围。配置更新和对应审计记录应在同一事务中完成。组织配置不得覆盖平台强制安全策略、认证策略、权限模型或计费边界；未知配置键默认拒绝。
 
@@ -2027,8 +2027,8 @@ Usage DTO 暂按 0003 DDL/API 白名单：组织、Task、Attempt、Provider/Mod
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/users/me/preferences` | 查询当前用户偏好 | 仅访问当前 Session 对应 User；无记录时返回经确认的应用默认值 |
-| PUT `/users/me/preferences` | 创建或整体更新偏好 | 仅允许 theme、language、timezone、density 和白名单 preferences；不接受 user_id、角色、权限或 Secret |
+| GET `/api/v1/users/me/preferences` | 查询当前用户偏好 | 仅访问当前 Session 对应 User；无记录时返回经确认的应用默认值 |
+| PUT `/api/v1/users/me/preferences` | 创建或整体更新偏好 | 仅允许 theme、language、timezone、density 和白名单 preferences；不接受 user_id、角色、权限或 Secret |
 
 theme 仅允许 system/light/dark；density 仅允许 comfortable/compact。timezone 使用 IANA 名称，不得根据 IP 强制覆盖用户选择。preferences 必须通过白名单和版本化 Schema 校验，不得存权限、Token、API Key、安全策略或组织业务数据。用户只能修改自己的偏好；组织管理员不得通过普通组织设置强制覆盖用户主题。
 
@@ -2036,9 +2036,9 @@ theme 仅允许 system/light/dark；density 仅允许 comfortable/compact。time
 
 | Method / Path | 用途 | 请求/响应边界 |
 |---|---|---|
-| GET `/admin/system-settings` | 查询平台配置 | 仅平台配置读取权限；敏感值只返回脱敏状态或 Secret 引用 |
-| GET `/admin/system-settings/{setting_key}` | 查询单项平台配置 | 不回显 Secret 明文 |
-| PUT `/admin/system-settings/{setting_key}` | 修改平台配置 | 仅平台管理员/对应权限；校验 is_editable、Schema、部署级覆盖和生效策略；写入审计 |
+| GET `/api/v1/admin/system-settings` | 查询平台配置 | 仅平台配置读取权限；敏感值只返回脱敏状态或 Secret 引用 |
+| GET `/api/v1/admin/system-settings/{setting_key}` | 查询单项平台配置 | 不回显 Secret 明文 |
+| PUT `/api/v1/admin/system-settings/{setting_key}` | 修改平台配置 | 仅平台管理员/对应权限；校验 is_editable、Schema、部署级覆盖和生效策略；写入审计 |
 
 `is_editable=false` 的配置不能通过普通管理 API 修改。平台配置变更必须校验平台权限、配置键注册表和 Schema；不得由普通组织管理员访问或修改。部署级环境变量/密钥注入和不可覆盖的安全基线优先于数据库平台配置。配置更新后按类别执行缓存失效，并明确即时生效或仅新任务生效。
 
@@ -2142,3 +2142,132 @@ API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。
 | Pydantic/OpenAPI/服务/审计写入/报表/自动化测试 | 未实施 | 本轮仅完成设计文档第一轮，不代表审计或配置服务已实现 |
 
 **本轮边界：** API-01 / 0008 第一轮字段核对完成（设计文档层面）。0008 仍为 4 张新表；0003 `ai_usage_records` 继续复用，不重复建表。DDL/字典字段统一、Usage 归属复合约束、审计保留/防篡改、配置变更可靠审计和 AU/US/OR/SY/AIU 待决事项仍阻断最终冻结。未执行真实 PostgreSQL DDL、Alembic、审计写入服务、配置管理服务、Usage 报表、Pydantic/OpenAPI 生成或自动化测试。
+
+
+## 19. API-01 全领域合并核验记录（0001～0008）
+
+**核验分支：** `release/v2.0.0`  
+**核验日期：** 2026-12-02  
+**核验范围：** 0001～0008 DDL 设计稿、字段字典第一至第五部分、全库字段约束总矩阵、最终 ER 第九部分、最终业务规则第十部分、核心业务规则、阶段 0 审查清单及本 API 契约第 11～18 节。  
+**核验结论：** 八个领域第一轮 API 字段核对均已完成；全领域合并核验发现并修正了部分文档基线残留，但仍存在多个结构/业务阻断项。**API-01 当前不能标记为最终冻结或验收通过，阶段 0 仍不得进入阶段 1。**
+
+### 19.1 当前全库表数量基线（统一为 54 张）
+
+经逐一读取 0001～0008 DDL 设计稿及 ER 第九部分，当前目标表数量为：
+
+| 迁移领域 | 表数 | 核验结果 |
+|---|---:|---|
+| 0001 身份与组织 | 10 | 与 DDL 一致 |
+| 0002 项目与需求 | 6 | 与 DDL 一致 |
+| 0003 AI 平台与任务 | 6 | 与 DDL 一致 |
+| 0004 测试点 | 11 | 含 `ai_task_regeneration_sources` |
+| 0005 测试用例 | 9 | 与 DDL 一致 |
+| 0006 文件存储 | 4 | 与 DDL 一致 |
+| 0007 AI Prompt | 4 | 与 DDL 一致 |
+| 0008 审计与系统配置 | 4 | Usage 继续复用 0003，不重复建表 |
+| **合计** | **54** | **当前有效设计基线** |
+
+已修正文档残留：
+- 全库字段字典第六部分原写 53 张、0004 写 10 张，已更新为 54 张、0004 写 11 张，并补入 `ai_task_regeneration_sources`。
+- 最终业务规则第十部分原写 48/47 张、文件删除 24 小时建议，已更新当前基线为 54 张，并以已确认的 7 天可配置规则覆盖旧建议。
+- ER 第九部分、0004 DDL、0003～0004 字段字典第二部分及阶段 0 后续修订记录已使用 54 张/0004 11 张。
+- 54 张是设计目标表数，不代表数据库已建成或迁移已执行。
+
+### 19.2 API 路径与版本前缀一致性
+
+全局 API 规范在第 2.1 节规定版本化路径前缀为 `/api/v1`。此前第 14～18 节部分资源端点只写相对路径，容易被误读为无版本路由。本次已将第 14～18 节中明确列出的 HTTP 方法路径统一补全为 `/api/v1/...`。
+
+约束：
+1. 新增 API 端点必须完整写出 `/api/v1`，不得混用相对路径和完整路径。
+2. 第 13 节的 `POST /ai/tasks` 是“禁止开放通用 Task 创建接口”的反例，不是可实现路由；真实业务创建入口仍由各业务域提供。
+3. 所有资源查询仍必须从认证 Session 和已验证的组织上下文派生租户范围；客户端传入 organization_id 不能作为授权依据。
+4. 路径统一仅修正文档表达，不代表 OpenAPI 文件或服务路由已经生成。
+
+### 19.3 跨领域关键关系与阻断清单
+
+| 编号 | 严重级别 | 跨领域问题 | 当前结论与必须完成事项 |
+|---|---|---|---|
+| MERGE-01 | **阻断** | Prompt Snapshot 与 Attempt 基数冲突 | 0007 DDL 定义必填 attempt_id 和 UNIQUE(attempt_id)，倾向每 Attempt 一条快照；重试示例又为每个新 Attempt 创建新快照并用 source_snapshot_id 指向原始快照，而 ER/业务文字又出现“Attempt 复用同一快照”的表述。必须在每 Attempt 快照行与跨 Attempt 共享快照/执行引用模型之间明确选择；同步 0003 Attempt、0007 Snapshot DDL、字段字典、API 和重试规则。未确认前不擅自删 UNIQUE 或增加引用表。 |
+| MERGE-02 | **阻断** | 多租户复合外键未形成可执行的全库闭环 | ER 第九部分明确部分关键复合关系，但矩阵声明并非全部外键；多个 DDL 仍保留单列 FK 或将复合 FK 留作建议。需逐表列出父表候选键、子表 FK 列、组织/项目一致性、平台级 NULL 作用域处理、ON DELETE 行为，并验证 PostgreSQL 可创建顺序。 |
+| MERGE-03 | **阻断** | AI Task/Attempt/Usage/Provider/Model 归属约束不完整 | 0003 已明确 Attempt 与 Task 同组织、Usage 每次真实模型调用一条、Attempt 可有多条 Usage、Provider/Model 必须一致；仍需落地 Attempt→Task、Attempt→Model/Provider、Usage→Attempt/Task/Model/Provider 的复合约束，并保证 Model 属于 Provider、组织或平台作用域正确。Usage 不得对 attempt_id 加 UNIQUE。 |
+| MERGE-04 | **阻断** | AI 调度可靠性字段与 API 行为尚未闭环 | 0003 的 Worker lease、heartbeat、timeout、retry、redelivery、Transactional Outbox、Task current_attempt_id 等仍有缺口。业务 API 创建 Task、批次关联、队列投递必须原子可靠；不得只靠进程内回调或客户端轮询弥补。 |
+| MERGE-05 | **阻断** | 需求分析结果、Job、文档当前指针与问题门禁必须一致 | Job 固定绑定组织/项目/文档/版本；一个 Job 最多一条最终 Analysis；只有最新成功完成 Analysis 切换 current pointer。测试点生成只读取当前有效 Analysis，且该 Analysis 所有 Open Questions 的最新 revision 必须全部为 confirmed；pending/rejected/deferred/needs_more_information 均阻断。必须由服务端在一致性事务/锁协议下校验，不得由前端过滤或只检查问题总数。 |
+| MERGE-06 | **阻断** | 测试点审核策略与测试用例审核策略不可混用 | 0004 测试点已有 Validator、AI Reviewer、多人确认、人工审核及项目级发布门禁；0005 测试用例仍有 Reviewer 确认参与者/轮次、候选状态派生和发布资格等未决项。严禁将 0004 的全员通过规则或三个项目审核策略字段直接套用到 0005。 |
+| MERGE-07 | **阻断** | 版本指针和版本级状态必须保持归属一致 | 需求文档 current_version/current_analysis、测试点 current_history、测试用例 current_version、Prompt current_published_version 均需复合归属约束；测试点状态汇总必须与 history 一对一。任何新版本不得继承旧版本 Validator/Reviewer/人工审核结果。循环外键必须安排分阶段创建，不能以删约束解决迁移顺序。 |
+| MERGE-08 | **阻断** | 文件多态附件和删除并发保护尚未成为数据库/服务闭环 | file_attachments 的 target_type/target_id 无法用普通 FK 保证目标存在及租户一致，必须有按类型分派的服务校验或明确关系表。文件附件创建、解除关联、pending_delete、恢复和 Worker 物理删除必须统一锁定 stored_files 行；pending_delete 后禁止新附件；7 天期限快照与逐物理副本删除重试规则必须保留。 |
+| MERGE-09 | **阻断** | Usage 成本审计字段未统一 | 0003 DDL 与字段字典在模型快照、cached/reasoning Token、input/output/total cost vs cost_amount、latency_ms vs duration_ms、usage_source/status 等字段上有差异；当前 DDL 缺调用时价格快照。需统一币种、十进制精度、价格版本/快照、estimated 与 provider 真实用量区分，历史成本不可因价格更新而重写。 |
+| MERGE-10 | **阻断** | DDL 与字段字典系统性漂移 | 0001 身份字段、0003 Usage、0004 新增审核/校验/状态/来源关系、0005 Validator/Reviewer、0006 文件字段、0007 Prompt 字段、0008 审计与配置字段均存在已登记差异。需建立唯一字段主表，逐字段确定名称、类型、长度、NULL、默认值、枚举、唯一键、FK、索引和删除策略；不得只改 API DTO 掩盖数据库差异。 |
+| MERGE-11 | **阻断** | 审计记录不可篡改与关键操作事务可靠性未验收 | audit_logs 必须追加式写入、普通业务账号禁止 UPDATE/DELETE；操作者历史外键 RESTRICT；关键业务变更与强制审计同事务或使用可靠 Outbox。审计保留期限、分区、哈希链/外部不可变存储仍待业务冻结。 |
+| MERGE-12 | **阻断** | 配置覆盖和 Secret 安全策略仍需注册表化 | platform/org/user 不是所有配置都可覆盖的通用优先级链。每个 setting_key 必须声明 Schema、敏感等级、可编辑权限、允许作用域、覆盖策略和生效范围；is_sensitive 不等于加密，is_editable 不等于授权。缓存失效、并发更新和审计必须一致。 |
+| MERGE-13 | **阻断** | 历史数据迁移证据不足 | 旧 SQLite 16 张表需逐表真实盘点、字段/索引/记录数/文件哈希核验；无法证明归属的审核、校验、确认、Prompt 历史不得绑定当前版本或伪造操作者/时间。迁移异常清单与恢复/对账流程需验收。 |
+
+### 19.4 各领域的合并边界
+
+| 领域 | 合并核验的权威规则 | 不得发生的跨域误用 |
+|---|---|---|
+| 0001 身份/组织 | Membership active、User active、角色权限与 Owner 事务保护；历史操作者外键保留 | 不得因 User 删除级联删除审计、审核、确认历史 |
+| 0002 项目/需求 | 文档版本自动成为 current；Analysis Job 固定版本；仅最新成功 Analysis 切换 current；问题最新 revision 全 confirmed 才放行 | 不得把 AI Reviewer approved 当作需求问题 confirmed |
+| 0003 AI 平台/任务 | Job、Task、Attempt 三层；技术 retry 只新建 Attempt；Usage 每次真实调用一条 | 不得把用户主动重新生成当技术 retry；不得把 Usage 与 Task Event 混用 |
+| 0004 测试点 | 一个历史版本多来源；人工修改自动新版本+Validator 入队；四状态维度分离；项目审核策略 fail-closed | 不得把主体生命周期状态当版本审核状态；不得绕过版本发布门禁 |
+| 0005 测试用例 | 选点保存精确历史快照；Candidate 与 Version 分离；所有校验/审核记录绑定精确版本 | 不得直接复用 0004 的项目审核策略、确认轮次或发布门禁 |
+| 0006 文件 | 文件元数据/物理对象/业务附件三层分离；默认 7 天延迟删除可配置 | 不得把逻辑删除当物理删除；不得忽略附件引用并发 |
+| 0007 Prompt | 模板/不可变版本/变量/执行快照分离；技术 retry 固定 Prompt/输入/有效参数 | Snapshot 与 Attempt 基数未决前不得定稿 FK/UNIQUE |
+| 0008 审计/配置 | 审计与 Task Event/版本历史分离；组织配置、用户偏好、平台配置分权 | 不得让用户偏好覆盖安全/权限/计费策略；不得在 API 或日志回显 Secret |
+
+### 19.5 API-01 字段和契约一致性检查
+
+当前八个领域均有第一轮 API 设计，但尚未形成一份由字段字典和 DDL 共同约束的最终 DTO 主表。下一轮统一字段时，每个 API 字段必须归入以下一种来源：
+- 数据库持久化字段；
+- 服务端派生字段；
+- 请求命令字段（不直接映射数据库）；
+- 只读快照/脱敏字段；
+- 游标/追踪/并发控制元数据。
+
+必须特别核对：
+1. 请求 DTO 不得允许客户端写入 organization_id、actor_user_id、created_by、审核人、Task 状态、Attempt 编号、Usage 成本或发布资格等服务端权威字段。
+2. PATCH 必须有明确部分更新语义；版本化资源需使用 expected_current_* 或 If-Match，冲突返回稳定错误码。
+3. 异步创建响应必须明确 task_id、job_id、batch_id、初始状态、事件查询/订阅地址和幂等键语义。
+4. 错误码在全局目录唯一；同一业务阻断不得在不同领域使用互相矛盾的 HTTP 状态和错误码。
+5. 所有组织级资源先验证 Session、Membership active、权限，再执行对象归属校验；不得以资源 ID 是否存在泄露其他租户数据。
+6. 所有 API 的 OpenAPI Schema、Pydantic 模型、服务层校验和数据库约束必须有自动化一致性测试。
+
+### 19.6 当前已确认规则与仍待冻结事项
+
+**必须保留的已确认规则：**
+- 只有当前有效 Analysis 的所有 Open Questions 最新 revision 均为 `confirmed` 才允许生成测试点；`pending`、`rejected`、`deferred`、`needs_more_information` 均阻断。
+- 需求文档新版本自动成为当前版本，不提供手动回退旧版本为当前版本。
+- 只有最新成功完成的 Analysis 切换 current pointer；失败/取消/未完成不得切换。
+- 技术重试只新增 Attempt；用户主动重新生成创建新的业务 Task，并保存来源追溯。
+- 同一测试点主体在同一用例批次只能选一个历史版本。
+- 测试点人工修改自动新建版本并同事务创建 Validator queued 记录。
+- 测试点项目审核策略未配置 fail-closed；必需环节必须通过；发布资格按指定历史版本实时派生。
+- 文件删除默认 7 天且可配置；删除请求固化期限快照，配置修改不追溯既有请求。
+- 只有 `confirmed` 才算需求问题已解决；其他状态均阻断测试点生成。
+
+**仍待冻结或工程验收的事项：**
+- MERGE-01 Prompt Snapshot 与 Attempt 的真实基数/引用模型。
+- 0005 Reviewer 确认轮次、参与者固定、重复确认/撤销与候选状态派生；不得挪用 0004 规则。
+- 0005 是否存在任何发布动作/发布资格，以及其独立业务策略；当前不得假定存在。
+- 0003 Outbox、Worker lease/heartbeat、timeout、retry/redelivery、Task current_attempt_id。
+- 0003 Usage 价格快照、多币种汇总与估算用量的审计口径。
+- 0006 文件扫描门禁、附件撤销语义、跨组织物理去重与物理副本完整性。
+- 0007 PR-01～PR-07：平台模板覆盖/复制升级、变量权威来源、重试参数、敏感输入保存、快照保留期限、发布审批。
+- 0008 AU-01～AU-04、US-01～US-02、OR-01～OR-02、SY-01～SY-02、AIU-01～AIU-02。
+- 0001～0008 DDL/字段字典统一、完整复合外键矩阵、Pydantic/OpenAPI 生成、真实服务和自动化测试。
+
+### 19.7 API-01 合并核验验收结论
+
+| 验收项 | 状态 | 说明 |
+|---|---|---|
+| 0001～0008 领域第一轮 API 核对 | 完成（文档） | 八个领域章节已存在 |
+| 全库目标表数量与 0004 表清单 | 已修正文档残留 | 当前 54 张；仍需正式 DDL 生成前机器校验 |
+| API 路径版本前缀 | 已修正文档表达 | 第 14～18 节补齐 /api/v1；尚未生成 OpenAPI/路由 |
+| 跨领域业务边界 | 已核对并登记 | 明确 Task/Attempt、Analysis 门禁、版本审核、文件、Prompt、审计边界 |
+| Prompt Snapshot 基数 | **未通过，阻断** | MERGE-01 |
+| 全库字段字典与 DDL 一致性 | **未通过，阻断** | MERGE-10 |
+| 多租户复合外键与平台级作用域 | **未通过，阻断** | MERGE-02/MERGE-03 |
+| API DTO/Pydantic/OpenAPI 完整一致性 | 未实施 | 仍需统一字段主表与自动化校验 |
+| 旧 SQLite 迁移核验 | 未完成 | MERGE-13 |
+| 服务、Worker、审计、配置与自动化测试 | 未实施/未验收 | 不能以设计文档完成替代工程验收 |
+
+**最终结论：API-01 全领域合并核验第一轮完成（文档层面），但 API-01 不通过最终冻结验收。** 当前工作应继续留在阶段 0；先解决 MERGE-01～MERGE-13 中的结构与业务阻断，完成字段主表、复合外键矩阵和待决事项确认，再进入正式 OpenAPI/Pydantic 生成与工程验收。不得开始生产 DDL 或进入阶段 1。
