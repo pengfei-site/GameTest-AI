@@ -1,12 +1,12 @@
 import hashlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import Settings
@@ -217,6 +217,24 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
             with pytest.raises(HTTPException) as missing:
                 await service.get(organization_id, user.id, record.id, project_id)
             assert missing.value.status_code == 404
+            object_path = tmp_path / record.bucket / record.object_key
+            assert object_path.exists()
+            await session.execute(
+                update(StoredFile)
+                .where(StoredFile.id == record.id)
+                .values(deleted_at=datetime.now(UTC) - timedelta(days=6))
+            )
+            await session.commit()
+            assert await service.purge_expired(retention_days=7) == 0
+            assert object_path.exists()
+            await session.execute(
+                update(StoredFile)
+                .where(StoredFile.id == record.id)
+                .values(deleted_at=datetime.now(UTC) - timedelta(days=8))
+            )
+            await session.commit()
+            assert await service.purge_expired(retention_days=7) == 1
+            assert not object_path.exists()
 
         async with factory() as session:
             session.add(
