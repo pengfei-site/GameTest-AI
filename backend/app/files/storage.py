@@ -17,6 +17,7 @@ class StoredObject:
 
 class StorageBackend(Protocol):
     async def put(self, organization_id: UUID, file_id: UUID, content: bytes) -> StoredObject: ...
+    async def get(self, bucket: str, object_key: str) -> bytes: ...
     async def delete(self, bucket: str, object_key: str) -> None: ...
 
 
@@ -51,6 +52,10 @@ class LocalFilesystemStorage:
             size_bytes=len(content),
             sha256=hashlib.sha256(content).hexdigest(),
         )
+
+    async def get(self, bucket: str, object_key: str) -> bytes:
+        path = self._path(bucket, object_key)
+        return await asyncio.to_thread(path.read_bytes)
 
     async def delete(self, bucket: str, object_key: str) -> None:
         path = self._path(bucket, object_key)
