@@ -928,3 +928,12 @@ status = available
 - file_storage_configs.created_by：User 外键，允许 NULL，ON DELETE RESTRICT。
 
 file_storage_configs.created_by 必须同时出现在字段定义、字段字典和约束矩阵中；User 逻辑删除不清空这些历史操作者 UUID。
+
+## MERGE-02 补充：文件存储作用域
+
+- stored_files.organization_id NOT NULL → organizations.id，并提供 UNIQUE(org,id)。
+- file_storage_objects 使用 (org,file_id) → stored_files(org,id)，RESTRICT。
+- file_storage_objects.storage_config_id 先以单列 FK 保证配置存在，再由触发器验证 config.organization_id 为 NULL（平台配置）或等于文件 organization_id。
+- file_storage_configs.organization_id NULL 表示平台配置，非 NULL 时引用 organizations；平台/组织默认配置继续分开使用部分唯一索引。
+- file_attachments 使用 (org,file_id) 复合 FK。resource_type/resource_id 为多态引用，必须由类型分派触发器或附件服务事务验证目标存在、类型白名单和组织一致；不能声称普通 FK 已闭环。
+- 文件、物理对象、附件及配置生命周期不级联破坏历史；保留既有 7 天延迟删除规则。
