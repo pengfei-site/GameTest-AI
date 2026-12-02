@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import asyncio
+
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import delete, select, text
@@ -117,6 +119,33 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 expected_clarification_revision=0,
             )
             assert event.revision_no == 1
+
+            async def concurrent_revision() -> QuestionResolutionEvent:
+                async with factory() as concurrent_session:
+                    return await RequirementService(concurrent_session).append_resolution_event(
+                        organization_id, project_id, analysis_a.id, event.question_id, user_id,
+                        action="revised", resolution_text="Refund request is idempotent.",
+                        comment=None, expected_clarification_revision=1,
+                    )
+
+            concurrent_results = await asyncio.gather(
+                concurrent_revision(), concurrent_revision(), return_exceptions=True
+            )
+            assert sum(isinstance(item, QuestionResolutionEvent) for item in concurrent_results) == 1
+            conflicts = [
+                item for item in concurrent_results
+                if isinstance(item, HTTPException)
+                and isinstance(item.detail, dict)
+                and item.detail.get("code") == "CLARIFICATION_REVISION_CONFLICT"
+            ]
+            assert len(conflicts) == 1
+            reopen = await service.append_resolution_event(
+                organization_id, project_id, analysis_a.id, event.question_id, user_id,
+                action="reopened", resolution_text=None, comment="Need to reconfirm.",
+                expected_clarification_revision=2,
+            )
+            assert reopen.revision_no == 3
+
             with pytest.raises(HTTPException) as conflict:
                 await service.append_resolution_event(
                     organization_id,
@@ -151,7 +180,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             events = await service.list_events(
                 organization_id, project_id, analysis_a.id, event.question_id
             )
-            assert len(events) == 1
+            assert len(events) == 3
             with pytest.raises(DBAPIError):
                 await session.execute(
                     text(
