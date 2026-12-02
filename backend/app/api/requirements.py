@@ -10,7 +10,12 @@ from app.api.identity import AuthenticatedPrincipal, get_current_principal
 from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 from app.projects.models import Project
-from app.requirements.models import RequirementAnalysis, RequirementDocument, RequirementDocumentVersion, QuestionResolutionEvent
+from app.requirements.models import (
+    QuestionResolutionEvent,
+    RequirementAnalysis,
+    RequirementDocument,
+    RequirementDocumentVersion,
+)
 from app.requirements.service import RequirementService
 
 router = APIRouter(tags=["Requirements"])
@@ -55,12 +60,18 @@ class ResolutionEventCreateRequest(BaseModel):
     expected_clarification_revision: int = Field(ge=0)
 
 
-async def _project_scope(project_id: UUID, principal: AuthenticatedPrincipal, session: AsyncSession, permission: str) -> UUID:
+async def _project_scope(
+    project_id: UUID, principal: AuthenticatedPrincipal, session: AsyncSession, permission: str
+) -> UUID:
     result = await session.execute(
-        select(Project.organization_id).where(Project.id == project_id, Project.deleted_at.is_(None))
+        select(Project.organization_id).where(
+            Project.id == project_id, Project.deleted_at.is_(None)
+        )
     )
     organization_id = result.scalar_one_or_none()
-    if organization_id is None or not await IdentityRepository(session).has_permission(principal.user.id, organization_id, permission):
+    if organization_id is None or not await IdentityRepository(session).has_permission(
+        principal.user.id, organization_id, permission
+    ):
         raise HTTPException(status_code=404, detail="Project not found")
     return organization_id
 
@@ -70,67 +81,195 @@ def _meta(request: Request) -> dict[str, object]:
 
 
 def _document(item: RequirementDocument) -> dict[str, object]:
-    return {"id": item.id, "organization_id": item.organization_id, "project_id": item.project_id, "title": item.title, "description": item.description, "status": item.status, "created_by": item.created_by, "created_at": item.created_at, "updated_at": item.updated_at}
+    return {
+        "id": item.id,
+        "organization_id": item.organization_id,
+        "project_id": item.project_id,
+        "title": item.title,
+        "description": item.description,
+        "status": item.status,
+        "created_by": item.created_by,
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
+    }
 
 
 def _version(item: RequirementDocumentVersion) -> dict[str, object]:
-    return {"id": item.id, "requirement_document_id": item.requirement_document_id, "version_no": item.version_no, "stored_file_id": item.stored_file_id, "original_filename": item.original_filename, "content_type": item.content_type, "extracted_text": item.extracted_text, "content_sha256": item.content_sha256, "parser_name": item.parser_name, "parser_version": item.parser_version, "parse_metadata": item.parse_metadata, "parse_status": item.parse_status, "created_at": item.created_at}
+    return {
+        "id": item.id,
+        "requirement_document_id": item.requirement_document_id,
+        "version_no": item.version_no,
+        "stored_file_id": item.stored_file_id,
+        "original_filename": item.original_filename,
+        "content_type": item.content_type,
+        "extracted_text": item.extracted_text,
+        "content_sha256": item.content_sha256,
+        "parser_name": item.parser_name,
+        "parser_version": item.parser_version,
+        "parse_metadata": item.parse_metadata,
+        "parse_status": item.parse_status,
+        "created_at": item.created_at,
+    }
 
 
 def _analysis(item: RequirementAnalysis) -> dict[str, object]:
-    return {"id": item.id, "requirement_document_id": item.requirement_document_id, "document_version_id": item.document_version_id, "revision_no": item.revision_no, "is_current": item.is_current, "status": item.status, "analysis_schema_version": item.analysis_schema_version, "analysis_result": item.analysis_result, "analysis_sha256": item.analysis_sha256, "source_content_sha256": item.source_content_sha256, "clarification_revision": item.clarification_revision, "created_at": item.created_at, "finished_at": item.finished_at}
+    return {
+        "id": item.id,
+        "requirement_document_id": item.requirement_document_id,
+        "document_version_id": item.document_version_id,
+        "revision_no": item.revision_no,
+        "is_current": item.is_current,
+        "status": item.status,
+        "analysis_schema_version": item.analysis_schema_version,
+        "analysis_result": item.analysis_result,
+        "analysis_sha256": item.analysis_sha256,
+        "source_content_sha256": item.source_content_sha256,
+        "clarification_revision": item.clarification_revision,
+        "created_at": item.created_at,
+        "finished_at": item.finished_at,
+    }
 
 
 def _event(item: QuestionResolutionEvent) -> dict[str, object]:
-    return {"id": item.id, "question_id": item.question_id, "analysis_id": item.analysis_id, "revision_no": item.revision_no, "action": item.action, "resolution_text": item.resolution_text, "comment": item.comment, "actor_user_id": item.actor_user_id, "created_at": item.created_at}
+    return {
+        "id": item.id,
+        "question_id": item.question_id,
+        "analysis_id": item.analysis_id,
+        "revision_no": item.revision_no,
+        "action": item.action,
+        "resolution_text": item.resolution_text,
+        "comment": item.comment,
+        "actor_user_id": item.actor_user_id,
+        "created_at": item.created_at,
+    }
 
 
 @router.get("/projects/{project_id}/requirement-documents")
-async def list_documents(project_id: Annotated[UUID, Path()], request: Request, principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)], session: Annotated[AsyncSession, Depends(get_session)]) -> dict[str, object]:
+async def list_documents(
+    project_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.read")
     items = await RequirementService(session).list_documents(organization_id, project_id)
     return {"data": [_document(x) for x in items], "meta": _meta(request)}
 
 
 @router.post("/projects/{project_id}/requirement-documents", status_code=201)
-async def create_document(project_id: Annotated[UUID, Path()], payload: DocumentCreateRequest, request: Request, principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)], session: Annotated[AsyncSession, Depends(get_session)]) -> dict[str, object]:
+async def create_document(
+    project_id: Annotated[UUID, Path()],
+    payload: DocumentCreateRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.create")
-    item = await RequirementService(session).create_document(organization_id, project_id, principal.user.id, title=payload.title, description=payload.description)
+    item = await RequirementService(session).create_document(
+        organization_id,
+        project_id,
+        principal.user.id,
+        title=payload.title,
+        description=payload.description,
+    )
     return {"data": _document(item), "meta": _meta(request)}
 
 
 @router.post("/projects/{project_id}/requirement-documents/{document_id}/versions", status_code=201)
-async def create_version(project_id: UUID, document_id: UUID, payload: VersionCreateRequest, request: Request, principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)], session: Annotated[AsyncSession, Depends(get_session)]) -> dict[str, object]:
+async def create_version(
+    project_id: UUID,
+    document_id: UUID,
+    payload: VersionCreateRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.update")
-    item = await RequirementService(session).create_version(organization_id, project_id, document_id, principal.user.id, extracted_text=payload.extracted_text, stored_file_id=payload.stored_file_id, original_filename=payload.original_filename, content_type=payload.content_type, parser_name=payload.parser_name, parser_version=payload.parser_version, parse_metadata=payload.parse_metadata)
+    item = await RequirementService(session).create_version(
+        organization_id,
+        project_id,
+        document_id,
+        principal.user.id,
+        extracted_text=payload.extracted_text,
+        stored_file_id=payload.stored_file_id,
+        original_filename=payload.original_filename,
+        content_type=payload.content_type,
+        parser_name=payload.parser_name,
+        parser_version=payload.parser_version,
+        parse_metadata=payload.parse_metadata,
+    )
     return {"data": _version(item), "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/requirement-documents/{document_id}/versions")
-async def list_versions(project_id: UUID, document_id: UUID, request: Request, principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)], session: Annotated[AsyncSession, Depends(get_session)]) -> dict[str, object]:
+async def list_versions(
+    project_id: UUID,
+    document_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.read")
-    items = await RequirementService(session).list_versions(organization_id, project_id, document_id)
+    items = await RequirementService(session).list_versions(
+        organization_id, project_id, document_id
+    )
     return {"data": [_version(x) for x in items], "meta": _meta(request)}
 
 
-@router.post("/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analyses", status_code=201)
-async def create_analysis(project_id: UUID, document_id: UUID, version_id: UUID, payload: AnalysisCreateRequest, request: Request, principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)], session: Annotated[AsyncSession, Depends(get_session)]) -> dict[str, object]:
+@router.post(
+    "/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analyses",
+    status_code=201,
+)
+async def create_analysis(
+    project_id: UUID,
+    document_id: UUID,
+    version_id: UUID,
+    payload: AnalysisCreateRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.analyze")
-    item = await RequirementService(session).create_analysis(organization_id, project_id, document_id, version_id, principal.user.id, analysis_result=payload.analysis_result, questions=[q.model_dump(exclude_none=True) for q in payload.questions], analysis_schema_version=payload.analysis_schema_version)
+    item = await RequirementService(session).create_analysis(
+        organization_id,
+        project_id,
+        document_id,
+        version_id,
+        principal.user.id,
+        analysis_result=payload.analysis_result,
+        questions=[q.model_dump(exclude_none=True) for q in payload.questions],
+        analysis_schema_version=payload.analysis_schema_version,
+    )
     return {"data": _analysis(item), "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/requirement-documents/{document_id}/analyses")
-async def list_analyses(project_id: UUID, document_id: UUID, request: Request, principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)], session: Annotated[AsyncSession, Depends(get_session)]) -> dict[str, object]:
+async def list_analyses(
+    project_id: UUID,
+    document_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.read")
-    items = await RequirementService(session).list_analyses(organization_id, project_id, document_id)
+    items = await RequirementService(session).list_analyses(
+        organization_id, project_id, document_id
+    )
     return {"data": [_analysis(x) for x in items], "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/analyses/{analysis_id}/questions")
-async def list_questions(project_id: UUID, analysis_id: UUID, request: Request, principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)], session: Annotated[AsyncSession, Depends(get_session)]) -> dict[str, object]:
+async def list_questions(
+    project_id: UUID,
+    analysis_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.read")
-    items = await RequirementService(session).list_questions(organization_id, project_id, analysis_id)
+    items = await RequirementService(session).list_questions(
+        organization_id, project_id, analysis_id
+    )
     data = []
     for item in items:
         event = item["latest_event"]
@@ -139,14 +278,44 @@ async def list_questions(project_id: UUID, analysis_id: UUID, request: Request, 
 
 
 @router.get("/projects/{project_id}/analyses/{analysis_id}/questions/{question_id}/events")
-async def list_events(project_id: UUID, analysis_id: UUID, question_id: UUID, request: Request, principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)], session: Annotated[AsyncSession, Depends(get_session)]) -> dict[str, object]:
+async def list_events(
+    project_id: UUID,
+    analysis_id: UUID,
+    question_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.read")
-    items = await RequirementService(session).list_events(organization_id, project_id, analysis_id, question_id)
+    items = await RequirementService(session).list_events(
+        organization_id, project_id, analysis_id, question_id
+    )
     return {"data": [_event(x) for x in items], "meta": _meta(request)}
 
 
-@router.post("/projects/{project_id}/analyses/{analysis_id}/questions/{question_id}/resolution-events", status_code=201)
-async def append_event(project_id: UUID, analysis_id: UUID, question_id: UUID, payload: ResolutionEventCreateRequest, request: Request, principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)], session: Annotated[AsyncSession, Depends(get_session)]) -> dict[str, object]:
+@router.post(
+    "/projects/{project_id}/analyses/{analysis_id}/questions/{question_id}/resolution-events",
+    status_code=201,
+)
+async def append_event(
+    project_id: UUID,
+    analysis_id: UUID,
+    question_id: UUID,
+    payload: ResolutionEventCreateRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.clarify")
-    item = await RequirementService(session).append_resolution_event(organization_id, project_id, analysis_id, question_id, principal.user.id, action=payload.action, resolution_text=payload.resolution_text, comment=payload.comment, expected_clarification_revision=payload.expected_clarification_revision)
+    item = await RequirementService(session).append_resolution_event(
+        organization_id,
+        project_id,
+        analysis_id,
+        question_id,
+        principal.user.id,
+        action=payload.action,
+        resolution_text=payload.resolution_text,
+        comment=payload.comment,
+        expected_clarification_revision=payload.expected_clarification_revision,
+    )
     return {"data": _event(item), "meta": _meta(request)}
