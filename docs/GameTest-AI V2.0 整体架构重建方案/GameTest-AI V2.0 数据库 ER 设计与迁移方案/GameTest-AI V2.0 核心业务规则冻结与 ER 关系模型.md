@@ -337,6 +337,15 @@ Requirement Analysis Job
 
 生成批次与 AI Task 分开保存。
 
+### `obsolete` 批次规则（P0-03）
+
+- `test_point_batches.status='obsolete'` 表示已失效但保留的历史批次，不等同于删除、归档、失败或取消。
+- obsolete 批次及其关联测试点、历史版本、Task 关联和审计记录继续保留，允许历史查看和追溯。
+- obsolete 批次禁止作为任何新建任务的输入来源；后端服务在任务创建时必须校验来源批次状态，拒绝并返回 `SOURCE_BATCH_OBSOLETE`。
+- 不得只依赖前端禁用入口；直接调用 API 或其他服务路径同样必须执行门禁。
+- obsolete 为终态，不得通过普通状态更新恢复为可用来源；新流程应创建新批次。
+
+
 ## 5.3 测试点修改规则
 
 建议：
