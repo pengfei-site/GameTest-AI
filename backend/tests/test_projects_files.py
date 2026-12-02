@@ -152,17 +152,20 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
         await session.commit()
     try:
         async with factory() as session:
-            service = StoredFileService(session, LocalFilesystemStorage(tmp_path))
+            storage = LocalFilesystemStorage(tmp_path)
+            service = StoredFileService(session, storage)
             record = await service.upload(
                 organization_id,
                 user.id,
                 project_id=project_id,
-                filename="spec.txt",
+                filename="folder/../spec.txt",
                 content_type="text/plain",
                 content=b"test payload",
             )
             file_id = record.id
             assert record.status == "available"
+            assert record.original_filename == "spec.txt"
+            assert await storage.get(record.bucket, record.object_key) == b"test payload"
             assert record.size_bytes == 12
             assert record.sha256 == hashlib.sha256(b"test payload").hexdigest()
             scoped = await service.repository.get_scoped(organization_id, record.id, project_id)
