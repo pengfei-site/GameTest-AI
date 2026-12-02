@@ -3,7 +3,7 @@
 
 **文档性质：** 全库 ER 关系审查与外键依赖核验  
 **目标数据库：** PostgreSQL  
-**目标表数量：** 53 张  
+**目标表数量：** 54 张  
 **迁移框架：** Alembic  
 **当前阶段：** 设计审查，不执行 DDL、不修改代码、不操作 GitHub。
 
@@ -13,7 +13,7 @@
 
 前八部分已经分别完成了数据库领域设计、字段规范、迁移基线和数据质量规则。
 
-本阶段不再孤立地审查某一张表，而是从整个系统的业务链路出发，验证 53 张目标表之间的关系。
+本阶段不再孤立地审查某一张表，而是从整个系统的业务链路出发，验证 54 张目标表之间的关系。
 
 本阶段需要回答以下问题：
 
@@ -26,11 +26,11 @@
 7.  测试点、需求分析和测试用例之间是否保留完整来源链路？
 8.  多个 Owner、多个需求来源、一个批次关联多个 AI Task 的规则是否得到落实？
 9.  删除父记录时，是否会意外破坏历史数据？
-10.  53 张表是否具备进入最终 DDL 设计的条件？
+10.  54 张表是否具备进入最终 DDL 设计的条件？
 
 ---
 
-# 二、53 张目标表完整清单
+# 二、54 张目标表完整清单
 
 ## 2.1 身份、组织与权限领域：10 张
 
@@ -69,7 +69,7 @@
 | 21 | ai\_task\_events | AI 任务事件 |
 | 22 | ai\_usage\_records | AI 模型调用用量 |
 
-## 2.4 测试点领域：10 张
+## 2.4 测试点领域：11 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
@@ -83,49 +83,50 @@
 | 30 | test_point_reviewer_confirmations | AI Reviewer 多人确认记录 |
 | 31 | test_point_validations | 测试点历史版本 Python Validator 校验记录 |
 | 32 | test_point_version_statuses | 测试点历史版本审核与质量校验状态汇总 |
+| 33 | ai_task_regeneration_sources | 主动重新生成来源 Task、批次和测试点历史版本关系 |
 
 ## 2.5 测试用例领域：9 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 33 | test\_case\_generation\_batches | 测试用例生成批次 |
-| 34 | test\_case\_batch\_points | 批次选点 |
-| 35 | test\_case\_generation\_batch\_tasks | 用例批次与 AI Task 关联 |
-| 36 | test\_case\_candidates | 测试用例候选主体 |
-| 37 | test\_case\_versions | 测试用例版本 |
-| 38 | test\_case\_validations | 测试用例校验记录 |
-| 39 | test\_case\_review\_records | AI Reviewer 审核记录 |
-| 40 | test\_case\_manual\_reviews | 人工审核记录 |
-| 41 | test\_case\_review\_confirmations | Reviewer 确认记录 |
+| 34 | test\_case\_generation\_batches | 测试用例生成批次 |
+| 35 | test\_case\_batch\_points | 批次选点 |
+| 36 | test\_case\_generation\_batch\_tasks | 用例批次与 AI Task 关联 |
+| 37 | test\_case\_candidates | 测试用例候选主体 |
+| 38 | test\_case\_versions | 测试用例版本 |
+| 39 | test\_case\_validations | 测试用例校验记录 |
+| 40 | test\_case\_review\_records | AI Reviewer 审核记录 |
+| 41 | test\_case\_manual\_reviews | 人工审核记录 |
+| 42 | test\_case\_review\_confirmations | Reviewer 确认记录 |
 
 ## 2.6 文件存储领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 42 | stored\_files | 文件逻辑元数据 |
-| 43 | file\_storage\_objects | 文件物理存储对象 |
-| 44 | file\_attachments | 文件业务附件关系 |
-| 45 | file\_storage\_configs | 文件存储配置 |
+| 43 | stored\_files | 文件逻辑元数据 |
+| 44 | file\_storage\_objects | 文件物理存储对象 |
+| 45 | file\_attachments | 文件业务附件关系 |
+| 46 | file\_storage\_configs | 文件存储配置 |
 
 ## 2.7 AI Prompt 领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 46 | ai\_prompt\_templates | Prompt 模板主体 |
-| 47 | ai\_prompt\_versions | Prompt 不可变版本 |
-| 48 | ai\_prompt\_variables | Prompt 变量定义 |
-| 49 | ai\_prompt\_execution\_snapshots | Prompt 执行快照 |
+| 47 | ai\_prompt\_templates | Prompt 模板主体 |
+| 48 | ai\_prompt\_versions | Prompt 不可变版本 |
+| 49 | ai\_prompt\_variables | Prompt 变量定义 |
+| 50 | ai\_prompt\_execution\_snapshots | Prompt 执行快照 |
 
 ## 2.8 审计与系统配置领域：4 张
 
 | 序号 | 表名 | 主要职责 |
 | --- | --- | --- |
-| 50 | audit\_logs | 操作审计日志 |
-| 51 | organization\_settings | 组织配置 |
-| 52 | user\_preferences | 用户偏好 |
-| 53 | system\_settings | 平台系统配置 |
+| 51 | audit\_logs | 操作审计日志 |
+| 52 | organization\_settings | 组织配置 |
+| 53 | user\_preferences | 用户偏好 |
+| 54 | system\_settings | 平台系统配置 |
 
-**合计：53 张目标表。**
+**合计：54 张目标表。**
 
 ---
 
@@ -901,7 +902,7 @@ erDiagram
 | organization\_settings | organizations | N:1 | 组织配置 |
 | user\_preferences | users | N:1 | 用户配置 |
 
-注意：该矩阵列出核心关系，并非 53 张表的全部字段级外键清单。认证令牌、角色权限、邀请、存储配置、审计等关系还需要在最终 DDL 字典中逐项展开。
+注意：该矩阵列出核心关系，并非 54 张表的全部字段级外键清单。认证令牌、角色权限、邀请、存储配置、审计等关系还需要在最终 DDL 字典中逐项展开。
 
 ---
 
@@ -1067,14 +1068,14 @@ FOREIGN KEY (organization_id, resource_id)
 
 | Revision | 领域 | 表数 |
 | --- | --- | --- |
-| 0001 | identity / organization | 10 |
-| 0002 | project / requirement | 6 |
-| 0003 | AI platform / tasks | 6 |
-| 0004 | test point | 9 |
-| 0005 | test case | 9 |
-| 0006 | file storage | 4 |
-| 0007 | AI Prompt | 4 |
-| 0008 | audit / system config | 4 |
+| 2 | identity / organization | 10 |
+| 3 | project / requirement | 6 |
+| 4 | AI platform / tasks | 6 |
+| 5 | test point | 9 |
+| 6 | test case | 9 |
+| 7 | file storage | 4 |
+| 8 | AI Prompt | 4 |
+| 9 | audit / system config | 4 |
 |  | 合计 | 52 |
 
 ## 13.1 迁移依赖关系
@@ -1222,7 +1223,7 @@ Prompt Snapshot 需要引用 AI Task Attempt。
 
 ER 关系审查通过需要满足：
 
-- [ ] 53 张目标表均纳入关系图。
+- [ ] 54 张目标表均纳入关系图。
 - [ ] `requirement_analysis_jobs` 固定绑定组织、项目、需求文档主体及具体文档版本。
 - [ ] `ai_tasks` 使用 (organization_id, project_id, requirement_analysis_job_id) 复合外键，确保需求分析 Task 与 Job 同组织、同项目。
 - [ ] 一个 Job 最多关联一条最终 `requirement_analyses` 结果。
@@ -1254,7 +1255,7 @@ ER 关系审查通过需要满足：
 
 # 十七、本阶段结论
 
-本阶段完成了 53 张目标表的跨领域关系审查，明确了以下架构要求：
+本阶段完成了 54 张目标表的跨领域关系审查，明确了以下架构要求：
 
 1.  身份、组织和项目关系必须支持完整的多租户隔离。
 2.  需求分析必须绑定具体需求文档版本。
