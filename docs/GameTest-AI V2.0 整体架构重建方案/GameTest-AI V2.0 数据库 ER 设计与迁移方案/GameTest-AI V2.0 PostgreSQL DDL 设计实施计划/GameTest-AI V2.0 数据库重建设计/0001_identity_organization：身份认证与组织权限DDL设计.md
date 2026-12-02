@@ -764,7 +764,8 @@ BEGIN
     IF NEW.organization_id IS DISTINCT FROM OLD.organization_id
        OR NEW.is_system IS DISTINCT FROM OLD.is_system THEN
         IF EXISTS (SELECT 1 FROM memberships WHERE role_id = OLD.id)
-           OR EXISTS (SELECT 1 FROM organization_invitations WHERE role_id = OLD.id) THEN
+           OR EXISTS (SELECT 1 FROM organization_invitations WHERE role_id = OLD.id)
+           OR EXISTS (SELECT 1 FROM role_permissions WHERE role_id = OLD.id) THEN
             RAISE EXCEPTION 'Cannot change scope of a referenced role'
                 USING ERRCODE = '23514';
         END IF;
@@ -780,3 +781,26 @@ FOR EACH ROW EXECUTE FUNCTION prevent_referenced_role_scope_change();
 ```
 
 角色作用域检查与角色作用域变更保护共同防止：已被组织 A 使用的组织角色被改成组织 B 角色，或平台角色被原位转换成组织角色。确需迁移角色时，必须先在受控事务内迁移 Membership/Invitation 引用。
+
+
+权限 scope 同样不能在已有角色权限关系后原位变更：
+
+```sql
+CREATE OR REPLACE FUNCTION prevent_referenced_permission_scope_change()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.scope IS DISTINCT FROM OLD.scope
+       AND EXISTS (
+           SELECT 1 FROM role_permissions WHERE permission_id = OLD.id
+       ) THEN
+        RAISE EXCEPTION 'Cannot change scope of a permission already assigned to roles'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_permissions_scope_immutable_when_assigned
+BEFORE UPDATE OF scope ON permissions
+FOR EACH ROW EXECUTE FUNCTION prevent_referenced_permission_scope_change();
+```
