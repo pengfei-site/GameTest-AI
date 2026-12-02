@@ -304,6 +304,21 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert repeated_analysis.id == queued_analysis.id
             assert repeated_task.id == queued_task.id
 
+            concurrent_version = await service.create_version(
+                organization_id,
+                project_id,
+                document_id,
+                user_id,
+                extracted_text="Concurrent analysis idempotency case.",
+                stored_file_id=None,
+                original_filename="concurrent.txt",
+                content_type="text/plain",
+                parser_name="plain",
+                parser_version="1",
+                parse_metadata={},
+            )
+            concurrent_version_id = concurrent_version.id
+
             async def create_concurrent_analysis() -> tuple[str, str]:
                 async with factory() as concurrent_session:
                     analysis_item, task_item = await RequirementService(
@@ -312,7 +327,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                         organization_id,
                         project_id,
                         document_id,
-                        version_id,
+                        concurrent_version_id,
                         user_id,
                         model_config_id=model_config_id,
                         prompt_version_id=prompt_version_id,
