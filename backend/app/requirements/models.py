@@ -139,6 +139,19 @@ class RequirementAnalysis(Base):
             "id", "organization_id", "project_id", name="uq_requirement_analyses_scope"
         ),
         ForeignKeyConstraint(
+            ["ai_task_id"], ["ai_tasks.id"],
+            name="fk_requirement_analyses_ai_task", ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["prompt_version_id"], ["prompt_versions.id"],
+            name="fk_requirement_analyses_prompt_version", ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["model_config_id", "organization_id"],
+            ["ai_model_configs.id", "ai_model_configs.organization_id"],
+            name="fk_requirement_analyses_model_config", ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["document_version_id", "requirement_document_id", "organization_id", "project_id"],
             [
                 "requirement_document_versions.id",
