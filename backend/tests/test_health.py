@@ -46,6 +46,8 @@ async def test_http_errors_use_common_envelope() -> None:
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "NOT_FOUND"
     assert response.json()["error"]["request_id"] == response.headers["X-Request-ID"]
+    assert response.json()["error"]["retryable"] is False
+    assert response.json()["meta"]["request_id"] == response.headers["X-Request-ID"]
 
 
 @pytest.mark.asyncio
