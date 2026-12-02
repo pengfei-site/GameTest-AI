@@ -164,7 +164,7 @@ Prompt 的实际内容不直接保存在模板主体中，而是保存在版本�
 | 字段 | 类型 | 约束 | 说明 |
 | --- | --- | --- | --- |
 | `id` | UUID | PK | 版本 ID |
-| `organization_id` | UUID NULL | FK | 组织作用域 |
+| `organization_id` | UUID NOT NULL | FK | 执行 Task 所属组织；平台级模板执行时仍归属 Task 组织 |
 | `template_id` | UUID | NOT NULL | 所属模板 |
 | `version_number` | INTEGER | NOT NULL | 版本序号 |
 | `system_prompt` | TEXT | NOT NULL | System Prompt |
