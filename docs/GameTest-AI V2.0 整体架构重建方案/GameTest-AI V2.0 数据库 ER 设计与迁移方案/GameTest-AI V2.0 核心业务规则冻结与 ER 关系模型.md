@@ -831,11 +831,12 @@ DDL 设计需要交付：
 
 1. 每条 `test_point_histories` 必须有且仅有一条 `test_point_version_statuses`；采用独立一对一状态汇总表，不向 `test_point_histories` 增加审核/校验状态字段。
 2. `test_points.status` 仅表示主体生命周期（active / archived / deleted），不承载版本审核或质量校验状态。
-3. 状态汇总表包含三个互相独立的维度：
+3. 状态汇总表包含四个互相独立的维度：
    - Python Validator：not_started / queued / running / passed / failed / canceled。
-   - AI Reviewer：not_started / pending / approved / needs_changes / rejected / failed / canceled。
+   - AI Reviewer 原始结论：not_started / approved / needs_changes / rejected / failed / canceled。
+   - 多人 Reviewer 确认：not_started / not_required / pending / approved / rejected。
    - 人工审核：not_reviewed / approved / needs_changes / rejected。
-4. 状态汇总是明细记录的可重建投影。Validator 以该版本最新校验轮次及最新尝试计算；AI Reviewer 以该版本最新审核记录及其最新确认轮次计算；人工审核以该版本最新人工审核记录计算。详细聚合规则以 0004 第十二章为准。
+4. 状态汇总是明细记录的可重建投影。Validator 以该版本最新校验轮次及最新尝试计算；AI Reviewer 原始结论以该版本最新审核记录的 decision 计算，多人确认状态以该审核记录的最新确认轮次独立计算；确认通过不得覆盖 needs_changes / rejected。人工审核以该版本最新人工审核记录计算。详细聚合规则以 0004 第十二章为准。
 5. 每次创建历史版本必须在同一事务创建状态行；人工修改版本、首条 queued Validator 记录和 queued 状态投影必须原子提交。
 6. 每次写入或推进审核/校验明细时，在同一事务锁定版本并重算对应状态行；同一版本的重算必须串行化。状态行可由明细记录完整重建。
 7. 主体列表/详情通过 current_history_id 读取最新版本状态；历史版本读取各自状态。新版本不继承旧版本状态，旧版本状态不被新版本覆盖。
