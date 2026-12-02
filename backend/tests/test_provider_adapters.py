@@ -7,6 +7,7 @@ from app.ai_platform.provider_adapters import (
     OpenAICompatibleAdapter,
     ProviderAuthenticationError,
     ProviderCompletionRequest,
+    ProviderExecutionError,
     ProviderRateLimitError,
     ProviderResponseError,
     ProviderUnavailableError,
@@ -107,3 +108,35 @@ async def test_openai_compatible_adapter_rejects_invalid_endpoint_and_response()
     with pytest.raises(ProviderResponseError) as invalid_response:
         await adapter.complete(_request())
     assert "test-secret-key" not in str(invalid_response.value)
+
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_rejects_client_errors_without_echoing_body() -> None:
+    adapter = OpenAICompatibleAdapter(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(400, text="private-provider-error")
+        )
+    )
+
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        await adapter.complete(_request())
+
+    assert exc_info.value.code == "PROVIDER_REQUEST_REJECTED"
+    assert exc_info.value.retryable is False
+    assert "private-provider-error" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_maps_network_errors_to_retryable_failure() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("network details must not be surfaced")
+
+    adapter = OpenAICompatibleAdapter(transport=httpx.MockTransport(handler))
+
+    with pytest.raises(ProviderUnavailableError) as exc_info:
+        await adapter.complete(_request())
+
+    assert exc_info.value.code == "PROVIDER_UNAVAILABLE"
+    assert exc_info.value.retryable is True
+    assert "network details" not in str(exc_info.value)
