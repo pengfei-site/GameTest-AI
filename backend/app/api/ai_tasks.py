@@ -191,9 +191,7 @@ async def get_project_task(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    task = await _authorized_project_task(
-        project_id, task_id, principal, session, "ai_task.read"
-    )
+    task = await _authorized_project_task(project_id, task_id, principal, session, "ai_task.read")
     return {"data": _task(task), "meta": _meta(request)}
 
 
@@ -207,9 +205,7 @@ async def list_project_task_events(
     after_sequence: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
 ) -> dict[str, object]:
-    task = await _authorized_project_task(
-        project_id, task_id, principal, session, "ai_task.read"
-    )
+    task = await _authorized_project_task(project_id, task_id, principal, session, "ai_task.read")
     result = await session.execute(
         select(AITaskEvent)
         .where(
@@ -230,8 +226,6 @@ async def cancel_project_task(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    await _authorized_project_task(
-        project_id, task_id, principal, session, "ai_task.cancel"
-    )
+    await _authorized_project_task(project_id, task_id, principal, session, "ai_task.cancel")
     task = await AITaskService(session).request_cancel(task_id)
     return {"data": _task(task), "meta": _meta(request)}
