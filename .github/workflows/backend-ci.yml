@@ -64,8 +64,7 @@ jobs:
             git commit -m "build: lock backend dependency graph"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
-      - name: Verify committed dependency lock (pull requests)
-        if: github.event_name == 'pull_request'
+      - name: Verify dependency lock
         run: uv lock --check
       - name: Install locked backend dependencies
         run: uv sync --locked --all-extras
@@ -74,6 +73,8 @@ jobs:
       - name: Mypy
         run: uv run mypy app
       - name: Alembic empty database upgrade
-        run: uv run alembic upgrade head
+        run: |
+          uv run alembic upgrade head
+          uv run alembic upgrade head
       - name: Unit and API smoke tests
         run: uv run pytest
