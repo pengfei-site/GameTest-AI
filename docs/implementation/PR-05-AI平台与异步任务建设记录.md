@@ -1,15 +1,14 @@
 # PR-05：AI Platform / Async Tasks 实施记录
 
 - 阶段：G5
-- 状态：进行中（SecretStore、AI 配置模型、任务持久化、基础 Worker/Dispatcher 与任务查询/取消 API 已分批交付；真实模型执行链路仍未完成）
+- 状态：进行中（Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、常驻 Worker / Dispatcher 和 SSE 首版均已交付；真实 Provider 生产验收、完整密钥轮换与生产监控仍待完成）
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
-- 最新通过 Backend CI 的代码提交（第一批）：`b606881e3d3fa32e27c788318572d39c6d41701a`
-- 第二批 Backend CI 验收提交：`de203486c2b6a866f1fef52186e89cd9119000d4`
-- 第二批 OpenAPI CI 验收提交：`bf6943bcf29518ee7c0167c14f14b5d8a56a403d`
-- 本次记录更新前分支 HEAD（OpenAPI 合约提交）：`bf6943bcf29518ee7c0167c14f14b5d8a56a403d`
-- 实施记录同步提交：`ef195e14964b3e5ae7fb2a33d53c29f427b31387`
-- 本次记录更新只同步实施进度与验收状态，不改变后端代码
+- 最新 Backend CI 验收代码提交：`63d50f823263754b65ae533e67759f0ecaaf945b`
+- 最新 Backend CI：[#46935679513](https://github.com/pengfei-site/GameTest-AI/actions/runs/46935679513)，37 passed
+- OpenAPI Contract CI：[#46934938318](https://github.com/pengfei-site/GameTest-AI/actions/runs/46934938318)，通过；合约文件此后未变
+- 本次实施记录更新前分支 HEAD：`63d50f823263754b65ae533e67759f0ecaaf945b`
+- 本次记录同步仅更新文档，不改变后端代码
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
 ## 1. 阶段目标
@@ -67,7 +66,7 @@
 - Model Config 使用 (provider_config_id, organization_id) 复合 FK，阻止跨租户引用。
 - Prompt Template 支持系统模板与组织模板，分别使用部分唯一索引。
 - Prompt Version 通过 PostgreSQL trigger 禁止 UPDATE/DELETE；修改必须新增版本。
-- Catalog 首期 seed 一个 OpenAI-compatible adapter 类型；真实 Provider 网络 adapter 和配置 API 尚未实现。
+- Catalog 首期 seed 一个 OpenAI-compatible adapter 类型；Provider 网络 Adapter 见 4.5，组织配置 API 见 4.4。
 
 
 
@@ -113,6 +112,39 @@
 - Provider credentials 只接受写入；通过 AES-256-GCM SecretStore 加密，AAD 绑定 organization_id、provider_config_id 和 credentials secret 名称。API 只返回 `credential_configured`，不返回密文或明文；无密钥时允许读取 catalog/config，但凭据写入 fail closed。Provider base_url 限制为绝对 HTTP(S) URL，拒绝 URL 内嵌用户名/密码。
 - 新增 `backend/tests/test_ai_configuration.py`，覆盖 Service、API 路由注册、凭据不泄露、AAD 绑定、组织数据隔离、跨租户 Model 创建拒绝、Prompt Version 递增和 Provider URL 校验。
 - 同步 `docs/openapi-v2.yaml` 的 Provider / Model / Prompt API 契约；第二批 Backend CI 和 OpenAPI Contract CI 已通过，具体证据见第 5 节。
+
+### 4.5 Provider Adapter 与模型执行
+
+- 新增 `backend/app/ai_platform/provider_adapters.py`：`ProviderAdapter` Protocol、`ProviderAdapterRegistry`、`OpenAICompatibleAdapter`，实现 OpenAI Chat Completions 兼容 HTTP 协议。
+- Adapter 支持组织 Provider Config 的 base_url、解密后的 API Key、Model Config 的 model_code / parameters 和消息列表；解析 assistant content、token usage、request id、finish reason。
+- HTTP 错误分类：401/403 认证失败（不可重试）、429 限流（可重试）、5xx 和网络异常（可重试）、4xx 请求错误及响应结构错误（不可重试）；异常消息不回显 Provider 原始响应体或凭据。
+- `AIModelExecutionService` 在事务外执行网络调用；Provider 凭据只在调用期间解密到内存，不进入 TaskEvent、日志或执行快照。
+- Provider Config 禁用只阻止新任务选择该配置；已创建任务使用冻结的 Provider endpoint / Model / Prompt 快照继续执行。凭据仍按执行时 SecretStore 当前值读取；独立凭据撤销与轮换控制面尚未交付。
+- `backend/tests/test_provider_adapters.py` 使用 httpx MockTransport 覆盖成功响应、认证失败、限流、服务端错误、客户端错误、网络错误和无效响应。当前没有真实外部 Provider 凭据，因此尚未执行真实公网端点 smoke test。
+
+### 4.6 RequirementAnalysis 异步执行集成
+
+- `RequirementService.create_analysis_task` 将 queued RequirementAnalysis、AITask、初始 TaskEvent、OutboxEvent 和 IdempotencyRecord 放入同一 PostgreSQL 事务；同一幂等键并发请求返回同一 analysis/task。
+- 创建时冻结 document_version_id、source_content_sha256、Provider endpoint、model 参数、Prompt Version 和业务上下文；任务执行不读取后来修改的 Prompt 内容。
+- 新增 RequirementAnalysis Task Executor / Result Writer：在数据库事务外调用 Provider Adapter；成功后将结构化结果、analysis SHA-256 和问题记录写入分析快照，并与 Task/Attempt 终态及事件一致提交；失败、重试和取消保持任务/分析状态一致。
+- 新增 Migration `0010_req_analysis_finalize`：允许 queued/running 分析首次转换为 succeeded 时一次性写入 result/hash；完成后仍禁止修改/删除。兼容 JSONB literal `null` 与 SQL NULL，模型侧使用 `JSONB(none_as_null=True)`。
+- 并发幂等路径在 rollback 后重新加载原 AITask，避免返回已过期 ORM 对象；测试覆盖同一 document version 上的并发创建。
+- 测试还验证：Provider Config 禁用后已排队任务仍按快照执行；成功分析快照之后的直接篡改会被 PostgreSQL trigger 拒绝。
+
+### 4.7 常驻 Worker / Dispatcher 与运行保障
+
+- 新增 `backend/app/ai_platform/worker_process.py`，以 `python -m app.ai_platform.worker_process` 启动独立 Worker 进程；处理 SIGTERM/SIGINT，优雅停止领取并完成当前任务。
+- Worker 组合 AITask Runtime、Outbox Dispatcher Runtime 和 PostgreSQL LISTEN/NOTIFY listener；通知只用于唤醒，数据库轮询为可靠回退；监听断线自动重连。
+- Outbox 使用 lease、SKIP LOCKED、失败退避和最大投递次数；Attempt 使用 heartbeat/lease，过期任务可恢复或按策略终止。
+- 新增 `docs/deployment/PR-05-worker-runtime.md`，说明运行命令、配置、同镜像部署、横向扩容、日志脱敏、SQL 监控指标、告警和故障恢复。
+- 当前监控以结构化日志和 PostgreSQL 可查询指标为主；Prometheus exporter / HTTP metrics endpoint 尚未实现。
+
+### 4.8 SSE 实时任务事件流
+
+- 新增项目级 `GET /api/v1/projects/{project_id}/tasks/{task_id}/events/stream`，通过项目权限验证后返回 `text/event-stream`。
+- SSE `id` 对应 TaskEvent 单调 sequence_no；支持 `Last-Event-ID` 断点续传、事件重放、15 秒 keep-alive comment；任务进入 succeeded / partial / failed / cancelled 后发送剩余事件并关闭。
+- 流式响应使用独立短生命周期数据库 Session 轮询事件，不持有 API 请求 Session 或长事务；断连后停止轮询。
+- OpenAPI 契约已包含 SSE endpoint 和 Last-Event-ID 参数；测试通过真实 ASGI API 验证 queued/cancelled 事件顺序、序号和终态关闭。
 
 ## 5. CI 与验证证据
 
@@ -163,12 +195,21 @@
 - 首次 OpenAPI Contract CI：[#46926805048](https://github.com/pengfei-site/GameTest-AI/actions/runs/46926805048) 失败，原因是新增 schemas 被插入到 /auth/login 的 requestBody 节点，而非 components.schemas，导致结构校验和 $ref 解析失败。
 - 合约修复提交：[`bf6943bcf29518ee7c0167c14f14b5d8a56a403d`](https://github.com/pengfei-site/GameTest-AI/commit/bf6943bcf29518ee7c0167c14f14b5d8a56a403d)，将 Provider / Model / Prompt schemas 移入 components.schemas。
 - OpenAPI Contract CI：[#46927978412](https://github.com/pengfei-site/GameTest-AI/actions/runs/46927978412)，运行于 `bf6943bcf29518ee7c0167c14f14b5d8a56a403d`，结论 success。
+### 第三批（Provider Adapter / RequirementAnalysis / Worker Runtime / SSE）验收
+
+- 第一次 CI 暴露 Worker 运行时 mypy 问题：asyncpg 无类型 stub，以及将 Pydantic SecretStr 直接传给 listener。修复分别为显式 import-untyped ignore 和 `database_url.get_secret_value()`。
+- 并发分析幂等测试暴露 rollback 后返回过期 AITask 的问题；修复为事务回滚后重新加载原 Analysis / AITask。
+- 端到端测试暴露 PR-04 旧触发器把 JSONB literal `null` 视为非空结果，阻止 Worker 首次写入。新增 Migration `0010_req_analysis_finalize`，只允许 queued/running → succeeded 的一次性快照最终化；成功后仍保持不可变。
+- Backend CI：[#46935679513](https://github.com/pengfei-site/GameTest-AI/actions/runs/46935679513)，运行于 `63d50f823263754b65ae533e67759f0ecaaf945b`，结论 success：Ruff format、Ruff、mypy、PostgreSQL 16 空库升级、重复 upgrade、Alembic check 全通过；pytest **37 passed**。
+- OpenAPI Contract CI：[#46934938318](https://github.com/pengfei-site/GameTest-AI/actions/runs/46934938318)，运行于 `552b2ae9f8e87400be912bc3e11cda7a3e7e67a9`，结论 success；其后未修改 OpenAPI 合约文件。
+- Backend CI 和 OpenAPI CI 均已增加 `workflow_dispatch` 入口，便于后续手动验收。
+
 ### 当前未执行/未验证
 
-- 尚未将需求分析创建流程改为 queued Analysis + AITask + Outbox + Idempotency 原子提交；真实 RequirementAnalysis 异步集成未完成。
-- 尚未实现可运行的常驻 Worker/Dispatcher 进程入口、调度部署配置与运行监控。
-- 未完成 SSE 实时任务事件流。
-- 未执行生产环境密钥注入、轮换或灾备演练。
+- 未配置真实生产 Provider 凭据，尚未执行真实公网模型调用 smoke test；当前协议验证使用 MockTransport。
+- 未实现 Prometheus exporter / HTTP metrics endpoint；当前运行监控依赖结构化日志和 PostgreSQL 查询。
+- 未完成 SecretStore 生产密钥轮换、凭据撤销控制面和灾备演练。
+- 未完成多 Worker 压力测试、真实进程崩溃注入和 SSE 长连接负载测试。
 
 ## 6. 剩余实施顺序
 
