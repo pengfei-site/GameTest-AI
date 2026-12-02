@@ -740,8 +740,8 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 )
                 assert stream_response.status_code == 200
                 assert stream_response.headers["content-type"].startswith("text/event-stream")
-                assert "id: 1\\nevent: task.queued\\n" in stream_response.text
-                assert "id: 2\\nevent: task.cancelled\\n" in stream_response.text
+                assert "id: 1\nevent: task.queued\n" in stream_response.text
+                assert "id: 2\nevent: task.cancelled\n" in stream_response.text
     finally:
         async with factory() as session:
             if document_id is not None:
