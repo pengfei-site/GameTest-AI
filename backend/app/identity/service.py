@@ -170,18 +170,18 @@ class OrganizationService:
         if owner_role is None:
             raise RuntimeError("System role seed is missing; apply database migrations first")
         organization = Organization(name=name.strip(), slug=slug.strip().lower())
-        self.session.add(organization)
-        await self.session.flush()
-        self.session.add(
-            Membership(
-                organization_id=organization.id,
-                user_id=user_id,
-                role_id=owner_role.id,
-                status="active",
-                joined_at=datetime.now(UTC),
-            )
-        )
         try:
+            self.session.add(organization)
+            await self.session.flush()
+            self.session.add(
+                Membership(
+                    organization_id=organization.id,
+                    user_id=user_id,
+                    role_id=owner_role.id,
+                    status="active",
+                    joined_at=datetime.now(UTC),
+                )
+            )
             await self.session.commit()
         except IntegrityError as exc:
             await self.session.rollback()
