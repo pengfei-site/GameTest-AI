@@ -68,25 +68,25 @@ async def _require_project_permission(
     return organization_id
 
 
-@router.get("/organizations/{organization_id}/projects")
+@router.get("/organizations/{org_id}/projects")
 async def list_projects(
-    organization_id: Annotated[UUID, Path()],
+    org_id: Annotated[UUID, Path()],
     request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("project.read"))],
     session: Annotated[AsyncSession, Depends(get_session)],
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, object]:
-    projects = await ProjectService(session).list(organization_id)
+    projects = await ProjectService(session).list(org_id)
     start = (page - 1) * page_size
     meta = _meta(request)
     meta.update({"page": page, "page_size": page_size, "total": len(projects)})
     return {"data": [_project(item) for item in projects[start : start + page_size]], "meta": meta}
 
 
-@router.post("/organizations/{organization_id}/projects", status_code=201)
+@router.post("/organizations/{org_id}/projects", status_code=201)
 async def create_project(
-    organization_id: Annotated[UUID, Path()],
+    org_id: Annotated[UUID, Path()],
     payload: ProjectCreateRequest,
     request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("project.create"))],
