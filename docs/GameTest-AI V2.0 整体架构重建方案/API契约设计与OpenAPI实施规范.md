@@ -2284,3 +2284,23 @@ API 暂按 0003 DDL 白名单映射，不复制字段字典中的冲突字段。
 | 服务、Worker、审计、配置与自动化测试 | 未实施/未验收 | 不能以设计文档完成替代工程验收 |
 
 **最终结论：API-01 全领域合并核验第一轮完成（文档层面），但 API-01 不通过最终冻结验收。** 当前工作应继续留在阶段 0；先解决 MERGE-02～MERGE-13 中的结构与业务阻断，完成字段主表、复合外键矩阵和待决事项确认，再进入正式 OpenAPI/Pydantic 生成与工程验收。不得开始生产 DDL 或进入阶段 1。
+
+## 20. MERGE-02：全库多租户复合外键矩阵
+
+### 20.1 核验发现
+
+对 0001～0008 共 54 张目标表逐域核对后，确认：Membership/Invitation 的角色作用域未闭环；AI Event/Usage 可分别指向不同 Task 与 Attempt；Provider/Model/Storage Config/Prompt 资产的 NULL 作用域不能仅依赖默认 MATCH SIMPLE 复合 FK；test_point_batch_tasks 缺少项目归属列；0005 测试用例九表的字段级复合 FK 尚未完整展开；audit_logs.task_id 缺组织复合归属；文件附件为多态引用。
+
+### 20.2 统一规则
+
+- 组织级关系使用 (organization_id,parent_id) 复合 FK；项目级关系进一步包含 project_id；版本/审核/校验/确认必须包含精确父主体 ID。
+- User 是全局身份。历史操作者使用 User FK + RESTRICT；只有业务要求当前组织成员资格时才额外引用 Membership。
+- 平台资源 organization_id NULL 不等于免校验。可空作用域采用单列 ID FK + CHECK + NULL-safe 触发器（IS NOT DISTINCT FROM）；不得依赖默认 MATCH SIMPLE。
+- 可选 Attempt 引用必须整组全空或全有效；两个独立 FK 不等于同一 Task 归属证明。
+- 多态资源引用明确为 FK 例外，必须由类型触发器或同事务服务校验。
+
+### 20.3 产物与状态
+
+已在全库 ER 第九部分新增第十八章，覆盖 54 张表逐领域关系、候选键、NULL 作用域、删除策略和 Alembic 顺序。
+
+**MERGE-02：部分完成，仍阻断。** 必须继续同步 0001、0003～0008 DDL/字段字典，并完成实际 PostgreSQL 约束验证后才能关闭。
