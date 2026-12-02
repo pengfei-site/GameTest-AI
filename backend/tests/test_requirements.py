@@ -13,6 +13,8 @@ from app.ai_platform.models import (
     AIProviderCatalog,
     AIProviderConfig,
     AITask,
+    AITaskAttempt,
+    AITaskEvent,
     IdempotencyRecord,
     OutboxEvent,
     PromptTemplate,
