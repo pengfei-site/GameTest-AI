@@ -1486,13 +1486,13 @@ audit_logs.resource_type/resource_id 是多态标识，由产生审计记录的�
 
 **本轮形成了 54 张表逐领域矩阵和约束模式，但 MERGE-02 仍不关闭。** 尚需把下列事项同步到 DDL/字段字典并验证：
 
-1. 0004 test_point_batch_tasks.project_id 增列及项目级 FK。
-2. 0003 Task/Attempt Provider/Model 平台或组织作用域触发器、Event/Usage 同 Task Attempt 复合 FK。
-3. 0001 Membership/Invitation 角色作用域触发器。
+1. 0004 test_point_batch_tasks.project_id、项目级候选键/FK 已同步 DDL 与字段字典；仍需数据库验证。
+2. 0003 Event/Usage 同 Task Attempt 复合 FK 与 Provider/Model 作用域触发器规范已同步；仍需 PostgreSQL 验证。
+3. 0001 Membership/Invitation 角色作用域触发器规范已补入；仍需验证并发角色作用域变更。
 4. 0005 九表逐字段 FK、候选键和触发器规范。
-5. 0006 Storage Config NULL-safe 约束和附件多态关系实现边界。
-6. 0007 Prompt Version/Variable organization_id 语义修正。
-7. 0008 audit_logs Task 组织复合 FK 和 CHECK。
+5. 0006 Storage Config NULL-safe 触发器规范已补入；附件多态关系仍需确定并验收类型分派校验。
+6. 0007 Prompt Version/Variable organization_id 已修订为资产所有者作用域；Snapshot 模板/版本作用域触发器仍需完整实施。
+7. 0008 audit_logs Task 组织复合 FK 和 CHECK 已同步 DDL/字段字典。
 8. 全部 FK 列顺序、候选键、MATCH、ON DELETE、索引和 Alembic 创建顺序完成 PostgreSQL 实际验证。
 
 **状态：部分完成（矩阵已形成），仍为阻断项。**
