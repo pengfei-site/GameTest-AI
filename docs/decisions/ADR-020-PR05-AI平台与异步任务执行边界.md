@@ -1,0 +1,76 @@
+# ADR-020：PR-05 AI Platform 与异步任务执行边界
+
+- 状态：已接受（SecretStore 决策）；其余任务执行约束作为 PR-05 实施基线
+- 日期：2026-12-02
+- 阶段：PR-05 / G5
+
+## 背景
+
+PR-04 已交付需求文档、版本、分析快照和澄清事件。分析记录中的 `prompt_version_id`、`model_config_id`、`ai_task_id` 暂为 nullable，真实模型调用与任务执行尚未实现。PR-05 需要建立 Provider 配置、Prompt 版本、异步任务生命周期、可靠投递和 Worker 执行能力。
+
+## 决策
+
+### 1. Provider Secret 抽象（用户已明确采纳）
+
+- 业务层只依赖统一 `SecretStore` 协议，不直接读取环境变量或数据库密文。
+- 首期实现应用级 AES-256-GCM 适配器。
+- 主密钥通过部署环境变量注入，必须解码为恰好 32 bytes；禁止写入数据库、仓库、日志、错误响应或任务事件。
+- 每条密文使用随机 96-bit nonce；密文信封保存版本标识、key version、nonce 与 ciphertext/tag，采用固定 AAD 绑定组织、Provider 配置 ID 与 Secret 名称。
+- 解密失败统一返回不含密文/密钥材料的安全异常；不回退到明文、不忽略错误。
+- 缺失或非法主密钥时，应用在启用加密 SecretStore 的配置路径上 fail closed；不允许静默生成开发密钥。
+- SecretStore 支持按 key version 读取，以便密钥轮换；轮换/重加密操作与部署密钥保管流程分离。
+- 后续云 Secret Manager 通过新适配器接入，不改变 Provider Service/API 的业务接口。
+
+### 2. 配置与执行快照
+
+- Provider 表示供应商类型/能力；Provider Config 是组织范围内的连接配置；Model Config 是组织范围内模型参数配置。
+- Provider 凭据与非敏感连接元数据分离；API 仅返回 secret 是否已配置、更新时间或版本摘要，不返回密文。
+- Prompt Template 是逻辑名称；Prompt Version 是不可变内容版本。发布后禁止原位修改，更新必须创建新版本。
+- AITask 创建时固定 provider config、model config、prompt version 的引用及必要执行参数快照。后续配置修改不得改变已排队任务的执行语义。
+- 配置禁用只影响新任务；已创建任务按创建时快照执行，除非其 Provider 凭据已被安全撤销。
+
+### 3. 任务状态与 Attempt
+
+- Task 状态采用 queued、running、succeeded、failed、cancelled。
+- Attempt 独立记录每次执行，重试创建新 Attempt，不覆盖历史；每次任务执行最多一个活动 Attempt。
+- 任务状态变更与 TaskEvent 追加在同一数据库事务中完成；事件按 task 维度单调递增序号。
+- TaskEvent 只追加，不更新/删除。
+- Worker 领取任务使用 PostgreSQL 行锁与 `FOR UPDATE SKIP LOCKED`；通过 lease/heartbeat 和超时回收处理 Worker 崩溃。
+- 最大尝试次数、指数退避上限和任务超时由配置快照或受控系统配置决定；不可重试错误直接终结。
+- 取消请求对 queued 任务立即生效；running 任务进入协作式取消流程，Provider 请求无法中断时在响应后丢弃结果并落为 cancelled。
+
+### 4. Outbox 与投递
+
+- 创建任务、幂等结果和 Outbox 事件在一个数据库事务中原子提交。
+- Dispatcher 至少一次投递；重复投递由 Worker 以 task_id 幂等领取。
+- Outbox 记录有 pending/processing/published/dead 状态、可重试次数、下次投递时间与 lease。
+- Outbox 不是任务状态事实来源；AITask 是事实来源，TaskEvent 是不可变审计轨迹。
+
+### 5. 幂等
+
+- 幂等作用域采用 `(organization_id, actor_user_id, endpoint_key, idempotency_key)`，避免不同用户/端点的键空间冲突。
+- 同一作用域、同一请求摘要返回首次创建结果；同键不同请求摘要返回 409。
+- 幂等记录与任务创建同事务写入；保留期可配置，清理不得删除仍被活跃任务引用的记录。
+- 领域内关联任务仍通过 organization/project 复合约束防止跨租户引用。
+
+### 6. PR-04 需求分析接入
+
+- PR-04 现有结构化分析快照写入路径保留为内部结果持久化能力，不再作为真实 AI 分析的对外执行入口。
+- 创建需求分析任务时先创建 queued Analysis 与 AITask/Attempt 初始记录/Outbox；Worker 成功后在事务中写入不可变分析结果和问题快照，并标记 succeeded。
+- Worker 失败/取消时同步 Analysis 状态；不得留下伪造的 succeeded 结果。
+- Analysis 关联 Prompt Version、Model Config 和唯一 AITask 的 FK 在 PR-05 migration 中补齐。
+- 澄清 revision/reopen 语义保持 ADR-019 不变；PR-06 仍负责生成上下文快照的实际执行冻结。
+
+## 影响
+
+- 新增 AI Provider、Provider Config、Model Config、Prompt Template、Prompt Version、AITask、AITask Attempt、AITask Event、Outbox、Idempotency 等表和迁移。
+- 新增 SecretStore、Provider adapter、任务调度/dispatcher/worker 模块及运维配置。
+- 更新 OpenAPI、字段字典、领域模型、API 时序、Worker 运维文档和 CI。
+- 新增密钥加解密、密钥错误、任务状态机、事件追加、租户隔离、幂等冲突、重复投递、重试、lease 回收和 Outbox 原子性测试。
+
+## 安全与回滚
+
+- 任何 Secret 均不得写入日志、TaskEvent、异常文本、测试快照或 OpenAPI 示例。
+- 密钥丢失意味着对应密文不可恢复；部署必须备份/托管主密钥并制定轮换演练。
+- Migration 采用向前兼容的新增表/外键；先创建 AI 表，再为 PR-04 引用增加 FK。回滚代码前不得删除已被任务引用的配置或 Prompt Version。
+- 不迁移旧 SQLite，不引入 Reviewer/审核状态，不修改 release/v2.0.0。
