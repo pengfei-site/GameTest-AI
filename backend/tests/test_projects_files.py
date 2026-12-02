@@ -44,6 +44,7 @@ async def _user(factory, email: str) -> User:
 
 @pytest.mark.asyncio
 async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
+    """验证项目 API 执行组织租户隔离，并保证项目标识在约束范围内唯一。"""
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
@@ -141,6 +142,7 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
 
 @pytest.mark.asyncio
 async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path) -> None:
+    """验证文件上传会记录内容哈希，并将文件正确关联到有权限访问的项目。"""
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
