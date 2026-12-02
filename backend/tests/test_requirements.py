@@ -412,6 +412,16 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert completed.status == "succeeded"
             assert completed.analysis_result == {"summary": "Refunds must be idempotent"}
             assert completed.analysis_sha256 is not None
+            with pytest.raises(DBAPIError):
+                await session.execute(
+                    text(
+                        "UPDATE requirement_analyses "
+                        "SET analysis_result = '{\"tampered\": true}'::jsonb "
+                        "WHERE id = :id"
+                    ).bindparams(id=queued_analysis_id)
+                )
+                await session.commit()
+            await session.rollback()
             questions = await RequirementService(session).list_questions(
                 organization_id, project_id, queued_analysis_id
             )
