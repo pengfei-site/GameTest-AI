@@ -34,12 +34,14 @@ def _settings() -> Settings:
 
 
 def test_canonical_request_hash_is_order_independent() -> None:
+    """验证幂等请求哈希不受对象字段顺序影响，但会区分不同请求内容。"""
     assert canonical_request_hash({"a": 1, "b": 2}) == canonical_request_hash({"b": 2, "a": 1})
     assert canonical_request_hash({"a": 1}) != canonical_request_hash({"a": 2})
 
 
 @pytest.mark.asyncio
 async def test_task_creation_idempotency_and_append_only_event_sequence() -> None:
+    """验证任务创建的幂等性，以及 TaskEvent 序号单调递增和事件只追加不修改。"""
     engine = create_engine(_settings())
     factory = create_session_factory(engine)
     suffix = uuid4().hex[:12]
@@ -288,6 +290,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
 
 
 def test_ai_task_api_routes_are_registered() -> None:
+    """验证 AI Task 查询、取消及事件相关 API 路由均已注册。"""
     app = create_app(_settings())
     paths = set(app.openapi()["paths"])
     assert "/api/v1/projects/{project_id}/tasks" in paths
