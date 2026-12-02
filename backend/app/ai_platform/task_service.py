@@ -230,7 +230,7 @@ class AITaskService:
         await self.append_event(
             task_id,
             event_type,
-            {"from_status": previous_status, "to_status": target_status, **(payload or {})},
+            {**(payload or {}), "from_status": previous_status, "to_status": target_status},
         )
         await self.session.commit()
         await self.session.refresh(task)
