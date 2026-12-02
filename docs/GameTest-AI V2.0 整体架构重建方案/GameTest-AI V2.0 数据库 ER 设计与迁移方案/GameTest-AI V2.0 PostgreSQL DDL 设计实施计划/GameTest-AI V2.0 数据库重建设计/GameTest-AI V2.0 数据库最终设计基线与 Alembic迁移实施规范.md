@@ -473,6 +473,14 @@ projects
 
 需求文档当前版本指针必须通过复合外键确保版本属于当前文档。
 
+当前有效分析由 `requirement_documents.current_analysis_id` 单独指向，不能与 `current_version_id` 混为一谈：
+
+*   `current_analysis_id` 必须通过 `(organization_id, project_id, document_id, current_analysis_id)` 复合外键引用同一文档主体下的 `requirement_analyses`。
+*   每条新成功分析写入文档范围内递增的 `completion_sequence`；`requirement_documents.analysis_completion_sequence` 维护该文档的序号计数器。
+*   成功完成事务先锁定需求文档主体行，再在同一事务内持久化分析结果、更新 Job/Analysis 成功状态、分配完成序号并切换当前指针。
+*   并发完成由文档行锁串行化，完成序号定义权威顺序；失败、取消、未完成分析不得切换当前指针。
+*   新文档版本上传只更新 `current_version_id`，不会清空当前有效分析；旧分析持续有效，直到新的分析成功完成。
+
 ## 5.3 AI Task 与 Attempt
 
 ```
@@ -700,6 +708,7 @@ ai_prompt_templates
 *   `requirement_analysis_jobs(organization_id, project_id, id)`
 *   `requirement_analysis_jobs(organization_id, project_id, document_id, document_version_id, id)`
 *   `requirement_analyses(organization_id, project_id, id)`
+*   `requirement_analyses(organization_id, project_id, document_id, id)`
 *   `ai_tasks(organization_id, project_id, id)`
 *   `ai_task_attempts(organization_id, task_id, id)`
 *   `test_points(organization_id, project_id, id)`
