@@ -41,6 +41,7 @@ def _settings() -> Settings:
 
 
 def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
+    """验证 Provider endpoint 仅允许安全的 HTTP(S) 地址，并拒绝 URL 内嵌账号或密码。"""
     with pytest.raises(ValidationError):
         ProviderCreateRequest(
             provider_catalog_id=uuid4(),
@@ -58,6 +59,7 @@ def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> No
 
 
 def test_ai_configuration_routes_are_registered() -> None:
+    """验证 Provider、Model 和 Prompt Template 配置 API 路由均已注册。"""
     app = create_app(_settings())
     paths = set(app.openapi()["paths"])
     assert "/api/v1/ai/providers/catalog" in paths
@@ -70,6 +72,7 @@ def test_ai_configuration_routes_are_registered() -> None:
 
 @pytest.mark.asyncio
 async def test_provider_model_and_prompt_configuration_service() -> None:
+    """验证 Provider、Model、Prompt Template 的创建、更新、版本管理及启停业务规则。"""
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
@@ -291,6 +294,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
 
 @pytest.mark.asyncio
 async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope() -> None:
+    """验证配置 API 会加密 Provider 凭据、不返回明文，并正确执行 RBAC 与组织租户隔离。"""
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
