@@ -147,7 +147,7 @@
 | test_case_manual_reviews | 组织/项目/Candidate/Version/Reviewer | 精确绑定 Version；Reviewer 必须引用 Membership(org,user) |
 | test_case_reviewer_confirmations | 组织/项目/Candidate/Version/Review Record/Reviewer | Review Record 必须属于同一 Candidate 和 Version；Reviewer 必须引用 Membership(org,user) |
 
-**Candidate.current_version_id：** 使用 (org,project,candidate,current_version_id) → test_case_versions(org,project,candidate,id) 循环复合 FK，后置创建。
+**Candidate.current_version_id：** 使用 (org,project,id,current_version_id) → test_case_versions(org,project,candidate_id,id) 循环复合 FK，后置创建。
 
 **AI Reviewer 上下文：** ai_task_id 与 task_attempt_id 必须整组为空或有效；非空时以 (org,task,attempt) 复合 FK 引用 Attempt。Model/Prompt 使用 0003/0007 的平台/组织 NULL-safe 规则。
 
