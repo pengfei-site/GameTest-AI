@@ -3,8 +3,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from httpx import ASGITransport, AsyncClient
 from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import DBAPIError
 
@@ -12,6 +12,7 @@ from app.core.config import Settings
 from app.identity.models import Membership, Organization, Role, User, UserSession
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
+from app.main import create_app
 from app.projects.models import Project
 from app.requirements.models import (
     QuestionResolutionEvent,
@@ -21,7 +22,6 @@ from app.requirements.models import (
     RequirementQuestion,
 )
 from app.requirements.service import RequirementService
-from app.main import create_app
 
 
 def _settings() -> Settings:
@@ -260,6 +260,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             await session.commit()
         await engine.dispose()
 
+
 @pytest.mark.asyncio
 async def test_requirement_api_document_analysis_and_clarification_flow() -> None:
     settings = _settings()
@@ -288,9 +289,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
             session.add(project)
             owner_role = (
                 await session.execute(
-                    select(Role).where(
-                        Role.code == "owner", Role.organization_id.is_(None)
-                    )
+                    select(Role).where(Role.code == "owner", Role.organization_id.is_(None))
                 )
             ).scalar_one()
             session.add(
@@ -318,9 +317,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                     },
                 )
                 assert login.status_code == 200
-                headers = {
-                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
-                }
+                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
                 document_response = await client.post(
                     f"/api/v1/projects/{project_id}/requirement-documents",
                     headers=headers,
@@ -468,4 +465,3 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
-
