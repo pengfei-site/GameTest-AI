@@ -408,7 +408,7 @@
 | organization\_id | UUID | NOT NULL | 无 | 所属组织 |
 | project\_id | UUID | NOT NULL | 无 | 所属项目 |
 | name | VARCHAR(200) | NULL | NULL | 批次名称 |
-| status | VARCHAR(30) | NOT NULL | 待确认 | 业务批次状态 |
+| status | VARCHAR(30) | NOT NULL | pending | pending / queued / running / partially_completed / completed / failed / canceled / obsolete；obsolete 为仅可追溯的历史状态 |
 | requested\_by\_user\_id | UUID | NULL | NULL | 发起用户 |
 | total\_count | INTEGER | NOT NULL | 0 | 总数 |
 | completed\_count | INTEGER | NOT NULL | 0 | 完成数 |
@@ -434,6 +434,9 @@
 *   一个批次可以有多个 AI Task。
 *   计数属于冗余汇总数据，需要通过事务或可靠任务更新机制维护。
 *   批次完成状态必须根据关联业务执行情况计算，而不是任意写入。
+*   `obsolete` 必须保留为独立批次状态，不得映射为 archived、failed 或 canceled。
+*   `obsolete` 批次允许历史查看和追溯，但禁止作为任何新建任务的输入来源；后端业务服务必须在任务创建时校验并拒绝，返回 `SOURCE_BATCH_OBSOLETE`。
+*   `obsolete` 为终态，不得通过普通状态更新恢复为可用来源。
 
 ## 4.2 test\_points
 
