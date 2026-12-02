@@ -194,9 +194,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 )
                 return item.version_no
 
-        concurrent_versions = await asyncio.gather(
-            append_prompt_version(), append_prompt_version()
-        )
+        concurrent_versions = await asyncio.gather(append_prompt_version(), append_prompt_version())
         assert sorted(concurrent_versions) == [3, 4]
 
         async with factory() as session:
