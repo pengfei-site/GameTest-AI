@@ -84,8 +84,8 @@ jobs:
       - name: Format and autofix Python sources (branch pushes only)
         if: github.event_name == 'push'
         run: |
-          uv run ruff check --fix app tests
           uv run ruff format app tests
+          uv run ruff check --fix app tests
           if ! git diff --quiet -- app tests; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
