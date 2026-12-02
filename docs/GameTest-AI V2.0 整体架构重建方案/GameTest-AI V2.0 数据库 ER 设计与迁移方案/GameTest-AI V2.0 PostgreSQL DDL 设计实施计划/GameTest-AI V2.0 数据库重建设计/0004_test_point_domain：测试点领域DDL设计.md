@@ -956,11 +956,11 @@ test_point_batches.requested_by、test_points.created_by、test_points.updated_b
 
 ---
 
-## 九、测试点历史版本审核与多人确认记录（P1-03 / P1-04 / P1-05）
+## 十、测试点历史版本审核与多人确认记录（P1-03 / P1-04 / P1-05）
 
 本节审核对象为 test_point_histories，不是测试用例版本。0005 中的 test_case_review_records、test_case_manual_reviews、test_case_reviewer_confirmations 继续专用于 test_case_versions，不得跨领域复用。
 
-### 9.1 test_point_review_records：AI Reviewer 审核记录
+### 10.1 test_point_review_records：AI Reviewer 审核记录
 
 每次 AI Reviewer 执行都追加一条新记录；同一测试点历史版本允许多次审核，不覆盖既有结论。
 
@@ -1008,7 +1008,7 @@ CREATE INDEX idx_test_point_review_records_task
     WHERE ai_task_id IS NOT NULL;
 ~~~
 
-### 9.2 test_point_manual_reviews：人工审核记录
+### 10.2 test_point_manual_reviews：人工审核记录
 
 每次人工审核追加一条新记录。审核人、结论、意见和时间均绑定具体历史版本。
 
@@ -1041,7 +1041,7 @@ CREATE INDEX idx_test_point_manual_reviews_reviewer
     ON test_point_manual_reviews (reviewer_user_id, reviewed_at DESC);
 ~~~
 
-### 9.3 test_point_reviewer_confirmations：多人 Reviewer 确认记录
+### 10.3 test_point_reviewer_confirmations：多人 Reviewer 确认记录
 
 确认记录针对一条 AI Reviewer 审核记录。confirmation_round_id 标识一次确认轮次；同一轮中每个被指定 Reviewer 预先建立一条 pending 记录。确认轮次建立后，指定 Reviewer 集合固定；新增或替换 Reviewer 必须创建新轮次，不得改写旧轮次参与者或结论。
 
@@ -1081,7 +1081,7 @@ CREATE INDEX idx_test_point_reviewer_confirmations_reviewer
     ON test_point_reviewer_confirmations (reviewer_user_id, created_at DESC);
 ~~~
 
-### 9.4 审核历史与最终状态规则
+### 10.4 审核历史与最终状态规则
 
 1. AI Reviewer 每次执行均新增 test_point_review_records；人工每次审核均新增 test_point_manual_reviews。历史记录不可覆盖。
 2. AI Reviewer 失败或取消时仍保留执行记录，但 decision 必须为空；只有 review_status=completed 且有明确 decision 的记录才构成有效审核结论。
@@ -1091,6 +1091,6 @@ CREATE INDEX idx_test_point_reviewer_confirmations_reviewer
 6. test_points.status 继续表示主体生命周期状态，不承载审核状态。每个 test_point_history 的审核结果从绑定该版本的审核/人工审核/确认记录计算；主体展示状态由当前历史版本状态投影，不得将旧版本通过状态套用到新版本。
 7. 以上审核记录仅适用于测试点历史版本。测试用例版本审核继续使用 0005 的三张测试用例审核表。
 
-### 9.5 迁移规则
+### 10.5 迁移规则
 
 旧库没有可证明的测试点 AI Reviewer、人工审核或多人确认历史时，三张新表保持空迁移；不得从测试用例审核表复制数据，也不得根据当前状态伪造历史审核记录。若旧库确有对应证据，必须先建立来源映射和版本归属证明，再逐条迁移并保留原始时间、审核人及结论。
