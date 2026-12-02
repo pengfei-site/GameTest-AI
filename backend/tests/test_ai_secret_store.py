@@ -57,3 +57,31 @@ def test_aes_gcm_reads_key_from_base64_configuration() -> None:
 def test_aes_gcm_rejects_invalid_base64_key() -> None:
     with pytest.raises(ValueError, match="valid base64"):
         AESGCMSecretStore.from_base64_key("not-base64!", key_version="key-1")
+
+
+def test_secret_store_factory_fails_closed_when_key_is_missing() -> None:
+    from app.ai_platform.secrets import SecretStoreError, create_secret_store
+    from app.core.config import Settings
+
+    settings = Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
+    )
+    with pytest.raises(SecretStoreError, match="not configured"):
+        create_secret_store(settings)
+
+
+def test_secret_store_factory_uses_deployment_key_configuration() -> None:
+    from app.ai_platform.secrets import create_secret_store
+    from app.core.config import Settings
+
+    settings = Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
+        ai_secret_encryption_key=base64.b64encode(bytes(range(32))).decode("ascii"),
+    )
+    store = create_secret_store(settings)
+    envelope = store.encrypt("secret", associated_data=b"scope")
+    assert store.decrypt(envelope, associated_data=b"scope") == "secret"

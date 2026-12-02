@@ -9,6 +9,8 @@ from typing import Protocol
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from app.core.config import Settings
+
 
 class SecretStoreError(Exception):
     """Base error for secret storage operations."""
@@ -86,3 +88,16 @@ class AESGCMSecretStore:
             return plaintext.decode("utf-8")
         except (KeyError, ValueError, UnicodeDecodeError, InvalidTag, binascii.Error) as exc:
             raise SecretDecryptionError("Stored AI secret could not be decrypted") from exc
+
+
+def create_secret_store(settings: Settings) -> AESGCMSecretStore:
+    configured_key = settings.ai_secret_encryption_key
+    if configured_key is None:
+        raise SecretStoreError("AI secret encryption key is not configured")
+    try:
+        return AESGCMSecretStore.from_base64_key(
+            configured_key.get_secret_value(),
+            key_version=settings.ai_secret_encryption_key_version,
+        )
+    except ValueError as exc:
+        raise SecretStoreError("AI secret encryption configuration is invalid") from exc
