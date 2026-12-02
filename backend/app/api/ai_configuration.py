@@ -1,0 +1,366 @@
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.ai_platform.config_service import AIConfigurationService
+from app.ai_platform.models import (
+    AIModelConfig,
+    AIProviderCatalog,
+    AIProviderConfig,
+    PromptTemplate,
+    PromptVersion,
+)
+from app.ai_platform.secrets import SecretStoreError, create_secret_store
+from app.api.identity import (
+    AuthenticatedPrincipal,
+    get_current_principal,
+    require_org_permission,
+)
+from app.core.config import Settings, get_settings
+from app.infrastructure.db.session import get_session
+
+router = APIRouter(tags=["AI Configuration"])
+
+
+class ProviderCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    provider_catalog_id: UUID
+    display_name: str = Field(min_length=1, max_length=120)
+    base_url: str | None = Field(default=None, max_length=2048)
+    credentials: dict[str, object] = Field(min_length=1)
+
+
+class ProviderUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    base_url: str | None = Field(default=None, max_length=2048)
+    status: Literal["active", "disabled"] | None = None
+    credentials: dict[str, object] | None = None
+
+
+class ModelCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    provider_config_id: UUID
+    model_code: str = Field(min_length=1, max_length=160)
+    display_name: str = Field(min_length=1, max_length=120)
+    parameters: dict[str, object] = Field(default_factory=dict)
+    capabilities: dict[str, object] = Field(default_factory=dict)
+
+
+class ModelUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    parameters: dict[str, object] | None = None
+    capabilities: dict[str, object] | None = None
+    is_enabled: bool | None = None
+
+
+class PromptCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    code: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=160)
+    description: str | None = None
+    business_type: Literal[
+        "requirement_analysis", "test_point_generation", "test_case_generation", "validation"
+    ]
+    template_text: str = Field(min_length=1)
+    variables_schema: dict[str, object] = Field(default_factory=dict)
+    output_schema: dict[str, object] = Field(default_factory=dict)
+    change_summary: str | None = None
+
+
+class PromptVersionCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    template_text: str = Field(min_length=1)
+    variables_schema: dict[str, object] = Field(default_factory=dict)
+    output_schema: dict[str, object] = Field(default_factory=dict)
+    change_summary: str | None = None
+
+
+def _meta(request: Request) -> dict[str, object]:
+    return {"request_id": getattr(request.state, "request_id", None)}
+
+
+def _catalog(item: AIProviderCatalog) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "code": item.code,
+        "display_name": item.display_name,
+        "adapter_key": item.adapter_key,
+        "capabilities": item.capabilities,
+        "is_enabled": item.is_enabled,
+    }
+
+
+def _provider(item: AIProviderConfig) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "organization_id": item.organization_id,
+        "provider_catalog_id": item.provider_catalog_id,
+        "display_name": item.display_name,
+        "base_url": item.base_url,
+        "status": item.status,
+        "credential_configured": bool(item.credential_secret_ref),
+        "created_by": item.created_by,
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
+    }
+
+
+def _model(item: AIModelConfig) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "organization_id": item.organization_id,
+        "provider_config_id": item.provider_config_id,
+        "model_code": item.model_code,
+        "display_name": item.display_name,
+        "parameters": item.parameters,
+        "capabilities": item.capabilities,
+        "is_enabled": item.is_enabled,
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
+    }
+
+
+def _prompt(item: PromptTemplate) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "organization_id": item.organization_id,
+        "code": item.code,
+        "name": item.name,
+        "description": item.description,
+        "business_type": item.business_type,
+        "is_enabled": item.is_enabled,
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
+    }
+
+
+def _version(item: PromptVersion) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "prompt_template_id": item.prompt_template_id,
+        "version_no": item.version_no,
+        "template_text": item.template_text,
+        "variables_schema": item.variables_schema,
+        "output_schema": item.output_schema,
+        "change_summary": item.change_summary,
+        "created_by": item.created_by,
+        "created_at": item.created_at,
+    }
+
+
+def _service(
+    session: AsyncSession,
+    settings: Settings,
+) -> AIConfigurationService:
+    try:
+        return AIConfigurationService(session, create_secret_store(settings))
+    except SecretStoreError as exc:
+        raise HTTPException(
+            status_code=503, detail="AI secret encryption is not configured"
+        ) from exc
+
+
+@router.get("/ai/providers/catalog")
+async def list_provider_catalog(
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    return {"data": [_catalog(item) for item in await service.list_provider_catalog()], "meta": _meta(request)}
+
+
+@router.get("/organizations/{org_id}/ai/providers")
+async def list_providers(
+    org_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.read"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    rows = await service.list_providers(org_id)
+    return {"data": [_provider(item) for item in rows], "meta": _meta(request)}
+
+
+@router.post("/organizations/{org_id}/ai/providers", status_code=201)
+async def create_provider(
+    org_id: Annotated[UUID, Path()],
+    payload: ProviderCreateRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    item = await service.create_provider(
+        organization_id=org_id,
+        actor_user_id=principal.user.id,
+        provider_catalog_id=payload.provider_catalog_id,
+        display_name=payload.display_name,
+        base_url=payload.base_url,
+        credentials=payload.credentials,
+    )
+    return {"data": _provider(item), "meta": _meta(request)}
+
+
+@router.patch("/organizations/{org_id}/ai/providers/{provider_config_id}")
+async def update_provider(
+    org_id: Annotated[UUID, Path()],
+    provider_config_id: Annotated[UUID, Path()],
+    payload: ProviderUpdateRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    item = await service.update_provider(
+        organization_id=org_id,
+        provider_config_id=provider_config_id,
+        display_name=payload.display_name,
+        base_url=payload.base_url,
+        status=payload.status,
+        credentials=payload.credentials,
+    )
+    return {"data": _provider(item), "meta": _meta(request)}
+
+
+@router.get("/organizations/{org_id}/ai/models")
+async def list_models(
+    org_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.read"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    rows = await service.list_models(org_id)
+    return {"data": [_model(item) for item in rows], "meta": _meta(request)}
+
+
+@router.post("/organizations/{org_id}/ai/models", status_code=201)
+async def create_model(
+    org_id: Annotated[UUID, Path()],
+    payload: ModelCreateRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    item = await service.create_model(
+        organization_id=org_id,
+        provider_config_id=payload.provider_config_id,
+        model_code=payload.model_code,
+        display_name=payload.display_name,
+        parameters=payload.parameters,
+        capabilities=payload.capabilities,
+    )
+    return {"data": _model(item), "meta": _meta(request)}
+
+
+@router.patch("/organizations/{org_id}/ai/models/{model_config_id}")
+async def update_model(
+    org_id: Annotated[UUID, Path()],
+    model_config_id: Annotated[UUID, Path()],
+    payload: ModelUpdateRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    item = await service.update_model(
+        organization_id=org_id,
+        model_config_id=model_config_id,
+        display_name=payload.display_name,
+        parameters=payload.parameters,
+        capabilities=payload.capabilities,
+        is_enabled=payload.is_enabled,
+    )
+    return {"data": _model(item), "meta": _meta(request)}
+
+
+@router.get("/organizations/{org_id}/prompts")
+async def list_prompts(
+    org_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.read"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    rows = await service.list_prompts(org_id)
+    return {"data": [_prompt(item) for item in rows], "meta": _meta(request)}
+
+
+@router.post("/organizations/{org_id}/prompts", status_code=201)
+async def create_prompt(
+    org_id: Annotated[UUID, Path()],
+    payload: PromptCreateRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    template, version = await service.create_prompt(
+        organization_id=org_id,
+        actor_user_id=principal.user.id,
+        code=payload.code,
+        name=payload.name,
+        description=payload.description,
+        business_type=payload.business_type,
+        template_text=payload.template_text,
+        variables_schema=payload.variables_schema,
+        output_schema=payload.output_schema,
+        change_summary=payload.change_summary,
+    )
+    return {
+        "data": {"template": _prompt(template), "initial_version": _version(version)},
+        "meta": _meta(request),
+    }
+
+
+@router.get("/organizations/{org_id}/prompts/{prompt_template_id}/versions")
+async def list_prompt_versions(
+    org_id: Annotated[UUID, Path()],
+    prompt_template_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.read"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    rows = await service.list_prompt_versions(org_id, prompt_template_id)
+    return {"data": [_version(item) for item in rows], "meta": _meta(request)}
+
+
+@router.post("/organizations/{org_id}/prompts/{prompt_template_id}/versions", status_code=201)
+async def create_prompt_version(
+    org_id: Annotated[UUID, Path()],
+    prompt_template_id: Annotated[UUID, Path()],
+    payload: PromptVersionCreateRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    item = await service.create_prompt_version(
+        organization_id=org_id,
+        prompt_template_id=prompt_template_id,
+        actor_user_id=principal.user.id,
+        template_text=payload.template_text,
+        variables_schema=payload.variables_schema,
+        output_schema=payload.output_schema,
+        change_summary=payload.change_summary,
+    )
+    return {"data": _version(item), "meta": _meta(request)}
