@@ -753,3 +753,30 @@ FOR EACH ROW EXECUTE FUNCTION enforce_organization_role_scope();
 ```
 
 角色作用域被引用后不得原位改变。另需在 roles 上增加 BEFORE UPDATE 保护：若存在 Membership 或 Invitation 引用该角色，拒绝改变 organization_id/is_system；角色迁移须先迁移引用并在受控事务完成。
+
+
+### MERGE-02 SQL 约束补充：防止被引用角色改变作用域
+
+```sql
+CREATE OR REPLACE FUNCTION prevent_referenced_role_scope_change()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.organization_id IS DISTINCT FROM OLD.organization_id
+       OR NEW.is_system IS DISTINCT FROM OLD.is_system THEN
+        IF EXISTS (SELECT 1 FROM memberships WHERE role_id = OLD.id)
+           OR EXISTS (SELECT 1 FROM organization_invitations WHERE role_id = OLD.id) THEN
+            RAISE EXCEPTION 'Cannot change scope of a referenced role'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_roles_scope_immutable_when_referenced
+BEFORE UPDATE OF organization_id, is_system
+ON roles
+FOR EACH ROW EXECUTE FUNCTION prevent_referenced_role_scope_change();
+```
+
+角色作用域检查与角色作用域变更保护共同防止：已被组织 A 使用的组织角色被改成组织 B 角色，或平台角色被原位转换成组织角色。确需迁移角色时，必须先在受控事务内迁移 Membership/Invitation 引用。
