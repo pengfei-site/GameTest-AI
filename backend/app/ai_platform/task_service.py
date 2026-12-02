@@ -204,6 +204,7 @@ class AITaskService:
                 },
             )
         now = datetime.now(UTC)
+        previous_status = task.status
         task.status = target_status
         if target_status == "running" and task.started_at is None:
             task.started_at = now
@@ -216,7 +217,7 @@ class AITaskService:
         await self.append_event(
             task_id,
             event_type,
-            {"from_status": task.status if False else None, "to_status": target_status, **(payload or {})},
+            {"from_status": previous_status, "to_status": target_status, **(payload or {})},
         )
         await self.session.commit()
         await self.session.refresh(task)
