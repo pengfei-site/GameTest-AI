@@ -645,25 +645,24 @@ V2.0 current\_version\_id 是 UUID 外键。
 
 建议按以下顺序执行字段迁移：
 
-1.  projects
-2.  requirement_documents 与 requirement_document_versions
-3.  requirement_analysis_jobs
-4.  requirement_analyses（仅有可靠 Job 证据时关联 job_id）
-2.  documents → requirement\_documents / requirement\_document\_versions
-3.  requirement\_analyses
-4.  requirement\_analysis\_jobs → ai\_tasks
-5.  requirement\_analysis\_question\_resolutions
-6.  generation\_batches → test\_point\_batches
-7.  test\_points
-8.  test\_point\_history
-9.  test\_case\_generation\_batches
-10.  test\_case\_generation\_batch\_points
-11.  test\_case\_candidates
-12.  test\_case\_candidate\_versions
-13.  test\_case\_validation\_records
-14.  test\_case\_reviewer\_records
-15.  test\_case\_manual\_reviews
-16.  test\_case\_reviewer\_confirmations
+1. `projects`
+2. `documents` → `requirement_documents` / `requirement_document_versions`
+3. 旧 `requirement_analysis_jobs` → 独立 `requirement_analysis_jobs`
+4. 旧 `requirement_analyses` → `requirement_analyses`；只有来源文档版本和 Job 执行时间等证据能够唯一确认时才关联 `job_id`
+5. `requirement_analysis_question_resolutions` → `requirement_question_resolutions`
+6. `generation_batches` → `test_point_batches`
+7. `test_points`
+8. `test_point_history`
+9. `test_case_generation_batches`
+10. `test_case_generation_batch_points`
+11. `test_case_candidates`
+12. `test_case_candidate_versions`
+13. `test_case_validation_records`
+14. `test_case_reviewer_records`
+15. `test_case_manual_reviews`
+16. `test_case_reviewer_confirmations`
+
+旧库没有可证明的独立 AI Task、Attempt、Event 或 Usage 明细，因此不得将旧 Job 生成一条 AI Task，也不得虚构 Attempt。若未来从其他可信执行日志中恢复出独立 Task，必须单独建立来源证据和映射记录。
 
 注意：
 
