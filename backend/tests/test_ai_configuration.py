@@ -187,9 +187,7 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                     },
                 )
                 assert login.status_code == 200
-                headers = {
-                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
-                }
+                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
                 organization = await client.post(
                     "/api/v1/organizations",
                     headers=headers,
