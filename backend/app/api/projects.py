@@ -1,4 +1,3 @@
-from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -53,6 +52,7 @@ async def _require_project_permission(
     session: AsyncSession,
 ) -> UUID:
     from sqlalchemy import select
+
     from app.projects.models import Project
 
     result = await session.execute(
@@ -88,8 +88,11 @@ async def create_project(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
     project = await ProjectService(session).create(
-        organization_id, principal.user.id, name=payload.name,
-        key=payload.key, description=payload.description,
+        organization_id,
+        principal.user.id,
+        name=payload.name,
+        key=payload.key,
+        description=payload.description,
     )
     return {"data": _project(project), "meta": _meta(request)}
 
@@ -101,7 +104,9 @@ async def get_project(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    organization_id = await _require_project_permission(project_id, "project.read", principal, session)
+    organization_id = await _require_project_permission(
+        project_id, "project.read", principal, session
+    )
     project = await ProjectService(session).get(organization_id, project_id)
     return {"data": _project(project), "meta": _meta(request)}
 
@@ -114,10 +119,15 @@ async def update_project(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    organization_id = await _require_project_permission(project_id, "project.update", principal, session)
+    organization_id = await _require_project_permission(
+        project_id, "project.update", principal, session
+    )
     project = await ProjectService(session).update(
-        organization_id, project_id, name=payload.name,
-        description=payload.description, status=payload.status,
+        organization_id,
+        project_id,
+        name=payload.name,
+        description=payload.description,
+        status=payload.status,
     )
     return {"data": _project(project), "meta": _meta(request)}
 
@@ -128,5 +138,7 @@ async def delete_project(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> None:
-    organization_id = await _require_project_permission(project_id, "project.delete", principal, session)
+    organization_id = await _require_project_permission(
+        project_id, "project.delete", principal, session
+    )
     await ProjectService(session).soft_delete(organization_id, project_id)

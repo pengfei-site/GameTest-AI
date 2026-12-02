@@ -53,8 +53,13 @@ class ProjectService:
         return project
 
     async def create(
-        self, organization_id: UUID, actor_user_id: UUID, *,
-        name: str, key: str, description: str | None,
+        self,
+        organization_id: UUID,
+        actor_user_id: UUID,
+        *,
+        name: str,
+        key: str,
+        description: str | None,
     ) -> Project:
         project = Project(
             organization_id=organization_id,
@@ -68,13 +73,20 @@ class ProjectService:
             await self.session.commit()
         except IntegrityError as exc:
             await self.session.rollback()
-            raise HTTPException(status_code=409, detail="Project key already exists in organization") from exc
+            raise HTTPException(
+                status_code=409, detail="Project key already exists in organization"
+            ) from exc
         await self.session.refresh(project)
         return project
 
     async def update(
-        self, organization_id: UUID, project_id: UUID, *,
-        name: str | None, description: str | None, status: str | None,
+        self,
+        organization_id: UUID,
+        project_id: UUID,
+        *,
+        name: str | None,
+        description: str | None,
+        status: str | None,
     ) -> Project:
         project = await self.get(organization_id, project_id)
         if name is not None:

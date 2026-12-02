@@ -45,8 +45,11 @@ class LocalFilesystemStorage:
 
         await asyncio.to_thread(write)
         return StoredObject(
-            provider=self.provider, bucket=self.bucket, object_key=object_key,
-            size_bytes=len(content), sha256=hashlib.sha256(content).hexdigest(),
+            provider=self.provider,
+            bucket=self.bucket,
+            object_key=object_key,
+            size_bytes=len(content),
+            sha256=hashlib.sha256(content).hexdigest(),
         )
 
     async def delete(self, bucket: str, object_key: str) -> None:

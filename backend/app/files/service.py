@@ -35,8 +35,14 @@ class StoredFileService:
         self.storage = storage
 
     async def upload(
-        self, organization_id: UUID, actor_user_id: UUID, *,
-        filename: str, content_type: str, content: bytes, project_id: UUID | None = None,
+        self,
+        organization_id: UUID,
+        actor_user_id: UUID,
+        *,
+        filename: str,
+        content_type: str,
+        content: bytes,
+        project_id: UUID | None = None,
         max_size_bytes: int = 25 * 1024 * 1024,
     ) -> StoredFile:
         safe_name = Path(filename).name.strip()
@@ -59,10 +65,17 @@ class StoredFileService:
         file_id = uuid4()
         stored = await self.storage.put(organization_id, file_id, content)
         record = StoredFile(
-            id=file_id, organization_id=organization_id, project_id=project_id,
-            storage_provider=stored.provider, bucket=stored.bucket, object_key=stored.object_key,
-            original_filename=safe_name, content_type=content_type,
-            size_bytes=stored.size_bytes, sha256=stored.sha256, status="available",
+            id=file_id,
+            organization_id=organization_id,
+            project_id=project_id,
+            storage_provider=stored.provider,
+            bucket=stored.bucket,
+            object_key=stored.object_key,
+            original_filename=safe_name,
+            content_type=content_type,
+            size_bytes=stored.size_bytes,
+            sha256=stored.sha256,
+            status="available",
             created_by=actor_user_id,
         )
         self.session.add(record)
@@ -75,9 +88,7 @@ class StoredFileService:
         await self.session.refresh(record)
         return record
 
-    async def mark_deleted(
-        self, organization_id: UUID, file_id: UUID
-    ) -> StoredFile:
+    async def mark_deleted(self, organization_id: UUID, file_id: UUID) -> StoredFile:
         result = await self.session.execute(
             select(StoredFile).where(
                 StoredFile.organization_id == organization_id,
