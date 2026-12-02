@@ -1000,3 +1000,8 @@ test_point_validations 属于 0004 测试点领域，绑定具体 test_point_his
 ### MERGE-01 补充：Attempt 不冗余保存 Prompt 指针
 
 Prompt 版本及执行上下文的唯一权威来源为 `ai_prompt_execution_snapshots`。因此 `ai_task_attempts` 不增加 `prompt_snapshot_id`，也不重复保存 `prompt_version_id`；通过 Snapshot 的唯一 `attempt_id` 反向查询该 Attempt 的快照。每个 Prompt-managed Attempt 在创建事务中必须有且仅有一条快照记录；历史记录缺乏可验证 Prompt 证据时允许无快照，不得伪造。
+
+
+## MERGE-02 字段字典同步：0004 test_point_batch_tasks 项目归属
+
+`test_point_batch_tasks` 增加 `project_id UUID NOT NULL`。该字段必须与关联的 test_point_batches 和 ai_tasks 项目一致。复合唯一键为 `UNIQUE (organization_id, project_id, batch_id, ai_task_id)`；批次 FK 使用 `(organization_id,project_id,batch_id)`，Task FK 使用 `(organization_id,project_id,ai_task_id)`。test_point_histories 的来源批次/Task FK 同步使用四列关系键。索引按 `(organization_id,project_id,batch_id,...)` 和 `(organization_id,project_id,ai_task_id)` 建立。source_batch_id/source_ai_task_id 必须成对 NULL 或成对非 NULL。
