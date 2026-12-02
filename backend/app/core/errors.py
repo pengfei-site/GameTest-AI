@@ -18,11 +18,20 @@ def _error(
     request: Request, *, code: str, message: str, details: Any = None, status_code: int
 ) -> JSONResponse:
     request_id = _request_id(request)
-    error: dict[str, Any] = {"code": code, "message": message, "request_id": request_id}
+    error: dict[str, Any] = {
+        "code": code,
+        "message": message,
+        "request_id": request_id,
+        "retryable": status_code >= 500 or status_code == 429,
+    }
     if details is not None:
         error["details"] = jsonable_encoder(details)
     headers = {"X-Request-ID": request_id} if request_id else None
-    return JSONResponse(status_code=status_code, content={"error": error}, headers=headers)
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": error, "meta": {"request_id": request_id}},
+        headers=headers,
+    )
 
 
 def register_exception_handlers(app: FastAPI) -> None:
