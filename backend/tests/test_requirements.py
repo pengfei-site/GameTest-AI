@@ -13,8 +13,6 @@ from app.ai_platform.models import (
     AIProviderCatalog,
     AIProviderConfig,
     AITask,
-    AITaskAttempt,
-    AITaskEvent,
     IdempotencyRecord,
     OutboxEvent,
     PromptTemplate,
@@ -221,9 +219,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
         async with factory() as session:
             catalog = (
                 await session.execute(
-                    select(AIProviderCatalog).where(
-                        AIProviderCatalog.code == "openai_compatible"
-                    )
+                    select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
                 )
             ).scalar_one()
             provider = AIProviderConfig(
@@ -262,9 +258,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             session.add(prompt)
             await session.flush()
 
-            queued_analysis, queued_task = await RequirementService(
-                session
-            ).create_analysis_task(
+            queued_analysis, queued_task = await RequirementService(session).create_analysis_task(
                 organization_id,
                 project_id,
                 document.id,
