@@ -1,12 +1,12 @@
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select
 
 from app.core.config import Settings
-from app.identity.models import Membership, Organization, User, UserSession
+from app.identity.models import Membership, Organization, Role, User, UserSession
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
@@ -45,6 +45,9 @@ async def test_login_me_and_logout_revoke_session() -> None:
         app = create_app(settings)
         async with app.router.lifespan_context(app):
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                anonymous = await client.get("/api/v1/me")
+                assert anonymous.status_code == 401
+
                 login = await client.post(
                     "/api/v1/auth/login",
                     json={"email": user.email_normalized, "password": "Correct-Horse-Battery-12!"},
@@ -120,6 +123,14 @@ async def test_organization_creation_assigns_owner_membership_and_is_scoped() ->
             )
             membership = result.scalar_one()
             assert membership.status == "active"
+            owner_role = await session.get(Role, membership.role_id)
+            assert owner_role is not None
+            assert owner_role.code == "owner"
+            from app.identity.service import IdentityRepository
+
+            assert await IdentityRepository(session).has_permission(
+                user.id, UUID(organization_id), "organization.update"
+            )
     finally:
         async with factory() as session:
             await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
