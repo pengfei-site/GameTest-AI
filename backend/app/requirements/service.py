@@ -371,6 +371,7 @@ class RequirementService:
                 RequirementAnalysis.project_id == project_id,
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         analysis = analysis_result.scalar_one_or_none()
         if analysis is None:
