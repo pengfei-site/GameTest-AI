@@ -169,8 +169,8 @@ def upgrade() -> None:
     BEFORE UPDATE OR DELETE ON question_resolution_events
     FOR EACH ROW EXECUTE FUNCTION reject_requirement_history_mutation()
     """)
-    op.execute("""
-    CREATE FUNCTION protect_requirement_analysis_snapshot() RETURNS trigger AS $
+    op.get_bind().exec_driver_sql("""
+    CREATE FUNCTION protect_requirement_analysis_snapshot() RETURNS trigger AS $body$
     BEGIN
         IF TG_OP = 'DELETE' OR ROW(NEW.organization_id, NEW.project_id, NEW.requirement_document_id, NEW.document_version_id, NEW.revision_no, NEW.analysis_schema_version, NEW.analysis_result, NEW.analysis_sha256, NEW.source_content_sha256, NEW.created_by, NEW.created_at)
            IS DISTINCT FROM ROW(OLD.organization_id, OLD.project_id, OLD.requirement_document_id, OLD.document_version_id, OLD.revision_no, OLD.analysis_schema_version, OLD.analysis_result, OLD.analysis_sha256, OLD.source_content_sha256, OLD.created_by, OLD.created_at) THEN
@@ -178,7 +178,7 @@ def upgrade() -> None:
         END IF;
         RETURN NEW;
     END;
-    $ LANGUAGE plpgsql
+    $body$ LANGUAGE plpgsql
     """)
     op.execute("""
     CREATE TRIGGER trg_requirement_analyses_snapshot_immutable
