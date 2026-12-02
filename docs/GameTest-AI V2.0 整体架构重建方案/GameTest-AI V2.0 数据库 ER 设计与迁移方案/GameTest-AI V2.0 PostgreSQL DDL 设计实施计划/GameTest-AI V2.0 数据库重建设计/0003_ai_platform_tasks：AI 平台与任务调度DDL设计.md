@@ -724,6 +724,9 @@ CREATE TABLE ai_task_attempts (
     CONSTRAINT uq_ai_task_attempts_org_id
         UNIQUE (organization_id, id),
 
+    CONSTRAINT uq_ai_task_attempts_org_task_id
+        UNIQUE (organization_id, task_id, id),
+
     CONSTRAINT fk_ai_task_attempts_task
         FOREIGN KEY (organization_id, task_id)
         REFERENCES ai_tasks(organization_id, id)
@@ -777,6 +780,10 @@ CREATE INDEX idx_ai_task_attempts_worker
 如果只保存 Task 当前状态，就会丢失前两次失败原因。
 
 #### Attempt 快照规则
+
+对使用 Prompt 管理体系的 AI Task，每个新 Attempt 必须在 Attempt 创建事务中关联且仅关联一条 Prompt Execution Snapshot。快照通过 `attempt_id` 唯一归属该 Attempt；Prompt Snapshot 表是 Prompt 版本和执行上下文的唯一权威来源，`ai_task_attempts` 不再冗余保存 `prompt_version_id` 或 `prompt_snapshot_id`。
+
+技术重试创建新的 Snapshot 行，但必须从同一 Task 的首次 Attempt 根快照复制 `template_id`、`prompt_version_id`、脱敏变量值、渲染 Prompt 哈希、规范化输入哈希、模型配置快照、有效执行参数及脱敏元数据。重试快照的 `source_snapshot_id` 始终指向首次 Attempt 的根快照，不形成逐次重试链；所有这些上下文字段必须与根快照一致。每次 Attempt 自己的请求/响应快照、执行状态、错误和 Usage 仍独立保存。
 
 每次 Attempt 应保留：
 
@@ -1298,7 +1305,7 @@ Redis 消息不应作为唯一的任务状态依据。
 
 AI Task 与 Prompt Snapshot 的具体关系将在 Prompt 领域中明确。
 
-普通技术重试默认复用原有 Prompt 版本和输入快照。
+普通技术重试沿用原有 Prompt 版本、规范化输入和有效执行参数；每个新 Attempt 在同一事务中创建一条独立 Prompt Execution Snapshot 行，复制首次 Attempt 的不可变执行上下文，并通过 `source_snapshot_id` 指向首次 Attempt 的根快照。多个 Attempt 不共享同一快照行。
 
 ### 关联测试点生成
 
@@ -1428,3 +1435,11 @@ ai_providers.created_by、ai_providers.updated_by、ai_tasks.requested_by 均为
 测试点主动重新生成来源由 0004 的 `ai_task_regeneration_sources` 逐条持久化，记录新 Task、新批次、来源 Task、来源批次及来源测试点历史版本。该关系表放在测试点领域，避免 0003 AI 平台迁移反向依赖 0004 测试点领域；0004 在依赖 0003 的 Task 与 Attempt 表后建立关系。
 
 技术重试规则不变：同一 Task 新增 Attempt，不新增业务批次或来源关系。用户主动重新生成创建新业务批次和新 Task，并通过 0004 来源关系表建立来源链。
+
+
+### MERGE-01 补充：Attempt 与 Prompt Snapshot 关联约束（设计决策）
+
+- 权威关联方向为 `ai_prompt_execution_snapshots.attempt_id → ai_task_attempts.id`；不在 `ai_task_attempts` 增加 `prompt_snapshot_id` 或重复的 `prompt_version_id`。
+- 为支持 0007 的复合外键，`ai_task_attempts` 增加候选键 `UNIQUE (organization_id, task_id, id)`。该键不改变 Attempt 编号唯一性，也不改变一个 Task 多个 Attempt 的基数。
+- 每个 Prompt-managed Attempt 必须恰有一条 Snapshot；`UNIQUE (attempt_id)` 保证最多一条，Attempt 与快照的创建必须由服务在同一事务中保证至少一条。历史迁移记录若缺乏 Prompt 证据，不补造 Snapshot。
+- 每个 Attempt 仍可有多条 Usage；Snapshot 的一对一归属不得扩展为 Usage 唯一约束。
