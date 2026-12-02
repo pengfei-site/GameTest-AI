@@ -442,6 +442,10 @@ CREATE INDEX idx_test_point_histories_project
 CREATE INDEX idx_test_point_histories_batch
     ON test_point_histories(source_batch_id)
     WHERE source_batch_id IS NOT NULL;
+
+CREATE INDEX idx_test_point_histories_source_task
+    ON test_point_histories(organization_id, source_batch_id, source_ai_task_id)
+    WHERE source_ai_task_id IS NOT NULL;
 ```
 
 #### 字段说明
