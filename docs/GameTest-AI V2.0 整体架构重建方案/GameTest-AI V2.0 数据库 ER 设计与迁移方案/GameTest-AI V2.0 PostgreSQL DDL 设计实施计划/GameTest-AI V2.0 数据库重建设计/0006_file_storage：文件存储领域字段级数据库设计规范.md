@@ -177,7 +177,9 @@ file_attachments
 | `upload_source` | VARCHAR(40) | NOT NULL | 文件上传来源 |
 | `uploaded_by` | UUID | NULL | 上传用户 |
 | `metadata` | JSONB | NOT NULL | 文件扩展元数据 |
-| `deleted_at` | TIMESTAMPTZ | NULL | 逻辑删除时间 |
+| `deleted_at` | TIMESTAMPTZ | NULL | 进入 pending_delete 的时间；物理清理完成后保留作审计时间 |
+| `delete_grace_period_seconds` | INTEGER | NULL | 本次删除请求采用的延迟秒数快照；pending_delete 时必填，配置变更不回写 |
+| `physical_delete_after` | TIMESTAMPTZ | NULL | 最早允许开始物理清理的绝对时间，按删除请求时的配置快照计算 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
 | `updated_at` | TIMESTAMPTZ | NOT NULL | 更新时间 |
 
@@ -222,6 +224,8 @@ file_attachments
 *   外键：`uploaded_by` 关联 `users.id`，采用 `ON DELETE RESTRICT`。
 *   复合唯一约束：`UNIQUE (organization_id, id)`。
 *   检查约束：`file_size >= 0`。
+*   检查约束：`delete_grace_period_seconds IS NULL OR delete_grace_period_seconds > 0`。
+*   状态约束：`pending_delete` 必须同时具有 `deleted_at`、`delete_grace_period_seconds` 和 `physical_delete_after`；`available` 不得保留待删除期限字段。
 *   检查约束：`sha256_hash` 必须符合 SHA-256 十六进制格式。
 *   检查约束：`status` 必须属于规定状态集合。
 *   检查约束：`file_category` 必须属于规定分类。
@@ -281,6 +285,10 @@ file_attachments
 | `stored_size` | BIGINT | NULL | 实际存储大小 |
 | `stored_hash` | VARCHAR(64) | NULL | 存储对象哈希 |
 | `verified_at` | TIMESTAMPTZ | NULL | 最近一次完整性校验时间 |
+| `delete_attempt_count` | INTEGER | NOT NULL DEFAULT 0 | 该物理对象累计删除尝试次数 |
+| `delete_next_retry_at` | TIMESTAMPTZ | NULL | 下次允许尝试删除或解除阻塞的时间 |
+| `delete_last_error` | TEXT | NULL | 最近一次物理删除失败原因摘要 |
+| `delete_lease_until` | TIMESTAMPTZ | NULL | deleting 状态的租约截止时间，用于回收崩溃 Worker 的任务 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
 | `updated_at` | TIMESTAMPTZ | NOT NULL | 更新时间 |
 
@@ -302,6 +310,7 @@ file_attachments
 | `available` | 存储对象可用 |
 | `uploading` | 正在上传 |
 | `failed` | 上传或验证失败 |
+| `delete_failed` | 物理删除失败，等待重试 |
 | `migrating` | 存储迁移中 |
 | `deleting` | 正在删除 |
 | `deleted` | 已删除 |
@@ -314,7 +323,8 @@ file_attachments
 *   复合唯一约束：`UNIQUE (organization_id, file_id, id)`。
 *   唯一约束：`UNIQUE (storage_config_id, bucket_name, object_key)`。
 *   检查约束：`stored_size >= 0`，允许 NULL。
-*   检查约束：`status` 必须属于规定状态集合。
+*   检查约束：`status` 必须属于规定状态集合，包含 `delete_failed`。
+*   检查约束：`delete_attempt_count >= 0`。
 *   同一个逻辑文件在同一个组织内只能有一个有效主要存储对象。
 
 主要存储对象约束建议使用部分唯一索引，并在索引条件中排除已删除对象。
@@ -324,6 +334,7 @@ file_attachments
 *   `idx_storage_objects_file`：`(organization_id, file_id)`。
 *   `idx_storage_objects_config`：`(storage_config_id, status)`。
 *   `idx_storage_objects_status`：`(organization_id, status)`。
+*   `idx_storage_objects_delete_retry`：`(status, delete_next_retry_at, delete_lease_until)`，供清理 Worker 领取到期或租约过期的删除任务。
 *   `idx_storage_objects_primary`：针对有效主要存储对象建立部分唯一索引。
 
 ### 5.8 业务规则
@@ -627,14 +638,17 @@ status = available
 
 建议采用以下默认策略：
 
-*   删除附件关联：立即解除业务引用。
-*   文件逻辑删除：先进入 `pending_delete`。
-*   延迟清理：默认保留 24 小时。
-*   物理删除前：重新检查所有业务关联和运行中的任务。
-*   删除失败：保留删除任务状态，支持重试。
+*   删除附件关联：立即解除该业务引用；只有最后一个有效引用解除后，且不存在仍在运行的文件处理任务，才可把逻辑文件转入 `pending_delete`。
+*   文件逻辑删除：设置 `status = pending_delete`，写入 `deleted_at`、`delete_grace_period_seconds` 和 `physical_delete_after`。
+*   默认延迟：7 天（604800 秒）；通过部署级配置 `FILE_DELETE_GRACE_PERIOD_SECONDS` 调整，配置值必须为正整数。
+*   配置快照：进入 `pending_delete` 时将当时的延迟秒数和计算后的绝对截止时间写入文件记录；后续配置变更只影响之后发起的删除，不追溯修改已经待删除文件的截止时间。
+*   恢复：仅允许在 `physical_delete_after` 之前恢复；恢复事务锁定文件及存储对象，要求尚无任何物理对象进入 `deleting` 或 `deleted`，将文件恢复为 `available` 并清空本轮删除期限字段。恢复不自动重建已解除的附件关系，业务方需要显式重新关联。
+*   物理删除前：Worker 必须在同一锁协议下再次检查所有有效附件引用和运行中的任务；仍有引用或任务时不得删除，记录下一次检查时间。
+*   物理对象删除：逐个处理该逻辑文件的全部物理副本（包括迁移遗留副本）；对象不存在按幂等成功处理。只有所有对象均确认删除后，逻辑文件才标记 `deleted`。
+*   删除失败：物理对象标记 `delete_failed`，记录尝试次数、错误摘要和下次重试时间；采用指数退避并设置最长 24 小时重试间隔，达到 5 次失败触发告警但不停止自动重试。Worker 崩溃留下的 `deleting` 任务由租约超时回收。
 *   已删除元数据：保留必要审计信息，不立即清除数据库记录。
 
-24 小时是建议默认值，不属于已经冻结的产品规则，应允许部署配置调整。
+默认延迟清理为 7 天（604800 秒），由部署级 `FILE_DELETE_GRACE_PERIOD_SECONDS` 配置覆盖。每次进入 `pending_delete` 时固化秒数快照和绝对清理时间；配置变更仅对之后的删除请求生效。
 
 ---
 
@@ -837,7 +851,7 @@ status = available
 | --- | --- | --- |
 | 文件是否允许跨组织共享 | 默认禁止 | 降低多租户安全风险 |
 | 同组织相同 SHA-256 文件是否复用 | 第一版允许独立逻辑文件，暂不强制物理去重 | 简化权限与生命周期 |
-| 默认文件删除延迟 | 24 小时 | 允许恢复误删除 |
+| 默认文件删除延迟 | **7 天（604800 秒）** | 已确认；部署级配置可调整，删除请求时固化期限快照 |
 | 是否支持文件版本管理 | 由业务文档版本管理负责，存储领域只管理文件实体 | 避免重复版本体系 |
 | 文件最大上传大小 | 通过部署配置控制 | 不固定写入数据库结构 |
 | 是否接入病毒扫描 | 预留处理接口 | 具体能力依部署环境决定 |
@@ -855,7 +869,7 @@ status = available
 - [ ] 支持平台级及组织级存储配置。
 - [ ] 组织级文件具备多租户隔离约束。
 - [ ] 文件哈希及完整性校验规则明确。
-- [ ] 文件删除和物理清理流程明确。
+- [x] 文件删除默认 7 天、删除期限配置快照、恢复窗口、配置变更作用范围、引用/任务复检、逐物理对象删除及失败重试规则已明确。
 - [ ] 多态附件关联的服务层校验要求明确。
 - [ ] 需求文档版本可关联原始源文件。
 - [ ] 旧数据库文件字段迁移映射明确。
@@ -897,3 +911,19 @@ status = available
 - file_storage_configs.created_by：User 外键，允许 NULL，ON DELETE RESTRICT。
 
 file_storage_configs.created_by 必须同时出现在字段定义、字段字典和约束矩阵中；User 逻辑删除不清空这些历史操作者 UUID。
+
+
+### 9.4 删除期限快照、恢复窗口与配置变更（P1-10）
+
+1. 部署配置键为 `FILE_DELETE_GRACE_PERIOD_SECONDS`，默认值 `604800`（7 天），必须为正整数；部署未显式配置时使用默认值。
+2. 文件从可用状态转入 `pending_delete` 的同一事务中读取当前配置，并写入 `delete_grace_period_seconds` 与 `physical_delete_after = deleted_at + interval '1 second' * delete_grace_period_seconds`。两字段是该次删除请求的不可变策略快照。
+3. 修改部署配置只影响之后进入 `pending_delete` 的文件，不延长、不缩短、不重算已进入待删除状态文件的截止时间。
+4. 恢复窗口为 `deleted_at <= now() < physical_delete_after`。恢复和 Worker 领取删除任务都必须锁定同一 `stored_files` 行；先成功取得锁并完成状态转换的一方生效。
+5. 恢复时要求所有 `file_storage_objects` 尚未进入 `deleting` 或 `deleted`。恢复后清空删除期限快照并将逻辑文件恢复为 `available`；已解除的业务附件不自动恢复。
+6. 截止时间到达后，Worker 再次检查附件引用及运行中任务。检查必须与附件创建使用相同的文件行锁顺序；附件创建在文件为 `pending_delete` 时必须拒绝，避免检查与删除之间出现竞态。
+7. 多个物理副本逐个幂等删除；对象存储返回对象不存在时视为删除成功。只有全部副本确认删除后，才将 `stored_files.status` 设为 `deleted`。
+8. 删除失败只影响对应物理对象；记录失败次数、错误摘要、重试时间和租约。采用指数退避，最长间隔 24 小时；连续失败 5 次告警，后台仍持续重试，不能把失败标记成成功。
+9. `deleting` 状态任务必须设置租约截止时间；Worker 崩溃或租约过期后允许其他 Worker 重新领取。清理操作必须可重复执行。
+10. 逻辑文件元数据及必要审计信息保留，不因物理对象删除成功而立即删除数据库记录。
+
+**0006 目标表数量仍为 4 张，不新增删除任务表；删除期限快照落在 `stored_files`，逐对象重试信息落在 `file_storage_objects`。**
