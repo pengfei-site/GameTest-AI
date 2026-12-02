@@ -435,7 +435,7 @@ Test Point Batch #1
 ## 4.7 测试点历史版本状态汇总（P1-07）
 
 - `test_point_histories` 1:1 `test_point_version_statuses`：每个历史版本恰有一条状态汇总；状态表通过组织、项目、测试点和历史版本复合外键绑定版本，并以 `UNIQUE (organization_id, test_point_history_id)` 防止重复。
-- 状态表维护 validation_status、ai_review_status、manual_review_status 三个维度；状态枚举、计算规则及并发更新约束以 0004 第十二章为准。
+- 状态表维护 validation_status、ai_review_status、reviewer_confirmation_status、manual_review_status 四个维度；AI Reviewer 原始 decision 与多人确认结果分开表达；状态枚举、计算规则及并发更新约束以 0004 第十二章为准。
 - `test_points.current_history_id` 关联当前版本的状态行，主体展示当前版本状态；历史版本展示自身状态。新版本不继承旧状态。
 - 状态行与新版本在同一事务创建；审核/校验明细与状态投影在同一事务更新。状态行可由明细记录重建。
 - 状态汇总不承载发布状态或发布资格；P1-08 单独处理。
