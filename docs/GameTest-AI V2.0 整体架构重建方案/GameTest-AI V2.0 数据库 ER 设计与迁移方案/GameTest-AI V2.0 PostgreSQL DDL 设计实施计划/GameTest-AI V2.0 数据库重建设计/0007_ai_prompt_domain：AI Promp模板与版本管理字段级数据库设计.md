@@ -788,7 +788,7 @@ AI Task A
 
 其中 `ai_usage_records`、`ai_providers`、`ai_model_configs` 已在前置迁移中设计，不重复创建。
 
-下一阶段将完成 47 张目标表中的最后一个领域，并对全部 8 个 Alembic 迁移模块进行最终整合检查。
+下一阶段将完成 48 张目标表中的最后一个领域，并对全部 8 个 Alembic 迁移模块进行最终整合检查。
 
 ### AUTH-06 AI Prompt 历史操作者外键删除策略同步
 
