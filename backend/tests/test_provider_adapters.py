@@ -110,7 +110,6 @@ async def test_openai_compatible_adapter_rejects_invalid_endpoint_and_response()
     assert "test-secret-key" not in str(invalid_response.value)
 
 
-
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_rejects_client_errors_without_echoing_body() -> None:
     adapter = OpenAICompatibleAdapter(
