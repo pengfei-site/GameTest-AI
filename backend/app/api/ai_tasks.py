@@ -1,0 +1,127 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.ai_platform.models import AITask, AITaskEvent
+from app.ai_platform.task_service import AITaskService
+from app.api.identity import (
+    AuthenticatedPrincipal,
+    get_current_principal,
+    require_org_permission,
+)
+from app.identity.service import IdentityRepository
+from app.infrastructure.db.session import get_session
+
+router = APIRouter(tags=["AI Tasks"])
+
+
+def _meta(request: Request) -> dict[str, object]:
+    return {"request_id": getattr(request.state, "request_id", None)}
+
+
+def _task(item: AITask) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "organization_id": item.organization_id,
+        "project_id": item.project_id,
+        "task_type": item.task_type,
+        "status": item.status,
+        "business_type": item.business_type,
+        "business_id": item.business_id,
+        "model_config_id": item.model_config_id,
+        "prompt_version_id": item.prompt_version_id,
+        "progress_current": item.progress_current,
+        "progress_total": item.progress_total,
+        "error_code": item.error_code,
+        "error_message": item.error_message,
+        "created_by": item.created_by,
+        "created_at": item.created_at,
+        "started_at": item.started_at,
+        "finished_at": item.finished_at,
+    }
+
+
+def _event(item: AITaskEvent) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "task_id": item.task_id,
+        "sequence_no": item.sequence_no,
+        "event_type": item.event_type,
+        "payload": item.payload,
+        "created_at": item.created_at,
+    }
+
+
+@router.get("/organizations/{org_id}/ai-tasks")
+async def list_tasks(
+    org_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_org_permission("ai_task.read"))
+    ],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    limit: int = Query(default=50, ge=1, le=100),
+) -> dict[str, object]:
+    result = await session.execute(
+        select(AITask)
+        .where(AITask.organization_id == org_id)
+        .order_by(AITask.created_at.desc(), AITask.id)
+        .limit(limit)
+    )
+    return {"data": [_task(item) for item in result.scalars()], "meta": _meta(request)}
+
+
+async def _authorized_task(
+    task_id: UUID,
+    principal: AuthenticatedPrincipal,
+    session: AsyncSession,
+    permission: str,
+) -> AITask:
+    task = await session.get(AITask, task_id)
+    if task is None or not await IdentityRepository(session).has_permission(
+        principal.user.id, task.organization_id, permission
+    ):
+        raise HTTPException(status_code=404, detail="AI task not found")
+    return task
+
+
+@router.get("/ai-tasks/{task_id}")
+async def get_task(
+    task_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    task = await _authorized_task(task_id, principal, session, "ai_task.read")
+    return {"data": _task(task), "meta": _meta(request)}
+
+
+@router.get("/ai-tasks/{task_id}/events")
+async def list_task_events(
+    task_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    task = await _authorized_task(task_id, principal, session, "ai_task.read")
+    result = await session.execute(
+        select(AITaskEvent)
+        .where(AITaskEvent.task_id == task.id)
+        .order_by(AITaskEvent.sequence_no)
+    )
+    return {"data": [_event(item) for item in result.scalars()], "meta": _meta(request)}
+
+
+@router.post("/ai-tasks/{task_id}/cancel")
+async def cancel_task(
+    task_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    await _authorized_task(task_id, principal, session, "ai_task.cancel")
+    task = await AITaskService(session).request_cancel(task_id)
+    return {"data": _task(task), "meta": _meta(request)}
