@@ -132,11 +132,11 @@
 
 | HTTP | 使用场景 |
 |---|---|
-| 400 | 请求格式错误、非法参数组合、幂等键复用冲突等明确客户端错误 |
+| 400 | 请求格式错误、非法参数组合等明确客户端错误 |
 | 401 | 未认证、Session 无效/过期/撤销 |
 | 403 | 已认证但无执行该操作的权限 |
 | 404 | 资源不存在，或为防止跨组织枚举而对无权资源统一隐藏 |
-| 409 | 当前资源状态不允许该操作、版本冲突、唯一性冲突、业务门禁拒绝 |
+| 409 | 当前资源状态不允许该操作、版本冲突、唯一性冲突、业务门禁拒绝、幂等键与请求体冲突 |
 | 413 | 上传内容超过限制 |
 | 415 | 不支持的媒体类型 |
 | 422 | 请求结构或字段语义校验失败 |
@@ -455,3 +455,393 @@ SSE 至少定义以下事件类别（最终 event name 与 payload schema 待实
 - [ ] 对照最终数据库字段字典、ER、DDL 和迁移方案完成逐域一致性复核。
 
 **当前结论：** 本文补齐了 API 资源目录、通用协议和已冻结业务门禁的接口落点，作为 API 契约第一版工作稿。由于 API-01～API-12 尚待逐项复核，且尚无 Pydantic Schema/OpenAPI 实际生成与测试证据，阶段 0 的“API 契约第一版完成”暂不能标记为通过。
+
+
+---
+
+## 11. API-01 逐域字段核对：0001 身份认证与组织领域
+
+**核对状态：第一轮完成（候选 Schema 已定义；字段字典与 DDL 漂移待修复）**
+
+### 11.1 字段来源与映射原则
+
+本节依据 0001 DDL、AUTH-02～AUTH-06 已确认补充规则及身份领域字段字典进行核对。
+
+- 数据库物理字段以最终冻结的 0001 DDL 为准；API 使用独立 DTO，不直接暴露数据库列名。
+- 本轮发现字段字典与 0001 DDL 存在差异，详见 11.9。差异未解决前，不得据字段字典生成 ORM 或迁移。
+- 下文 JSON 中的 UUID、时间、枚举为契约类型示意；密码策略、邮箱规范化算法、slug 规则及字段长度应由服务端统一校验。
+- 所有响应 Schema 均为字段白名单。未列出的数据库字段默认不向客户端暴露。
+
+### 11.2 注册、登录和当前用户
+
+#### POST /api/v1/auth/register
+
+请求：
+
+```json
+{
+  "email": "person@example.com",
+  "password": "user-supplied-secret",
+  "display_name": "Example User"
+}
+```
+
+字段规则：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| email | string | 是 | 原始邮箱；服务端规范化并保存规范化值 |
+| password | string | 是 | 仅用于注册请求；服务端执行密码策略并以 Argon2id 哈希 |
+| display_name | string/null | 否 | DDL 允许为空；长度上限 100；不允许客户端设置账户状态 |
+
+成功返回 HTTP 201：
+
+```json
+{
+  "id": "uuid",
+  "email": "person@example.com",
+  "display_name": "Example User",
+  "status": "pending",
+  "email_verified_at": null,
+  "created_at": "2026-12-02T10:00:00Z"
+}
+```
+
+响应不得包含 password、password_hash、email_normalized、Session 或验证 Token。注册后账户状态由服务端初始化为 pending；邮箱验证完成后由服务端更新为 active。邮箱已存在时的响应需兼顾注册体验与邮箱枚举防护，具体统一响应策略列入安全实施项。
+
+#### POST /api/v1/auth/login
+
+请求：
+
+```json
+{
+  "email": "person@example.com",
+  "password": "user-supplied-secret"
+}
+```
+
+成功返回 HTTP 200，并通过 Set-Cookie 写入 Session Cookie。JSON 响应：
+
+```json
+{
+  "user": {
+    "id": "uuid",
+    "email": "person@example.com",
+    "display_name": "Example User",
+    "status": "active",
+    "email_verified_at": "2026-12-02T10:00:00Z"
+  },
+  "session": {
+    "expires_at": "2026-12-09T10:00:00Z"
+  }
+}
+```
+
+- 原始 Session Token 只出现在 HttpOnly Cookie，不得出现在 JSON、URL、日志或错误信息。
+- expires_at 固定为创建时刻加 7 天；不自动续期，不设置 Refresh Token。
+- 只有 User status 为 active 才能成功建立会话。
+- 每次后续认证都验证 Token Hash、revoked_at、expires_at 和 User 当前状态。
+- last_used_at 的刷新按已冻结规则执行：认证成功且距离上次更新时间超过 5 分钟时才以条件 UPDATE 刷新；该字段不参与会话有效性判断。
+
+#### GET /api/v1/auth/me
+
+返回当前认证用户的公开资料，以及当前 Session 的 expires_at。不得返回 Session ID、Token Hash、IP 地址、User Agent 或内部会话记录。
+
+#### PATCH /api/v1/users/me
+
+请求只允许以下可编辑字段：
+
+```json
+{
+  "display_name": "Updated Name",
+  "avatar_file_id": "uuid"
+}
+```
+
+- display_name 可为空，长度不超过 100。
+- avatar_file_id 可空；非空时服务端必须验证文件归属、可用状态和当前用户关联权限。该字段的 FK 及最终可用性需与 0006 文件领域复核。
+- email、email_normalized、password_hash、status、email_verified_at、last_login_at、deleted_at、id、created_at 均不得通过此接口修改。
+- 邮箱变更如未来开放，必须采用独立的重新验证流程，不能复用普通资料 PATCH。
+
+### 11.3 邮箱验证与密码重置
+
+#### POST /api/v1/auth/email-verification/consume
+
+请求：
+
+```json
+{
+  "token": "one-time-verification-token"
+}
+```
+
+成功时服务端在同一事务内验证 Token Hash、确认未过期且未消费、设置 consumed_at，并更新 User.email_verified_at 和账户状态。Token 原文不得持久化或在响应中回显。重复消费、过期和无效 Token 返回统一业务错误，不泄露 Token 是否曾属于哪个用户。
+
+#### POST /api/v1/auth/password-reset-requests
+
+请求：
+
+```json
+{
+  "email": "person@example.com"
+}
+```
+
+对外采用不泄露账户是否存在的统一受理响应。发送频率、同账户并发请求策略和 Token 有效期需在安全基线中冻结。
+
+#### POST /api/v1/auth/password-reset-consumptions
+
+请求：
+
+```json
+{
+  "token": "one-time-reset-token",
+  "new_password": "new-user-supplied-secret"
+}
+```
+
+服务端验证并一次性消费 Token、更新 Argon2id 密码哈希。密码重置后撤销该用户全部仍有效 Session；具体事务与锁顺序必须在认证服务设计中明确。响应不得包含新密码或哈希。
+
+### 11.4 组织资源
+
+#### POST /api/v1/organizations
+
+请求：
+
+```json
+{
+  "name": "Example Organization",
+  "slug": "example-org",
+  "description": "Organization description"
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| name | string | 是 | 长度不超过 150 |
+| slug | string | 是 | 长度不超过 100；全平台唯一，冲突返回 409 |
+| description | string/null | 否 | DDL 支持的组织描述 |
+
+组织创建必须与初始 Owner Membership 建立处于同一事务。初始 Owner 由服务端根据当前用户创建，不允许请求体指定 owner_user_id、初始 membership status 或任意 role_id。
+
+响应返回组织公开字段及当前用户的初始 Membership 摘要：
+
+```json
+{
+  "id": "uuid",
+  "name": "Example Organization",
+  "slug": "example-org",
+  "description": "Organization description",
+  "status": "active",
+  "created_at": "2026-12-02T10:00:00Z",
+  "current_membership": {
+    "id": "uuid",
+    "role": {
+      "code": "owner",
+      "name": "Owner"
+    },
+    "status": "active",
+    "joined_at": "2026-12-02T10:00:00Z"
+  }
+}
+```
+
+组织响应不得暴露内部角色权限映射或其他成员的个人敏感信息。
+
+#### GET /api/v1/organizations
+
+仅返回当前用户 Membership 为 active、且 User 当前有效的组织。每项可包含组织 id/name/slug/status 和当前用户 membership 摘要。不得把用户属于其他组织的成员信息混入结果。
+
+#### GET/PATCH /api/v1/organizations/{organization_id}
+
+GET 返回 name、slug、description、status、created_at、updated_at、archived_at。PATCH 仅允许修改 name、slug、description；不允许通过普通资料更新改变 status、archived_at 或删除状态。归档必须走独立授权服务和明确操作，不在本轮擅自开放组织归档端点。
+
+### 11.5 Membership 与成员管理
+
+#### GET /api/v1/organizations/{organization_id}/members
+
+列表项建议结构：
+
+```json
+{
+  "id": "membership-uuid",
+  "user": {
+    "id": "user-uuid",
+    "email": "member@example.com",
+    "display_name": "Member"
+  },
+  "role": {
+    "id": "role-uuid",
+    "code": "tester",
+    "name": "Tester"
+  },
+  "status": "active",
+  "joined_at": "2026-12-02T10:00:00Z"
+}
+```
+
+只返回该组织的 Membership；不返回 password_hash、email_normalized、Session、Token、IP 地址或 User Agent。
+
+#### PATCH /api/v1/organizations/{organization_id}/members/{membership_id}
+
+请求只接受允许的成员管理字段，例如：
+
+```json
+{
+  "role_id": "role-uuid",
+  "status": "suspended"
+}
+```
+
+- role_id 必须属于当前组织可分配的角色集合；不得把任意平台管理角色分配给组织成员。
+- status 仅允许受控 Membership 状态 active、suspended、removed；是否允许通过 PATCH 直接设置 removed，建议统一由 DELETE 语义处理，避免双重操作入口。最终契约应固定为 PATCH 仅允许 active/suspended，移除走 DELETE。
+- Owner 有效性必须按 AUTH-02～AUTH-06 事务规则校验。有效 Owner 同时要求 Membership active、User active 且角色为 Owner。
+- 影响 Owner 有效性的操作必须先锁定所有相关 Organization 行（多组织按主键升序），再通过下一条独立 SQL 重新统计有效 Owner；不得把锁和统计合并为同一 SQL。
+- User 停用/删除跨越多个组织时，必须一次性锁定并检查所有相关组织；任一组织将失去最后一个有效 Owner 时，拒绝整个操作。
+
+#### DELETE /api/v1/organizations/{organization_id}/members/{membership_id}
+
+语义为将 Membership 置为 removed，不执行物理删除。若目标是最后一个有效 Owner，返回 409。已 removed 的 Membership 不重复执行状态转换；具体重复请求响应在统一幂等策略中确定。
+
+### 11.6 角色与权限读取
+
+#### GET /api/v1/organizations/{organization_id}/roles
+
+返回当前组织可分配的角色摘要：
+
+```json
+{
+  "data": [
+    {
+      "id": "uuid",
+      "code": "tester",
+      "name": "Tester",
+      "description": null,
+      "is_system": true
+    }
+  ]
+}
+```
+
+- 平台预置业务角色包括 Owner、Admin、Test Lead、Tester、Viewer；它们只分配 organization scope 权限。
+- 平台角色与组织自定义角色必须区分。组织级角色不得被用于平台权限授权。
+- 第一版 Membership 只有一个主角色；不支持一个成员在同一组织中叠加多个角色。
+- 当前契约只定义角色读取；组织自定义角色创建、修改、删除端点不在本轮开放范围，需先确认产品授权边界。
+
+#### GET /api/v1/organizations/{organization_id}/permissions
+
+仅返回当前组织角色体系可使用的组织级权限摘要，字段为 code、name、description、module、scope。不得向普通组织成员暴露平台管理权限目录的可操作信息。实际可见范围由调用者权限决定。
+
+### 11.7 邀请生命周期
+
+#### POST /api/v1/organizations/{organization_id}/invitations
+
+请求：
+
+```json
+{
+  "email": "invitee@example.com",
+  "role_id": "role-uuid"
+}
+```
+
+- email 必填；服务端规范化为 invited_email_normalized。
+- role_id 必须是该组织允许分配的角色，不能通过请求指定组织 ID、邀请人 ID、状态或 token_hash。
+- 邀请默认有效期 7 天，expires_at 由数据库时间生成；客户端不得指定或延长有效期。
+- 同一组织同一 invited_email_normalized 同时最多存在一条 pending 邀请。
+- 创建邀请必须先取得 (organization_id, invited_email_normalized) 对应的事务级 Advisory Lock，再执行邀请行相关操作。
+- 原始邀请 Token 仅通过受控邮件发送流程传递；API JSON 不返回 token 或 token_hash。
+
+响应 HTTP 201：
+
+```json
+{
+  "id": "uuid",
+  "invited_email": "invitee@example.com",
+  "role": {
+    "id": "role-uuid",
+    "code": "tester",
+    "name": "Tester"
+  },
+  "status": "pending",
+  "expires_at": "2026-12-09T10:00:00Z",
+  "created_at": "2026-12-02T10:00:00Z"
+}
+```
+
+#### POST /api/v1/organizations/{organization_id}/invitations/{invitation_id}/resend
+
+请求不允许客户端提交新的 token、expires_at、status 或 invited_by_user_id。服务端创建新邀请记录和新 Token，并将旧 pending 邀请置为 revoked；新邀请默认有效期 7 天。响应返回新 invitation id 和 expires_at。操作必须使用与创建/接受/撤销/过期处理相同的邀请对象锁协议。
+
+#### POST /api/v1/organizations/{organization_id}/invitations/{invitation_id}/accept
+
+请求：
+
+```json
+{
+  "token": "one-time-invitation-token"
+}
+```
+
+- 必须要求已登录用户；当前 User.email_normalized 必须与邀请 invited_email_normalized 一致。
+- 仅 pending 且数据库时间下尚未过期的邀请可以接受。
+- 取得邀请对象锁和邀请行锁后，重新检查 expires_at；不能依赖请求到达时或邮件发送时的有效性判断。
+- 接受流程按邀请对象锁 → 邀请行锁 → Membership 行锁的顺序执行。
+- 同一事务内完成邀请状态 accepted、accepted_at 和 Membership 创建/恢复。
+- 不存在 Membership 时创建 active；active 时拒绝；removed 时恢复原记录、保留 joined_at 并采用邀请的新 role_id；suspended 时拒绝自动恢复。
+- 成功响应返回邀请状态和 Membership 摘要，不返回 Token。
+
+#### POST /api/v1/organizations/{organization_id}/invitations/{invitation_id}/revoke
+
+仅允许撤销 pending 邀请；设置 status=revoked、revoked_at。accepted/revoked/expired 为终态，不允许反向转换。过期 pending 转为 expired 时，必须在取得相同邀请对象锁和邀请行锁后，使用数据库时间确认 expires_at <= clock_timestamp()。
+
+#### 邀请读取
+
+建议提供组织内邀请列表及单条详情读取端点，返回 invited_email、role 摘要、status、expires_at、accepted_at、revoked_at、created_at；不得返回 token_hash。是否提供按邮箱过滤及邀请撤销者字段，待权限矩阵确认。
+
+### 11.8 认证与组织领域响应字段白名单
+
+| 资源 | 允许响应字段 | 明确禁止响应 |
+|---|---|---|
+| User | id、email、display_name、status（仅适当场景）、email_verified_at、created_at、updated_at | password_hash、email_normalized、deleted_at（普通用户视图）、Token、内部去标识化字段 |
+| Organization | id、name、slug、description、status、created_at、updated_at、archived_at（按权限） | 内部迁移标记、未授权成员信息 |
+| Membership | id、user 摘要、role 摘要、status、joined_at、created_at | User 凭据、Session 信息、跨组织角色信息 |
+| Role | id、code、name、description、is_system（按权限） | 内部权限映射写入字段、不可分配的 platform admin 权限 |
+| Permission | code、name、description、module、scope（经授权过滤） | 平台级敏感管理权限的非授权详情 |
+| Invitation | id、invited_email、role 摘要、status、expires_at、accepted_at、revoked_at、created_at | token_hash、原始 Token |
+| Session | expires_at（当前会话视图） | id（普通用户视图）、token_hash、原始 Token、ip_address、user_agent |
+
+### 11.9 0001 字段字典与 DDL 差异清单
+
+本轮确认以下差异必须在数据库字段字典修订时处理，不得在 API/ORM 层自行猜测：
+
+| 对象 | 当前 0001 DDL | 字段字典差异 | API 处理 |
+|---|---|---|---|
+| users 邮箱规范化字段 | email_normalized | normalized_email | API 统一使用 email；映射列名待字段字典与 DDL 统一 |
+| users.display_name | 可 NULL | 标记 NOT NULL | API 允许省略/为空，直至业务决策另行冻结 |
+| organizations | 含 description、archived_at；status 为 active/suspended/archived | 字段字典未完整反映 description/archived_at，且仍出现 deleted_at | API 按 DDL 公开 description、status、archived_at；归档不是普通删除 |
+| roles | code VARCHAR(50)，name、description、organization_id、is_system、created_at | 字段字典包含 updated_at，code 长度 80，且部分默认值/可空性不同 | API 返回公开角色摘要；ORM 以最终 DDL 为准 |
+| permissions | code、name、description、module、scope；UNIQUE(scope, code) | 字段字典使用 resource/action 且 UNIQUE(code) | API 暂采用 DDL 的 module/scope 概念；权限唯一性按 scope+code |
+| memberships.joined_at | NOT NULL，默认 NOW() | 字段字典标记 NULL | API 响应保证有时间值；恢复 removed Membership 保留原 joined_at |
+| role_permissions | 复合主键 (role_id, permission_id)，无独立 id | 字段字典描述独立 id 与 UNIQUE | API 不暴露关联表实体；ORM 必须按最终 DDL 复核 |
+| user_sessions.last_used_at | NOT NULL，默认 NOW() | 字段字典标记 NULL | API 不暴露该字段；服务端按认证规则更新 |
+| organization_invitations 邮箱字段 | invited_email、invited_email_normalized | email、normalized_email | API 使用 invited_email；数据库映射必须与 DDL 统一 |
+| organization_invitations | 默认 7 天；状态含 pending/accepted/revoked/expired；部分唯一索引约束 pending 邮箱 | 字段字典仍列旧待确认项及不同字段名 | API 依照已冻结邀请规则执行，不保留旧待确认描述 |
+
+此外，permissions 的 scope、roles 的组织/平台范围组合必须由受控写入逻辑或数据库约束强制校验；不能只依赖 API 前端传入值。
+
+### 11.10 本领域验收结论
+
+- [x] 用户注册/登录/当前用户/邮箱验证/密码重置的请求与响应字段边界已定义。
+- [x] Session 原始 Token 与 Token Hash 的禁止暴露规则已定义。
+- [x] 组织创建、读取、更新和初始 Owner 事务边界已定义。
+- [x] Membership 单角色、Owner 保护和组织隔离要求已落入契约。
+- [x] 角色与权限读取边界已定义。
+- [x] 邀请创建、重发、接受、撤销、过期的字段与事务规则已定义。
+- [x] 0001 DDL 与字段字典字段差异已登记。
+- [ ] 0001 字段字典与 DDL 差异完成统一并回读验收。
+- [ ] 权限编码完整目录及端点级 required permission 矩阵完成。
+- [ ] 注册/认证/邀请/重置的速率限制、Cookie/CSRF 和邮件投递细节进入安全基线。
+- [ ] 对应 Pydantic v2 Schema、OpenAPI 生成文件和 API 集成测试完成。
+
+**结论：** API-01 的 0001 身份与组织领域字段边界第一轮核对完成；属于设计文档层面的候选契约，不代表字段字典、DDL、后端代码或自动化测试已完成。下一域为 0002 项目与需求。
