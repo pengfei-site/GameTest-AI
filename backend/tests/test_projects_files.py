@@ -104,6 +104,22 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                     f"/api/v1/projects/{project_id}", headers=outsider_headers
                 )
                 assert hidden.status_code == 404
+
+                updated = await client.patch(
+                    f"/api/v1/projects/{project_id}",
+                    headers=owner_headers,
+                    json={"name": "Alpha Updated"},
+                )
+                assert updated.status_code == 200
+                assert updated.json()["data"]["name"] == "Alpha Updated"
+                deleted = await client.delete(
+                    f"/api/v1/projects/{project_id}", headers=owner_headers
+                )
+                assert deleted.status_code == 204
+                hidden_after_delete = await client.get(
+                    f"/api/v1/projects/{project_id}", headers=owner_headers
+                )
+                assert hidden_after_delete.status_code == 404
     finally:
         async with factory() as session:
             if project_id is not None:
