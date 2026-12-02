@@ -954,3 +954,15 @@ test_point_validations 属于 0004 测试点领域，绑定具体 test_point_his
 - 状态表是明细事实的可重建投影；审核/校验明细表仍为事实来源。领域服务在写入明细的同一事务中锁定版本并重算状态；客户端不得直接修改状态。
 - 新版本与状态行必须同事务创建；新版本不继承旧版本状态。主体当前展示状态通过 `current_history_id` 关联当前版本状态。
 - 旧数据缺少可证明绑定具体版本的审核/校验证据时，分别初始化为 `validation_status='not_started'`、`ai_review_status='not_started'`、`reviewer_confirmation_status='not_started'`、`manual_review_status='not_reviewed'`，不得推断通过。
+
+---
+## 4.8 测试点版本发布门禁与项目审核策略（P1-08）
+
+发布资格由后端即时派生，不新增业务表。项目 `projects` 保存 `require_ai_review`、`require_reviewer_confirmation`、`require_manual_review` 三个独立策略字段。三个字段必须全 NULL（未配置）或全非 NULL（已配置）；未配置时发布拒绝，部分配置由项目表 CHECK 拒绝。策略 FALSE 表示对应审核不参与资格判断，不改变原始状态或审核记录。
+
+- Validator 永远必需，`validation_status='passed'`。
+- AI Reviewer、多人确认、人工审核分别按项目策略决定是否必需；必需时对应状态必须为 `approved`。
+- 多人确认仍通过 `test_point_review_records` 关联具体 AI Reviewer 审核记录；即使 AI Reviewer decision 不作为门禁条件，若多人确认必需，也必须建立审核记录和完整确认轮次作为确认载体。
+- 所有资格判断绑定同一 `test_point_history_id`；策略未配置、状态行缺失、必需环节未通过或版本归属不匹配均拒绝。
+- 发布资格不落入 `test_point_version_statuses`，不新增发布资格表；既有发布动作与业务定义保持不变。后端同事务锁定项目策略和目标版本状态并执行发布，审计写入现有审计日志。
+- P0-05 的问题 `confirmed` 门禁仍是测试点生成前置条件，不在此处改变为发布状态。
