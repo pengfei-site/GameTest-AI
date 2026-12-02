@@ -21,8 +21,8 @@ from app.ai_platform.models import (
     PromptTemplate,
     PromptVersion,
 )
-from app.ai_platform.worker import AITaskWorker
 from app.ai_platform.task_service import AITaskService
+from app.ai_platform.worker import AITaskWorker
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Role, User, UserSession
 from app.identity.service import hash_password
