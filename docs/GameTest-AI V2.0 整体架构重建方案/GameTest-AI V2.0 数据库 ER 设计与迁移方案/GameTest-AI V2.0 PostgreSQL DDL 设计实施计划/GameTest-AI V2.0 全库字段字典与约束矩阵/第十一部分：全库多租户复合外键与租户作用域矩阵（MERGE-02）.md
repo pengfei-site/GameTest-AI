@@ -121,7 +121,7 @@
 | test_points | 组织/项目 | UNIQUE(org,project,id)；(org,project)→Projects |
 | test_point_histories | 组织/项目/测试点 | 精确引用 test_points(org,project,id)；来源 Batch 与来源 Task 必须同项目 |
 | test_point_sources | 组织/项目/历史版本 | 精确引用 history；Requirement Analysis 来源必须同组织/项目/文档上下文 |
-| test_point_batch_tasks | 组织/项目/批次/Task | project_id NOT NULL；UNIQUE(org,project,batch,task)；同时引用同项目 Batch 和 AI Task |
+| test_point_batch_tasks | 组织/项目/批次/Task | project_id NOT NULL；UNIQUE(org,project,batch,task_id)；同时引用同项目 Batch 和 AI Task |
 | ai_task_regeneration_sources | 组织/项目/新旧批次与 Task/历史版本 | 新批次/新 Task 与来源批次/来源 Task/来源 History 均同组织同项目；新旧批次 Task 关联必须真实存在 |
 | test_point_review_records | 组织/项目/测试点历史/Task | 精确引用 history；可选 ai_task 必须同组织同项目 |
 | test_point_manual_reviews | 组织/项目/历史版本/Reviewer | 精确引用 history；reviewer_user_id→memberships(org,user) |
@@ -139,7 +139,7 @@
 |---|---|---|
 | test_case_generation_batches | 组织/项目 | UNIQUE(org,project,id)；→ Projects(org,id) |
 | test_case_batch_points | 组织/项目/批次/测试点历史 | → Batch、Test Point、精确 History；UNIQUE(org,project,batch,test_point) |
-| test_case_generation_batch_tasks | 组织/项目/批次/Task | → 同项目 Batch 与 AI Task；UNIQUE(org,project,batch,task) |
+| test_case_generation_batch_tasks | 组织/项目/批次/Task | → 同项目 Batch 与 AI Task；UNIQUE(org,project,batch,task_id) |
 | test_case_candidates | 组织/项目/生成批次/来源选点 | → Batch；可选来源 Batch Point 必须同批次 |
 | test_case_versions | 组织/项目/Candidate/来源 Task | → Candidate；可选 source_task→同组织同项目 AI Task；UNIQUE(org,project,candidate,id) |
 | test_case_validations | 组织/项目/Candidate/Version | 精确绑定同一 Candidate 的 Version；校验重试链同组同版本 |
@@ -171,7 +171,7 @@
 - requirement_document_version → requirement_document_versions
 - test_case_generation_batch → test_case_generation_batches
 
-此白名单是当前已登记范围，不得擅自推断还支持其他资源类型。新增 resource_type 必须同步更新 DDL 白名单触发器、服务校验和自动化测试。多态目标不能被描述成已由普通 FK 保证。
+此白名单是当前已登记范围，不得擅自推断还支持其他资源类型。新增 resource_type 必须同步更新 DDL 白名单触发器、服务校验和自动化测试。多态目标不能被描述成已由普通 FK 保证。由于多态目标没有普通 FK，目标对象删除、归档或 organization_id 变更时必须反向检查 file_attachments：存在有效附件时拒绝删除/迁移，或在同一事务中按业务规则先解绑；附件插入与目标删除/迁移必须使用一致的父行锁协议，避免并发产生孤儿附件。
 
 文件删除、恢复和 7 天默认延迟规则不因本矩阵改变；所有物理对象与附件历史引用 RESTRICT。
 
@@ -264,3 +264,8 @@ audit_logs.resource_type/resource_id 是多态资源标识，当前设计由产�
 - [ ] 历史迁移异常记录进入隔离清单；不能证明归属的旧记录不伪造 organization_id/project_id/操作者或父资源。
 
 **MERGE-02 设计结论：** 全库组织/项目/父子资源作用域规则与候选键/复合引用矩阵已统一；不代表所有约束已经写入最终生产 DDL，也不代表历史数据已通过约束验证。只有完成上述 PostgreSQL DDL 集成、数据回填、VALIDATE CONSTRAINT 和自动化并发/负向测试后，才能关闭工程验收。
+
+
+### 7.1 多态附件反向完整性
+
+file_attachments 的 INSERT/UPDATE 触发器只保证写入瞬间目标存在且同组织，不能单独阻止目标随后被删除或迁移组织。对当前白名单四类目标，必须补充目标侧 DELETE/organization_id UPDATE 保护，或由受控服务事务对目标行加锁并检查有效附件引用；目标行删除/迁移与附件创建使用一致锁顺序。若后续资源类型无法可靠实现反向保护，应改为显式关联表，而不是接受孤儿附件。
