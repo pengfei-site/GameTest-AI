@@ -76,6 +76,10 @@ def upgrade() -> None:
     )
     op.create_index("ix_ai_task_attempts_task_status", "ai_task_attempts", ["task_id", "status"])
     op.create_index("ix_ai_task_attempts_lease", "ai_task_attempts", ["status", "lease_until"])
+    op.create_index(
+        "uq_ai_task_attempts_one_running", "ai_task_attempts", ["task_id"],
+        unique=True, postgresql_where=sa.text("status = 'running'")
+    )
 
     op.create_table(
         "ai_task_events",
@@ -181,6 +185,7 @@ def downgrade() -> None:
     op.drop_table("outbox_events")
     op.drop_index("ix_ai_task_events_task_created", table_name="ai_task_events")
     op.drop_table("ai_task_events")
+    op.drop_index("uq_ai_task_attempts_one_running", table_name="ai_task_attempts")
     op.drop_index("ix_ai_task_attempts_lease", table_name="ai_task_attempts")
     op.drop_index("ix_ai_task_attempts_task_status", table_name="ai_task_attempts")
     op.drop_table("ai_task_attempts")
