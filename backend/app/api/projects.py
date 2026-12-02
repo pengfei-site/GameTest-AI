@@ -81,7 +81,7 @@ async def list_projects(
     start = (page - 1) * page_size
     meta = _meta(request)
     meta.update({"page": page, "page_size": page_size, "total": len(projects)})
-    return {"data": [_project(item) for item in projects[start:start + page_size]], "meta": meta}
+    return {"data": [_project(item) for item in projects[start : start + page_size]], "meta": meta}
 
 
 @router.post("/organizations/{organization_id}/projects", status_code=201)
