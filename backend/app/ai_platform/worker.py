@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-
-import asyncpg
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
+import asyncpg
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -561,9 +560,7 @@ class AITaskRuntime:
             except asyncio.CancelledError:
                 pass
 
-    async def run(
-        self, stop_event: asyncio.Event, wake_event: asyncio.Event | None = None
-    ) -> None:
+    async def run(self, stop_event: asyncio.Event, wake_event: asyncio.Event | None = None) -> None:
         loop = asyncio.get_running_loop()
         last_recovery = 0.0
         while not stop_event.is_set():
@@ -603,13 +600,9 @@ class PostgresNotifyListener:
     """Wakes the polling consumer on committed outbox notifications."""
 
     def __init__(self, database_url: str) -> None:
-        self.database_url = database_url.replace(
-            "postgresql+asyncpg://", "postgresql://", 1
-        )
+        self.database_url = database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
 
-    async def run(
-        self, stop_event: asyncio.Event, wake_event: asyncio.Event
-    ) -> None:
+    async def run(self, stop_event: asyncio.Event, wake_event: asyncio.Event) -> None:
         while not stop_event.is_set():
             connection = None
             try:

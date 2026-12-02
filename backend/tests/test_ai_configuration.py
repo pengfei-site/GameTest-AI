@@ -184,9 +184,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             frozen_execution = await AIModelExecutionService(
                 session,
                 secret_store,
-                ProviderAdapterRegistry(
-                    {"openai_compatible": FrozenSnapshotAdapter()}
-                ),
+                ProviderAdapterRegistry({"openai_compatible": FrozenSnapshotAdapter()}),
             ).complete_snapshot(
                 organization_id=organization_id,
                 execution_snapshot={
