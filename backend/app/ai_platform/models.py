@@ -136,7 +136,8 @@ class PromptTemplate(Base):
             postgresql_where=text("organization_id IS NOT NULL"),
         ),
         CheckConstraint("btrim(code) <> ''", name="code_nonempty"),
-        CheckConstraint("business_type IN ('requirement_analysis', 'test_point_generation', 'test_case_generation', 'validation')", name="business_type"),
+        CheckConstraint("business_type IN ('requirement_analysis', 'test_point_generation', "
+            "'test_case_generation', 'validation')", name="business_type"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
