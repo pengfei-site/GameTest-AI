@@ -95,6 +95,61 @@ paths:
               schema: {$ref: "#/components/schemas/SingleOrganizationEnvelope"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/ValidationError"}
+  /organizations/{org_id}/ai-tasks:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+    get:
+      tags: [Tasks]
+      operationId: listOrganizationAITasks
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
+      responses:
+        "200":
+          description: Organization task list
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+  /ai-tasks/{task_id}:
+    parameters:
+      - {$ref: "#/components/parameters/TaskId"}
+    get:
+      tags: [Tasks]
+      operationId: getAITask
+      responses:
+        "200":
+          description: AI task snapshot
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTaskEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /ai-tasks/{task_id}/events:
+    parameters:
+      - {$ref: "#/components/parameters/TaskId"}
+    get:
+      tags: [Tasks]
+      operationId: listAITaskEvents
+      responses:
+        "200":
+          description: Append-only task events ordered by sequence
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TaskEventListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /ai-tasks/{task_id}/cancel:
+    parameters:
+      - {$ref: "#/components/parameters/TaskId"}
+    post:
+      tags: [Tasks]
+      operationId: cancelAITask
+      responses:
+        "200":
+          description: Cancellation request or current terminal state
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTaskEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
   /organizations/{org_id}/projects:
     parameters:
       - {$ref: "#/components/parameters/OrgId"}
