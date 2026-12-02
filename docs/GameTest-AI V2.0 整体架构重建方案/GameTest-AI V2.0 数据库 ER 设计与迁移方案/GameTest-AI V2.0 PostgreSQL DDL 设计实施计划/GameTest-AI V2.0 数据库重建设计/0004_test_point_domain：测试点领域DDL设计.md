@@ -653,6 +653,7 @@ CREATE TABLE test_point_batch_tasks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
     organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
 
     batch_id UUID NOT NULL,
     ai_task_id UUID NOT NULL,
@@ -677,23 +678,27 @@ CREATE TABLE test_point_batch_tasks (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT uq_test_point_batch_tasks_relation
-        UNIQUE (organization_id, batch_id, ai_task_id),
+        UNIQUE (organization_id, project_id, batch_id, ai_task_id),
 
     CONSTRAINT uq_test_point_batch_tasks_order
         UNIQUE (
             organization_id,
+            project_id,
             batch_id,
             execution_order
         ),
 
+    CONSTRAINT uq_test_point_batch_tasks_scope
+        UNIQUE (organization_id, project_id, batch_id, ai_task_id),
+
     CONSTRAINT fk_test_point_batch_tasks_batch
-        FOREIGN KEY (organization_id, batch_id)
-        REFERENCES test_point_batches(organization_id, id)
+        FOREIGN KEY (organization_id, project_id, batch_id)
+        REFERENCES test_point_batches(organization_id, project_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_test_point_batch_tasks_task
-        FOREIGN KEY (organization_id, ai_task_id)
-        REFERENCES ai_tasks(organization_id, id)
+        FOREIGN KEY (organization_id, project_id, ai_task_id)
+        REFERENCES ai_tasks(organization_id, project_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT ck_test_point_batch_tasks_order
@@ -723,9 +728,17 @@ CREATE INDEX idx_test_point_batch_tasks_status
 
 ALTER TABLE test_point_histories
 ADD CONSTRAINT fk_test_point_histories_source_batch_task
-    FOREIGN KEY (organization_id, source_batch_id, source_ai_task_id)
-    REFERENCES test_point_batch_tasks(organization_id, batch_id, ai_task_id)
+    FOREIGN KEY (organization_id, project_id, source_batch_id, source_ai_task_id)
+    REFERENCES test_point_batch_tasks(organization_id, project_id, batch_id, ai_task_id)
     ON DELETE RESTRICT;
+
+ALTER TABLE test_point_histories
+ADD CONSTRAINT ck_test_point_histories_source_pair
+CHECK (
+    (source_batch_id IS NULL AND source_ai_task_id IS NULL)
+    OR
+    (source_batch_id IS NOT NULL AND source_ai_task_id IS NOT NULL)
+);
 ```
 
 #### task\_role 建议
@@ -1150,8 +1163,8 @@ CREATE TABLE test_point_review_records (
         REFERENCES test_point_histories (organization_id, project_id, test_point_id, id)
         ON DELETE RESTRICT,
     CONSTRAINT fk_test_point_review_records_task
-        FOREIGN KEY (organization_id, ai_task_id)
-        REFERENCES ai_tasks (organization_id, id)
+        FOREIGN KEY (organization_id, project_id, ai_task_id)
+        REFERENCES ai_tasks (organization_id, project_id, id)
         ON DELETE RESTRICT,
     CONSTRAINT ck_test_point_review_records_decision
         CHECK (
