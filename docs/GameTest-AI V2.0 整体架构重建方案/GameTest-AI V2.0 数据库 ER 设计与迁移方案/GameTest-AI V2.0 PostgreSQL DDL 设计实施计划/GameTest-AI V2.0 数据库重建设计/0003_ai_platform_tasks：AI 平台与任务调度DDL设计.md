@@ -1237,9 +1237,9 @@ Redis 消息不应作为唯一的任务状态依据。
 
 ### 关联需求分析
 
-`requirement_analyses.ai_task_id` 将关联到 `ai_tasks.id`。
+`ai_tasks.requirement_analysis_job_id` 通过复合外键关联 `requirement_analysis_jobs(organization_id, id)`，实现一个 Job 关联多个 AI Task。
 
-完成本次迁移后，可以补充该外键。
+`requirement_analyses.job_id` 在 0002 中已关联 Job 的最终分析结果；不再使用 `requirement_analyses.ai_task_id`，避免将多阶段 Job 错误绑定到单个 Task。
 
 ### 关联 Prompt
 
