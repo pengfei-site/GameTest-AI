@@ -290,6 +290,64 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 assert other_organization.status_code == 201
                 other_org_id = other_organization.json()["data"]["id"]
 
+                foreign_access = await client.get(
+                    f"/api/v1/organizations/{foreign_org_id}/ai/providers", headers=headers
+                )
+                assert foreign_access.status_code == 404
+
+                viewer = User(
+                    email_normalized=f"ai-config-viewer-{suffix}@example.com",
+                    password_hash=hash_password("Correct-Horse-Battery-12!"),
+                    display_name="AI Configuration Read Only",
+                    status="active",
+                    email_verified_at=datetime.now(UTC),
+                )
+                async with factory() as session:
+                    session.add(viewer)
+                    await session.flush()
+                    read_permission = await session.scalar(
+                        select(Permission).where(Permission.code == "ai_config.read")
+                    )
+                    assert read_permission is not None
+                    viewer_role = Role(
+                        organization_id=UUID(org_id),
+                        code=f"ai-config-reader-{suffix}",
+                        name="AI Configuration Reader",
+                        is_system=False,
+                    )
+                    session.add(viewer_role)
+                    await session.flush()
+                    session.add_all(
+                        [
+                            RolePermission(role_id=viewer_role.id, permission_id=read_permission.id),
+                            Membership(
+                                organization_id=UUID(org_id),
+                                user_id=viewer.id,
+                                role_id=viewer_role.id,
+                                status="active",
+                                joined_at=datetime.now(UTC),
+                            ),
+                        ]
+                    )
+                    await session.commit()
+                viewer_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": viewer.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert viewer_login.status_code == 200
+                viewer_headers = {
+                    "Authorization": f"Bearer {viewer_login.json()['data']['access_token']}"
+                }
+                assert (
+                    await client.get(
+                        f"/api/v1/organizations/{org_id}/ai/providers",
+                        headers=viewer_headers,
+                    )
+                ).status_code == 200
+
                 catalog = await client.get("/api/v1/ai/providers/catalog", headers=headers)
                 assert catalog.status_code == 200
                 provider = await client.post(
@@ -304,6 +362,16 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 )
                 assert provider.status_code == 201
                 provider_data = provider.json()["data"]
+                denied_manage = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/providers",
+                    headers=viewer_headers,
+                    json={
+                        "provider_catalog_id": catalog.json()["data"][0]["id"],
+                        "display_name": "Must Be Denied",
+                        "credentials": {"api_key": "must-not-store"},
+                    },
+                )
+                assert denied_manage.status_code == 404
                 assert provider_data["credential_configured"] is True
                 assert "credential_secret_ref" not in provider_data
                 assert "api-secret-must-not-leak" not in provider.text
@@ -349,5 +417,12 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 )
                 assert version.status_code == 201
                 assert version.json()["data"]["version_no"] == 2
+                disabled_prompt = await client.patch(
+                    f"/api/v1/organizations/{org_id}/prompts/{prompt_id}",
+                    headers=headers,
+                    json={"is_enabled": False},
+                )
+                assert disabled_prompt.status_code == 200
+                assert disabled_prompt.json()["data"]["is_enabled"] is False
     finally:
         await engine.dispose()
