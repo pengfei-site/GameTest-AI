@@ -350,6 +350,7 @@ erDiagram
     PROJECTS ||--o{ TEST_POINTS : contains
     TEST_POINT_BATCHES ||--o{ TEST_POINTS : generates
     TEST_POINTS ||--o{ TEST_POINT_HISTORIES : versions
+    TEST_POINT_HISTORIES ||--|| TEST_POINT_VERSION_STATUSES : has_status
     TEST_POINT_HISTORIES ||--o{ TEST_POINT_SOURCES : has_sources
     REQUIREMENT_ANALYSES ||--o{ TEST_POINT_SOURCES : originates
     TEST_POINT_BATCHES ||--o{ TEST_POINT_BATCH_TASKS : schedules
