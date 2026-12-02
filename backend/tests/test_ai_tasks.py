@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -183,9 +183,9 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
 
         class RecordingPublisher:
             def __init__(self) -> None:
-                self.task_ids = []
+                self.task_ids: list[UUID] = []
 
-            async def publish(self, published_task_id) -> None:
+            async def publish(self, published_task_id: UUID) -> None:
                 self.task_ids.append(published_task_id)
 
         publisher = RecordingPublisher()
