@@ -4,7 +4,7 @@
 **文档状态：** DDL 设计稿  
 **迁移编号：** `0004_test_point_domain`  
 **目标数据库：** PostgreSQL 16+  
-**目标表数量：** 8 张
+**目标表数量：** 9 张
 
 ---
 
@@ -22,6 +22,7 @@
 | 6 | `test_point_review_records` | 测试点历史版本的 AI Reviewer 审核记录（追加式） |
 | 7 | `test_point_manual_reviews` | 测试点历史版本的人工审核记录（追加式） |
 | 8 | `test_point_reviewer_confirmations` | AI Reviewer 审核轮次中的多人确认记录 |
+| 9 | `test_point_validations` | 测试点历史版本的 Python Validator 执行与重试记录 |
 
 ### 核心关系
 
@@ -1094,3 +1095,111 @@ CREATE INDEX idx_test_point_reviewer_confirmations_reviewer
 ### 10.5 迁移规则
 
 旧库没有可证明的测试点 AI Reviewer、人工审核或多人确认历史时，三张新表保持空迁移；不得从测试用例审核表复制数据，也不得根据当前状态伪造历史审核记录。若旧库确有对应证据，必须先建立来源映射和版本归属证明，再逐条迁移并保留原始时间、审核人及结论。
+
+
+---
+
+## 十一、测试点历史版本 Python Validator 校验记录（P1-06）
+
+### 11.1 设计目标
+
+人工修改测试点并成功保存后，必须在同一数据库事务中创建新 test_point_histories 版本，并写入一条 test_point_validations 的 queued 记录。校验任务由异步 Worker 在事务提交后领取执行。
+
+Validator 结果必须绑定触发时保存的具体历史版本。不得把旧版本的通过结果用于新版本；新版本创建后，在本版本校验通过前始终不能被视为校验通过。
+
+### 11.2 DDL
+
+```sql
+CREATE TABLE test_point_validations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    test_point_id UUID NOT NULL,
+    test_point_history_id UUID NOT NULL,
+    validation_group_id UUID NOT NULL,
+    attempt_number INTEGER NOT NULL DEFAULT 1,
+    retry_of_validation_id UUID,
+    trigger_event_id UUID NOT NULL,
+    trigger_type VARCHAR(30) NOT NULL
+        CHECK (trigger_type IN ('manual_update', 'manual_retry', 'system_retry')),
+    status VARCHAR(20) NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'running', 'passed', 'failed', 'canceled')),
+    validator_name VARCHAR(100) NOT NULL DEFAULT 'python_validator',
+    validator_version VARCHAR(100),
+    input_hash VARCHAR(128) NOT NULL,
+    input_snapshot JSONB NOT NULL DEFAULT '{}'::JSONB,
+    result JSONB NOT NULL DEFAULT '{}'::JSONB,
+    error_message TEXT,
+    triggered_by UUID,
+    queued_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_test_point_validations_org_id UNIQUE (organization_id, id),
+    CONSTRAINT uq_test_point_validations_group_attempt UNIQUE
+        (organization_id, project_id, test_point_id, test_point_history_id, validation_group_id, attempt_number),
+    CONSTRAINT uq_test_point_validations_event UNIQUE (organization_id, trigger_event_id),
+    CONSTRAINT uq_test_point_validations_retry_target UNIQUE
+        (organization_id, project_id, test_point_id, test_point_history_id, validation_group_id, id),
+    CONSTRAINT fk_test_point_validations_history
+        FOREIGN KEY (organization_id, project_id, test_point_id, test_point_history_id)
+        REFERENCES test_point_histories (organization_id, project_id, test_point_id, id)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_test_point_validations_retry
+        FOREIGN KEY (organization_id, project_id, test_point_id, test_point_history_id, validation_group_id, retry_of_validation_id)
+        REFERENCES test_point_validations (organization_id, project_id, test_point_id, test_point_history_id, validation_group_id, id)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_test_point_validations_triggered_by
+        FOREIGN KEY (triggered_by) REFERENCES users (id) ON DELETE RESTRICT,
+    CONSTRAINT ck_test_point_validations_attempt CHECK
+        (attempt_number > 0 AND ((attempt_number = 1 AND retry_of_validation_id IS NULL) OR (attempt_number > 1 AND retry_of_validation_id IS NOT NULL))),
+    CONSTRAINT ck_test_point_validations_time CHECK
+        ((status IN ('queued', 'canceled') AND completed_at IS NULL) OR status IN ('running', 'passed', 'failed')),
+    CONSTRAINT ck_test_point_validations_result CHECK
+        (status <> 'passed' OR error_message IS NULL)
+);
+
+CREATE INDEX idx_test_point_validations_history
+    ON test_point_validations (organization_id, project_id, test_point_id, test_point_history_id, created_at DESC);
+CREATE INDEX idx_test_point_validations_queue
+    ON test_point_validations (queued_at, created_at) WHERE status = 'queued';
+CREATE INDEX idx_test_point_validations_group
+    ON test_point_validations (organization_id, validation_group_id, attempt_number DESC);
+```
+
+### 11.3 保存与自动触发事务
+
+人工修改测试点的服务必须执行以下步骤：
+
+1. 开启事务并对 test_points 对应主体行执行 SELECT ... FOR UPDATE。
+2. 校验当前版本指针与请求中的 expected_current_history_id 一致；不一致时返回版本冲突，不得覆盖他人的修改。
+3. 创建新的 test_point_histories，change_type='manual_updated'。
+4. 更新 test_points.current_history_id 指向新版本。
+5. 在同一事务内创建 test_point_validations：status='queued'、trigger_type='manual_update'、attempt_number=1、新建 validation_group_id、为本次保存生成稳定 trigger_event_id；input_hash 基于本次保存版本的规范化校验输入计算，input_snapshot 保存 Validator 实际使用的不可变输入快照。
+6. 提交事务。只有提交成功后，Worker 才能领取该校验记录。
+
+新版本保存与校验任务入队必须原子提交：版本创建失败不产生校验任务；入队记录创建失败则整个版本保存事务回滚。不得先提交版本，再依赖前端或进程内回调补发校验任务。
+
+### 11.4 Worker、幂等与重试
+
+1. Worker 通过 SELECT ... FOR UPDATE SKIP LOCKED 领取 queued 记录，并原子更新为 running，避免多个 Worker 重复执行同一条记录。
+2. trigger_event_id 对同一保存事件提供幂等约束；重复投递不得创建第二条初始校验任务。
+3. 每次执行尝试独立新增一条记录；重试沿用同一 validation_group_id，attempt_number 递增，retry_of_validation_id 指向上一次尝试。
+4. 自动重试必须有明确的最大尝试次数和退避策略；超过上限后该轮最终失败。最大次数和退避参数由服务配置管理，不由用户请求任意指定。
+5. 手动重新校验创建新的 validation_group_id 和新的 trigger_event_id，不修改旧轮次记录。
+6. 每条尝试保存 Validator 版本、输入哈希、输入快照、结果或错误及执行时间，确保可复现和追溯。
+7. 旧版本的校验任务可以完成并留存历史结果，但只能更新其绑定版本的校验记录；禁止将结果写到其他版本或覆盖新版本的状态。
+8. passed 只代表本条尝试通过。某版本当前校验结果必须取该版本最新 validation_group_id 的最终结果；队列中、运行中或尚未成功的最新轮次不能被视为通过。
+
+### 11.5 状态与下游门禁
+
+- 新版本创建时校验状态为待执行，由 queued 记录表达。
+- 有 queued 或 running 尝试时，该轮校验未完成。
+- 只有最新校验轮次最终状态为 passed，该版本才可视为 Python Validator 校验通过。
+- 最新校验轮次最终 failed 或 canceled 时，不通过。
+- 新版本没有自己的校验记录时，不得继承上一版本校验状态。
+- 下游审核/发布服务必须针对具体 test_point_history_id 检查该版本最新校验轮次；不得仅依赖前端状态或 test_points.status。
+
+### 11.6 迁移规则
+
+旧库没有可证明绑定到具体测试点历史版本的 Python Validator 执行记录时，新表空迁移。不得把 test_case_validations 的测试用例版本校验记录复制到测试点版本。若旧记录具备明确版本归属、输入和结果证据，才允许按映射逐条迁移；无法确认版本归属的记录进入迁移异常清单。
