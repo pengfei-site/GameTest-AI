@@ -113,21 +113,6 @@ class RequirementAnalysisTaskExecutor:
             },
             {"role": "user", "content": rendered_prompt},
         ]
-        model_config_id = execution_snapshot.get("model_config_id")
-        if not isinstance(model_config_id, str):
-            raise ProviderExecutionError(
-                "AI_EXECUTION_SNAPSHOT_INVALID",
-                "Task model configuration reference is missing",
-                retryable=False,
-            )
-        try:
-            UUID(model_config_id)
-        except ValueError:
-            raise ProviderExecutionError(
-                "AI_EXECUTION_SNAPSHOT_INVALID",
-                "Task model configuration reference is invalid",
-                retryable=False,
-            ) from None
         async with self.session_factory() as session:
             completion = await AIModelExecutionService(
                 session, self.secret_store, self.registry
