@@ -1,5 +1,5 @@
-from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -10,12 +10,11 @@ from app.infrastructure.db.session import create_engine, create_session_factory
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    resolved_settings = settings or get_settings()
-
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        configure_logging(resolved_settings.log_level)
-        engine = create_engine(resolved_settings)
+        active_settings = settings or get_settings()
+        configure_logging(active_settings.log_level)
+        engine = create_engine(active_settings)
         app.state.db_engine = engine
         app.state.session_factory = create_session_factory(engine)
         try:
@@ -23,7 +22,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await engine.dispose()
 
-    app = FastAPI(title=resolved_settings.app_name, version="2.0.0", lifespan=lifespan)
+    app_title = settings.app_name if settings else "GameTest AI API"
+    app = FastAPI(title=app_title, version="2.0.0", lifespan=lifespan)
     app.include_router(health_router)
     return app
 
