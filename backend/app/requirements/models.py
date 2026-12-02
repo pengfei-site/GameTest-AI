@@ -156,7 +156,9 @@ class QuestionResolutionEvent(Base):
         CheckConstraint("revision_no >= 1", name="revision_positive"),
         CheckConstraint("action IN ('resolved', 'revised', 'reopened')", name="action"),
         CheckConstraint(
-            "(action IN ('resolved', 'revised') AND resolution_text IS NOT NULL AND btrim(resolution_text) <> '') OR action = 'reopened'",
+            "(action IN ('resolved', 'revised') "
+            "AND resolution_text IS NOT NULL AND btrim(resolution_text) <> '') "
+            "OR action = 'reopened'",
             name="resolution_required",
         ),
         Index("ix_question_resolution_events_question_revision", "question_id", "revision_no"),
