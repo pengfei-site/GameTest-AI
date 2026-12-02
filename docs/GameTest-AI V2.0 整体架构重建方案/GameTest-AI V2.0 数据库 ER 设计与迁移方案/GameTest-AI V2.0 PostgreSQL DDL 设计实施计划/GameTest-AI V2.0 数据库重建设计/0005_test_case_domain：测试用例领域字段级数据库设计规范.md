@@ -234,6 +234,8 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 3.  `point_content_snapshot` 保存当时实际参与 AI 生成的输入内容。
 4.  快照创建后不允许被后续测试点修改覆盖。
 5.  批次选点记录删除或修改需要受到批次状态和权限约束。
+6.  后端创建批次和追加选点时必须按 `organization_id + batch_id + test_point_id` 校验唯一性；同一测试点主体再次选择任何历史版本均拒绝，返回 `DUPLICATE_TEST_POINT_IN_BATCH`。
+7.  数据库 `UNIQUE (organization_id, batch_id, test_point_id)` 是最终一致性防线，并发重复插入由唯一约束拒绝。
 
 ---
 
@@ -862,6 +864,7 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 8.  原始 JSON 内容迁移前必须完成格式验证。
 9.  旧批次与 AI Task 的关联必须从真实执行数据中提取。
 10.  无法可靠识别的历史关联不得通过猜测补齐。
+11.  迁移前必须按 `(organization_id, batch_id, test_point_id)` 检查旧选点记录重复组；同一主体出现多个历史版本时不得静默丢弃或任意选择，必须生成迁移异常清单并在人工裁定前阻断该批次的目标迁移。
 
 ### 15.3 迁移 ID 映射
 
