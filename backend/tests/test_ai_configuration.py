@@ -3,12 +3,11 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from pydantic import ValidationError
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
-from app.api.ai_configuration import ProviderCreateRequest
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
@@ -17,6 +16,7 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.ai_platform.secrets import SecretDecryptionError, create_secret_store
+from app.api.ai_configuration import ProviderCreateRequest
 from app.core.config import Settings
 from app.identity.models import Organization, User
 from app.identity.service import hash_password
