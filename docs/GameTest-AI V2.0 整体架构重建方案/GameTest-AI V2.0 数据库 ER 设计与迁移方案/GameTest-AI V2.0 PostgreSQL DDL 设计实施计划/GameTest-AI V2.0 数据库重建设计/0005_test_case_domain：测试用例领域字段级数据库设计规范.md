@@ -219,7 +219,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 *   外键：`test_point_history_id` 关联 `test_point_histories.id`。
 *   复合外键：保证批次与项目、组织归属一致。
 *   复合外键：保证历史版本属于指定测试点。
-*   唯一约束：`UNIQUE (organization_id, batch_id, test_point_id)`。
+*   唯一约束：`UNIQUE (organization_id, project_id, batch_id, test_point_id)`。
 *   检查约束：`selection_order >= 1`。
 
 ### 5.5 索引设计
@@ -253,7 +253,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 
 **一个测试用例生成业务批次允许关联多个 AI Task。**
 
-不建议将 `ai_task_id` 直接作为生成批次的单值字段，也不使用通用多态关联字段代替明确的业务关系。
+不建议将 `task_id` 直接作为生成批次的单值字段，也不使用通用多态关联字段代替明确的业务关系。
 
 ### 6.3 字段设计
 
@@ -263,7 +263,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `organization_id` | UUID | NOT NULL | 所属组织 |
 | `project_id` | UUID | NOT NULL | 所属项目 |
 | `batch_id` | UUID | NOT NULL | 业务批次 ID |
-| `ai_task_id` | UUID | NOT NULL | AI Task ID |
+| `task_id` | UUID | NOT NULL | AI Task ID |
 | `task_role` | VARCHAR(40) | NOT NULL | 任务用途 |
 | `execution_order` | INTEGER | NOT NULL | 执行顺序 |
 | `relation_status` | VARCHAR(24) | NOT NULL | 关联处理状态 |
@@ -282,9 +282,9 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 
 *   主键：`PRIMARY KEY (id)`。
 *   外键：`batch_id` 关联 `test_case_generation_batches.id`。
-*   外键：`ai_task_id` 关联 `ai_tasks.id`。
+*   外键：`task_id` 关联 `ai_tasks.id`。
 *   复合外键：确保批次、AI Task 的组织及项目上下文一致。
-*   唯一约束：`UNIQUE (organization_id, batch_id, ai_task_id)`。
+*   唯一约束：`UNIQUE (organization_id, batch_id, task_id)`。
 *   唯一约束：`UNIQUE (organization_id, batch_id, execution_order)`。
 *   检查约束：`execution_order >= 1`。
 
@@ -299,7 +299,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 ### 6.7 索引设计
 
 *   `idx_case_batch_tasks_batch`：`(organization_id, batch_id)`。
-*   `idx_case_batch_tasks_ai_task`：`(organization_id, ai_task_id)`。
+*   `idx_case_batch_tasks_ai_task`：`(organization_id, task_id)`。
 
 ---
 
@@ -357,7 +357,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 *   外键：`generation_batch_id` 关联生成批次。
 *   外键：`source_batch_point_id` 关联批次选点记录。
 *   复合外键：确保候选用例与生成批次属于相同组织和项目。
-*   复合外键：确保来源选点属于同一个生成批次。
+*   复合外键：`(organization_id, project_id, generation_batch_id) → test_case_generation_batches(organization_id, project_id, id)`；`generation_batch_id` 必填。\n*   可选来源选点复合外键：`(organization_id, project_id, generation_batch_id, source_batch_point_id) → test_case_batch_points(organization_id, project_id, batch_id, id)`；非空时必须属于同一批次。
 *   复合唯一约束：`UNIQUE (organization_id, project_id, id)`。
 *   `current_version_id` 通过复合外键引用自身候选用例的版本。
 
@@ -519,7 +519,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `organization_id` | UUID | NOT NULL | 所属组织 |
 | `project_id` | UUID | NOT NULL | 所属项目 |
 | `candidate_id` | UUID | NOT NULL | 候选用例 ID |
-| `version_id` | UUID | NOT NULL | 被校验版本 ID |
+| `test_case_version_id` | UUID | NOT NULL | 被校验版本 ID |
 | `validator_type` | VARCHAR(40) | NOT NULL | 校验器类型 |
 | `validator_version` | VARCHAR(80) | NULL | 校验器版本 |
 | `status` | VARCHAR(24) | NOT NULL | 校验状态 |
@@ -548,13 +548,13 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 ### 9.5 主键、外键及约束
 
 *   主键：`PRIMARY KEY (id)`。
-*   复合外键：`(organization_id, project_id, candidate_id, version_id)` 引用 `test_case_versions` 对应唯一键。
+*   复合外键：`(organization_id, project_id, candidate_id, test_case_version_id)` 引用 `test_case_versions` 对应唯一键。
 *   `result_details` 不允许为 NULL。
 *   校验结果只追加，不覆盖。
 
 ### 9.6 索引设计
 
-*   `idx_case_validations_version`：`(organization_id, version_id, created_at DESC)`。
+*   `idx_case_validations_version`：`(organization_id, test_case_version_id, created_at DESC)`。
 *   `idx_case_validations_candidate_status`：`(organization_id, candidate_id, status)`。
 
 ---
@@ -586,16 +586,16 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `organization_id` | UUID | NOT NULL | 所属组织 |
 | `project_id` | UUID | NOT NULL | 所属项目 |
 | `candidate_id` | UUID | NOT NULL | 候选用例 ID |
-| `version_id` | UUID | NOT NULL | 被审核版本 ID |
+| `test_case_version_id` | UUID | NOT NULL | 被审核版本 ID |
 | `ai_task_id` | UUID | NULL | AI Task ID |
 | `task_attempt_id` | UUID | NULL | AI Task 执行 Attempt |
-| `model_config_id` | UUID | NULL | 模型配置 ID |
+| `reviewer_model_id` | UUID | NULL | Reviewer 模型配置 ID |
 | `prompt_version_id` | UUID | NULL | Prompt 版本 ID |
 | `status` | VARCHAR(24) | NOT NULL | 执行状态 |
 | `decision` | VARCHAR(24) | NULL | 审核结论 |
 | `review_summary` | TEXT | NULL | 审核摘要 |
 | `findings` | JSONB | NOT NULL | 问题明细 |
-| `review_snapshot` | JSONB | NOT NULL | 审核输入快照 |
+| `review_snapshot` | JSONB | NOT NULL | 审核输入快照（原始输入证据） |\n| `review_result` | JSONB | NOT NULL | 规范化审核结果及结构化结论 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | 创建时间 |
 | `completed_at` | TIMESTAMPTZ | NULL | 完成时间 |
 
@@ -624,15 +624,15 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 *   复合外键：绑定对应候选用例和精确版本。
 *   外键：`ai_task_id` 关联 AI Task。
 *   外键：`task_attempt_id` 关联 AI Task Attempt。
-*   外键：`model_config_id` 关联模型配置。
+*   外键：`reviewer_model_id` 关联模型配置。
 *   外键：`prompt_version_id` 关联 Prompt 版本。
-*   `findings`、`review_snapshot` 使用 JSONB 保存结构化数据。
+*   `findings` 保存原始问题明细，`review_snapshot` 保存输入快照，`review_result` 保存规范化审核结果；三者语义不同，不得相互覆盖。
 
 对于 AI Task、Attempt、模型配置和 Prompt 版本，应进一步建立对应的组织范围复合外键，确保审核执行上下文一致。
 
 ### 10.6 索引设计
 
-*   `idx_case_reviews_version`：`(organization_id, version_id, created_at DESC)`。
+*   `idx_case_reviews_version`：`(organization_id, test_case_version_id, created_at DESC)`。
 *   `idx_case_reviews_candidate`：`(organization_id, candidate_id, created_at DESC)`。
 *   `idx_case_reviews_task`：`(organization_id, ai_task_id)`。
 
@@ -658,7 +658,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `organization_id` | UUID | NOT NULL | 所属组织 |
 | `project_id` | UUID | NOT NULL | 所属项目 |
 | `candidate_id` | UUID | NOT NULL | 候选用例 ID |
-| `version_id` | UUID | NOT NULL | 被审核版本 ID |
+| `test_case_version_id` | UUID | NOT NULL | 被审核版本 ID |
 | `reviewer_user_id` | UUID | NULL | 审核用户 ID |
 | `reviewer_name_snapshot` | VARCHAR(200) | NULL | 审核人名称快照 |
 | `decision` | VARCHAR(24) | NOT NULL | 审核结论 |
@@ -685,7 +685,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 
 ### 11.6 索引设计
 
-*   `idx_case_manual_reviews_version`：`(organization_id, version_id, created_at DESC)`。
+*   `idx_case_manual_reviews_version`：`(organization_id, test_case_version_id, created_at DESC)`。
 *   `idx_case_manual_reviews_reviewer`：`(organization_id, reviewer_user_id, created_at DESC)`。
 
 ### 11.7 业务规则
@@ -717,7 +717,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 | `organization_id` | UUID | NOT NULL | 所属组织 |
 | `project_id` | UUID | NOT NULL | 所属项目 |
 | `candidate_id` | UUID | NOT NULL | 候选用例 ID |
-| `version_id` | UUID | NOT NULL | 被确认版本 ID |
+| `test_case_version_id` | UUID | NOT NULL | 被确认版本 ID |
 | `review_record_id` | UUID | NULL | AI Reviewer 记录 ID |
 | `confirmed_by_user_id` | UUID | NULL | Reviewer 确认用户 ID |
 | `decision` | VARCHAR(24) | NOT NULL | 确认结论 |
@@ -745,7 +745,7 @@ V2.0 新增 `test_case_generation_batch_tasks`，用于规范业务批次与 AI 
 
 ### 12.6 索引设计
 
-*   `idx_case_confirmations_version`：`(organization_id, version_id, created_at DESC)`。
+*   `idx_case_confirmations_version`：`(organization_id, test_case_version_id, created_at DESC)`。
 *   `idx_case_confirmations_reviewer`：`(organization_id, confirmed_by_user_id, created_at DESC)`。
 
 ---
@@ -1030,11 +1030,11 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 | test_case_candidates | batch_points | (org,project,generation_batch_id,source_batch_point_id) → 对应候选键 |
 | test_case_versions | candidates | (org,project,candidate_id) → (org,project,id) |
 | test_case_versions | ai_tasks | (org,project,source_task_id) → (org,project,id)，可空 |
-| test_case_validations/review_records/manual_reviews/reviewer_confirmations | versions | (org,project,candidate_id,version_id) → (org,project,candidate_id,id) |
+| test_case_validations/review_records/manual_reviews/reviewer_confirmations | versions | (org,project,candidate_id,test_case_version_id) → (org,project,candidate_id,id) |
 | test_case_review_records | tasks/attempts | (org,project,ai_task_id)；(org,ai_task_id,task_attempt_id) |
 | test_case_review_records | model_configs/prompt_versions | ID FK + 作用域/Provider 一致性触发器 |
 | test_case_manual_reviews | memberships | (org,reviewer_user_id) → (org,user_id) |
-| test_case_reviewer_confirmations | review_records | (org,project,candidate_id,version_id,review_record_id) → 同版本审核记录 |
+| test_case_reviewer_confirmations | review_records | (org,project,candidate_id,test_case_version_id,review_record_id) → 同版本审核记录 |
 | test_case_reviewer_confirmations | memberships | (org,confirmed_by_user_id) → (org,user_id) |
 
 所有父候选键必须真实存在；current_version_id 使用 (org,project,candidate,current_version_id) 循环复合 FK，后置创建。可选引用整组为空或整组有效。审核/确认用户外键 RESTRICT；Membership 历史行保留。AI 执行上下文中的 Model/Prompt 作用域也必须校验。
@@ -1049,7 +1049,7 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 - `test_case_generation_batch_tasks`：`UNIQUE (organization_id, project_id, batch_id, ai_task_id)`。
 - `test_case_candidates`：`UNIQUE (organization_id, project_id, id)`。
 - `test_case_versions`：`UNIQUE (organization_id, project_id, candidate_id, id)`。
-- `test_case_review_records`：`UNIQUE (organization_id, project_id, candidate_id, version_id, id)`。
+- `test_case_review_records`：`UNIQUE (organization_id, project_id, candidate_id, test_case_version_id, id)`。
 - 被引用的上游表必须提供既有候选键：projects(org,id)、test_points(org,project,id)、test_point_histories(org,project,test_point,id)、ai_tasks(org,project,id)、ai_task_attempts(org,task,id)。
 
 ### 九张表必须建立的引用
@@ -1101,7 +1101,7 @@ REFERENCES ai_tasks (organization_id, project_id, id)
 ON DELETE RESTRICT;
 
 -- 校验、AI 审核、人工审核、Reviewer 确认都绑定精确版本
-FOREIGN KEY (organization_id, project_id, candidate_id, version_id)
+FOREIGN KEY (organization_id, project_id, candidate_id, test_case_version_id)
 REFERENCES test_case_versions (organization_id, project_id, candidate_id, id)
 ON DELETE RESTRICT;
 ```
@@ -1114,7 +1114,7 @@ ON DELETE RESTRICT;
 - AI Task 本身另用 `(organization_id,project_id,ai_task_id)` → `ai_tasks(organization_id,project_id,id)`，防止 Reviewer Task 属于其他项目。
 - `model_config_id`、`prompt_version_id` 非 NULL 时必须验证其平台/组织作用域允许当前审核组织；Model 还必须属于实际 Provider。复用 0003/0007 的 NULL-safe 触发器模式，不得只验证 ID 存在。
 - 人工审核 `reviewer_user_id`、确认 `confirmed_by_user_id` 非 NULL 时，分别用 `(organization_id,user_id)` 引用 `memberships(organization_id,user_id)`；Membership 保留 removed/suspended 历史行。
-- `test_case_reviewer_confirmations.review_record_id` 非 NULL 时，必须使用 `(organization_id,project_id,candidate_id,version_id,review_record_id)` 复合 FK，确认记录不能引用另一候选或另一版本的审核记录。
+- `test_case_reviewer_confirmations.review_record_id` 非 NULL 时，必须使用 `(organization_id,project_id,candidate_id,test_case_version_id,review_record_id)` 复合 FK，确认记录不能引用另一候选或另一版本的审核记录。
 
 ### 可选引用与删除规则
 
@@ -1123,3 +1123,40 @@ ON DELETE RESTRICT;
 - 所有批次、选点、候选、版本、校验、审核和确认历史 FK 使用 ON DELETE RESTRICT。
 - 此矩阵不决定测试用例审核通过策略或发布门禁；不得套用 0004 测试点策略。
 
+
+
+## D01～D05 正式字段同步覆盖条款（2026-12-02）
+
+本节为本领域前文字段表和 MERGE-02 示例列名的规范覆盖条款；如早期段落存在名称冲突，以本节及对应表的规范字段为准。
+
+### D01 批次字段
+
+`test_case_generation_batches` 的规范字段为 `batch_name VARCHAR(200) NOT NULL`、`generation_config JSONB NOT NULL`、`selected_point_count INTEGER NOT NULL DEFAULT 0`、`candidate_count INTEGER NOT NULL DEFAULT 0`。旧字典中的 `name` 迁移为 `batch_name`。`total_count`、`completed_count`、`failed_count` 暂不进入目标结构；它们是待判定口径的旧统计字段，禁止直接映射到选点数或候选数。其业务计量对象和重算规则冻结前，迁移时保留原值至迁移暂存/异常审计数据。
+
+### D02 批次 Task 关联
+
+`test_case_generation_batch_tasks` 统一使用 `task_id`、`task_role`、`execution_order`、`relation_status`。其中 `task_id` 引用 `ai_tasks(organization_id, project_id, id)`；关联状态与 AI Task 自身状态分离。历史 `ai_task_id` 原值映射 `task_id`；`relation_type` 仅经枚举映射后迁移为 `task_role`；历史状态未知或混合 Task 状态语义时隔离，不静默回填。无法从历史记录证明顺序时不得伪造 `execution_order`。
+
+### D03 Candidate 来源
+
+`generation_batch_id UUID NOT NULL` 是候选主体的必填来源批次；`source_batch_point_id UUID NULL` 是可选主要来源选点。非空时必须属于该候选的 `generation_batch_id`。旧 `origin_batch_id` 只可按原值映射；缺失或跨项目来源进入异常清单，不得补造批次。当前字段只表达零个或一个主要来源选点，不代表支持多对多来源。
+
+### D04 Candidate 当前版本复合 FK
+
+Candidate 表没有 `candidate_id` 列，当前版本指针必须以自身主键 `id` 作为候选上下文：
+
+```sql
+FOREIGN KEY (organization_id, project_id, id, current_version_id)
+REFERENCES test_case_versions (organization_id, project_id, candidate_id, id)
+ON DELETE RESTRICT;
+```
+
+父表必须先建立 `UNIQUE (organization_id, project_id, candidate_id, id)`。该循环 FK 在两表创建后添加；当前版本指针允许 NULL。
+
+### D05 版本与审核/校验字段
+
+`test_case_validations`、`test_case_review_records`、`test_case_manual_reviews`、`test_case_reviewer_confirmations` 统一使用 `test_case_version_id`，且复合引用列为 `(organization_id, project_id, candidate_id, test_case_version_id)`。AI Reviewer 的实际执行上下文仍使用 `ai_task_id` + `task_attempt_id`，模型字段使用 `reviewer_model_id`。Review Record 的 `findings`、`review_snapshot` 和 `review_result` 分别表示原始发现、输入快照和规范化审核结果，不互相替代。
+
+历史内容字段转换须按 JSON Schema 迁移：`expected_result` → `expected_results` 需按约定包装为数组；`content_snapshot` → `case_content` 保留 JSONB 原值并校验结构；`change_reason` → `change_summary` 可保留原文。未通过结构校验的记录隔离，不能静默丢弃或填造缺失值。
+
+**验收状态：** 本节为静态设计规范同步，不等于 Alembic 迁移已实现或 PostgreSQL 约束已执行；D01～D05 均保持 `pending`，直至迁移、数据核验及 PostgreSQL 正负向测试完成。
