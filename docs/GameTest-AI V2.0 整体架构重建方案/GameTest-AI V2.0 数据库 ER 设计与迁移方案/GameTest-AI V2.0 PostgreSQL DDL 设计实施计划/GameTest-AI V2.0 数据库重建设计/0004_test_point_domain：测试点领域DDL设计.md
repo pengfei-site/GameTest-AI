@@ -359,6 +359,7 @@ CREATE TABLE test_point_histories (
     change_summary TEXT,
 
     source_batch_id UUID,
+    source_ai_task_id UUID,
 
     created_by UUID,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -371,6 +372,9 @@ CREATE TABLE test_point_histories (
 
     CONSTRAINT uq_test_point_histories_org_project_batch_id
         UNIQUE (organization_id, project_id, source_batch_id, id),
+
+    CONSTRAINT uq_test_point_histories_org_project_source_task_history
+        UNIQUE (organization_id, project_id, source_batch_id, source_ai_task_id, id),
 
     CONSTRAINT uq_test_point_histories_point_version
         UNIQUE (
@@ -411,7 +415,10 @@ CREATE TABLE test_point_histories (
         ON DELETE RESTRICT,
 
     CONSTRAINT ck_test_point_histories_version
-        CHECK (version_number > 0)
+        CHECK (version_number > 0),
+
+    CONSTRAINT ck_test_point_histories_source_task_requires_batch
+        CHECK (source_ai_task_id IS NULL OR source_batch_id IS NOT NULL)
 );
 ```
 
@@ -450,6 +457,7 @@ CREATE INDEX idx_test_point_histories_batch
 | `change_type` | 本次版本变化类型 |
 | `change_summary` | 修改摘要 |
 | `source_batch_id` | 产生该版本的业务批次 |
+| `source_ai_task_id` | 实际产生该版本的 AI Task；V2 新建 AI 生成版本必须填写，并通过批次-Task 关联外键确认 Task 确实属于来源批次；人工编辑或无法证明来源的 legacy 版本可为空 |
 
 #### 版本规则
 
@@ -708,6 +716,12 @@ CREATE INDEX idx_test_point_batch_tasks_status
         batch_id,
         status
     );
+
+ALTER TABLE test_point_histories
+ADD CONSTRAINT fk_test_point_histories_source_batch_task
+    FOREIGN KEY (organization_id, source_batch_id, source_ai_task_id)
+    REFERENCES test_point_batch_tasks(organization_id, batch_id, ai_task_id)
+    ON DELETE RESTRICT;
 ```
 
 #### task\_role 建议
@@ -802,12 +816,14 @@ CREATE TABLE ai_task_regeneration_sources (
             organization_id,
             project_id,
             source_batch_id,
+            source_ai_task_id,
             source_test_point_history_id
         )
         REFERENCES test_point_histories(
             organization_id,
             project_id,
             source_batch_id,
+            source_ai_task_id,
             id
         )
         ON DELETE RESTRICT,
@@ -838,9 +854,9 @@ CREATE INDEX idx_ai_task_regeneration_sources_source_batch
 在前述表定义中增加以下唯一约束，供本表使用：
 
 - `test_point_batches`：`UNIQUE (organization_id, project_id, id)`。
-- `test_point_histories`：`UNIQUE (organization_id, project_id, id)` 及 `UNIQUE (organization_id, project_id, source_batch_id, id)`。
+- `test_point_histories`：`UNIQUE (organization_id, project_id, id)`、`UNIQUE (organization_id, project_id, source_batch_id, id)` 及 `UNIQUE (organization_id, project_id, source_batch_id, source_ai_task_id, id)`。
 
-`test_point_batch_tasks` 已具有 `UNIQUE (organization_id, batch_id, ai_task_id)`；`ai_tasks` 已具有 `UNIQUE (organization_id, project_id, id)`。以上复合外键共同保证来源与目标均属于同一组织、同一项目，且来源 Task 确实关联来源批次、目标 Task 确实关联新批次，来源历史版本确实由来源批次产生。
+`test_point_batch_tasks` 已具有 `UNIQUE (organization_id, batch_id, ai_task_id)`；`ai_tasks` 已具有 `UNIQUE (organization_id, project_id, id)`。以上复合外键共同保证来源与目标均属于同一组织、同一项目，且来源 Task 确实关联来源批次、目标 Task 确实关联新批次，来源历史版本确实由来源批次和该来源 Task 共同产生。
 
 #### 业务约束
 
@@ -848,7 +864,7 @@ CREATE INDEX idx_ai_task_regeneration_sources_source_batch
 2. 新 Task 可有多条来源记录，以支持一次重新生成引用多个历史版本、多个来源批次或多个来源 Task。
 3. 新批次、新 Task、目标批次任务关联及全部来源记录必须在同一事务中创建；任一来源无法校验则整体回滚。
 4. 用户主动重新生成时，来源批次必须属于同一组织和项目，且创建当时不得为 `obsolete`；否则返回 `SOURCE_BATCH_OBSOLETE`。
-5. 来源版本必须属于所记录的来源批次；来源历史版本不可被替换为该测试点的“当前版本”。
+5. 来源版本必须属于所记录的来源批次，且该历史版本的 `source_ai_task_id` 必须与来源关系中的 `source_ai_task_id` 一致；来源历史版本不可被替换为该测试点的“当前版本”。V2 新建 AI 生成版本必须同时写入 `source_batch_id` 和 `source_ai_task_id`。
 6. 每个新 Task 至少有一条来源记录；此最小基数由任务创建服务在事务提交前校验。
 7. 来源批次、来源 Task、来源历史版本均采用 `ON DELETE RESTRICT`；历史记录通过归档/obsolete 保留，不通过物理删除断开来源链。
 8. 多次主动重新生成形成有向来源链；每条边均指向更早创建的来源任务/批次/版本，服务层拒绝自引用和循环引用。关系表保留每一跳，不将链压缩成只指向最初任务。
