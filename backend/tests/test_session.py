@@ -1,9 +1,10 @@
+from typing import Annotated
+
 import pytest
 from fastapi import Depends
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Annotated
 
 from app.core.config import Settings
 from app.infrastructure.db.session import create_engine, get_session
