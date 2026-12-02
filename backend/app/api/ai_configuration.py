@@ -173,7 +173,10 @@ async def list_provider_catalog(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:
     service = _service(session, settings)
-    return {"data": [_catalog(item) for item in await service.list_provider_catalog()], "meta": _meta(request)}
+    return {
+        "data": [_catalog(item) for item in await service.list_provider_catalog()],
+        "meta": _meta(request),
+    }
 
 
 @router.get("/organizations/{org_id}/ai/providers")
@@ -194,7 +197,9 @@ async def create_provider(
     org_id: Annotated[UUID, Path()],
     payload: ProviderCreateRequest,
     request: Request,
-    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))
+    ],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:
@@ -216,7 +221,9 @@ async def update_provider(
     provider_config_id: Annotated[UUID, Path()],
     payload: ProviderUpdateRequest,
     request: Request,
-    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))
+    ],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:
@@ -250,7 +257,9 @@ async def create_model(
     org_id: Annotated[UUID, Path()],
     payload: ModelCreateRequest,
     request: Request,
-    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))
+    ],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:
@@ -272,7 +281,9 @@ async def update_model(
     model_config_id: Annotated[UUID, Path()],
     payload: ModelUpdateRequest,
     request: Request,
-    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))
+    ],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:
@@ -306,7 +317,9 @@ async def create_prompt(
     org_id: Annotated[UUID, Path()],
     payload: PromptCreateRequest,
     request: Request,
-    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))
+    ],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:
@@ -349,7 +362,9 @@ async def create_prompt_version(
     prompt_template_id: Annotated[UUID, Path()],
     payload: PromptVersionCreateRequest,
     request: Request,
-    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))],
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))
+    ],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:

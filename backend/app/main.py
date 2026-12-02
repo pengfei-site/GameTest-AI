@@ -4,8 +4,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.ai_platform import models as _ai_platform_models  # noqa: F401
-from app.api.ai_tasks import router as ai_tasks_router
 from app.api.ai_configuration import router as ai_configuration_router
+from app.api.ai_tasks import router as ai_tasks_router
 from app.api.health import router as health_router
 from app.api.identity import router as identity_router
 from app.api.projects import router as projects_router
