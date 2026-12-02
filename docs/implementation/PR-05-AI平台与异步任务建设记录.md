@@ -4,9 +4,9 @@
 - 状态：进行中（SecretStore、AI 配置模型、任务持久化、基础 Worker/Dispatcher 与任务查询/取消 API 已分批交付；真实模型执行链路仍未完成）
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
-- 最新通过 Backend CI 的代码提交：`9ad6522ccdb663b333a72986a40dd4f61e76ec63`；该提交之后仍有未验收的 API 响应、重试专项测试和文档增量
-- 本记录更新前当前分支 HEAD：`024770a50e2533d7f1cc11ad9fe9792dc120998e`
-- 最新文档提交（本记录更新前）：`024770a50e2533d7f1cc11ad9fe9792dc120998e`
+- 最新通过 Backend CI 的代码提交：`b606881e3d3fa32e27c788318572d39c6d41701a`
+- 本记录更新前当前分支 HEAD：`b606881e3d3fa32e27c788318572d39c6d41701a`
+- 本次记录同步提交：见本文件最新 Git 历史；同步内容不改变后端代码
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
 ## 1. 阶段目标
@@ -128,9 +128,16 @@
 - pytest：27 passed。
 - 覆盖项目级任务列表、详情、事件查询、取消路由注册，以及任务权限种子和前序 Worker/Outbox 核心实现。
 
+### 最新 HEAD CI 验收（第一批核心代码）
+
+- 先前失败运行：[#46923348066](https://github.com/pengfei-site/GameTest-AI/actions/runs/46923348066)，实际测试提交为 `0efdd4a4ff8444eb718a65544204496534e1b529`，27 passed / 1 failed。失败点是测试直接读取 `app.routes` 中内部路由对象的 `.path` 属性，与 FastAPI 路由实现细节耦合，并非 API 路由未注册。
+- 修复提交：[`b606881e3d3fa32e27c788318572d39c6d41701a`](https://github.com/pengfei-site/GameTest-AI/commit/b606881e3d3fa32e27c788318572d39c6d41701a)，测试改为读取 `app.openapi()["paths"]`，仍断言四个项目任务 API 路径。
+- Backend CI：[#46925509638](https://github.com/pengfei-site/GameTest-AI/actions/runs/46925509638)，精确运行于 HEAD `b606881e3d3fa32e27c788318572d39c6d41701a`，结论 success；PostgreSQL 16 初始化、依赖锁一致性、Ruff format、Ruff、mypy、Alembic 空库升级/重复升级/check 与 pytest 全部通过，pytest 为 **28 passed**。
+- OpenAPI Contract CI：[#46922817912](https://github.com/pengfei-site/GameTest-AI/actions/runs/46922817912)，结论 success。该运行的 SHA 早于当前 HEAD；其后 compare 确认没有修改 `docs/openapi-v2.yaml` 或 OpenAPI workflow，因此合约文件仍有成功验收证据，但该 workflow 并非在 `b606881...` 上重新运行。
+
 ### 当前未执行/未验证
 
-- 尚未对当前最新 HEAD `024770a50e2533d7f1cc11ad9fe9792dc120998e` 完成新的 Backend CI；该 HEAD 包含 CI #46922400019 之后的 API 响应契约调整、retry backoff 专项测试、路由注册测试和 Outbox 取消抑制逻辑。
+- 尚未接真实 Provider API 或外部模型。
 - 未接真实 Provider API 或外部模型。
 - 未实现 Provider/Model/Prompt 的完整 Service/API。
 - 尚未将需求分析创建流程改为 queued Analysis + AITask + Outbox + Idempotency 原子提交；真实 RequirementAnalysis 异步集成未完成。
@@ -141,8 +148,8 @@
 
 ## 6. 剩余实施顺序
 
-1. 完成当前最新 HEAD 的 Backend CI 验证，修复项目级 API、retry backoff 与新测试发现的问题；完成 OpenAPI Contract CI。
-2. Provider Config / Model Config / Prompt Template / Prompt Version Service 与 API，完善权限、租户隔离与密钥 AAD 管理。
+1. **第二批（当前开始）：** Provider Config / Model Config / Prompt Template / Prompt Version Service 与 API，完善权限、租户隔离与密钥 AAD 管理。
+2. Provider adapter interface 与至少一个真实兼容协议实现；网络调用不得处于长 DB 事务。
 3. 补强任务创建/查询/取消 API 的契约、幂等并发与权限测试。
 4. Provider adapter interface 与至少一个真实兼容协议实现；网络调用不得处于长 DB 事务。
 5. RequirementAnalysis 真实异步任务：创建 queued analysis + task + outbox + idempotency 原子提交；Worker 成功后落 analysis snapshot/questions；失败/取消状态一致。
