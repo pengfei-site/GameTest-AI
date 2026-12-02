@@ -1,13 +1,22 @@
 import hashlib
 import json
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai_platform.models import (
+    AIModelConfig,
+    AIProviderCatalog,
+    AIProviderConfig,
+    AITask,
+    PromptTemplate,
+    PromptVersion,
+)
+from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.files.models import StoredFile
 from app.projects.models import Project
 from app.requirements.models import (
@@ -257,6 +266,195 @@ class RequirementService:
         await self.session.commit()
         await self.session.refresh(analysis)
         return analysis
+
+    async def create_analysis_task(
+        self,
+        organization_id: UUID,
+        project_id: UUID,
+        document_id: UUID,
+        version_id: UUID,
+        actor_user_id: UUID,
+        *,
+        model_config_id: UUID,
+        prompt_version_id: UUID,
+        idempotency_key: str,
+        analysis_schema_version: str,
+    ) -> tuple[RequirementAnalysis, AITask]:
+        request_payload = {
+            "document_version_id": str(version_id),
+            "model_config_id": str(model_config_id),
+            "prompt_version_id": str(prompt_version_id),
+            "analysis_schema_version": analysis_schema_version,
+        }
+        request_hash = canonical_request_hash(request_payload)
+        endpoint_key = "requirements.analysis.create"
+        task_service = AITaskService(self.session)
+        existing = await task_service._existing_idempotency(
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            endpoint_key=endpoint_key,
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
+        )
+        if existing is not None:
+            analysis = await self.session.scalar(
+                select(RequirementAnalysis).where(
+                    RequirementAnalysis.id == existing.business_id,
+                    RequirementAnalysis.ai_task_id == existing.id,
+                    RequirementAnalysis.organization_id == organization_id,
+                    RequirementAnalysis.project_id == project_id,
+                )
+            )
+            if analysis is None:
+                raise HTTPException(
+                    status_code=409, detail="Idempotent analysis resource is unavailable"
+                )
+            return analysis, existing
+
+        version_result = await self.session.execute(
+            select(RequirementDocumentVersion)
+            .where(
+                RequirementDocumentVersion.id == version_id,
+                RequirementDocumentVersion.requirement_document_id == document_id,
+                RequirementDocumentVersion.organization_id == organization_id,
+                RequirementDocumentVersion.project_id == project_id,
+                RequirementDocumentVersion.parse_status == "succeeded",
+            )
+            .with_for_update()
+        )
+        version = version_result.scalar_one_or_none()
+        if version is None:
+            raise HTTPException(status_code=404, detail="Parsed requirement version not found")
+
+        model_result = await self.session.execute(
+            select(AIModelConfig, AIProviderConfig, AIProviderCatalog)
+            .join(AIProviderConfig, AIProviderConfig.id == AIModelConfig.provider_config_id)
+            .join(AIProviderCatalog, AIProviderCatalog.id == AIProviderConfig.provider_catalog_id)
+            .where(
+                AIModelConfig.id == model_config_id,
+                AIModelConfig.organization_id == organization_id,
+                AIModelConfig.is_enabled.is_(True),
+                AIProviderConfig.organization_id == organization_id,
+                AIProviderConfig.status == "active",
+                AIProviderCatalog.is_enabled.is_(True),
+            )
+        )
+        model_row = model_result.one_or_none()
+        if model_row is None:
+            raise HTTPException(status_code=422, detail="Enabled AI model configuration not found")
+        model, provider, catalog = model_row
+
+        prompt_result = await self.session.execute(
+            select(PromptVersion, PromptTemplate)
+            .join(PromptTemplate, PromptTemplate.id == PromptVersion.prompt_template_id)
+            .where(
+                PromptVersion.id == prompt_version_id,
+                PromptTemplate.is_enabled.is_(True),
+                (PromptTemplate.organization_id == organization_id)
+                | PromptTemplate.organization_id.is_(None),
+            )
+        )
+        prompt_row = prompt_result.one_or_none()
+        if prompt_row is None:
+            raise HTTPException(status_code=422, detail="Enabled prompt version not found")
+        prompt, template = prompt_row
+
+        previous = await self.session.execute(
+            select(RequirementAnalysis)
+            .where(
+                RequirementAnalysis.document_version_id == version_id,
+                RequirementAnalysis.is_current.is_(True),
+            )
+            .with_for_update()
+        )
+        for old in previous.scalars():
+            old.is_current = False
+        await self.session.flush()
+        revision = await self.session.scalar(
+            select(func.coalesce(func.max(RequirementAnalysis.revision_no), 0) + 1).where(
+                RequirementAnalysis.document_version_id == version_id
+            )
+        )
+        analysis_id = uuid4()
+        task_id = uuid4()
+        analysis = RequirementAnalysis(
+            id=analysis_id,
+            organization_id=organization_id,
+            project_id=project_id,
+            requirement_document_id=document_id,
+            document_version_id=version_id,
+            revision_no=int(revision or 1),
+            is_current=True,
+            status="queued",
+            analysis_schema_version=analysis_schema_version,
+            analysis_result=None,
+            analysis_sha256=None,
+            source_content_sha256=version.content_sha256,
+            prompt_version_id=prompt.id,
+            model_config_id=model.id,
+            ai_task_id=task_id,
+            clarification_revision=0,
+            created_by=actor_user_id,
+        )
+        self.session.add(analysis)
+        execution_snapshot: dict[str, object] = {
+            "business_type": "requirement_analysis",
+            "analysis_id": str(analysis_id),
+            "document_version_id": str(version.id),
+            "source_content_sha256": version.content_sha256,
+            "requirement_text": version.extracted_text,
+            "analysis_schema_version": analysis_schema_version,
+            "provider_config_id": str(provider.id),
+            "provider_adapter_key": catalog.adapter_key,
+            "provider_base_url": provider.base_url,
+            "model_config_id": str(model.id),
+            "model_code": model.model_code,
+            "model_parameters": dict(model.parameters or {}),
+            "model_capabilities": dict(model.capabilities or {}),
+            "prompt_template_id": str(template.id),
+            "prompt_code": template.code,
+            "prompt_version_id": str(prompt.id),
+            "prompt_version_no": prompt.version_no,
+            "prompt_text": prompt.template_text,
+            "prompt_variables_schema": dict(prompt.variables_schema or {}),
+            "prompt_output_schema": dict(prompt.output_schema or {}),
+        }
+        try:
+            task = await task_service.create_task(
+                organization_id=organization_id,
+                project_id=project_id,
+                actor_user_id=actor_user_id,
+                task_type="requirement_analysis",
+                idempotency_key=idempotency_key,
+                endpoint_key=endpoint_key,
+                request_hash=request_hash,
+                business_type="requirement_analysis",
+                business_id=analysis_id,
+                model_config_id=model.id,
+                prompt_version_id=prompt.id,
+                execution_snapshot=execution_snapshot,
+                task_id=task_id,
+            )
+        except HTTPException:
+            await self.session.rollback()
+            raise
+        if task.id != task_id:
+            await self.session.rollback()
+            existing_analysis = await self.session.scalar(
+                select(RequirementAnalysis).where(
+                    RequirementAnalysis.id == task.business_id,
+                    RequirementAnalysis.ai_task_id == task.id,
+                    RequirementAnalysis.organization_id == organization_id,
+                    RequirementAnalysis.project_id == project_id,
+                )
+            )
+            if existing_analysis is None:
+                raise HTTPException(
+                    status_code=409, detail="Idempotent analysis resource is unavailable"
+                )
+            return existing_analysis, task
+        await self.session.refresh(analysis)
+        return analysis, task
 
     async def get_analysis(
         self, organization_id: UUID, project_id: UUID, analysis_id: UUID
