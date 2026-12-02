@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -74,9 +74,14 @@ async def list_projects(
     request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("project.read"))],
     session: Annotated[AsyncSession, Depends(get_session)],
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, object]:
     projects = await ProjectService(session).list(organization_id)
-    return {"data": [_project(item) for item in projects], "meta": _meta(request)}
+    start = (page - 1) * page_size
+    meta = _meta(request)
+    meta.update({"page": page, "page_size": page_size, "total": len(projects)})
+    return {"data": [_project(item) for item in projects[start:start + page_size]], "meta": meta}
 
 
 @router.post("/organizations/{organization_id}/projects", status_code=201)
