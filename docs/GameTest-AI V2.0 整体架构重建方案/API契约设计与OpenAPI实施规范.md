@@ -1646,3 +1646,132 @@ DDL 的执行状态与业务结论分开：`status` 为 pending/running/complete
 | Pydantic/OpenAPI/服务实现/自动化测试 | 未实施 | 本轮只完成设计文档第一轮核对 |
 
 **本轮边界：** API-01 / 0005 第一轮字段核对完成（设计文档）。字段字典统一、Validator 重试与入队模型、跨实体约束、Reviewer 确认策略、候选状态派生规则仍未冻结。未执行真实 DDL、Alembic、API、Worker 或自动化测试。0005 的发布条件保持待决，不继承 0004 测试点领域的审核策略或发布门禁。
+
+
+## 16. API-01 逐域字段核对：0006 文件存储领域
+
+**核对范围：** `0006_file_storage` DDL 设计稿、字段字典第四部分（0006～0007）、核心业务规则冻结与 ER 关系模型，以及已冻结的 P1-10 文件删除期限规则。  
+**核对状态：** 第一轮完成（设计文档）；API 资源边界与生命周期契约已补齐，DDL/字段字典存在系统性漂移，阻断 Schema 最终冻结。  
+**表数量基线：** 0006 仍为 4 张表：`stored_files`、`file_storage_objects`、`file_attachments`、`file_storage_configs`。不新增上传会话表、删除任务表或其他表。
+
+### 16.1 资源职责与 API 字段映射基线
+
+本轮 API 暂以 0006 DDL 设计稿为临时字段映射基线，不把字段字典的旧字段名作为兼容别名，也不擅自统一或修改数据库字段。DTO 与持久化字段分离，响应不得直接暴露 ORM 行、物理路径、对象 Key、凭据或内部租约信息。
+
+| API 资源 | 持久化实体 | 字段与边界 |
+|---|---|---|
+| 文件 | `stored_files` | 文件身份、原始/展示名称、扩展名、MIME、分类、大小、SHA-256、生命周期状态、上传来源、上传者、元数据和删除期限快照 |
+| 物理副本 | `file_storage_objects` | 后端类型、配置 ID、Bucket、Object Key/版本、主副本标记、对象状态、大小/哈希校验、删除尝试/错误/重试时间/租约 |
+| 附件关联 | `file_attachments` | 文件 ID、业务对象类型与 ID、用途、展示名称、排序、关联操作者和创建时间 |
+| 存储配置 | `file_storage_configs` | 平台级/组织级作用域、后端类型、Endpoint/Region/Bucket/Base Path、凭据引用、后端选项、默认标记和配置状态 |
+
+文件列表/详情 DTO 可返回文件元数据、当前生命周期状态、删除截止时间及业务附件摘要；不向普通用户返回 `object_key`、凭据引用、凭据内容、租约或内部错误堆栈。文件下载必须由服务端完成组织、附件/业务对象访问权限和文件状态校验，再流式传输或签发短时有效下载地址。
+
+### 16.2 文件上传、读取与附件关联 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| POST `/files` | 创建上传文件记录 | 请求包含原始文件名、分类、MIME 声明、预期大小等元数据；服务端确定 organization_id、uploaded_by、upload_source 和文件 ID，创建 uploading 文件及待写入物理对象 |
+| PUT `/files/{file_id}/content` | 上传文件内容 | 采用服务端流式上传，或返回一次性、短时有效的受限上传目标；不得将长期对象存储凭据交给客户端 |
+| POST `/files/{file_id}/complete` | 完成上传与校验 | 服务端校验真实大小、SHA-256、物理对象状态及必要安全扫描；成功后才允许文件进入 available，失败保留失败记录 |
+| GET `/files` | 文件列表 | 按认证组织、分类、状态和创建时间分页；不得允许客户端指定其他组织 |
+| GET `/files/{file_id}` | 文件详情 | 返回文件元数据、状态、删除窗口及可见附件摘要 |
+| GET `/files/{file_id}/download` | 下载文件 | 服务端校验组织、文件状态、业务对象权限；仅对 available 且存在可访问授权路径的文件提供下载 |
+| GET `/files/{file_id}/attachments` | 查询文件关联 | 返回该文件当前附件关联摘要 |
+| POST `/files/{file_id}/attachments` | 建立业务附件关联 | 请求包含受控 resource_type、resource_id、attachment_role、可选展示名/排序；服务端验证业务对象存在、组织一致、操作者权限及文件 available |
+| DELETE `/file-attachments/{attachment_id}` | 解除附件关联 | 仅解除指定关联，不直接删除物理文件；解除后若无其他有效引用且无运行中处理任务，服务端可在同一生命周期规则下将文件转入 pending_delete |
+
+0006 没有独立上传会话表，因此本轮不承诺可恢复分片上传、持久化 multipart session 或独立上传任务资源。上传初始化记录以 `stored_files` 和 `file_storage_objects` 表达；分片/断点续传如确有需求，须另行评估持久化模型，不能在 API 中虚构数据库状态。上传完成前不得建立可供业务使用的有效附件。
+
+### 16.3 删除、恢复与七天延迟清理 API
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| DELETE `/files/{file_id}` | 发起逻辑删除 | 仅在无有效附件引用且无运行中处理任务时，将文件转入 pending_delete；同一事务写入 deleted_at、delete_grace_period_seconds、physical_delete_after |
+| POST `/files/{file_id}/restore` | 恢复待删除文件 | 仅在 deleted_at <= 当前数据库时间 < physical_delete_after，且所有物理对象均未进入 deleting/deleted 时允许；恢复为 available 并清空本轮期限字段，不自动重建附件 |
+| GET `/files/{file_id}/deletion` | 查询删除窗口 | 返回 pending_delete 状态、请求时间、期限秒数快照和截止时间；不暴露 Worker 租约及物理对象内部细节 |
+
+**删除期限与恢复规则（严格沿用已冻结定义）：**
+
+1. 默认 `FILE_DELETE_GRACE_PERIOD_SECONDS=604800`（7 天），部署级配置可调整且必须为正整数。
+2. 文件进入 pending_delete 的同一事务读取当时配置，并固化 `delete_grace_period_seconds` 与 `physical_delete_after`；配置修改只影响之后的新删除请求，不追溯修改既有截止时间。
+3. `deleted_at` 表示进入 pending_delete 的时间，物理清理完成后仍保留作为审计时间，不得把它改解释为物理删除完成时间。
+4. 恢复必须锁定文件主体及其物理对象；截止时间已到、或任何对象已进入 deleting/deleted 时拒绝恢复。成功恢复时清空本轮期限字段；原附件关联保持解除状态，必须显式重新关联。
+5. 文件行锁是附件创建、删除请求、恢复和 Worker 清理前检查的共同并发协调点。附件创建必须先锁文件主体并确认 available；pending_delete 文件拒绝新关联。
+6. Worker 到期领取后，必须在相同文件行锁协议下重新检查有效附件引用及运行中任务；检查与物理删除不能留出可新增附件的竞态窗口。
+7. 所有物理副本（包括迁移遗留副本）逐一幂等删除；对象存储返回对象不存在视为删除成功。只有全部副本均确认删除，才可将逻辑文件标记 deleted。
+8. 每个物理对象独立维护 delete_failed、delete_attempt_count、delete_last_error、delete_next_retry_at、delete_lease_until；指数退避最长 24 小时，连续失败 5 次告警但继续重试。Worker 崩溃后租约过期可重新领取。
+9. 不新增删除任务表；文件级期限快照只在 `stored_files`，对象级重试状态只在 `file_storage_objects`。
+
+### 16.4 存储配置 API 与安全边界
+
+| Method / Path | 用途 | 请求/响应边界 |
+|---|---|---|
+| GET `/file-storage-configs` | 查询可管理的存储配置 | 仅返回当前管理员有权管理的组织级配置及可见平台默认配置；凭据只返回是否已配置/引用状态，不返回秘密 |
+| POST `/file-storage-configs` | 新建存储配置 | 仅授权管理员；服务端校验作用域、后端类型、默认配置唯一性和凭据引用 |
+| PATCH `/file-storage-configs/{config_id}` | 修改存储配置 | 不允许修改后使既有物理对象失去可定位能力；凭据轮换不得回显旧值 |
+| POST `/file-storage-configs/{config_id}/test` | 测试连接 | 返回脱敏的连接结果；不得输出凭据或完整内部异常 |
+| POST `/file-storage-configs/{config_id}/deactivate` | 停用配置 | 存在仍使用该配置的物理对象时拒绝停用，或先完成明确的迁移流程；不能破坏历史文件定位 |
+
+存储配置管理属于高权限管理能力；平台级配置仅由平台管理权限操作，组织级配置仅由该组织具备相应权限的管理员操作。默认配置在平台级和组织级分别保证唯一，组织级配置优先级高于平台级默认配置。API 不提供物理副本任意删除、租约修改或 Worker 重试次数修改端点，这些属于内部 Worker/运维能力。
+
+### 16.5 错误码建议
+
+| 错误码 | HTTP | 使用场景 |
+|---|---:|---|
+| `FILE_NOT_FOUND` | 404 | 文件不存在或不属于当前组织；不得泄露跨组织资源存在性 |
+| `FILE_NOT_AVAILABLE` | 409 | 文件尚未完成上传/校验，或状态不允许读取/关联 |
+| `FILE_UPLOAD_VALIDATION_FAILED` | 422 | 大小、哈希、内容格式或必要安全扫描校验失败 |
+| `FILE_HAS_ACTIVE_REFERENCES` | 409 | 仍存在有效附件引用，不能进入待删除 |
+| `FILE_PROCESSING_IN_PROGRESS` | 409 | 仍有运行中处理任务，不能进入待删除/物理清理 |
+| `FILE_DELETE_GRACE_PERIOD_ACTIVE` | 409 | 删除窗口尚未结束，当前请求不能执行物理清理 |
+| `FILE_RESTORE_WINDOW_EXPIRED` | 409 | 已超过恢复截止时间 |
+| `FILE_RESTORE_NOT_POSSIBLE` | 409 | 任一物理对象已进入 deleting/deleted，不能恢复 |
+| `FILE_ATTACHMENT_TARGET_INVALID` | 422 | resource_type 不受支持或目标业务对象不存在 |
+| `FILE_ATTACHMENT_FORBIDDEN` | 403 | 当前用户无权访问目标业务对象或文件 |
+| `FILE_STORAGE_CONFIG_IN_USE` | 409 | 配置仍被物理对象引用，不能停用/删除 |
+| `FILE_STORAGE_CONFIG_INVALID` | 422 | 存储后端配置或凭据引用无效 |
+
+删除请求、附件创建/解除、恢复操作应使用服务端事务和统一文件行锁顺序。幂等键、速率限制、分页游标、审计字段及权限矩阵仍由 API-02～API-08 统一冻结，本节不提前声称已经完成。
+
+### 16.6 DDL 与字段字典漂移登记（未修复，阻断 Schema 冻结）
+
+| 对象 | 0006 DDL 设计稿 | 字段字典第四部分 | 结论 |
+|---|---|---|---|
+| `stored_files` | organization_id NOT NULL；original_name、display_name VARCHAR(500)、extension、file_size、sha256_hash、status、upload_source、uploaded_by、metadata；deleted_at、delete_grace_period_seconds、physical_delete_after | organization_id 可 NULL；original_filename/display_name VARCHAR(512)、file_extension、file_size_bytes、sha256、upload_status、scan_status、is_deleted；同样包含删除期限快照 | 组织作用域可空性、名称/长度、状态字段模型和扩展字段明显漂移；DDL 的 metadata/upload_source 在字典缺失，字典的 scan_status/is_deleted 在 DDL 缺失 |
+| `file_storage_objects` | organization_id、file_id、storage_provider、object_version、is_primary、status、stored_size、stored_hash、verified_at 及删除重试/租约字段 | stored_file_id、storage_region、object_size_bytes、object_sha256、object_status、last_error、deleted_at 等；未冗余 organization_id | 组织冗余策略、字段命名、状态枚举和物理删除审计字段漂移；DDL status 为 available 等，字典建议 active/copying/unavailable 等 |
+| `file_attachments` | organization_id、file_id、resource_type/resource_id、attachment_role、display_name、sort_order、attached_by、created_at；无 deleted_at | organization_id、stored_file_id、target_type/target_id、attachment_role、attached_by、created_at、deleted_at；无 display_name/sort_order | 多态目标命名、附件撤销模型、展示字段及唯一性策略漂移；DDL 采用删除关联记录/物理删除或需补软删除决策，字典采用 deleted_at |
+| `file_storage_configs` | config_name、provider_type、endpoint VARCHAR(500)、region、bucket_name、base_path、credential_reference、provider_options、is_default、status、created_by | name、storage_type、endpoint VARCHAR(1024)、bucket_name、region、base_path、credential_reference、encrypted_credentials、encryption_key_version、is_enabled、is_default | 配置字段名/长度/凭据模型/启停模型漂移；DDL 采用外部凭据引用及 provider_options，字典还列加密凭据字段 |
+
+本轮不修改字段字典、不将两套字段静默合并，也不据此新增表。需要在后续 Schema 统一任务中逐项确认：文件组织作用域是否允许 NULL、上传状态与安全扫描状态是否分离、文件删除状态采用 status 还是 is_deleted、附件解除采用物理删除还是 deleted_at、物理副本是否冗余 organization_id、对象状态枚举、存储凭据采用 Secret 引用还是数据库密文，以及存储配置停用/默认值的唯一约束。
+
+### 16.7 DDL 约束与服务层缺口
+
+1. **组织作用域：** DDL 将 stored_files.organization_id 设为 NOT NULL，字段字典允许 NULL。必须冻结平台级文件是否存在及其授权语义；在此之前 API 按组织级文件处理，不允许客户端创建 NULL 组织文件。
+2. **物理对象租户约束：** DDL 的 `(organization_id,file_id)` 复合外键能约束物理对象与文件同组织，但 `storage_config_id` 目前仅描述单列外键，尚需保证配置作用域允许平台配置或同一组织配置，禁止跨组织配置引用。
+3. **附件多态目标：** `resource_type + resource_id` 无法由普通 FK 验证目标存在及组织归属；必须由服务端白名单分派校验目标记录、组织/项目和访问权限。强一致的业务关系仍优先使用业务表专用 source_file_id 等 FK。
+4. **附件与删除竞态：** 附件创建、最后引用解除、文件删除、恢复和 Worker 清理必须使用同一文件主体行锁协议；只做“先查询引用、再写入”会产生 TOCTOU 竞态。
+5. **有效附件定义：** DDL 未包含附件软删除字段，而字段字典有 deleted_at。必须先统一撤销模型，再确定有效引用查询和唯一索引；不得同时混用物理删除与软删除语义。
+6. **存储配置生命周期：** 需通过复合约束或服务事务验证 file_storage_objects 所引用的配置属于同组织或平台级；存在对象引用时不得停用/删除配置，配置更新不能使既有对象失去定位能力。
+7. **主要副本约束：** 部分唯一索引只能保证最多一个有效主副本；上传完成、迁移切换和故障恢复还需保证至少一个有效主副本，需服务层事务与一致性检查。
+8. **文件状态与安全扫描：** DDL 当前没有独立 scan_status；若安全扫描是业务强制门槛，需明确其状态落点和 not_required 策略，不能把文件 available 误当成已完成扫描。
+9. **删除重试字段约束：** 需明确 delete_attempt_count、delete_next_retry_at、delete_last_error、delete_lease_until 与对象状态的组合约束、租约领取原子更新、过期回收和退避计算；单有字段不代表 Worker 可靠。
+10. **迁移历史删除时间：** 只有能够证明旧记录删除请求时间及当时期限时，才迁移 deleted_at/期限快照；无法证明的历史记录不得按当前 7 天配置倒推，应进入迁移异常清单。
+11. **历史文件及附件归属：** 无法证明文件组织、业务对象或物理路径归属的数据进入异常清单；不得根据文件名、路径片段或当前组织推测并挂接。
+12. **幂等与并发：** 上传完成、附件创建/解除、删除请求和恢复需要明确幂等键/重复请求结果，并执行并发测试；统一规则由 API-02 细化。
+
+### 16.8 本领域第一轮验收结论
+
+| 工作项 | 当前状态 | 结论与阻断 |
+|---|---|---|
+| 4 张表职责与 API 资源边界 | 第一轮完成（设计文档） | 文件、物理副本、附件关联、存储配置职责明确 |
+| 上传、下载与附件关联 API | 第一轮完成（设计文档） | 服务端校验组织/业务对象权限；不暴露长期凭据或物理定位信息 |
+| 七天延迟删除、恢复与物理清理契约 | 第一轮完成（设计文档） | 期限快照、恢复窗口、同一行锁协议、逐副本幂等删除和持续重试保持既有冻结规则 |
+| DDL 与字段字典统一 | **未完成，阻断 Schema 冻结** | 四张表字段名、可空性、状态模型、附件撤销和凭据方案存在漂移 |
+| 附件多态关系与租户约束 | **未完成，阻断 DDL 冻结** | 目标对象组织归属、存储配置作用域及物理对象配置归属仍需复合约束/服务事务 |
+| 上传安全扫描状态 | 待确认/待设计 | 字段字典有 scan_status，DDL 无对应字段；不可静默假定扫描已完成 |
+| 删除/附件并发一致性 | **未完成，阻断生命周期实现冻结** | 文件行锁协议、有效引用定义、Worker 与附件创建竞态需工程化并发验收 |
+| 历史文件迁移 | 未验收 | 删除时间、组织归属、文件哈希及真实物理路径须有证据；无法证明的数据进入异常清单 |
+| Pydantic/OpenAPI/服务/Worker/自动化测试 | 未实施 | 本轮仅为设计文档第一轮，不代表文件服务或物理清理已实现 |
+
+**本轮边界：** API-01 / 0006 第一轮字段核对完成（设计文档层面）。字段字典统一、附件撤销语义、跨组织存储配置约束、扫描状态模型和删除并发机制仍阻断 Schema/API 最终冻结。未执行真实 PostgreSQL DDL、Alembic、文件服务、对象存储、Worker 或自动化测试。
