@@ -3,7 +3,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-import app.ai_platform.models  # noqa: F401  # Register all ORM tables for metadata consumers.\nfrom app.api.health import router as health_router
+import app.ai_platform.models  # noqa: F401  # Register all ORM tables for metadata consumers.
+from app.api.health import router as health_router
 from app.api.identity import router as identity_router
 from app.api.projects import router as projects_router
 from app.api.requirements import router as requirements_router
