@@ -1,0 +1,244 @@
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from typing import Protocol
+from uuid import UUID
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.ai_platform.models import AITask, AITaskAttempt, AITaskEvent, OutboxEvent
+
+
+class TaskPublisher(Protocol):
+    async def publish(self, task_id: UUID) -> None: ...
+
+
+class OutboxDispatcher:
+    """At-least-once dispatcher; publishing always happens outside the DB transaction."""
+
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        publisher: TaskPublisher,
+        *,
+        lease_seconds: int = 60,
+        max_attempts: int = 12,
+    ) -> None:
+        self.session_factory = session_factory
+        self.publisher = publisher
+        self.lease_seconds = lease_seconds
+        self.max_attempts = max_attempts
+
+    async def dispatch_once(self, *, batch_size: int = 20) -> int:
+        now = datetime.now(UTC)
+        async with self.session_factory() as session:
+            async with session.begin():
+                result = await session.execute(
+                    select(OutboxEvent)
+                    .where(
+                        or_(
+                            (OutboxEvent.status == "pending")
+                            & (OutboxEvent.next_attempt_at <= now),
+                            (OutboxEvent.status == "dispatching")
+                            & (OutboxEvent.lease_until < now),
+                        )
+                    )
+                    .order_by(OutboxEvent.next_attempt_at, OutboxEvent.created_at)
+                    .limit(batch_size)
+                    .with_for_update(skip_locked=True)
+                )
+                claimed = list(result.scalars())
+                for event in claimed:
+                    event.status = "dispatching"
+                    event.attempt_count += 1
+                    event.lease_until = now + timedelta(seconds=self.lease_seconds)
+                claimed_ids = [(event.id, event.task_id, event.attempt_count) for event in claimed]
+
+        for event_id, task_id, attempt_count in claimed_ids:
+            try:
+                await self.publisher.publish(task_id)
+            except Exception as exc:
+                retry_delay = min(5 * (2 ** min(attempt_count - 1, 10)), 3600)
+                async with self.session_factory() as session:
+                    async with session.begin():
+                        event = await session.scalar(
+                            select(OutboxEvent)
+                            .where(OutboxEvent.id == event_id)
+                            .with_for_update()
+                        )
+                        if event is None or event.status != "dispatching":
+                            continue
+                        event.last_error = type(exc).__name__
+                        event.lease_until = None
+                        if event.attempt_count >= self.max_attempts:
+                            event.status = "failed"
+                        else:
+                            event.status = "pending"
+                            event.next_attempt_at = datetime.now(UTC) + timedelta(
+                                seconds=retry_delay
+                            )
+            else:
+                async with self.session_factory() as session:
+                    async with session.begin():
+                        event = await session.scalar(
+                            select(OutboxEvent)
+                            .where(OutboxEvent.id == event_id)
+                            .with_for_update()
+                        )
+                        if event is not None and event.status == "dispatching":
+                            event.status = "dispatched"
+                            event.dispatched_at = datetime.now(UTC)
+                            event.lease_until = None
+                            event.last_error = None
+        return len(claimed_ids)
+
+
+class AITaskWorker:
+    """PostgreSQL-backed task claimant and lease manager for independent worker processes."""
+
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        *,
+        worker_id: str,
+        lease_seconds: int = 90,
+        max_attempts: int = 5,
+    ) -> None:
+        self.session_factory = session_factory
+        self.worker_id = worker_id
+        self.lease_seconds = lease_seconds
+        self.max_attempts = max_attempts
+
+    async def claim_one(self) -> tuple[UUID, UUID] | None:
+        now = datetime.now(UTC)
+        async with self.session_factory() as session:
+            async with session.begin():
+                task = await session.scalar(
+                    select(AITask)
+                    .where(AITask.status == "queued")
+                    .order_by(AITask.created_at, AITask.id)
+                    .limit(1)
+                    .with_for_update(skip_locked=True)
+                )
+                if task is None:
+                    return None
+                attempt_no = int(
+                    await session.scalar(
+                        select(func.coalesce(func.max(AITaskAttempt.attempt_no), 0)).where(
+                            AITaskAttempt.task_id == task.id
+                        )
+                    )
+                    or 0
+                ) + 1
+                task.status = "running"
+                task.started_at = task.started_at or now
+                attempt = AITaskAttempt(
+                    task_id=task.id,
+                    attempt_no=attempt_no,
+                    status="running",
+                    worker_id=self.worker_id,
+                    heartbeat_at=now,
+                    lease_until=now + timedelta(seconds=self.lease_seconds),
+                )
+                session.add(attempt)
+                last_sequence = int(
+                    await session.scalar(
+                        select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
+                            AITaskEvent.task_id == task.id
+                        )
+                    )
+                    or 0
+                )
+                session.add(
+                    AITaskEvent(
+                        task_id=task.id,
+                        sequence_no=last_sequence + 1,
+                        event_type="task.started",
+                        payload={"attempt_no": attempt_no, "worker_id": self.worker_id},
+                    )
+                )
+                await session.flush()
+                return task.id, attempt.id
+
+    async def heartbeat(self, attempt_id: UUID) -> bool:
+        now = datetime.now(UTC)
+        async with self.session_factory() as session:
+            async with session.begin():
+                attempt = await session.scalar(
+                    select(AITaskAttempt)
+                    .where(
+                        AITaskAttempt.id == attempt_id,
+                        AITaskAttempt.worker_id == self.worker_id,
+                        AITaskAttempt.status == "running",
+                    )
+                    .with_for_update()
+                )
+                if attempt is None:
+                    return False
+                attempt.heartbeat_at = now
+                attempt.lease_until = now + timedelta(seconds=self.lease_seconds)
+                return True
+
+    async def recover_expired_leases(self) -> int:
+        now = datetime.now(UTC)
+        recovered = 0
+        async with self.session_factory() as session:
+            async with session.begin():
+                result = await session.execute(
+                    select(AITaskAttempt)
+                    .where(
+                        AITaskAttempt.status == "running",
+                        AITaskAttempt.lease_until < now,
+                    )
+                    .order_by(AITaskAttempt.lease_until)
+                    .limit(100)
+                    .with_for_update(skip_locked=True)
+                )
+                expired = list(result.scalars())
+                for attempt in expired:
+                    task = await session.scalar(
+                        select(AITask).where(AITask.id == attempt.task_id).with_for_update()
+                    )
+                    if task is None or task.status not in {"running", "cancel_requested"}:
+                        continue
+                    attempt.status = "failed"
+                    attempt.finished_at = now
+                    attempt.error_code = "WORKER_LEASE_EXPIRED"
+                    attempt.error_message = "Worker lease expired"
+                    if task.status == "cancel_requested":
+                        task.status = "cancelled"
+                        task.finished_at = now
+                    else:
+                        total_attempts = int(
+                            await session.scalar(
+                                select(func.count(AITaskAttempt.id)).where(
+                                    AITaskAttempt.task_id == task.id
+                                )
+                            )
+                            or 0
+                        )
+                        task.status = "failed" if total_attempts >= self.max_attempts else "queued"
+                        if task.status == "failed":
+                            task.error_code = "MAX_ATTEMPTS_EXCEEDED"
+                            task.error_message = "Task exhausted its retry attempts"
+                            task.finished_at = now
+                    last_sequence = int(
+                        await session.scalar(
+                            select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
+                                AITaskEvent.task_id == task.id
+                            )
+                        )
+                        or 0
+                    )
+                    session.add(
+                        AITaskEvent(
+                            task_id=task.id,
+                            sequence_no=last_sequence + 1,
+                            event_type="task.lease_expired",
+                            payload={"attempt_no": attempt.attempt_no, "next_status": task.status},
+                        )
+                    )
+                    recovered += 1
+        return recovered
