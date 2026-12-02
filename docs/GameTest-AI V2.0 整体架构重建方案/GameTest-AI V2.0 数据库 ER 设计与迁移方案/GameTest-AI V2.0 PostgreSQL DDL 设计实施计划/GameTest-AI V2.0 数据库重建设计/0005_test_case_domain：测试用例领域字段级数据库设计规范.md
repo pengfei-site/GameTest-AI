@@ -1088,7 +1088,7 @@ FOREIGN KEY (organization_id, project_id, batch_id)
 REFERENCES test_case_generation_batches (organization_id, project_id, id)
 ON DELETE RESTRICT;
 
-FOREIGN KEY (organization_id, project_id, ai_task_id)
+FOREIGN KEY (organization_id, project_id, task_id)
 REFERENCES ai_tasks (organization_id, project_id, id)
 ON DELETE RESTRICT;
 
