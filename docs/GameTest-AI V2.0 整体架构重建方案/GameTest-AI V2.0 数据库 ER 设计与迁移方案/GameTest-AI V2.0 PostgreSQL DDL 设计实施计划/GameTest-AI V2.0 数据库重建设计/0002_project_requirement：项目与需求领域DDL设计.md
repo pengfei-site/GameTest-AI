@@ -404,7 +404,7 @@ CREATE TABLE requirement_analysis_jobs (
         )),
 
     trigger_source VARCHAR(30) NOT NULL DEFAULT 'user'
-        CHECK (trigger_source IN ('user', 'system')),
+        CHECK (trigger_source IN ('user', 'system', 'legacy_import')),
 
     trigger_metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
 
