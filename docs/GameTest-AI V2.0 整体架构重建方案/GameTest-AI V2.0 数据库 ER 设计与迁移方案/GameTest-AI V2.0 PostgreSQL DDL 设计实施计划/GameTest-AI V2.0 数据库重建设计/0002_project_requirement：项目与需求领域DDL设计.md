@@ -90,6 +90,11 @@ CREATE TABLE projects (
     code VARCHAR(80) NOT NULL,
     description TEXT,
 
+    -- NULL 三元组表示项目尚未配置测试点发布审核策略；未配置时发布门禁 fail-closed。
+    require_ai_review BOOLEAN,
+    require_reviewer_confirmation BOOLEAN,
+    require_manual_review BOOLEAN,
+
     status VARCHAR(20) NOT NULL DEFAULT 'active'
         CHECK (status IN (
             'active',
@@ -106,6 +111,13 @@ CREATE TABLE projects (
 
     CONSTRAINT uq_projects_org_id
         UNIQUE (organization_id, id),
+
+    CONSTRAINT ck_projects_test_point_review_policy_complete
+        CHECK (
+            (require_ai_review IS NULL AND require_reviewer_confirmation IS NULL AND require_manual_review IS NULL)
+            OR
+            (require_ai_review IS NOT NULL AND require_reviewer_confirmation IS NOT NULL AND require_manual_review IS NOT NULL)
+        ),
 
     CONSTRAINT uq_projects_org_code
         UNIQUE (organization_id, code),
@@ -140,6 +152,9 @@ CREATE INDEX idx_projects_org_created
 | `name` | 项目名称 |
 | `code` | 项目唯一编码，同一组织内不可重复 |
 | `description` | 项目描述 |
+| `require_ai_review` | 发布时是否要求 AI Reviewer 原始结论 approved；与另外两个策略字段成组配置 |
+| `require_reviewer_confirmation` | 发布时是否要求多人 Reviewer 确认全部通过 |
+| `require_manual_review` | 发布时是否要求人工审核通过 |
 | `status` | 项目状态 |
 | `created_by` | 创建人 |
 | `updated_by` | 最近修改人 |
@@ -152,6 +167,8 @@ CREATE INDEX idx_projects_org_created
 *   项目归档不等于删除。
 *   项目存在需求文档或测试数据时，不允许直接物理删除。
 *   项目创建和更新时，必须验证操作者属于对应组织。
+*   三个发布审核策略字段必须全部 NULL 或全部非 NULL；部分配置由 CHECK 拒绝。
+*   未配置策略时测试点版本发布一律拒绝；策略变更须校验项目管理权限并写入现有审计日志。
 
 ---
 
