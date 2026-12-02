@@ -37,6 +37,7 @@ async def _create_user(factory, email: str):
 
 @pytest.mark.asyncio
 async def test_login_me_and_logout_revoke_session() -> None:
+    """验证用户登录、当前用户查询及退出登录后的会话撤销流程。"""
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
@@ -83,6 +84,7 @@ async def test_login_me_and_logout_revoke_session() -> None:
 
 @pytest.mark.asyncio
 async def test_organization_creation_assigns_owner_membership_and_is_scoped() -> None:
+    """验证创建组织时自动授予创建者 Owner 成员身份，并正确隔离组织数据。"""
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
@@ -149,6 +151,7 @@ async def test_organization_creation_assigns_owner_membership_and_is_scoped() ->
 
 
 def test_password_hash_uses_argon2id_and_verifies_password() -> None:
+    """验证密码使用 Argon2id 哈希，并能正确校验正确及错误密码。"""
     encoded = hash_password("Correct-Horse-Battery-12!")
     assert encoded.startswith("$argon2id$")
     assert verify_password(encoded, "Correct-Horse-Battery-12!")
