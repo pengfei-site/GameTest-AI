@@ -5,7 +5,7 @@
 **旧库基准：** release/v1.1.0  
 **目标数据库：** PostgreSQL  
 **目标架构：** GameTest-AI V2.0  
-**目标表数量：** 47 张  
+**目标表数量：** 48 张  
 **当前阶段：** 只做设计与规则确认，不执行数据迁移、不执行 DDL、不修改代码。
 
 ---
@@ -919,7 +919,7 @@ V2.0 使用 UUID 时，需要检查：
 
 注意：
 
-这里的迁移工作区属于迁移过程的辅助数据，不代表需要新增到正式 47 张业务表中。
+这里的迁移工作区属于迁移过程的辅助数据，不代表需要新增到正式 48 张业务表中。
 
 是否将迁移批次与异常记录永久保留为独立系统模块，后续再决定。
 
@@ -1036,7 +1036,7 @@ V2.0 使用 UUID 时，需要检查：
 
 **第九部分：V2.0 数据库最终 ER 关系核验与跨领域外键依赖审查。**
 
-重点把 47 张表放在一起检查：
+重点把 48 张表放在一起检查：
 
 *   所有主外键是否闭合。
 *   多租户复合外键是否正确。
@@ -1048,3 +1048,34 @@ V2.0 使用 UUID 时，需要检查：
 *   各领域删除策略是否冲突。
 
 在完成跨领域关系核验前，不进入最终 DDL 生成。
+
+---
+
+## 10. Requirement Analysis Job 迁移数据质量规则
+
+V2.0 的 `requirement_analysis_jobs` 是独立业务实体，不得将旧 Job 直接转换成 AI Task。
+
+### 10.1 目标关系
+
+- 一个 Job 可以关联一个或多个 AI Task，通过 `ai_tasks.requirement_analysis_job_id` 专用复合外键建立 Job 1:N Task。
+- 一个 AI Task 最多归属一个 Job，且组织、项目必须与 Job 一致。
+- 一个 AI Task 可以有多个 Attempt；技术重试只新增 Attempt。
+- 一个 Job 最多关联一条最终 `requirement_analyses` 结果。
+- 新分析必须绑定 Job；旧历史分析只有在可验证证据唯一时才关联 Job。
+
+### 10.2 旧 Job 迁移校验
+
+- 旧库 1 条 Job 迁移为 1 条 `requirement_analysis_jobs`。
+- 旧状态映射：pending→pending、running→running、completed→succeeded、failed→failed；未知状态必须进入人工核对。
+- 旧表没有可靠触发用户字段，迁移 Job 使用 `trigger_source='legacy_import'`、`requested_by=NULL`，不得伪造用户身份。
+- 旧 `document_id` 必须通过文档版本映射解析出新文档主体和具体版本。
+- 旧库没有可证明的独立 AI Task、Attempt、Event 或 Usage 明细，不得为 Job 补造相关记录。
+- 旧 8 条分析全部保留；无法唯一证明 Job 归属的记录设置 `job_id=NULL`、`is_legacy_import=TRUE`，并进入迁移异常清单。
+
+### 10.3 迁移验收
+
+1. 旧 Job 数量与新 Job 数量一致，且旧 ID 映射完整。
+2. Job 的项目、文档主体、文档版本、状态及时间字段均有可追溯来源。
+3. Job 的 `trigger_source` 为 `legacy_import`，不得补写历史用户。
+4. `ai_tasks`、`ai_task_attempts`、`ai_task_events`、`ai_usage_records` 不得因旧 Job 存在而新增虚构记录。
+5. 每条非 legacy 的新分析结果必须关联 Job；legacy 未关联记录必须有迁移原因。
