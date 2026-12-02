@@ -109,8 +109,9 @@ async def login(
 async def logout(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> None:
-    await AuthService(session, get_settings()).logout(principal.session.id)
+    await AuthService(session, settings).logout(principal.session.id)
 
 
 @router.get("/me")
