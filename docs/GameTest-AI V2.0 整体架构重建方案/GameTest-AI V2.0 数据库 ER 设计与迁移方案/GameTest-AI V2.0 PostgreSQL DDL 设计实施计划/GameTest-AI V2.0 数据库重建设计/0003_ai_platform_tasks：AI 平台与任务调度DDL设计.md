@@ -515,8 +515,11 @@ CREATE TABLE ai_tasks (
 
     CONSTRAINT ck_ai_tasks_requirement_analysis_job
         CHECK (
-            requirement_analysis_job_id IS NULL
-            OR task_type = 'requirement_analysis'
+            (task_type = 'requirement_analysis'
+                AND requirement_analysis_job_id IS NOT NULL)
+            OR
+            (task_type <> 'requirement_analysis'
+                AND requirement_analysis_job_id IS NULL)
         ),
 
     CONSTRAINT fk_ai_tasks_requested_by
