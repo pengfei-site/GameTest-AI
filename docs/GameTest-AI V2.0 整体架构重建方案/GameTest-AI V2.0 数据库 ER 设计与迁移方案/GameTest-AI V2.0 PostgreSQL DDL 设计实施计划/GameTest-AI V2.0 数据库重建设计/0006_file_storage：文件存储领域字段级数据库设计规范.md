@@ -971,3 +971,62 @@ FOR EACH ROW EXECUTE FUNCTION enforce_file_storage_config_scope();
 ```
 
 该触发器配合 `storage_config_id → file_storage_configs.id` 单列 FK；平台配置可服务多个组织，组织配置仅服务本组织。resource_type/resource_id 多态附件仍需独立类型校验，不由该触发器代替。
+
+
+### MERGE-02 SQL 约束补充：文件附件多态目标存在性与租户校验
+
+当前 resource_type 白名单映射为：
+- project → projects
+- requirement_document → requirement_documents
+- requirement_document_version → requirement_document_versions
+- test_case_generation_batch → test_case_generation_batches
+
+通过受控映射的触发器校验目标存在及 organization_id 一致。禁止直接将未经白名单验证的 resource_type 拼入 SQL。
+
+```sql
+CREATE OR REPLACE FUNCTION enforce_file_attachment_target_scope()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_table_name TEXT;
+    v_target_org UUID;
+BEGIN
+    v_table_name := CASE NEW.resource_type
+        WHEN 'project' THEN 'projects'
+        WHEN 'requirement_document' THEN 'requirement_documents'
+        WHEN 'requirement_document_version' THEN 'requirement_document_versions'
+        WHEN 'test_case_generation_batch' THEN 'test_case_generation_batches'
+        ELSE NULL
+    END;
+
+    IF v_table_name IS NULL THEN
+        RAISE EXCEPTION 'Unsupported attachment resource_type'
+            USING ERRCODE = '23514';
+    END IF;
+
+    EXECUTE format(
+        'SELECT organization_id FROM %I WHERE id = $1 FOR KEY SHARE',
+        v_table_name
+    )
+    INTO v_target_org
+    USING NEW.resource_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Attachment target does not exist'
+            USING ERRCODE = '23503';
+    END IF;
+
+    IF v_target_org IS DISTINCT FROM NEW.organization_id THEN
+        RAISE EXCEPTION 'Attachment target belongs to another organization'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_file_attachment_target_scope
+BEFORE INSERT OR UPDATE OF organization_id, resource_type, resource_id
+ON file_attachments
+FOR EACH ROW EXECUTE FUNCTION enforce_file_attachment_target_scope();
+```
+
+触发器校验必须与附件写入处于同一事务；文件删除/恢复仍按统一 stored_files 行锁协议执行。新增 resource_type 时必须同时更新白名单触发器与服务校验，不得仅扩展 API 枚举。
