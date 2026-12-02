@@ -344,6 +344,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                     text("ALTER TABLE requirement_document_versions DISABLE TRIGGER USER")
                 )
                 await session.execute(text("ALTER TABLE requirement_analyses DISABLE TRIGGER USER"))
+                await session.execute(text("ALTER TABLE ai_task_events DISABLE TRIGGER USER"))
+                await session.execute(text("ALTER TABLE prompt_versions DISABLE TRIGGER USER"))
                 analysis_ids = select(RequirementAnalysis.id).where(
                     RequirementAnalysis.requirement_document_id == document_id
                 )
@@ -357,20 +359,44 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                         RequirementQuestion.analysis_id.in_(analysis_ids)
                     )
                 )
+                task_ids = select(AITask.id).where(AITask.business_id.in_(analysis_ids))
+                model_ids = select(AITask.model_config_id).where(AITask.id.in_(task_ids))
+                prompt_ids = select(AITask.prompt_version_id).where(AITask.id.in_(task_ids))
+                prompt_template_ids = select(PromptVersion.prompt_template_id).where(
+                    PromptVersion.id.in_(prompt_ids)
+                )
                 await session.execute(
                     delete(RequirementAnalysis).where(
                         RequirementAnalysis.requirement_document_id == document_id
                     )
                 )
+                await session.execute(delete(AITaskEvent).where(AITaskEvent.task_id.in_(task_ids)))
+                await session.execute(delete(OutboxEvent).where(OutboxEvent.task_id.in_(task_ids)))
                 await session.execute(
-                    delete(RequirementDocumentVersion).where(
-                        RequirementDocumentVersion.requirement_document_id == document_id
+                    delete(IdempotencyRecord).where(IdempotencyRecord.resource_id.in_(task_ids))
+                )
+                await session.execute(delete(AITaskAttempt).where(AITaskAttempt.task_id.in_(task_ids)))
+                await session.execute(delete(AITask).where(AITask.id.in_(task_ids)))
+                await session.execute(delete(PromptVersion).where(PromptVersion.id.in_(prompt_ids)))
+                await session.execute(
+                    delete(PromptTemplate).where(PromptTemplate.id.in_(prompt_template_ids))
+                )
+                await session.execute(delete(AIModelConfig).where(AIModelConfig.id.in_(model_ids)))
+                await session.execute(
+                    delete(AIProviderConfig).where(
+                        AIProviderConfig.organization_id == organization_id
+                    )
+                )
+                await session.execute(
+                    delete(RequirementDocumentVersion).where(                        RequirementDocumentVersion.requirement_document_id == document_id
                     )
                 )
                 await session.execute(
                     delete(RequirementDocument).where(RequirementDocument.id == document_id)
                 )
                 await session.execute(text("ALTER TABLE requirement_analyses ENABLE TRIGGER USER"))
+                await session.execute(text("ALTER TABLE ai_task_events ENABLE TRIGGER USER"))
+                await session.execute(text("ALTER TABLE prompt_versions ENABLE TRIGGER USER"))
                 await session.execute(
                     text("ALTER TABLE requirement_document_versions ENABLE TRIGGER USER")
                 )
