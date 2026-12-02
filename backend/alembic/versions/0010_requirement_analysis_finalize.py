@@ -52,9 +52,13 @@ def upgrade() -> None:
 
             IF ROW(NEW.analysis_result, NEW.analysis_sha256)
                 IS DISTINCT FROM ROW(OLD.analysis_result, OLD.analysis_sha256) THEN
-                IF OLD.analysis_result IS NOT NULL
+                IF (
+                        OLD.analysis_result IS NOT NULL
+                        AND OLD.analysis_result <> 'null'::jsonb
+                    )
                     OR OLD.analysis_sha256 IS NOT NULL
                     OR NEW.analysis_result IS NULL
+                    OR NEW.analysis_result = 'null'::jsonb
                     OR NEW.analysis_sha256 IS NULL
                     OR OLD.status NOT IN ('queued', 'running')
                     OR NEW.status <> 'succeeded'
