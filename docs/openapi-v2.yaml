@@ -242,22 +242,30 @@ paths:
                 properties:
                   data: {type: array, items: {$ref: "#/components/schemas/Analysis"}}
                   meta: {$ref: "#/components/schemas/Meta"}
+  /projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analyses:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/DocumentId"}
+      - name: version_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
     post:
       tags: [Requirements]
-      operationId: createAnalysis
-      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      operationId: recordRequirementAnalysisSnapshot
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: "#/components/schemas/AnalysisCreate"}
+            schema: {$ref: "#/components/schemas/AnalysisSnapshotCreate"}
       responses:
-        "202":
-          description: Analysis task accepted
+        "201":
+          description: Validated analysis snapshot and its isolated questions created
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/AsyncAcceptedEnvelope"}
+              schema: {$ref: "#/components/schemas/SingleAnalysisEnvelope"}
         "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/ValidationError"}
   /projects/{project_id}/analyses/{analysis_id}:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -869,13 +877,15 @@ components:
     DocumentVersionCreate:
       type: object
       additionalProperties: false
-      required: [original_filename, content_type, size_bytes, sha256, object_key]
+      required: [extracted_text]
       properties:
-        original_filename: {type: string, maxLength: 255}
-        content_type: {type: string, maxLength: 160}
-        size_bytes: {type: integer, minimum: 0}
-        sha256: {type: string, pattern: "^[a-f0-9]{64}$"}
-        object_key: {type: string, minLength: 1}
+        extracted_text: {type: string, minLength: 1}
+        stored_file_id: {type: [string, "null"], format: uuid}
+        original_filename: {type: [string, "null"], maxLength: 255}
+        content_type: {type: [string, "null"], maxLength: 160}
+        parser_name: {type: [string, "null"], maxLength: 80}
+        parser_version: {type: [string, "null"], maxLength: 80}
+        parse_metadata: {type: object, additionalProperties: true}
     DocumentVersion:
       type: object
       required: [id, version_no, parse_status, created_at]
@@ -891,14 +901,23 @@ components:
       properties:
         data: {$ref: "#/components/schemas/DocumentVersion"}
         meta: {$ref: "#/components/schemas/Meta"}
-    AnalysisCreate:
+    AnalysisSnapshotCreate:
       type: object
       additionalProperties: false
-      required: [document_version_id]
+      required: [analysis_result]
       properties:
-        document_version_id: {$ref: "#/components/schemas/UUID"}
-        analysis_profile: {type: string, default: default, maxLength: 60}
-        language: {type: string, default: zh-CN, maxLength: 20}
+        analysis_schema_version: {type: string, default: "1.0", maxLength: 40}
+        analysis_result: {type: object, additionalProperties: true}
+        questions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [question_text]
+            properties:
+              question_key: {type: [string, "null"], maxLength: 100}
+              question_text: {type: string, minLength: 1}
+              source_text: {type: [string, "null"]}
     Analysis:
       type: object
       required: [id, document_version_id, revision_no, status, clarification_revision, created_at]
@@ -924,7 +943,7 @@ components:
         analysis_id: {$ref: "#/components/schemas/UUID"}
         question_key: {type: string}
         content: {type: string}
-        current_status: {type: string, enum: [pending, resolved]}
+        current_status: {type: string, enum: [pending, confirmed]}
     QuestionListEnvelope:
       type: object
       required: [data, meta]
@@ -934,22 +953,23 @@ components:
     ResolutionEventCreate:
       type: object
       additionalProperties: false
-      required: [event_type, expected_clarification_revision]
+      required: [action, expected_clarification_revision]
       properties:
-        event_type: {type: string, enum: [resolved, revised, reopened]}
-        resolution: {type: [string, "null"]}
+        action: {type: string, enum: [resolved, revised, reopened]}
+        resolution_text: {type: [string, "null"]}
         comment: {type: [string, "null"]}
         expected_clarification_revision: {type: integer, minimum: 0}
     ResolutionEvent:
       type: object
-      required: [id, question_id, analysis_id, event_type, clarification_revision, created_at]
+      required: [id, question_id, analysis_id, action, revision_no, created_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
         question_id: {$ref: "#/components/schemas/UUID"}
         analysis_id: {$ref: "#/components/schemas/UUID"}
-        event_type: {type: string, enum: [resolved, revised, reopened]}
-        resolution: {type: [string, "null"]}
-        clarification_revision: {type: integer, minimum: 1}
+        action: {type: string, enum: [resolved, revised, reopened]}
+        resolution_text: {type: [string, "null"]}
+        revision_no: {type: integer, minimum: 1}
+        actor_user_id: {$ref: "#/components/schemas/UUID"}
         created_at: {$ref: "#/components/schemas/Timestamp"}
     SingleResolutionEventEnvelope:
       type: object
