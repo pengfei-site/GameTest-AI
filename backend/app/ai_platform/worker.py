@@ -1,17 +1,30 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.ai_platform.execution import TaskResultWriter
 from app.ai_platform.models import AITask, AITaskAttempt, AITaskEvent, OutboxEvent
+from app.ai_platform.provider_adapters import ProviderExecutionError
 
 
 class TaskPublisher(Protocol):
     async def publish(self, task_id: UUID) -> None: ...
+
+
+class AITaskExecutor(Protocol):
+    async def execute(
+        self, *, organization_id: UUID, execution_snapshot: dict[str, object]
+    ) -> dict[str, object]: ...
+
+
+logger = logging.getLogger(__name__)
 
 
 class OutboxDispatcher:
@@ -123,11 +136,13 @@ class AITaskWorker:
         worker_id: str,
         lease_seconds: int = 90,
         max_attempts: int = 5,
+        result_writer: TaskResultWriter | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.worker_id = worker_id
         self.lease_seconds = lease_seconds
         self.max_attempts = max_attempts
+        self.result_writer = result_writer
 
     async def claim_one(self) -> tuple[UUID, UUID] | None:
         now = datetime.now(UTC)
@@ -164,6 +179,17 @@ class AITaskWorker:
                     lease_until=now + timedelta(seconds=self.lease_seconds),
                 )
                 session.add(attempt)
+                if (
+                    self.result_writer is not None
+                    and task.business_type == "requirement_analysis"
+                    and task.status in {"succeeded", "failed", "cancelled"}
+                ):
+                    await self.result_writer.apply(
+                        session,
+                        task,
+                        outcome=task.status,
+                        result=result,
+                    )
                 last_sequence = int(
                     await session.scalar(
                         select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
@@ -210,6 +236,7 @@ class AITaskWorker:
         retryable: bool = False,
         error_code: str | None = None,
         error_message: str | None = None,
+        result: dict[str, object] | None = None,
     ) -> str | None:
         if outcome not in {"succeeded", "partial", "failed"}:
             raise ValueError("Unsupported attempt outcome")
@@ -395,3 +422,138 @@ class AITaskWorker:
                         )
                     recovered += 1
         return recovered
+
+
+
+class PostgresNotifyPublisher:
+    """Publishes a lightweight PostgreSQL wake-up; workers retain database polling fallback."""
+
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self.session_factory = session_factory
+
+    async def publish(self, task_id: UUID) -> None:
+        async with self.session_factory() as session:
+            await session.execute(
+                text("SELECT pg_notify('gametest_ai_task_ready', :payload)"),
+                {"payload": str(task_id)},
+            )
+            await session.commit()
+
+
+class OutboxDispatcherRuntime:
+    def __init__(
+        self,
+        dispatcher: OutboxDispatcher,
+        *,
+        poll_interval_seconds: float = 1.0,
+    ) -> None:
+        self.dispatcher = dispatcher
+        self.poll_interval_seconds = poll_interval_seconds
+
+    async def run(self, stop_event: asyncio.Event) -> None:
+        while not stop_event.is_set():
+            dispatched = await self.dispatcher.dispatch_once()
+            if dispatched == 0:
+                try:
+                    await asyncio.wait_for(
+                        stop_event.wait(), timeout=self.poll_interval_seconds
+                    )
+                except TimeoutError:
+                    pass
+
+
+class AITaskRuntime:
+    """Long-running task consumer with independent heartbeat and graceful shutdown."""
+
+    def __init__(
+        self,
+        worker: AITaskWorker,
+        executor: AITaskExecutor,
+        session_factory: async_sessionmaker[AsyncSession],
+        *,
+        poll_interval_seconds: float = 1.0,
+        heartbeat_interval_seconds: float = 25.0,
+    ) -> None:
+        self.worker = worker
+        self.executor = executor
+        self.session_factory = session_factory
+        self.poll_interval_seconds = poll_interval_seconds
+        self.heartbeat_interval_seconds = heartbeat_interval_seconds
+
+    async def _load_execution_context(
+        self, task_id: UUID
+    ) -> tuple[UUID, dict[str, object]] | None:
+        async with self.session_factory() as session:
+            task = await session.get(AITask, task_id)
+            if task is None:
+                return None
+            context = (task.organization_id, dict(task.execution_snapshot))
+            await session.rollback()
+            return context
+
+    async def _heartbeat(self, attempt_id: UUID, stop_event: asyncio.Event) -> None:
+        while not stop_event.is_set():
+            try:
+                await asyncio.wait_for(
+                    stop_event.wait(), timeout=self.heartbeat_interval_seconds
+                )
+            except TimeoutError:
+                if not await self.worker.heartbeat(attempt_id):
+                    return
+
+    async def _process(self, task_id: UUID, attempt_id: UUID) -> None:
+        context = await self._load_execution_context(task_id)
+        if context is None:
+            return
+        organization_id, execution_snapshot = context
+        heartbeat_stop = asyncio.Event()
+        heartbeat_task = asyncio.create_task(self._heartbeat(attempt_id, heartbeat_stop))
+        try:
+            result = await self.executor.execute(
+                organization_id=organization_id,
+                execution_snapshot=execution_snapshot,
+            )
+            await self.worker.finish_attempt(
+                attempt_id,
+                outcome="succeeded",
+                result=result,
+            )
+        except ProviderExecutionError as exc:
+            await self.worker.finish_attempt(
+                attempt_id,
+                outcome="failed",
+                retryable=exc.retryable,
+                error_code=exc.code,
+                error_message=str(exc),
+            )
+        except Exception:
+            logger.error(
+                "AI task execution failed",
+                extra={"task_id": str(task_id), "error_code": "AI_TASK_EXECUTION_FAILED"},
+            )
+            await self.worker.finish_attempt(
+                attempt_id,
+                outcome="failed",
+                retryable=False,
+                error_code="AI_TASK_EXECUTION_FAILED",
+                error_message="Task execution failed",
+            )
+        finally:
+            heartbeat_stop.set()
+            heartbeat_task.cancel()
+            try:
+                await heartbeat_task
+            except asyncio.CancelledError:
+                pass
+
+    async def run(self, stop_event: asyncio.Event) -> None:
+        while not stop_event.is_set():
+            claimed = await self.worker.claim_one()
+            if claimed is None:
+                try:
+                    await asyncio.wait_for(stop_event.wait(), timeout=self.poll_interval_seconds)
+                except TimeoutError:
+                    pass
+                continue
+            task_id, attempt_id = claimed
+            await self._process(task_id, attempt_id)
