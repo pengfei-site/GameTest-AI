@@ -1014,3 +1014,8 @@ Prompt 版本及执行上下文的唯一权威来源为 `ai_prompt_execution_sna
 - Provider/Model 允许平台 NULL 或同组织作用域；单列 ID FK 保证存在，数据库触发器 NULL-safe 校验作用域与 Model.provider_id。
 - Usage Provider/Model 必须与所属 Attempt 实际调用配置一致。
 - `test_point_batch_tasks` 已增加 project_id，见本部分 MERGE-02 同步条目；所有来源关系必须包含 project_id。
+
+
+## MERGE-02 候选键补充：0003 Model 配置
+
+`ai_model_configs` 增加候选键 `UNIQUE (organization_id, provider_id, id)`，供组织作用域下 Provider/Model/Usage 的复合关系引用。平台级 NULL 作用域仍使用单列 ID FK + NULL-safe 触发器，不以该候选键替代平台作用域校验。
