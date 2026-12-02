@@ -261,7 +261,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
 
 def test_ai_task_api_routes_are_registered() -> None:
     app = create_app(_settings())
-    paths = {route.path for route in app.routes}
+    paths = set(app.openapi()["paths"])
     assert "/api/v1/projects/{project_id}/tasks" in paths
     assert "/api/v1/projects/{project_id}/tasks/{task_id}" in paths
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/events" in paths
