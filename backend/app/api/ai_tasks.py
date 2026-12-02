@@ -15,7 +15,7 @@ from app.api.identity import (
 from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 
-router = APIRouter(tags=["AI Tasks"])
+router = APIRouter(tags=["Tasks"])
 
 
 def _meta(request: Request) -> dict[str, object]:
