@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.ai_platform import models as _ai_platform_models  # noqa: F401
+from app.api.ai_tasks import router as ai_tasks_router
 from app.api.health import router as health_router
 from app.api.identity import router as identity_router
 from app.api.projects import router as projects_router
@@ -38,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(identity_router, prefix="/api/v1")
     app.include_router(projects_router, prefix="/api/v1")
     app.include_router(requirements_router, prefix="/api/v1")
+    app.include_router(ai_tasks_router, prefix="/api/v1")
     return app
 
 
