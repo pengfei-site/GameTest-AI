@@ -91,7 +91,26 @@ ai_providers
 
 维护明确的业务关系。
 
-### 2\. AI Task 与 Attempt
+### 2\. Requirement Analysis Job、AI Task 与 Attempt
+
+需求分析执行链：
+
+```
+requirement_analysis_jobs（业务流程）
+    ├── ai_tasks（AI 工作项 1）
+    │       └── ai_task_attempts（技术尝试 1..N）
+    ├── ai_tasks（AI 工作项 2，可选）
+    │       └── ai_task_attempts（技术尝试 1..N）
+    └── requirement_analyses（最终分析结果，最多一条）
+```
+
+- Job 管理完整需求分析业务生命周期。
+- Task 管理可独立调度的 AI 工作项，通过 `requirement_analysis_job_id` 归属 Job。
+- Attempt 管理 Task 的单次技术执行；技术重试只新增 Attempt。
+- `requirement_analyses.job_id` 关联 Job 的最终分析结果，不直接绑定某一个 Task。
+- Job 成功终态必须有最终分析结果；该跨表条件由业务服务在同一事务中保证。
+
+### 3\. AI Task 与 Attempt
 
 ```
 AI Task
@@ -433,6 +452,7 @@ CREATE TABLE ai_tasks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
     organization_id UUID NOT NULL,
+    requirement_analysis_job_id UUID,
 
     task_type VARCHAR(80) NOT NULL,
 
@@ -488,6 +508,17 @@ CREATE TABLE ai_tasks (
         REFERENCES organizations(id)
         ON DELETE RESTRICT,
 
+    CONSTRAINT fk_ai_tasks_requirement_analysis_job
+        FOREIGN KEY (organization_id, requirement_analysis_job_id)
+        REFERENCES requirement_analysis_jobs(organization_id, id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT ck_ai_tasks_requirement_analysis_job
+        CHECK (
+            requirement_analysis_job_id IS NULL
+            OR task_type = 'requirement_analysis'
+        ),
+
     CONSTRAINT fk_ai_tasks_requested_by
         FOREIGN KEY (requested_by)
         REFERENCES users(id)
@@ -516,6 +547,10 @@ CREATE TABLE ai_tasks (
 ```
 CREATE INDEX idx_ai_tasks_org_status
     ON ai_tasks(organization_id, status, created_at DESC);
+
+CREATE INDEX idx_ai_tasks_requirement_analysis_job
+    ON ai_tasks(organization_id, requirement_analysis_job_id)
+    WHERE requirement_analysis_job_id IS NOT NULL;
 
 CREATE INDEX idx_ai_tasks_org_type
     ON ai_tasks(organization_id, task_type, created_at DESC);
@@ -549,6 +584,17 @@ CREATE INDEX idx_ai_tasks_created_at
 | `progress` | 当前进度百分比 |
 | `cancel_requested_at` | 取消请求时间 |
 
+#### 需求分析 Job 归属
+
+需求分析 Task 使用 `requirement_analysis_job_id` 外键关联 `requirement_analysis_jobs`：
+
+- 一个 Job 可以关联多个 AI Task。
+- 一个 AI Task 最多归属一个需求分析 Job。
+- 该字段为空的 Task 不属于需求分析 Job。
+- 字段非空时，`task_type` 必须为 `requirement_analysis`。
+- 外键同时校验 organization_id，禁止跨组织关联。
+- 不使用 `resource_type + resource_id` 多态关联，也不在 Job 表保存单个 `ai_task_id`。
+
 #### task\_type 建议
 
 ```
@@ -577,6 +623,7 @@ idempotency_key = request-20261130-001
 
 注意：
 
+*   对需求分析任务，`requirement_analysis_job_id` 必须指向所属业务 Job；一个 Job 可拥有多个任务阶段 Task。
 *   幂等键应由业务请求端生成或由服务端可靠生成。
 *   不应该直接使用 Task 类型作为幂等键。
 *   用户主动重新生成内容属于新的业务请求，应使用新的幂等键。
