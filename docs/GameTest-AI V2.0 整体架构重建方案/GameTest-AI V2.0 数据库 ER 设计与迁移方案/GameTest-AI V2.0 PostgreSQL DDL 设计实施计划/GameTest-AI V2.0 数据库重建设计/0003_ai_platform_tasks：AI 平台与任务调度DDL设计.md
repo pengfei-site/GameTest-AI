@@ -454,6 +454,7 @@ CREATE TABLE ai_tasks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
     organization_id UUID NOT NULL,
+    project_id UUID,
     requirement_analysis_job_id UUID,
 
     task_type VARCHAR(80) NOT NULL,
@@ -510,14 +511,20 @@ CREATE TABLE ai_tasks (
         REFERENCES organizations(id)
         ON DELETE RESTRICT,
 
+    CONSTRAINT fk_ai_tasks_project
+        FOREIGN KEY (organization_id, project_id)
+        REFERENCES projects(organization_id, id)
+        ON DELETE RESTRICT,
+
     CONSTRAINT fk_ai_tasks_requirement_analysis_job
-        FOREIGN KEY (organization_id, requirement_analysis_job_id)
-        REFERENCES requirement_analysis_jobs(organization_id, id)
+        FOREIGN KEY (organization_id, project_id, requirement_analysis_job_id)
+        REFERENCES requirement_analysis_jobs(organization_id, project_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT ck_ai_tasks_requirement_analysis_job
         CHECK (
             (task_type = 'requirement_analysis'
+                AND project_id IS NOT NULL
                 AND requirement_analysis_job_id IS NOT NULL)
             OR
             (task_type <> 'requirement_analysis'
