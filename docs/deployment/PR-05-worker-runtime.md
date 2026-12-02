@@ -33,6 +33,8 @@ API 与 Worker 都需要数据库连接和相同的 SecretStore 解密密钥。W
 
 密钥必须由部署 Secret Manager 注入，不写入镜像、代码仓库、日志或任务快照。Provider API Key 由 AES-GCM SecretStore 加密存储；Worker 仅在调用期间解密到内存。部署时先执行 Alembic migration，再启动 API 和 Worker。
 
+Provider Config 的 disabled 状态阻止新任务选用该配置，不会自动撤销已创建任务的冻结执行快照；已排队任务仍可按快照中的 endpoint/model/prompt 执行。凭据在执行时从 SecretStore 读取当前密文，因此生产环境如需立即阻断旧任务，必须通过凭据撤销/轮换流程完成，而不能只依赖禁用 Provider Config。该凭据撤销控制面和自动轮换流程尚未实现。
+
 ## 容器 / 进程编排
 
 在容器平台中为 Worker 使用独立 service，命令为：
@@ -86,4 +88,4 @@ WHERE status = 'queued'
 
 ## 当前边界
 
-本运行入口首期接通 RequirementAnalysis + OpenAI-compatible Chat Completions。尚未接入外部消息代理、Prometheus 指标端点、自动密钥轮换控制面或多 Provider 专用协议。生产启用前需配置真实 Provider 凭据，并执行一次端到端调用、故障注入和密钥灾备演练。
+本运行入口首期接通 RequirementAnalysis + OpenAI-compatible Chat Completions。尚未接入外部消息代理、Prometheus 指标端点、自动密钥轮换/凭据撤销控制面或多 Provider 专用协议。当前监控依赖结构化日志和 PostgreSQL 查询。生产启用前需配置真实 Provider 凭据，并执行一次端到端调用、故障注入和密钥灾备演练。
