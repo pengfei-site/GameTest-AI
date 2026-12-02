@@ -753,3 +753,16 @@ V2.0 新增 test_point_review_records、test_point_manual_reviews、test_point_r
 - 不得将 test_case_review_records、test_case_manual_reviews 或 test_case_review_confirmations 的测试用例审核数据迁移到测试点审核表。
 - 若旧数据确实包含测试点审核证据，必须先证明旧记录与目标 test_point_id、test_point_history_id、审核人、审核时间及结论的对应关系；无法证明的记录进入迁移异常清单，不得猜测版本归属。
 - 多人确认数据迁移时，必须还原每轮指定 Reviewer 集合；若旧数据不能证明完整指定集合，则不得把已迁移的部分通过记录视为“全部通过”。
+
+
+---
+
+## 测试点版本 Python Validator 记录迁移补充（P1-06）
+
+V2.0 新增 0004 表 test_point_validations，用于保存测试点历史版本的 Python Validator 校验任务、执行结果和重试链。
+
+- 若旧 SQLite 中不存在能够证明绑定到具体 test_point_history_id 的 Validator 记录，新表执行空迁移。
+- 不得把 0005 的 test_case_validations（绑定测试用例版本）复制到 test_point_validations。
+- 若旧系统存在 Validator 结果，必须同时核实测试点主体、历史版本、校验输入、执行时间、结果及错误信息的可靠映射；缺少版本归属证据的记录进入迁移异常清单。
+- 旧记录即使存在“通过”字段，也不能在无法确认其对应版本时迁移为新版本 passed。
+- 旧库没有可证明的重试链时，不补造 validation_group_id、attempt_number 或 retry_of_validation_id；无法还原的历史尝试保留原始信息并标记待核对。
