@@ -947,7 +947,8 @@ test_point_validations 属于 0004 测试点领域，绑定具体 test_point_his
 - organization_id、project_id、test_point_id、test_point_history_id：版本作用域；复合外键绑定同一测试点历史版本。
 - `UNIQUE (organization_id, test_point_history_id)`：同一组织内一个历史版本最多一条状态汇总；版本创建事务必须保证恰有一条。
 - validation_status：`not_started / queued / running / passed / failed / canceled`，由该版本最新 Validator 轮次及尝试投影。
-- ai_review_status：`not_started / pending / approved / needs_changes / rejected / failed / canceled`，由该版本最新 AI Reviewer 记录及其最新多人确认轮次投影。
+- ai_review_status：`not_started / approved / needs_changes / rejected / failed / canceled`，只反映最新 AI Reviewer 记录的执行结果与原始 decision。
+- reviewer_confirmation_status：`not_started / not_required / pending / approved / rejected`，独立反映最新 AI Reviewer 记录的最新多人确认轮次；不得用确认结果覆盖 AI Reviewer 原始 decision。
 - manual_review_status：`not_reviewed / approved / needs_changes / rejected`，由该版本最新人工审核记录投影。
 - created_at、updated_at：状态行创建与最近一次投影更新时间。
 - 状态表是明细事实的可重建投影；审核/校验明细表仍为事实来源。领域服务在写入明细的同一事务中锁定版本并重算状态；客户端不得直接修改状态。
