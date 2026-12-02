@@ -303,9 +303,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 )
             )
             await session.commit()
-            organization_id = org.id
             project_id = project.id
-            user_id = user.id
 
         app = create_app(settings)
         async with app.router.lifespan_context(app):
