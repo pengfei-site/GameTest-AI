@@ -57,15 +57,22 @@ jobs:
         if: github.event_name == 'push'
         run: |
           uv lock
-          if [ -n "$(git status --short -- uv.lock)" ]; then
+          uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file requirements.txt
+          uv export --locked --all-extras --no-emit-project --format requirements-txt --output-file requirements-dev.txt
+          if [ -n "$(git status --short -- uv.lock requirements.txt requirements-dev.txt)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add uv.lock
-            git commit -m "build: lock backend dependency graph"
+            git add uv.lock requirements.txt requirements-dev.txt
+            git commit -m "build: sync pinned Python requirements from uv lock"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
-      - name: Verify dependency lock
-        run: uv lock --check
+      - name: Verify dependency lock and pip requirement exports
+        run: |
+          uv lock --check
+          uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file /tmp/requirements.txt
+          uv export --locked --all-extras --no-emit-project --format requirements-txt --output-file /tmp/requirements-dev.txt
+          diff -u requirements.txt /tmp/requirements.txt
+          diff -u requirements-dev.txt /tmp/requirements-dev.txt
       - name: Install locked backend dependencies
         run: uv sync --locked --all-extras
       - name: Ruff
