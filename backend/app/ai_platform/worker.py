@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+
+import asyncpg
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
@@ -559,7 +561,9 @@ class AITaskRuntime:
             except asyncio.CancelledError:
                 pass
 
-    async def run(self, stop_event: asyncio.Event) -> None:
+    async def run(
+        self, stop_event: asyncio.Event, wake_event: asyncio.Event | None = None
+    ) -> None:
         loop = asyncio.get_running_loop()
         last_recovery = 0.0
         while not stop_event.is_set():
@@ -570,9 +574,49 @@ class AITaskRuntime:
             claimed = await self.worker.claim_one(task_type=self.task_type)
             if claimed is None:
                 try:
-                    await asyncio.wait_for(stop_event.wait(), timeout=self.poll_interval_seconds)
+                    if wake_event is None:
+                        await asyncio.wait_for(
+                            stop_event.wait(), timeout=self.poll_interval_seconds
+                        )
+                    else:
+                        await asyncio.wait_for(
+                            wake_event.wait(), timeout=self.poll_interval_seconds
+                        )
+                        wake_event.clear()
                 except TimeoutError:
                     pass
                 continue
             task_id, attempt_id = claimed
             await self._process(task_id, attempt_id)
+
+
+class PostgresNotifyListener:
+    """Wakes the polling consumer on committed outbox notifications."""
+
+    def __init__(self, database_url: str) -> None:
+        self.database_url = database_url.replace(
+            "postgresql+asyncpg://", "postgresql://", 1
+        )
+
+    async def run(
+        self, stop_event: asyncio.Event, wake_event: asyncio.Event
+    ) -> None:
+        while not stop_event.is_set():
+            connection = None
+            try:
+                connection = await asyncpg.connect(self.database_url)
+                await connection.add_listener(
+                    "gametest_ai_task_ready",
+                    lambda _connection, _pid, _channel, _payload: wake_event.set(),
+                )
+                await stop_event.wait()
+            except Exception:
+                logger.error("PostgreSQL task notification listener disconnected")
+            finally:
+                if connection is not None:
+                    await connection.close()
+            if not stop_event.is_set():
+                try:
+                    await asyncio.wait_for(stop_event.wait(), timeout=5)
+                except TimeoutError:
+                    pass
