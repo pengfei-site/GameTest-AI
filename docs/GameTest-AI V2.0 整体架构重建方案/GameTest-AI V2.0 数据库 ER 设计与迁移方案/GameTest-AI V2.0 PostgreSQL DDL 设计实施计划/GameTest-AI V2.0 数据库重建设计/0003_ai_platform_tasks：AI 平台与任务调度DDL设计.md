@@ -777,6 +777,35 @@ CREATE INDEX idx_ai_task_attempts_worker
 
 ---
 
+#### Task / Attempt 状态流转
+
+**AI Task 状态**
+
+| 当前状态 | 允许的下一状态 | 触发条件 |
+| --- | --- | --- |
+| pending | queued / canceled / failed | 任务已创建并等待调度，或初始化失败、取消 |
+| queued | running / canceled / failed | Worker 开始执行，或取消、调度失败 |
+| running | succeeded / queued / failed / canceled | Attempt 成功；Attempt 失败但仍可重试；重试耗尽；或取消 |
+| succeeded / failed / canceled | 无 | Task 终态，不允许重新打开 |
+
+**Attempt 状态**
+
+| 当前状态 | 允许的下一状态 | 触发条件 |
+| --- | --- | --- |
+| pending | queued / running / canceled | Attempt 已创建并等待执行 |
+| queued | running / canceled | Worker 开始执行或取消 |
+| running | succeeded / failed / canceled | 单次技术执行完成、失败或取消 |
+| succeeded / failed / canceled | 无 | Attempt 终态，不允许复用或重新打开 |
+
+**重试规则**
+
+1. 一次技术执行失败，若 Task 尚有剩余尝试次数，当前 Attempt 以 failed 结束，Task 回到 queued，创建新的 Attempt，Attempt 序号递增。
+2. 技术重试不得创建新的 AI Task 或 Requirement Analysis Job。
+3. Attempt 达到终态后不可修改为其他状态；重试必须追加新 Attempt。
+4. Task 的 `attempt_count` / `total_attempts` 只能按实际创建的 Attempt 递增，不得预先计数。
+5. Task 达到最大尝试次数仍未成功时转为 failed；其所属 Job 是否失败由 Job 的必需 Task 完成规则决定。
+6. Job 在 Task 技术重试期间保持 running；Attempt 的失败状态不能直接覆盖 Job 的业务状态。
+
 ### 5\. ai\_task\_events
 
 AI Task 事件表。
