@@ -295,6 +295,10 @@ class AITaskAttempt(Base):
         CheckConstraint("status IN ('running', 'succeeded', 'failed', 'cancelled')", name="status"),
         Index("ix_ai_task_attempts_task_status", "task_id", "status"),
         Index("ix_ai_task_attempts_lease", "status", "lease_until"),
+        Index(
+            "uq_ai_task_attempts_one_running", "task_id", unique=True,
+            postgresql_where=text("status = 'running'"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
