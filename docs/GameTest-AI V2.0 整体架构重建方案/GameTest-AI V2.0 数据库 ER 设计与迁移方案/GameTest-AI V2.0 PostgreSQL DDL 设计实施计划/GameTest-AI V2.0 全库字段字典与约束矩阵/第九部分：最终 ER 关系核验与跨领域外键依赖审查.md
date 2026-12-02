@@ -190,11 +190,8 @@ erDiagram
 *   一个需求文档可以有多个版本。
 *   一次需求分析业务流程由独立的 `requirement_analysis_jobs` 表示，固定绑定一个需求文档主体和具体版本。
 *   一个 Job 可以关联多个 AI Task；需求分析 Task 通过 `ai_tasks.requirement_analysis_job_id` 专用外键关联，且 Task 与 Job 必须属于同一组织、同一项目。
-*   一个 Job 最多产生一条最终 `requirement_analyses` 结果；分析结果通过 `requirement_analyses.job_id` 关联 Job。
+*   一个 Job 最多产生一条最终 `requirement_analyses` 结果；分析结果通过 `requirement_analyses.job_id` 关联 Job。新建分析必须绑定 Job；仅无法从旧数据证明关联的历史导入记录允许不绑定，并标记 legacy。
 *   AI Task 的技术重试通过 `ai_task_attempts` 追加 Attempt，不创建新的 Job 或 Task。
-*   一次需求分析业务流程由独立 `requirement_analysis_jobs` 表示，并固定绑定一个明确的文档版本。
-*   一个 Job 可以关联一个或多个 AI Task；AI Task 通过 `requirement_analysis_job_id` 专用复合外键关联 Job，且组织、项目必须一致。
-*   一个 Job 最多关联一条最终 `requirement_analyses` 结果，结果通过 `job_id` 关联；新建分析必须绑定 Job，无法证明关联的旧历史分析除外。
 *   一个需求分析结果可以产生多个待确认问题。
 *   问题确认记录应保留历史，不覆盖原始分析结果。
 
@@ -1034,6 +1031,7 @@ flowchart TD
     H["0008 Audit / Config"]
 
     A --> B
+    B --> C
     A --> C
     A --> F
     A --> G
@@ -1051,6 +1049,8 @@ flowchart TD
     B --> F
     C --> G
 ```
+
+其中 0003 必须依赖 0002：0003 创建的 `ai_tasks.requirement_analysis_job_id` 复合外键引用 0002 创建的 `requirement_analysis_jobs`。0003 也依赖 0001 提供的组织、用户和模型相关基础表。
 
 这张图表达的是领域依赖示意，不是已经冻结的 Alembic revision ID 或唯一依赖顺序。
 
@@ -1163,6 +1163,10 @@ Prompt Snapshot 需要引用 AI Task Attempt。
 ER 关系审查通过需要满足：
 
 - [ ] 48 张目标表均纳入关系图。
+- [ ] `requirement_analysis_jobs` 固定绑定组织、项目、需求文档主体及具体文档版本。
+- [ ] `ai_tasks` 使用 (organization_id, project_id, requirement_analysis_job_id) 复合外键，确保需求分析 Task 与 Job 同组织、同项目。
+- [ ] 一个 Job 最多关联一条最终 `requirement_analyses` 结果。
+- [ ] 0003 Alembic revision 依赖 0002，确保 Job 表先于 AI Task 外键创建。
 - [ ] 每张业务表的组织归属规则明确。
 - [ ] 所有核心外键具有明确的目标表。
 - [ ] 文档版本 current\_version\_id 归属约束完整。
