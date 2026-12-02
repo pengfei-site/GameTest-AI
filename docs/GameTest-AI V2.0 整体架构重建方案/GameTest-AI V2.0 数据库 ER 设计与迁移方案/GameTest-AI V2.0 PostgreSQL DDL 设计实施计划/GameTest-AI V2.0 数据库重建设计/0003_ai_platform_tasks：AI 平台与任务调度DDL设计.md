@@ -1419,3 +1419,12 @@ AI Task 与 Prompt Snapshot 的具体关系将在 Prompt 领域中明确。
 #### User 历史操作者外键保留规则（AUTH-06）
 
 ai_providers.created_by、ai_providers.updated_by、ai_tasks.requested_by 均为历史操作者关联，统一采用 ON DELETE RESTRICT。User 逻辑删除后保留原 User UUID；只有相关历史记录达到各自合法清理条件并完成清理后，才可评估 User 最终物理删除。本规则不改变字段当前 NULL 属性，也不在本次擅自重命名 requested_by / created_by / updated_by。
+
+
+## 用户主动重新生成的来源关系（与 0004 协同）
+
+`ai_tasks` 主表继续只表达 AI Task 生命周期及需求分析 Job 专用归属，不添加单值来源字段：测试点重新生成可能引用多个来源 Task、批次和历史版本，不能用单个 `source_task_id` 或 JSON 多态 ID 表达完整关系。
+
+测试点主动重新生成来源由 0004 的 `ai_task_regeneration_sources` 逐条持久化，记录新 Task、新批次、来源 Task、来源批次及来源测试点历史版本。该关系表放在测试点领域，避免 0003 AI 平台迁移反向依赖 0004 测试点领域；0004 在依赖 0003 的 Task 与 Attempt 表后建立关系。
+
+技术重试规则不变：同一 Task 新增 Attempt，不新增业务批次或来源关系。用户主动重新生成创建新业务批次和新 Task，并通过 0004 来源关系表建立来源链。
