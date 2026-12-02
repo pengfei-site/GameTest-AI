@@ -59,6 +59,20 @@
 
 ---
 
+## 2.1 Requirement Analysis Job、AI Task 与 Attempt
+
+- `requirement_analysis_jobs` 是一次完整需求分析业务流程的业务实体，固定绑定组织、项目、需求文档主体和具体文档版本。
+- 一个 Job 可以关联一个或多个 AI Task；由 `ai_tasks.requirement_analysis_job_id` 专用复合外键关联，并校验同一组织、同一项目。
+- 一个 AI Task 最多归属一个 Job；`task_type='requirement_analysis'` 时必须填写 `project_id` 和 `requirement_analysis_job_id`，其他 Task 类型不得填写该 Job 外键。
+- 一个 AI Task 可拥有多个 Attempt；每次技术重试在原 Task 下追加 Attempt，不创建新 Task 或 Job。
+- 一个 Job 最多产生一条最终 `requirement_analyses` 结果，通过 `requirement_analyses.job_id` 关联。
+- 新建分析必须绑定 Job；仅迁移中无法证明历史 Job 归属的分析允许 `job_id=NULL`，并必须标记 `is_legacy_import=TRUE`。
+- Job、Task、Attempt 各自维护状态，不允许用 Attempt 失败覆盖 Job 状态，也不允许用 Job 状态代替 Task 状态。
+- Job 成功必须满足所有必需 Task 成功且最终分析结果已持久化；Job 创建与首个 Task 创建及关联必须在同一事务中完成。
+- 用户主动重新分析创建新 Job；系统技术重试沿用原 Job 和 Task，创建新的 Attempt。
+
+---
+
 # 三、全库统一字段规则
 
 ## 3.1 主键
@@ -116,18 +130,6 @@ deleted_at
 并非所有表都需要 `updated_at` 和 `deleted_at`。
 
 追加式历史表、事件表和审计表应避免引入没有业务意义的可变更新字段。
-
-## 2.1 Requirement Analysis Job、AI Task 与 Attempt
-
-- `requirement_analysis_jobs` 是一次完整需求分析业务流程的业务实体，固定绑定组织、项目、需求文档主体和具体文档版本。
-- 一个 Job 可以关联一个或多个 AI Task；由 `ai_tasks.requirement_analysis_job_id` 专用复合外键关联，并校验同一组织、同一项目。
-- 一个 AI Task 最多归属一个 Job；`task_type='requirement_analysis'` 时必须填写 `project_id` 和 `requirement_analysis_job_id`，其他 Task 类型不得填写该 Job 外键。
-- 一个 AI Task 可拥有多个 Attempt；每次技术重试在原 Task 下追加 Attempt，不创建新 Task 或 Job。
-- 一个 Job 最多产生一条最终 `requirement_analyses` 结果，通过 `requirement_analyses.job_id` 关联。
-- 新建分析必须绑定 Job；仅迁移中无法证明历史 Job 归属的分析允许 `job_id=NULL`，并必须标记 `is_legacy_import=TRUE`。
-- Job、Task、Attempt 各自维护状态，不允许用 Attempt 失败覆盖 Job 状态，也不允许用 Job 状态代替 Task 状态。
-- Job 成功必须满足所有必需 Task 成功且最终分析结果已持久化；Job 创建与首个 Task 创建及关联必须在同一事务中完成。
-- 用户主动重新分析创建新 Job；系统技术重试沿用原 Job 和 Task，创建新的 Attempt。
 
 ## 3.3 字段命名
 
