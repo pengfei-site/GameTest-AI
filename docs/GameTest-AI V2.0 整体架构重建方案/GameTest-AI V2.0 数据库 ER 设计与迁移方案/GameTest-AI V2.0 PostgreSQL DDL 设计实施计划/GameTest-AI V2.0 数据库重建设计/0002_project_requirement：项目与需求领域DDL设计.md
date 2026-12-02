@@ -628,6 +628,9 @@ CREATE TABLE requirement_analyses (
     CONSTRAINT uq_requirement_analyses_org_id
         UNIQUE (organization_id, id),
 
+    CONSTRAINT uq_requirement_analyses_org_project_id
+        UNIQUE (organization_id, project_id, id),
+
     CONSTRAINT uq_requirement_analyses_org_project_document_id
         UNIQUE (organization_id, project_id, document_id, id),
 
@@ -819,9 +822,10 @@ CREATE TABLE requirement_question_resolutions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
     organization_id UUID NOT NULL,
-    analysis_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    requirement_analysis_id UUID NOT NULL,
 
-    question_key VARCHAR(100) NOT NULL,
+    question_key VARCHAR(120) NOT NULL,
 
     question_content TEXT NOT NULL,
     question_category VARCHAR(50),
@@ -845,9 +849,22 @@ CREATE TABLE requirement_question_resolutions (
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
+    CONSTRAINT fk_requirement_question_resolutions_project
+        FOREIGN KEY (organization_id, project_id)
+        REFERENCES projects(organization_id, id)
+        ON DELETE RESTRICT,
+
     CONSTRAINT fk_requirement_question_resolutions_analysis
-        FOREIGN KEY (organization_id, analysis_id)
-        REFERENCES requirement_analyses(organization_id, id)
+        FOREIGN KEY (
+            organization_id,
+            project_id,
+            requirement_analysis_id
+        )
+        REFERENCES requirement_analyses(
+            organization_id,
+            project_id,
+            id
+        )
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_requirement_question_resolutions_user
@@ -858,10 +875,13 @@ CREATE TABLE requirement_question_resolutions (
     CONSTRAINT uq_requirement_question_resolution_revision
         UNIQUE (
             organization_id,
-            analysis_id,
+            requirement_analysis_id,
             question_key,
             revision_number
         ),
+
+    CONSTRAINT ck_requirement_question_key_not_empty
+        CHECK (length(trim(question_key)) > 0),
 
     CONSTRAINT ck_requirement_question_revision
         CHECK (revision_number > 0)
@@ -870,13 +890,22 @@ CREATE TABLE requirement_question_resolutions (
 CREATE INDEX idx_requirement_question_resolutions_analysis
     ON requirement_question_resolutions(
         organization_id,
-        analysis_id
+        project_id,
+        requirement_analysis_id
+    );
+
+CREATE INDEX idx_requirement_question_resolutions_latest
+    ON requirement_question_resolutions(
+        organization_id,
+        requirement_analysis_id,
+        question_key,
+        revision_number DESC
     );
 
 CREATE INDEX idx_requirement_question_resolutions_status
     ON requirement_question_resolutions(
         organization_id,
-        analysis_id,
+        requirement_analysis_id,
         resolution_status
     );
 ```
@@ -895,6 +924,15 @@ CREATE INDEX idx_requirement_question_resolutions_status
 
 这样可以还原完整的确认过程。
 
+#### 待确认问题稳定标识与状态门禁（P0-04）
+
+- `open_questions` 是需求分析结果中的问题集合。最终分析结果持久化时，后端必须为每个问题生成服务端 UUID 字符串作为 `question_key`；不得依赖问题文本、数组下标或模型自行生成的 ID 作为长期主键。
+- 同一个 `question_key` 在同一 `requirement_analysis_id` 内保持稳定，所有确认/修改操作沿用该 key 并递增 `revision_number`；重新分析会创建新的 Analysis 和新的 question_key，旧确认记录仍绑定旧 Analysis，不能用于新分析的门禁。
+- 后端必须把生成的 `question_key` 同时写入 `analysis_result.open_questions[]` 和对应的初始问题记录；初始记录为 `revision_number=1`、`resolution_status='pending'`。分析结果和问题记录必须在同一事务中持久化，键集合或数量不一致时不得将 Job/Analysis 标记为 succeeded。
+- 每次用户确认、拒绝、延期或要求补充信息，都追加一条新 revision，不覆盖旧记录。最新状态按同一分析、同一 question_key 的最大 revision_number 读取。
+- 门禁的最终解决状态只有 `confirmed` 和 `rejected`；`pending`、`deferred`、`needs_more_information` 均视为未解决。拒绝问题表示用户明确判定该问题不适用/不成立，属于有效终态。
+- 只有当前有效 Analysis 的问题记录参与测试点生成门禁；旧 Analysis 的确认记录只用于历史追溯，不能继承到新 Analysis。
+
 如果需要查询某个问题的最新状态：
 
 ```
@@ -902,7 +940,7 @@ SELECT DISTINCT ON (question_key)
     *
 FROM requirement_question_resolutions
 WHERE organization_id = :organization_id
-  AND analysis_id = :analysis_id
+  AND requirement_analysis_id = :requirement_analysis_id
 ORDER BY question_key, revision_number DESC;
 ```
 
