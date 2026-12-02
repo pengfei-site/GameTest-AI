@@ -22,6 +22,7 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.ai_platform.worker import AITaskWorker
+from app.ai_platform.task_service import AITaskService
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Role, User, UserSession
 from app.identity.service import hash_password
@@ -251,6 +252,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             )
             session.add_all([model, template])
             await session.flush()
+            model_config_id = model.id
             prompt = PromptVersion(
                 organization_id=organization_id,
                 prompt_template_id=template.id,
@@ -262,6 +264,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             )
             session.add(prompt)
             await session.flush()
+            prompt_version_id = prompt.id
 
             queued_analysis, queued_task = await RequirementService(session).create_analysis_task(
                 organization_id,
@@ -378,6 +381,24 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert len(questions) == 1
             assert questions[0]["question_key"] == "Q-AI-01"
             assert questions[0]["current_status"] == "pending"
+
+        async with factory() as session:
+            cancelled_analysis, cancelled_task = await RequirementService(
+                session
+            ).create_analysis_task(
+                organization_id,
+                project_id,
+                document_id,
+                version_id,
+                user_id,
+                model_config_id=model_config_id,
+                prompt_version_id=prompt_version_id,
+                idempotency_key="analysis-request-cancel-001",
+                analysis_schema_version="1.0",
+            )
+            cancelled_task = await AITaskService(session).request_cancel(cancelled_task.id)
+            assert cancelled_task.status == "cancelled"
+            assert cancelled_analysis.status == "cancelled"
     finally:
         async with factory() as session:
             if document_id is not None:
