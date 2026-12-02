@@ -207,7 +207,7 @@ V2 的分析不能修改 V1 的问题确认历史。
 - 后端在最终分析结果持久化时，将同一 `question_key` 写入 JSONB 问题对象和 `requirement_question_resolutions` 初始记录；初始 revision 为 1、状态为 `pending`。分析结果与初始问题记录必须在同一事务中提交。
 - `question_key` 在同一个 `requirement_analysis_id` 范围内稳定；同一问题的后续确认/修改沿用原 key，递增 `revision_number`，并追加新记录，不覆盖旧记录。
 - 重新分析会产生新的 Analysis 和新的 question_key；旧 Analysis 的问题确认记录继续保留，但不能继承或满足新 Analysis 的门禁。
-- 最新问题状态按同一 Analysis、同一 question_key 的最大 revision_number 读取。只有 `confirmed` 和 `rejected` 属于已解决终态；`pending`、`deferred`、`needs_more_information` 均未解决。
+- 最新问题状态按同一 Analysis、同一 question_key 的最大 revision_number 读取。**只有 `confirmed` 属于已解决状态**；`pending`、`rejected`、`deferred`、`needs_more_information` 均属于未解决状态。任何后续 revision 都以最新状态为准，历史 `confirmed` 不能覆盖更新的未解决状态。
 - `open_questions` 为空时不生成问题确认记录；该分析可直接进入后续测试点生成资格检查。
 
 ### 3.3.2 测试点生成问题门禁服务契约
@@ -215,10 +215,10 @@ V2 的分析不能修改 V1 的问题确认历史。
 1. 测试点生成服务必须读取文档主体的 `current_analysis_id`，并验证当前 Analysis 状态为 succeeded；不存在当前有效分析时拒绝生成。
 2. 生成任务创建事务先锁定 `requirement_documents` 主体行，再锁定当前 `requirement_analyses` 行（`SELECT ... FOR UPDATE`），以稳定当前分析指针并与问题确认写入串行化。
 3. 服务从当前 Analysis 的 `analysis_result.open_questions[]` 读取预期 question_key 集合，并与 `requirement_question_resolutions` 的问题键集合核对；缺少问题记录、存在重复/不匹配映射或最新 revision 缺失时必须 fail-closed。
-4. 对每个 question_key，读取最大 revision_number 对应的最新 resolution_status；只接受 `confirmed` 或 `rejected`。任意问题为 pending、deferred 或 needs_more_information，均拒绝启动测试点生成。
-5. 拒绝时返回 `REQUIREMENT_QUESTIONS_UNRESOLVED`，并附上 question_key、问题内容和最新状态；映射不一致时返回 `REQUIREMENT_QUESTION_MAPPING_INVALID`。
+4. 对每个 question_key，读取最大 revision_number 对应的最新 `resolution_status`；**只有 `confirmed` 可以通过门禁**。最新状态为 `pending`、`rejected`、`deferred` 或 `needs_more_information` 时，均拒绝启动测试点生成。
+5. 任意问题最新状态不是 `confirmed` 时，返回 `REQUIREMENT_QUESTIONS_UNRESOLVED`，并附上 `question_key`、问题内容和最新状态；`open_questions` 与数据库问题记录映射不一致、缺失或重复时返回 `REQUIREMENT_QUESTION_MAPPING_INVALID`。
 6. 只有门禁通过后，才能在同一事务中创建测试点批次、AI Task、批次-Task 关联和 Outbox 事件；门禁失败不得留下部分批次或任务记录。
-7. 问题确认服务追加 revision 前必须锁定所属 Analysis 行；与生成任务创建事务使用相同 Analysis 锁，避免确认状态在检查和任务创建之间发生竞态。
+7. 问题确认服务追加 revision 前必须锁定所属 Analysis 行；与生成任务创建事务使用相同 Analysis 锁，避免确认状态在检查和任务创建之间发生竞态。生成任务创建与问题确认更新均遵循“文档主体行（如需读取/校验当前指针）→ Analysis 行”的锁顺序；完成门禁读取到创建批次、Task、关联及 Outbox 事件提交期间持续持有锁。
 8. 新分析成功切换当前指针由 P0-02 的文档主体行锁保护；生成任务创建也先锁文档主体，因此并发切换时只会使用事务取得锁后读到的当前 Analysis。
 9. 该门禁由后端业务服务强制执行，前端状态仅用于展示；AI Reviewer 是否启用、跳过或失败均不能改变需求问题状态，也不能绕过本门禁。
 
@@ -771,6 +771,7 @@ erDiagram
 | 需求文档是否保留版本 | 是 |
 | 文档版本是否允许覆盖 | 否 |
 | 历史分析是否绑定文档版本 | 是 |
+| 测试点生成门禁的唯一已解决状态 | `confirmed`；其他所有问题状态均阻断 |
 | AI Task 与业务 Batch 是否分离 | 是 |
 | 自动重试是否创建新业务批次 | 否 |
 | 用户主动重新生成是否保留旧批次 | 是 |
