@@ -341,6 +341,9 @@ CREATE TABLE ai_model_configs (
     CONSTRAINT uq_ai_model_configs_id_org
         UNIQUE (id, organization_id),
 
+    CONSTRAINT uq_ai_model_configs_org_provider_id
+        UNIQUE (organization_id, provider_id, id),
+
     CONSTRAINT fk_ai_model_configs_provider
         FOREIGN KEY (provider_id)
         REFERENCES ai_providers(id)
