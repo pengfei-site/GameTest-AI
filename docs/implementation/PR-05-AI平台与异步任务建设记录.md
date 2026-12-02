@@ -4,9 +4,8 @@
 - 状态：进行中（SecretStore、AI 配置模型、任务持久化、基础 Worker/Dispatcher 与任务查询/取消 API 已分批交付；真实模型执行链路仍未完成）
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
-- 最新通过 Backend CI 的代码提交：`b606881e3d3fa32e27c788318572d39c6d41701a`
-- 第一批最新通过 Backend CI 的代码提交：`b606881e3d3fa32e27c788318572d39c6d41701a`
-- 第二批当前待验收 HEAD：`4f9be8675970d0b94fe348e8e34ac86c47017f07`
+- 最新通过 Backend CI 的代码提交（第一批）：`b606881e3d3fa32e27c788318572d39c6d41701a`
+- 第二批代码 HEAD（本次记录同步前）：`3c25e9af5a1e9af2be21cc1ed2b8cd904a905fec`
 - 本次记录更新只同步实施进度与验收状态，不改变后端代码
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
@@ -108,8 +107,8 @@
   - `GET/POST /organizations/{org_id}/ai/models`、`PATCH .../ai/models/{model_config_id}`
   - `GET/POST /organizations/{org_id}/prompts`、`GET/POST .../prompts/{prompt_template_id}/versions`
 - 新增 Migration `0009_ai_config_permissions`，为 Owner、Admin、Test Lead 分配 `ai_config.read` / `ai_config.manage`。
-- Provider credentials 只接受写入；通过 AES-256-GCM SecretStore 加密，AAD 绑定 organization_id、provider_config_id 和 credentials secret 名称。API 只返回 `credential_configured`，不返回密文或明文；无密钥时允许读取 catalog/config，但凭据写入 fail closed。
-- 新增 `backend/tests/test_ai_configuration.py`，覆盖 Service、API 路由注册、凭据不泄露、组织数据隔离和 Prompt Version 递增。
+- Provider credentials 只接受写入；通过 AES-256-GCM SecretStore 加密，AAD 绑定 organization_id、provider_config_id 和 credentials secret 名称。API 只返回 `credential_configured`，不返回密文或明文；无密钥时允许读取 catalog/config，但凭据写入 fail closed。Provider base_url 限制为绝对 HTTP(S) URL，拒绝 URL 内嵌用户名/密码。
+- 新增 `backend/tests/test_ai_configuration.py`，覆盖 Service、API 路由注册、凭据不泄露、AAD 绑定、组织数据隔离、跨租户 Model 创建拒绝、Prompt Version 递增和 Provider URL 校验。
 - 同步 `docs/openapi-v2.yaml` 的 Provider / Model / Prompt API 契约。该第二批代码和合约变更尚未取得 CI 验收，不得视为已通过。
 
 ## 5. CI 与验证证据
@@ -155,7 +154,7 @@
 
 ### 当前未执行/未验证
 
-- 第二批当前 HEAD `4f9be8675970d0b94fe348e8e34ac86c47017f07` 尚未取得 Backend CI 结果；本次通过 GitHub 内容接口提交后未观察到对应 Actions run。
+- 第二批当前代码 HEAD `3c25e9af5a1e9af2be21cc1ed2b8cd904a905fec` 尚未取得 Backend CI 结果；本次通过 GitHub 内容接口提交后未观察到对应 Actions run。
 - 第二批更新后的 `docs/openapi-v2.yaml` 尚未取得 OpenAPI Contract CI 结果；此前 #46922817912 校验的是旧合约版本。
 - 尚未将需求分析创建流程改为 queued Analysis + AITask + Outbox + Idempotency 原子提交；真实 RequirementAnalysis 异步集成未完成。
 - 尚未实现可运行的常驻 Worker/Dispatcher 进程入口、调度部署配置与运行监控。
