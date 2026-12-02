@@ -1015,3 +1015,26 @@ Python 校验和 AI Reviewer 是两个独立处理流程：
 - test_case_reviewer_confirmations.confirmed_by_user_id
 
 本文件现有目标表名称为 test_case_reviewer_confirmations，而已确认的外键清单使用 test_case_reviewer_confirmations。为避免未经确认的表重命名，本次保留本文件现有表名，正式整合时须统一表名。Reviewer 名称快照不能替代 User 外键；User 最终物理删除仍受上述历史记录外键约束。
+
+## MERGE-02 补充：测试用例领域九表复合外键矩阵
+
+| 子表 | 父表 | 子列 → 父候选键 |
+|---|---|---|
+| test_case_generation_batches | projects | (org,project) → (org,id) |
+| test_case_batch_points | batches | (org,project,batch_id) → (org,project,id) |
+| test_case_batch_points | test_points | (org,project,test_point_id) → 同列 |
+| test_case_batch_points | histories | (org,project,test_point_id,test_point_history_id) → (org,project,test_point_id,id) |
+| test_case_generation_batch_tasks | batches | (org,project,batch_id) → (org,project,id) |
+| test_case_generation_batch_tasks | ai_tasks | (org,project,ai_task_id) → (org,project,id) |
+| test_case_candidates | batches | (org,project,generation_batch_id) → (org,project,id) |
+| test_case_candidates | batch_points | (org,project,generation_batch_id,source_batch_point_id) → 对应候选键 |
+| test_case_versions | candidates | (org,project,candidate_id) → (org,project,id) |
+| test_case_versions | ai_tasks | (org,project,source_task_id) → (org,project,id)，可空 |
+| test_case_validations/review_records/manual_reviews/reviewer_confirmations | versions | (org,project,candidate_id,version_id) → (org,project,candidate_id,id) |
+| test_case_review_records | tasks/attempts | (org,project,ai_task_id)；(org,ai_task_id,task_attempt_id) |
+| test_case_review_records | model_configs/prompt_versions | ID FK + 作用域/Provider 一致性触发器 |
+| test_case_manual_reviews | memberships | (org,reviewer_user_id) → (org,user_id) |
+| test_case_reviewer_confirmations | review_records | (org,project,candidate_id,version_id,review_record_id) → 同版本审核记录 |
+| test_case_reviewer_confirmations | memberships | (org,confirmed_by_user_id) → (org,user_id) |
+
+所有父候选键必须真实存在；current_version_id 使用 (org,project,candidate,current_version_id) 循环复合 FK，后置创建。可选引用整组为空或整组有效。审核/确认用户外键 RESTRICT；Membership 历史行保留。AI 执行上下文中的 Model/Prompt 作用域也必须校验。
