@@ -80,9 +80,11 @@ class OutboxDispatcher:
                                 task.error_message = "Task could not be dispatched"
                                 last_sequence = int(
                                     await session.scalar(
-                                        select(func.coalesce(func.max(AITaskEvent.sequence_no), 0))
-                                        .where(AITaskEvent.task_id == task.id)
-                                    ) or 0
+                                        select(
+                                            func.coalesce(func.max(AITaskEvent.sequence_no), 0)
+                                        ).where(AITaskEvent.task_id == task.id)
+                                    )
+                                    or 0
                                 )
                                 session.add(
                                     AITaskEvent(
@@ -265,7 +267,10 @@ class AITaskWorker:
                                 organization_id=task.organization_id,
                                 task_id=task.id,
                                 event_type=f"task.retry.{attempt.attempt_no}",
-                                payload={"task_id": str(task.id), "attempt_no": attempt.attempt_no + 1},
+                                payload={
+                                    "task_id": str(task.id),
+                                    "attempt_no": attempt.attempt_no + 1,
+                                },
                                 status="pending",
                             )
                         )
