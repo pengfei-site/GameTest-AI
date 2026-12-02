@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import delete, func, select
@@ -85,6 +85,7 @@ class AITaskService:
         model_config_id: UUID,
         prompt_version_id: UUID,
         execution_snapshot: dict[str, object],
+        task_id: UUID | None = None,
         idempotency_ttl: timedelta = timedelta(hours=24),
     ) -> AITask:
         existing = await self._existing_idempotency(
@@ -107,6 +108,7 @@ class AITaskService:
             )
         )
         task = AITask(
+            id=task_id or uuid4(),
             organization_id=organization_id,
             project_id=project_id,
             task_type=task_type,
