@@ -823,3 +823,21 @@ DDL 设计需要交付：
 5. 本轮全部 Reviewer approved 才算通过；任意 rejected 则本轮不通过；仍有 pending 则待确认；空集合不能通过。
 6. AI Reviewer 审核失败或取消的执行记录仍保留，但不产生审核通过结论。
 7. 审核记录必须绑定具体 test_point_history_id。新版本不继承旧版本审核状态；旧版本审核记录继续保留。
+
+
+---
+
+# 十六、测试点历史版本状态汇总规则（P1-07）
+
+1. 每条 `test_point_histories` 必须有且仅有一条 `test_point_version_statuses`；采用独立一对一状态汇总表，不向 `test_point_histories` 增加审核/校验状态字段。
+2. `test_points.status` 仅表示主体生命周期（active / archived / deleted），不承载版本审核或质量校验状态。
+3. 状态汇总表包含三个互相独立的维度：
+   - Python Validator：not_started / queued / running / passed / failed / canceled。
+   - AI Reviewer：not_started / pending / approved / needs_changes / rejected / failed / canceled。
+   - 人工审核：not_reviewed / approved / needs_changes / rejected。
+4. 状态汇总是明细记录的可重建投影。Validator 以该版本最新校验轮次及最新尝试计算；AI Reviewer 以该版本最新审核记录及其最新确认轮次计算；人工审核以该版本最新人工审核记录计算。详细聚合规则以 0004 第十二章为准。
+5. 每次创建历史版本必须在同一事务创建状态行；人工修改版本、首条 queued Validator 记录和 queued 状态投影必须原子提交。
+6. 每次写入或推进审核/校验明细时，在同一事务锁定版本并重算对应状态行；同一版本的重算必须串行化。状态行可由明细记录完整重建。
+7. 主体列表/详情通过 current_history_id 读取最新版本状态；历史版本读取各自状态。新版本不继承旧版本状态，旧版本状态不被新版本覆盖。
+8. 本表不承载发布状态或发布资格；P1-08 继续单独处理，不改变既有发布定义。
+9. 无法证明旧审核/校验记录归属具体历史版本时，不迁移或推断通过状态；所有可迁移历史版本均建立初始状态行。
