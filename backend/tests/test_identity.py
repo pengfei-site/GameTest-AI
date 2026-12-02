@@ -146,3 +146,12 @@ async def test_organization_creation_assigns_owner_membership_and_is_scoped() ->
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
+
+
+def test_password_hash_uses_argon2id_and_verifies_password() -> None:
+    from app.identity.service import hash_password, verify_password
+
+    encoded = hash_password("Correct-Horse-Battery-12!")
+    assert encoded.startswith("$argon2id$")
+    assert verify_password(encoded, "Correct-Horse-Battery-12!")
+    assert not verify_password(encoded, "wrong-password")
