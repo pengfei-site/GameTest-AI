@@ -28,7 +28,7 @@
 | 1 | `projects` | 游戏项目 |
 | 2 | `documents` | 策划文档 |
 | 3 | `requirement_analyses` | 需求分析 |
-| 4 | `requirement_analysis_jobs` | 需求分析执行任务 |
+| 4 | `requirement_analysis_jobs` | 需求分析业务 Job |
 | 5 | `requirement_analysis_question_resolutions` | 需求分析问题确认 |
 | 6 | `generation_batches` | 测试点生成批次 |
 | 7 | `test_points` | 测试点 |
