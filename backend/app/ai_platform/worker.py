@@ -186,17 +186,6 @@ class AITaskWorker:
                     lease_until=now + timedelta(seconds=self.lease_seconds),
                 )
                 session.add(attempt)
-                if (
-                    self.result_writer is not None
-                    and task.business_type == "requirement_analysis"
-                    and task.status in {"succeeded", "failed", "cancelled"}
-                ):
-                    await self.result_writer.apply(
-                        session,
-                        task,
-                        outcome=task.status,
-                        result=result,
-                    )
                 last_sequence = int(
                     await session.scalar(
                         select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
@@ -317,6 +306,17 @@ class AITaskWorker:
                     task.finished_at = None
                 task.error_code = error_code
                 task.error_message = error_message
+                if (
+                    self.result_writer is not None
+                    and task.business_type == "requirement_analysis"
+                    and task.status in {"succeeded", "failed", "cancelled"}
+                ):
+                    await self.result_writer.apply(
+                        session,
+                        task,
+                        outcome=task.status,
+                        result=result,
+                    )
                 last_sequence = int(
                     await session.scalar(
                         select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
