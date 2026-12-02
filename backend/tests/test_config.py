@@ -24,6 +24,7 @@ def test_pool_size_must_be_positive() -> None:
             db_pool_size=0,
         )
 
+
 def test_deleted_file_retention_defaults_to_seven_days_and_is_configurable() -> None:
     settings = Settings(
         app_env="test",
