@@ -861,8 +861,8 @@ CREATE TABLE ai_task_events (
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_task_events_attempt
-        FOREIGN KEY (organization_id, attempt_id)
-        REFERENCES ai_task_attempts(organization_id, id)
+        FOREIGN KEY (organization_id, task_id, attempt_id)
+        REFERENCES ai_task_attempts(organization_id, task_id, id)
         ON DELETE RESTRICT
 );
 ```
@@ -987,8 +987,8 @@ CREATE TABLE ai_usage_records (
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_usage_attempt
-        FOREIGN KEY (organization_id, attempt_id)
-        REFERENCES ai_task_attempts(organization_id, id)
+        FOREIGN KEY (organization_id, task_id, attempt_id)
+        REFERENCES ai_task_attempts(organization_id, task_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_usage_provider
