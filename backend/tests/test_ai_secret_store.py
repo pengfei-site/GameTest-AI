@@ -9,6 +9,7 @@ from app.ai_platform.secrets import (
 
 
 def test_aes_gcm_secret_round_trip_and_random_nonce() -> None:
+    """验证 AES-GCM 凭据可正确加解密，且每次加密使用不同随机 nonce。"""
     key = bytes(range(32))
     store = AESGCMSecretStore(keys={"key-1": key}, active_key_version="key-1")
     first = store.encrypt("provider-api-token", associated_data=b"org-1/provider-1")
@@ -19,6 +20,7 @@ def test_aes_gcm_secret_round_trip_and_random_nonce() -> None:
 
 
 def test_aes_gcm_rejects_wrong_associated_data() -> None:
+    """验证关联数据不匹配时，AES-GCM 凭据解密失败。"""
     store = AESGCMSecretStore(keys={"key-1": bytes(range(32))}, active_key_version="key-1")
     envelope = store.encrypt("secret", associated_data=b"tenant-a")
 
@@ -27,6 +29,7 @@ def test_aes_gcm_rejects_wrong_associated_data() -> None:
 
 
 def test_aes_gcm_rejects_tampered_envelope() -> None:
+    """验证密文信封被篡改后无法通过认证和解密。"""
     store = AESGCMSecretStore(keys={"key-1": bytes(range(32))}, active_key_version="key-1")
     envelope = store.encrypt("secret", associated_data=b"context")
     parts = envelope.split(".")
@@ -37,16 +40,19 @@ def test_aes_gcm_rejects_tampered_envelope() -> None:
 
 
 def test_aes_gcm_requires_exactly_32_byte_keys() -> None:
+    """验证 AES-GCM 密钥必须严格为 32 字节。"""
     with pytest.raises(ValueError, match="exactly 32 bytes"):
         AESGCMSecretStore(keys={"bad": b"too-short"}, active_key_version="bad")
 
 
 def test_aes_gcm_requires_active_key() -> None:
+    """验证配置的活动密钥版本不存在时，Secret Store 初始化失败。"""
     with pytest.raises(ValueError, match="not configured"):
         AESGCMSecretStore(keys={"other": bytes(range(32))}, active_key_version="missing")
 
 
 def test_aes_gcm_reads_key_from_base64_configuration() -> None:
+    """验证 Secret Store 能从 Base64 配置读取并使用加密密钥。"""
     encoded = base64.b64encode(bytes(range(32))).decode("ascii")
     store = AESGCMSecretStore.from_base64_key(encoded, key_version="key-1")
 
@@ -55,11 +61,13 @@ def test_aes_gcm_reads_key_from_base64_configuration() -> None:
 
 
 def test_aes_gcm_rejects_invalid_base64_key() -> None:
+    """验证非法 Base64 密钥配置会被拒绝。"""
     with pytest.raises(ValueError, match="valid base64"):
         AESGCMSecretStore.from_base64_key("not-base64!", key_version="key-1")
 
 
 def test_secret_store_factory_fails_closed_when_key_is_missing() -> None:
+    """验证缺少凭据加密密钥时，Secret Store 工厂采取 fail-closed 策略。"""
     from app.ai_platform.secrets import SecretStoreError, create_secret_store
     from app.core.config import Settings
 
@@ -73,6 +81,7 @@ def test_secret_store_factory_fails_closed_when_key_is_missing() -> None:
 
 
 def test_secret_store_factory_uses_deployment_key_configuration() -> None:
+    """验证 Secret Store 工厂正确加载部署环境中的密钥配置。"""
     from app.ai_platform.secrets import create_secret_store
     from app.core.config import Settings
 
