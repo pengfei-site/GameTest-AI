@@ -1484,7 +1484,7 @@ audit_logs.resource_type/resource_id 是多态标识，由产生审计记录的�
 
 ## 18.5 MERGE-02 状态
 
-**本轮形成了 54 张表逐领域矩阵和约束模式，但 MERGE-02 仍不关闭。** 尚需把下列事项同步到 DDL/字段字典并验证：
+**本轮形成了 54 张表逐领域矩阵和约束模式，但 MERGE-02 仍不关闭。** 第十一部分《全库多租户复合外键与租户作用域矩阵（MERGE-02）》为跨领域逐表矩阵基线；本章保留关系摘要，实施时以第十一部分的列组合、候选键和删除策略为准。尚需把下列事项同步到 DDL/字段字典并验证：
 
 1. 0004 test_point_batch_tasks.project_id、项目级候选键/FK 已同步 DDL 与字段字典；仍需数据库验证。
 2. 0003 Event/Usage 同 Task Attempt 复合 FK 与 Provider/Model 作用域触发器规范已同步；仍需 PostgreSQL 验证。
@@ -1496,3 +1496,9 @@ audit_logs.resource_type/resource_id 是多态标识，由产生审计记录的�
 8. 全部 FK 列顺序、候选键、MATCH、ON DELETE、索引和 Alembic 创建顺序完成 PostgreSQL 实际验证。
 
 **状态：部分完成（矩阵已形成），仍为阻断项。**
+
+
+### 18.6 权威矩阵引用与差异处理
+
+跨领域逐表矩阵已独立整理为字段字典第十一部分。第十八章作为 ER 层级关系摘要；如两处出现差异，先登记差异并回到 0001～0008 DDL 核验，不得直接以摘要覆盖领域 DDL。第十一部分中的触发器、多态引用和候选键仍须落实到最终 Alembic revision 并通过真实 PostgreSQL 验收。
+
