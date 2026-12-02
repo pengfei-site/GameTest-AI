@@ -21,6 +21,7 @@ from app.core.config import Settings
 from app.identity.models import Organization, User
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
+from app.main import create_app
 
 
 def _settings() -> Settings:
@@ -256,3 +257,12 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             assert len(idem) == 1
     finally:
         await engine.dispose()
+
+
+def test_ai_task_api_routes_are_registered() -> None:
+    app = create_app(_settings())
+    paths = {route.path for route in app.routes}
+    assert "/api/v1/projects/{project_id}/tasks" in paths
+    assert "/api/v1/projects/{project_id}/tasks/{task_id}" in paths
+    assert "/api/v1/projects/{project_id}/tasks/{task_id}/events" in paths
+    assert "/api/v1/projects/{project_id}/tasks/{task_id}/cancel" in paths
