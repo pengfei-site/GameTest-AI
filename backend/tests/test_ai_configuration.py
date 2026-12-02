@@ -168,6 +168,39 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             )
             assert execution.content == "adapter integration ok"
 
+            class FrozenSnapshotAdapter:
+                async def complete(self, request):
+                    assert request.api_key == "do-not-return-this-secret"
+                    assert request.base_url == "https://snapshot.example/v1"
+                    assert request.model_code == "frozen-model"
+                    assert request.parameters == {"temperature": 0.1}
+                    return ProviderCompletion(
+                        content="frozen snapshot ok",
+                        usage={},
+                        request_id=None,
+                        finish_reason="stop",
+                    )
+
+            frozen_execution = await AIModelExecutionService(
+                session,
+                secret_store,
+                ProviderAdapterRegistry(
+                    {"openai_compatible": FrozenSnapshotAdapter()}
+                ),
+            ).complete_snapshot(
+                organization_id=organization_id,
+                execution_snapshot={
+                    "provider_config_id": str(provider_id),
+                    "provider_adapter_key": "openai_compatible",
+                    "provider_base_url": "https://snapshot.example/v1",
+                    "model_code": "frozen-model",
+                    "model_parameters": {"temperature": 0.1},
+                    "model_capabilities": {},
+                },
+                messages=[{"role": "user", "content": "frozen"}],
+            )
+            assert frozen_execution.content == "frozen snapshot ok"
+
             template, first_version = await service.create_prompt(
                 organization_id=organization_id,
                 actor_user_id=user_id,
