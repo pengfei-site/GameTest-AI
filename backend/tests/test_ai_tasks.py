@@ -16,6 +16,7 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
+from app.ai_platform.worker import AITaskWorker, OutboxDispatcher
 from app.core.config import Settings
 from app.identity.models import Organization, User
 from app.identity.service import hash_password
@@ -154,6 +155,43 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             service = AITaskService(session)
             await service.transition(task_id, "running", event_type="task.started")
             await service.transition(task_id, "succeeded", event_type="task.succeeded")
+
+        async with factory() as session:
+            second_task = await AITaskService(session).create_task(
+                organization_id=organization_id,
+                project_id=None,
+                actor_user_id=user_id,
+                task_type="requirement_analysis",
+                idempotency_key="worker-task-key",
+                endpoint_key="requirements.analyze",
+                request_hash=canonical_request_hash({"worker": True}),
+                business_type="requirement_analysis",
+                business_id=uuid4(),
+                model_config_id=model_id,
+                prompt_version_id=prompt_id,
+                execution_snapshot={"model_code": "test-model", "prompt_version": 1},
+            )
+            second_task_id = second_task.id
+
+        worker = AITaskWorker(factory, worker_id="ci-worker", lease_seconds=120)
+        claimed = await worker.claim_one()
+        assert claimed is not None
+        claimed_task_id, attempt_id = claimed
+        assert claimed_task_id == second_task_id
+        assert await worker.heartbeat(attempt_id) is True
+        assert await worker.finish_attempt(attempt_id, outcome="succeeded") == "succeeded"
+
+        class RecordingPublisher:
+            def __init__(self) -> None:
+                self.task_ids = []
+
+            async def publish(self, published_task_id) -> None:
+                self.task_ids.append(published_task_id)
+
+        publisher = RecordingPublisher()
+        dispatcher = OutboxDispatcher(factory, publisher)
+        assert await dispatcher.dispatch_once(batch_size=10) == 2
+        assert set(publisher.task_ids) == {task_id, second_task_id}
 
         async with factory() as session:
             events = list(
