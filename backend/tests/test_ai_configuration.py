@@ -9,6 +9,11 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
+from app.ai_platform.provider_adapters import (
+    AIModelExecutionService,
+    ProviderAdapterRegistry,
+    ProviderCompletion,
+)
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
@@ -139,6 +144,29 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 capabilities={"json_mode": True},
             )
             assert model.provider_config_id == provider_id
+
+            class CapturingAdapter:
+                async def complete(self, request):
+                    assert request.api_key == "do-not-return-this-secret"
+                    assert request.model_code == "example-model"
+                    assert request.parameters == {"temperature": 0.2}
+                    return ProviderCompletion(
+                        content="adapter integration ok",
+                        usage={"total_tokens": 3},
+                        request_id="test-request",
+                        finish_reason="stop",
+                    )
+
+            execution = await AIModelExecutionService(
+                session,
+                secret_store,
+                ProviderAdapterRegistry({"openai_compatible": CapturingAdapter()}),
+            ).complete(
+                organization_id=organization_id,
+                model_config_id=model.id,
+                messages=[{"role": "user", "content": "hello"}],
+            )
+            assert execution.content == "adapter integration ok"
 
             template, first_version = await service.create_prompt(
                 organization_id=organization_id,
