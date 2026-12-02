@@ -6,9 +6,9 @@ from sqlalchemy import select
 
 from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
 from app.ai_platform.models import (
+    AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
-    AIModelConfig,
     PromptTemplate,
     PromptVersion,
 )
@@ -79,10 +79,13 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             )
             provider_id = provider.id
             assert provider.credential_secret_ref != "do-not-return-this-secret"
-            assert secret_store.decrypt(
-                provider.credential_secret_ref,
-                associated_data=provider_secret_aad(organization_id, provider_id),
-            ) == '{"api_key":"do-not-return-this-secret"}'
+            assert (
+                secret_store.decrypt(
+                    provider.credential_secret_ref,
+                    associated_data=provider_secret_aad(organization_id, provider_id),
+                )
+                == '{"api_key":"do-not-return-this-secret"}'
+            )
 
             model = await service.create_model(
                 organization_id=organization_id,
@@ -125,17 +128,28 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             stored = await session.get(AIProviderConfig, provider_id)
             assert stored is not None
             assert "do-not-return-this-secret" not in stored.credential_secret_ref
-            assert await session.scalar(
-                select(AIModelConfig.id).where(
-                    AIModelConfig.organization_id == organization_id,
-                    AIModelConfig.provider_config_id == provider_id,
+            assert (
+                await session.scalar(
+                    select(AIModelConfig.id).where(
+                        AIModelConfig.organization_id == organization_id,
+                        AIModelConfig.provider_config_id == provider_id,
+                    )
                 )
-            ) is not None
-            assert await session.scalar(
-                select(PromptTemplate.id).where(PromptTemplate.organization_id == organization_id)
-            ) is not None
-            assert await session.scalar(
-                select(PromptVersion.id).where(PromptVersion.prompt_template_id == template.id)
-            ) is not None
+                is not None
+            )
+            assert (
+                await session.scalar(
+                    select(PromptTemplate.id).where(
+                        PromptTemplate.organization_id == organization_id
+                    )
+                )
+                is not None
+            )
+            assert (
+                await session.scalar(
+                    select(PromptVersion.id).where(PromptVersion.prompt_template_id == template.id)
+                )
+                is not None
+            )
     finally:
         await engine.dispose()
