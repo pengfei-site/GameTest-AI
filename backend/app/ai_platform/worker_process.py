@@ -15,6 +15,7 @@ from app.ai_platform.worker import (
     AITaskWorker,
     OutboxDispatcher,
     OutboxDispatcherRuntime,
+    PostgresNotifyListener,
     PostgresNotifyPublisher,
 )
 from app.core.config import get_settings
@@ -59,10 +60,13 @@ async def run_worker_process() -> None:
             dispatcher,
             poll_interval_seconds=settings.ai_outbox_poll_interval_seconds,
         )
+        wake_event = asyncio.Event()
+        notification_listener = PostgresNotifyListener(settings.database_url)
         logging.getLogger(__name__).info("AI worker process started")
         await asyncio.gather(
-            runtime.run(stop_event),
+            runtime.run(stop_event, wake_event),
             dispatcher_runtime.run(stop_event),
+            notification_listener.run(stop_event, wake_event),
         )
     finally:
         await engine.dispose()
