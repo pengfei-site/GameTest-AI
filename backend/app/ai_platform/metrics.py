@@ -92,12 +92,12 @@ async def render_ai_platform_metrics(
             "# HELP gametest_ai_expired_attempt_leases Running attempts past lease expiry.",
             "# TYPE gametest_ai_expired_attempt_leases gauge",
             f"gametest_ai_expired_attempt_leases {int(expired_attempts or 0)}",
-            "# HELP gametest_ai_revoked_provider_credentials Provider configs with revoked credentials.",
+            "# HELP gametest_ai_revoked_provider_credentials Revoked provider credentials.",
             "# TYPE gametest_ai_revoked_provider_credentials gauge",
             f"gametest_ai_revoked_provider_credentials {int(revoked_providers or 0)}",
             "# HELP gametest_ai_worker_up Whether a worker process heartbeat is fresh.",
             "# TYPE gametest_ai_worker_up gauge",
-            "# HELP gametest_ai_worker_last_seen_timestamp_seconds Last worker process heartbeat timestamp.",
+            "# HELP gametest_ai_worker_last_seen_timestamp_seconds Worker heartbeat Unix timestamp.",
             "# TYPE gametest_ai_worker_last_seen_timestamp_seconds gauge",
         ]
     )
