@@ -6,12 +6,8 @@ from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.core.config import get_settings
+from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.base import Base
-import app.identity.models  # noqa: F401
-import app.projects.models  # noqa: F401
-import app.files.models  # noqa: F401
-import app.requirements.models  # noqa: F401
-import app.ai_platform.models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
@@ -34,7 +30,7 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    configuration: dict[str, Any] = config.get_section(config.config_ini_section, {})
+    configuration: dict[str, Any] = context.config.get_section(context.config.config_ini_section, {})
     configuration["sqlalchemy.url"] = get_settings().database_url.get_secret_value()
     connectable = async_engine_from_config(configuration, prefix="sqlalchemy.", poolclass=pool.NullPool)
     async with connectable.connect() as connection:

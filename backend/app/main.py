@@ -3,7 +3,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.ai_platform import models as _ai_platform_models  # noqa: F401
 from app.api.ai_configuration import router as ai_configuration_router
 from app.api.ai_tasks import router as ai_tasks_router
 from app.api.health import router as health_router
@@ -14,6 +13,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
 
 

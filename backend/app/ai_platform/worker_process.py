@@ -19,6 +19,7 @@ from app.ai_platform.worker import (
     PostgresNotifyPublisher,
 )
 from app.core.config import get_settings
+from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
 
 
