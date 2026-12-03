@@ -112,8 +112,6 @@ class AESGCMSecretStore:
 
 def create_secret_store(settings: Settings) -> AESGCMSecretStore:
     configured_key = settings.ai_secret_encryption_key
-    if configured_key is None:
-        raise SecretStoreError("AI secret encryption key is not configured")
     try:
         if settings.ai_secret_encryption_keyring is not None:
             raw_keyring = json.loads(settings.ai_secret_encryption_keyring.get_secret_value())
