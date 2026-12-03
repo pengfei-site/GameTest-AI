@@ -3,13 +3,13 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_platform.execution import (
     RequirementAnalysisResultWriter,
-    TaskResultWriter,
 )
 from app.ai_platform.models import AITask
 from app.test_points.models import TestPoint, TestPointGenerationBatch, TestPointVersion
@@ -143,8 +143,8 @@ class TestPointTaskResultWriter:
         if outcome in {"succeeded", "partial"}:
             _collection, points, summary = self._successful_payload(batch, task, result)
             for point_key, content in points:
-                point_id = __import__("uuid").uuid4()
-                version_id = __import__("uuid").uuid4()
+                point_id = uuid4()
+                version_id = uuid4()
                 session.add(
                     TestPoint(
                         id=point_id,
