@@ -97,7 +97,7 @@ async def render_ai_platform_metrics(
             f"gametest_ai_revoked_provider_credentials {int(revoked_providers or 0)}",
             "# HELP gametest_ai_worker_up Whether a worker process heartbeat is fresh.",
             "# TYPE gametest_ai_worker_up gauge",
-            "# HELP gametest_ai_worker_last_seen_timestamp_seconds Worker heartbeat Unix timestamp.",
+            "# HELP gametest_ai_worker_last_seen_timestamp_seconds Last worker heartbeat.",
             "# TYPE gametest_ai_worker_last_seen_timestamp_seconds gauge",
         ]
     )
