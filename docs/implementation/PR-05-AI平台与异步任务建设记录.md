@@ -8,7 +8,7 @@
 - 最新 Backend CI：[#47106100841](https://github.com/pengfei-site/GameTest-AI/actions/runs/47106100841)，success；主测试集 44 passed / 1 skipped；12 Worker × 120 轮共 1440 Task 全部完成，压力测试阶段 18.04s、79.84 tasks/s；Docker Worker recovery E2E、Ruff format/check、Ruff、mypy、Alembic 空库升级/重复升级/check 均通过
 - 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限、多 Dispatcher 并发领取，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线重连、Dispatcher 发布后崩溃与 Outbox lease 到期重发联合验证；历史 CI 与精确 SHA 见第 5 节
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`
-- 最新代码验证基准：`bcc32084f4701f72484d6ecaebc2ac99d8af911a`（Backend CI #47106100841 直接触发并验证该代码 SHA；后续 docs-only 更新不改变代码验证基准）
+- 最新代码验证基准（本次文档同步前）：`89de777f5565b15c3e0da5876c842b9e11e4ae30`（Backend CI #47112964823、Worker Docker Soak #47112964974 直接触发并验证；后续 docs-only 更新不改变代码验证基准）
 - 文档同步开始前 HEAD：`62a64c307b6202888dee090099fbdf21aa003163`；文档同步产生后续 docs-only commits，CI 需与代码验证 SHA 分开记录
 - 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；新增 OS 子进程 SIGKILL 后 Attempt lease 回收、8 Worker 同任务竞争、8 Worker 并行领取、Outbox 重复发布后的 Worker 单次 claim，以及 Docker Worker + PostgreSQL LISTEN/NOTIFY + Dispatcher 崩溃重发联合故障恢复 E2E。Backend CI #47099053124 success，直接验证 SHA `67244d9aff86a784e7c61ed445312c2262f41615`：主测试集 43 passed / 1 skipped，Docker E2E 1 passed in 12.39s。OpenAPI Contract CI #47085193961 success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。本文件后续 docs-only 更新不改变代码验证 SHA；不得将代码 CI 误称为对文档提交本身的 CI 验收。
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
@@ -290,7 +290,19 @@
 - 每个 Task 明确分配给一个 Worker 的 task_id，避免测试数据库中其他测试遗留的同类型 queued Task 污染本轮结果；共享队列 SKIP LOCKED 竞争语义仍由既有 8 Worker 测试覆盖。
 - 验证 1440/1440 Task 为 succeeded、1440/1440 Attempt 为 succeeded、12 个 Worker 均实际完成 120 次、每个 Task 恰好一个 Attempt、一条初始 Outbox，以及 TaskEvent 序号严格为 [1, 2, 3]（created / started / succeeded）。
 - Backend CI [#47106100841](https://github.com/pengfei-site/GameTest-AI/actions/runs/47106100841) success，直接验证 SHA `bcc32084f4701f72484d6ecaebc2ac99d8af911a`；主测试集 44 passed / 1 skipped；压力阶段 18.04 秒完成 1440 Task，实测 79.84 tasks/s。Ruff format/check、Ruff、mypy、Alembic 空库 upgrade/重复 upgrade/check 和 Docker Worker recovery E2E 均通过。
-- **验证边界：** 本测试是同一 pytest 进程内的 12 个 Worker 实例/独立数据库 Session 压力基线，不等同于 12 个 OS 进程或 Docker 副本；测试调用 claim/finish 生命周期，不执行真实 Provider 网络请求。多进程/多容器长时间 soak、资源饱和、故障期间吞吐和生产容量仍未验收。
+- **验证边界：** 本测试是同一 pytest 进程内的 12 个 Worker 实例/独立数据库 Session 压力基线，不等同于多 OS 进程或 Docker 副本；测试调用 claim/finish 生命周期，不执行真实 Provider 网络请求。多 OS 进程/多容器持续 Soak 已由下方 4.17 的 6 Worker × 600 秒 Docker Soak 验证；资源饱和、饱和期间吞吐和生产容量仍未验收。
+
+
+### 4.17 多 OS 进程 / Docker Worker 多副本 10 分钟 Soak（2026-12-03）
+
+- 测试：`backend/tests/test_worker_docker_soak.py::test_multi_process_multi_container_worker_soak`；独立 workflow 为 [Worker Docker Soak #47112964974](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964974)，精确验证代码 HEAD `89de777f5565b15c3e0da5876c842b9e11e4ae30`，success。
+- 使用 6 个独立 Docker Worker 容器，每个容器运行独立 OS Worker 进程；共享 PostgreSQL 16，启动后逐一验证 6 个 Worker heartbeat 与 6 个 PostgreSQL LISTEN 会话就绪。
+- 持续 600 秒，以 0.25 秒间隔创建任务（2400 Task，4.00 tasks/s），Mock Provider 每次请求延迟 0.35 秒；中途对一个正在执行 Attempt 的 Worker 容器执行 SIGKILL，并使用相同 Worker ID 启动替代容器。
+- Soak 完成 2400/2400 Task succeeded、0 failed、0 queued/running；共 2401 Attempt（2400 succeeded、1 failed，失败 Attempt 对应被强杀任务并由新 Attempt 成功重试）；2401/2401 Outbox dispatched，pending/dispatching=0、failed=0。
+- 性能：claim latency P50/P95/P99 = 65/196/247 ms；end-to-end latency P95 = 579 ms；到达率 4.00 tasks/s，成功完成率 3.99 tasks/s；PostgreSQL 连接峰值 25。
+- 资源采样 Artifact `worker-docker-soak-47112964974`（120 组 Docker stats、20 组数据库连接样本）：单 Worker 容器 CPU 平均约 2.85%、采样最高 26.38%；单容器内存采样范围约 61.38–69.56 MiB。该轮没有达到资源饱和，不可作为 CPU/内存/连接池饱和容量结论。
+- Backend CI [#47112964823](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964823) 同样精确验证该 HEAD，success；Ruff format/check、Ruff、mypy、Alembic 空库迁移、单元/API smoke 与 Docker Worker recovery E2E 全部通过。
+- **验证边界：** 这是真实多 OS 进程、多 Docker 副本的 10 分钟持续负载及单 Worker 强杀/替换恢复证据；Provider 为本地 Mock HTTP 服务，不是生产 Provider。资源饱和、饱和期间吞吐/尾延迟、多个 Worker 同时故障和更长周期生产容量仍未验收。Outbox lease 完整周期仍未真实等待，既有 Outbox lease 到期重发测试仍通过推进数据库时间模拟。
 
 ## 5. CI 与验证证据
 
@@ -369,7 +381,7 @@
 - 已完成一次本地真实 DeepSeek 单任务 E2E；尚未完成生产部署配置下的重复 smoke test、真实故障注入和生产验收。Adapter 协议级错误分类仍由 MockTransport 覆盖。
 - Prometheus exporter / HTTP metrics endpoint 与 Worker heartbeat 已实现并通过 Backend CI；尚未部署 Prometheus Server、scrape 配置、告警规则和通知渠道。
 - 已实现多版本 keyring 装载、批量重加密服务/CLI、Provider credential revoke API 和数据库撤销元数据；生产密钥注入、实际轮换、旧 key 移除、供应商侧撤销和灾备演练仍未执行。
-- 已完成 OS 子进程 SIGKILL 后 Attempt lease 回收、Docker Worker 容器强杀/替换恢复、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒、Dispatcher 在通知提交后崩溃、Outbox lease 到期后由新 Dispatcher 重发，以及重复通知不产生第二个 Attempt 的联合 E2E；8 Worker 并发领取及 Outbox 重复 publish 后 Worker 单次 claim 也已有测试。尚未完成多 Worker 高并发压力测试和 SSE 长连接负载测试。
+- 已完成 OS 子进程 SIGKILL 后 Attempt lease 回收、Docker Worker 容器强杀/替换恢复、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒、Dispatcher 在通知提交后崩溃、Outbox lease 到期后由新 Dispatcher 重发，以及重复通知不产生第二个 Attempt 的联合 E2E；8 Worker 并发领取及 Outbox 重复 publish 后 Worker 单次 claim 也已有测试。12 Worker × 1440 Task 同进程压力基线及 6 Docker Worker × 600 秒多进程 Soak 均已通过（#47106100841、#47112964974）；资源饱和/饱和期间吞吐和 SSE 长连接负载测试仍未完成。
 
 
 ### SecretStore 轮换与 Provider 凭据撤销 CI
@@ -425,6 +437,15 @@
 - 该验证覆盖 OS 子进程 claim 后 SIGKILL 与 lease recovery、小规模 8 Worker 同任务竞争/多任务并行领取，以及 Outbox 重复 publish 后 Worker 只创建一个 Attempt。lease 过期由测试回拨时间模拟；Publisher 为测试替身，不代表 Docker 重启、真实 LISTEN/NOTIFY listener E2E 或完整 lease 等待。
 
 
+### 多 OS 进程 / 多 Docker 副本持续 Soak CI（2026-12-03）
+
+- Worker Docker Soak [#47112964974](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964974)，success，`head_sha=89de777f5565b15c3e0da5876c842b9e11e4ae30`；Backend CI [#47112964823](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964823) 同 SHA success。
+- Soak Job 实际执行步骤包括 Apply database migrations、Build Worker runtime image、Run sustained multi-process multi-container soak、Upload soak metrics and resource samples。
+- Artifact ID `15726935447`，文件 `worker-docker-soak.json`；600 秒窗口内创建 2400 Task，6 个独立 Worker 容器均参与，2400 成功、0 失败、队列清空；运行中 SIGKILL 一个活动 Worker 并替换，1 个旧 Attempt 失败后新 Attempt 成功，最终 2401 Outbox 全部 dispatched。
+- P95 claim 196 ms、P99 247 ms、P95 end-to-end 579 ms、DB 连接峰值 25；资源采样最高 CPU 26.38%、单容器内存 69.56 MiB，未形成资源饱和。
+- **OpenAPI CI 状态：** 当前 HEAD 没有新的 OpenAPI Contract CI run；最新成功仍为 [#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。核对发现该 SHA 与当前 HEAD 的 `docs/openapi-v2.yaml` blob SHA 均为 `f060b62856c732cbf5f91b67dd8c3e96f110f813`，契约文件未变化；OpenAPI workflow 仅在该文件或 workflow 文件变化时触发，因此本次测试代码 HEAD 不会自动触发 OpenAPI CI。
+- **边界：** Mock Provider、单 Worker 容器故障注入、10 分钟窗口；没有资源饱和、真实 Provider、生产集群或 Outbox lease 完整周期等待证据。
+
 ## 6. 剩余实施顺序
 
 以下仅列尚未完成的工作。已交付和已验证内容见第 4、5 节，不在本节重复登记为待办。
@@ -434,7 +455,7 @@
 3. **SecretStore 生产轮换与灾备**：多实例滚动加载完整 keyring、切换 active key、执行 dry-run/批量重加密、验证旧版本密文归零、移除旧 key；演练 Provider 控制台旧凭据撤销和数据库备份恢复。
 4. **Worker / Outbox 故障恢复深化**：
    - 完整 Attempt lease timeout 已由 Backend CI #47101274521 真实等待并通过自动恢复 E2E 验证。
-   - 已完成 12 Worker × 120 轮 / 1440 Task 的 PostgreSQL 并发压力基线（CI #47106100841）；继续补充多 OS 进程/多 Docker 副本长时间 soak、资源饱和和故障期间吞吐验证。
+   - 已完成 12 Worker × 120 轮 / 1440 Task 的 PostgreSQL 并发压力基线（CI #47106100841）；多 OS 进程/多 Docker 副本 10 分钟 Soak 已通过 CI #47112964974；继续补充 CPU/内存/数据库连接池资源饱和、饱和期间吞吐/尾延迟和多 Worker 同时故障验证。
 5. **SSE 可靠性和容量**：验证客户端断线、Last-Event-ID 恢复、长连接资源回收及并发负载。
 6. **收尾验收**：对照字段字典、架构/时序图、OpenAPI、ORM/Migration、Worker Runtime 和生产运行手册完成一致性核验；所有阶段门槛满足后再申请关闭 PR-05。
 
@@ -450,7 +471,7 @@
 - 幂等重复请求返回同一结果；并发同键创建不会产生重复 Analysis / AITask；同 key 不同 payload 返回 409。
 - Outbox 与任务原子提交；Dispatcher claim 后中断、lease 最大次数、双 Dispatcher SKIP LOCKED/活动 lease、OS 子进程 SIGKILL、Docker Worker 容器替换恢复、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒和重复 NOTIFY 不产生重复 Attempt 均已有测试证据。
 - **已完成**完整 Attempt lease timeout 等待：Backend CI #47101274521 的 Docker E2E 真实等待 PostgreSQL Attempt lease 到期后才恢复；Outbox lease 到期重发与真实 listener 的组合 E2E 已由 #47099053124 覆盖，但 Outbox lease 本身仍使用时间推进模拟。
-- 12 Worker × 120 轮 / 1440 Task 高并发压力基线已通过 Backend CI #47106100841；当前为同一 pytest 进程内的独立 Worker 实例，不代表多 OS 进程/多容器长时间 soak 或生产容量验收。
+- 12 Worker × 120 轮 / 1440 Task 同进程高并发基线已通过 Backend CI #47106100841；另有 6 个独立 Docker Worker / OS 进程持续运行 600 秒、2400 Task、单容器 SIGKILL 替换恢复的 Soak（#47112964974）。后者资源未饱和，不代表生产容量或饱和期间吞吐验收。
 - Attempt 重试独立、退避和最大次数生效；TaskEvent 序号唯一且不可修改/删除。
 - RequirementAnalysis 只允许首次 queued/running → succeeded 写入结果；最终化后快照不可修改/删除；成功/失败/取消状态一致。
 - SSE 支持 Last-Event-ID 续传、单调序号、终态关闭和项目级权限隔离；客户端恢复、资源回收和负载测试通过。
@@ -468,11 +489,11 @@
 - 分支：`refactor/v2.0.0-architecture`
 - 阶段：G5 / PR-05 AI Platform & Async Tasks
 - 状态：**进行中，不得关闭**
-- 本轮代码验证基准：`bcc32084f4701f72484d6ecaebc2ac99d8af911a`（新增 12 Worker / 1440 Task 压力测试）；Backend CI #47106100841 直接触发并验证该 SHA。
+- 本轮代码验证基准（文档同步前）：`89de777f5565b15c3e0da5876c842b9e11e4ae30`；Backend CI #47112964823 与 Worker Docker Soak #47112964974 均直接验证该 SHA。
 - 文档同步前最近一次分支 HEAD：`deac741317b7c6807f6c72ea63676ab36ed99515`（已包含本实施记录、Worker Runtime 和总计划的压力测试文档同步前序提交；本次更新继续产生 docs-only commit）。
 - 最新 Backend CI：[#47106100841](https://github.com/pengfei-site/GameTest-AI/actions/runs/47106100841)，success；主测试集 44 passed / 1 skipped；12 Worker × 120 轮 / 1440 Task 全部完成，压力阶段 18.04s、79.84 tasks/s；Docker Worker recovery E2E、Ruff format/check、Ruff、mypy、Alembic upgrade/重复 upgrade/check 均通过。
 - 先前 Attempt lease 真实等待证据仍为 Backend CI [#47101274521](https://github.com/pengfei-site/GameTest-AI/actions/runs/47101274521)，success；Docker E2E 1 passed in 41.84s。OpenAPI Contract CI [#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success。
-- OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success；验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。
+- OpenAPI Contract CI 最新成功：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`；当前 HEAD 的 OpenAPI 文件 blob SHA 与该验证提交一致（`f060b62856c732cbf5f91b67dd8c3e96f110f813`），本次无新 OpenAPI workflow run。
 - 重要可信度边界：以上 CI 验证代码 SHA，不代表后续 docs-only HEAD 本身运行过 CI。新会话必须重新读取分支 HEAD、最近提交、文件变更和最新 workflow，不得沿用本节 SHA 作为实时状态。
 
 ### 8.2 已交付与已验证摘要
@@ -487,7 +508,7 @@
 
 ### 8.3 下一步执行顺序
 
-1. 已完成 12 Worker × 120 轮 / 1440 Task 的高并发压力基线；下一步补充多 OS 进程/多 Docker 副本长时间 soak、资源饱和和故障期间吞吐验证。
+1. 已完成 12 Worker × 1440 Task 同进程高并发基线，以及 6 个 Docker Worker × 600 秒多进程 Soak（#47112964974）；下一步补充 CPU/内存/数据库连接池饱和和饱和/故障期间吞吐验证。
 2. 完成 Prometheus Server / 告警联调、生产 SecretStore 轮换与灾备演练、真实 Provider 生产验收。
 3. 完成 SSE 断线恢复、长连接资源回收和负载测试。
 4. 每次实现和验证结果都同步更新本记录第 4、5、6、7 节及受影响的架构/数据/API/运行文档；PR-05 阶段最终关闭时再按总计划第 12 节核验并更新本节交接快照。
@@ -504,4 +525,4 @@
 >
 > 已完成 Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、Worker / Dispatcher、SSE 首版、多版本 SecretStore keyring / re-encryption / credential revoke、Worker heartbeat / metrics endpoint，以及 OS SIGKILL、8 Worker 小规模并发、Outbox duplicate publish 幂等、Docker 容器替换恢复、PostgreSQL listener 断线重连和重复通知测试。Attempt lease 完整 30 秒周期真实等待及自动回收已由 Backend CI #47101274521 覆盖；Outbox lease 到期仍通过数据库时间推进模拟，尚未等待完整 Outbox lease 周期。
 >
-> 12 Worker × 120 轮 / 1440 Task 的高并发压力基线已由 Backend CI #47106100841 通过（18.04s、79.84 tasks/s）。下一步按第 6 节补充多 OS 进程/多 Docker 副本长时间 soak、资源饱和和故障期间吞吐验证；随后完成 Prometheus 告警联调、生产密钥轮换和灾备演练、真实 Provider 生产验收及 SSE 长连接负载测试。每次代码/测试结果变更都同步本实施记录和受影响文档。阶段结束时严格执行总计划第 12 节：重新读取 HEAD 和最新 CI，更新总计划与本记录，并在本记录第 8 节更新交接摘要和下一聊天提示。
+> 12 Worker × 120 轮 / 1440 Task 的同进程高并发压力基线已由 Backend CI #47106100841 通过（18.04s、79.84 tasks/s）；6 个独立 Docker Worker / OS 进程的 600 秒持续 Soak 已由 #47112964974 通过（2400 Task 全成功、单容器强杀替换恢复）。下一步按第 6 节补充资源饱和和饱和期间吞吐/尾延迟验证；随后完成 Prometheus 告警联调、生产密钥轮换和灾备演练、真实 Provider 生产验收及 SSE 长连接负载测试。每次代码/测试结果变更都同步本实施记录和受影响文档。阶段结束时严格执行总计划第 12 节：重新读取 HEAD 和最新 CI，更新总计划与本记录，并在本记录第 8 节更新交接摘要和下一聊天提示。
