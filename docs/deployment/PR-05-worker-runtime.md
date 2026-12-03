@@ -106,3 +106,30 @@ Outbox Dispatcher 的 attempt_count 以领取次数（claim）计数，而不是
 ## 当前边界
 
 本运行入口首期接通 RequirementAnalysis + OpenAI-compatible Chat Completions。尚未接入外部消息代理、Prometheus 指标端点、自动密钥轮换/凭据撤销控制面或多 Provider 专用协议。当前监控依赖结构化日志和 PostgreSQL 查询。生产启用前需配置真实 Provider 凭据，并执行一次端到端调用、故障注入和密钥灾备演练。
+
+## 故障恢复状态矩阵（2026-12-03）
+
+下表区分 Outbox 投递状态、AITask 执行状态、Attempt 执行状态和客户端 SSE 状态。它们是独立生命周期，不能用一个“任务失败”概括所有故障。
+
+| 故障 / 触发条件 | OutboxEvent | AITask | AITaskAttempt | 恢复动作 / 证据边界 |
+|---|---|---|---|---|
+| NOTIFY 丢失或 LISTEN 连接断开 | 保持 pending/dispatching，按自身 lease 规则处理 | queued 不变 | 尚未领取时不存在新 Attempt | Listener 自动重连；Worker DB polling 补偿；Dispatcher 仍独立轮询 Outbox。通知不承担持久化 |
+| Dispatcher 在 claim 提交前退出 | claim 未提交，原状态不变 | queued | 不变 | 后续 Dispatcher 正常 claim；不消耗已提交 claim 次数 |
+| Dispatcher 在 claim 提交后、Publisher 前退出 | dispatching，保留 attempt_count 与 lease_until | queued | 不变 | lease 到期后重领；该次 claim 已计数 |
+| Publisher 可重试错误 | 清 lease，按退避更新 next_attempt_at；达到上限则 failed | queued，等待重投；耗尽时若仍 queued 则 failed | 不变 | 至少一次投递；失败次数上限以 claim 计数，终态写 task.dispatch_failed |
+| Publisher 成功 | dispatched，记录 dispatched_at 并清理 lease | queued，等待 Worker claim | 不变 | NOTIFY 仅唤醒 Worker；Worker 也可通过 polling 发现任务 |
+| Worker claim 任务后进程崩溃 / 心跳停止 | 通常已 dispatched；不承担 Attempt 恢复 | running 或 cancel_requested，等待 lease 回收 | running，heartbeat/lease 过期 | 新 Worker recover_expired_leases；关闭旧 Attempt，追加 task.lease_expired，按 max_attempts 决定重排或失败 |
+| Provider 超时、网络错误、429 / 5xx | 由 Worker 创建 retry Outbox（如适用） | 先回到 queued 并设置 available_at；超过上限转 failed | 当前 Attempt failed | 指数退避；新重试创建新 Attempt；不覆盖历史 |
+| Provider 401/403、无效请求或不可重试响应 | 不再安排重试投递（已投递记录保持历史状态） | failed | failed | 记录稳定错误码和脱敏错误信息；不记录 Provider 原始响应或密钥 |
+| 用户取消 queued 任务 | 尚未投递的 Outbox 被抑制/取消后续投递 | cancelled | 无活动 Attempt | 同事务完成状态与 task.cancelled 事件；后续 Dispatcher 不应执行该任务 |
+| 用户取消 running 任务 | 已投递 Outbox 保留历史事实 | cancel_requested，进入协作式停止 | 当前 Attempt 在安全检查点结束为 cancelled | Provider HTTP 请求可能无法即时中止；结果按取消语义处理，不保证供应商侧停止计费 |
+| SSE 客户端断线 / 浏览器关闭 | 不变 | 不变 | 不变 | 任务继续运行；客户端以 Last-Event-ID 重新连接并从持久化 TaskEvent 补读 |
+| API 进程重启 | 不变 | 不变 | 不变 | SSE 连接重建；任务与事件从 PostgreSQL 恢复，不依赖 API 内存 |
+
+### 状态矩阵的使用规则
+
+1. Outbox failed 不等同于所有任务均失败：只有关联 AITask 仍为 queued 时，Dispatcher 才同步将任务置为 failed 并追加 task.dispatch_failed；若任务已离开 queued，不覆盖其既有状态。
+2. Attempt failed 不必然意味着 AITask failed：可重试错误会结束当前 Attempt、安排新 Attempt 并使任务重新 queued。
+3. Attempt lease 到期与 Outbox lease 到期是两个独立回收器：前者恢复执行权，后者恢复投递权。
+4. cancel_requested 是请求态，不是终态；SSE 断线不是取消请求。
+5. 当前 CI 覆盖 Dispatcher claim 后进程中断模拟、lease 最大次数、SKIP LOCKED 与活动 lease 并发保护；独立 OS 进程强杀、容器重启、多 Worker 压力和生产监控尚未完成。
