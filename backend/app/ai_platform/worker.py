@@ -48,14 +48,64 @@ class OutboxDispatcher:
         now = datetime.now(UTC)
         async with self.session_factory() as session:
             async with session.begin():
-                result = await session.execute(
+                exhausted_result = await session.execute(
                     select(OutboxEvent)
                     .where(
+                        OutboxEvent.attempt_count >= self.max_attempts,
                         or_(
                             (OutboxEvent.status == "pending")
                             & (OutboxEvent.next_attempt_at <= now),
-                            (OutboxEvent.status == "dispatching") & (OutboxEvent.lease_until < now),
+                            (OutboxEvent.status == "dispatching")
+                            & (OutboxEvent.lease_until.is_not(None))
+                            & (OutboxEvent.lease_until <= now),
+                        ),
+                    )
+                    .order_by(OutboxEvent.next_attempt_at, OutboxEvent.created_at)
+                    .limit(batch_size)
+                    .with_for_update(skip_locked=True)
+                )
+                for exhausted_event in exhausted_result.scalars():
+                    exhausted_event.status = "failed"
+                    exhausted_event.lease_until = None
+                    exhausted_event.last_error = "MAX_ATTEMPTS_EXCEEDED"
+                    task = await session.scalar(
+                        select(AITask)
+                        .where(AITask.id == exhausted_event.task_id)
+                        .with_for_update()
+                    )
+                    if task is not None and task.status == "queued":
+                        task.status = "failed"
+                        task.finished_at = now
+                        task.error_code = "OUTBOX_DELIVERY_FAILED"
+                        task.error_message = "Task could not be dispatched"
+                        last_sequence = int(
+                            await session.scalar(
+                                select(
+                                    func.coalesce(func.max(AITaskEvent.sequence_no), 0)
+                                ).where(AITaskEvent.task_id == task.id)
+                            )
+                            or 0
                         )
+                        session.add(
+                            AITaskEvent(
+                                task_id=task.id,
+                                sequence_no=last_sequence + 1,
+                                event_type="task.dispatch_failed",
+                                payload={"error_code": "OUTBOX_DELIVERY_FAILED"},
+                            )
+                        )
+
+                result = await session.execute(
+                    select(OutboxEvent)
+                    .where(
+                        OutboxEvent.attempt_count < self.max_attempts,
+                        or_(
+                            (OutboxEvent.status == "pending")
+                            & (OutboxEvent.next_attempt_at <= now),
+                            (OutboxEvent.status == "dispatching")
+                            & (OutboxEvent.lease_until.is_not(None))
+                            & (OutboxEvent.lease_until <= now),
+                        ),
                     )
                     .order_by(OutboxEvent.next_attempt_at, OutboxEvent.created_at)
                     .limit(batch_size)
