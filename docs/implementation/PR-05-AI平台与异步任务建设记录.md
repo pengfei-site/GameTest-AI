@@ -264,7 +264,7 @@
 
 #### 4.14.4 阶段交接记录
 
-已按总计划第 12 节形成独立交接记录：[`PR-05-文档同步阶段交接记录.md`](./PR-05-文档同步阶段交接记录.md)。记录包含三批文档同步清单、当前架构与数据不变量、CI SHA 区分、PR-05 未完成项及可复制的新聊天启动提示。新会话必须重新读取 GitHub 当前 HEAD 与最新 CI，不得沿用交接记录中的 SHA 作为实时状态。
+本实施记录第 8 节作为 PR-05 唯一阶段交接入口，集中维护当前进度、CI 证据、未完成项、下一步建议和可复制的新聊天启动提示；不另设内容重复的独立交接文件。
 
 
 
@@ -386,31 +386,82 @@
 
 ## 6. 剩余实施顺序
 
-1. 在生产/部署配置的安全环境补充真实 Provider 端点验收，验证认证失败、限流、超时和网络重试；本地 Compose 环境已完成一次 DeepSeek 正常请求 E2E，不重复计作生产验收。
-2. 在目标环境部署 Prometheus Server，配置 scrape token、网络隔离、告警规则和通知渠道；代码已提供 Worker 进程心跳与数据库指标端点，但生产阈值、Provider 错误率/SSE 连接指标和告警联调仍需完成。
-3. 在真实部署环境执行 SecretStore 多版本密钥轮换、旧 key 移除、Provider 控制台凭据撤销与数据库灾备恢复演练；代码层 revoke/rotate 控制面已实现，需完成运维验收。
-4. 在现有 Dispatcher 行锁/活动 lease 并发测试、OS 子进程强杀后 Attempt lease 恢复、8 Worker 并发领取和重复 Outbox publish 后 Worker 单次 claim 测试基础上，继续完成 Docker 容器重启、多 Worker 高并发压力、真实 PostgreSQL LISTEN/NOTIFY listener 重复投递端到端和完整 retry/backoff 故障注入。
-5. 完成 SSE 客户端断线重连、Last-Event-ID 恢复、长连接资源回收和负载测试。
-6. 完成 PR-05 字段字典、架构/时序图、生产运行手册和阶段验收；在上述门槛通过前不将 PR-05 标记完成。
+以下仅列尚未完成的工作。已交付和已验证内容见第 4、5 节，不在本节重复登记为待办。
+
+1. **真实 Provider 生产验收**：在目标部署环境验证真实 Provider 认证、限流、超时、网络重试、凭据撤销后的行为；本地 DeepSeek 成功请求不等于生产验收。
+2. **生产监控联调**：部署 Prometheus Server，配置 scrape token、网络隔离、告警规则和通知渠道；补齐生产阈值，以及 Provider 错误率、SSE 连接等尚未导出的指标。
+3. **SecretStore 生产轮换与灾备**：多实例滚动加载完整 keyring、切换 active key、执行 dry-run/批量重加密、验证旧版本密文归零、移除旧 key；演练 Provider 控制台旧凭据撤销和数据库备份恢复。
+4. **Worker / Outbox 故障恢复深化**：
+   - 实际等待完整 Attempt lease timeout，不再通过回拨数据库时间模拟到期。
+   - 构造 Dispatcher 发布后进程崩溃、Outbox lease 到期、重新发布，并通过真实 PostgreSQL LISTEN/NOTIFY listener 验证重复发布与 Worker 幂等领取的联合 E2E。
+   - 执行多 Worker 高并发压力 / soak 测试；当前 8 Worker 场景仅证明小规模并发正确性。
+5. **SSE 可靠性和容量**：验证客户端断线、Last-Event-ID 恢复、长连接资源回收及并发负载。
+6. **收尾验收**：对照字段字典、架构/时序图、OpenAPI、ORM/Migration、Worker Runtime 和生产运行手册完成一致性核验；所有阶段门槛满足后再申请关闭 PR-05。
 
 ## 7. 阶段验收门槛
 
-- 空 PostgreSQL 16 数据库可升级到 head，重复升级无变化，Alembic check 干净。
-- SecretStore 正常加解密、错误密钥/篡改密文/缺失密钥 fail closed；多版本 keyring、旧版本读取、重加密与数据库批处理均有测试；生产密钥注入/轮换/旧 key 移除和备份恢复演练仍需真实环境验收。
+- PostgreSQL 16 空库可升级到 head，重复升级无变化，Alembic check 干净。
+- SecretStore 加解密、篡改/错误密钥/缺失密钥 fail closed、多版本 keyring、旧版本读取、批量重加密和 Provider credential revoke 均有代码与 CI 证据；生产多实例轮换、旧 key 移除和灾备恢复仍须真实环境验收。
 - Prompt 发布后不可变；任务执行使用创建时冻结的 Provider endpoint、Model 参数和 Prompt Version。
-- Provider Config disabled 与 credential revoke 语义分离；撤销阻止后续新执行（含已排队快照），替换凭据显式清除撤销状态；在途请求和供应商侧 key 撤销边界已记录。
-- Provider Adapter 覆盖成功、认证、限流、客户端错误、服务端错误、网络异常和无效响应；网络调用不持有数据库事务。
-- Worker 进程级心跳与 Attempt heartbeat/lease 分离；内部 Prometheus endpoint 需强 Token 保护，导出任务、Outbox、lease、Worker liveness 和凭据撤销指标。
+- Provider Config disabled 与 credential revoke 语义分离；撤销阻止撤销后开始的新执行（包括已排队快照），替换凭据显式清除撤销状态；在途 HTTP 请求和供应商侧 key 撤销边界已记录。
+- Provider Adapter 覆盖成功、认证、限流、客户端错误、服务端错误、网络异常和无效响应；网络调用不持有数据库事务；真实 Provider 生产验收单独记录。
+- Worker 进程 heartbeat 与 Attempt heartbeat/lease 分离；内部 Prometheus endpoint 有强 Token 保护；生产 Prometheus Server、scrape、告警和通知渠道联调通过。
 - 同租户隔离、跨租户外键拒绝；配置读写权限符合 RBAC。
-- 幂等重复请求返回同一结果；并发同键创建不会产生重复 Analysis / AITask；同 key 不同 payload 409。
-- Outbox 与任务原子提交；已通过 Dispatcher claim 后中断、lease 到期重领上限、双 Dispatcher SKIP LOCKED/活动 lease 防重复领取、OS 子进程 SIGKILL、Docker Worker 容器替换恢复及 LISTEN/NOTIFY listener 断线/重连/重复通知 E2E；Docker 测试通过回拨时间模拟 lease 过期，不代表完整 lease 等待。真实 Dispatcher 崩溃后 Outbox 重复 publish + listener 联合 E2E 与多 Worker 高并发压力仍待完成。
+- 幂等重复请求返回同一结果；并发同键创建不会产生重复 Analysis / AITask；同 key 不同 payload 返回 409。
+- Outbox 与任务原子提交；Dispatcher claim 后中断、lease 最大次数、双 Dispatcher SKIP LOCKED/活动 lease、OS 子进程 SIGKILL、Docker Worker 容器替换恢复、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒和重复 NOTIFY 不产生重复 Attempt 均已有测试证据。
+- **仍需补齐**完整 lease timeout 等待，以及 Dispatcher 发布后崩溃 + Outbox lease 到期重发 + 真实 listener 的组合 E2E；现有 Docker/OS 强杀测试通过推进数据库时间模拟 lease 到期，不等于完整等待。
+- 多 Worker 高并发压力 / soak 尚未完成；当前 8 Worker 测试仅为小规模并发正确性验证。
 - Attempt 重试独立、退避和最大次数生效；TaskEvent 序号唯一且不可修改/删除。
 - RequirementAnalysis 只允许首次 queued/running → succeeded 写入结果；最终化后快照不可修改/删除；成功/失败/取消状态一致。
-- SSE 支持 Last-Event-ID 续传、单调序号、终态关闭和项目级权限隔离。
-- Ruff、mypy、pytest、Backend CI、OpenAPI CI 通过；生产 Provider、密钥轮换、监控与故障注入另行完成运行验收。
+- SSE 支持 Last-Event-ID 续传、单调序号、终态关闭和项目级权限隔离；客户端恢复、资源回收和负载测试通过。
+- Ruff、mypy、pytest、Backend CI、OpenAPI CI 通过；生产 Provider、密钥轮换、监控和故障注入的运行验收另行完成。
+- 以上门槛全部满足前，PR-05 保持进行中，不得关闭。
 
-## 8. 阶段交接
+## 8. 阶段交接与新聊天启动提示
 
-本阶段结束时按总计划第 12 节强制执行：回读 GitHub HEAD、最新 CI、更新总计划与本记录、写交接记录及新聊天提示。新会话必须重新读取仓库状态。当前阶段仍在进行中，不得将 PR-05 标记完成。
+> 本节是 PR-05 当前唯一的交接记录和新会话入口。阶段交接与实施事实统一维护在本文件，避免把“已交付记录”和“交接记录”拆成两份互相漂移的文档。
 
+### 8.1 当前交接快照
 
+- 项目：GameTest AI V2.0.0
+- 仓库：`pengfei-site/GameTest-AI`
+- 分支：`refactor/v2.0.0-architecture`
+- 阶段：G5 / PR-05 AI Platform & Async Tasks
+- 状态：**进行中，不得关闭**
+- 本次文档合并前回读 HEAD：`5c1c007cdfc91f8ea377e16a7c44289a2fbf766f`（docs-only：`docs/implementation/PR-05-文档同步阶段交接记录.md`）
+- 最新代码验证基准：`862cc26a41a4eaaeff6f32de8c2a3d33a8af23ae`
+- Backend CI：[#47094222326](https://github.com/pengfei-site/GameTest-AI/actions/runs/47094222326)，success；workflow 触发 SHA `5fa0a183b69fe520c8f8cc67f020d0c6b4555fa5`，CI 自动格式化后代码基准为上列 SHA；主测试集 43 passed / 1 skipped，Docker + PostgreSQL LISTEN/NOTIFY 联合 E2E 1 passed in 10.25s。
+- OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success；验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。
+- 重要可信度边界：以上 CI 验证代码 SHA，不代表后续 docs-only HEAD 本身运行过 CI。新会话必须重新读取分支 HEAD、最近提交、文件变更和最新 workflow，不得沿用本节 SHA 作为实时状态。
+
+### 8.2 已交付与已验证摘要
+
+1. Provider / Model / Prompt 配置 API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、AITask / Attempt / TaskEvent / Outbox / Idempotency、Worker / Dispatcher、SSE 首版已交付。
+2. SecretStore 已支持多版本 keyring、active key version、批量凭据重加密 CLI；Provider credential revoke 控制面和 Migration 0011 已交付。生产多实例轮换、旧 key 移除及灾备演练未完成。
+3. Worker heartbeat、受 Token 保护的 Prometheus metrics endpoint 和 Migration 0012 已交付；Prometheus Server、scrape、告警及通知渠道尚未完成生产联调。
+4. OS 子进程 SIGKILL lease recovery、8 Worker 小规模并发、Outbox 重复 publish 后 Worker 单次 claim 已有 CI 证据。
+5. Docker Worker 容器强杀/替换、PostgreSQL listener server-side termination 后自动重连、真实 Outbox 通知唤醒、重复 NOTIFY 不创建第二个 Attempt 已通过联合 E2E。
+6. Docker/OS 强杀测试通过父进程推进数据库时间模拟 lease 到期，没有等待完整 lease timeout；真实 Dispatcher 发布后崩溃、Outbox lease 到期重发与 listener 的组合链路仍待验证。
+
+### 8.3 下一步执行顺序
+
+1. 优先完成 Dispatcher 发布后崩溃 + Outbox lease 到期重发 + 真实 LISTEN/NOTIFY listener 联合 E2E。
+2. 增加真实等待完整 Attempt lease timeout 的测试。
+3. 执行多 Worker 高并发压力 / soak。
+4. 完成 Prometheus Server / 告警联调、生产 SecretStore 轮换与灾备演练、真实 Provider 生产验收。
+5. 完成 SSE 断线恢复、长连接资源回收和负载测试。
+6. 每次实现和验证结果都同步更新本记录第 4、5、6、7 节及受影响的架构/数据/API/运行文档；PR-05 阶段最终关闭时再按总计划第 12 节核验并更新本节交接快照。
+
+### 8.4 新聊天启动提示
+
+在同一 Project 中开启新聊天后，复制以下提示：
+
+> 继续 GameTest AI V2.0.0 项目。请先读取当前 Project 历史和 GitHub 仓库 pengfei-site/GameTest-AI，核对分支 refactor/v2.0.0-architecture 的最新 HEAD、最近提交、文件变更、Backend CI 和 OpenAPI CI；不要信任本提示或历史记录中的 SHA，必须重新核对 workflow 的 head_sha 是否等于当前 HEAD。
+>
+> 先阅读 docs/V2.0 实际建设总计划与交付管理规范.md 第 12 节，以及 docs/implementation/PR-05-AI平台与异步任务建设记录.md 第 1～8 节；再核对 ADR-020、整体架构、领域模型、字段字典、核心 API 契约、ORM/Alembic 拆分、SecretStore、local Provider E2E 和 Worker Runtime 文档。PR-05 的实施、未完成项、阶段交接和新聊天提示统一以 PR-05-AI平台与异步任务建设记录.md 为准，不再寻找独立的 PR-05 文档同步交接文件。
+>
+> 当前仍处于 G5 / PR-05，必须保持进行中，不得标记完成。核心不变量：PostgreSQL 是 AITask、Attempt、TaskEvent、OutboxEvent 的持久化事实来源；AITask.status 是执行状态权威；每次重试创建新 Attempt；TaskEvent append-only；Outbox 与任务创建同事务；Dispatcher 至少一次投递；LISTEN/NOTIFY 只用于唤醒，数据库 polling 是可靠回退；SSE 与 Worker 通知通道相互独立。
+>
+> 已完成 Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、Worker / Dispatcher、SSE 首版、多版本 SecretStore keyring / re-encryption / credential revoke、Worker heartbeat / metrics endpoint，以及 OS SIGKILL、8 Worker 小规模并发、Outbox duplicate publish 幂等、Docker 容器替换恢复、PostgreSQL listener 断线重连和重复通知测试。Docker/OS 强杀测试通过推进数据库时间模拟 lease 到期，不代表完整 lease timeout。
+>
+> 下一步优先实现 Dispatcher 发布后崩溃 + Outbox lease 到期重发 + 真实 listener 联合 E2E，然后完成完整 lease 等待、多 Worker 高并发压力 / soak、Prometheus 告警联调、生产密钥轮换和灾备演练、真实 Provider 生产验收及 SSE 长连接负载测试。每次代码/测试结果变更都同步本实施记录和受影响文档。阶段结束时严格执行总计划第 12 节：重新读取 HEAD 和最新 CI，更新总计划与本记录，并在本记录第 8 节更新交接摘要和下一聊天提示。
