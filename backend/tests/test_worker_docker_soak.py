@@ -130,8 +130,8 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         pytest.fail("AI_WORKER_DOCKER_TEST_IMAGE must name the prebuilt backend image")
     worker_count = int(os.getenv("AI_WORKER_DOCKER_SOAK_WORKERS", "6"))
     duration_seconds = int(os.getenv("AI_WORKER_DOCKER_SOAK_DURATION_SECONDS", "600"))
-    task_interval_seconds = float(os.getenv("AI_WORKER_DOCKER_SOAK_TASK_INTERVAL_SECONDS", "0.5"))
-    provider_delay_seconds = float(os.getenv("AI_WORKER_DOCKER_SOAK_PROVIDER_DELAY_SECONDS", "0.2"))
+    task_interval_seconds = float(os.getenv("AI_WORKER_DOCKER_SOAK_TASK_INTERVAL_SECONDS", "0.25"))
+    provider_delay_seconds = float(os.getenv("AI_WORKER_DOCKER_SOAK_PROVIDER_DELAY_SECONDS", "0.35"))
     assert 2 <= worker_count <= 16
     assert 60 <= duration_seconds <= 1800
     assert 0.1 <= task_interval_seconds <= 5
@@ -268,6 +268,10 @@ async def test_multi_process_multi_container_worker_soak() -> None:
 
         # Require every independent process to register its process heartbeat and LISTEN session.
         readiness_deadline = time.monotonic() + 90
+        listener_application_names = [
+            "gametest-ai-listener-" + hashlib.sha256(worker_id.encode("utf-8")).hexdigest()[:16]
+            for worker_id in worker_ids
+        ]
         while time.monotonic() < readiness_deadline:
             async with factory() as session:
                 active_workers = int(
@@ -285,10 +289,10 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                     await session.scalar(
                         text(
                             "SELECT count(*) FROM pg_stat_activity "
-                            "WHERE application_name LIKE :prefix "
+                            "WHERE application_name = ANY(CAST(:names AS text[])) "
                             "AND datname = current_database()"
                         ),
-                        {"prefix": f"gametest-ai-listener-%"},
+                        {"names": listener_application_names},
                     )
                     or 0
                 )
@@ -335,6 +339,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         soak_started_at = time.monotonic()
         producer_deadline = soak_started_at + duration_seconds
         next_task_at = soak_started_at
+        next_stats_at = soak_started_at
         task_index = 0
         crash_deadline = soak_started_at + duration_seconds / 2
         while time.monotonic() < producer_deadline:
@@ -372,7 +377,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                         )
                         crash_replacement_started = True
 
-            if int(now - soak_started_at) % 30 == 0:
+            if now >= next_stats_at:
                 stats = _docker(
                     "stats",
                     "--no-stream",
@@ -387,6 +392,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                             sample_stats.append(json.loads(line))
                         except json.JSONDecodeError:
                             continue
+                next_stats_at += 30
             await asyncio.sleep(0.1)
 
         # Drain queued work after the fixed-duration arrival window.
@@ -463,7 +469,10 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             "workers": worker_count,
             "duration_seconds": duration_seconds,
             "elapsed_seconds": round(elapsed, 2),
+            "arrival_window_seconds": duration_seconds,
             "tasks_created": len(task_ids),
+            "arrival_rate_tasks_per_second": round(len(task_ids) / duration_seconds, 2),
+            "completion_rate_tasks_per_second": round(succeeded / elapsed, 2) if elapsed else 0,
             "tasks_succeeded": succeeded,
             "tasks_failed": failed,
             "tasks_queued_or_running": queued_or_running,
