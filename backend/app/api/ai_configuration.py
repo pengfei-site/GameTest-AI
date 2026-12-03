@@ -138,6 +138,7 @@ def _provider(item: AIProviderConfig) -> dict[str, object]:
         "base_url": item.base_url,
         "status": item.status,
         "credential_configured": bool(item.credential_secret_ref),
+        "credential_revoked_at": item.credential_revoked_at,
         "created_by": item.created_by,
         "created_at": item.created_at,
         "updated_at": item.updated_at,
