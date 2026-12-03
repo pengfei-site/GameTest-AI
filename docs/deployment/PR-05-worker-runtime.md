@@ -186,3 +186,9 @@ Backend CI #47090328503 新增两组 PostgreSQL 并发测试：
 2. 8 个 Worker 并行领取 8 个独立 AITask，所有 task_id 唯一覆盖，每个任务仅创建一个 Attempt。
 
 该结果验证小规模并发正确性，不代表高吞吐压力、长时间 soak、多容器编排或生产容量验收。
+
+## Outbox 重复发布后的 Worker 幂等领取验证（2026-12-03）
+
+Backend CI #47090878635 模拟 Dispatcher 已发布通知、但在更新 Outbox dispatched 状态前进程崩溃。Outbox lease 到期后再次发布同一 task_id，Worker 第二次 claim 因任务已处于 running 而返回 None；最终 Outbox attempt_count=2 / dispatched，AITask 仅有一个 Attempt。
+
+该测试验证 at-least-once 重复发布下的数据库领取幂等；仍需真实 PostgreSQL LISTEN/NOTIFY listener 与 Worker 进程组合的断线、重连、重复通知端到端验证。
