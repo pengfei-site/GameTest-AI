@@ -30,9 +30,9 @@ from app.infrastructure.db.session import create_engine, create_session_factory
 
 @pytest.mark.asyncio
 async def test_multi_worker_concurrent_claim_soak() -> None:
-    """验证 12 个独立 Worker 连续多轮并发领取与完成任务，且不丢失或重复创建 Attempt。"""
+    """验证 12 个独立 Worker 连续 120 轮并发领取与完成任务，且不丢失或重复创建 Attempt。"""
     worker_count = 12
-    rounds = 24
+    rounds = 120
     task_count = worker_count * rounds
     suffix = uuid4().hex[:12]
     engine = create_engine(get_settings())
