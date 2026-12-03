@@ -102,10 +102,12 @@ class AIConfigurationService:
         credentials: dict[str, object] | None = None,
     ) -> AIProviderConfig:
         provider = await self.session.scalar(
-            select(AIProviderConfig).where(
+            select(AIProviderConfig)
+            .where(
                 AIProviderConfig.id == provider_config_id,
                 AIProviderConfig.organization_id == organization_id,
             )
+            .with_for_update()
         )
         if provider is None:
             raise HTTPException(status_code=404, detail="Provider configuration not found")
