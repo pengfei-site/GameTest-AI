@@ -83,9 +83,7 @@ class TestPointTaskExecutor:
         def replace(match: re.Match[str]) -> str:
             key = match.group(1)
             if key not in values:
-                raise ProviderResponseError(
-                    f"Prompt contains an unsupported variable: {key}"
-                )
+                raise ProviderResponseError(f"Prompt contains an unsupported variable: {key}")
             return values[key]
 
         rendered = cls._VARIABLE.sub(replace, template)
@@ -104,7 +102,9 @@ class TestPointTaskExecutor:
 
         collection = payload.get("test_point_collection", payload)
         if not isinstance(collection, dict):
-            raise ProviderResponseError("AI model response must contain a TestPointCollection object")
+            raise ProviderResponseError(
+                "AI model response must contain a TestPointCollection object"
+            )
         if not isinstance(collection.get("module"), str) or not isinstance(
             collection.get("points"), list
         ):
@@ -131,9 +131,7 @@ class TestPointTaskExecutor:
                 retryable=False,
             )
         missing = [
-            field
-            for field in self._REQUIRED_SNAPSHOT_FIELDS
-            if field not in execution_snapshot
+            field for field in self._REQUIRED_SNAPSHOT_FIELDS if field not in execution_snapshot
         ]
         if missing:
             raise ProviderExecutionError(

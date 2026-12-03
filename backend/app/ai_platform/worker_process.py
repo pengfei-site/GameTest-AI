@@ -12,7 +12,6 @@ from app.ai_platform.execution import (
     RequirementAnalysisTaskExecutor,
 )
 from app.ai_platform.secrets import create_secret_store
-from app.test_points.execution import TestPointTaskExecutor
 from app.ai_platform.worker import (
     AITaskRuntime,
     AITaskWorker,
@@ -25,6 +24,7 @@ from app.ai_platform.worker_heartbeat import run_worker_heartbeat
 from app.core.config import get_settings
 from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
+from app.test_points.execution import TestPointTaskExecutor
 
 
 async def run_worker_process() -> None:

@@ -52,12 +52,14 @@ def snapshot() -> dict[str, object]:
                 "rule_text": "A player can claim a daily reward once per day.",
             }
         ],
-        "analysis_result": {"business_rules": [
-            {
-                "rule_id": "R1",
-                "rule_text": "A player can claim a daily reward once per day.",
-            }
-        ]},
+        "analysis_result": {
+            "business_rules": [
+                {
+                    "rule_id": "R1",
+                    "rule_text": "A player can claim a daily reward once per day.",
+                }
+            ]
+        },
     }
     return {
         "business_type": "test_point_generation",
@@ -112,9 +114,7 @@ def _collection() -> dict[str, object]:
 def test_render_prompt_substitutes_frozen_context_and_options(
     snapshot: dict[str, object],
 ) -> None:
-    rendered = TestPointTaskExecutor._render_prompt(
-        str(snapshot["prompt_text"]), snapshot
-    )
+    rendered = TestPointTaskExecutor._render_prompt(str(snapshot["prompt_text"]), snapshot)
 
     assert "{{" not in rendered
     assert '"rule_id":"R1"' in rendered
