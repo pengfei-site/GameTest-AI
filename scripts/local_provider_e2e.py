@@ -182,6 +182,56 @@ def check_database_consistency(
     print("[验收] AITask / Attempt / Outbox / IdempotencyRecord 数据一致")
 
 
+def bootstrap_local_test_user(args: argparse.Namespace) -> None:
+    bootstrap_source = """
+import asyncio
+import os
+from datetime import UTC, datetime
+from sqlalchemy import select
+from app.core.config import get_settings
+from app.identity.models import User
+from app.identity.service import hash_password
+from app.infrastructure.db.session import create_engine, create_session_factory
+
+async def main():
+    settings = get_settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    try:
+        email = os.environ["E2E_EMAIL"].strip().casefold()
+        password = os.environ["E2E_PASSWORD"]
+        async with factory() as session:
+            user = await session.scalar(select(User).where(User.email_normalized == email))
+            if user is None:
+                session.add(User(
+                    email_normalized=email,
+                    password_hash=hash_password(password),
+                    display_name="Local Provider E2E User",
+                    status="active",
+                    email_verified_at=datetime.now(UTC),
+                ))
+                await session.commit()
+    finally:
+        await engine.dispose()
+
+asyncio.run(main())
+"""
+    command = [
+        "docker", "compose", "--env-file", str(args.env_file),
+        "-f", str(args.compose_file), "exec", "-T", "api", "python", "-",
+    ]
+    try:
+        result = subprocess.run(
+            command, input=bootstrap_source, capture_output=True, text=True,
+            check=False, timeout=45,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError("Could not bootstrap the isolated local E2E test identity") from None
+    if result.returncode != 0:
+        raise RuntimeError("Could not bootstrap the isolated local E2E test identity")
+    print("[验收] 本地 E2E 测试身份已就绪")
+
+
 def run(args: argparse.Namespace) -> None:
     load_env_file(args.env_file)
     base_url = os.environ.get("E2E_API_BASE_URL", "http://127.0.0.1:18000")
@@ -195,6 +245,7 @@ def run(args: argparse.Namespace) -> None:
     if health.status != 200:
         raise RuntimeError("Local API health check failed")
 
+    bootstrap_local_test_user(args)
     anonymous = API(base_url)
     login = data(anonymous.request(
         "POST", "/api/v1/auth/login",
