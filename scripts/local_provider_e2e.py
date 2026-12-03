@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""Run one real DeepSeek-backed requirement-analysis task against the local E2E stack."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_ENV_FILE = ROOT / ".env.local-e2e"
+DEFAULT_COMPOSE_FILE = ROOT / "docker-compose.local-e2e.yml"
+
+
+def load_env_file(path: Path) -> None:
+    if not path.exists():
+        raise SystemExit(
+            f"Missing {path}. Copy .env.local-e2e.example to .env.local-e2e and fill local values."
+        )
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip().strip('"').strip("'")
+        os.environ.setdefault(key.strip(), value)
+
+
+class API:
+    def __init__(self, base_url: str, token: str | None = None) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.token = token
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        payload: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        expected: tuple[int, ...] = (200,),
+    ) -> dict[str, Any]:
+        body = json.dumps(payload).encode("utf-8") if payload is not None else None
+        request_headers = {"Accept": "application/json"}
+        if body is not None:
+            request_headers["Content-Type"] = "application/json"
+        if self.token:
+            request_headers["Authorization"] = f"Bearer {self.token}"
+        if headers:
+            request_headers.update(headers)
+        req = urllib.request.Request(
+            f"{self.base_url}{path}",
+            data=body,
+            headers=request_headers,
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as response:
+                status = response.status
+                raw = response.read()
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+            raw = exc.read()
+        except (urllib.error.URLError, TimeoutError):
+            raise RuntimeError(f"{method} {path} failed to connect to the local API") from None
+        if status not in expected:
+            # Avoid echoing provider/API response bodies; they may contain sensitive diagnostics.
+            raise RuntimeError(f"{method} {path} returned HTTP {status}; response body withheld")
+        if not raw:
+            return {}
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            raise RuntimeError(f"{method} {path} returned a non-JSON response") from None
+        if not isinstance(parsed, dict):
+            raise RuntimeError(f"{method} {path} returned an unexpected response shape")
+        return parsed
+
+
+def data(response: dict[str, Any]) -> Any:
+    if "data" not in response:
+        raise RuntimeError("API response is missing its data field")
+    return response["data"]
+
+
+def required_env(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value or value.startswith("replace-with"):
+        raise SystemExit(f"Set {name} in .env.local-e2e before running the acceptance script.")
+    return value
+
+
+def wait_for_task(api: API, project_id: str, task_id: str, timeout: int) -> dict[str, Any]:
+    deadline = time.monotonic() + timeout
+    last_status = "unknown"
+    while time.monotonic() < deadline:
+        response = api.request("GET", f"/api/v1/projects/{project_id}/tasks/{task_id}")
+        task = data(response)
+        last_status = str(task.get("status", "unknown"))
+        print(f"[验收] AI Task 状态：{last_status}")
+        if last_status in {"succeeded", "partial", "failed", "cancelled"}:
+            return task
+        time.sleep(2)
+    raise RuntimeError(f"AI Task did not reach a terminal state within {timeout}s (last={last_status})")
+
+
+def check_worker_logs(compose_file: Path, env_file: Path, api_key: str) -> None:
+    command = [
+        "docker", "compose", "--env-file", str(env_file),
+        "-f", str(compose_file), "logs", "--no-color", "api", "worker",
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError("Could not inspect local API/Worker logs for secret leakage") from None
+    if result.returncode != 0:
+        raise RuntimeError("Could not inspect local API/Worker logs for secret leakage")
+    combined = result.stdout + result.stderr
+    if api_key in combined:
+        raise RuntimeError("SECURITY FAILURE: DeepSeek API key was found in API/Worker logs")
+    print("[验收] API/Worker 日志未发现 DeepSeek API Key")
+
+
+def run(args: argparse.Namespace) -> None:
+    load_env_file(args.env_file)
+    base_url = os.environ.get("E2E_API_BASE_URL", "http://127.0.0.1:18000")
+    timeout = int(os.environ.get("E2E_TIMEOUT_SECONDS", "240"))
+    email = required_env("E2E_EMAIL")
+    password = required_env("E2E_PASSWORD")
+    api_key = required_env("DEEPSEEK_API_KEY")
+
+    print("[验收] 检查本地 API 健康状态")
+    health = urllib.request.urlopen(f"{base_url.rstrip('/')}/health/live", timeout=5)
+    if health.status != 200:
+        raise RuntimeError("Local API health check failed")
+
+    anonymous = API(base_url)
+    login = data(anonymous.request(
+        "POST", "/api/v1/auth/login",
+        payload={"email": email, "password": password},
+    ))
+    token = login.get("access_token")
+    if not isinstance(token, str) or not token:
+        raise RuntimeError("Login succeeded but no access token was returned")
+    api = API(base_url, token)
+
+    suffix = uuid4().hex[:10]
+    organization = data(api.request(
+        "POST", "/api/v1/organizations",
+        payload={"name": f"Local Provider E2E {suffix}", "slug": f"provider-e2e-{suffix}"},
+        expected=(201,),
+    ))
+    organization_id = str(organization["id"])
+    project = data(api.request(
+        "POST", f"/api/v1/organizations/{organization_id}/projects",
+        payload={
+            "name": f"DeepSeek E2E {suffix}",
+            "key": f"E2E_{suffix[:8]}",
+            "description": "Disposable local real-provider acceptance project",
+        },
+        expected=(201,),
+    ))
+    project_id = str(project["id"])
+
+    catalogs = data(api.request("GET", "/api/v1/ai/providers/catalog"))
+    catalog = next((item for item in catalogs if item.get("code") == "openai_compatible"), None)
+    if catalog is None:
+        raise RuntimeError("Enabled openai_compatible provider catalog entry was not found")
+
+    provider = data(api.request(
+        "POST", f"/api/v1/organizations/{organization_id}/ai/providers",
+        payload={
+            "provider_catalog_id": catalog["id"],
+            "display_name": "DeepSeek Local E2E",
+            "base_url": "https://api.deepseek.com",
+            "credentials": {"api_key": api_key},
+        },
+        expected=(201,),
+    ))
+    if provider.get("credential_configured") is not True:
+        raise RuntimeError("Provider credentials were not reported as configured")
+    provider_id = str(provider["id"])
+
+    model = data(api.request(
+        "POST", f"/api/v1/organizations/{organization_id}/ai/models",
+        payload={
+            "provider_config_id": provider_id,
+            "model_code": "deepseek-flash",
+            "display_name": "DeepSeek Flash (E2E)",
+            "parameters": {"temperature": 0.1, "max_tokens": 1800, "response_format": {"type": "json_object"}},
+            "capabilities": {"json_mode": True},
+        },
+        expected=(201,),
+    ))
+
+    prompt = data(api.request(
+        "POST", f"/api/v1/organizations/{organization_id}/prompts",
+        payload={
+            "code": f"local_requirement_analysis_{suffix}",
+            "name": "Local E2E Requirement Analysis",
+            "description": "Temporary prompt created by the local real-provider acceptance script",
+            "business_type": "requirement_analysis",
+            "template_text": (
+                "Analyze the following software requirement. Return a JSON object only, "
+                "with exactly these top-level keys: analysis_result (object) and questions (array). "
+                "analysis_result should contain a concise summary, key functional requirements, "
+                "and important constraints. questions should contain only genuine ambiguities; "
+                "if none exist, return an empty array.\n\nRequirement:\n{{requirement}}"
+            ),
+            "variables_schema": {"requirement": {"type": "string"}},
+            "output_schema": {
+                "type": "object",
+                "required": ["analysis_result", "questions"],
+                "properties": {
+                    "analysis_result": {"type": "object"},
+                    "questions": {"type": "array"},
+                },
+            },
+            "change_summary": "Created automatically for one local DeepSeek E2E run",
+        },
+        expected=(201,),
+    ))
+    prompt_version_id = str(prompt["initial_version"]["id"])
+
+    document = data(api.request(
+        "POST", f"/api/v1/projects/{project_id}/requirement-documents",
+        payload={
+            "title": f"Local DeepSeek acceptance requirement {suffix}",
+            "description": "Disposable test input; no production data",
+        },
+        expected=(201,),
+    ))
+    document_id = str(document["id"])
+    version = data(api.request(
+        "POST", f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
+        payload={
+            "extracted_text": (
+                "The application shall allow a project administrator to invite a member by email. "
+                "The invitation must expire after 72 hours. An expired invitation cannot be accepted "
+                "and the administrator can issue a replacement invitation."
+            ),
+            "original_filename": "local-provider-e2e.txt",
+            "content_type": "text/plain",
+            "parser_name": "local-e2e",
+            "parser_version": "1",
+            "parse_metadata": {"source": "local-provider-e2e"},
+        },
+        expected=(201,),
+    ))
+    version_id = str(version["id"])
+    if version.get("parse_status") != "succeeded":
+        raise RuntimeError("Test requirement version was not created in succeeded parse state")
+
+    print("[验收] 提交唯一一次真实 DeepSeek 分析请求（预算：1 次模型调用）")
+    created = data(api.request(
+        "POST",
+        f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analysis-tasks",
+        payload={
+            "model_config_id": model["id"],
+            "prompt_version_id": prompt_version_id,
+            "analysis_schema_version": "1.0",
+        },
+        headers={"Idempotency-Key": f"local-provider-e2e-{suffix}"},
+        expected=(202,),
+    ))
+    analysis_id = str(created["analysis"]["id"])
+    task_id = str(created["task"]["id"])
+    task = wait_for_task(api, project_id, task_id, timeout)
+
+    if task.get("status") != "succeeded":
+        error_code = task.get("error_code") or "not_available"
+        raise RuntimeError(f"Real Provider task did not succeed (status={task.get('status')}, code={error_code})")
+
+    analysis = data(api.request("GET", f"/api/v1/projects/{project_id}/analyses/{analysis_id}"))
+    if analysis.get("status") != "succeeded":
+        raise RuntimeError("RequirementAnalysis did not reach succeeded state")
+    if not isinstance(analysis.get("analysis_result"), dict):
+        raise RuntimeError("RequirementAnalysis result was not persisted as a JSON object")
+    if not analysis.get("analysis_sha256") or not analysis.get("source_content_sha256"):
+        raise RuntimeError("Analysis/source integrity hashes are missing")
+
+    events = data(api.request("GET", f"/api/v1/projects/{project_id}/tasks/{task_id}/events"))
+    sequence_numbers = [int(event["sequence_no"]) for event in events]
+    if not sequence_numbers or sequence_numbers != sorted(set(sequence_numbers)):
+        raise RuntimeError("TaskEvent sequence numbers are missing, duplicated, or not monotonic")
+    if not any(event.get("event_type") in {"task.succeeded", "succeeded"} for event in events):
+        # Event names are implementation-defined; a terminal event must still exist.
+        if not any("succeed" in str(event.get("event_type", "")).lower() for event in events):
+            raise RuntimeError("No successful terminal TaskEvent was persisted")
+
+    questions = data(api.request(
+        "GET", f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions"
+    ))
+    if not isinstance(questions, list):
+        raise RuntimeError("Requirement analysis questions endpoint returned an invalid payload")
+
+    check_worker_logs(args.compose_file, args.env_file, api_key)
+    print("[验收] 真实 Provider E2E 通过")
+    print(f"[结果] organization_id={organization_id}")
+    print(f"[结果] project_id={project_id}")
+    print(f"[结果] document_version_id={version_id}")
+    print(f"[结果] analysis_id={analysis_id}")
+    print(f"[结果] task_id={task_id}")
+    print(f"[结果] task_events={len(events)}, questions={len(questions)}")
+    print("[说明] 测试数据保留在专用本地卷中；完成验收后可用 docker compose down -v 销毁。")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run one real DeepSeek Provider E2E acceptance")
+    parser.add_argument("--env-file", type=Path, default=DEFAULT_ENV_FILE)
+    parser.add_argument("--compose-file", type=Path, default=DEFAULT_COMPOSE_FILE)
+    args = parser.parse_args()
+    try:
+        run(args)
+    except (RuntimeError, KeyError, ValueError, urllib.error.URLError) as exc:
+        print(f"[失败] {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+if __name__ == "__main__":
+    main()
