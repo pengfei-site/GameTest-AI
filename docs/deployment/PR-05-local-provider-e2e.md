@@ -2,6 +2,8 @@
 
 本环境只用于 PR-05 的真实 Provider 验收。它创建独立 PostgreSQL 数据卷、API、Worker 和文件卷，不连接任何共享或生产数据库，也不修改正式部署配置。
 
+首次在 Windows 开发机上准备 PostgreSQL、Docker Desktop / WSL 2 和代理网络时，请先参考 [Windows 本地 PostgreSQL + Docker Compose 环境部署指南](./local-windows-postgresql-docker-setup.md)。本文继续说明 PR-05 隔离 E2E 环境的配置、启动、迁移和真实 Provider 验收流程。
+
 ## 前置条件
 
 - Docker Engine 与 Docker Compose v2
