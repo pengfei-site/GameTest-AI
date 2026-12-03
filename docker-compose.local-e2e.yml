@@ -1,0 +1,84 @@
+name: gametest-ai-local-e2e
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}
+      POSTGRES_USER: ${LOCAL_E2E_POSTGRES_USER:-gametest_e2e}
+      POSTGRES_PASSWORD: ${LOCAL_E2E_POSTGRES_PASSWORD:?Set LOCAL_E2E_POSTGRES_PASSWORD in .env.local-e2e}
+    ports:
+      - "127.0.0.1:${LOCAL_E2E_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - local_e2e_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LOCAL_E2E_POSTGRES_USER:-gametest_e2e} -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - ./.env.local-e2e
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${LOCAL_E2E_POSTGRES_USER:-gametest_e2e}:${LOCAL_E2E_POSTGRES_PASSWORD}@postgres:5432/${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}
+      APP_ENV: test
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - ./.env.local-e2e
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${LOCAL_E2E_POSTGRES_USER:-gametest_e2e}:${LOCAL_E2E_POSTGRES_PASSWORD}@postgres:5432/${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}
+      APP_ENV: test
+      FILE_STORAGE_LOCAL_ROOT: /app/var/files
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:${LOCAL_E2E_API_PORT:-18000}:8000"
+    volumes:
+      - local_e2e_files:/app/var/files
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - ./.env.local-e2e
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${LOCAL_E2E_POSTGRES_USER:-gametest_e2e}:${LOCAL_E2E_POSTGRES_PASSWORD}@postgres:5432/${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}
+      APP_ENV: test
+      AI_WORKER_ID: local-provider-e2e-worker
+      AI_WORKER_MAX_ATTEMPTS: "1"
+    command: ["python", "-m", "app.ai_platform.worker_process"]
+    volumes:
+      - local_e2e_files:/app/var/files
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  local_e2e_pgdata:
+    name: gametest-ai-local-e2e-pgdata
+  local_e2e_files:
+    name: gametest-ai-local-e2e-files
