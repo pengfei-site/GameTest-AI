@@ -145,7 +145,9 @@ async def test_multi_worker_concurrent_claim_soak() -> None:
             return completed
 
         started = time.perf_counter()
-        per_worker_completed = await asyncio.gather(*(run_worker(worker) for worker in workers))
+        per_worker_completed = await asyncio.gather(
+                *(run_worker(worker, index) for index, worker in enumerate(workers))
+            )
         elapsed = time.perf_counter() - started
 
         async with factory() as session:
