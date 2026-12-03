@@ -666,7 +666,7 @@ class PostgresNotifyListener:
                 )
                 connection_closed = asyncio.Event()
                 connection.add_termination_listener(
-                    lambda _connection: connection_closed.set()
+                    lambda _connection, closed_event=connection_closed: closed_event.set()
                 )
                 await connection.add_listener(
                     "gametest_ai_task_ready",
