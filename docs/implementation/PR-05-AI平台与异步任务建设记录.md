@@ -243,7 +243,7 @@
 ## 6. 剩余实施顺序
 
 1. 在生产/部署配置的安全环境补充真实 Provider 端点验收，验证认证失败、限流、超时和网络重试；本地 Compose 环境已完成一次 DeepSeek 正常请求 E2E，不重复计作生产验收。
-2. 接入生产监控平台：Worker 存活/心跳、queued backlog、最老任务年龄、Outbox failed、expired lease、Provider 错误率和 SSE 连接指标；实现告警规则。
+2. 在目标环境部署 Prometheus Server，配置 scrape token、网络隔离、告警规则和通知渠道；代码已提供 Worker 进程心跳与数据库指标端点，但生产阈值、Provider 错误率/SSE 连接指标和告警联调仍需完成。
 3. 在真实部署环境执行 SecretStore 多版本密钥轮换、旧 key 移除、Provider 控制台凭据撤销与数据库灾备恢复演练；代码层 revoke/rotate 控制面已实现，需完成运维验收。
 4. 在现有 Dispatcher 行锁/活动 lease 并发测试、claim 后进程中断模拟和最大领取次数测试基础上，继续完成独立 OS 进程强杀/容器重启、多 Worker 任务领取压力、真实重复投递及完整 retry/backoff 故障注入。
 5. 完成 SSE 客户端断线重连、Last-Event-ID 恢复、长连接资源回收和负载测试。
@@ -256,6 +256,7 @@
 - Prompt 发布后不可变；任务执行使用创建时冻结的 Provider endpoint、Model 参数和 Prompt Version。
 - Provider Config disabled 与 credential revoke 语义分离；撤销阻止后续新执行（含已排队快照），替换凭据显式清除撤销状态；在途请求和供应商侧 key 撤销边界已记录。
 - Provider Adapter 覆盖成功、认证、限流、客户端错误、服务端错误、网络异常和无效响应；网络调用不持有数据库事务。
+- Worker 进程级心跳与 Attempt heartbeat/lease 分离；内部 Prometheus endpoint 需强 Token 保护，导出任务、Outbox、lease、Worker liveness 和凭据撤销指标。
 - 同租户隔离、跨租户外键拒绝；配置读写权限符合 RBAC。
 - 幂等重复请求返回同一结果；并发同键创建不会产生重复 Analysis / AITask；同 key 不同 payload 409。
 - Outbox 与任务原子提交；已通过 Dispatcher claim 后中断、lease 到期重领上限、双 Dispatcher SKIP LOCKED/活动 lease 防重复领取集成测试；独立进程强杀、容器重启、多 Worker 压力及真实重复投递端到端验证仍待完成。
@@ -334,3 +335,22 @@ PR-05 的剩余验收门槛仍以第 6、7 节为准；在所有适用门槛通�
 - 修复后 OpenAPI Contract CI [#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961) success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。
 - 修复后 Backend CI [#47085324192](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085324192) success，验证 SHA `e12982d10e9aacd32461ec149fab1ef6b41478d8`；Ruff format/check、Ruff、mypy、Alembic 空库升级及测试均通过，pytest **40 passed**。
 - Backend CI 验证 SHA 之后仍有文档记录提交；必须将代码验证 SHA 与最终文档 HEAD 分开记录，不能声称上述 workflow 直接验证最终文档 HEAD。
+
+
+## 11. Worker 进程可观测性与 Prometheus 指标（2026-12-03）
+
+### 11.1 代码交付
+
+- 新增 Migration `0012_ai_worker_heartbeat`，创建 `ai_worker_heartbeats`，记录 worker_id、status、process_id、started_at、last_seen_at、stopped_at。
+- 新增 `backend/app/ai_platform/worker_heartbeat.py`，Worker 进程默认每 10 秒写入一次心跳；心跳写入失败只记录脱敏 worker_id 并继续运行，不因监控写入短暂失败而直接停止任务处理。
+- Worker 收到 SIGTERM 后，任务运行时先完成当前任务 drain；独立 heartbeat coroutine 在运行组件退出后才标记 stopped。进程强杀无法写 stopped，由 last_seen_at 超过 45 秒阈值判定 down。
+- 新增 `GET /internal/metrics/ai-platform`，不进入公开 OpenAPI；通过 `AI_METRICS_TOKEN` 配置至少 32 字符的 token，并通过 `X-Metrics-Token` Header 校验。
+- 指标包括：`gametest_ai_tasks`、`gametest_ai_outbox_events`、`gametest_ai_oldest_queued_task_age_seconds`、`gametest_ai_expired_attempt_leases`、`gametest_ai_revoked_provider_credentials`、`gametest_ai_worker_up`、`gametest_ai_worker_last_seen_timestamp_seconds`。
+- 新增 `backend/tests/test_ai_worker_metrics.py`，覆盖 scrape token 拒绝策略、Worker 心跳持久化/优雅停止和 Prometheus 指标渲染。
+
+### 11.2 部署验收边界
+
+- 代码只提供 exporter endpoint 和数据库心跳；Prometheus Server、抓取配置、网络访问控制、告警阈值、通知渠道和仪表盘仍需在部署环境配置。
+- 指标当前不包括 Provider 供应商侧费用/限流汇总、SSE 活跃连接/重连计数；后续需结合 Provider 结果事件和 SSE middleware 再扩展。
+- Worker heartbeat 反映进程 liveness；Attempt heartbeat / lease 反映任务执行权。两者不得互相替代。
+- 监控 endpoint 未配置 token 时返回 404；token 缺失或不匹配返回 403。生产必须配置高熵 token，并限制 scrape 来源网络。
