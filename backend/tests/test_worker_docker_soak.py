@@ -1,0 +1,521 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import threading
+import time
+from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import func, select, text
+
+from app.ai_platform.config_service import provider_secret_aad
+from app.ai_platform.models import (
+    AIModelConfig,
+    AIProviderCatalog,
+    AIProviderConfig,
+    AITask,
+    AITaskAttempt,
+    AITaskEvent,
+    AIWorkerHeartbeat,
+    OutboxEvent,
+    PromptTemplate,
+    PromptVersion,
+)
+from app.ai_platform.secrets import AESGCMSecretStore
+from app.ai_platform.task_service import AITaskService, canonical_request_hash
+from app.core.config import Settings
+from app.identity.models import Organization, User
+from app.identity.service import hash_password
+from app.infrastructure.db import models as _models  # noqa: F401
+from app.infrastructure.db.session import create_engine, create_session_factory
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url=os.environ.get(
+            "DATABASE_URL",
+            "postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        ),
+        auth_jwt_secret=os.environ.get(
+            "AUTH_JWT_SECRET",
+            "test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+        ),
+    )
+
+
+def _docker(*args: str, check: bool = True, timeout: int = 60) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["docker", *args],
+        check=check,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+
+
+def _worker_env(
+    *,
+    database_url: str,
+    auth_secret: str,
+    encoded_key: str,
+    worker_id: str,
+) -> list[str]:
+    values = {
+        "APP_ENV": "test",
+        "DATABASE_URL": database_url,
+        "AUTH_JWT_SECRET": auth_secret,
+        "AI_SECRET_ENCRYPTION_KEY": encoded_key,
+        "AI_SECRET_ENCRYPTION_KEY_VERSION": "v1",
+        "AI_WORKER_ID": worker_id,
+        "AI_WORKER_LEASE_SECONDS": "30",
+        "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS": "5",
+        "AI_WORKER_POLL_INTERVAL_SECONDS": "0.25",
+        "AI_OUTBOX_POLL_INTERVAL_SECONDS": "0.25",
+        "AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS": "2",
+        "AI_WORKER_PROCESS_HEARTBEAT_STALE_SECONDS": "15",
+        "AI_WORKER_MAX_ATTEMPTS": "3",
+    }
+    return [item for key, value in values.items() for item in ("--env", f"{key}={value}")]
+
+
+def _start_worker(
+    *,
+    image: str,
+    container_name: str,
+    worker_id: str,
+    database_url: str,
+    auth_secret: str,
+    encoded_key: str,
+) -> None:
+    _docker(
+        "run",
+        "-d",
+        "--name",
+        container_name,
+        "--network",
+        "host",
+        *_worker_env(
+            database_url=database_url,
+            auth_secret=auth_secret,
+            encoded_key=encoded_key,
+            worker_id=worker_id,
+        ),
+        image,
+        "python",
+        "-m",
+        "app.ai_platform.worker_process",
+    )
+
+
+@pytest.mark.asyncio
+async def test_multi_process_multi_container_worker_soak() -> None:
+    """Run real independent Worker processes in Docker containers against shared PostgreSQL."""
+    if os.getenv("AI_WORKER_DOCKER_SOAK") != "1":
+        pytest.skip("Docker multi-process soak is enabled only in its dedicated workflow")
+    if shutil.which("docker") is None:
+        pytest.fail("Docker CLI is required when AI_WORKER_DOCKER_SOAK=1")
+
+    image = os.environ.get("AI_WORKER_DOCKER_TEST_IMAGE")
+    if not image:
+        pytest.fail("AI_WORKER_DOCKER_TEST_IMAGE must name the prebuilt backend image")
+    worker_count = int(os.getenv("AI_WORKER_DOCKER_SOAK_WORKERS", "6"))
+    duration_seconds = int(os.getenv("AI_WORKER_DOCKER_SOAK_DURATION_SECONDS", "600"))
+    task_interval_seconds = float(os.getenv("AI_WORKER_DOCKER_SOAK_TASK_INTERVAL_SECONDS", "0.5"))
+    provider_delay_seconds = float(os.getenv("AI_WORKER_DOCKER_SOAK_PROVIDER_DELAY_SECONDS", "0.2"))
+    assert 2 <= worker_count <= 16
+    assert 60 <= duration_seconds <= 1800
+    assert 0.1 <= task_interval_seconds <= 5
+    assert 0 <= provider_delay_seconds <= 2
+
+    settings = _settings()
+    database_url = settings.database_url.get_secret_value()
+    auth_secret = settings.auth_jwt_secret.get_secret_value()
+    key = os.urandom(32)
+    encoded_key = base64.b64encode(key).decode("ascii")
+    secret_store = AESGCMSecretStore(keys={"v1": key}, active_key_version="v1")
+    suffix = uuid4().hex[:12]
+    worker_ids = [f"docker-soak-{suffix}-{index}" for index in range(worker_count)]
+    container_names = [f"gametest-soak-{suffix}-{index}" for index in range(worker_count)]
+    request_count = 0
+    request_count_lock = threading.Lock()
+
+    class MockProviderHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            nonlocal request_count
+            content_length = int(self.headers.get("Content-Length", "0"))
+            self.rfile.read(content_length)
+            time.sleep(provider_delay_seconds)
+            with request_count_lock:
+                request_count += 1
+                request_number = request_count
+            body = json.dumps(
+                {
+                    "id": f"worker-soak-{request_number}",
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {"analysis_result": {}, "questions": []}
+                                )
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20},
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), MockProviderHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    provider_url = f"http://127.0.0.1:{server.server_port}/v1"
+
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    task_ids = []
+    started_at = time.monotonic()
+    soak_started_at: float | None = None
+    crash_worker_id: str | None = None
+    crash_attempt_id = None
+    crash_replacement_started = False
+    sample_stats: list[dict[str, object]] = []
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"docker-soak-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="Docker Worker Soak",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(name="Docker Worker Soak", slug=f"docker-soak-{suffix}")
+            session.add_all([user, organization])
+            await session.flush()
+            catalog = await session.scalar(
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+            )
+            assert catalog is not None
+            provider = AIProviderConfig(
+                organization_id=organization.id,
+                provider_catalog_id=catalog.id,
+                display_name="Docker Soak Mock Provider",
+                base_url=provider_url,
+                credential_secret_ref="pending-envelope",
+                created_by=user.id,
+            )
+            session.add(provider)
+            await session.flush()
+            provider.credential_secret_ref = secret_store.encrypt(
+                json.dumps({"api_key": "docker-soak-test-key"}),
+                associated_data=provider_secret_aad(organization.id, provider.id),
+            )
+            model = AIModelConfig(
+                organization_id=organization.id,
+                provider_config_id=provider.id,
+                model_code="docker-soak-model",
+                display_name="Docker Soak Model",
+            )
+            template = PromptTemplate(
+                organization_id=organization.id,
+                code=f"docker-soak-{suffix}",
+                name="Docker Soak Prompt",
+                business_type="requirement_analysis",
+            )
+            session.add_all([model, template])
+            await session.flush()
+            prompt = PromptVersion(
+                organization_id=organization.id,
+                prompt_template_id=template.id,
+                version_no=1,
+                template_text="Analyze {{ requirement }}",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                created_by=user.id,
+            )
+            session.add(prompt)
+            await session.commit()
+            organization_id, user_id = organization.id, user.id
+            provider_id, model_id, prompt_id = provider.id, model.id, prompt.id
+
+        for container_name, worker_id in zip(container_names, worker_ids, strict=True):
+            _start_worker(
+                image=image,
+                container_name=container_name,
+                worker_id=worker_id,
+                database_url=database_url,
+                auth_secret=auth_secret,
+                encoded_key=encoded_key,
+            )
+
+        # Require every independent process to register its process heartbeat and LISTEN session.
+        readiness_deadline = time.monotonic() + 90
+        while time.monotonic() < readiness_deadline:
+            async with factory() as session:
+                active_workers = int(
+                    await session.scalar(
+                        select(func.count())
+                        .select_from(AIWorkerHeartbeat)
+                        .where(
+                            AIWorkerHeartbeat.worker_id.in_(worker_ids),
+                            AIWorkerHeartbeat.status == "active",
+                        )
+                    )
+                    or 0
+                )
+                listener_count = int(
+                    await session.scalar(
+                        text(
+                            "SELECT count(*) FROM pg_stat_activity "
+                            "WHERE application_name LIKE :prefix "
+                            "AND datname = current_database()"
+                        ),
+                        {"prefix": f"gametest-ai-listener-%"},
+                    )
+                    or 0
+                )
+            if active_workers == worker_count and listener_count >= worker_count:
+                break
+            await asyncio.sleep(0.5)
+        assert active_workers == worker_count, (
+            f"Only {active_workers}/{worker_count} Worker processes became active"
+        )
+        assert listener_count >= worker_count, (
+            f"Only {listener_count}/{worker_count} PostgreSQL LISTEN sessions became ready"
+        )
+
+        async def create_one_task(index: int) -> None:
+            async with factory() as session:
+                task = await AITaskService(session).create_task(
+                    organization_id=organization_id,
+                    project_id=None,
+                    actor_user_id=user_id,
+                    task_type="requirement_analysis",
+                    idempotency_key=f"docker-soak-{suffix}-{index}",
+                    endpoint_key="requirements.analyze",
+                    request_hash=canonical_request_hash(
+                        {"docker_soak": suffix, "task_index": index}
+                    ),
+                    business_type="requirement_analysis",
+                    business_id=uuid4(),
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_id,
+                    execution_snapshot={
+                        "provider_config_id": str(provider_id),
+                        "provider_adapter_key": "openai_compatible",
+                        "provider_base_url": provider_url,
+                        "model_code": "docker-soak-model",
+                        "model_parameters": {},
+                        "model_capabilities": {},
+                        "prompt_text": "Analyze this requirement: {{ requirement }}",
+                        "requirement_text": f"Soak task {index}: verify stable multi-container execution.",
+                    },
+                )
+                task_ids.append(task.id)
+                await session.commit()
+
+        soak_started_at = time.monotonic()
+        producer_deadline = soak_started_at + duration_seconds
+        next_task_at = soak_started_at
+        task_index = 0
+        crash_deadline = soak_started_at + duration_seconds / 2
+        while time.monotonic() < producer_deadline:
+            now = time.monotonic()
+            if now >= next_task_at:
+                await create_one_task(task_index)
+                task_index += 1
+                next_task_at += task_interval_seconds
+
+            # Kill one container only after observing a real in-flight Attempt owned by it.
+            if crash_worker_id is None and now >= crash_deadline:
+                async with factory() as session:
+                    running_attempt = await session.scalar(
+                        select(AITaskAttempt)
+                        .where(
+                            AITaskAttempt.worker_id.in_(worker_ids),
+                            AITaskAttempt.status == "running",
+                        )
+                        .order_by(AITaskAttempt.started_at)
+                        .limit(1)
+                    )
+                    if running_attempt is not None:
+                        crash_worker_id = running_attempt.worker_id
+                        crash_attempt_id = running_attempt.id
+                        index = worker_ids.index(crash_worker_id)
+                        _docker("kill", "--signal=KILL", container_names[index])
+                        _docker("rm", "-f", container_names[index])
+                        _start_worker(
+                            image=image,
+                            container_name=container_names[index],
+                            worker_id=crash_worker_id,
+                            database_url=database_url,
+                            auth_secret=auth_secret,
+                            encoded_key=encoded_key,
+                        )
+                        crash_replacement_started = True
+
+            if int(now - soak_started_at) % 30 == 0:
+                stats = _docker(
+                    "stats",
+                    "--no-stream",
+                    "--format",
+                    "{{json .}}",
+                    *container_names,
+                    check=False,
+                )
+                if stats.returncode == 0:
+                    for line in stats.stdout.splitlines():
+                        try:
+                            sample_stats.append(json.loads(line))
+                        except json.JSONDecodeError:
+                            continue
+            await asyncio.sleep(0.1)
+
+        # Drain queued work after the fixed-duration arrival window.
+        drain_deadline = time.monotonic() + 180
+        while time.monotonic() < drain_deadline:
+            async with factory() as session:
+                remaining = int(
+                    await session.scalar(
+                        select(func.count())
+                        .select_from(AITask)
+                        .where(AITask.id.in_(task_ids), AITask.status.in_(("queued", "running")))
+                    )
+                    or 0
+                )
+            if remaining == 0:
+                break
+            await asyncio.sleep(1)
+
+        async with factory() as session:
+            tasks = list(
+                (
+                    await session.scalars(select(AITask).where(AITask.id.in_(task_ids)))
+                ).all()
+            )
+            attempts = list(
+                (
+                    await session.scalars(
+                        select(AITaskAttempt).where(AITaskAttempt.task_id.in_(task_ids))
+                    )
+                ).all()
+            )
+            events = list(
+                (
+                    await session.scalars(
+                        select(AITaskEvent)
+                        .where(AITaskEvent.task_id.in_(task_ids))
+                        .order_by(AITaskEvent.task_id, AITaskEvent.sequence_no)
+                    )
+                ).all()
+            )
+            outbox_rows = list(
+                (
+                    await session.scalars(
+                        select(OutboxEvent).where(OutboxEvent.task_id.in_(task_ids))
+                    )
+                ).all()
+            )
+            heartbeats = list(
+                (
+                    await session.scalars(
+                        select(AIWorkerHeartbeat).where(
+                            AIWorkerHeartbeat.worker_id.in_(worker_ids)
+                        )
+                    )
+                ).all()
+            )
+            lease_expired_count = int(
+                await session.scalar(
+                    select(func.count())
+                    .select_from(AITaskEvent)
+                    .where(
+                        AITaskEvent.task_id.in_(task_ids),
+                        AITaskEvent.event_type == "task.lease_expired",
+                    )
+                )
+                or 0
+            )
+
+        elapsed = time.monotonic() - soak_started_at
+        succeeded = sum(task.status == "succeeded" for task in tasks)
+        failed = sum(task.status == "failed" for task in tasks)
+        queued_or_running = sum(task.status in {"queued", "running"} for task in tasks)
+        result = {
+            "workers": worker_count,
+            "duration_seconds": duration_seconds,
+            "elapsed_seconds": round(elapsed, 2),
+            "tasks_created": len(task_ids),
+            "tasks_succeeded": succeeded,
+            "tasks_failed": failed,
+            "tasks_queued_or_running": queued_or_running,
+            "attempts_total": len(attempts),
+            "attempts_succeeded": sum(attempt.status == "succeeded" for attempt in attempts),
+            "attempts_failed": sum(attempt.status == "failed" for attempt in attempts),
+            "lease_expired_events": lease_expired_count,
+            "outbox_dispatched": sum(event.status == "dispatched" for event in outbox_rows),
+            "outbox_pending_or_dispatching": sum(
+                event.status in {"pending", "dispatching"} for event in outbox_rows
+            ),
+            "outbox_failed": sum(event.status == "failed" for event in outbox_rows),
+            "provider_requests": request_count,
+            "worker_heartbeats_active": sum(item.status == "active" for item in heartbeats),
+            "worker_heartbeats_total": len(heartbeats),
+            "worker_ids_seen": sorted({attempt.worker_id for attempt in attempts}),
+            "crashed_worker_id": crash_worker_id,
+            "crash_attempt_id": str(crash_attempt_id) if crash_attempt_id else None,
+            "crash_replacement_started": crash_replacement_started,
+            "docker_stats_samples": sample_stats,
+        }
+        output_path = Path("test-results/worker-docker-soak.json")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
+        print("DOCKER_MULTI_PROCESS_SOAK_RESULT " + json.dumps(result, sort_keys=True))
+
+        assert len(tasks) >= worker_count * 5, "Soak created too few tasks to be meaningful"
+        assert succeeded == len(task_ids), (
+            f"Not all tasks succeeded: succeeded={succeeded}, failed={failed}, "
+            f"queued_or_running={queued_or_running}"
+        )
+        assert queued_or_running == 0
+        assert all(attempt.status in {"succeeded", "failed"} for attempt in attempts)
+        assert all(event.status == "dispatched" for event in outbox_rows)
+        assert len(outbox_rows) == len(task_ids)
+        assert all(item.status == "active" for item in heartbeats)
+        assert len({attempt.worker_id for attempt in attempts}) >= min(worker_count, 2)
+        assert crash_replacement_started, "No in-flight Worker container was killed and replaced"
+        if crash_attempt_id is not None:
+            crashed_attempt = next(
+                (attempt for attempt in attempts if attempt.id == crash_attempt_id), None
+            )
+            assert crashed_attempt is not None and crashed_attempt.status == "failed"
+            assert crashed_attempt.error_code == "WORKER_LEASE_EXPIRED"
+            assert lease_expired_count >= 1
+            assert len([a for a in attempts if a.task_id == crashed_attempt.task_id]) >= 2
+        assert failed == 0
+        assert request_count >= succeeded
+    finally:
+        for container_name in container_names:
+            _docker("rm", "-f", container_name, check=False, timeout=20)
+        await asyncio.to_thread(server.shutdown)
+        server.server_close()
+        server_thread.join(timeout=5)
+        await engine.dispose()
