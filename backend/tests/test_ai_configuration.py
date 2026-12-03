@@ -20,6 +20,7 @@ from app.ai_platform.provider_adapters import (
     AIModelExecutionService,
     ProviderAdapterRegistry,
     ProviderCompletion,
+    ProviderExecutionError,
 )
 from app.ai_platform.secrets import SecretDecryptionError, create_secret_store
 from app.api.ai_configuration import ProviderCreateRequest
@@ -64,6 +65,10 @@ def test_ai_configuration_routes_are_registered() -> None:
     paths = set(app.openapi()["paths"])
     assert "/api/v1/ai/providers/catalog" in paths
     assert "/api/v1/organizations/{org_id}/ai/providers" in paths
+    assert (
+        "/api/v1/organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke"
+        in paths
+    )
     assert "/api/v1/organizations/{org_id}/ai/models" in paths
     assert "/api/v1/organizations/{org_id}/prompts" in paths
     assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}" in paths
@@ -203,6 +208,41 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 messages=[{"role": "user", "content": "frozen"}],
             )
             assert frozen_execution.content == "frozen snapshot ok"
+
+            revoked = await service.revoke_provider_credentials(
+                organization_id=organization_id,
+                provider_config_id=provider_id,
+                actor_user_id=user_id,
+                reason="Suspected credential exposure",
+            )
+            assert revoked.credential_revoked_at is not None
+            assert revoked.credential_revoked_by == user_id
+            with pytest.raises(ProviderExecutionError) as revoked_execution:
+                await AIModelExecutionService(
+                    session,
+                    secret_store,
+                    ProviderAdapterRegistry({"openai_compatible": FrozenSnapshotAdapter()}),
+                ).complete_snapshot(
+                    organization_id=organization_id,
+                    execution_snapshot={
+                        "provider_config_id": str(provider_id),
+                        "provider_adapter_key": "openai_compatible",
+                        "provider_base_url": "https://snapshot.example/v1",
+                        "model_code": "frozen-model",
+                        "model_parameters": {"temperature": 0.1},
+                        "model_capabilities": {},
+                    },
+                    messages=[{"role": "user", "content": "revoked"}],
+                )
+            assert revoked_execution.value.code == "PROVIDER_CREDENTIALS_REVOKED"
+
+            reactivated = await service.update_provider(
+                organization_id=organization_id,
+                provider_config_id=provider_id,
+                credentials={"api_key": "do-not-return-this-secret"},
+            )
+            assert reactivated.credential_revoked_at is None
+            assert reactivated.credential_revoked_by is None
 
             template, first_version = await service.create_prompt(
                 organization_id=organization_id,
