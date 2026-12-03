@@ -8,7 +8,8 @@
 - 最新 Backend CI：[#47074820267](https://github.com/pengfei-site/GameTest-AI/actions/runs/47074820267)，38 passed
 - 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限和多 Dispatcher 并发领取验证；历史 CI 与精确 SHA 见第 5 节
 - OpenAPI Contract CI：[#46934938318](https://github.com/pengfei-site/GameTest-AI/actions/runs/46934938318)，通过；合约文件此后未变
-- 代码验证基准 HEAD：`fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03`（Backend CI #47074820267）\n- 文档同步开始前 HEAD：`62a64c307b6202888dee090099fbdf21aa003163`；文档同步产生后续 docs-only commits，CI 需与代码验证 SHA 分开记录
+- 代码验证基准 HEAD：`fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03`（Backend CI #47074820267）
+- 文档同步开始前 HEAD：`62a64c307b6202888dee090099fbdf21aa003163`；文档同步产生后续 docs-only commits，CI 需与代码验证 SHA 分开记录
 - 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration；代码验收以这些提交后的 CI 为准
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
