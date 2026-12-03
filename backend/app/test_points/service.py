@@ -158,7 +158,9 @@ class TestPointGenerationService:
                 status_code=409,
                 detail={
                     "code": "UNRESOLVED_QUESTIONS",
-                    "message": "All clarification questions must be resolved before TestPoint generation",
+                    "message": (
+                        "All clarification questions must be resolved before TestPoint generation"
+                    ),
                     "analysis_id": str(analysis.id),
                     "unresolved_count": len(pending),
                     "question_ids": [str(question.id) for question in pending],
@@ -279,7 +281,9 @@ class TestPointGenerationService:
                 status_code=422,
                 detail={
                     "code": "TEST_POINT_PROMPT_NOT_CONFIGURED",
-                    "message": "No enabled TestPoint generation prompt matches the requested generation_profile",
+                    "message": (
+                        "No enabled TestPoint generation prompt matches the requested generation_profile"
+                    ),
                 },
             )
         template, prompt = prompt_tuple
