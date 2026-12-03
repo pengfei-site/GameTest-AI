@@ -11,7 +11,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import uuid4
@@ -614,7 +614,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 and recovery_seconds is not None
                 and crash_injected_at
                 <= task.finished_at
-                <= crash_injected_at + __import__("datetime").timedelta(seconds=recovery_seconds)
+                <= crash_injected_at + timedelta(seconds=recovery_seconds)
                 and task.id not in crashed_task_ids
                 for task in tasks
             )
