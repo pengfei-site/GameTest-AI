@@ -543,6 +543,77 @@ asyncio.run(main())
             assert crashed_attempt.error_code == "WORKER_LEASE_EXPIRED"
             assert crash_events[-1].event_type == "task.lease_expired"
             assert retry_outbox is not None and retry_outbox.status == "pending"
+
+        async with factory() as session:
+            race_task = await AITaskService(session).create_task(
+                organization_id=organization_id,
+                project_id=None,
+                actor_user_id=user_id,
+                task_type="requirement_analysis",
+                idempotency_key="multi-worker-same-task-race",
+                endpoint_key="requirements.analyze",
+                request_hash=canonical_request_hash({"multi_worker_same_task": True}),
+                business_type="requirement_analysis",
+                business_id=uuid4(),
+                model_config_id=model_id,
+                prompt_version_id=prompt_id,
+                execution_snapshot={"model_code": "test-model"},
+            )
+            race_task_id = race_task.id
+
+        competing_workers = [
+            AITaskWorker(factory, worker_id=f"claim-racer-{index}-{suffix}")
+            for index in range(8)
+        ]
+        competing_claims = await asyncio.gather(
+            *(worker.claim_one(task_id=race_task_id) for worker in competing_workers)
+        )
+        successful_claims = [claim for claim in competing_claims if claim is not None]
+        assert len(successful_claims) == 1
+
+        parallel_task_ids: list[UUID] = []
+        async with factory() as session:
+            for index in range(8):
+                parallel_task = await AITaskService(session).create_task(
+                    organization_id=organization_id,
+                    project_id=None,
+                    actor_user_id=user_id,
+                    task_type="requirement_analysis",
+                    idempotency_key=f"multi-worker-parallel-{index}",
+                    endpoint_key="requirements.analyze",
+                    request_hash=canonical_request_hash({"multi_worker_parallel": index}),
+                    business_type="requirement_analysis",
+                    business_id=uuid4(),
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_id,
+                    execution_snapshot={"model_code": "test-model"},
+                )
+                parallel_task_ids.append(parallel_task.id)
+
+        parallel_workers = [
+            AITaskWorker(factory, worker_id=f"parallel-worker-{index}-{suffix}")
+            for index in range(8)
+        ]
+        parallel_claims = await asyncio.gather(
+            *(
+                worker.claim_one(task_id=task_id)
+                for worker, task_id in zip(parallel_workers, parallel_task_ids, strict=True)
+            )
+        )
+        assert all(claim is not None for claim in parallel_claims)
+        assert {claim[0] for claim in parallel_claims if claim is not None} == set(
+            parallel_task_ids
+        )
+        async with factory() as session:
+            parallel_attempts = list(
+                (
+                    await session.scalars(
+                        select(AITaskAttempt).where(AITaskAttempt.task_id.in_(parallel_task_ids))
+                    )
+                ).all()
+            )
+            assert len(parallel_attempts) == 8
+            assert {attempt.task_id for attempt in parallel_attempts} == set(parallel_task_ids)
     finally:
         await engine.dispose()
 
