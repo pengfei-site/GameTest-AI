@@ -361,7 +361,10 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                 timeout=10,
                 check=False,
             )
-            pytest.fail(f"Restarted Worker did not recover the expired Attempt: {logs.stdout}\n{logs.stderr}")
+            pytest.fail(
+                "Restarted Worker did not recover the expired Attempt: "
+                f"{logs.stdout}\n{logs.stderr}"
+            )
 
         _run_docker("stop", "--time=10", restarted_container)
         restart_exit_code = _run_docker("wait", restarted_container).stdout.strip()
