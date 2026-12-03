@@ -109,8 +109,29 @@ jobs:
         run: uv run pytest
       - name: Build backend image for Docker Worker recovery E2E
         run: docker build --tag gametest-ai-worker-e2e:ci --file Dockerfile .
+      - name: Prepare isolated database for Docker Worker recovery E2E
+        env:
+          DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_docker
+        run: |
+          uv run python - <<'PY'
+          import asyncio
+          import asyncpg
+
+          async def main() -> None:
+              connection = await asyncpg.connect(
+                  "postgresql://gametest:gametest@localhost:5432/postgres"
+              )
+              try:
+                  await connection.execute("CREATE DATABASE gametest_ai_docker")
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
+          uv run alembic upgrade head
       - name: Docker Worker container restart recovery E2E
         env:
+          DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_docker
           AI_WORKER_DOCKER_E2E: "1"
           AI_WORKER_DOCKER_TEST_IMAGE: gametest-ai-worker-e2e:ci
         run: uv run pytest tests/test_worker_docker_recovery.py
