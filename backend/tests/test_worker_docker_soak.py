@@ -121,7 +121,7 @@ def _start_worker(
 ) -> None:
     cpu_limit = os.getenv("AI_WORKER_DOCKER_SOAK_CPU_LIMIT", "0.75")
     memory_limit = os.getenv("AI_WORKER_DOCKER_SOAK_MEMORY_LIMIT", "512m")
-    pressure_memory_mb = int(os.getenv("AI_WORKER_DOCKER_SOAK_PRESSURE_MEMORY_MB", "128"))
+    pressure_memory_mb = int(os.getenv("AI_WORKER_DOCKER_SOAK_PRESSURE_MEMORY_MB", "320"))
     _docker(
         "run",
         "-d",
@@ -610,8 +610,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             else 0
         )
         cpu_limit_cores = float(os.getenv("AI_WORKER_DOCKER_SOAK_CPU_LIMIT", "0.75"))
-        host_cpu_count = os.cpu_count() or 1
-        cpu_quota_capacity_percent = cpu_limit_cores / host_cpu_count * 100
+        cpu_quota_capacity_percent = cpu_limit_cores * 100
         cpu_quota_utilization_percent = (
             round(max(cpu_percent_samples, default=0) / cpu_quota_capacity_percent * 100, 2)
             if cpu_quota_capacity_percent > 0
@@ -695,7 +694,6 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             "pressure_memory_mb_per_worker": int(
                 os.getenv("AI_WORKER_DOCKER_SOAK_PRESSURE_MEMORY_MB", "128")
             ),
-            "host_cpu_count": host_cpu_count,
             "cpu_percent_peak": max(cpu_percent_samples, default=0),
             "cpu_quota_utilization_percent": cpu_quota_utilization_percent,
             "memory_percent_peak": max(memory_percent_samples, default=0),
@@ -726,11 +724,11 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         assert fault_window_throughput > 0, (
             "No successful task completion was observed during the injected failure/recovery window"
         )
-        assert cpu_quota_utilization_percent >= 50, (
-            "CPU quota utilization did not reach 50% of the configured per-container limit"
+        assert cpu_quota_utilization_percent >= 70, (
+            "CPU quota utilization did not reach 70% of the configured per-container limit"
         )
-        assert max(memory_percent_samples, default=0) >= 20, (
-            "Memory pressure was not demonstrated in Docker stats"
+        assert max(memory_percent_samples, default=0) >= 70, (
+            "Memory pressure did not reach 70% of the configured container limit"
         )
         if crash_attempt_id is not None:
             crashed_attempt = next(
