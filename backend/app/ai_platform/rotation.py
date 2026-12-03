@@ -28,18 +28,12 @@ async def rotate_provider_credentials(
     while True:
         async with session_factory() as session:
             statement = select(AIProviderConfig).where(
-                func.left(
-                    AIProviderConfig.credential_secret_ref, len(active_prefix)
-                )
+                func.left(AIProviderConfig.credential_secret_ref, len(active_prefix))
                 != active_prefix
             )
             if last_id is not None:
                 statement = statement.where(AIProviderConfig.id > last_id)
-            statement = (
-                statement.order_by(AIProviderConfig.id)
-                .limit(batch_size)
-                .with_for_update()
-            )
+            statement = statement.order_by(AIProviderConfig.id).limit(batch_size).with_for_update()
             rows = list((await session.scalars(statement)).all())
             if not rows:
                 await session.rollback()
@@ -48,9 +42,7 @@ async def rotate_provider_credentials(
             for provider in rows:
                 provider.credential_secret_ref = secret_store.reencrypt(
                     provider.credential_secret_ref,
-                    associated_data=provider_secret_aad(
-                        provider.organization_id, provider.id
-                    ),
+                    associated_data=provider_secret_aad(provider.organization_id, provider.id),
                 )
                 rotated += 1
 
