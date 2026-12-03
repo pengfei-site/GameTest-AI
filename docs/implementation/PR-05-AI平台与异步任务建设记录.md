@@ -428,7 +428,7 @@
 - 分支：`refactor/v2.0.0-architecture`
 - 阶段：G5 / PR-05 AI Platform & Async Tasks
 - 状态：**进行中，不得关闭**
-- 本次文档合并前回读 HEAD：`5c1c007cdfc91f8ea377e16a7c44289a2fbf766f`（docs-only：`docs/implementation/PR-05-文档同步阶段交接记录.md`）
+- 本次文档归并前回读 HEAD：`5c1c007cdfc91f8ea377e16a7c44289a2fbf766f`（当时为 docs-only 文档快照；归并后 HEAD 以新会话重新回读为准）
 - 最新代码验证基准：`862cc26a41a4eaaeff6f32de8c2a3d33a8af23ae`
 - Backend CI：[#47094222326](https://github.com/pengfei-site/GameTest-AI/actions/runs/47094222326)，success；workflow 触发 SHA `5fa0a183b69fe520c8f8cc67f020d0c6b4555fa5`，CI 自动格式化后代码基准为上列 SHA；主测试集 43 passed / 1 skipped，Docker + PostgreSQL LISTEN/NOTIFY 联合 E2E 1 passed in 10.25s。
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success；验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。
