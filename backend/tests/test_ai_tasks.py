@@ -1,5 +1,8 @@
 import asyncio
+import os
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,6 +14,7 @@ from app.ai_platform.models import (
     AIProviderCatalog,
     AIProviderConfig,
     AITask,
+    AITaskAttempt,
     AITaskEvent,
     IdempotencyRecord,
     OutboxEvent,
@@ -425,6 +429,115 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
         async with factory() as session:
             cancelled = await AITaskService(session).request_cancel(concurrent_ids[0])
             assert cancelled.status == "cancelled"
+
+        crash_task = None
+        async with factory() as session:
+            crash_task = await AITaskService(session).create_task(
+                organization_id=organization_id,
+                project_id=None,
+                actor_user_id=user_id,
+                task_type="test_point_generation",
+                idempotency_key="worker-os-crash-key",
+                endpoint_key="test_points.generate",
+                request_hash=canonical_request_hash({"worker_os_crash": True}),
+                business_type="test_point_generation",
+                business_id=uuid4(),
+                model_config_id=model_id,
+                prompt_version_id=prompt_id,
+                execution_snapshot={"model_code": "test-model"},
+            )
+            crash_task_id = crash_task.id
+
+        crash_worker_id = f"os-crash-worker-{suffix}"
+        child_script = f"""
+import asyncio
+from app.ai_platform.worker import AITaskWorker
+from app.core.config import get_settings
+from app.infrastructure.db.session import create_engine, create_session_factory
+
+async def main():
+    settings = get_settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    worker = AITaskWorker(
+        factory,
+        worker_id="{crash_worker_id}",
+        lease_seconds=30,
+        max_attempts=2,
+    )
+    claimed = await worker.claim_one(task_type="test_point_generation")
+    if claimed is None:
+        raise RuntimeError("Expected the OS crash test task to be claimed")
+    print(f"{{claimed[0]}}|{{claimed[1]}}", flush=True)
+    await asyncio.Event().wait()
+
+asyncio.run(main())
+"""
+        child_settings = _settings()
+        child = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-c",
+            child_script,
+            cwd=Path(__file__).resolve().parents[1],
+            env={
+                **os.environ,
+                "PYTHONUNBUFFERED": "1",
+                "DATABASE_URL": child_settings.database_url.get_secret_value(),
+                "AUTH_JWT_SECRET": child_settings.auth_jwt_secret.get_secret_value(),
+            },
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            assert child.stdout is not None
+            claimed_line = await asyncio.wait_for(child.stdout.readline(), timeout=10)
+            claimed_task_id_text, attempt_id_text = claimed_line.decode().strip().split("|")
+            assert UUID(claimed_task_id_text) == crash_task_id
+            child.kill()
+            await child.wait()
+        finally:
+            if child.returncode is None:
+                child.kill()
+                await child.wait()
+
+        crashed_attempt_id = UUID(attempt_id_text)
+        async with factory() as session:
+            await session.execute(
+                update(AITaskAttempt)
+                .where(AITaskAttempt.id == crashed_attempt_id)
+                .values(
+                    heartbeat_at=datetime.now(UTC) - timedelta(seconds=60),
+                    lease_until=datetime.now(UTC) - timedelta(seconds=1),
+                )
+            )
+            await session.commit()
+
+        recovery_worker = AITaskWorker(factory, worker_id="recovery-worker", max_attempts=2)
+        assert await recovery_worker.recover_expired_leases() == 1
+        async with factory() as session:
+            recovered_task = await session.get(AITask, crash_task_id)
+            crashed_attempt = await session.get(AITaskAttempt, crashed_attempt_id)
+            crash_events = list(
+                (
+                    await session.execute(
+                        select(AITaskEvent)
+                        .where(AITaskEvent.task_id == crash_task_id)
+                        .order_by(AITaskEvent.sequence_no)
+                    )
+                ).scalars()
+            )
+            retry_outbox = await session.scalar(
+                select(OutboxEvent).where(
+                    OutboxEvent.task_id == crash_task_id,
+                    OutboxEvent.event_type == "task.retry.1",
+                )
+            )
+            assert recovered_task is not None and recovered_task.status == "queued"
+            assert crashed_attempt is not None
+            assert crashed_attempt.status == "failed"
+            assert crashed_attempt.error_code == "WORKER_LEASE_EXPIRED"
+            assert crash_events[-1].event_type == "task.lease_expired"
+            assert retry_outbox is not None and retry_outbox.status == "pending"
     finally:
         await engine.dispose()
 
