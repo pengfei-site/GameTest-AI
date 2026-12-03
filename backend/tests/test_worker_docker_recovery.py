@@ -350,19 +350,14 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                 await session.commit()
         await asyncio.sleep(0.2)
         async with factory() as session:
-            attempt_count = await session.scalar(
-                select(AITaskAttempt.id).where(AITaskAttempt.task_id == task_id)
+            attempts_after_duplicates = list(
+                (
+                    await session.scalars(
+                        select(AITaskAttempt).where(AITaskAttempt.task_id == task_id)
+                    )
+                ).all()
             )
-            assert attempt_count is not None
-            assert len(
-                list(
-                    (
-                        await session.scalars(
-                            select(AITaskAttempt).where(AITaskAttempt.task_id == task_id)
-                        )
-                    ).all()
-                )
-            ) == 1
+            assert len(attempts_after_duplicates) == 1
 
         _run_docker("kill", "--signal=KILL", first_container)
         exit_code = _run_docker("wait", first_container).stdout.strip()
