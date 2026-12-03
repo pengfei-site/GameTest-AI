@@ -1,0 +1,93 @@
+# PR-05 本地真实 Provider E2E 环境
+
+本环境只用于 PR-05 的真实 Provider 验收。它创建独立 PostgreSQL 数据卷、API、Worker 和文件卷，不连接任何共享或生产数据库，也不修改正式部署配置。
+
+## 前置条件
+
+- Docker Engine 与 Docker Compose v2
+- 可访问 Docker Hub / GHCR 和 PyPI
+- 一个 DeepSeek API Key
+- Python 3.12+（只用于运行宿主机验收脚本；脚本本身仅使用标准库）
+
+## 1. 准备本地环境文件
+
+在仓库根目录执行：
+
+```bash
+cp .env.local-e2e.example .env.local-e2e
+```
+
+编辑 `.env.local-e2e`，至少设置：
+
+- `LOCAL_E2E_POSTGRES_PASSWORD`：本地隔离数据库密码
+- `AUTH_JWT_SECRET`：独立 JWT 签名密钥
+- `AI_SECRET_ENCRYPTION_KEY`：Base64 编码且解码后恰好 32 字节的 AES-256 密钥
+- `E2E_EMAIL` / `E2E_PASSWORD`：本地临时 E2E 身份；脚本会在隔离数据库中自动创建该身份（若不存在）
+- `DEEPSEEK_API_KEY`：DeepSeek 凭据
+
+可用以下命令分别生成随机密钥：
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+python -c "import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
+```
+
+不要将真实密钥提交到 Git，也不要把 API Key 粘贴到聊天、Issue 或日志中。示例文件中的占位值不能直接用于启动。
+
+## 2. 启动隔离环境并执行迁移
+
+```bash
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml up -d --build
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml ps
+```
+
+Compose 会按顺序等待 PostgreSQL 健康检查、执行 `alembic upgrade head`，然后启动 API 和 Worker。API 只绑定到本机回环地址，默认地址为 `http://127.0.0.1:18000`；PostgreSQL 默认映射到 `127.0.0.1:55432`。
+
+检查 API：
+
+```bash
+curl --fail http://127.0.0.1:18000/health/live
+```
+
+## 3. 执行一次真实 DeepSeek E2E
+
+```bash
+python scripts/local_provider_e2e.py
+```
+
+脚本通过现有 HTTP API 完成登录、组织/项目创建、Provider/Model/Prompt 配置、需求文档版本创建和 Analysis Task 提交。它只提交一个真实模型请求，设置单次 Attempt 上限，并等待 Worker 完成。
+
+自动验收内容：
+
+1. AITask 进入 `succeeded`
+2. RequirementAnalysis 结果及 source/result SHA-256 已持久化
+3. TaskEvent sequence_no 严格递增，且存在成功终态事件
+4. 恰好一个成功 AITaskAttempt
+5. 对应 OutboxEvent 全部进入 `dispatched`
+6. 对应 IdempotencyRecord 恰好一条
+7. API / Worker 容器日志中未出现 DeepSeek API Key
+
+脚本只打印资源 ID、状态和验收结论，不打印密钥或 Provider 原始响应。真实模型调用会产生费用；每次运行预算为一次模型请求。重复运行会创建新的隔离测试资源和新的单次调用。
+
+## 4. 查看日志与停止环境
+
+```bash
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml logs --tail=200 api worker
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml down
+```
+
+如需销毁本地数据库和文件数据卷（不可恢复）：
+
+```bash
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml down -v
+```
+
+`down` 不删除卷；`down -v` 会删除本地 E2E PostgreSQL 和文件卷。请勿对其他 Compose 项目或正式环境执行带 `-v` 的清理命令。
+
+## 安全边界与限制
+
+- 不要把 `DATABASE_URL` 指向正式或共享数据库。
+- 不要提交 `.env.local-e2e`；该文件由仓库忽略规则排除。
+- DeepSeek 凭据仅由宿主机脚本读取，并通过本机 API 写入加密 Provider Secret；Worker 执行时解密。
+- 本阶段只做真实 Provider 成功路径验收。超时、断连、Worker 强制退出、租约过期和重复投递等故障注入属于后续阶段。
+- 若 Docker 镜像构建、迁移或容器启动失败，先解决环境问题；不要跳过迁移或直接连接其他数据库。
