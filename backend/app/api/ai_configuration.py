@@ -63,6 +63,11 @@ class ProviderUpdateRequest(BaseModel):
         return _validate_base_url(value)
 
 
+class ProviderCredentialRevokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class ModelCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     provider_config_id: UUID
@@ -272,6 +277,38 @@ async def update_provider(
         credentials=payload.credentials,
     )
     return {"data": _provider(item), "meta": _meta(request)}
+
+
+@router.post(
+    "/organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke"
+)
+async def revoke_provider_credentials(
+    org_id: Annotated[UUID, Path()],
+    provider_config_id: Annotated[UUID, Path()],
+    payload: ProviderCredentialRevokeRequest,
+    request: Request,
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_org_permission("ai_config.manage"))
+    ],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    service = _service(session, settings)
+    item = await service.revoke_provider_credentials(
+        organization_id=org_id,
+        provider_config_id=provider_config_id,
+        actor_user_id=principal.user.id,
+        reason=payload.reason,
+    )
+    return {
+        "data": {
+            **_provider(item),
+            "credential_revoked_at": item.credential_revoked_at,
+            "credential_revoked_by": item.credential_revoked_by,
+            "credential_revocation_reason": item.credential_revocation_reason,
+        },
+        "meta": _meta(request),
+    }
 
 
 @router.get("/organizations/{org_id}/ai/models")
