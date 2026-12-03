@@ -584,7 +584,7 @@
 
 ### 8.1 当前交接快照
 
-- 本次 MVP 优先级文档调整后的核对基线：分支 HEAD 为 c76b7694d59300115bd1ab36ab2cfcfe41a92821；PR-05 实施记录 blob 为 055f7b20ebc609f92283e0dd76bcfe24d6331515；V2.0 总计划 blob 为 263a8f0fc14d8f8727b36fffa072eebbc94b340a。该 HEAD 是 docs-only 文档提交，不代表 Backend CI / OpenAPI CI 已对该 HEAD 执行；后续任何提交后都必须重新读取 HEAD 和 workflow。
+- 本次 MVP 优先级文档调整的最终提交前核对基线：分支 HEAD 为 7b7a08deff70d43c17a87d3ddd27a48f60c0bac1；PR-05 实施记录 blob 为 325124bb50e860145504892eae539bca016e9e01；V2.0 总计划 blob 为 0a1005b9858ad0f27b2d3d34ef365f341a5ca95c。此前 docs-only 调整提交依次为 `4792a9340abe7b1fc9f4c4601edfd40ee4afc82d`、`c76b7694d59300115bd1ab36ab2cfcfe41a92821`、`0f9acf8a33f6e683385e0e5635bcc6d695358b34`、`7b7a08deff70d43c17a87d3ddd27a48f60c0bac1`。本次最终快照提交本身仍为 docs-only，不代表 Backend CI / OpenAPI CI 已对该 HEAD 执行；后续任何提交后都必须重新读取 HEAD 和 workflow。
 - 本次调整仅修改现有 PR-05 实施记录与 V2.0 总计划；未修改代码、未启动测试、未新增文档。MVP Demo 是当前优先交付目标；PR-05 仍进行中，MVP 达成不自动关闭 PR-05。
 
 - 项目：GameTest AI V2.0.0
