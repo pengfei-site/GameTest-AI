@@ -86,6 +86,66 @@ def _worker_env(
     return [argument for key, value in values.items() for argument in ("--env", f"{key}={value}")]
 
 
+def _run_dispatcher_container(
+    *,
+    image: str,
+    database_url: str,
+    auth_secret: str,
+    crash_after_publish: bool,
+) -> subprocess.CompletedProcess[str]:
+    crash_hook = (
+        "class CrashAfterPublish(PostgresNotifyPublisher):\\n"
+        "    async def publish(self, task_id):\\n"
+        "        await super().publish(task_id)\\n"
+        "        os._exit(86)\\n"
+        "publisher_type = CrashAfterPublish\\n"
+        if crash_after_publish
+        else "publisher_type = PostgresNotifyPublisher\\n"
+    )
+    source = (
+        "import asyncio, os\\n"
+        "from app.ai_platform.worker import OutboxDispatcher, PostgresNotifyPublisher\\n"
+        "from app.core.config import get_settings\\n"
+        "from app.infrastructure.db.session import create_engine, create_session_factory\\n"
+        + crash_hook
+        + "async def main():\\n"
+        "    engine = create_engine(get_settings())\\n"
+        "    factory = create_session_factory(engine)\\n"
+        "    dispatcher = OutboxDispatcher(factory, publisher_type(factory), lease_seconds=30)\\n"
+        "    count = await dispatcher.dispatch_once(batch_size=1)\\n"
+        "    if count != 1:\\n"
+        "        raise RuntimeError(f'expected one Outbox dispatch, got {count}')\\n"
+        "    await engine.dispose()\\n"
+        "asyncio.run(main())\\n"
+    )
+    env = [
+        "--env",
+        "APP_ENV=test",
+        "--env",
+        f"DATABASE_URL={database_url}",
+        "--env",
+        f"AUTH_JWT_SECRET={auth_secret}",
+    ]
+    return subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "host",
+            *env,
+            image,
+            "python",
+            "-c",
+            source,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
 @pytest.mark.asyncio
 async def test_docker_worker_container_restart_recovers_expired_attempt() -> None:
     """验证 Docker Worker 的 listener 断线重连、重复通知和容器强杀恢复。"""
@@ -230,7 +290,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             encoded_key=encoded_key,
             worker_id=worker_id,
             poll_interval="60",
-            outbox_poll_interval="0.1",
+            outbox_poll_interval="60",
         )
         _run_docker(
             "run",
@@ -304,6 +364,18 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             )
             task_id = task.id
 
+        crashed_dispatcher = _run_dispatcher_container(
+            image=image,
+            database_url=database_url,
+            auth_secret=auth_secret,
+            crash_after_publish=True,
+        )
+        assert crashed_dispatcher.returncode == 86, (
+            "Dispatcher must exit immediately after the committed PostgreSQL NOTIFY "
+            "and before marking the Outbox row dispatched; "
+            f"stdout={crashed_dispatcher.stdout} stderr={crashed_dispatcher.stderr}"
+        )
+
         provider_reached = await asyncio.to_thread(provider_entered.wait, 20)
         if not provider_reached:
             logs = subprocess.run(
@@ -331,14 +403,32 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             assert attempts[0].status == "running"
             attempt_id = attempts[0].id
 
-        # Duplicate wake-ups while the task is running must not create another Attempt.
-        for _ in range(2):
-            async with factory() as session:
-                await session.execute(
-                    text("SELECT pg_notify('gametest_ai_task_ready', :payload)"),
-                    {"payload": str(task_id)},
-                )
-                await session.commit()
+        # The first Dispatcher committed NOTIFY and crashed before the dispatched update.
+        # Expire its lease, then let a second real Dispatcher publish the duplicate notification.
+        async with factory() as session:
+            first_delivery = await session.scalar(
+                select(OutboxEvent).where(OutboxEvent.task_id == task_id)
+            )
+            assert first_delivery is not None
+            assert first_delivery.status == "dispatching"
+            assert first_delivery.attempt_count == 1
+            await session.execute(
+                update(OutboxEvent)
+                .where(OutboxEvent.id == first_delivery.id)
+                .values(lease_until=datetime.now(UTC) - timedelta(seconds=1))
+            )
+            await session.commit()
+
+        replayed_dispatcher = _run_dispatcher_container(
+            image=image,
+            database_url=database_url,
+            auth_secret=auth_secret,
+            crash_after_publish=False,
+        )
+        assert replayed_dispatcher.returncode == 0, (
+            f"Outbox replay Dispatcher failed: {replayed_dispatcher.stdout} "
+            f"{replayed_dispatcher.stderr}"
+        )
         await asyncio.sleep(0.2)
         async with factory() as session:
             attempts_after_duplicates = list(
@@ -348,7 +438,13 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                     )
                 ).all()
             )
+            replayed_outbox = await session.scalar(
+                select(OutboxEvent).where(OutboxEvent.task_id == task_id)
+            )
             assert len(attempts_after_duplicates) == 1
+            assert replayed_outbox is not None
+            assert replayed_outbox.status == "dispatched"
+            assert replayed_outbox.attempt_count == 2
 
         _run_docker("kill", "--signal=KILL", first_container)
         exit_code = _run_docker("wait", first_container).stdout.strip()
