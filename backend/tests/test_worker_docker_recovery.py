@@ -94,29 +94,29 @@ def _run_dispatcher_container(
     crash_after_publish: bool,
 ) -> subprocess.CompletedProcess[str]:
     crash_hook = (
-        "class CrashAfterPublish(PostgresNotifyPublisher):\\n"
-        "    async def publish(self, task_id):\\n"
-        "        await super().publish(task_id)\\n"
-        "        os._exit(86)\\n"
-        "publisher_type = CrashAfterPublish\\n"
+        "class CrashAfterPublish(PostgresNotifyPublisher):\n"
+        "    async def publish(self, task_id):\n"
+        "        await super().publish(task_id)\n"
+        "        os._exit(86)\n"
+        "publisher_type = CrashAfterPublish\n"
         if crash_after_publish
-        else "publisher_type = PostgresNotifyPublisher\\n"
+        else "publisher_type = PostgresNotifyPublisher\n"
     )
     source = (
-        "import asyncio, os\\n"
-        "from app.ai_platform.worker import OutboxDispatcher, PostgresNotifyPublisher\\n"
-        "from app.core.config import get_settings\\n"
-        "from app.infrastructure.db.session import create_engine, create_session_factory\\n"
+        "import asyncio, os\n"
+        "from app.ai_platform.worker import OutboxDispatcher, PostgresNotifyPublisher\n"
+        "from app.core.config import get_settings\n"
+        "from app.infrastructure.db.session import create_engine, create_session_factory\n"
         + crash_hook
-        + "async def main():\\n"
-        "    engine = create_engine(get_settings())\\n"
-        "    factory = create_session_factory(engine)\\n"
-        "    dispatcher = OutboxDispatcher(factory, publisher_type(factory), lease_seconds=30)\\n"
-        "    count = await dispatcher.dispatch_once(batch_size=1)\\n"
-        "    if count != 1:\\n"
-        "        raise RuntimeError(f'expected one Outbox dispatch, got {count}')\\n"
-        "    await engine.dispose()\\n"
-        "asyncio.run(main())\\n"
+        + "async def main():\n"
+        "    engine = create_engine(get_settings())\n"
+        "    factory = create_session_factory(engine)\n"
+        "    dispatcher = OutboxDispatcher(factory, publisher_type(factory), lease_seconds=30)\n"
+        "    count = await dispatcher.dispatch_once(batch_size=1)\n"
+        "    if count != 1:\n"
+        "        raise RuntimeError(f'expected one Outbox dispatch, got {count}')\n"
+        "    await engine.dispose()\n"
+        "asyncio.run(main())\n"
     )
     env = [
         "--env",
