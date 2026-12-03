@@ -453,6 +453,7 @@ import asyncio
 from uuid import UUID
 from app.ai_platform.worker import AITaskWorker
 from app.core.config import get_settings
+from app.infrastructure.db import models as _models
 from app.infrastructure.db.session import create_engine, create_session_factory
 
 async def main():
