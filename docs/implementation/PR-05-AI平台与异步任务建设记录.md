@@ -441,7 +441,7 @@
 - 分支：`refactor/v2.0.0-architecture`
 - 阶段：G5 / PR-05 AI Platform & Async Tasks
 - 状态：**进行中，不得关闭**
-- 最近一次重新核对分支 HEAD（本次代码提交后、文档同步前）：`67244d9aff86a784e7c61ed445312c2262f41615`；文档同步后 HEAD 以本记录更新提交为准。
+- 文档同步前最近一次重新核对的分支 HEAD：`77b1bc02760588d6bec3938201da94ef459770df`（docs-only 总计划更新）；本记录本次更新会产生后续 docs-only commit，必须以 GitHub 实时回读确认最终 HEAD。该 docs-only HEAD 的 commit status 为空，且没有直接触发的 push workflow；Backend CI 路径过滤仅覆盖 backend/** 与 workflow 文件。
 - 最新代码验证基准：`67244d9aff86a784e7c61ed445312c2262f41615`
 - Backend CI：[#47099053124](https://github.com/pengfei-site/GameTest-AI/actions/runs/47099053124)，success，直接验证上述 SHA；主测试集 43 passed / 1 skipped，Dispatcher 崩溃重发 + Docker Worker / PostgreSQL LISTEN/NOTIFY 联合 E2E 1 passed in 12.39s。
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success；验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。
