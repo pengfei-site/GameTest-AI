@@ -1469,11 +1469,17 @@ components:
         meta: {$ref: "#/components/schemas/Meta"}
     Task:
       type: object
-      required: [id, task_type, status, progress, created_at]
+      required: [id, organization_id, project_id, task_type, status, business_type, business_id, model_config_id, prompt_version_id, progress, result_resource, error, error_code, error_message, created_by, created_at, started_at, finished_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
+        organization_id: {$ref: "#/components/schemas/UUID"}
+        project_id: {type: [string, "null"], format: uuid}
         task_type: {type: string}
         status: {type: string, enum: [queued, running, succeeded, partial, failed, cancel_requested, cancelled]}
+        business_type: {type: string}
+        business_id: {$ref: "#/components/schemas/UUID"}
+        model_config_id: {$ref: "#/components/schemas/UUID"}
+        prompt_version_id: {$ref: "#/components/schemas/UUID"}
         progress:
           type: object
           required: [current, total]
@@ -1482,6 +1488,9 @@ components:
             total: {type: integer, minimum: 0}
         result_resource: {type: [object, "null"], additionalProperties: true}
         error: {type: [object, "null"], additionalProperties: true}
+        error_code: {type: [string, "null"]}
+        error_message: {type: [string, "null"]}
+        created_by: {$ref: "#/components/schemas/UUID"}
         created_at: {$ref: "#/components/schemas/Timestamp"}
         started_at: {type: [string, "null"], format: date-time}
         finished_at: {type: [string, "null"], format: date-time}
@@ -1517,9 +1526,10 @@ components:
         meta: {$ref: "#/components/schemas/Meta"}
     TaskEvent:
       type: object
-      required: [id, sequence_no, event_type, payload, created_at]
+      required: [id, task_id, sequence_no, event_type, payload, created_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
+        task_id: {$ref: "#/components/schemas/UUID"}
         sequence_no: {type: integer, format: int64, minimum: 1}
         event_type: {type: string}
         payload: {type: object, additionalProperties: true}
