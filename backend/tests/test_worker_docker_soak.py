@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from datetime import UTC, datetime
@@ -61,6 +62,16 @@ def _docker(*args: str, check: bool = True, timeout: int = 60) -> subprocess.Com
         text=True,
         timeout=timeout,
     )
+
+
+def _container_running(container_name: str) -> bool:
+    result = _docker("inspect", "--format", "{{.State.Running}}", container_name, check=False)
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+def _container_logs(container_name: str) -> str:
+    result = _docker("logs", "--tail", "100", container_name, check=False, timeout=20)
+    return result.stdout + result.stderr
 
 
 def _worker_env(
@@ -341,6 +352,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         producer_deadline = soak_started_at + duration_seconds
         next_task_at = soak_started_at
         next_stats_at = soak_started_at
+        next_health_check_at = soak_started_at
         task_index = 0
         crash_deadline = soak_started_at + duration_seconds / 2
         while time.monotonic() < producer_deadline:
@@ -350,23 +362,55 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 task_index += 1
                 next_task_at += task_interval_seconds
 
-            # Kill one container only after observing a real in-flight Attempt owned by it.
+            # Detect unexpected process exits before injecting the planned crash.
+            if now >= next_health_check_at:
+                stopped = [
+                    name for name in container_names if not _container_running(name)
+                ]
+                if stopped:
+                    details = "\\n".join(
+                        f"{name}:\\n{_container_logs(name)}" for name in stopped
+                    )
+                    pytest.fail(f"Worker container exited unexpectedly: {details}")
+                next_health_check_at += 5
+
+            # Kill a real in-flight Attempt only after verifying its owning container is alive.
             if crash_worker_id is None and now >= crash_deadline:
+                live_worker_ids = [
+                    worker_id
+                    for worker_id, name in zip(worker_ids, container_names, strict=True)
+                    if _container_running(name)
+                ]
                 async with factory() as session:
-                    running_attempt = await session.scalar(
-                        select(AITaskAttempt)
-                        .where(
-                            AITaskAttempt.worker_id.in_(worker_ids),
-                            AITaskAttempt.status == "running",
+                    running_attempt = (
+                        await session.scalar(
+                            select(AITaskAttempt)
+                            .where(
+                                AITaskAttempt.worker_id.in_(live_worker_ids),
+                                AITaskAttempt.status == "running",
+                            )
+                            .order_by(AITaskAttempt.started_at)
+                            .limit(1)
                         )
-                        .order_by(AITaskAttempt.started_at)
-                        .limit(1)
+                        if live_worker_ids
+                        else None
                     )
                     if running_attempt is not None:
                         crash_worker_id = running_attempt.worker_id
                         crash_attempt_id = running_attempt.id
                         index = worker_ids.index(crash_worker_id)
-                        _docker("kill", "--signal=KILL", container_names[index])
+                        killed = _docker(
+                            "kill",
+                            "--signal=KILL",
+                            container_names[index],
+                            check=False,
+                        )
+                        if killed.returncode != 0:
+                            pytest.fail(
+                                "Could not SIGKILL selected live Worker container "
+                                f"{container_names[index]}: {killed.stderr}\\n"
+                                f"{_container_logs(container_names[index])}"
+                            )
                         _docker("rm", "-f", container_names[index])
                         _start_worker(
                             image=image,
@@ -510,6 +554,13 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         assert failed == 0
         assert request_count >= succeeded
     finally:
+        if sys.exc_info()[0] is not None:
+            for container_name in container_names:
+                if _container_running(container_name):
+                    print(
+                        f"SOAK_FAILURE_CONTAINER_LOGS {container_name}\\n"
+                        f"{_container_logs(container_name)}"
+                    )
         for container_name in container_names:
             _docker("rm", "-f", container_name, check=False, timeout=20)
         await asyncio.to_thread(server.shutdown)
