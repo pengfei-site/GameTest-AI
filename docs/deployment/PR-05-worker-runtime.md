@@ -35,6 +35,38 @@ API 与 Worker 都需要数据库连接和相同的 SecretStore 解密密钥。W
 
 Provider Config 的 disabled 状态阻止新任务选用该配置，不会自动撤销已创建任务的冻结执行快照；已排队任务仍可按快照中的 endpoint/model/prompt 执行。凭据在执行时从 SecretStore 读取当前密文，因此生产环境如需立即阻断旧任务，必须通过凭据撤销/轮换流程完成，而不能只依赖禁用 Provider Config。该凭据撤销控制面和自动轮换流程尚未实现。
 
+## 多版本 SecretStore 部署与轮换
+
+API 和 Worker 必须部署同一份 `AI_SECRET_ENCRYPTION_KEYRING`，确保所有实例都能读取数据库中仍存在的旧版本密文。keyring 是 JSON 对象，value 为标准 Base64 的 32-byte key；`AI_SECRET_ENCRYPTION_KEY_VERSION` 决定新密文写入的活动版本。旧版单密钥变量仅用于迁移兼容。
+
+建议按以下顺序操作：
+
+1. 先将旧 key + 新 key 的完整 keyring 部署到全部 API / Worker，活动版本暂不切换。
+2. 排空旧进程，确认没有旧版配置实例仍可写入凭据。
+3. 所有实例统一切换活动版本并滚动重启。
+4. 执行 `uv run python -m app.ai_platform.rotate_secrets --batch-size 100 --dry-run`，确认旧密文均可解密并记录待轮换数量。
+5. 备份数据库并确认恢复路径后，执行同一命令去掉 `--dry-run`。每批事务提交后可中断、可重跑；损坏或缺少旧 key 的记录会使操作 fail closed。
+6. 再执行 dry-run，期望待轮换数量为 0；完成 Provider E2E 与数据库备份恢复核验后，才可从运行时 keyring 移除旧 key。
+7. 旧 key 的销毁必须遵循独立密钥保管策略，不得由应用轮换命令自动销毁。
+
+命令仅输出轮换数量，不打印 Provider 明文、密文或 key material。dry-run 会执行解密/重加密验证并回滚数据库，不会修改 envelope。
+
+## Provider Credential 紧急撤销
+
+使用组织管理权限调用：
+
+```http
+POST /api/v1/organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke
+Authorization: Bearer <access-token>
+Content-Type: application/json
+
+{"reason":"suspected credential exposure"}
+```
+
+撤销状态持久化于 Provider Config，包含时间、操作用户和可选原因。撤销会阻止后续所有 Provider 执行，包括此前已排队任务的冻结快照；Provider disabled 则仍只阻止新任务选择，两者语义不同。重新提交 credentials 会清除撤销标记并恢复可执行状态。
+
+撤销只能阻止撤销状态提交后新开始的执行；已在途 HTTP 请求可能继续完成，供应商侧旧 API Key 也不会因此自动失效。凭据泄露时应同时在供应商控制台撤销旧 Key。当前尚无供应商侧自动撤销 API、审批流或独立审计日志。
+
 ## 容器 / 进程编排
 
 在容器平台中为 Worker 使用独立 service，命令为：
