@@ -471,16 +471,29 @@
 
 ## 6. 剩余实施顺序
 
-以下仅列尚未完成的工作。已交付和已验证内容见第 4、5 节，不在本节重复登记为待办。
+本节是 PR-05 唯一的未完成事项清单和执行顺序。第 4 节记录已交付实现，第 5 节记录 CI / 测试证据；已完成事项不在本节重复登记。每次实施或验收后，直接更新本节状态与顺序。
 
-1. **真实 Provider 生产验收**：在目标部署环境验证真实 Provider 认证、限流、超时、网络重试、凭据撤销后的行为；本地 DeepSeek 成功请求不等于生产验收。
-2. **生产监控联调**：部署 Prometheus Server，配置 scrape token、网络隔离、告警规则和通知渠道；补齐生产阈值，以及 Provider 错误率、SSE 连接等尚未导出的指标。
-3. **SecretStore 生产轮换与灾备**：多实例滚动加载完整 keyring、切换 active key、执行 dry-run/批量重加密、验证旧版本密文归零、移除旧 key；演练 Provider 控制台旧凭据撤销和数据库备份恢复。
-4. **Worker / Outbox 故障恢复深化**：
-   - 完整 Attempt lease timeout 已由 Backend CI #47101274521 真实等待并通过自动恢复 E2E 验证。
-   - 已完成 12 Worker × 120 轮 / 1440 Task 的 PostgreSQL 并发压力基线（CI #47106100841）；多 Docker Worker 10 分钟 Soak（#47112964974）、CPU/内存双资源压力（#47124097376）和三 Worker 同时故障 Soak（#47137774879）均已通过。单个 SQLAlchemy Engine 的连接池耗尽/超时/释放恢复已由 Backend CI #47136147350 验证；仍需补充多 API/Worker 实例的全局连接预算、PostgreSQL max_connections 安全余量，以及连接池饱和期间 Worker 吞吐/尾延迟和故障恢复的组合测试。
-5. **SSE 可靠性和容量**：验证客户端断线、Last-Event-ID 恢复、长连接资源回收及并发负载。
-6. **收尾验收**：对照字段字典、架构/时序图、OpenAPI、ORM/Migration、Worker Runtime 和生产运行手册完成一致性核验；所有阶段门槛满足后再申请关闭 PR-05。
+1. **数据库全局连接容量与组合故障测试**
+   - 已通过单个 SQLAlchemy Engine 的连接池耗尽、获取超时和释放恢复测试：`pool_size=2`、`max_overflow=0`、`pool_timeout=1s`；Backend CI #47136147350，最新完整 Backend CI #47140339315 success。
+   - 已通过 6 个 Docker Worker 中同时强杀 3 个容器的独立 Soak：#47137774879，600/600 Task succeeded、602/602 Outbox dispatched，最长故障任务恢复 39.815 秒。
+   - 尚需按 API / Worker 实例数、每实例 `pool_size + max_overflow`、独立 LISTEN 连接及 migration / 运维连接计算全局连接预算，核对 PostgreSQL `max_connections` 与保留余量。
+   - 随后实施组合 Soak：真实耗尽或限制多个 Worker 的 SQLAlchemy 连接池，同时强杀多个 Worker；采集连接获取等待/超时、Task 吞吐、Claim / E2E P95/P99、Attempt lease 回收、Outbox 收敛和恢复时间。分别记录单池测试、全局容量测试和组合测试结论，不互相替代。
+2. **Outbox lease 完整周期验收**
+   - 现有 Dispatcher 发布后崩溃、lease 到期重发和真实 listener 联合 E2E 已覆盖；但 Outbox lease 到期仍通过数据库时间推进模拟。
+   - 增加真实等待完整 Outbox lease 周期的测试，验证 lease 到期前不重复领取、到期后可重新领取、重复通知不造成重复 Attempt，且最终 Outbox / Task 状态正确收敛。
+3. **生产监控联调**
+   - 部署 Prometheus Server，配置 scrape token、网络隔离、告警规则和通知渠道。
+   - 验证 Worker heartbeat、队列积压、Attempt lease、Outbox dispatch、数据库连接池和 Provider 错误等指标的采集、告警阈值及通知闭环；补齐尚未导出的生产指标。
+4. **SecretStore 生产轮换与灾备**
+   - 多实例滚动加载完整 keyring，切换 active key；排空旧版本写入者后执行 dry-run、备份、批量重加密和二次 dry-run=0。
+   - 验证旧版本密文归零后再移除旧 key；演练 Provider 控制台旧凭据撤销、数据库备份恢复和轮换中断后的恢复流程。代码与 CI 通过不等于生产轮换验收完成。
+5. **真实 Provider 生产验收**
+   - 在目标部署环境验证真实 Provider 认证、限流、超时、网络重试、响应解析和凭据撤销后的行为；本地真实 Provider smoke 或 Mock Provider 测试不能替代生产环境验收。
+6. **SSE 可靠性和容量**
+   - 验证客户端断线、`Last-Event-ID` 断点恢复、长连接资源回收及并发连接负载；确认 SSE 通道与 Worker 通知通道独立。
+7. **文档一致性与阶段收尾**
+   - 对照字段字典、架构 / 时序图、OpenAPI、ORM / Alembic、SecretStore、Worker Runtime 和生产运行手册完成一致性核验。
+   - 每次实现和验证结果同步更新第 4、5、6、7 节及受影响的设计 / 部署文档；全部阶段验收门槛满足后，才按总计划第 12 节执行 PR-05 关闭验收。
 
 ## 7. 阶段验收门槛
 
@@ -522,27 +535,7 @@
 - OpenAPI Contract CI 最新成功：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`；当前 HEAD 的 OpenAPI 文件 blob SHA 与该验证提交一致（`f060b62856c732cbf5f91b67dd8c3e96f110f813`），本次无新 OpenAPI workflow run。
 - 重要可信度边界：以上 CI 验证代码 SHA，不代表后续 docs-only HEAD 本身运行过 CI。新会话必须重新读取分支 HEAD、最近提交、文件变更和最新 workflow，不得沿用本节 SHA 作为实时状态。
 
-### 8.2 已交付与已验证摘要
-
-1. Provider / Model / Prompt 配置 API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、AITask / Attempt / TaskEvent / Outbox / Idempotency、Worker / Dispatcher、SSE 首版已交付。
-2. SecretStore 已支持多版本 keyring、active key version、批量凭据重加密 CLI；Provider credential revoke 控制面和 Migration 0011 已交付。生产多实例轮换、旧 key 移除及灾备演练未完成。
-3. Worker heartbeat、受 Token 保护的 Prometheus metrics endpoint 和 Migration 0012 已交付；Prometheus Server、scrape、告警及通知渠道尚未完成生产联调。
-4. OS 子进程 SIGKILL lease recovery、8 Worker 小规模并发、Outbox 重复 publish 后 Worker 单次 claim 已有 CI 证据。
-5. Docker Worker 容器强杀/替换、PostgreSQL listener server-side termination 后自动重连、真实 Outbox 通知唤醒、重复 NOTIFY 不创建第二个 Attempt 已通过联合 E2E。
-6. Attempt lease 完整等待已由 Backend CI #47101274521 覆盖：真实 SIGKILL 后不修改 Attempt 时间戳，替代 Worker 在租约到期前不会回收，PostgreSQL now() 确认到期后才回收并创建重试 Outbox。Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发和真实 listener 重复通知仍由 #47099053124 覆盖；Outbox lease 到期在该测试中仍通过数据库时间推进模拟。
-7. 12 Worker × 120 轮 / 1440 Task 的同进程并发压力基线已由 Backend CI #47106100841 通过；该测试与多进程容器 Soak 是两种不同负载模型。
-8. 6 个独立 Docker Worker / OS 进程的 600 秒 Soak 已由 #47112964974 通过：2400/2400 Task succeeded，2401 Outbox 全部 dispatched；中途强杀一个活动 Worker 容器并替换，旧 Attempt lease 回收后新 Attempt 成功。后续 CPU / 内存双资源高压与故障期间吞吐已由 #47124097376 通过；单个 SQLAlchemy Engine 的连接池饱和/超时/释放恢复由 Backend CI #47136147350 通过；三 Worker 同时故障由 Soak #47137774879 通过。多实例全局连接容量与连接池饱和和多 Worker 同时故障的组合场景仍待验收。
-
-### 8.3 下一步执行顺序
-
-1. 单个 SQLAlchemy Engine 的连接池耗尽/获取超时/释放恢复已通过 #47136147350；下一步验证多 API/Worker 实例的全局连接预算和 PostgreSQL max_connections 余量，并补连接池饱和期间 Worker 吞吐/尾延迟。
-2. 三 Worker 同时故障最终证据 #47137774879：6 Worker × 300 秒，600/600 Task 成功、602/602 Outbox dispatched、0 failed/pending/dispatching，3 个 Worker 容器同时强杀，至少 2 个 Attempt lease-expired 并重试，最长恢复 39.815 秒、故障窗口吞吐 2.21 tasks/s；CPU quota 96.01%、内存 76.68%。
-3. 已完成 12 Worker × 1440 Task 同进程高并发基线，以及 6 个 Docker Worker × 600 秒多进程 Soak（#47112964974）。
-4. 完成 Prometheus Server / 告警联调、生产 SecretStore 轮换与灾备演练、真实 Provider 生产验收，并完成连接池饱和与多 Worker 同时故障的组合容量测试。
-5. 完成 SSE 断线恢复、长连接资源回收和负载测试。
-6. 每次实现和验证结果都同步更新本记录第 4、5、6、7 节及受影响的架构/数据/API/运行文档；PR-05 阶段最终关闭时再按总计划第 12 节核验并更新本节交接快照。
-
-### 8.4 新聊天启动提示
+### 8.2 新聊天启动提示
 
 在同一 Project 中开启新聊天后，复制以下提示：
 
