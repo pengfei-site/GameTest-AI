@@ -1,7 +1,7 @@
 # PR-05：AI Platform / Async Tasks 实施记录
 
 - 阶段：G5
-- 状态：进行中（6 Docker Worker × 600 秒基线 Soak、CPU / 内存双资源高压、连接池获取超时/释放恢复测试及三 Worker 同时故障 Soak 均已通过；Worker 运行时全局连接容量、真实 Provider 生产验收、完整密钥轮换和生产监控仍待完成）
+- 状态：**进行中，不得关闭**。当前交付优先级调整为 MVP Demo：先完成一条可运行的前后端 + PostgreSQL + Worker + 真实 Provider 业务闭环；全局连接容量组合 Soak、Outbox lease 完整真实等待、生产 Prometheus 告警、生产密钥轮换/灾备、Provider 生产级验收和 SSE 容量增强归入 MVP 后。既有代码与测试证据保留，不将延期事项记为完成。
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
 - 最新 Backend CI：[#47140339315](https://github.com/pengfei-site/GameTest-AI/actions/runs/47140339315)，success，head_sha=95f7ccc0fcc9b80f447982af450dd68f916de006；45 passed / 2 skipped，包含 PostgreSQL 连接池饱和测试；Docker Worker Recovery E2E 1 passed。连接池专项首次通过记录为 #47136147350
@@ -18,6 +18,31 @@
 ## 1. 阶段目标
 
 建设 Provider/Model/Prompt 配置、异步 AI Task、Attempt/Event、Outbox、幂等与 Worker；将真实 AI 分析任务接入 PR-04 RequirementAnalysis，并保留需求澄清的既有不变量。
+
+### 1.1 当前交付策略：MVP Demo 优先
+
+当前阶段不再以完成全部生产级增强专项作为启动 MVP 的前置条件。优先交付一条可真实运行、可向用户演示、可重复验证的最小业务闭环；PR-05 仍保持进行中，MVP Demo 达成不等于 PR-05 阶段关闭。
+
+**MVP Demo 目标闭环**
+1. 用户完成登录并在租户/项目权限范围内进入业务流程。
+2. 用户提交需求内容，系统持久化需求及分析任务，并返回可查询的任务标识。
+3. API 将任务可靠写入 PostgreSQL；独立 Worker 领取任务并调用已配置的真实 AI Provider。
+4. 用户能够查看任务状态、成功分析结果或明确的失败信息；任务状态与结果在服务重启后仍可从数据库恢复。
+5. 对可重试失败保留现有 Attempt / retry 语义；不得通过简化 MVP 破坏幂等、租户隔离或需求澄清 P0 门禁。
+
+**MVP 验收边界**
+- 必须验证：目标演示环境的真实 Provider 凭据可用、一次成功分析闭环可完成；至少覆盖 Provider 认证失败或超时等基本错误呈现；API、Worker、PostgreSQL 和前端能按文档启动并完成一次端到端演示。
+- 最小部署可先采用单 API + 单 Worker；数据库连接池沿用明确配置并按实例数计算基本预算，不要求先完成多副本全局耗尽 Soak。不得将示例副本数或连接池配置写成已验证的生产容量承诺。
+- 可采用健康检查、结构化日志和基础运行说明作为首版运维能力；完整 Prometheus Server / 告警通知联调不是 MVP Demo 的阻塞项。
+- SecretStore 必须安全注入当前有效密钥并保证 API / Worker 配置一致；多实例滚动轮换、旧 key 移除和灾备恢复演练属于后续生产增强。
+- 现有 SSE 首版可用于演示；断线恢复、长连接回收和高并发容量专项可后置。若演示环境的 SSE 不稳定，可先采用现有任务查询 API 展示状态，不得改变 Worker 通知与 SSE 通道相互独立的架构边界。
+- Outbox / Attempt 已有恢复测试继续作为现有可靠性证据；完整 Outbox lease 周期真实等待可后置，但不得把时间推进模拟描述为真实周期验收。
+- MVP Demo 只证明指定演示环境中的最小业务闭环，不代表生产容量、安全运营、灾备或 SLA 验收完成。
+
+**范围控制规则**
+- 当前只实施阻塞上述闭环的缺口；不因追求更高并发、更完整监控或生产灾备而扩展当前切片。
+- 不删除或覆盖既有测试、设计决策和未完成记录；延期事项统一留在第 6 节，并明确标记为“**MVP 后增强**”。
+- 每次代码/测试/部署变更仍按既有文档同步纪律更新第 4、5、6、7、8 节及受影响文档；本策略不改变总计划第 12 节的交接要求。
 
 ## 2. 已确认决策
 
@@ -471,31 +496,70 @@
 
 ## 6. 剩余实施顺序
 
-本节是 PR-05 唯一的未完成事项清单和执行顺序。第 4 节记录已交付实现，第 5 节记录 CI / 测试证据；已完成事项不在本节重复登记。每次实施或验收后，直接更新本节状态与顺序。
+本节是 PR-05 唯一的未完成事项清单和执行顺序。第 4 节记录已交付实现，第 5 节记录 CI / 测试证据；已完成事项不在本节重复登记。每次实施或验收后，直接更新本节状态与顺序。当前排序以 MVP Demo 交付为先，不改变 PR-05 最终验收范围。
 
-1. **数据库全局连接容量与组合故障测试**
-   - 已通过单个 SQLAlchemy Engine 的连接池耗尽、获取超时和释放恢复测试：`pool_size=2`、`max_overflow=0`、`pool_timeout=1s`；Backend CI #47136147350，最新完整 Backend CI #47140339315 success。
-   - 已通过 6 个 Docker Worker 中同时强杀 3 个容器的独立 Soak：#47137774879，600/600 Task succeeded、602/602 Outbox dispatched，最长故障任务恢复 39.815 秒。
-   - 尚需按 API / Worker 实例数、每实例 `pool_size + max_overflow`、独立 LISTEN 连接及 migration / 运维连接计算全局连接预算，核对 PostgreSQL `max_connections` 与保留余量。
-   - 随后实施组合 Soak：真实耗尽或限制多个 Worker 的 SQLAlchemy 连接池，同时强杀多个 Worker；采集连接获取等待/超时、Task 吞吐、Claim / E2E P95/P99、Attempt lease 回收、Outbox 收敛和恢复时间。分别记录单池测试、全局容量测试和组合测试结论，不互相替代。
-2. **Outbox lease 完整周期验收**
+1. **[MVP 阻塞] 盘点并完成最小业务端到端闭环**
+   - 目标：从用户登录/项目权限范围内提交需求，到 API 创建持久化分析任务、Worker 调用真实 Provider、用户读取任务状态和分析结果，完成一次可重复的真实端到端演示。
+   - 逐项核对前端页面与 API 集成、PostgreSQL migration、Provider 配置/凭据、Worker 启动、任务状态/结果展示、失败信息和重试路径；只修复阻塞闭环的缺口，不扩大到非必要功能。
+   - 保留租户隔离、幂等、Attempt 独立重试、TaskEvent append-only、Outbox 原子提交，以及“待确认问题未解决时拒绝测试点生成”的既有 P0 业务不变量。
+   - 验收证据必须来自目标 Demo 环境的实际启动和端到端执行；当前代码/CI 测试清单不自动等同于整条产品链路已经演示通过。
+
+2. **[MVP 阻塞] 最小部署与运行说明**
+   - 提供可复现的单 API + 单 Worker + PostgreSQL 启动方式、migration 顺序、必需环境变量、SecretStore 密钥安全注入方式、健康检查和关键日志查看方法。
+   - 连接池按实际进程数核算基本预算；先沿用部署环境 PostgreSQL max_connections， 不得为追求测试结果直接修改生产数据库参数。单副本 Demo 配置不构成未来多副本容量承诺。
+   - 至少验证服务启动、任务执行期间重启后的数据库状态恢复，以及错误配置/Provider 不可用时能给出可诊断结果。
+
+3. **[MVP 阻塞] 真实 Provider Demo 环境验收**
+   - 在指定 Demo 环境完成真实 Provider 凭据认证、一次成功分析、基本超时/认证失败呈现与可重试行为验证。
+   - 记录 Provider 类型、非敏感配置摘要、执行环境、结果和失败边界；不得在文档、日志或测试产物中记录真实密钥。
+   - 这项只覆盖 MVP 所需的真实调用闭环，不等同于生产环境限流、网络故障矩阵、供应商侧凭据撤销和多 Provider 生产验收。
+
+4. **[MVP 后增强] Outbox lease 完整周期验收**
    - 现有 Dispatcher 发布后崩溃、lease 到期重发和真实 listener 联合 E2E 已覆盖；但 Outbox lease 到期仍通过数据库时间推进模拟。
-   - 增加真实等待完整 Outbox lease 周期的测试，验证 lease 到期前不重复领取、到期后可重新领取、重复通知不造成重复 Attempt，且最终 Outbox / Task 状态正确收敛。
-3. **生产监控联调**
+   - 后续增加真实等待完整 Outbox lease 周期的测试，验证 lease 到期前不重复领取、到期后可重新领取、重复通知不造成重复 Attempt，且最终 Outbox / Task 状态正确收敛。
+
+5. **[MVP 后增强] 数据库全局连接容量与组合故障测试**
+   - 已通过单个 SQLAlchemy Engine 的连接池耗尽、获取超时和释放恢复测试：pool_size=2、max_overflow=0、pool_timeout=1s；Backend CI #47136147350，最新完整 Backend CI #47140339315 success。
+   - 已通过 6 个 Docker Worker 中同时强杀 3 个容器的独立 Soak：#47137774879，600/600 Task succeeded、602/602 Outbox dispatched，最长恢复 39.815 秒。
+   - 后续按真实 API / Worker 实例数、每实例 pool_size + max_overflow、独立 LISTEN 连接及 migration / 运维连接计算全局连接预算，核对 PostgreSQL max_connections 与保留余量。
+   - 再实施真实全局连接限制/耗尽与多 Worker 同时故障组合 Soak，采集连接等待/超时、吞吐、Claim / E2E P95/P99、Attempt lease 回收、Outbox 收敛和恢复时间。单池测试、独立 Worker 故障 Soak 与组合测试结论分别记录，不互相替代。
+
+6. **[MVP 后增强] 生产监控联调**
    - 部署 Prometheus Server，配置 scrape token、网络隔离、告警规则和通知渠道。
-   - 验证 Worker heartbeat、队列积压、Attempt lease、Outbox dispatch、数据库连接池和 Provider 错误等指标的采集、告警阈值及通知闭环；补齐尚未导出的生产指标。
-4. **SecretStore 生产轮换与灾备**
+   - 验证 Worker heartbeat、队列积压、Attempt lease、Outbox dispatch、数据库连接池和 Provider 错误等指标的采集、告警阈值及通知闭环；补齐尚未导出的生产指标。MVP 首版以健康检查和可诊断日志满足基础运行需要。
+
+7. **[MVP 后增强] SecretStore 生产轮换与灾备**
    - 多实例滚动加载完整 keyring，切换 active key；排空旧版本写入者后执行 dry-run、备份、批量重加密和二次 dry-run=0。
-   - 验证旧版本密文归零后再移除旧 key；演练 Provider 控制台旧凭据撤销、数据库备份恢复和轮换中断后的恢复流程。代码与 CI 通过不等于生产轮换验收完成。
-5. **真实 Provider 生产验收**
-   - 在目标部署环境验证真实 Provider 认证、限流、超时、网络重试、响应解析和凭据撤销后的行为；本地真实 Provider smoke 或 Mock Provider 测试不能替代生产环境验收。
-6. **SSE 可靠性和容量**
-   - 验证客户端断线、`Last-Event-ID` 断点恢复、长连接资源回收及并发连接负载；确认 SSE 通道与 Worker 通知通道独立。
-7. **文档一致性与阶段收尾**
-   - 对照字段字典、架构 / 时序图、OpenAPI、ORM / Alembic、SecretStore、Worker Runtime 和生产运行手册完成一致性核验。
-   - 每次实现和验证结果同步更新第 4、5、6、7 节及受影响的设计 / 部署文档；全部阶段验收门槛满足后，才按总计划第 12 节执行 PR-05 关闭验收。
+   - 验证旧版本密文归零后再移除旧 key；演练 Provider 控制台旧凭据撤销、数据库备份恢复和轮换中断后的恢复流程。MVP 只要求安全注入并一致使用当前有效密钥，不代表生产轮换/灾备已验收。
+
+8. **[MVP 后增强] 生产 Provider 完整验收**
+   - 在目标生产部署环境验证真实 Provider 限流、超时、网络重试、响应解析、凭据撤销及供应商侧 key 撤销后的行为；MVP Demo 环境成功调用不能替代生产验收。
+
+9. **[MVP 后增强] SSE 可靠性和容量**
+   - 验证客户端断线、Last-Event-ID 断点恢复、长连接资源回收及并发连接负载；确认 SSE 通道与 Worker 通知通道独立。MVP Demo 可使用现有 SSE 首版或任务查询 API 展示进度。
+
+10. **[持续要求] 文档一致性与 PR-05 阶段收尾**
+    - 对照字段字典、架构 / 时序图、OpenAPI、ORM / Alembic、SecretStore、Worker Runtime 和生产运行手册完成一致性核验。
+    - 每次实现和验证结果同步更新第 4、5、6、7、8 节及受影响的设计 / 部署文档；MVP Demo 验收通过只表示 MVP 目标达成，不代表 PR-05 关闭。全部 PR-05 阶段验收门槛满足后，才按总计划第 12 节执行关闭验收。
 
 ## 7. 阶段验收门槛
+
+### 7.1 MVP Demo 验收门槛（当前优先）
+
+以下条件全部满足，才可宣称 MVP Demo 达成；未实际执行的项目必须标记为未验证。
+
+- 目标 Demo 环境可按文档启动 PostgreSQL、完成 Alembic migration，并启动 API 与独立 Worker。
+- 用户认证、组织/项目权限和租户隔离在演示链路中有效；跨租户访问不能读取或修改任务及结果。
+- 用户可提交需求并创建持久化 RequirementAnalysis / AITask；API 返回任务标识，幂等重复提交不会产生重复业务任务。
+- Worker 可领取任务、创建 Attempt、调用真实 Provider，并将成功结果和 TaskEvent 状态写回 PostgreSQL；前端/客户端可读取任务状态和分析结果。
+- 至少验证一次真实 Provider 成功调用，以及认证失败或超时等基本错误路径；凭据不泄露到日志、文档或测试产物。
+- 服务重启后，任务状态和已完成结果可从 PostgreSQL 恢复；可重试失败遵循现有 Attempt / retry 语义。
+- 需求澄清 P0 门禁、任务幂等、Outbox 原子提交、TaskEvent append-only 等既有业务不变量不得为 MVP 简化而破坏。
+- 有可复现的端到端演示记录：环境、启动步骤、测试输入、任务 ID（如可公开）、执行结果、失败/未覆盖范围。MVP 验收只对记录的 Demo 环境和覆盖范围负责，不代表生产容量、SLA 或灾备验收。
+
+### 7.2 PR-05 最终阶段验收门槛（MVP 之后继续完成）
+
+以下要求仍属于 PR-05 最终阶段范围；标记为 MVP 后增强不代表取消，也不代表已经完成。
 
 - PostgreSQL 16 空库可升级到 head，重复升级无变化，Alembic check 干净。
 - SecretStore 加解密、篡改/错误密钥/缺失密钥 fail closed、多版本 keyring、旧版本读取、批量重加密和 Provider credential revoke 均有代码与 CI 证据；生产多实例轮换、旧 key 移除和灾备恢复仍须真实环境验收。
@@ -505,14 +569,14 @@
 - Worker 进程 heartbeat 与 Attempt heartbeat/lease 分离；内部 Prometheus endpoint 有强 Token 保护；生产 Prometheus Server、scrape、告警和通知渠道联调通过。
 - 同租户隔离、跨租户外键拒绝；配置读写权限符合 RBAC。
 - 幂等重复请求返回同一结果；并发同键创建不会产生重复 Analysis / AITask；同 key 不同 payload 返回 409。
-- Outbox 与任务原子提交；Dispatcher claim 后中断、lease 最大次数、双 Dispatcher SKIP LOCKED/活动 lease、OS 子进程 SIGKILL、Docker Worker 容器替换恢复、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒和重复 NOTIFY 不产生重复 Attempt 均已有测试证据。
+- Outbox 与任务原子提交；Dispatcher claim 后中断、lease 最大次数、双 Dispatcher SKIP LOCKED/活动 lease、OS 子进程 SIGKILL、Docker Worker 容器替换恢复、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒和重复 NOTIFY 不产生重复 Attempt 均有测试证据。
 - **已完成**完整 Attempt lease timeout 等待：Backend CI #47101274521 的 Docker E2E 真实等待 PostgreSQL Attempt lease 到期后才恢复；Outbox lease 到期重发与真实 listener 的组合 E2E 已由 #47099053124 覆盖，但 Outbox lease 本身仍使用时间推进模拟。
 - 12 Worker × 120 轮 / 1440 Task 同进程高并发基线已通过 Backend CI #47106100841；6 个独立 Docker Worker / OS 进程持续运行 600 秒、2400 Task、单容器 SIGKILL 替换恢复的 Soak（#47112964974）；CPU/内存双资源高压（#47124097376）；连接池 2/0/1s 的真实池耗尽/超时/释放恢复（Backend CI #47136147350）；6 Worker × 300 秒、同时强杀 3 Worker 的 Soak（#47137774879）。连接池测试仍未覆盖多 Worker 业务负载下的全局连接容量。
 - Attempt 重试独立、退避和最大次数生效；TaskEvent 序号唯一且不可修改/删除。
 - RequirementAnalysis 只允许首次 queued/running → succeeded 写入结果；最终化后快照不可修改/删除；成功/失败/取消状态一致。
 - SSE 支持 Last-Event-ID 续传、单调序号、终态关闭和项目级权限隔离；客户端恢复、资源回收和负载测试通过。
 - Ruff、mypy、pytest、Backend CI、OpenAPI CI 通过；生产 Provider、密钥轮换、监控和故障注入的运行验收另行完成。
-- 以上门槛全部满足前，PR-05 保持进行中，不得关闭。
+- 以上 PR-05 最终门槛全部满足前，PR-05 保持进行中，不得关闭。MVP Demo 达成不得自动触发 PR-05 关闭。
 
 ## 8. 阶段交接与新聊天启动提示
 
@@ -524,7 +588,7 @@
 - 仓库：`pengfei-site/GameTest-AI`
 - 分支：`refactor/v2.0.0-architecture`
 - 阶段：G5 / PR-05 AI Platform & Async Tasks
-- 状态：**进行中，不得关闭**
+- 状态：**进行中，不得关闭**；当前优先目标为 MVP Demo 最小端到端闭环，PR-05 生产级增强验收继续保留在第 6 节，不作为 MVP Demo 的默认阻塞项。
 - 连接池专项 Backend CI #47136147350 success（head_sha=a76eddbe5fb8e5b3358db838061fea0bfeb1c472；45 passed / 2 skipped；Docker Recovery E2E 1 passed）。同时故障 Soak #47137774879 success（head_sha=621a76699b3b20f3d30ed877870c84a3f6bdc6a0；6 Worker × 300 秒；3 个 Worker 容器同时 SIGKILL；600/600 Task succeeded、602/602 Outbox dispatched；最长恢复 39.815 秒、故障窗口吞吐 2.21 tasks/s）。
 - 文档同步后分支 HEAD 为 docs-only 提交；当前高内存 Worker Docker Soak 的 head_sha 是 986f151981dd85a77cd4cdd84d25495611b73372，不等于 docs-only HEAD。必须区分代码验证 SHA 与文档 HEAD，并在新会话重新读取实时状态。
 - 最新 Backend CI：[#47140339315](https://github.com/pengfei-site/GameTest-AI/actions/runs/47140339315)，success，head_sha=95f7ccc0fcc9b80f447982af450dd68f916de006，45 passed / 2 skipped，新增连接池饱和测试通过；Docker Worker Recovery E2E 1 passed。
@@ -542,10 +606,12 @@
 
 > 继续 GameTest AI V2.0.0 项目。请先读取当前 Project 历史和 GitHub 仓库 pengfei-site/GameTest-AI，核对分支 refactor/v2.0.0-architecture 的最新 HEAD、最近提交、文件变更、Backend CI 和 OpenAPI CI；不要信任本提示或历史记录中的 SHA，必须重新核对 workflow 的 head_sha 是否等于当前 HEAD。
 >
-> 先阅读 docs/V2.0 实际建设总计划与交付管理规范.md 第 12 节，以及 docs/implementation/PR-05-AI平台与异步任务建设记录.md 第 1～8 节；再核对 ADR-020、整体架构、领域模型、字段字典、核心 API 契约、ORM/Alembic 拆分、SecretStore、local Provider E2E 和 Worker Runtime 文档。PR-05 的实施、未完成项、阶段交接和新聊天提示统一以 PR-05-AI平台与异步任务建设记录.md 为准，不再寻找独立的 PR-05 文档同步交接文件。
+> 当前交付策略已调整为 **MVP Demo 优先**，但工程工作流和文档纪律不变。先阅读 docs/V2.0 实际建设总计划与交付管理规范.md 第 1、3、11、12 节，以及 docs/implementation/PR-05-AI平台与异步任务建设记录.md 第 1～8 节；再核对 ADR-020、整体架构、领域模型、字段字典、核心 API 契约、ORM/Alembic 拆分、SecretStore、local Provider E2E 和 Worker Runtime 文档。PR-05 的实施、唯一待办清单、阶段交接和新聊天提示统一以 PR-05-AI平台与异步任务建设记录.md 为准，不新建重复清单或交接文件。
 >
-> 当前仍处于 G5 / PR-05，必须保持进行中，不得标记完成。完整 Attempt lease timeout 已有 Backend CI #47101274521 的真实时间等待 E2E 证据；Outbox lease 完整等待仍未覆盖。核心不变量：PostgreSQL 是 AITask、Attempt、TaskEvent、OutboxEvent 的持久化事实来源；AITask.status 是执行状态权威；每次重试创建新 Attempt；TaskEvent append-only；Outbox 与任务创建同事务；Dispatcher 至少一次投递；LISTEN/NOTIFY 只用于唤醒，数据库 polling 是可靠回退；SSE 与 Worker 通知通道相互独立。
+> 当前仍处于 G5 / PR-05，必须保持进行中，不得标记完成。当前首要目标不是继续扩大压力测试，而是盘点并打通 MVP Demo 最小业务闭环：用户登录/权限 → 提交需求 → API 持久化并创建任务 → Worker 调用真实 Provider → 用户读取任务状态和分析结果；同时验证目标 Demo 环境启动、基本失败呈现、重启后数据恢复。先核对前端、API、PostgreSQL migration、Provider 配置、Worker 和部署说明的真实状态，只修复阻塞闭环的缺口，不擅自扩大范围。
 >
-> 已完成 Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、Worker / Dispatcher、SSE 首版、多版本 SecretStore keyring / re-encryption / credential revoke、Worker heartbeat / metrics endpoint，以及 OS SIGKILL、8 Worker 小规模并发、Outbox duplicate publish 幂等、Docker 容器替换恢复、PostgreSQL listener 断线重连和重复通知测试。Attempt lease 完整 30 秒周期真实等待及自动回收已由 Backend CI #47101274521 覆盖；Outbox lease 到期仍通过数据库时间推进模拟，尚未等待完整 Outbox lease 周期。
+> 第 6 节是 PR-05 唯一未完成事项清单。第 6 节标记为 [MVP 阻塞] 的事项优先处理；标记为 [MVP 后增强] 的全局数据库连接容量/组合 Soak、Outbox lease 完整周期真实等待、生产 Prometheus 告警联调、SecretStore 生产轮换与灾备、生产 Provider 完整验收、SSE 可靠性与容量测试继续保留，不得删除或虚假标记完成，也不得在 MVP Demo 之前自行插队执行，除非新发现的实际阻塞或用户明确调整优先级。
 >
-> 12 Worker × 120 轮 / 1440 Task 的同进程高并发压力基线已由 Backend CI #47106100841 通过（18.04s、79.84 tasks/s）；6 个独立 Docker Worker / OS 进程的 600 秒持续 Soak 已由 #47112964974 通过（2400 Task 全成功、单容器强杀替换恢复）。CPU / 内存双资源高压已由 #47124097376 通过。连接池 2/0/1s 配置下的真实池耗尽、超时和释放恢复已由 Backend CI #47136147350 通过（45 passed / 2 skipped）；6 个 Docker Worker × 300 秒、同时强杀 3 个 Worker 容器的 Soak 已由 #47137774879 通过（600/600 Task、602/602 Outbox 全部收敛，最长恢复 39.815 秒）。下一步验证多 API/Worker 实例全局连接预算与池饱和期间的任务吞吐/尾延迟，再完成 Prometheus 告警联调、生产密钥轮换和灾备演练、真实 Provider 生产验收及 SSE 长连接负载测试。每次代码/测试结果变更都同步本实施记录和受影响文档。阶段结束时严格执行总计划第 12 节：重新读取 HEAD 和最新 CI，更新总计划与本记录，并在本记录第 8 节更新交接摘要和下一聊天提示。
+> MVP 不得破坏既有不变量：PostgreSQL 是 AITask、Attempt、TaskEvent、OutboxEvent 的持久化事实来源；AITask.status 是执行状态权威；每次重试创建新 Attempt；TaskEvent append-only；Outbox 与任务创建同事务；Dispatcher 至少一次投递；LISTEN/NOTIFY 只用于唤醒，数据库 polling 是可靠回退；SSE 与 Worker 通知通道相互独立；需求澄清 P0 门禁、租户隔离和幂等语义保持有效。
+>
+> 每次代码/测试/部署实施前先确定现有文档位置；实施或验证后立即同步第 4、5、6、7、8 节和受影响的现有文档；每次提交后核对代码 diff、文档 diff、GitHub HEAD 和 workflow。第 6 节仍是唯一待办权威清单。不得为 MVP 新建平行的计划/交接文档，不得把延期写成完成。MVP Demo 达成不等于 PR-05 完成；PR-05 关闭仍须满足第 7.2 节及总计划第 12 节。
