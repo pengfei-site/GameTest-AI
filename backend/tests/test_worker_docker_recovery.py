@@ -32,6 +32,7 @@ from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.core.config import Settings
 from app.identity.models import Organization, User
 from app.identity.service import hash_password
+from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
 
 
