@@ -7,10 +7,7 @@ import os
 import signal
 from uuid import uuid4
 
-from app.ai_platform.execution import (
-    RequirementAnalysisResultWriter,
-    RequirementAnalysisTaskExecutor,
-)
+from app.ai_platform.execution import RequirementAnalysisTaskExecutor
 from app.ai_platform.secrets import create_secret_store
 from app.ai_platform.worker import (
     AITaskRuntime,
@@ -25,6 +22,7 @@ from app.core.config import get_settings
 from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.test_points.execution import TestPointTaskExecutor
+from app.test_points.result_writer import TestPointTaskResultWriterRouter
 
 
 async def run_worker_process() -> None:
@@ -41,13 +39,14 @@ async def run_worker_process() -> None:
 
     try:
         secret_store = create_secret_store(settings)
+        result_writer = TestPointTaskResultWriterRouter()
         worker_id = settings.ai_worker_id or f"ai-worker-{uuid4().hex[:12]}"
         worker = AITaskWorker(
             session_factory,
             worker_id=worker_id,
             lease_seconds=settings.ai_worker_lease_seconds,
             max_attempts=settings.ai_worker_max_attempts,
-            result_writer=RequirementAnalysisResultWriter(),
+            result_writer=result_writer,
         )
         executor = RequirementAnalysisTaskExecutor(session_factory, secret_store)
         test_point_executor = TestPointTaskExecutor(session_factory, secret_store)
@@ -70,6 +69,7 @@ async def run_worker_process() -> None:
         dispatcher = OutboxDispatcher(
             session_factory,
             PostgresNotifyPublisher(session_factory),
+            result_writer=result_writer,
         )
         dispatcher_runtime = OutboxDispatcherRuntime(
             dispatcher,
