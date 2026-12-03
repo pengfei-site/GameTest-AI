@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import os
 import signal
@@ -65,7 +66,11 @@ async def run_worker_process() -> None:
             poll_interval_seconds=settings.ai_outbox_poll_interval_seconds,
         )
         wake_event = asyncio.Event()
-        notification_listener = PostgresNotifyListener(settings.database_url.get_secret_value())
+        listener_hash = hashlib.sha256(worker_id.encode("utf-8")).hexdigest()[:16]
+        notification_listener = PostgresNotifyListener(
+            settings.database_url.get_secret_value(),
+            application_name=f"gametest-ai-listener-{listener_hash}",
+        )
         logging.getLogger(__name__).info("AI worker process started")
         heartbeat_stop_event = asyncio.Event()
 
