@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import signal
 from uuid import uuid4
 
@@ -10,6 +11,7 @@ from app.ai_platform.execution import (
     RequirementAnalysisTaskExecutor,
 )
 from app.ai_platform.secrets import create_secret_store
+from app.ai_platform.worker_heartbeat import run_worker_heartbeat
 from app.ai_platform.worker import (
     AITaskRuntime,
     AITaskWorker,
@@ -37,9 +39,10 @@ async def run_worker_process() -> None:
 
     try:
         secret_store = create_secret_store(settings)
+        worker_id = settings.ai_worker_id or f"ai-worker-{uuid4().hex[:12]}"
         worker = AITaskWorker(
             session_factory,
-            worker_id=settings.ai_worker_id or f"ai-worker-{uuid4().hex[:12]}",
+            worker_id=worker_id,
             lease_seconds=settings.ai_worker_lease_seconds,
             max_attempts=settings.ai_worker_max_attempts,
             result_writer=RequirementAnalysisResultWriter(),
@@ -68,6 +71,13 @@ async def run_worker_process() -> None:
             runtime.run(stop_event, wake_event),
             dispatcher_runtime.run(stop_event),
             notification_listener.run(stop_event, wake_event),
+            run_worker_heartbeat(
+                session_factory,
+                worker_id,
+                stop_event,
+                interval_seconds=settings.ai_worker_process_heartbeat_interval_seconds,
+                process_id=os.getpid(),
+            ),
         )
     finally:
         await engine.dispose()
