@@ -161,9 +161,7 @@ async def test_terminal_failure_or_cancellation_updates_batch_without_points(
     task.error_code = "PROVIDER_ERROR" if outcome == "failed" else None
     session = _session(batch)
 
-    await TestPointTaskResultWriter().apply(
-        session, task, outcome=outcome, result=None
-    )
+    await TestPointTaskResultWriter().apply(session, task, outcome=outcome, result=None)
 
     assert batch.status == outcome
     assert batch.finished_at is not None

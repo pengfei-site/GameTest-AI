@@ -177,7 +177,8 @@ class TestPointTaskResultWriter:
         elif outcome in {"failed", "cancelled"}:
             batch.status = outcome
             batch.result_summary = {
-                "error_code": task.error_code or ("TASK_CANCELLED" if outcome == "cancelled" else "AI_TASK_EXECUTION_FAILED"),
+                "error_code": task.error_code
+                or ("TASK_CANCELLED" if outcome == "cancelled" else "AI_TASK_EXECUTION_FAILED"),
                 "generated_count": 0,
                 "context_sha256": batch.context_sha256,
             }
@@ -208,10 +209,6 @@ class TestPointTaskResultWriterRouter:
         result: dict[str, object] | None,
     ) -> None:
         if task.business_type == "requirement_analysis":
-            await self.requirement_analysis.apply(
-                session, task, outcome=outcome, result=result
-            )
+            await self.requirement_analysis.apply(session, task, outcome=outcome, result=result)
         elif task.business_type == "test_point_generation":
-            await self.test_point_generation.apply(
-                session, task, outcome=outcome, result=result
-            )
+            await self.test_point_generation.apply(session, task, outcome=outcome, result=result)
