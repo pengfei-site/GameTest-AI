@@ -43,6 +43,7 @@ class OutboxDispatcher:
         self.publisher = publisher
         self.lease_seconds = lease_seconds
         self.max_attempts = max_attempts
+        self.result_writer = result_writer
 
     async def dispatch_once(self, *, batch_size: int = 20) -> int:
         now = datetime.now(UTC)
@@ -76,6 +77,13 @@ class OutboxDispatcher:
                         task.finished_at = now
                         task.error_code = "OUTBOX_DELIVERY_FAILED"
                         task.error_message = "Task could not be dispatched"
+                        if (
+                            self.result_writer is not None
+                            and task.business_type == "test_point_generation"
+                        ):
+                            await self.result_writer.apply(
+                                session, task, outcome="failed", result=None
+                            )
                         last_sequence = int(
                             await session.scalar(
                                 select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
@@ -140,6 +148,13 @@ class OutboxDispatcher:
                                 task.finished_at = datetime.now(UTC)
                                 task.error_code = "OUTBOX_DELIVERY_FAILED"
                                 task.error_message = "Task could not be dispatched"
+                                if (
+                                    self.result_writer is not None
+                                    and task.business_type == "test_point_generation"
+                                ):
+                                    await self.result_writer.apply(
+                                        session, task, outcome="failed", result=None
+                                    )
                                 last_sequence = int(
                                     await session.scalar(
                                         select(
@@ -243,6 +258,9 @@ class AITaskWorker:
                     )
                     or 0
                 )
+                on_claim = getattr(self.result_writer, "on_claim", None)
+                if callable(on_claim):
+                    await on_claim(session, task)
                 session.add(
                     AITaskEvent(
                         task_id=task.id,
@@ -357,8 +375,8 @@ class AITaskWorker:
                 task.error_message = error_message
                 if (
                     self.result_writer is not None
-                    and task.business_type == "requirement_analysis"
-                    and task.status in {"succeeded", "failed", "cancelled"}
+                    and task.business_type in {"requirement_analysis", "test_point_generation"}
+                    and task.status in {"succeeded", "partial", "failed", "cancelled"}
                 ):
                     await self.result_writer.apply(
                         session,
@@ -448,7 +466,7 @@ class AITaskWorker:
                             task.available_at = now + timedelta(seconds=retry_delay)
                     if (
                         self.result_writer is not None
-                        and task.business_type == "requirement_analysis"
+                        and task.business_type in {"requirement_analysis", "test_point_generation"}
                         and task.status in {"failed", "cancelled"}
                     ):
                         await self.result_writer.apply(
