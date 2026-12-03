@@ -182,10 +182,11 @@ def check_database_consistency(
     print("[验收] AITask / Attempt / Outbox / IdempotencyRecord 数据一致")
 
 
-def bootstrap_local_test_user(args: argparse.Namespace) -> None:
-    bootstrap_source = """
+def bootstrap_local_test_user(args: argparse.Namespace, email: str, password: str) -> None:
+    credentials_json = json.dumps({"email": email, "password": password})
+    bootstrap_source = f"""
 import asyncio
-import os
+import json
 from datetime import UTC, datetime
 from sqlalchemy import select
 from app.core.config import get_settings
@@ -193,19 +194,20 @@ from app.identity.models import User
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 
+credentials = json.loads({credentials_json!r})
+
 async def main():
     settings = get_settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
     try:
-        email = os.environ["E2E_EMAIL"].strip().casefold()
-        password = os.environ["E2E_PASSWORD"]
+        email = credentials["email"].strip().casefold()
         async with factory() as session:
             user = await session.scalar(select(User).where(User.email_normalized == email))
             if user is None:
                 session.add(User(
                     email_normalized=email,
-                    password_hash=hash_password(password),
+                    password_hash=hash_password(credentials["password"]),
                     display_name="Local Provider E2E User",
                     status="active",
                     email_verified_at=datetime.now(UTC),
@@ -245,7 +247,7 @@ def run(args: argparse.Namespace) -> None:
     if health.status != 200:
         raise RuntimeError("Local API health check failed")
 
-    bootstrap_local_test_user(args)
+    bootstrap_local_test_user(args, email, password)
     anonymous = API(base_url)
     login = data(anonymous.request(
         "POST", "/api/v1/auth/login",
