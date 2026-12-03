@@ -114,7 +114,7 @@ def _run_dispatcher_container(
         "    engine = create_engine(get_settings())\n"
         "    factory = create_session_factory(engine)\n"
         f"    dispatcher = OutboxDispatcher(factory, publisher_type(factory), lease_seconds={lease_seconds})\\n"
-        "    count = await dispatcher.dispatch_once(batch_size=1)\\n"
+        "    count = await dispatcher.dispatch_once(batch_size=1)\n"
         f"    if count != {expected_count}:\\n"
         f"        raise RuntimeError(f'expected {expected_count} Outbox dispatch(es), got {{count}}')\\n"
         "    await engine.dispose()\n"
@@ -371,6 +371,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             database_url=database_url,
             auth_secret=auth_secret,
             crash_after_publish=True,
+            lease_seconds=5,
         )
         assert crashed_dispatcher.returncode == 86, (
             "Dispatcher must exit immediately after the committed PostgreSQL NOTIFY "
