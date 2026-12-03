@@ -45,7 +45,7 @@ uv run python -m app.ai_platform.worker_process
 
 建议 API 和 Worker 使用同一镜像 digest、同一 migration 版本、同一数据库和 SecretStore key version。Worker 不应暴露公网 HTTP 端口。可以横向扩容多个 Worker；数据库 `FOR UPDATE SKIP LOCKED` 和 Attempt 部分唯一索引负责并发领取保护。
 
-部署系统应对进程启用自动重启，并向进程发送 SIGTERM 进行优雅停止。Worker 在处理当前任务后退出；若进程被强制终止，Attempt lease 到期后，后续 Worker 会执行过期 lease 回收，并按退避策略重新排队或将任务标记为失败。
+部署系统应对进程启用自动重启，并向进程发送 SIGTERM 进行优雅停止。Worker 在处理当前任务后退出；若进程被强制终止，Attempt lease 到期后，后续 Worker 会执行过期 lease 回收，并按退避策略重新排队或将任务标记为失败。Outbox Dispatcher 在 claim 后被强制终止时，已提交的 Outbox lease 到期后由后续 Dispatcher 恢复领取，领取次数受 max_attempts 上限约束。
 
 ## 监控与告警
 
@@ -77,12 +77,29 @@ WHERE status = 'queued'
 
 建议告警：queued backlog 持续增长、最老 queued task 超过业务 SLA、expired running attempts 持续不归零、Outbox failed 数量大于零、Worker heartbeat 长时间未更新、Provider 认证错误或限流错误突增。
 
+## Outbox 投递次数、Lease 恢复与并发语义
+
+Outbox Dispatcher 的 attempt_count 以领取次数（claim）计数，而不是仅统计 Publisher 抛出普通异常的次数。Dispatcher 成功领取并提交 dispatching 状态与 lease 后，即使进程在发布前退出，该次领取仍计入次数。lease 到期后重新领取会继续累计。
+
+- 领取条件要求 attempt_count < max_attempts；过期 lease 只在 lease_until IS NOT NULL AND lease_until <= now() 时参与恢复。
+- 达到最大领取次数的待恢复记录不再重新领取，而是转为 failed，清空 lease_until，设置 last_error = MAX_ATTEMPTS_EXCEEDED。
+- 若关联 AITask 仍为 queued，同一数据库事务将其置为 failed，设置 error_code = OUTBOX_DELIVERY_FAILED，并追加 task.dispatch_failed TaskEvent。若任务已离开 queued，不覆盖任务现有状态。
+- 每次 claim 先提交 lease，再在数据库事务之外调用 Publisher；网络/消息发布过程不持有数据库行锁或长事务。
+- 多 Dispatcher 使用 FOR UPDATE SKIP LOCKED 领取：已被其他事务锁定的行会被跳过；已提交且未过期的活动 lease 也不会被第二个 Dispatcher 再次领取。发布仍是至少一次语义，消费者/Worker 仍须依赖任务状态、Attempt 唯一约束和业务幂等保护重复投递。
+
+当前 PostgreSQL 集成测试在 backend/tests/test_ai_tasks.py 的 test_task_creation_idempotency_and_append_only_event_sequence 中包含两类验证：
+1. 进程中断模拟：Publisher 在 claim 后抛出 SystemExit，模拟进程退出而不经过普通 Exception 重试分支；测试推进 lease 过期并重复领取，验证达到 max_attempts=2 后后续 dispatch 不再领取，Outbox、queued AITask 和 TaskEvent 均进入约定终态。
+2. 并发 Dispatcher：先持有 Outbox 行锁验证 SKIP LOCKED，再让第一个 Dispatcher 在发布阶段暂停、第二个 Dispatcher 并发领取，验证活动 lease 阻止重复领取；最终只发布一次，Outbox attempt_count=1、状态为 dispatched 且 lease 清空。
+
+上述两个场景是集成在同一个 pytest 测试函数中的子场景，并非两个独立测试 nodeid。CI 每轮 pytest 汇总为 38 项，不能将子场景数当作 pytest 用例总数。
 ## 故障恢复
 
 - **Worker 崩溃 / 节点重启：** Attempt lease 到期；新 Worker 通过 `recover_expired_leases` 关闭旧 Attempt，追加 `task.lease_expired`，并按最大尝试次数决定重新排队或失败。
 - **Provider 超时 / 网络错误 / 429 / 5xx：** Adapter 映射为可重试错误；Worker 记录错误码并使用指数退避安排下一次 Attempt。
 - **Provider 401 / 403 或请求格式错误：** 作为不可重试失败；检查组织 Provider Config 与凭据轮换，不打印密钥。
-- **Outbox 通知丢失：** Worker 继续轮询 PostgreSQL queued task；Outbox dispatcher 对过期 lease 重新投递。
+- **Outbox 通知丢失：** Worker 继续轮询 PostgreSQL queued task；Outbox dispatcher 对过期 lease 重新投递。lease 过期后的重新领取仍计入 attempt_count，不会重置投递次数。
+- **Outbox Dispatcher 在 claim 后崩溃：** claim 已提交的次数保留；lease 到期后可重新领取，达到 max_attempts 后 Outbox 转为 failed，若关联任务仍为 queued 则任务失败并追加 task.dispatch_failed，不再无限重领。
+- **多个 Dispatcher 同时运行：** FOR UPDATE SKIP LOCKED 跳过被其他事务锁定的行；已提交的活动 lease 阻止第二个 Dispatcher 再次领取。Publisher 在事务外执行，不能把网络请求放进数据库事务。
 - **任务重复投递：** 任务状态锁、SKIP LOCKED 和 running Attempt 唯一索引阻止同一任务被并发执行；HTTP 创建请求由 IdempotencyRecord 去重。
 - **优雅停机：** SIGTERM 设置停止标记；不再领取新任务，当前执行完成后退出。强制终止依靠 lease 恢复。
 
