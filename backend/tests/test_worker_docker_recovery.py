@@ -462,7 +462,9 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                 )
             ).one()
             assert lease_row[0] is not None
-            assert lease_row[1] is False, "Attempt lease unexpectedly expired before recovery starts"
+            assert lease_row[1] is False, (
+                "Attempt lease unexpectedly expired before recovery starts"
+            )
 
         restart_env = _worker_env(
             database_url=database_url,
