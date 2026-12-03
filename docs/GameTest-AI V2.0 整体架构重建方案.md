@@ -314,10 +314,11 @@ Seed 仅用于系统必需的固定数据，例如初始角色、权限码和系
 
 #### D. AI Platform
 
-- ai_providers
+- ai_provider_catalog（Provider 类型目录）
+- ai_provider_configs（组织级 Provider 连接与 SecretStore 凭据引用）
 - ai_model_configs
-- ai_prompt_templates
-- ai_prompt_versions
+- prompt_templates
+- prompt_versions
 - ai_tasks
 - ai_task_attempts
 - ai_task_events
