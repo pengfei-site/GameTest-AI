@@ -158,7 +158,9 @@ async def test_pending_question_rejects_test_point_generation_without_side_effec
                     select(func.count())
                     .select_from(IdempotencyRecord)
                     .where(
-                        IdempotencyRecord.endpoint_key == TestPointGenerationService.ENDPOINT_KEY
+                        IdempotencyRecord.endpoint_key == PointGenerationService.ENDPOINT_KEY,
+                        IdempotencyRecord.organization_id == organization_id,
+                        IdempotencyRecord.actor_user_id == actor_user_id,
                     )
                 )
                 == 0
