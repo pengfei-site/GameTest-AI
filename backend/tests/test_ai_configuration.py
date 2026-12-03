@@ -147,6 +147,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             rotated_count = await rotate_provider_credentials(factory, rotation_store, batch_size=1)
             assert rotated_count >= 1
             secret_store = rotation_store
+            service.secret_store = rotation_store
             async with factory() as rotated_session:
                 rotated_provider = await rotated_session.get(AIProviderConfig, provider_id)
                 assert rotated_provider is not None
