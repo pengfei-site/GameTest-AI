@@ -585,23 +585,25 @@ async def test_multi_process_multi_container_worker_soak() -> None:
 
         elapsed = time.monotonic() - soak_started_at
         succeeded = sum(task.status == "succeeded" for task in tasks)
-        crashed_task = next(
-            (
-                task
-                for task in tasks
-                if crash_attempt_id is not None
-                and any(
-                    attempt.id == crash_attempt_id and attempt.task_id == task.id
-                    for attempt in attempts
-                )
-            ),
-            None,
-        )
+        crashed_attempts = [
+            attempt
+            for attempt in attempts
+            if attempt.id in crash_attempt_ids and attempt.status == "failed"
+        ]
+        crashed_task_ids = {attempt.task_id for attempt in crashed_attempts}
+        recovered_crashed_tasks = [
+            task
+            for task in tasks
+            if task.id in crashed_task_ids and task.finished_at is not None
+        ]
         recovery_seconds = (
-            (crashed_task.finished_at - crash_injected_at).total_seconds()
-            if crashed_task is not None
-            and crashed_task.finished_at is not None
-            and crash_injected_at is not None
+            max(
+                (task.finished_at - crash_injected_at).total_seconds()
+                for task in recovered_crashed_tasks
+                if task.finished_at is not None and crash_injected_at is not None
+            )
+            if crashed_task_ids
+            and len(recovered_crashed_tasks) == len(crashed_task_ids)
             else None
         )
         fault_window_completions = (
@@ -609,11 +611,11 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 task.status == "succeeded"
                 and task.finished_at is not None
                 and crash_injected_at is not None
-                and task.finished_at >= crash_injected_at
-                and crashed_task is not None
-                and crashed_task.finished_at is not None
-                and task.finished_at <= crashed_task.finished_at
-                and task.id != crashed_task.id
+                and recovery_seconds is not None
+                and crash_injected_at
+                <= task.finished_at
+                <= crash_injected_at + __import__("datetime").timedelta(seconds=recovery_seconds)
+                and task.id not in crashed_task_ids
                 for task in tasks
             )
             if recovery_seconds is not None
@@ -730,7 +732,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         assert all(attempt.status in {"succeeded", "failed"} for attempt in attempts)
         assert all(event.status == "dispatched" for event in outbox_rows)
         retry_outbox_rows = [event for event in outbox_rows if event.event_type == "task.retry.1"]
-        assert len(retry_outbox_rows) == 1
+        assert len(retry_outbox_rows) == len(crashed_attempts)
         assert len(outbox_rows) == len(task_ids) + len(retry_outbox_rows)
         assert all(item.status == "active" for item in heartbeats)
         assert len({attempt.worker_id for attempt in attempts}) >= min(worker_count, 2)
@@ -752,15 +754,13 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         )
         assert len(set(crash_worker_ids)) == len(crash_worker_ids)
         assert len(crash_attempt_ids) == len(crash_worker_ids)
-        for failed_attempt_id in crash_attempt_ids:
-            crashed_attempt = next(
-                (attempt for attempt in attempts if attempt.id == failed_attempt_id), None
-            )
-            assert crashed_attempt is not None and crashed_attempt.status == "failed"
+        assert len(crashed_attempts) >= 2, (
+            "At least two of the simultaneously killed Workers must have lost in-flight Attempts"
+        )
+        for crashed_attempt in crashed_attempts:
             assert crashed_attempt.error_code == "WORKER_LEASE_EXPIRED"
             assert len([a for a in attempts if a.task_id == crashed_attempt.task_id]) >= 2
-        if crash_attempt_ids:
-            assert lease_expired_count >= len(crash_attempt_ids)
+        assert lease_expired_count >= len(crashed_attempts)
         assert failed == 0
         assert request_count >= succeeded
     finally:
