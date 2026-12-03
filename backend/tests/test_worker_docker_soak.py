@@ -421,7 +421,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 next_health_check_at += 5
 
             # SIGKILL several distinct in-flight Worker containers in one Docker operation.
-            # This exercises simultaneous lease expiry and recovery, not sequential single-worker failures.
+            # This exercises simultaneous lease expiry and multi-worker recovery.
             if not crash_worker_ids and now >= crash_deadline:
                 live_worker_ids = [
                     worker_id
