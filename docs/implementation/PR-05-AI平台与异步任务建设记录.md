@@ -491,7 +491,7 @@
 - 阶段：G5 / PR-05 AI Platform & Async Tasks
 - 状态：**进行中，不得关闭**
 - 本轮代码验证基准（文档同步前）：`89de777f5565b15c3e0da5876c842b9e11e4ae30`；Backend CI #47112964823 与 Worker Docker Soak #47112964974 均直接验证该 SHA。
-- 本轮文档同步提交链（均为 docs-only）：`f7e090ec57b3108ccc07e057aa8283b8ccb01d60` → `2517f9a339b674163e9c5e75043bc631b0cea5f0` → `124559e36cd5067e6f18bbe138caf31e608b13ef` → `e84d4c2f21c6cde06c306255919ca9dc4e184d17` → `bbd574164674feeed2469125327ed5b2154d697b`；新会话必须重新读取当前分支 HEAD。
+- 本轮文档同步均为独立 docs-only commits，完整提交顺序以 Git 历史为准；新会话必须重新读取当前分支 HEAD，不能把文档提交误记为代码测试基准。
 - 最新 Backend CI（本轮代码 HEAD）：[#47112964823](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964823)，success，`head_sha=89de777f5565b15c3e0da5876c842b9e11e4ae30`；Ruff format/check、Ruff、mypy、Alembic 空库迁移、单元/API smoke 与 Docker Worker recovery E2E 均通过。
 - 最新 Worker Docker Soak：[#47112964974](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964974)，success，同一 `head_sha`；6 个独立 Docker Worker / OS 进程持续 600 秒，2400 Task 全成功，单容器强杀/替换恢复成功；2401 Outbox 全部 dispatched，P95 claim 196 ms、P99 247 ms、P95 end-to-end 579 ms，数据库连接峰值 25。资源采样未达到饱和。
 - 先前 Attempt lease 真实等待证据仍为 Backend CI [#47101274521](https://github.com/pengfei-site/GameTest-AI/actions/runs/47101274521)，success；Docker E2E 1 passed in 41.84s。OpenAPI Contract CI [#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success。
