@@ -42,7 +42,7 @@ def test_canonical_request_hash_is_order_independent() -> None:
 
 @pytest.mark.asyncio
 async def test_task_creation_idempotency_and_append_only_event_sequence() -> None:
-    """验证任务幂等性、事件只追加，以及 Outbox 进程中断后的 Lease 恢复次数上限。"""
+    """验证任务幂等性、事件追加、Outbox 中断恢复上限及多 Dispatcher 并发领取互斥。"""
     engine = create_engine(_settings())
     factory = create_session_factory(engine)
     suffix = uuid4().hex[:12]
@@ -337,6 +337,58 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
                 "task.queued",
                 "task.dispatch_failed",
             ]
+
+        async with factory() as session:
+            concurrent_dispatch_task = await AITaskService(session).create_task(
+                organization_id=organization_id,
+                project_id=None,
+                actor_user_id=user_id,
+                task_type="requirement_analysis",
+                idempotency_key="concurrent-outbox-dispatch-key",
+                endpoint_key="requirements.analyze",
+                request_hash=canonical_request_hash({"concurrent_outbox_dispatch": True}),
+                business_type="requirement_analysis",
+                business_id=uuid4(),
+                model_config_id=model_id,
+                prompt_version_id=prompt_id,
+                execution_snapshot={"model_code": "test-model"},
+            )
+            concurrent_dispatch_task_id = concurrent_dispatch_task.id
+
+        class BlockingPublisher:
+            def __init__(self) -> None:
+                self.entered = asyncio.Event()
+                self.release = asyncio.Event()
+                self.published_task_ids: list[UUID] = []
+
+            async def publish(self, published_task_id: UUID) -> None:
+                self.published_task_ids.append(published_task_id)
+                self.entered.set()
+                await self.release.wait()
+
+        blocking_publisher = BlockingPublisher()
+        first_dispatcher = OutboxDispatcher(factory, blocking_publisher, lease_seconds=30)
+        second_dispatcher = OutboxDispatcher(factory, blocking_publisher, lease_seconds=30)
+        first_dispatch = asyncio.create_task(first_dispatcher.dispatch_once(batch_size=1))
+        try:
+            await asyncio.wait_for(blocking_publisher.entered.wait(), timeout=5)
+            second_claimed = await second_dispatcher.dispatch_once(batch_size=1)
+            assert second_claimed == 0
+        finally:
+            blocking_publisher.release.set()
+
+        assert await first_dispatch == 1
+        assert blocking_publisher.published_task_ids == [concurrent_dispatch_task_id]
+        async with factory() as session:
+            concurrent_outbox = await session.scalar(
+                select(OutboxEvent).where(
+                    OutboxEvent.task_id == concurrent_dispatch_task_id
+                )
+            )
+            assert concurrent_outbox is not None
+            assert concurrent_outbox.status == "dispatched"
+            assert concurrent_outbox.attempt_count == 1
+            assert concurrent_outbox.lease_until is None
 
         concurrent_business_id = uuid4()
         concurrent_hash = canonical_request_hash({"concurrent_idempotency": True})
