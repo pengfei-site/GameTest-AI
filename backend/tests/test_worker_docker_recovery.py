@@ -382,17 +382,10 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
         await asyncio.to_thread(server.shutdown)
         server.server_close()
         server_thread.join(timeout=5)
-        if task_id is not None:
-            async with factory() as session:
-                await session.execute(delete(AITaskEvent).where(AITaskEvent.task_id == task_id))
-                await session.execute(delete(AITaskAttempt).where(AITaskAttempt.task_id == task_id))
-                await session.execute(delete(OutboxEvent).where(OutboxEvent.task_id == task_id))
-                await session.execute(
-                    delete(IdempotencyRecord).where(IdempotencyRecord.resource_id == task_id)
-                )
-                await session.execute(delete(AITask).where(AITask.id == task_id))
-                await session.execute(
-                    delete(AIWorkerHeartbeat).where(AIWorkerHeartbeat.worker_id == worker_id)
-                )
-                await session.commit()
+        # TaskEvent and PromptVersion are append-only; retain task fixtures and audit history.
+        async with factory() as session:
+            await session.execute(
+                delete(AIWorkerHeartbeat).where(AIWorkerHeartbeat.worker_id == worker_id)
+            )
+            await session.commit()
         await engine.dispose()
