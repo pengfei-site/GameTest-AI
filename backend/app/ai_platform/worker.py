@@ -374,17 +374,14 @@ class AITaskWorker:
                     task.finished_at = None
                 task.error_code = error_code
                 task.error_message = error_message
-                if (
-                    self.result_writer is not None
-                    and (
-                        (
-                            task.business_type == "requirement_analysis"
-                            and task.status in {"succeeded", "failed", "cancelled"}
-                        )
-                        or (
-                            task.business_type == "test_point_generation"
-                            and task.status in {"succeeded", "partial", "failed", "cancelled"}
-                        )
+                if self.result_writer is not None and (
+                    (
+                        task.business_type == "requirement_analysis"
+                        and task.status in {"succeeded", "failed", "cancelled"}
+                    )
+                    or (
+                        task.business_type == "test_point_generation"
+                        and task.status in {"succeeded", "partial", "failed", "cancelled"}
                     )
                 ):
                     await self.result_writer.apply(
