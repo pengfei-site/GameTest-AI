@@ -50,6 +50,18 @@ Compose 会按顺序等待 PostgreSQL 健康检查、执行 `alembic upgrade hea
 curl --fail http://127.0.0.1:18000/health/live
 ```
 
+Windows PowerShell 用户请注意：Windows PowerShell 中的 `curl` 默认是 `Invoke-WebRequest` 的别名，并不是真正的 curl；直接执行上面的 `curl --fail ...` 可能出现参数绑定错误。可任选以下方式检查：
+
+```powershell
+# 使用 PowerShell 原生命令
+Invoke-WebRequest -Uri "http://127.0.0.1:18000/health/live" -Method Get
+
+# 或明确调用 curl.exe（需已安装）
+curl.exe --fail http://127.0.0.1:18000/health/live
+```
+
+后续文档中的 `curl` 命令在 Windows PowerShell 下也应使用 `curl.exe`，或改用对应的 PowerShell 命令；不要把 PowerShell 的 `curl` 别名误认为 curl 可执行程序。
+
 ## 3. 执行一次真实 DeepSeek E2E
 
 ```bash
