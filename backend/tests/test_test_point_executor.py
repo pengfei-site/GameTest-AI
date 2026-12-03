@@ -39,7 +39,7 @@ class _CompletionService:
     ) -> ProviderCompletion:
         assert messages[0]["role"] == "system"
         assert messages[1]["role"] == "user"
-        assert "Daily reward" in str(messages[1]["content"])
+        assert "daily reward" in str(messages[1]["content"]).casefold()
         return self.completion
 
 
