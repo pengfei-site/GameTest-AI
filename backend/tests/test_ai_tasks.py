@@ -613,6 +613,75 @@ asyncio.run(main())
             )
             assert len(parallel_attempts) == 8
             assert {attempt.task_id for attempt in parallel_attempts} == set(parallel_task_ids)
+
+        async with factory() as session:
+            duplicate_delivery_task = await AITaskService(session).create_task(
+                organization_id=organization_id,
+                project_id=None,
+                actor_user_id=user_id,
+                task_type="requirement_analysis",
+                idempotency_key="duplicate-outbox-delivery-key",
+                endpoint_key="requirements.analyze",
+                request_hash=canonical_request_hash({"duplicate_delivery": True}),
+                business_type="requirement_analysis",
+                business_id=uuid4(),
+                model_config_id=model_id,
+                prompt_version_id=prompt_id,
+                execution_snapshot={"model_code": "test-model"},
+            )
+            duplicate_delivery_task_id = duplicate_delivery_task.id
+
+        duplicate_worker = AITaskWorker(factory, worker_id=f"duplicate-worker-{suffix}")
+
+        class PublishThenCrashOnce:
+            def __init__(self) -> None:
+                self.calls = 0
+                self.claims: list[tuple[UUID, UUID] | None] = []
+
+            async def publish(self, published_task_id: UUID) -> None:
+                self.calls += 1
+                self.claims.append(
+                    await duplicate_worker.claim_one(task_id=published_task_id)
+                )
+                if self.calls == 1:
+                    raise SystemExit("simulated dispatcher crash after notification publish")
+
+        duplicate_publisher = PublishThenCrashOnce()
+        duplicate_dispatcher = OutboxDispatcher(
+            factory, duplicate_publisher, lease_seconds=1, max_attempts=2
+        )
+        with pytest.raises(SystemExit):
+            await duplicate_dispatcher.dispatch_once(batch_size=1)
+
+        async with factory() as session:
+            await session.execute(
+                update(OutboxEvent)
+                .where(OutboxEvent.task_id == duplicate_delivery_task_id)
+                .values(lease_until=datetime.now(UTC) - timedelta(seconds=1))
+            )
+            await session.commit()
+
+        assert await duplicate_dispatcher.dispatch_once(batch_size=1) == 1
+        assert duplicate_publisher.calls == 2
+        assert duplicate_publisher.claims[0] is not None
+        assert duplicate_publisher.claims[1] is None
+        async with factory() as session:
+            duplicate_attempts = list(
+                (
+                    await session.scalars(
+                        select(AITaskAttempt).where(
+                            AITaskAttempt.task_id == duplicate_delivery_task_id
+                        )
+                    )
+                ).all()
+            )
+            duplicate_outbox = await session.scalar(
+                select(OutboxEvent).where(OutboxEvent.task_id == duplicate_delivery_task_id)
+            )
+            assert len(duplicate_attempts) == 1
+            assert duplicate_outbox is not None
+            assert duplicate_outbox.status == "dispatched"
+            assert duplicate_outbox.attempt_count == 2
     finally:
         await engine.dispose()
 
