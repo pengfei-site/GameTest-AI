@@ -562,8 +562,7 @@ asyncio.run(main())
             race_task_id = race_task.id
 
         competing_workers = [
-            AITaskWorker(factory, worker_id=f"claim-racer-{index}-{suffix}")
-            for index in range(8)
+            AITaskWorker(factory, worker_id=f"claim-racer-{index}-{suffix}") for index in range(8)
         ]
         competing_claims = await asyncio.gather(
             *(worker.claim_one(task_id=race_task_id) for worker in competing_workers)
