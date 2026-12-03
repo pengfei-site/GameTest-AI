@@ -235,6 +235,8 @@ async def test_multi_process_multi_container_worker_soak() -> None:
     soak_started_at: float | None = None
     crash_worker_id: str | None = None
     crash_attempt_id = None
+    crash_worker_ids: list[str] = []
+    crash_attempt_ids: list[object] = []
     crash_replacement_started = False
     crash_injected_at: datetime | None = None
     crash_injected_monotonic: float | None = None
@@ -418,55 +420,68 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                     pytest.fail(f"Worker container exited unexpectedly: {details}")
                 next_health_check_at += 5
 
-            # Kill a real in-flight Attempt only after verifying its owning container is alive.
-            if crash_worker_id is None and now >= crash_deadline:
+            # SIGKILL several distinct in-flight Worker containers in one Docker operation.
+            # This exercises simultaneous lease expiry and recovery, not sequential single-worker failures.
+            if not crash_worker_ids and now >= crash_deadline:
                 live_worker_ids = [
                     worker_id
                     for worker_id, name in zip(worker_ids, container_names, strict=True)
                     if _container_running(name)
                 ]
                 async with factory() as session:
-                    running_attempt = (
-                        await session.scalar(
-                            select(AITaskAttempt)
-                            .where(
-                                AITaskAttempt.worker_id.in_(live_worker_ids),
-                                AITaskAttempt.status == "running",
+                    running_attempts = list(
+                        (
+                            await session.scalars(
+                                select(AITaskAttempt)
+                                .where(
+                                    AITaskAttempt.worker_id.in_(live_worker_ids),
+                                    AITaskAttempt.status == "running",
+                                )
+                                .order_by(AITaskAttempt.started_at)
+                                .limit(worker_count)
                             )
-                            .order_by(AITaskAttempt.started_at)
-                            .limit(1)
-                        )
-                        if live_worker_ids
-                        else None
+                        ).all()
                     )
-                    if running_attempt is not None:
-                        crash_worker_id = running_attempt.worker_id
-                        crash_attempt_id = running_attempt.id
-                        crash_injected_at = datetime.now(UTC)
-                        crash_injected_monotonic = time.monotonic()
-                        index = worker_ids.index(crash_worker_id)
-                        killed = _docker(
-                            "kill",
-                            "--signal=KILL",
-                            container_names[index],
-                            check=False,
+                attempts_by_worker = {}
+                for attempt in running_attempts:
+                    attempts_by_worker.setdefault(attempt.worker_id, attempt)
+                target_failure_count = min(3, worker_count)
+                selected = list(attempts_by_worker.items())[:target_failure_count]
+                if len(selected) == target_failure_count:
+                    crash_worker_ids = [worker_id for worker_id, _attempt in selected]
+                    crash_attempt_ids = [attempt.id for _worker_id, attempt in selected]
+                    crash_worker_id = crash_worker_ids[0]
+                    crash_attempt_id = crash_attempt_ids[0]
+                    crash_injected_at = datetime.now(UTC)
+                    crash_injected_monotonic = time.monotonic()
+                    selected_names = [
+                        container_names[worker_ids.index(worker_id)]
+                        for worker_id in crash_worker_ids
+                    ]
+                    killed = _docker(
+                        "kill",
+                        "--signal=KILL",
+                        *selected_names,
+                        check=False,
+                    )
+                    if killed.returncode != 0:
+                        pytest.fail(
+                            "Could not simultaneously SIGKILL selected Worker containers "
+                            f"{selected_names}: {killed.stderr}"
                         )
-                        if killed.returncode != 0:
-                            pytest.fail(
-                                "Could not SIGKILL selected live Worker container "
-                                f"{container_names[index]}: {killed.stderr}\\n"
-                                f"{_container_logs(container_names[index])}"
-                            )
-                        _docker("rm", "-f", container_names[index])
+                    _docker("rm", "-f", *selected_names)
+                    for worker_id, container_name in zip(
+                        crash_worker_ids, selected_names, strict=True
+                    ):
                         _start_worker(
                             image=image,
-                            container_name=container_names[index],
-                            worker_id=crash_worker_id,
+                            container_name=container_name,
+                            worker_id=worker_id,
                             database_url=database_url,
                             auth_secret=auth_secret,
                             encoded_key=encoded_key,
                         )
-                        crash_replacement_started = True
+                    crash_replacement_started = True
 
             if now >= next_stats_at:
                 stats = _docker(
@@ -681,6 +696,8 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             "worker_ids_seen": sorted({attempt.worker_id for attempt in attempts}),
             "crashed_worker_id": crash_worker_id,
             "crash_attempt_id": str(crash_attempt_id) if crash_attempt_id else None,
+            "simultaneously_crashed_worker_ids": crash_worker_ids,
+            "simultaneously_crashed_attempt_ids": [str(item) for item in crash_attempt_ids],
             "crash_replacement_started": crash_replacement_started,
             "crash_recovery_seconds": round(recovery_seconds, 3)
             if recovery_seconds is not None
@@ -730,14 +747,20 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         assert max(memory_percent_samples, default=0) >= 70, (
             "Memory pressure did not reach 70% of the configured container limit"
         )
-        if crash_attempt_id is not None:
+        assert len(crash_worker_ids) == min(3, worker_count), (
+            "Expected at least two independent Worker containers to fail in the same injection"
+        )
+        assert len(set(crash_worker_ids)) == len(crash_worker_ids)
+        assert len(crash_attempt_ids) == len(crash_worker_ids)
+        for failed_attempt_id in crash_attempt_ids:
             crashed_attempt = next(
-                (attempt for attempt in attempts if attempt.id == crash_attempt_id), None
+                (attempt for attempt in attempts if attempt.id == failed_attempt_id), None
             )
             assert crashed_attempt is not None and crashed_attempt.status == "failed"
             assert crashed_attempt.error_code == "WORKER_LEASE_EXPIRED"
-            assert lease_expired_count >= 1
             assert len([a for a in attempts if a.task_id == crashed_attempt.task_id]) >= 2
+        if crash_attempt_ids:
+            assert lease_expired_count >= len(crash_attempt_ids)
         assert failed == 0
         assert request_count >= succeeded
     finally:
