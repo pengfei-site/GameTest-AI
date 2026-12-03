@@ -144,19 +144,22 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 keys={"test-v1": old_key, "test-v2": bytes(range(1, 33))},
                 active_key_version="test-v2",
             )
-            rotated_count = await rotate_provider_credentials(
-                factory, rotation_store, batch_size=1
-            )
+            rotated_count = await rotate_provider_credentials(factory, rotation_store, batch_size=1)
             assert rotated_count >= 1
             secret_store = rotation_store
             async with factory() as rotated_session:
                 rotated_provider = await rotated_session.get(AIProviderConfig, provider_id)
                 assert rotated_provider is not None
-                assert rotation_store.key_version(rotated_provider.credential_secret_ref) == "test-v2"
-                assert rotation_store.decrypt(
-                    rotated_provider.credential_secret_ref,
-                    associated_data=provider_secret_aad(organization_id, provider_id),
-                ) == '{"api_key":"do-not-return-this-secret"}'
+                assert (
+                    rotation_store.key_version(rotated_provider.credential_secret_ref) == "test-v2"
+                )
+                assert (
+                    rotation_store.decrypt(
+                        rotated_provider.credential_secret_ref,
+                        associated_data=provider_secret_aad(organization_id, provider_id),
+                    )
+                    == '{"api_key":"do-not-return-this-secret"}'
+                )
 
             with pytest.raises(HTTPException) as cross_tenant_model:
                 await service.create_model(
