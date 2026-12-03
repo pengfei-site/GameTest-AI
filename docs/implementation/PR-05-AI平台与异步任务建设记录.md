@@ -1,16 +1,16 @@
 # PR-05：AI Platform / Async Tasks 实施记录
 
 - 阶段：G5
-- 状态：进行中（既有 6 Docker Worker × 600 秒 Soak 已通过；CPU 高负载和故障窗口吞吐已有成功证据，内存高压配置 320 MiB / 70% 阈值的 Worker Docker Soak #47124097376 正在运行；不得在该运行完成前宣称 CPU / 内存双资源压力专项全部通过。真实 Provider 生产验收、完整密钥轮换和生产监控仍待完成）
+- 状态：进行中（6 Docker Worker × 600 秒基线 Soak、CPU / 内存双资源高压与故障窗口吞吐专项均已通过；数据库连接池饱和、真实 Provider 生产验收、完整密钥轮换和生产监控仍待完成）
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
 - 最新 Backend CI（本轮专项代码）：[#47124090370](https://github.com/pengfei-site/GameTest-AI/actions/runs/47124090370)，success，head_sha=4626927ed99ee2a8c5eac6ff7e02ecff87ba1994；Ruff format/check、Ruff、mypy、Alembic、单元/API smoke 与 Docker Worker recovery E2E 均通过
 - CPU 高负载 / 故障吞吐 Worker Docker Soak：[#47121838245](https://github.com/pengfei-site/GameTest-AI/actions/runs/47121838245)，success，head_sha=66fb57d9d3680147b9d9f51c6a3de6d032eac617；内存峰值 39.20%，未达到高内存阈值
-- 最新高内存配置 Worker Docker Soak：[#47124097376](https://github.com/pengfei-site/GameTest-AI/actions/runs/47124097376)，当前 in_progress，head_sha=986f151981dd85a77cd4cdd84d25495611b73372；320 MiB 压力内存、70% 内存阈值
+- CPU / 内存双资源压力 Worker Docker Soak：[#47124097376](https://github.com/pengfei-site/GameTest-AI/actions/runs/47124097376)，success，head_sha=986f151981dd85a77cd4cdd84d25495611b73372；6 Worker × 300 秒，320 MiB / Worker 压力内存，CPU quota 利用率峰值 96.24%、内存峰值 76.81%，600/600 Task 成功、601/601 Outbox dispatched，故障恢复 40.342 秒
 - 既有 600 秒多进程基线 Worker Docker Soak：[#47112964974](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964974)，success；6 个独立 Docker Worker 持续 600 秒、2400 Task 全成功，包含一次活动 Worker SIGKILL 与替换恢复
 - 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限、多 Dispatcher 并发领取，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线重连、Dispatcher 发布后崩溃与 Outbox lease 到期重发联合验证；历史 CI 与精确 SHA 见第 5 节
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`
-- 本轮最新后端代码验证 SHA：4626927ed99ee2a8c5eac6ff7e02ecff87ba1994（Backend CI #47124090370 success）；高内存配置 workflow SHA：986f151981dd85a77cd4cdd84d25495611b73372（Worker Docker Soak #47124097376 in_progress）。其后的 docs-only HEAD 已再次推进；当前 HEAD 以实时分支查询为准。
+- 本轮最新后端代码验证 SHA：4626927ed99ee2a8c5eac6ff7e02ecff87ba1994（Backend CI #47124090370 success）；CPU / 内存双资源压力 workflow SHA：986f151981dd85a77cd4cdd84d25495611b73372（Worker Docker Soak #47124097376 success）。其后的 docs-only HEAD 已再次推进；当前 HEAD 以实时分支查询为准。
 - 文档提交与代码验证 SHA 分开记录；最新文档 HEAD 以实时 Git 分支查询为准，不把 docs-only 提交误记为代码 CI 验证
 - 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；新增 OS 子进程 SIGKILL 后 Attempt lease 回收、8 Worker 同任务竞争、8 Worker 并行领取、Outbox 重复发布后的 Worker 单次 claim，以及 Docker Worker + PostgreSQL LISTEN/NOTIFY + Dispatcher 崩溃重发联合故障恢复 E2E。Backend CI #47099053124 success，直接验证 SHA `67244d9aff86a784e7c61ed445312c2262f41615`：主测试集 43 passed / 1 skipped，Docker E2E 1 passed in 12.39s。OpenAPI Contract CI #47085193961 success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。本文件后续 docs-only 更新不改变代码验证 SHA；不得将代码 CI 误称为对文档提交本身的 CI 验收。
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
@@ -459,7 +459,7 @@
 
 修正版 Worker Docker Soak #47121838245 已通过：600/600 Task succeeded、601/601 Outbox dispatched；健康窗口吞吐 1.96 tasks/s、故障窗口吞吐 2.09 tasks/s、故障恢复 42.011 秒、Claim P95/P99 143/188 ms、End-to-end P95 657 ms、DB 连接峰值 25。Docker stats CPU 峰值 71.55%，在 0.75 CPU 配额下约为 95.4% quota utilization；内存峰值 39.20%，尚未达到内存高压目标。该运行证明 CPU 高负载和故障窗口恢复吞吐，但不能宣称 CPU / 内存双饱和通过。
 
-已修正 CPU quota 利用率公式，并把压力内存提升至 320 MiB、内存阈值提升至 70%。Backend CI #47124090370 已通过，验证代码 SHA 4626927ed99ee2a8c5eac6ff7e02ecff87ba1994。由于测试代码提交和 workflow 配置提交分开，#47124090296 使用旧 128 MiB workflow 配置并已失败，内存峰值 39.28%、CPU quota 利用率 93.48%；Task 600/600 succeeded，故障恢复 40.274 秒，故障窗口吞吐 2.09 tasks/s。真正使用 320 MiB 配置的 Worker Docker Soak #47124097376 当前 in_progress，head_sha=986f151981dd85a77cd4cdd84d25495611b73372。只有该运行的资源采样达到阈值，才可验收内存高压。
+已修正 CPU quota 利用率公式，并把压力内存提升至 320 MiB、内存阈值提升至 70%。Backend CI #47124090370 已通过，验证代码 SHA 4626927ed99ee2a8c5eac6ff7e02ecff87ba1994。由于测试代码提交和 workflow 配置提交分开，#47124090296 使用旧 128 MiB workflow 配置并已失败，内存峰值 39.28%、CPU quota 利用率 93.48%；Task 600/600 succeeded，故障恢复 40.274 秒，故障窗口吞吐 2.09 tasks/s。真正使用 320 MiB 配置的 Worker Docker Soak #47124097376 已通过，head_sha=986f151981dd85a77cd4cdd84d25495611b73372。实测 CPU quota 利用率峰值 96.24%（Docker stats CPU 峰值 72.18%，0.75 CPU quota）、内存峰值 76.81%，均超过 70% 验收阈值；6 Worker 持续 300 秒，600/600 Task succeeded、601/601 Outbox dispatched、0 failed / pending / dispatching，Attempt 601（600 succeeded、1 failed，失败为被强杀 Worker 的原 Attempt），Crash replacement 恢复 40.342 秒，健康窗口吞吐 1.96 tasks/s、故障窗口吞吐 2.11 tasks/s，Claim P95/P99 157/201 ms、E2E P95 626 ms，DB connection peak 25；日志未发现 OOM 关键字。该运行完成 CPU / 内存双资源压力专项验收。
 ## 6. 剩余实施顺序
 
 以下仅列尚未完成的工作。已交付和已验证内容见第 4、5 节，不在本节重复登记为待办。
