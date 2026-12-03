@@ -10,7 +10,7 @@
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`
 - 代码验证基准 HEAD：`bbb33ca465ba68aaa76d63b932231555d1be6e4d`（Backend CI #47090878635）
 - 文档同步开始前 HEAD：`62a64c307b6202888dee090099fbdf21aa003163`；文档同步产生后续 docs-only commits，CI 需与代码验证 SHA 分开记录
-- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；新增 OS 子进程 SIGKILL 后 Attempt lease 回收、8 Worker 同任务竞争、8 Worker 并行领取及 Outbox 重复发布后的 Worker 单次 claim 测试。Backend CI 43 passed，OpenAPI Contract CI success。最新文档提交晚于代码 CI SHA，当前分支 HEAD 仍需重新核对
+- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；新增 OS 子进程 SIGKILL 后 Attempt lease 回收、8 Worker 同任务竞争、8 Worker 并行领取及 Outbox 重复发布后的 Worker 单次 claim 测试。Backend CI 43 passed，OpenAPI Contract CI success。本文件后续 docs-only 重构提交不改变代码验证 SHA；不得将 #47090878635 误称为对文档提交本身的 CI 验收。
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
 ## 1. 阶段目标
@@ -50,7 +50,7 @@
 - 调用方提供 AAD，绑定组织、Provider 配置 ID 和 secret name。
 - 只接受 32-byte key；环境变量使用标准 Base64。
 - 缺少/非法密钥 fail closed；密文篡改、AAD 不匹配、未知 key version 统一失败，不回退明文。
-- 支持构造多版本 keyring；Settings 工厂首期仅装载 active key。完整轮换运维流程仍待建设。
+- Settings 支持通过 `AI_SECRET_ENCRYPTION_KEYRING` 装载多版本 keyring，并由 `AI_SECRET_ENCRYPTION_KEY_VERSION` 指定活动写入版本；保留单密钥兼容路径。生产轮换与旧 key 移除仍需运维演练。
 - 配置项：`AI_SECRET_ENCRYPTION_KEY`、`AI_SECRET_ENCRYPTION_KEY_VERSION`。
 - 新增 `cryptography>=44,<47` 运行依赖，CI 自动更新 `uv.lock` 和 requirements 导出。
 
@@ -141,7 +141,7 @@
 - Outbox 使用 lease、SKIP LOCKED、失败退避和最大投递次数；Attempt 使用 heartbeat/lease，过期任务可恢复或按策略终止。
 - Outbox claim 在提交 lease 后才执行发布，不在数据库事务内等待发布；并发 Dispatcher 通过 FOR UPDATE SKIP LOCKED 避开被其他事务锁定的行，并通过活动 lease 阻止重复领取。
 - 新增 `docs/deployment/PR-05-worker-runtime.md`，说明运行命令、配置、同镜像部署、横向扩容、日志脱敏、SQL 监控指标、告警和故障恢复。
-- 当前监控以结构化日志和 PostgreSQL 可查询指标为主；Prometheus exporter / HTTP metrics endpoint 尚未实现。
+- 已实现 Worker 进程心跳与 Token 保护的 Prometheus HTTP metrics endpoint；Prometheus Server、scrape 配置、告警规则、通知渠道和生产网络隔离仍需部署联调。
 
 ### 4.8 SSE 实时任务事件流
 
@@ -159,6 +159,103 @@
 - test_task_creation_idempotency_and_append_only_event_sequence 增加进程中断场景：Publisher 在 claim 后抛出 SystemExit 模拟进程终止；测试强制令 lease 过期并重复领取，验证达到两次上限后第三次不再领取，Outbox / queued AITask / TaskEvent 进入预期终态。该场景属于 PostgreSQL 集成测试中的一个子场景，并非独立 pytest 测试函数。
 - 同一集成测试增加双 Dispatcher 并发场景：一阶段通过显式行锁验证另一 Dispatcher 的 SKIP LOCKED 行为；另一阶段让首个 Dispatcher 在 Publisher 中暂停、保持已提交的活动 lease，再让第二个 Dispatcher 尝试领取，验证不会重复发布，最终仅发布一次且 attempt_count=1、lease 清空、Outbox 为 dispatched。该并发场景同样集成在现有测试函数中。
 - 上述测试的中文 docstring 已同步描述进程中断、最大次数和并发领取断言；CI 的 pytest 汇总均为 38 项通过。
+
+
+### 4.10 2026-12-03 SecretStore 轮换与 Provider 凭据撤销实现
+
+#### 4.10.1 代码交付
+
+- `backend/app/core/config.py` 新增 `AI_SECRET_ENCRYPTION_KEYRING`，使用 SecretStr 接收 JSON key-version → Base64 key 映射；`AI_SECRET_ENCRYPTION_KEY_VERSION` 指定活动写入版本。保留 `AI_SECRET_ENCRYPTION_KEY` 单密钥兼容路径。
+- `AESGCMSecretStore` 增加 active_key_version、key_version 和 reencrypt；轮换前会验证 envelope 的认证标签，即使 envelope 已使用活动版本也不会跳过认证校验。
+- `backend/app/ai_platform/rotation.py` 增加有限批次重加密服务；每批锁定 Provider Config 并独立提交，保持 organization/provider/secret AAD 不变。中断后可重跑，活动版本密文不会重复加密。
+- `backend/app/ai_platform/rotate_secrets.py` 增加运维 CLI：`python -m app.ai_platform.rotate_secrets --batch-size 100 --dry-run` 用于预检；去掉 `--dry-run` 执行重加密。输出仅包含记录数量，不输出密钥、明文或密文。
+- 新增 Migration `0011_provider_credential_revocation`，在 `ai_provider_configs` 增加 credential_revoked_at、credential_revoked_by、credential_revocation_reason 和部分索引。
+- 新增 `POST /api/v1/organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke`，受 `ai_config.manage` 保护，记录操作用户、时间和可选原因；重复撤销幂等。
+- Provider 正常 disabled 仍只阻止新任务选择；credential revoke 会阻止撤销后开始的所有 Provider 执行，包括旧任务冻结快照。替换 credentials 会清除撤销状态。已经发出的 HTTP 请求无法保证中断；供应商侧旧 API Key 仍须单独撤销。
+- `AIModelExecutionService.complete` 和 `complete_snapshot` 均检查撤销状态；新增 PostgreSQL 集成测试覆盖批量重加密、撤销阻断旧快照和凭据替换恢复。
+
+#### 4.10.2 新增验收边界
+
+- 代码实现和 CI 测试不等于生产密钥轮换已完成。
+- 生产环境必须先让全部 API / Worker 实例加载完整 keyring，再统一切换活动版本；排空旧版本写入者后执行 dry-run、备份、轮换、二次 dry-run=0 和 Provider E2E。
+- 只有数据库中不再存在旧版本 envelope、所有实例已重启、备份恢复演练通过后，才能从运行时 keyring 移除旧 key。
+- 若旧 key 缺失、AAD 不匹配或 envelope 损坏，轮换必须 fail closed 并中止当前批次；不得跳过、明文回退或自动销毁密钥。
+- 凭据撤销只保证撤销状态提交后新开始的执行被阻止；在途请求可能继续。供应商侧 API Key 撤销、审批流和独立不可变审计日志仍未实现。
+
+
+
+### 4.11 Worker 进程可观测性与 Prometheus 指标（2026-12-03）
+
+#### 4.11.1 代码交付
+
+- 新增 Migration `0012_ai_worker_heartbeat`，创建 `ai_worker_heartbeats`，记录 worker_id、status、process_id、started_at、last_seen_at、stopped_at。
+- 新增 `backend/app/ai_platform/worker_heartbeat.py`，Worker 进程默认每 10 秒写入一次心跳；心跳写入失败只记录脱敏 worker_id 并继续运行，不因监控写入短暂失败而直接停止任务处理。
+- Worker 收到 SIGTERM 后，任务运行时先完成当前任务 drain；独立 heartbeat coroutine 在运行组件退出后才标记 stopped。进程强杀无法写 stopped，由 last_seen_at 超过 45 秒阈值判定 down。
+- 新增 `GET /internal/metrics/ai-platform`，不进入公开 OpenAPI；通过 `AI_METRICS_TOKEN` 配置至少 32 字符的 token，并通过 `X-Metrics-Token` Header 校验。
+- 指标包括：`gametest_ai_tasks`、`gametest_ai_outbox_events`、`gametest_ai_oldest_queued_task_age_seconds`、`gametest_ai_expired_attempt_leases`、`gametest_ai_revoked_provider_credentials`、`gametest_ai_worker_up`、`gametest_ai_worker_last_seen_timestamp_seconds`。
+- 新增 `backend/tests/test_ai_worker_metrics.py`，覆盖 scrape token 拒绝策略、Worker 心跳持久化/优雅停止和 Prometheus 指标渲染。
+
+#### 4.11.2 部署验收边界
+
+- 代码只提供 exporter endpoint 和数据库心跳；Prometheus Server、抓取配置、网络访问控制、告警阈值、通知渠道和仪表盘仍需在部署环境配置。
+- 指标当前不包括 Provider 供应商侧费用/限流汇总、SSE 活跃连接/重连计数；后续需结合 Provider 结果事件和 SSE middleware 再扩展。
+- Worker heartbeat 反映进程 liveness；Attempt heartbeat / lease 反映任务执行权。两者不得互相替代。
+- 监控 endpoint 未配置 token 时返回 404；token 缺失或不匹配返回 403。生产必须配置高熵 token，并限制 scrape 来源网络。
+
+
+
+### 4.12 Worker OS 进程强杀与 Attempt Lease 恢复测试（2026-12-03）
+
+- 在 `test_ai_tasks.py` 增加真实 OS 子进程测试：子进程独立连接 PostgreSQL，针对指定 AITask 执行 `AITaskWorker.claim_one`，提交 running Attempt / worker_id / heartbeat_at / lease_until 后输出 task_id 与 attempt_id。
+- 父进程确认领取成功后对 Worker 子进程执行 SIGKILL；子进程无法执行 graceful cleanup，模拟进程突然退出。
+- 为避免测试等待完整 30 秒 lease，父进程将该 Attempt 的 heartbeat_at 和 lease_until 设置为过去时间，再调用 `recover_expired_leases()`。
+- 验证结果：旧 Attempt -> failed，error_code=WORKER_LEASE_EXPIRED；AITask -> queued；追加 task.lease_expired；创建 task.retry.1 pending Outbox，允许后续 Worker 重试。
+- 同时 `test_ai_worker_metrics.py` 的 SIGKILL 测试验证进程 heartbeat 保持 active 但 last_seen 变旧，Prometheus 指标按 stale 阈值导出 worker_up=0。
+- 这证明 OS 进程被强杀后的数据库恢复路径；不等于 Docker / Kubernetes 容器重启或实际 lease 等待超时。
+
+#### 4.12.1 多 Worker 并发领取补充（2026-12-03）
+
+- 新增 8 个 Worker 同时竞争同一 AITask 的测试，断言只有一个 Worker 能创建 running Attempt，其他 Worker 均未领取成功。
+- 新增 8 个 Worker 并行领取 8 个独立 AITask 的测试，断言所有 task_id 唯一覆盖、每个任务仅创建一个 Attempt。
+- 两组测试验证 PostgreSQL SKIP LOCKED + task status / active Attempt 约束的并发领取行为；这属于小规模并发正确性测试，不代表高并发吞吐、长时间 soak 或多容器压力验收。
+
+
+
+### 4.13 Outbox 重复发布与 Worker 幂等领取验证（2026-12-03）
+
+- 新增故障注入：Dispatcher 第一次 claim Outbox 后调用 Publisher；Publisher 模拟通知已发出并触发 Worker claim，随后抛出 SystemExit，模拟 Dispatcher 在确认 dispatched 前进程崩溃。
+- 测试将 Outbox lease_until 设置为过期后再次运行 Dispatcher，第二次 Publisher 再次发布同一 task_id。
+- 第二次 Worker claim 因 AITask 已是 running 返回 None；数据库最终只有一个 Attempt，Outbox attempt_count=2 且 status=dispatched。
+- 该测试证明 at-least-once 重复发布下 Worker 的状态机领取幂等性；当前仍使用测试 Publisher 触发 claim，真实 Postgres LISTEN/NOTIFY listener 断线/重复通知端到端测试和容器重启仍待完成。
+- 对应 CI 验收证据见第 5 节。
+
+### 4.14 架构、数据、API 与运行文档同步交付
+
+#### 4.14.1 统一架构和数据基线
+
+1. ADR-020：补充 PostgreSQL LISTEN/NOTIFY + Polling 首期实现边界；通知仅唤醒，Outbox 与数据库轮询承担可靠性。
+2. 整体架构方案：更新 PR-05 异步任务链路、独立 Worker/Dispatcher、PostgreSQL 通知和 SSE 逻辑架构；明确首期不依赖 Redis/Celery。
+3. 领域模型：补充 AITask / Attempt / TaskEvent / Outbox / Idempotency 的实际职责、字段和恢复语义。
+4. 字段字典：按当前 SQLAlchemy ORM / 0008 Migration 校准 AI Task、Attempt、Event、Outbox、Idempotency 字段、约束和索引。
+
+#### 4.14.2 统一接口和实施设计
+
+5. 核心 API 契约：区分已实现事件名与未来建议事件名；补充 Last-Event-ID、SSE cursor、keep-alive、权限范围和当前未实现的 cursor-expired 边界。
+6. ORM/Alembic 实施拆分：修正实际迁移序列（0007_ai_config、0008_ai_tasks、0009_ai_config_permissions、0010_requirement_analysis_finalize、0011_provider_cred_revoke、0012_ai_worker_heartbeat），将 Testing migrations 标记为后续待规划；补充 Worker/Dispatcher 的 SKIP LOCKED、lease、LISTEN/NOTIFY + Polling、进程连接池边界。
+7. SecretStore 配置说明：校正 Provider Config / Adapter 已集成的现状，明确 keyring 支持不等于生产轮换流程已交付。
+8. 本地 Provider E2E：链接并界定一次本地真实 DeepSeek 成功路径记录；明确不是当前 HEAD 重跑或生产验收。
+
+#### 4.14.3 故障恢复设计闭环
+
+9. Worker Runtime 文档新增故障恢复状态矩阵，分别描述 Outbox、AITask、Attempt、SSE 在通知丢失、Dispatcher/Worker 崩溃、Provider 错误、取消和客户端断线时的状态与恢复动作。
+10. 本记录和总计划同步本轮文档状态、CI 证据与未验证范围；PR-05 仍进行中。
+
+
+#### 4.14.4 阶段交接记录
+
+已按总计划第 12 节形成独立交接记录：[`PR-05-文档同步阶段交接记录.md`](./PR-05-文档同步阶段交接记录.md)。记录包含三批文档同步清单、当前架构与数据不变量、CI SHA 区分、PR-05 未完成项及可复制的新聊天启动提示。新会话必须重新读取 GitHub 当前 HEAD 与最新 CI，不得沿用交接记录中的 SHA 作为实时状态。
+
+
 
 
 ## 5. CI 与验证证据
@@ -236,9 +333,30 @@
 ### 当前未执行/未验证
 
 - 已完成一次本地真实 DeepSeek 单任务 E2E；尚未完成生产部署配置下的重复 smoke test、真实故障注入和生产验收。Adapter 协议级错误分类仍由 MockTransport 覆盖。
-- 未实现 Prometheus exporter / HTTP metrics endpoint；当前运行监控依赖结构化日志和 PostgreSQL 查询。
+- Prometheus exporter / HTTP metrics endpoint 与 Worker heartbeat 已实现并通过 Backend CI；尚未部署 Prometheus Server、scrape 配置、告警规则和通知渠道。
 - 已实现多版本 keyring 装载、批量重加密服务/CLI、Provider credential revoke API 和数据库撤销元数据；生产密钥注入、实际轮换、旧 key 移除、供应商侧撤销和灾备演练仍未执行。
-- 已通过集成测试模拟 Dispatcher claim 后进程中断、lease 到期和最大次数耗尽；尚未完成独立 OS 进程强杀/容器重启的端到端故障注入、多 Worker 压力测试和 SSE 长连接负载测试。
+- 已完成 OS 子进程 SIGKILL 后 Attempt lease 回收、8 Worker 并发领取和重复 Outbox publish 后 Worker 单次 claim 测试；尚未完成 Docker/Kubernetes 容器重启、真实 LISTEN/NOTIFY listener 断线/重复通知 E2E、完整 lease 等待、多 Worker 压力测试和 SSE 长连接负载测试。
+
+
+### SecretStore 轮换与 Provider 凭据撤销 CI
+- 首轮 Backend CI #47084758046 失败：Alembic 默认 `alembic_version.version_num` 为 varchar(32)，原 revision id `0011_provider_credential_revocation` 超长。已缩短 revision id 为 `0011_provider_cred_revoke`，Migration 文件名保持可读。
+- 首轮 OpenAPI Contract CI #47083837620 / #47083727264 失败：引用了未定义的 `#/components/responses/Forbidden`。已改为内联 403 description。
+- 修复后 OpenAPI Contract CI [#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961) success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。
+- 修复后 Backend CI [#47085324192](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085324192) success，验证 SHA `e12982d10e9aacd32461ec149fab1ef6b41478d8`；Ruff format/check、Ruff、mypy、Alembic 空库升级及测试均通过，pytest **40 passed**。
+- Backend CI 验证 SHA 之后仍有文档记录提交；必须将代码验证 SHA 与最终文档 HEAD 分开记录，不能声称上述 workflow 直接验证最终文档 HEAD。
+
+### Worker 心跳与指标端点 CI
+- Worker metrics 首轮 CI 因 metrics.py 的 Prometheus HELP 文本超过 Ruff 100 字符行宽限制失败；已缩短帮助文本并重跑。
+- Backend CI [#47088177272](https://github.com/pengfei-site/GameTest-AI/actions/runs/47088177272) success，验证代码 SHA `421fcb01123222b67abf2f287d90e806409364fa`；Ruff format/check、Ruff、mypy、Alembic 空库 upgrade head 和 pytest 全部通过，**42 passed**。
+- CI 验证包括 0011 Provider credential revocation 与 0012 Worker heartbeat 两个迁移；还通过 OS 子进程真实 claim 后 SIGKILL，父进程将 lease_until 回拨为过期时间，再执行 recover_expired_leases 验证 Attempt failed、Task queued、新 retry Outbox 和 task.lease_expired 事件。
+- Backend CI [#47090328503](https://github.com/pengfei-site/GameTest-AI/actions/runs/47090328503) success，验证代码 SHA `3bb55e8f53b541ccfcde52398758f1162d875373`，pytest **43 passed**。
+- 尚未执行 Docker Worker 容器重启、真实等待完整 lease 超时的端到端场景、生产 Prometheus Server / 告警联调和多 Worker 压测。
+
+### OS 进程强杀、多 Worker 并发与 Outbox 重复发布 CI
+
+- Backend CI [#47090878635](https://github.com/pengfei-site/GameTest-AI/actions/runs/47090878635) success，精确验证代码 SHA `bbb33ca465ba68aaa76d63b932231555d1be6e4d`，pytest **43 passed**。
+- 该验证覆盖 OS 子进程 claim 后 SIGKILL 与 lease recovery、小规模 8 Worker 同任务竞争/多任务并行领取，以及 Outbox 重复 publish 后 Worker 只创建一个 Attempt。lease 过期由测试回拨时间模拟；Publisher 为测试替身，不代表 Docker 重启、真实 LISTEN/NOTIFY listener E2E 或完整 lease 等待。
+
 
 ## 6. 剩余实施顺序
 
@@ -270,120 +388,3 @@
 本阶段结束时按总计划第 12 节强制执行：回读 GitHub HEAD、最新 CI、更新总计划与本记录、写交接记录及新聊天提示。新会话必须重新读取仓库状态。当前阶段仍在进行中，不得将 PR-05 标记完成。
 
 
-## 9. 2026-12-03 文档同步记录（PR-05 仍进行中）
-
-### 第一批：统一架构和数据基线
-
-1. ADR-020：补充 PostgreSQL LISTEN/NOTIFY + Polling 首期实现边界；通知仅唤醒，Outbox 与数据库轮询承担可靠性。
-2. 整体架构方案：更新 PR-05 异步任务链路、独立 Worker/Dispatcher、PostgreSQL 通知和 SSE 逻辑架构；明确首期不依赖 Redis/Celery。
-3. 领域模型：补充 AITask / Attempt / TaskEvent / Outbox / Idempotency 的实际职责、字段和恢复语义。
-4. 字段字典：按当前 SQLAlchemy ORM / 0008 Migration 校准 AI Task、Attempt、Event、Outbox、Idempotency 字段、约束和索引。
-
-### 第二批：统一接口和实施设计
-
-5. 核心 API 契约：区分已实现事件名与未来建议事件名；补充 Last-Event-ID、SSE cursor、keep-alive、权限范围和当前未实现的 cursor-expired 边界。
-6. ORM/Alembic 实施拆分：修正实际迁移序列（0007_ai_config、0008_ai_tasks、0009_ai_config_permissions、0010_requirement_analysis_finalize），将 Testing migrations 标记为后续待规划；补充 Worker/Dispatcher 的 SKIP LOCKED、lease、LISTEN/NOTIFY + Polling、进程连接池边界。
-7. SecretStore 配置说明：校正 Provider Config / Adapter 已集成的现状，明确 keyring 支持不等于生产轮换流程已交付。
-8. 本地 Provider E2E：链接并界定一次本地真实 DeepSeek 成功路径记录；明确不是当前 HEAD 重跑或生产验收。
-
-### 第三批：故障恢复设计闭环
-
-9. Worker Runtime 文档新增故障恢复状态矩阵，分别描述 Outbox、AITask、Attempt、SSE 在通知丢失、Dispatcher/Worker 崩溃、Provider 错误、取消和客户端断线时的状态与恢复动作。
-10. 本记录和总计划同步本轮文档状态、CI 证据与未验证范围；PR-05 仍进行中。
-
-### 当前验证证据与限制
-
-- 最新成功 Backend CI 仍为 #47074820267，38 passed，精确验证代码 SHA 为 fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03；backend job success。
-- 当前 HEAD 在该代码验证 SHA 之后包含文档同步提交。GitHub 对当前 HEAD 的 commit status 在本轮初始核验时为 pending / total_count=0；不能把 #47074820267 说成当前文档 HEAD 的 CI。
-- 文档同步没有改变后端代码；文档更新提交本身尚需最终回读 HEAD 与最新 workflow，确认是否触发新的 CI。
-- 本轮新增/校准的文档不代表 PR-05 的生产密钥轮换、生产监控、OS 级强杀/容器重启、多 Worker 压测或 SSE 长连接负载验收已完成。
-
-PR-05 的剩余验收门槛仍以第 6、7 节为准；在所有适用门槛通过前不得标记完成。
-
-
-### 2026-12-03 阶段交接
-
-已按总计划第 12 节形成独立交接记录：[`PR-05-文档同步阶段交接记录.md`](./PR-05-文档同步阶段交接记录.md)。记录包含三批文档同步清单、当前架构与数据不变量、CI SHA 区分、PR-05 未完成项及可复制的新聊天启动提示。新会话必须重新读取 GitHub 当前 HEAD 与最新 CI，不得沿用交接记录中的 SHA 作为实时状态。
-
-
-## 10. 2026-12-03 SecretStore 轮换与 Provider 凭据撤销实现
-
-### 10.1 代码交付
-
-- `backend/app/core/config.py` 新增 `AI_SECRET_ENCRYPTION_KEYRING`，使用 SecretStr 接收 JSON key-version → Base64 key 映射；`AI_SECRET_ENCRYPTION_KEY_VERSION` 指定活动写入版本。保留 `AI_SECRET_ENCRYPTION_KEY` 单密钥兼容路径。
-- `AESGCMSecretStore` 增加 active_key_version、key_version 和 reencrypt；轮换前会验证 envelope 的认证标签，即使 envelope 已使用活动版本也不会跳过认证校验。
-- `backend/app/ai_platform/rotation.py` 增加有限批次重加密服务；每批锁定 Provider Config 并独立提交，保持 organization/provider/secret AAD 不变。中断后可重跑，活动版本密文不会重复加密。
-- `backend/app/ai_platform/rotate_secrets.py` 增加运维 CLI：`python -m app.ai_platform.rotate_secrets --batch-size 100 --dry-run` 用于预检；去掉 `--dry-run` 执行重加密。输出仅包含记录数量，不输出密钥、明文或密文。
-- 新增 Migration `0011_provider_credential_revocation`，在 `ai_provider_configs` 增加 credential_revoked_at、credential_revoked_by、credential_revocation_reason 和部分索引。
-- 新增 `POST /api/v1/organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke`，受 `ai_config.manage` 保护，记录操作用户、时间和可选原因；重复撤销幂等。
-- Provider 正常 disabled 仍只阻止新任务选择；credential revoke 会阻止撤销后开始的所有 Provider 执行，包括旧任务冻结快照。替换 credentials 会清除撤销状态。已经发出的 HTTP 请求无法保证中断；供应商侧旧 API Key 仍须单独撤销。
-- `AIModelExecutionService.complete` 和 `complete_snapshot` 均检查撤销状态；新增 PostgreSQL 集成测试覆盖批量重加密、撤销阻断旧快照和凭据替换恢复。
-
-### 10.2 新增验收边界
-
-- 代码实现和 CI 测试不等于生产密钥轮换已完成。
-- 生产环境必须先让全部 API / Worker 实例加载完整 keyring，再统一切换活动版本；排空旧版本写入者后执行 dry-run、备份、轮换、二次 dry-run=0 和 Provider E2E。
-- 只有数据库中不再存在旧版本 envelope、所有实例已重启、备份恢复演练通过后，才能从运行时 keyring 移除旧 key。
-- 若旧 key 缺失、AAD 不匹配或 envelope 损坏，轮换必须 fail closed 并中止当前批次；不得跳过、明文回退或自动销毁密钥。
-- 凭据撤销只保证撤销状态提交后新开始的执行被阻止；在途请求可能继续。供应商侧 API Key 撤销、审批流和独立不可变审计日志仍未实现。
-
-
-### 10.3 CI 验收记录（2026-12-03）
-
-- 首轮 Backend CI #47084758046 失败：Alembic 默认 `alembic_version.version_num` 为 varchar(32)，原 revision id `0011_provider_credential_revocation` 超长。已缩短 revision id 为 `0011_provider_cred_revoke`，Migration 文件名保持可读。
-- 首轮 OpenAPI Contract CI #47083837620 / #47083727264 失败：引用了未定义的 `#/components/responses/Forbidden`。已改为内联 403 description。
-- 修复后 OpenAPI Contract CI [#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961) success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。
-- 修复后 Backend CI [#47085324192](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085324192) success，验证 SHA `e12982d10e9aacd32461ec149fab1ef6b41478d8`；Ruff format/check、Ruff、mypy、Alembic 空库升级及测试均通过，pytest **40 passed**。
-- Backend CI 验证 SHA 之后仍有文档记录提交；必须将代码验证 SHA 与最终文档 HEAD 分开记录，不能声称上述 workflow 直接验证最终文档 HEAD。
-
-
-## 11. Worker 进程可观测性与 Prometheus 指标（2026-12-03）
-
-### 11.1 代码交付
-
-- 新增 Migration `0012_ai_worker_heartbeat`，创建 `ai_worker_heartbeats`，记录 worker_id、status、process_id、started_at、last_seen_at、stopped_at。
-- 新增 `backend/app/ai_platform/worker_heartbeat.py`，Worker 进程默认每 10 秒写入一次心跳；心跳写入失败只记录脱敏 worker_id 并继续运行，不因监控写入短暂失败而直接停止任务处理。
-- Worker 收到 SIGTERM 后，任务运行时先完成当前任务 drain；独立 heartbeat coroutine 在运行组件退出后才标记 stopped。进程强杀无法写 stopped，由 last_seen_at 超过 45 秒阈值判定 down。
-- 新增 `GET /internal/metrics/ai-platform`，不进入公开 OpenAPI；通过 `AI_METRICS_TOKEN` 配置至少 32 字符的 token，并通过 `X-Metrics-Token` Header 校验。
-- 指标包括：`gametest_ai_tasks`、`gametest_ai_outbox_events`、`gametest_ai_oldest_queued_task_age_seconds`、`gametest_ai_expired_attempt_leases`、`gametest_ai_revoked_provider_credentials`、`gametest_ai_worker_up`、`gametest_ai_worker_last_seen_timestamp_seconds`。
-- 新增 `backend/tests/test_ai_worker_metrics.py`，覆盖 scrape token 拒绝策略、Worker 心跳持久化/优雅停止和 Prometheus 指标渲染。
-
-### 11.2 部署验收边界
-
-- 代码只提供 exporter endpoint 和数据库心跳；Prometheus Server、抓取配置、网络访问控制、告警阈值、通知渠道和仪表盘仍需在部署环境配置。
-- 指标当前不包括 Provider 供应商侧费用/限流汇总、SSE 活跃连接/重连计数；后续需结合 Provider 结果事件和 SSE middleware 再扩展。
-- Worker heartbeat 反映进程 liveness；Attempt heartbeat / lease 反映任务执行权。两者不得互相替代。
-- 监控 endpoint 未配置 token 时返回 404；token 缺失或不匹配返回 403。生产必须配置高熵 token，并限制 scrape 来源网络。
-
-
-### 11.3 CI 验收记录
-
-- Worker metrics 首轮 CI 因 metrics.py 的 Prometheus HELP 文本超过 Ruff 100 字符行宽限制失败；已缩短帮助文本并重跑。
-- Backend CI [#47088177272](https://github.com/pengfei-site/GameTest-AI/actions/runs/47088177272) success，验证代码 SHA `421fcb01123222b67abf2f287d90e806409364fa`；Ruff format/check、Ruff、mypy、Alembic 空库 upgrade head 和 pytest 全部通过，**42 passed**。
-- CI 验证包括 0011 Provider credential revocation 与 0012 Worker heartbeat 两个迁移；还通过 OS 子进程真实 claim 后 SIGKILL，父进程将 lease_until 回拨为过期时间，再执行 recover_expired_leases 验证 Attempt failed、Task queued、新 retry Outbox 和 task.lease_expired 事件。
-- Backend CI [#47090328503](https://github.com/pengfei-site/GameTest-AI/actions/runs/47090328503) success，验证代码 SHA `3bb55e8f53b541ccfcde52398758f1162d875373`，pytest **43 passed**。
-- 尚未执行 Docker Worker 容器重启、真实等待完整 lease 超时的端到端场景、生产 Prometheus Server / 告警联调和多 Worker 压测。
-
-## 12. Worker OS 进程强杀与 Attempt Lease 恢复测试（2026-12-03）
-
-- 在 `test_ai_tasks.py` 增加真实 OS 子进程测试：子进程独立连接 PostgreSQL，针对指定 AITask 执行 `AITaskWorker.claim_one`，提交 running Attempt / worker_id / heartbeat_at / lease_until 后输出 task_id 与 attempt_id。
-- 父进程确认领取成功后对 Worker 子进程执行 SIGKILL；子进程无法执行 graceful cleanup，模拟进程突然退出。
-- 为避免测试等待完整 30 秒 lease，父进程将该 Attempt 的 heartbeat_at 和 lease_until 设置为过去时间，再调用 `recover_expired_leases()`。
-- 验证结果：旧 Attempt -> failed，error_code=WORKER_LEASE_EXPIRED；AITask -> queued；追加 task.lease_expired；创建 task.retry.1 pending Outbox，允许后续 Worker 重试。
-- 同时 `test_ai_worker_metrics.py` 的 SIGKILL 测试验证进程 heartbeat 保持 active 但 last_seen 变旧，Prometheus 指标按 stale 阈值导出 worker_up=0。
-- 这证明 OS 进程被强杀后的数据库恢复路径；不等于 Docker / Kubernetes 容器重启或实际 lease 等待超时。
-
-### 12.1 多 Worker 并发领取补充（2026-12-03）
-
-- 新增 8 个 Worker 同时竞争同一 AITask 的测试，断言只有一个 Worker 能创建 running Attempt，其他 Worker 均未领取成功。
-- 新增 8 个 Worker 并行领取 8 个独立 AITask 的测试，断言所有 task_id 唯一覆盖、每个任务仅创建一个 Attempt。
-- 两组测试验证 PostgreSQL SKIP LOCKED + task status / active Attempt 约束的并发领取行为；这属于小规模并发正确性测试，不代表高并发吞吐、长时间 soak 或多容器压力验收。
-
-
-## 13. Outbox 重复发布与 Worker 幂等领取验证（2026-12-03）
-
-- 新增故障注入：Dispatcher 第一次 claim Outbox 后调用 Publisher；Publisher 模拟通知已发出并触发 Worker claim，随后抛出 SystemExit，模拟 Dispatcher 在确认 dispatched 前进程崩溃。
-- 测试将 Outbox lease_until 设置为过期后再次运行 Dispatcher，第二次 Publisher 再次发布同一 task_id。
-- 第二次 Worker claim 因 AITask 已是 running 返回 None；数据库最终只有一个 Attempt，Outbox attempt_count=2 且 status=dispatched。
-- 该测试证明 at-least-once 重复发布下 Worker 的状态机领取幂等性；当前仍使用测试 Publisher 触发 claim，真实 Postgres LISTEN/NOTIFY listener 断线/重复通知端到端测试和容器重启仍待完成。
-- Backend CI [#47090878635](https://github.com/pengfei-site/GameTest-AI/actions/runs/47090878635) success，验证 SHA `bbb33ca465ba68aaa76d63b932231555d1be6e4d`，pytest **43 passed**。
