@@ -1,10 +1,10 @@
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.ai_platform.models import (
     AIModelConfig,
@@ -41,7 +41,7 @@ def test_canonical_request_hash_is_order_independent() -> None:
 
 @pytest.mark.asyncio
 async def test_task_creation_idempotency_and_append_only_event_sequence() -> None:
-    """验证任务创建的幂等性，以及 TaskEvent 序号单调递增和事件只追加不修改。"""
+    """验证任务幂等性、事件只追加，以及 Outbox 进程中断后的 Lease 恢复次数上限。"""
     engine = create_engine(_settings())
     factory = create_session_factory(engine)
     suffix = uuid4().hex[:12]
@@ -258,6 +258,84 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             )
             assert len(outbox) == 1
             assert len(idem) == 1
+
+        async with factory() as session:
+            interrupted_task = await AITaskService(session).create_task(
+                organization_id=organization_id,
+                project_id=None,
+                actor_user_id=user_id,
+                task_type="requirement_analysis",
+                idempotency_key="outbox-process-interruption-key",
+                endpoint_key="requirements.analyze",
+                request_hash=canonical_request_hash({"outbox_process_interruption": True}),
+                business_type="requirement_analysis",
+                business_id=uuid4(),
+                model_config_id=model_id,
+                prompt_version_id=prompt_id,
+                execution_snapshot={"model_code": "test-model", "prompt_version": 1},
+            )
+            interrupted_task_id = interrupted_task.id
+
+        class CrashingPublisher:
+            async def publish(self, _published_task_id: UUID) -> None:
+                raise SystemExit("模拟 Dispatcher 在领取后、确认投递前退出")
+
+        interrupted_dispatcher = OutboxDispatcher(
+            factory,
+            CrashingPublisher(),
+            lease_seconds=1,
+            max_attempts=2,
+        )
+        with pytest.raises(SystemExit):
+            await interrupted_dispatcher.dispatch_once(batch_size=1)
+
+        async with factory() as session:
+            await session.execute(
+                update(OutboxEvent)
+                .where(OutboxEvent.task_id == interrupted_task_id)
+                .values(lease_until=datetime.now(UTC) - timedelta(seconds=1))
+            )
+            await session.commit()
+
+        with pytest.raises(SystemExit):
+            await interrupted_dispatcher.dispatch_once(batch_size=1)
+
+        async with factory() as session:
+            await session.execute(
+                update(OutboxEvent)
+                .where(OutboxEvent.task_id == interrupted_task_id)
+                .values(lease_until=datetime.now(UTC) - timedelta(seconds=1))
+            )
+            await session.commit()
+
+        assert await interrupted_dispatcher.dispatch_once(batch_size=1) == 0
+
+        async with factory() as session:
+            interrupted_outbox = await session.scalar(
+                select(OutboxEvent).where(OutboxEvent.task_id == interrupted_task_id)
+            )
+            interrupted_task = await session.get(AITask, interrupted_task_id)
+            interrupted_events = list(
+                (
+                    await session.execute(
+                        select(AITaskEvent)
+                        .where(AITaskEvent.task_id == interrupted_task_id)
+                        .order_by(AITaskEvent.sequence_no)
+                    )
+                ).scalars()
+            )
+            assert interrupted_outbox is not None
+            assert interrupted_outbox.status == "failed"
+            assert interrupted_outbox.attempt_count == 2
+            assert interrupted_outbox.lease_until is None
+            assert interrupted_outbox.last_error == "MAX_ATTEMPTS_EXCEEDED"
+            assert interrupted_task is not None
+            assert interrupted_task.status == "failed"
+            assert interrupted_task.error_code == "OUTBOX_DELIVERY_FAILED"
+            assert [event.event_type for event in interrupted_events] == [
+                "task.queued",
+                "task.dispatch_failed",
+            ]
 
         concurrent_business_id = uuid4()
         concurrent_hash = canonical_request_hash({"concurrent_idempotency": True})
