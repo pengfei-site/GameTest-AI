@@ -66,6 +66,49 @@ def test_aes_gcm_rejects_invalid_base64_key() -> None:
         AESGCMSecretStore.from_base64_key("not-base64!", key_version="key-1")
 
 
+def test_secret_store_reencrypts_with_active_key_and_retains_old_key_for_reads() -> None:
+    """验证轮换时旧密钥仍可解密，重加密后使用新活动密钥。"""
+    old_key = bytes(range(32))
+    new_key = bytes(range(1, 33))
+    old_store = AESGCMSecretStore(keys={"v1": old_key}, active_key_version="v1")
+    envelope = old_store.encrypt("provider-secret", associated_data=b"provider-aad")
+    rotated_store = AESGCMSecretStore(
+        keys={"v1": old_key, "v2": new_key}, active_key_version="v2"
+    )
+
+    rotated = rotated_store.reencrypt(envelope, associated_data=b"provider-aad")
+
+    assert rotated != envelope
+    assert rotated_store.key_version(rotated) == "v2"
+    assert rotated_store.decrypt(rotated, associated_data=b"provider-aad") == "provider-secret"
+    assert rotated_store.reencrypt(rotated, associated_data=b"provider-aad") == rotated
+
+
+def test_secret_store_factory_loads_json_keyring() -> None:
+    """验证部署配置可同时装载旧密钥和新活动密钥。"""
+    import json
+
+    from app.ai_platform.secrets import create_secret_store
+    from app.core.config import Settings
+
+    old_key = base64.b64encode(bytes(range(32))).decode("ascii")
+    new_key = base64.b64encode(bytes(range(1, 33))).decode("ascii")
+    settings = Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
+        ai_secret_encryption_keyring=json.dumps({"v1": old_key, "v2": new_key}),
+        ai_secret_encryption_key_version="v2",
+    )
+    store = create_secret_store(settings)
+    legacy = AESGCMSecretStore.from_base64_key(old_key, key_version="v1").encrypt(
+        "legacy-secret", associated_data=b"scope"
+    )
+    rotated = store.reencrypt(legacy, associated_data=b"scope")
+    assert store.key_version(rotated) == "v2"
+    assert store.decrypt(rotated, associated_data=b"scope") == "legacy-secret"
+
+
 def test_secret_store_factory_fails_closed_when_key_is_missing() -> None:
     """验证缺少凭据加密密钥时，Secret Store 工厂采取 fail-closed 策略。"""
     from app.ai_platform.secrets import SecretStoreError, create_secret_store
