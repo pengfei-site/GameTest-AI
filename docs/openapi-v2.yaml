@@ -171,7 +171,7 @@ paths:
       operationId: revokeAIProviderCredentials
       description: Immediately blocks new executions, including queued task snapshots. In-flight provider HTTP requests may not be interruptible.
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
