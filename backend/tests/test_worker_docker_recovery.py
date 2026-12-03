@@ -113,10 +113,10 @@ def _run_dispatcher_container(
         + "async def main():\n"
         "    engine = create_engine(get_settings())\n"
         "    factory = create_session_factory(engine)\n"
-        f"    dispatcher = OutboxDispatcher(factory, publisher_type(factory), lease_seconds={lease_seconds})\\n"
+        f"    dispatcher = OutboxDispatcher(factory, publisher_type(factory), lease_seconds={lease_seconds})\n"
         "    count = await dispatcher.dispatch_once(batch_size=1)\n"
-        f"    if count != {expected_count}:\\n"
-        f"        raise RuntimeError(f'expected {expected_count} Outbox dispatch(es), got {{count}}')\\n"
+        f"    if count != {expected_count}:\n"
+        f"        raise RuntimeError(f'expected {expected_count} Outbox dispatch(es), got {{count}}')\n"
         "    await engine.dispose()\n"
         "asyncio.run(main())\n"
     )
