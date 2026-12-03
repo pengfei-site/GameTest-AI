@@ -16,8 +16,8 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
-from app.test_points.models import TestPointGenerationBatch
-from app.test_points.service import TestPointGenerationService
+from app.test_points.models import TestPointGenerationBatch as PointGenerationBatch
+from app.test_points.service import TestPointGenerationService as PointGenerationService
 
 
 def _settings() -> Settings:
@@ -114,7 +114,7 @@ async def test_pending_question_rejects_test_point_generation_without_side_effec
 
         async with factory() as session:
             with pytest.raises(HTTPException) as error:
-                await TestPointGenerationService(session).create_batch(
+                await PointGenerationService(session).create_batch(
                     organization_id=organization_id,
                     project_id=project_id,
                     analysis_id=analysis_id,
@@ -128,14 +128,19 @@ async def test_pending_question_rejects_test_point_generation_without_side_effec
 
         async with factory() as session:
             assert (
-                await session.scalar(select(func.count()).select_from(TestPointGenerationBatch))
+                await session.scalar(select(func.count()).select_from(PointGenerationBatch).where(
+                    PointGenerationBatch.organization_id == organization_id
+                ))
                 == 0
             )
             assert (
                 await session.scalar(
                     select(func.count())
                     .select_from(AITask)
-                    .where(AITask.task_type == "test_point_generation")
+                    .where(
+                        AITask.task_type == "test_point_generation",
+                        AITask.organization_id == organization_id,
+                    )
                 )
                 == 0
             )
