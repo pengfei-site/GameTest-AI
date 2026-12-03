@@ -80,7 +80,9 @@ class AIProviderConfig(Base):
     # Stores an authenticated encrypted SecretStore envelope, never plaintext.
     credential_secret_ref: Mapped[str] = mapped_column(Text, nullable=False)
     credential_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    credential_revoked_by: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    credential_revoked_by: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
+    )
     credential_revocation_reason: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="active")
     created_by: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
