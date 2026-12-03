@@ -192,7 +192,6 @@ async def test_multi_process_multi_container_worker_soak() -> None:
     engine = create_engine(settings)
     factory = create_session_factory(engine)
     task_ids = []
-    started_at = time.monotonic()
     soak_started_at: float | None = None
     crash_worker_id: str | None = None
     crash_attempt_id = None
@@ -330,7 +329,9 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                         "model_parameters": {},
                         "model_capabilities": {},
                         "prompt_text": "Analyze this requirement: {{ requirement }}",
-                        "requirement_text": f"Soak task {index}: verify stable multi-container execution.",
+                        "requirement_text": (
+                            f"Soak task {index}: verify stable multi-container execution."
+                        ),
                     },
                 )
                 task_ids.append(task.id)
@@ -421,15 +422,6 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 (
                     await session.scalars(
                         select(AITaskAttempt).where(AITaskAttempt.task_id.in_(task_ids))
-                    )
-                ).all()
-            )
-            events = list(
-                (
-                    await session.scalars(
-                        select(AITaskEvent)
-                        .where(AITaskEvent.task_id.in_(task_ids))
-                        .order_by(AITaskEvent.task_id, AITaskEvent.sequence_no)
                     )
                 ).all()
             )
