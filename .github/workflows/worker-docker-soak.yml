@@ -1,0 +1,85 @@
+name: Worker Docker Soak
+
+on:
+  workflow_dispatch:
+    inputs:
+      workers:
+        description: Number of independent Worker containers (2-16)
+        required: true
+        default: "6"
+        type: string
+      duration_seconds:
+        description: Sustained load duration in seconds (60-1800)
+        required: true
+        default: "600"
+        type: string
+  push:
+    branches: [refactor/v2.0.0-architecture]
+    paths:
+      - "backend/tests/test_worker_docker_soak.py"
+      - ".github/workflows/worker-docker-soak.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-docker-soak-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  docker-soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: gametest
+          POSTGRES_PASSWORD: gametest
+          POSTGRES_DB: gametest_ai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gametest -d gametest_ai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai
+      AUTH_JWT_SECRET: test-only-secret-do-not-use-outside-ci-0123456789abcdef
+      AI_WORKER_DOCKER_SOAK: "1"
+      AI_WORKER_DOCKER_TEST_IMAGE: gametest-ai-worker-soak:ci
+      AI_WORKER_DOCKER_SOAK_WORKERS: ${{ github.event.inputs.workers || '6' }}
+      AI_WORKER_DOCKER_SOAK_DURATION_SECONDS: ${{ github.event.inputs.duration_seconds || '600' }}
+      AI_WORKER_DOCKER_SOAK_TASK_INTERVAL_SECONDS: "0.25"
+      AI_WORKER_DOCKER_SOAK_PROVIDER_DELAY_SECONDS: "0.35"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/pyproject.toml
+      - name: Install locked backend dependencies
+        run: uv sync --locked --all-extras
+      - name: Apply database migrations
+        run: uv run alembic upgrade head
+      - name: Build Worker runtime image
+        run: docker build --tag gametest-ai-worker-soak:ci --file Dockerfile .
+      - name: Run sustained multi-process multi-container soak
+        run: uv run pytest tests/test_worker_docker_soak.py -s
+      - name: Upload soak metrics and resource samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: worker-docker-soak-${{ github.run_id }}
+          path: backend/test-results/worker-docker-soak.json
+          if-no-files-found: ignore
