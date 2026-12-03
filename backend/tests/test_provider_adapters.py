@@ -26,7 +26,7 @@ def _request() -> ProviderCompletionRequest:
 
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_sends_chat_completion_and_parses_usage() -> None:
-    """验证 OpenAI 兼容适配器发送正确的 Chat Completions 请求，并解析回复、Token 用量及请求元数据。"""
+    """验证 OpenAI 兼容适配器发送正确的 Chat Completions 请求，\n    并解析回复、Token 用量及请求元数据。"""
     observed: dict[str, object] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
