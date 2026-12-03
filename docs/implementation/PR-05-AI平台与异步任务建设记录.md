@@ -10,7 +10,7 @@
 - 既有 600 秒多进程基线 Worker Docker Soak：[#47112964974](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964974)，success；6 个独立 Docker Worker 持续 600 秒、2400 Task 全成功，包含一次活动 Worker SIGKILL 与替换恢复
 - 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限、多 Dispatcher 并发领取，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线重连、Dispatcher 发布后崩溃与 Outbox lease 到期重发联合验证；历史 CI 与精确 SHA 见第 5 节
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`
-- 当前 HEAD：95f7ccc0fcc9b80f447982af450dd68f916de006，Backend CI #47140339315 success；多 Worker 同时故障 Soak #47137774879 的 head_sha=621a76699b3b20f3d30ed877870c84a3f6bdc6a0。两项 workflow 的 SHA 不同：Backend CI 覆盖当前 HEAD，Docker Soak 覆盖同时故障测试代码与 workflow。
+- Backend CI #47140339315 success，验证 SHA=95f7ccc0fcc9b80f447982af450dd68f916de006；多 Worker 同时故障 Soak #47137774879 的 head_sha=621a76699b3b20f3d30ed877870c84a3f6bdc6a0。两项 workflow 的 SHA 不同：Backend CI 覆盖最新代码/配置提交，Docker Soak 覆盖同时故障测试代码与 workflow；此后本记录还有 docs-only 更新，当前 HEAD 以实时分支查询为准。
 - 文档提交与代码验证 SHA 分开记录；最新文档 HEAD 以实时 Git 分支查询为准，不把 docs-only 提交误记为代码 CI 验证
 - 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；新增 OS 子进程 SIGKILL 后 Attempt lease 回收、8 Worker 同任务竞争、8 Worker 并行领取、Outbox 重复发布后的 Worker 单次 claim，以及 Docker Worker + PostgreSQL LISTEN/NOTIFY + Dispatcher 崩溃重发联合故障恢复 E2E。Backend CI #47099053124 success，直接验证 SHA `67244d9aff86a784e7c61ed445312c2262f41615`：主测试集 43 passed / 1 skipped，Docker E2E 1 passed in 12.39s。OpenAPI Contract CI #47085193961 success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。本文件后续 docs-only 更新不改变代码验证 SHA；不得将代码 CI 误称为对文档提交本身的 CI 验收。
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
