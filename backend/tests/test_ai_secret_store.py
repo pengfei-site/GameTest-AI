@@ -72,9 +72,7 @@ def test_secret_store_reencrypts_with_active_key_and_retains_old_key_for_reads()
     new_key = bytes(range(1, 33))
     old_store = AESGCMSecretStore(keys={"v1": old_key}, active_key_version="v1")
     envelope = old_store.encrypt("provider-secret", associated_data=b"provider-aad")
-    rotated_store = AESGCMSecretStore(
-        keys={"v1": old_key, "v2": new_key}, active_key_version="v2"
-    )
+    rotated_store = AESGCMSecretStore(keys={"v1": old_key, "v2": new_key}, active_key_version="v2")
 
     rotated = rotated_store.reencrypt(envelope, associated_data=b"provider-aad")
 
