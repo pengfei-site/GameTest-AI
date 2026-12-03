@@ -1,0 +1,196 @@
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.ai_platform.provider_adapters import (
+    AIModelExecutionService,
+    ProviderAdapterRegistry,
+    ProviderCompletion,
+    ProviderExecutionError,
+    ProviderResponseError,
+)
+from app.ai_platform.secrets import SecretStore
+from app.test_points.validator import TestPointContentValidator
+
+
+class TestPointTaskExecutor:
+    """Generates and validates TestPoints from an immutable AITask snapshot.
+
+    This executor deliberately does not persist batches, points, versions, or
+    validation runs. Those writes belong to the ResultWriter transaction.
+    """
+
+    _VARIABLE = re.compile(r"{{\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*}}")
+    _REQUIRED_SNAPSHOT_FIELDS = (
+        "provider_config_id",
+        "provider_adapter_key",
+        "provider_base_url",
+        "model_code",
+        "prompt_text",
+        "context_snapshot",
+        "context_sha256",
+        "batch_id",
+        "analysis_id",
+    )
+
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        secret_store: SecretStore,
+        registry: ProviderAdapterRegistry | None = None,
+        validator: TestPointContentValidator | None = None,
+    ) -> None:
+        self.session_factory = session_factory
+        self.secret_store = secret_store
+        self.registry = registry or ProviderAdapterRegistry()
+        self.validator = validator or TestPointContentValidator()
+
+    @staticmethod
+    def _json_value(value: object) -> str:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+    @classmethod
+    def _render_prompt(cls, template: str, snapshot: dict[str, object]) -> str:
+        context = snapshot.get("context_snapshot")
+        if not isinstance(context, dict):
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Effective Requirement Context is missing from the task snapshot",
+                retryable=False,
+            )
+
+        analysis_result = context.get("analysis_result", {})
+        business_rules = context.get("business_rules", [])
+        resolved_questions = context.get("resolved_questions", [])
+        options = snapshot.get("options", {})
+        values: dict[str, str] = {
+            "requirement_context": cls._json_value(context),
+            "context_snapshot": cls._json_value(context),
+            "analysis_result": cls._json_value(analysis_result),
+            "business_rules": cls._json_value(business_rules),
+            "resolved_questions": cls._json_value(resolved_questions),
+            "options": cls._json_value(options),
+            "generation_profile": str(snapshot.get("generation_profile", "default")),
+            "context_sha256": str(snapshot.get("context_sha256", "")),
+            "batch_id": str(snapshot.get("batch_id", "")),
+            "analysis_id": str(snapshot.get("analysis_id", "")),
+        }
+
+        def replace(match: re.Match[str]) -> str:
+            key = match.group(1)
+            if key not in values:
+                raise ProviderResponseError(
+                    f"Prompt contains an unsupported variable: {key}"
+                )
+            return values[key]
+
+        rendered = cls._VARIABLE.sub(replace, template)
+        if "{{" in rendered or "}}" in rendered:
+            raise ProviderResponseError("Prompt contains an invalid variable expression")
+        return rendered
+
+    @staticmethod
+    def _parse_completion(completion: ProviderCompletion) -> dict[str, object]:
+        try:
+            payload = json.loads(completion.content)
+        except (json.JSONDecodeError, TypeError):
+            raise ProviderResponseError("AI model response is not valid JSON") from None
+        if not isinstance(payload, dict):
+            raise ProviderResponseError("AI model response must be a JSON object")
+
+        collection = payload.get("test_point_collection", payload)
+        if not isinstance(collection, dict):
+            raise ProviderResponseError("AI model response must contain a TestPointCollection object")
+        if not isinstance(collection.get("module"), str) or not isinstance(
+            collection.get("points"), list
+        ):
+            raise ProviderResponseError(
+                "AI model response does not match the TestPointCollection contract"
+            )
+        return {
+            "test_point_collection": collection,
+            "usage": completion.usage,
+            "provider_request_id": completion.request_id,
+            "finish_reason": completion.finish_reason,
+        }
+
+    async def execute(
+        self,
+        *,
+        organization_id: UUID,
+        execution_snapshot: dict[str, object],
+    ) -> dict[str, object]:
+        if execution_snapshot.get("business_type") != "test_point_generation":
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Task snapshot business_type is not test_point_generation",
+                retryable=False,
+            )
+        missing = [
+            field
+            for field in self._REQUIRED_SNAPSHOT_FIELDS
+            if field not in execution_snapshot
+        ]
+        if missing:
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Task execution snapshot is incomplete",
+                retryable=False,
+            )
+
+        prompt_text = execution_snapshot.get("prompt_text")
+        if not isinstance(prompt_text, str) or not prompt_text.strip():
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Task prompt text is missing",
+                retryable=False,
+            )
+        rendered_prompt = self._render_prompt(prompt_text, execution_snapshot)
+        messages: list[dict[str, object]] = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a senior software test analyst. Generate a TestPointCollection "
+                    "as a JSON object with exactly the top-level fields module and points. "
+                    "Each point must include point_id, requirement_id, category, title, "
+                    "test_objective, coverage_description, priority, and source_rule. "
+                    "Use only requirement_id and source_rule values present in the supplied "
+                    "business_rules. Return JSON only; do not include Markdown fences."
+                ),
+            },
+            {"role": "user", "content": rendered_prompt},
+        ]
+
+        async with self.session_factory() as session:
+            completion = await AIModelExecutionService(
+                session, self.secret_store, self.registry
+            ).complete_snapshot(
+                organization_id=organization_id,
+                execution_snapshot=execution_snapshot,
+                messages=messages,
+            )
+
+        parsed = self._parse_completion(completion)
+        collection = parsed["test_point_collection"]
+        context = execution_snapshot["context_snapshot"]
+        validation = self.validator.validate(collection, context)
+        if validation.get("passed") is not True:
+            raise ProviderExecutionError(
+                "TEST_POINT_VALIDATION_FAILED",
+                "Generated TestPointCollection failed content validation",
+                retryable=False,
+            )
+
+        return {
+            **parsed,
+            "validation": validation,
+            "batch_id": str(execution_snapshot["batch_id"]),
+            "context_sha256": str(execution_snapshot["context_sha256"]),
+            "prompt_version_id": str(execution_snapshot.get("prompt_version_id", "")),
+            "model_config_id": str(execution_snapshot.get("model_config_id", "")),
+        }
