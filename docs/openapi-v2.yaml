@@ -159,6 +159,36 @@ paths:
               schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
         "404": {$ref: "#/components/responses/NotFound"}
         "503": {description: AI secret encryption is not configured when credentials are rotated}
+  /organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+      - name: provider_config_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    post:
+      tags: [AIConfiguration]
+      operationId: revokeAIProviderCredentials
+      description: Immediately blocks new executions, including queued task snapshots. In-flight provider HTTP requests may not be interruptible.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: Provider credentials revoked; revocation actor and timestamp are recorded
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "403": {$ref: "#/components/responses/Forbidden"}
   /organizations/{org_id}/ai/models:
     parameters:
       - {$ref: "#/components/parameters/OrgId"}
