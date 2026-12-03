@@ -10,9 +10,7 @@ class TestPointContentValidator:
     NAME = "test_point_content"
     VERSION = "1.0.0"
 
-    CATEGORIES = frozenset(
-        {"positive", "negative", "boundary", "exception", "state", "data"}
-    )
+    CATEGORIES = frozenset({"positive", "negative", "boundary", "exception", "state", "data"})
     PRIORITIES = frozenset({"P0", "P1", "P2", "P3"})
     REQUIRED_POINT_FIELDS = (
         "point_id",
