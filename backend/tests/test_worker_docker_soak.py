@@ -152,7 +152,7 @@ def _start_worker(
         "import hashlib,time; "
         f"buf=bytearray({pressure_memory_mb}*1024*1024); "
         "[buf.__setitem__(i,1) for i in range(0,len(buf),4096)]; "
-        "while True: hashlib.sha256(buf).digest()"
+        "exec('while True: hashlib.sha256(buf[:4096]).digest()')"
     )
     _docker("exec", "-d", container_name, "python", "-c", pressure_code)
 
