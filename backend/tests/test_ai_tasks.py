@@ -615,6 +615,18 @@ asyncio.run(main())
             assert {attempt.task_id for attempt in parallel_attempts} == set(parallel_task_ids)
 
         async with factory() as session:
+            await session.execute(
+                update(OutboxEvent)
+                .where(OutboxEvent.status == "pending")
+                .values(
+                    status="dispatched",
+                    dispatched_at=datetime.now(UTC),
+                    lease_until=None,
+                )
+            )
+            await session.commit()
+
+        async with factory() as session:
             duplicate_delivery_task = await AITaskService(session).create_task(
                 organization_id=organization_id,
                 project_id=None,
