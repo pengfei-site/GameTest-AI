@@ -22,8 +22,9 @@ API 与 Worker 都需要数据库连接和相同的 SecretStore 解密密钥。W
 | 环境变量 | 默认值 | 说明 |
 |---|---:|---|
 | `DATABASE_URL` | 必填 | PostgreSQL async URL |
-| `AI_SECRET_ENCRYPTION_KEY` | 必填 | Base64 编码的 32-byte AES-256 密钥 |
-| `AI_SECRET_ENCRYPTION_KEY_VERSION` | `v1` | 当前密钥版本 |
+| `AI_SECRET_ENCRYPTION_KEYRING` | 生产推荐必填 | JSON keyring；包含所有仍需读取的版本及 Base64 32-byte keys |
+| `AI_SECRET_ENCRYPTION_KEY` | 可选，兼容旧部署 | 单个 Base64 32-byte AES-256 密钥；keyring 未配置时使用 |
+| `AI_SECRET_ENCRYPTION_KEY_VERSION` | `v1` | 当前活动写入版本，API 与 Worker 必须一致 |
 | `AI_WORKER_ID` | 自动生成 | 稳定的进程标识，建议部署时显式设置 |
 | `AI_WORKER_POLL_INTERVAL_SECONDS` | `1` | 无任务时的轮询间隔 |
 | `AI_WORKER_HEARTBEAT_INTERVAL_SECONDS` | `25` | Attempt heartbeat 间隔 |
@@ -33,7 +34,7 @@ API 与 Worker 都需要数据库连接和相同的 SecretStore 解密密钥。W
 
 密钥必须由部署 Secret Manager 注入，不写入镜像、代码仓库、日志或任务快照。Provider API Key 由 AES-GCM SecretStore 加密存储；Worker 仅在调用期间解密到内存。部署时先执行 Alembic migration，再启动 API 和 Worker。
 
-Provider Config 的 disabled 状态阻止新任务选用该配置，不会自动撤销已创建任务的冻结执行快照；已排队任务仍可按快照中的 endpoint/model/prompt 执行。凭据在执行时从 SecretStore 读取当前密文，因此生产环境如需立即阻断旧任务，必须通过凭据撤销/轮换流程完成，而不能只依赖禁用 Provider Config。该凭据撤销控制面和自动轮换流程尚未实现。
+Provider Config 的 disabled 状态只阻止新任务选用该配置，不会阻止已排队任务按冻结快照执行。独立 credential revoke 会阻止撤销后新开始的 Provider 执行，包括已排队快照；替换 credentials 会清除撤销标记。撤销不能保证中断已发出的 Provider HTTP 请求，也不代替在供应商控制台撤销泄露的 API Key。
 
 ## 多版本 SecretStore 部署与轮换
 
@@ -75,7 +76,7 @@ Content-Type: application/json
 uv run python -m app.ai_platform.worker_process
 ```
 
-建议 API 和 Worker 使用同一镜像 digest、同一 migration 版本、同一数据库和 SecretStore key version。Worker 不应暴露公网 HTTP 端口。可以横向扩容多个 Worker；数据库 `FOR UPDATE SKIP LOCKED` 和 Attempt 部分唯一索引负责并发领取保护。
+建议 API 和 Worker 使用同一镜像 digest、同一 migration 版本、同一数据库和相同的完整 SecretStore keyring / active key version。Worker 不应暴露公网 HTTP 端口。可以横向扩容多个 Worker；数据库 `FOR UPDATE SKIP LOCKED` 和 Attempt 部分唯一索引负责并发领取保护。
 
 部署系统应对进程启用自动重启，并向进程发送 SIGTERM 进行优雅停止。Worker 在处理当前任务后退出；若进程被强制终止，Attempt lease 到期后，后续 Worker 会执行过期 lease 回收，并按退避策略重新排队或将任务标记为失败。Outbox Dispatcher 在 claim 后被强制终止时，已提交的 Outbox lease 到期后由后续 Dispatcher 恢复领取，领取次数受 max_attempts 上限约束。
 
