@@ -9,7 +9,7 @@ def test_worker_process_import_registers_all_foreign_key_target_models() -> None
 from app.ai_platform import worker_process  # noqa: F401
 from app.infrastructure.db.base import Base
 
-required_tables = {"users", "organizations", "projects", "ai_tasks"}
+required_tables = {"users", "organizations", "projects", "ai_tasks", "test_point_generation_batches", "test_points", "test_point_versions"}
 missing_tables = required_tables.difference(Base.metadata.tables)
 assert not missing_tables, f"Worker ORM registry is missing tables: {sorted(missing_tables)}"
 Base.metadata.sorted_tables
