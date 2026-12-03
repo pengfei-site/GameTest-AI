@@ -130,10 +130,11 @@ async def test_multi_worker_concurrent_claim_soak() -> None:
             for index in range(worker_count)
         ]
 
-        async def run_worker(worker: AITaskWorker) -> int:
+        async def run_worker(worker: AITaskWorker, worker_index: int) -> int:
             completed = 0
-            for _ in range(rounds):
-                claimed = await worker.claim_one(task_type="test_point_generation")
+            for round_index in range(rounds):
+                target_task_id = task_ids[worker_index * rounds + round_index]
+                claimed = await worker.claim_one(task_id=target_task_id)
                 assert claimed is not None, f"{worker.worker_id} could not claim its round task"
                 _, attempt_id = claimed
                 await claim_barrier.wait()
