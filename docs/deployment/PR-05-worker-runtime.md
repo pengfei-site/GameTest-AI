@@ -173,8 +173,21 @@ Outbox Dispatcher 的 attempt_count 以领取次数（claim）计数，而不是
 2. Attempt failed 不必然意味着 AITask failed：可重试错误会结束当前 Attempt、安排新 Attempt 并使任务重新 queued。
 3. Attempt lease 到期与 Outbox lease 到期是两个独立回收器：前者恢复执行权，后者恢复投递权。
 4. cancel_requested 是请求态，不是终态；SSE 断线不是取消请求。
-5. 当前 CI 覆盖 Dispatcher claim 后进程中断模拟、lease 最大次数、SKIP LOCKED 与活动 lease 并发保护；另有 OS 子进程实际 claim 后 SIGKILL，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒、Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发和 listener 重复通知幂等的联合 E2E（#47099053124）。Attempt lease 完整真实等待和自动回收已由 #47101274521 覆盖；Outbox lease 到期仍通过父进程推进数据库时间模拟，未等待完整 Outbox lease 周期。12 Worker × 120 轮 / 1440 Task 的高并发压力基线已由 Backend CI #47106100841 验证；多 OS 进程/多 Docker 副本长时间 soak 和生产监控平台联调仍未完成。
+5. 当前 CI 覆盖 Dispatcher claim 后进程中断模拟、lease 最大次数、SKIP LOCKED 与活动 lease 并发保护；另有 OS 子进程实际 claim 后 SIGKILL，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒、Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发和 listener 重复通知幂等的联合 E2E（#47099053124）。Attempt lease 完整真实等待和自动回收已由 #47101274521 覆盖；Outbox lease 到期仍通过父进程推进数据库时间模拟，未等待完整 Outbox lease 周期。12 Worker × 120 轮 / 1440 Task 的同进程高并发基线已由 Backend CI #47106100841 验证；6 个独立 Docker Worker / OS 进程持续 600 秒的 Soak 已由 Worker Docker Soak #47112964974 验证（2400 Task 全成功、一个活动 Worker 容器 SIGKILL 后替换恢复）。资源饱和/饱和期间吞吐和生产监控平台联调仍未完成。
 
+
+
+## 多 OS 进程 / 多 Docker Worker 600 秒 Soak（2026-12-03）
+
+Worker Docker Soak [#47112964974](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964974) success，直接验证代码 HEAD `89de777f5565b15c3e0da5876c842b9e11e4ae30`；Backend CI #47112964823 同 SHA success。测试文件为 `backend/tests/test_worker_docker_soak.py::test_multi_process_multi_container_worker_soak`。
+
+- 6 个独立 Docker 容器各运行一个 Worker OS 进程；启动门槛要求 6 个进程 heartbeat active 且 6 个 PostgreSQL LISTEN 会话就绪。
+- 600 秒持续到达窗口，共创建 2400 Task（4.00 tasks/s）；Mock Provider 单请求延迟 0.35 秒。
+- 中途 SIGKILL 一个正在执行 Attempt 的 Worker 容器，并以相同 Worker ID 启动替代容器；旧 Attempt lease 到期回收，retry Attempt 完成。
+- 最终 2400/2400 Task succeeded、0 failed、0 queued/running；2401 Outbox 全部 dispatched；Attempt 共 2401（2400 succeeded、1 failed），符合一次强杀恢复重试。
+- Claim latency P95/P99 196/247 ms；端到端 P95 579 ms；DB 连接峰值 25。Artifact `worker-docker-soak-47112964974` 保存 120 组 Docker stats 和 20 组 DB connection samples。
+- 资源采样单容器 CPU 平均约 2.85%、最高 26.38%，内存最高约 69.56 MiB；未触发资源饱和，不能据此声明容量上限或饱和期间吞吐已验收。
+- **边界：** 该证据覆盖多 OS 进程、多 Docker 副本、持续负载及单 Worker 故障替换；Provider 为 Mock 服务。Outbox lease 完整周期仍未真实等待，生产监控/真实 Provider/SSE 长连接负载仍未完成。
 
 ## 完整 Attempt lease timeout 与 Docker Worker 自动恢复 E2E（2026-12-03）
 
