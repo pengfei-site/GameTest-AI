@@ -88,3 +88,14 @@ PR-04 已交付需求文档、版本、分析快照和澄清事件。分析记�
 - PostgreSQL channel 名称、通知 payload 格式属于内部基础设施实现，不构成公开 API 契约。首期仅面向当前 PostgreSQL 部署；未来如引入 Redis、Celery 或外部消息代理，必须通过 ADR 评估，不得改变 Outbox 原子提交与消费者幂等语义。
 
 本节是首期已实现边界；生产环境独立进程强杀/容器重启、多 Worker 压力、生产监控和告警仍按 PR-05 验收记录列为待验证事项。
+
+## 2026-12-03 SecretStore 轮换与凭据撤销实现边界补充
+
+本节是 ADR-020 已接受决策的实现细化，不改变首期 AES-256-GCM / AAD / fail-closed 基线：
+
+- `AI_SECRET_ENCRYPTION_KEYRING` 使用 JSON key-version → Base64 32-byte key 映射；`AI_SECRET_ENCRYPTION_KEY_VERSION` 决定活动写入版本。旧版 `AI_SECRET_ENCRYPTION_KEY` 保留兼容。
+- API 与 Worker 必须持有同一组仍需读取的 key versions。切换活动版本前先部署完整 keyring 并排空旧写入进程。
+- `python -m app.ai_platform.rotate_secrets` 以批次重加密 Provider credential envelope，保持原 AAD；dry-run 验证可解密性且不提交数据库变更。旧 key 只有在数据库无旧 envelope、所有实例完成滚动和备份恢复验证后才能从运行时 keyring 移除。
+- Provider Config disabled 与凭据撤销是不同操作。新增 `credential_revoked_at / credential_revoked_by / credential_revocation_reason` 与 `POST .../credentials/revoke`，撤销阻止之后开始的所有执行，包括已排队任务快照；替换凭据会显式清除撤销状态。
+- 撤销无法保证中断已发出的 Provider HTTP 请求，也不替代在供应商控制台撤销泄露的 API Key。供应商侧自动撤销、审批流和独立不可变审计日志不属于本次实现范围。
+- 代码和集成测试通过仅证明实现路径，不证明生产密钥轮换、旧 key 销毁或灾备演练完成。
