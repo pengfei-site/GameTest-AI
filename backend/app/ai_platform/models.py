@@ -449,3 +449,18 @@ class IdempotencyRecord(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class AIWorkerHeartbeat(Base):
+    __tablename__ = "ai_worker_heartbeats"
+    __table_args__ = (
+        CheckConstraint("status IN ('active', 'stopped')", name="status"),
+        Index("ix_ai_worker_heartbeats_last_seen", "last_seen_at"),
+    )
+
+    worker_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="active")
+    process_id: Mapped[int | None] = mapped_column(Integer)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
