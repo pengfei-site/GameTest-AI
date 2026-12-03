@@ -107,3 +107,10 @@ jobs:
           uv run alembic check
       - name: Unit and API smoke tests
         run: uv run pytest
+      - name: Build backend image for Docker Worker recovery E2E
+        run: docker build --tag gametest-ai-worker-e2e:ci --file Dockerfile .
+      - name: Docker Worker container restart recovery E2E
+        env:
+          AI_WORKER_DOCKER_E2E: "1"
+          AI_WORKER_DOCKER_TEST_IMAGE: gametest-ai-worker-e2e:ci
+        run: uv run pytest tests/test_worker_docker_recovery.py
