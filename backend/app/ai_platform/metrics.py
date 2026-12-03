@@ -109,6 +109,7 @@ async def render_ai_platform_metrics(
         last_seen = last_seen_at.timestamp()
         lines.append(f'gametest_ai_worker_up{{worker_id="{worker_label}"}} {int(is_up)}')
         lines.append(
-            f'gametest_ai_worker_last_seen_timestamp_seconds{{worker_id="{worker_label}"}} '            f"{last_seen}"
+            f'gametest_ai_worker_last_seen_timestamp_seconds{{worker_id="{worker_label}"}} '
+            f"{last_seen}"
         )
     return "\n".join(lines) + "\n"

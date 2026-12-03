@@ -31,7 +31,9 @@ async def test_metrics_endpoint_requires_a_configured_scrape_token() -> None:
         response = await client.get("/internal/metrics/ai-platform")
         assert response.status_code == 404
 
-    app_with_token = create_app(_settings(metrics_token="metrics-secret-for-internal-prometheus-32"))
+    app_with_token = create_app(
+        _settings(metrics_token="metrics-secret-for-internal-prometheus-32")
+    )
     async with AsyncClient(
         transport=ASGITransport(app=app_with_token), base_url="http://test"
     ) as client:
