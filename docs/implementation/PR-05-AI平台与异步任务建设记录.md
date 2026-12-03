@@ -459,7 +459,7 @@
 - 分支：`refactor/v2.0.0-architecture`
 - 阶段：G5 / PR-05 AI Platform & Async Tasks
 - 状态：**进行中，不得关闭**
-- 本轮代码提交后分支 HEAD：`3c9fd1768b928696018fb4468fb40be1bdeb4ac3`（CI 自动格式化提交）。本轮文档同步前 HEAD：`f260a2338b797ffbb308418c22c95b91c67ae5fd`；本记录本次更新将产生后续 docs-only commit，最终 HEAD 必须重新回读。
+- 本轮代码提交后分支 HEAD：`3c9fd1768b928696018fb4468fb40be1bdeb4ac3`（CI 自动格式化提交）。本轮文档同步阶段最近一次回读 HEAD：`cf34a05a2ea65b135bd729b4f4f7fec20086ecb9`（docs-only handoff 更新前）；本记录本次快照更新会产生新的 docs-only commit，最终 HEAD 以提交后 GitHub 回读为准。
 - 最新代码验证基准：`3c9fd1768b928696018fb4468fb40be1bdeb4ac3`；Backend CI #47101274521 的触发 SHA 为 `11fc2e7a9b89b704ad68b0c6ad949b34addc23a6`。
 - Backend CI：[#47101274521](https://github.com/pengfei-site/GameTest-AI/actions/runs/47101274521)，success；主测试集 43 passed / 1 skipped，完整 Attempt lease timeout + Docker Worker 恢复 E2E 1 passed in 41.84s。Ruff format/check、Ruff、mypy、Alembic upgrade/重复 upgrade/check 均通过。
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success；验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。
