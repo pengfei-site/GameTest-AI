@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.ai_platform.provider_adapters import ProviderCompletion, ProviderExecutionError
+from app.ai_platform.secrets import SecretStore
 from app.test_points.execution import TestPointTaskExecutor
 
 
@@ -158,7 +159,7 @@ async def test_execute_calls_provider_and_validator(
     monkeypatch.setattr(execution, "AIModelExecutionService", _CompletionService)
     executor = TestPointTaskExecutor(
         cast(async_sessionmaker[AsyncSession], _SessionFactory()),
-        cast(object, object()),
+        cast(SecretStore, object()),
     )
 
     result = await executor.execute(
