@@ -485,7 +485,18 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                     )
                     or 0
                 )
-            if remaining == 0:
+                undispatched_outbox = int(
+                    await session.scalar(
+                        select(func.count())
+                        .select_from(OutboxEvent)
+                        .where(
+                            OutboxEvent.task_id.in_(task_ids),
+                            OutboxEvent.status != "dispatched",
+                        )
+                    )
+                    or 0
+                )
+            if remaining == 0 and undispatched_outbox == 0:
                 break
             await asyncio.sleep(1)
 
