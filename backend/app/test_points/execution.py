@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -25,7 +24,7 @@ class TestPointTaskExecutor:
     validation runs. Those writes belong to the ResultWriter transaction.
     """
 
-    _VARIABLE = re.compile(r"{{\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*}}")
+    _VARIABLE = re.compile(r"{{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*}}")
     _REQUIRED_SNAPSHOT_FIELDS = (
         "provider_config_id",
         "provider_adapter_key",
