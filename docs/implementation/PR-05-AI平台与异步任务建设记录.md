@@ -241,10 +241,10 @@
 
 ## 6. 剩余实施顺序
 
-1. 在具备真实 Provider 凭据的安全环境完成 OpenAI-compatible 真实端点 smoke test，验证请求、响应、认证失败、限流、超时和网络重试。
+1. 在生产/部署配置的安全环境补充真实 Provider 端点验收，验证认证失败、限流、超时和网络重试；本地 Compose 环境已完成一次 DeepSeek 正常请求 E2E，不重复计作生产验收。
 2. 接入生产监控平台：Worker 存活/心跳、queued backlog、最老任务年龄、Outbox failed、expired lease、Provider 错误率和 SSE 连接指标；实现告警规则。
 3. 完成 SecretStore 多版本密钥轮换、Provider credential revoke/rotate 控制面与灾备演练，明确禁用 Provider 与撤销凭据的不同语义。
-4. 完成多 Worker 并发、Worker 进程崩溃、Outbox 重复投递、lease 回收、最大重试和退避策略的故障注入。
+4. 在现有 Dispatcher 行锁/活动 lease 并发测试、claim 后进程中断模拟和最大领取次数测试基础上，继续完成独立 OS 进程强杀/容器重启、多 Worker 任务领取压力、真实重复投递及完整 retry/backoff 故障注入。
 5. 完成 SSE 客户端断线重连、Last-Event-ID 恢复、长连接资源回收和负载测试。
 6. 完成 PR-05 字段字典、架构/时序图、生产运行手册和阶段验收；在上述门槛通过前不将 PR-05 标记完成。
 
@@ -257,7 +257,7 @@
 - Provider Adapter 覆盖成功、认证、限流、客户端错误、服务端错误、网络异常和无效响应；网络调用不持有数据库事务。
 - 同租户隔离、跨租户外键拒绝；配置读写权限符合 RBAC。
 - 幂等重复请求返回同一结果；并发同键创建不会产生重复 Analysis / AITask；同 key 不同 payload 409。
-- Outbox 与任务原子提交；重复投递不重复执行；崩溃后 lease 可回收。
+- Outbox 与任务原子提交；已通过 Dispatcher claim 后中断、lease 到期重领上限、双 Dispatcher SKIP LOCKED/活动 lease 防重复领取集成测试；独立进程强杀、容器重启、多 Worker 压力及真实重复投递端到端验证仍待完成。
 - Attempt 重试独立、退避和最大次数生效；TaskEvent 序号唯一且不可修改/删除。
 - RequirementAnalysis 只允许首次 queued/running → succeeded 写入结果；最终化后快照不可修改/删除；成功/失败/取消状态一致。
 - SSE 支持 Last-Event-ID 续传、单调序号、终态关闭和项目级权限隔离。
