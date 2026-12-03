@@ -119,7 +119,7 @@ V2.0 仍然需要重新设计业务数据模型。**不迁移历史数据不等�
 | ORM | SQLAlchemy 2 | 数据访问 |
 | 数据库 | PostgreSQL | 业务数据持久化 |
 | Schema 版本 | Alembic | 数据库结构版本管理 |
-| 消息与缓存 | Redis | Celery Broker、缓存等 |
+| 异步任务投递与唤醒（PR-05 首期） | PostgreSQL Outbox + LISTEN/NOTIFY + Polling | Outbox 持久化投递、LISTEN/NOTIFY 低延迟唤醒、数据库轮询可靠回退；首期不依赖 Redis/Celery |
 | 异步任务 | Celery | AI 和其他长耗时任务 |
 | 实时进度 | SSE | 服务端向客户端推送任务事件 |
 | 文件存储 | MinIO / S3 | 上传文件和附件 |
@@ -130,29 +130,32 @@ V2.0 仍然需要重新设计业务数据模型。**不迁移历史数据不等�
 
 ### 2.3 逻辑架构
 
+PR-05 首期异步任务链路以 PostgreSQL 为可靠事实来源。API 在单个事务中创建业务 Analysis、AITask、初始 TaskEvent、OutboxEvent 和 IdempotencyRecord；Dispatcher 轮询 Outbox 并 claim lease，提交事务后通过 PostgreSQL NOTIFY 发出轻量唤醒；Worker 同时监听通知并轮询数据库，领取任务后在事务外调用 Provider，最终以事务写入业务结果、Attempt 终态和 TaskEvent。SSE 由 FastAPI API 进程读取已持久化 TaskEvent 并推送给浏览器。
+
 ```mermaid
 flowchart TB
-    USER[用户浏览器] --> WEB[React + TypeScript]
-    WEB --> API[FastAPI API]
-    API --> ID[Identity / Access]
-    API --> PROJECT[Project / Requirement]
-    API --> TEST[Testing]
-    API --> AI[AI Platform]
-    API --> FILE[File Service]
-    ID --> PG[(PostgreSQL)]
-    PROJECT --> PG
-    TEST --> PG
-    AI --> PG
-    FILE --> PG
-    AI --> REDIS[(Redis)]
-    REDIS --> WORKER[Celery Worker]
-    WORKER --> PROVIDER[AI Provider]
-    WORKER --> PG
-    API --> SSE[SSE Task Events]
-    WORKER --> EVENT[Task Event Publisher]
-    EVENT --> REDIS
-    FILE --> OBJECT[(MinIO / S3)]
+    B[Browser / React] -->|REST create task| API[FastAPI API]
+    API -->|single transaction| PG[(PostgreSQL)]
+    PG --- T[RequirementAnalysis / AITask / Attempt / TaskEvent / Outbox / Idempotency]
+    D[Outbox Dispatcher] -->|poll + SKIP LOCKED + lease| PG
+    D -->|pg_notify: wake-up hint| PG
+    PG -->|LISTEN notification| W[Worker Runtime]
+    W -->|fallback polling + SKIP LOCKED| PG
+    W -->|Provider call outside DB transaction| P[AI Provider Adapter]
+    P -->|result| W
+    W -->|result + task state + Attempt + TaskEvent transaction| PG
+    API -->|read persisted TaskEvent| PG
+    API -->|SSE replay / Last-Event-ID| B
 ```
+
+边界说明：
+
+- PostgreSQL Outbox 是可靠待投递记录；NOTIFY 只作唤醒提示，不承载权威任务数据，不保证持久化或重放。
+- Worker 的 LISTEN 连接断开后自动重连；通知遗漏由数据库轮询补偿。Dispatcher 自身仍轮询 Outbox，不能由 Worker listener 代替。
+- AITask 是执行状态事实来源，Attempt 是每次执行记录，TaskEvent 是追加式事件轨迹；Outbox 仅表达投递生命周期。
+- Worker 领取任务与 Dispatcher 领取 Outbox 均使用 `FOR UPDATE SKIP LOCKED`；lease/heartbeat 支持进程中断后的恢复。Provider 网络调用不持有数据库长事务。
+- SSE 由 API 从持久化 TaskEvent 提供，支持 Last-Event-ID 续传；SSE 断开不取消后台任务。通知机制与 SSE 连接相互独立。
+- Redis/Celery、外部 Broker、Prometheus 指标端点不属于当前 PR-05 首期已交付运行时；如未来采用，须经 ADR 决策。
 
 ### 2.4 后端分层
 
@@ -1057,3 +1060,10 @@ GameTest-AI V2.0 将从现有工具演进为具备完整身份与组织体系、
 - ORM / Alembic 实施任务：参见《V2.0 ORM 与 Alembic 实施任务拆分.md》。
 
 上述文件作为后续后端实现的冻结输入。未完成 OpenAPI 解析校验和迁移依赖图评审前，不应宣称契约或数据库实现已通过运行验证。
+
+
+## PR-05 首期异步架构实施校准（2026-12-03）
+
+本轮实现以 PostgreSQL Outbox + `pg_notify` / LISTEN + Polling 为首期机制，和原目标架构中“Redis / Celery”通用技术选型表述区分。首期 Worker 为独立进程入口 `python -m app.ai_platform.worker_process`，与 API 共用镜像和数据库，但独立运行。通知只缩短唤醒延迟；任务可靠性依靠 Outbox lease、SKIP LOCKED、Worker 数据库轮询、Attempt lease/heartbeat 和事务性 TaskEvent。
+
+任务进度通过 FastAPI SSE 读取持久化 TaskEvent，按 sequence_no / Last-Event-ID 恢复；SSE 不是 Worker 到 API 的消息总线。当前已实现 RequirementAnalysis 任务执行链路，test point / test case task_type 属于模型契约范围，不应据此声称相应 Worker executor 已交付。生产监控、生产密钥轮换、独立 OS 进程故障注入及压力测试仍未完成。
