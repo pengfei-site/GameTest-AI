@@ -12,6 +12,7 @@ from app.ai_platform.execution import (
     RequirementAnalysisTaskExecutor,
 )
 from app.ai_platform.secrets import create_secret_store
+from app.test_points.execution import TestPointTaskExecutor
 from app.ai_platform.worker import (
     AITaskRuntime,
     AITaskWorker,
@@ -49,6 +50,7 @@ async def run_worker_process() -> None:
             result_writer=RequirementAnalysisResultWriter(),
         )
         executor = RequirementAnalysisTaskExecutor(session_factory, secret_store)
+        test_point_executor = TestPointTaskExecutor(session_factory, secret_store)
         runtime = AITaskRuntime(
             worker,
             executor,
@@ -56,6 +58,14 @@ async def run_worker_process() -> None:
             poll_interval_seconds=settings.ai_worker_poll_interval_seconds,
             heartbeat_interval_seconds=settings.ai_worker_heartbeat_interval_seconds,
             task_type="requirement_analysis",
+        )
+        test_point_runtime = AITaskRuntime(
+            worker,
+            test_point_executor,
+            session_factory,
+            poll_interval_seconds=settings.ai_worker_poll_interval_seconds,
+            heartbeat_interval_seconds=settings.ai_worker_heartbeat_interval_seconds,
+            task_type="test_point_generation",
         )
         dispatcher = OutboxDispatcher(
             session_factory,
@@ -78,6 +88,7 @@ async def run_worker_process() -> None:
             try:
                 await asyncio.gather(
                     runtime.run(stop_event, wake_event),
+                    test_point_runtime.run(stop_event, wake_event),
                     dispatcher_runtime.run(stop_event),
                     notification_listener.run(stop_event, wake_event),
                 )
