@@ -22,11 +22,28 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    env_file:
-      - ./.env.local-e2e
     environment:
       DATABASE_URL: postgresql+asyncpg://${LOCAL_E2E_POSTGRES_USER:-gametest_e2e}:${LOCAL_E2E_POSTGRES_PASSWORD}@postgres:5432/${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}
       APP_ENV: test
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env.local-e2e}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-gametest-ai}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-gametest-ai-api}
+      AUTH_ACCESS_TOKEN_TTL_MINUTES: ${AUTH_ACCESS_TOKEN_TTL_MINUTES:-30}
+      AI_SECRET_ENCRYPTION_KEY: ${AI_SECRET_ENCRYPTION_KEY:?Set AI_SECRET_ENCRYPTION_KEY in .env.local-e2e}
+      AI_SECRET_ENCRYPTION_KEY_VERSION: ${AI_SECRET_ENCRYPTION_KEY_VERSION:-v1}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env.local-e2e}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-gametest-ai}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-gametest-ai-api}
+      AUTH_ACCESS_TOKEN_TTL_MINUTES: ${AUTH_ACCESS_TOKEN_TTL_MINUTES:-30}
+      AI_SECRET_ENCRYPTION_KEY: ${AI_SECRET_ENCRYPTION_KEY:?Set AI_SECRET_ENCRYPTION_KEY in .env.local-e2e}
+      AI_SECRET_ENCRYPTION_KEY_VERSION: ${AI_SECRET_ENCRYPTION_KEY_VERSION:-v1}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env.local-e2e}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-gametest-ai}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-gametest-ai-api}
+      AUTH_ACCESS_TOKEN_TTL_MINUTES: ${AUTH_ACCESS_TOKEN_TTL_MINUTES:-30}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     command: ["alembic", "upgrade", "head"]
     depends_on:
       postgres:
@@ -37,8 +54,6 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    env_file:
-      - ./.env.local-e2e
     environment:
       DATABASE_URL: postgresql+asyncpg://${LOCAL_E2E_POSTGRES_USER:-gametest_e2e}:${LOCAL_E2E_POSTGRES_PASSWORD}@postgres:5432/${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}
       APP_ENV: test
@@ -62,8 +77,6 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    env_file:
-      - ./.env.local-e2e
     environment:
       DATABASE_URL: postgresql+asyncpg://${LOCAL_E2E_POSTGRES_USER:-gametest_e2e}:${LOCAL_E2E_POSTGRES_PASSWORD}@postgres:5432/${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}
       APP_ENV: test
