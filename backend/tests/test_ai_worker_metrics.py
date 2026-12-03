@@ -1,4 +1,7 @@
 import asyncio
+import os
+import sys
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -81,4 +84,71 @@ async def test_worker_process_heartbeat_is_persisted_and_exported() -> None:
         stop_event.set()
         if not heartbeat_task.done():
             await heartbeat_task
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_sigkill_leaves_worker_heartbeat_stale_and_exported_down() -> None:
+    """验证 OS 强杀不会伪造 stopped，Prometheus 通过 stale 阈值判定 Worker down。"""
+    worker_id = f"sigkill-test-{uuid4().hex[:12]}"
+    script = f"""
+import asyncio
+import os
+from app.ai_platform.worker_heartbeat import run_worker_heartbeat
+from app.core.config import get_settings
+from app.infrastructure.db.session import create_engine, create_session_factory
+
+async def main():
+    settings = get_settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    stop_event = asyncio.Event()
+    heartbeat = asyncio.create_task(
+        run_worker_heartbeat(
+            factory,
+            "{worker_id}",
+            stop_event,
+            interval_seconds=0.05,
+            process_id=os.getpid(),
+        )
+    )
+    await asyncio.sleep(0.15)
+    print("heartbeat-ready", flush=True)
+    await asyncio.Event().wait()
+
+asyncio.run(main())
+"""
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        script,
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    engine = create_engine(_settings())
+    factory = create_session_factory(engine)
+    try:
+        assert process.stdout is not None
+        ready = await asyncio.wait_for(process.stdout.readline(), timeout=10)
+        assert ready.strip() == b"heartbeat-ready"
+        process.kill()
+        await process.wait()
+        await asyncio.sleep(1.1)
+
+        async with factory() as session:
+            worker = await session.get(AIWorkerHeartbeat, worker_id)
+            assert worker is not None
+            assert worker.status == "active"
+            metrics = await render_ai_platform_metrics(session, worker_stale_seconds=1)
+            assert f'gametest_ai_worker_up{{worker_id="{worker_id}"}} 0' in metrics
+            await session.execute(
+                delete(AIWorkerHeartbeat).where(AIWorkerHeartbeat.worker_id == worker_id)
+            )
+            await session.commit()
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
         await engine.dispose()
