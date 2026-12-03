@@ -23,7 +23,6 @@ from app.ai_platform.models import (
     AITaskAttempt,
     AITaskEvent,
     AIWorkerHeartbeat,
-    IdempotencyRecord,
     OutboxEvent,
     PromptTemplate,
     PromptVersion,
@@ -121,9 +120,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                     "choices": [
                         {
                             "message": {
-                                "content": json.dumps(
-                                    {"analysis_result": {}, "questions": []}
-                                )
+                                "content": json.dumps({"analysis_result": {}, "questions": []})
                             },
                             "finish_reason": "stop",
                         }
@@ -271,7 +268,9 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                 timeout=10,
                 check=False,
             )
-            pytest.fail(f"Worker did not reach the blocking Provider endpoint: {logs.stdout}\n{logs.stderr}")
+            pytest.fail(
+                f"Worker did not reach the blocking Provider endpoint: {logs.stdout}\n{logs.stderr}"
+            )
 
         async with factory() as session:
             task_state = await session.get(AITask, task_id)
