@@ -89,15 +89,15 @@ async def render_ai_platform_metrics(
             "# HELP gametest_ai_oldest_queued_task_age_seconds Age of the oldest queued task.",
             "# TYPE gametest_ai_oldest_queued_task_age_seconds gauge",
             f"gametest_ai_oldest_queued_task_age_seconds {float(oldest_queued_age or 0)}",
-            "# HELP gametest_ai_expired_attempt_leases Number of running attempts past lease expiry.",
+            "# HELP gametest_ai_expired_attempt_leases Running attempts past lease expiry.",
             "# TYPE gametest_ai_expired_attempt_leases gauge",
             f"gametest_ai_expired_attempt_leases {int(expired_attempts or 0)}",
-            "# HELP gametest_ai_revoked_provider_credentials Number of provider configs with revoked credentials.",
+            "# HELP gametest_ai_revoked_provider_credentials Provider configs with revoked credentials.",
             "# TYPE gametest_ai_revoked_provider_credentials gauge",
             f"gametest_ai_revoked_provider_credentials {int(revoked_providers or 0)}",
             "# HELP gametest_ai_worker_up Whether a worker process heartbeat is fresh.",
             "# TYPE gametest_ai_worker_up gauge",
-            "# HELP gametest_ai_worker_last_seen_timestamp_seconds Unix timestamp of the last worker process heartbeat.",
+            "# HELP gametest_ai_worker_last_seen_timestamp_seconds Last worker process heartbeat timestamp.",
             "# TYPE gametest_ai_worker_last_seen_timestamp_seconds gauge",
         ]
     )
@@ -109,6 +109,6 @@ async def render_ai_platform_metrics(
         last_seen = last_seen_at.timestamp()
         lines.append(f'gametest_ai_worker_up{{worker_id="{worker_label}"}} {int(is_up)}')
         lines.append(
-            f'gametest_ai_worker_last_seen_timestamp_seconds{{worker_id="{worker_label}"}} {last_seen}'
+            f'gametest_ai_worker_last_seen_timestamp_seconds{{worker_id="{worker_label}"}} '            f"{last_seen}"
         )
     return "\n".join(lines) + "\n"
