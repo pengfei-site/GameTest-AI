@@ -119,6 +119,9 @@ def _start_worker(
     auth_secret: str,
     encoded_key: str,
 ) -> None:
+    cpu_limit = os.getenv("AI_WORKER_DOCKER_SOAK_CPU_LIMIT", "0.75")
+    memory_limit = os.getenv("AI_WORKER_DOCKER_SOAK_MEMORY_LIMIT", "512m")
+    pressure_memory_mb = int(os.getenv("AI_WORKER_DOCKER_SOAK_PRESSURE_MEMORY_MB", "128"))
     _docker(
         "run",
         "-d",
@@ -126,6 +129,12 @@ def _start_worker(
         container_name,
         "--network",
         "host",
+        "--cpus",
+        cpu_limit,
+        "--memory",
+        memory_limit,
+        "--memory-swap",
+        memory_limit,
         *_worker_env(
             database_url=database_url,
             auth_secret=auth_secret,
@@ -137,6 +146,15 @@ def _start_worker(
         "-m",
         "app.ai_platform.worker_process",
     )
+    # Add a bounded in-container pressure process so CPU quota and memory limit
+    # are exercised by the same cgroup as the Worker, not by the CI host.
+    pressure_code = (
+        "import hashlib,time; "
+        f"buf=bytearray({pressure_memory_mb}*1024*1024); "
+        "[buf.__setitem__(i,1) for i in range(0,len(buf),4096)]; "
+        "while True: hashlib.sha256(buf).digest()"
+    )
+    _docker("exec", "-d", container_name, "python", "-c", pressure_code)
 
 
 @pytest.mark.asyncio
@@ -218,7 +236,11 @@ async def test_multi_process_multi_container_worker_soak() -> None:
     crash_worker_id: str | None = None
     crash_attempt_id = None
     crash_replacement_started = False
+    crash_injected_at: datetime | None = None
+    crash_injected_monotonic: float | None = None
     sample_stats: list[dict[str, object]] = []
+    cpu_percent_samples: list[float] = []
+    memory_percent_samples: list[float] = []
     db_connection_samples: list[int] = []
     try:
         async with factory() as session:
@@ -420,6 +442,8 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                     if running_attempt is not None:
                         crash_worker_id = running_attempt.worker_id
                         crash_attempt_id = running_attempt.id
+                        crash_injected_at = datetime.now(UTC)
+                        crash_injected_monotonic = time.monotonic()
                         index = worker_ids.index(crash_worker_id)
                         killed = _docker(
                             "kill",
@@ -456,8 +480,15 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 if stats.returncode == 0:
                     for line in stats.stdout.splitlines():
                         try:
-                            sample_stats.append(json.loads(line))
-                        except json.JSONDecodeError:
+                            sample = json.loads(line)
+                            sample_stats.append(sample)
+                            cpu_value = str(sample.get("CPUPerc", "")).rstrip("%")
+                            memory_value = str(sample.get("MemPerc", "")).rstrip("%")
+                            if cpu_value:
+                                cpu_percent_samples.append(float(cpu_value))
+                            if memory_value:
+                                memory_percent_samples.append(float(memory_value))
+                        except (json.JSONDecodeError, ValueError):
                             continue
                 async with factory() as session:
                     db_connections = int(
@@ -539,6 +570,38 @@ async def test_multi_process_multi_container_worker_soak() -> None:
 
         elapsed = time.monotonic() - soak_started_at
         succeeded = sum(task.status == "succeeded" for task in tasks)
+        crashed_task = next(
+            (task for task in tasks if crash_attempt_id is not None and any(
+                attempt.id == crash_attempt_id and attempt.task_id == task.id for attempt in attempts
+            )),
+            None,
+        )
+        recovery_seconds = (
+            (crashed_task.finished_at - crash_injected_at).total_seconds()
+            if crashed_task is not None
+            and crashed_task.finished_at is not None
+            and crash_injected_at is not None
+            else None
+        )
+        fault_window_completions = (
+            sum(
+                task.status == "succeeded"
+                and task.finished_at is not None
+                and crash_injected_at is not None
+                and task.finished_at >= crash_injected_at
+                and crashed_task is not None
+                and crashed_task.finished_at is not None
+                and task.finished_at <= crashed_task.finished_at
+                for task in tasks
+            )
+            if recovery_seconds is not None
+            else 0
+        )
+        fault_window_throughput = (
+            round(fault_window_completions / recovery_seconds, 2)
+            if recovery_seconds and recovery_seconds > 0
+            else 0
+        )
         claim_latencies = [
             (task.started_at - task.created_at).total_seconds()
             for task in tasks
@@ -584,6 +647,18 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             "crashed_worker_id": crash_worker_id,
             "crash_attempt_id": str(crash_attempt_id) if crash_attempt_id else None,
             "crash_replacement_started": crash_replacement_started,
+            "crash_recovery_seconds": round(recovery_seconds, 3)
+            if recovery_seconds is not None
+            else None,
+            "fault_window_tasks_succeeded": fault_window_completions,
+            "fault_window_throughput_tasks_per_second": fault_window_throughput,
+            "cpu_limit": os.getenv("AI_WORKER_DOCKER_SOAK_CPU_LIMIT", "0.75"),
+            "memory_limit": os.getenv("AI_WORKER_DOCKER_SOAK_MEMORY_LIMIT", "512m"),
+            "pressure_memory_mb_per_worker": int(
+                os.getenv("AI_WORKER_DOCKER_SOAK_PRESSURE_MEMORY_MB", "128")
+            ),
+            "cpu_percent_peak": max(cpu_percent_samples, default=0),
+            "memory_percent_peak": max(memory_percent_samples, default=0),
             "docker_stats_samples": sample_stats,
         }
         output_path = Path("test-results/worker-docker-soak.json")
@@ -605,6 +680,18 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         assert all(item.status == "active" for item in heartbeats)
         assert len({attempt.worker_id for attempt in attempts}) >= min(worker_count, 2)
         assert crash_replacement_started, "No in-flight Worker container was killed and replaced"
+        assert recovery_seconds is not None and recovery_seconds > 0, (
+            "Could not measure time from injected Worker failure to recovered task completion"
+        )
+        assert fault_window_throughput > 0, (
+            "No successful task completion was observed during the injected failure/recovery window"
+        )
+        assert max(cpu_percent_samples, default=0) >= 20, (
+            "CPU pressure was not demonstrated in Docker stats"
+        )
+        assert max(memory_percent_samples, default=0) >= 20, (
+            "Memory pressure was not demonstrated in Docker stats"
+        )
         if crash_attempt_id is not None:
             crashed_attempt = next(
                 (attempt for attempt in attempts if attempt.id == crash_attempt_id), None
