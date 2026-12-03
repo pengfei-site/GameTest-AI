@@ -1,0 +1,236 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
+
+import pytest
+
+from app.test_points.models import TestPoint, TestPointVersion
+from app.test_points.result_writer import TestPointTaskResultWriter
+
+
+def _batch() -> SimpleNamespace:
+    return SimpleNamespace(
+        id=uuid4(),
+        organization_id=uuid4(),
+        project_id=uuid4(),
+        ai_task_id=uuid4(),
+        batch_no=2,
+        status="queued",
+        started_at=None,
+        finished_at=None,
+        context_sha256="a" * 64,
+        prompt_version_id=uuid4(),
+        model_config_id=uuid4(),
+        requested_by=uuid4(),
+        result_summary={},
+    )
+
+
+def _task(batch: SimpleNamespace) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=batch.ai_task_id,
+        business_id=batch.id,
+        organization_id=batch.organization_id,
+        project_id=batch.project_id,
+        started_at=datetime.now(UTC),
+        error_code=None,
+    )
+
+
+def _point(point_id: str = "TP-001") -> dict[str, str]:
+    return {
+        "point_id": point_id,
+        "requirement_id": "R-001",
+        "category": "positive",
+        "title": "Submit a valid refund",
+        "test_objective": "Verify that a valid refund can be submitted",
+        "coverage_description": "Submit a refund within the allowed period",
+        "priority": "P1",
+        "source_rule": "A refund may be submitted within 30 days.",
+    }
+
+
+def _result(batch: SimpleNamespace, *, validation_result: str = "passed") -> dict[str, object]:
+    return {
+        "batch_id": str(batch.id),
+        "context_sha256": batch.context_sha256,
+        "test_point_collection": {"module": "Refund", "points": [_point()]},
+        "validation": {
+            "validator_name": "test_point_content",
+            "validator_version": "1.0.0",
+            "result": validation_result,
+            "passed": True,
+            "total": 1,
+            "error_count": 0,
+            "warning_count": 1 if validation_result == "passed_with_warnings" else 0,
+            "warnings": [{"code": "POSSIBLE_DUPLICATE", "point_ids": ["TP-001", "TP-002"]}]
+            if validation_result == "passed_with_warnings"
+            else [],
+            "parameterized_candidates": [],
+            "metrics": {"total_points": 1},
+        },
+        "usage": {"prompt_tokens": 12, "completion_tokens": 18, "total_tokens": 30},
+        "provider_request_id": "provider-request-1",
+        "finish_reason": "stop",
+    }
+
+
+def _session(batch: SimpleNamespace) -> Mock:
+    session = Mock()
+    session.scalar = AsyncMock(return_value=batch)
+    session.add = Mock()
+    return session
+
+
+@pytest.mark.asyncio
+async def test_on_claim_moves_batch_to_running_in_claim_transaction() -> None:
+    batch = _batch()
+    task = _task(batch)
+    session = _session(batch)
+
+    await TestPointTaskResultWriter().on_claim(session, task)
+
+    assert batch.status == "running"
+    assert batch.started_at == task.started_at
+    session.scalar.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_apply_success_creates_point_and_v1_with_matching_content_hash() -> None:
+    batch = _batch()
+    task = _task(batch)
+    session = _session(batch)
+
+    await TestPointTaskResultWriter().apply(
+        session, task, outcome="succeeded", result=_result(batch)
+    )
+
+    added = [call.args[0] for call in session.add.call_args_list]
+    points = [item for item in added if isinstance(item, TestPoint)]
+    versions = [item for item in added if isinstance(item, TestPointVersion)]
+    assert len(points) == 1
+    assert len(versions) == 1
+    assert points[0].point_key == "TP-001"
+    assert points[0].current_version_no == 1
+    assert points[0].current_version_id == versions[0].id
+    assert points[0].current_content == versions[0].content
+    assert versions[0].test_point_id == points[0].id
+    assert versions[0].version_no == 1
+    assert versions[0].change_source == "generated"
+    assert versions[0].created_by == batch.requested_by
+    assert len(versions[0].content_sha256) == 64
+    assert versions[0].content["module"] == "Refund"
+    assert batch.status == "succeeded"
+    assert batch.finished_at is not None
+    assert batch.result_summary["generated_count"] == 1
+    assert batch.result_summary["validation"]["result"] == "passed"
+
+
+@pytest.mark.asyncio
+async def test_apply_accepts_passed_with_warnings_and_preserves_warnings() -> None:
+    batch = _batch()
+    session = _session(batch)
+
+    await TestPointTaskResultWriter().apply(
+        session,
+        _task(batch),
+        outcome="succeeded",
+        result=_result(batch, validation_result="passed_with_warnings"),
+    )
+
+    assert batch.status == "succeeded"
+    assert batch.result_summary["validation"]["result"] == "passed_with_warnings"
+    assert batch.result_summary["validation"]["warning_count"] == 1
+    assert len(batch.result_summary["validation"]["warnings"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected_code"),
+    [("failed", "PROVIDER_ERROR"), ("cancelled", "TASK_CANCELLED")],
+)
+@pytest.mark.asyncio
+async def test_terminal_failure_or_cancellation_updates_batch_without_points(
+    outcome: str,
+    expected_code: str,
+) -> None:
+    batch = _batch()
+    task = _task(batch)
+    task.error_code = "PROVIDER_ERROR" if outcome == "failed" else None
+    session = _session(batch)
+
+    await TestPointTaskResultWriter().apply(
+        session, task, outcome=outcome, result=None
+    )
+
+    assert batch.status == outcome
+    assert batch.finished_at is not None
+    assert batch.result_summary["error_code"] == expected_code
+    session.add.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_apply_rejects_validation_failure_without_inserting_points() -> None:
+    batch = _batch()
+    result = _result(batch)
+    result["validation"] = {"passed": False, "result": "failed"}
+    session = _session(batch)
+
+    with pytest.raises(RuntimeError, match="did not pass content validation"):
+        await TestPointTaskResultWriter().apply(
+            session, _task(batch), outcome="succeeded", result=result
+        )
+
+    session.add.assert_not_called()
+    assert batch.status == "queued"
+
+
+@pytest.mark.asyncio
+async def test_apply_rejects_result_from_another_context() -> None:
+    batch = _batch()
+    result = _result(batch)
+    result["context_sha256"] = "b" * 64
+    session = _session(batch)
+
+    with pytest.raises(RuntimeError, match="context hash"):
+        await TestPointTaskResultWriter().apply(
+            session, _task(batch), outcome="succeeded", result=result
+        )
+
+    session.add.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_apply_rejects_duplicate_point_keys_before_inserting() -> None:
+    batch = _batch()
+    result = _result(batch)
+    collection = result["test_point_collection"]
+    assert isinstance(collection, dict)
+    collection["points"] = [_point(), _point()]
+    session = _session(batch)
+
+    with pytest.raises(RuntimeError, match="duplicate point identifiers"):
+        await TestPointTaskResultWriter().apply(
+            session, _task(batch), outcome="succeeded", result=result
+        )
+
+    session.add.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_apply_rejects_overlong_point_key_before_inserting() -> None:
+    batch = _batch()
+    result = _result(batch)
+    collection = result["test_point_collection"]
+    assert isinstance(collection, dict)
+    collection["points"] = [_point("X" * 81)]
+    session = _session(batch)
+
+    with pytest.raises(RuntimeError, match="1 to 80"):
+        await TestPointTaskResultWriter().apply(
+            session, _task(batch), outcome="succeeded", result=result
+        )
+
+    session.add.assert_not_called()
