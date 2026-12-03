@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     file_storage_local_root: Path = Path("./var/files")
     file_deleted_retention_days: int = Field(default=7, ge=1, le=3650)
     ai_secret_encryption_key: SecretStr | None = None
+    ai_secret_encryption_keyring: SecretStr | None = None
     ai_secret_encryption_key_version: str = Field(default="v1", min_length=1, max_length=32)
     ai_worker_id: str | None = Field(default=None, min_length=1, max_length=120)
     ai_worker_poll_interval_seconds: float = Field(default=1.0, gt=0, le=60)
