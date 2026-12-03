@@ -4,13 +4,13 @@
 - 状态：进行中（Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、常驻 Worker / Dispatcher 和 SSE 首版均已交付；真实 Provider 生产验收、完整密钥轮换与生产监控仍待完成）
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
-- 最新 Backend CI 验收代码提交：`00b9a165255623987ab2f37e2127d09ac99baeab`
-- 最新 Backend CI：[#47089702582](https://github.com/pengfei-site/GameTest-AI/actions/runs/47089702582)，43 passed
+- 最新 Backend CI 验收代码提交：`3bb55e8f53b541ccfcde52398758f1162d875373`
+- 最新 Backend CI：[#47090328503](https://github.com/pengfei-site/GameTest-AI/actions/runs/47090328503)，43 passed
 - 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限和多 Dispatcher 并发领取验证；历史 CI 与精确 SHA 见第 5 节
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`
-- 代码验证基准 HEAD：`00b9a165255623987ab2f37e2127d09ac99baeab`（Backend CI #47089702582）
+- 代码验证基准 HEAD：`3bb55e8f53b541ccfcde52398758f1162d875373`（Backend CI #47090328503）
 - 文档同步开始前 HEAD：`62a64c307b6202888dee090099fbdf21aa003163`；文档同步产生后续 docs-only commits，CI 需与代码验证 SHA 分开记录
-- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；新增 OS 子进程 SIGKILL 后 Attempt lease 回收测试。Backend CI 43 passed，OpenAPI Contract CI success。最新文档提交晚于代码 CI SHA，当前分支 HEAD 仍需重新核对
+- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；新增 OS 子进程 SIGKILL 后 Attempt lease 回收、8 Worker 同任务竞争及 8 Worker 并行领取测试。Backend CI 43 passed，OpenAPI Contract CI success。最新文档提交晚于代码 CI SHA，当前分支 HEAD 仍需重新核对
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
 ## 1. 阶段目标
@@ -361,7 +361,7 @@ PR-05 的剩余验收门槛仍以第 6、7 节为准；在所有适用门槛通�
 - Worker metrics 首轮 CI 因 metrics.py 的 Prometheus HELP 文本超过 Ruff 100 字符行宽限制失败；已缩短帮助文本并重跑。
 - Backend CI [#47088177272](https://github.com/pengfei-site/GameTest-AI/actions/runs/47088177272) success，验证代码 SHA `421fcb01123222b67abf2f287d90e806409364fa`；Ruff format/check、Ruff、mypy、Alembic 空库 upgrade head 和 pytest 全部通过，**42 passed**。
 - CI 验证包括 0011 Provider credential revocation 与 0012 Worker heartbeat 两个迁移；还通过 OS 子进程真实 claim 后 SIGKILL，父进程将 lease_until 回拨为过期时间，再执行 recover_expired_leases 验证 Attempt failed、Task queued、新 retry Outbox 和 task.lease_expired 事件。
-- Backend CI [#47089702582](https://github.com/pengfei-site/GameTest-AI/actions/runs/47089702582) success，验证代码 SHA `00b9a165255623987ab2f37e2127d09ac99baeab`，pytest **43 passed**。
+- Backend CI [#47090328503](https://github.com/pengfei-site/GameTest-AI/actions/runs/47090328503) success，验证代码 SHA `3bb55e8f53b541ccfcde52398758f1162d875373`，pytest **43 passed**。
 - 尚未执行 Docker Worker 容器重启、真实等待完整 lease 超时的端到端场景、生产 Prometheus Server / 告警联调和多 Worker 压测。
 
 ## 12. Worker OS 进程强杀与 Attempt Lease 恢复测试（2026-12-03）
@@ -371,4 +371,10 @@ PR-05 的剩余验收门槛仍以第 6、7 节为准；在所有适用门槛通�
 - 为避免测试等待完整 30 秒 lease，父进程将该 Attempt 的 heartbeat_at 和 lease_until 设置为过去时间，再调用 `recover_expired_leases()`。
 - 验证结果：旧 Attempt -> failed，error_code=WORKER_LEASE_EXPIRED；AITask -> queued；追加 task.lease_expired；创建 task.retry.1 pending Outbox，允许后续 Worker 重试。
 - 同时 `test_ai_worker_metrics.py` 的 SIGKILL 测试验证进程 heartbeat 保持 active 但 last_seen 变旧，Prometheus 指标按 stale 阈值导出 worker_up=0。
-- 这证明 OS 进程被强杀后的数据库恢复路径；不等于 Docker / Kubernetes 容器重启、实际 lease 等待超时或多 Worker 压力测试完成。
+- 这证明 OS 进程被强杀后的数据库恢复路径；不等于 Docker / Kubernetes 容器重启或实际 lease 等待超时。
+
+### 12.1 多 Worker 并发领取补充（2026-12-03）
+
+- 新增 8 个 Worker 同时竞争同一 AITask 的测试，断言只有一个 Worker 能创建 running Attempt，其他 Worker 均未领取成功。
+- 新增 8 个 Worker 并行领取 8 个独立 AITask 的测试，断言所有 task_id 唯一覆盖、每个任务仅创建一个 Attempt。
+- 两组测试验证 PostgreSQL SKIP LOCKED + task status / active Attempt 约束的并发领取行为；这属于小规模并发正确性测试，不代表高并发吞吐、长时间 soak 或多容器压力验收。
