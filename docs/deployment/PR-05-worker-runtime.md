@@ -288,4 +288,4 @@ Backend CI [#47099053124](https://github.com/pengfei-site/GameTest-AI/actions/ru
 
 首轮 CI #47120572219 因压力子进程命令语法错误而失败；尽管 2400/2400 Task succeeded、2401 Outbox dispatched、故障恢复耗时 36.436 秒、故障窗口吞吐 3.98 tasks/s、P95 end-to-end 0.564 秒、DB 连接峰值 25，但内存峰值仅 13.63%，未证明资源饱和。该结果仅作为故障恢复功能基线，不是资源压力验收通过。
 
-修正版 Backend CI #47121837968 已通过，代码 SHA 66fb57d9d3680147b9d9f51c6a3de6d032eac617。修正版 Worker Docker Soak #47121838245 当前正在执行，尚无最终结论；后续以其 artifact 和完整日志作为资源饱和验收证据。
+Backend CI #47121837968 已通过，代码 SHA 66fb57d9d3680147b9d9f51c6a3de6d032eac617。Worker Docker Soak #47121838245 已通过 CPU 高负载和故障吞吐断言，但内存峰值仅 39.20%。CPU 配额利用率公式已修正，压力内存已提升至 320 MiB，70% 内存阈值由 #47124097376（pending）执行；后续以该运行 artifact 判断内存高压验收。
