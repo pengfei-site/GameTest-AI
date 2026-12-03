@@ -148,7 +148,7 @@ def _run_dispatcher_container(
 
 @pytest.mark.asyncio
 async def test_docker_worker_container_restart_recovers_expired_attempt() -> None:
-    """验证 Docker Worker 的 listener 断线重连、重复通知和容器强杀恢复。"""
+    """验证 Docker Worker listener 重连、Dispatcher 重发及完整 Attempt lease 超时恢复。"""
     if os.getenv("AI_WORKER_DOCKER_E2E") != "1":
         pytest.skip("Docker Worker E2E is enabled only in the dedicated CI step")
     if shutil.which("docker") is None:
@@ -450,21 +450,26 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
         exit_code = _run_docker("wait", first_container).stdout.strip()
         assert exit_code == "137"
 
-        expired_at = datetime.now(UTC) - timedelta(seconds=1)
+        # Do not rewrite heartbeat_at or lease_until: recovery must wait for real time to pass.
         async with factory() as session:
-            await session.execute(
-                update(AITaskAttempt)
-                .where(AITaskAttempt.id == attempt_id)
-                .values(heartbeat_at=expired_at, lease_until=expired_at)
-            )
-            await session.commit()
+            lease_row = (
+                await session.execute(
+                    text(
+                        "SELECT lease_until, lease_until <= now() "
+                        "FROM ai_task_attempts WHERE id = :attempt_id"
+                    ),
+                    {"attempt_id": attempt_id},
+                )
+            ).one()
+            assert lease_row[0] is not None
+            assert lease_row[1] is False, "Attempt lease unexpectedly expired before recovery starts"
 
         restart_env = _worker_env(
             database_url=database_url,
             auth_secret=auth_secret,
             encoded_key=encoded_key,
             worker_id=worker_id,
-            poll_interval="60",
+            poll_interval="0.25",
             outbox_poll_interval="60",
         )
         _run_docker(
@@ -482,8 +487,20 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
         )
 
         recovered = False
-        for _ in range(100):
+        recovery_deadline = asyncio.get_running_loop().time() + 60
+        lease_expired = False
+        while asyncio.get_running_loop().time() < recovery_deadline:
             async with factory() as session:
+                lease_state = (
+                    await session.execute(
+                        text(
+                            "SELECT lease_until <= now() "
+                            "FROM ai_task_attempts WHERE id = :attempt_id"
+                        ),
+                        {"attempt_id": attempt_id},
+                    )
+                ).scalar_one()
+                lease_expired = bool(lease_state)
                 task_state = await session.get(AITask, task_id)
                 attempt = await session.get(AITaskAttempt, attempt_id)
                 retry_outbox = await session.scalar(
@@ -499,8 +516,14 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                         AITaskEvent.event_type == "task.lease_expired",
                     )
                 )
+                if not lease_expired:
+                    assert task_state is not None and task_state.status == "running"
+                    assert attempt is not None and attempt.status == "running"
+                    assert retry_outbox is None
+                    assert lease_event is None
                 recovered = (
-                    task_state is not None
+                    lease_expired
+                    and task_state is not None
                     and task_state.status == "queued"
                     and attempt is not None
                     and attempt.status == "failed"
@@ -513,7 +536,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                 )
             if recovered:
                 break
-            await asyncio.sleep(0.1)
+            await asyncio.sleep(0.2)
         if not recovered:
             logs = subprocess.run(
                 ["docker", "logs", restarted_container],
