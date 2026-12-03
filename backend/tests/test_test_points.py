@@ -151,7 +151,10 @@ async def test_pending_question_rejects_test_point_generation_without_side_effec
                     select(func.count())
                     .select_from(OutboxEvent)
                     .join(AITask, AITask.id == OutboxEvent.task_id)
-                    .where(AITask.task_type == "test_point_generation")
+                    .where(
+                        AITask.task_type == "test_point_generation",
+                        AITask.organization_id == organization_id,
+                    )
                 )
                 == 0
             )
