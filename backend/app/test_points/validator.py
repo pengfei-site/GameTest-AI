@@ -255,7 +255,7 @@ class TestPointContentValidator:
                     + raw_objective_score * 0.4
                     + raw_coverage_score * 0.3
                 )
-                if score >= self.DUPLICATE_WARNING_THRESHOLD and raw_score >= 0.85:
+                if score >= self.DUPLICATE_WARNING_THRESHOLD and raw_score >= 0.98:
                     warnings.append(
                         self._issue(
                             "POSSIBLE_DUPLICATE",
