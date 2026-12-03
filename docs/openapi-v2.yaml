@@ -188,7 +188,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
         "404": {$ref: "#/components/responses/NotFound"}
-        "403": {$ref: "#/components/responses/Forbidden"}
+        "403": {description: Caller lacks ai_config.manage permission}
   /organizations/{org_id}/ai/models:
     parameters:
       - {$ref: "#/components/parameters/OrgId"}
