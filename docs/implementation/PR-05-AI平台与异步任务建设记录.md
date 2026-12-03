@@ -539,7 +539,8 @@
    - 验证客户端断线、Last-Event-ID 断点恢复、长连接资源回收及并发连接负载；确认 SSE 通道与 Worker 通知通道独立。MVP Demo 可使用现有 SSE 首版或任务查询 API 展示进度。
 
 10. **[持续要求] 文档一致性与 PR-05 阶段收尾**
-    - 对照字段字典、架构 / 时序图、OpenAPI、ORM / Alembic、SecretStore、Worker Runtime 和生产运行手册完成一致性核验。
+    - **2026-12-04 一致性核验与文档校准已完成（docs-only）**：对照字段字典、整体架构、核心 API / 时序、OpenAPI、ORM / Alembic、SecretStore、Worker Runtime 和生产运行手册。修正字段字典的 Outbox 复合租户 FK、request_hash varchar(64) 与 0012 迁移总览；OpenAPI Task / TaskEvent 响应字段；需求分析异步时序路径及事务边界；整体架构中的 Provider / Prompt 物理表名。ORM、Alembic、SecretStore 和 Worker Runtime 的核心实现语义未要求改动。
+    - 本轮仅更新上述四份既有设计/契约文档及本实施记录；未修改代码、未新增文件、未运行测试。生产运行手册中的真实环境轮换/灾备、监控联调和 Provider 验收仍是未完成的运行验收，不因静态一致性核验而标记完成。
     - 每次实现和验证结果同步更新第 4、5、6、7、8 节及受影响的设计 / 部署文档；MVP Demo 验收通过只表示 MVP 目标达成，不代表 PR-05 关闭。全部 PR-05 阶段验收门槛满足后，才按总计划第 12 节执行关闭验收。
 
 ## 7. 阶段验收门槛
@@ -584,7 +585,7 @@
 
 ### 8.1 当前交接快照
 
-- 本次 MVP 优先级文档调整的最终提交前核对基线：分支 HEAD 为 7b7a08deff70d43c17a87d3ddd27a48f60c0bac1；PR-05 实施记录 blob 为 325124bb50e860145504892eae539bca016e9e01；V2.0 总计划 blob 为 0a1005b9858ad0f27b2d3d34ef365f341a5ca95c。此前 docs-only 调整提交依次为 `4792a9340abe7b1fc9f4c4601edfd40ee4afc82d`、`c76b7694d59300115bd1ab36ab2cfcfe41a92821`、`0f9acf8a33f6e683385e0e5635bcc6d695358b34`、`7b7a08deff70d43c17a87d3ddd27a48f60c0bac1`。本次最终快照提交本身仍为 docs-only，不代表 Backend CI / OpenAPI CI 已对该 HEAD 执行；后续任何提交后都必须重新读取 HEAD 和 workflow。
+- 本次一致性校准的提交前核对基线：分支 HEAD 为 `9c90d3580d9a49e1ca3bb61d53c81df4b4477782`。此前四份既有文档的 docs-only 提交依次为字段字典 `4a210ba4f1cf68bfac6b33ae0437ab6ebc9790c0`、OpenAPI `a6207f1c4ebc663cfe0c88986f1b7a00c2cccf17`、核心 API / 时序 `f1aa3f112c9ad85817cd639c39f09236fecbd2c9`、整体架构 `9c90d3580d9a49e1ca3bb61d53c81df4b4477782`。本记录随后提交；最终 HEAD 必须以 GitHub 实时分支查询为准。所有提交均为 docs-only，不代表 Backend CI / OpenAPI CI 已对这些文档提交执行。
 - 本次调整仅修改现有 PR-05 实施记录与 V2.0 总计划；未修改代码、未启动测试、未新增文档。MVP Demo 是当前优先交付目标；PR-05 仍进行中，MVP 达成不自动关闭 PR-05。
 
 - 项目：GameTest AI V2.0.0
