@@ -571,9 +571,15 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         elapsed = time.monotonic() - soak_started_at
         succeeded = sum(task.status == "succeeded" for task in tasks)
         crashed_task = next(
-            (task for task in tasks if crash_attempt_id is not None and any(
-                attempt.id == crash_attempt_id and attempt.task_id == task.id for attempt in attempts
-            )),
+            (
+                task
+                for task in tasks
+                if crash_attempt_id is not None
+                and any(
+                    attempt.id == crash_attempt_id and attempt.task_id == task.id
+                    for attempt in attempts
+                )
+            ),
             None,
         )
         recovery_seconds = (
