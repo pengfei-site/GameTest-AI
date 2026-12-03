@@ -531,7 +531,7 @@
 5. Docker Worker 容器强杀/替换、PostgreSQL listener server-side termination 后自动重连、真实 Outbox 通知唤醒、重复 NOTIFY 不创建第二个 Attempt 已通过联合 E2E。
 6. Attempt lease 完整等待已由 Backend CI #47101274521 覆盖：真实 SIGKILL 后不修改 Attempt 时间戳，替代 Worker 在租约到期前不会回收，PostgreSQL now() 确认到期后才回收并创建重试 Outbox。Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发和真实 listener 重复通知仍由 #47099053124 覆盖；Outbox lease 到期在该测试中仍通过数据库时间推进模拟。
 7. 12 Worker × 120 轮 / 1440 Task 的同进程并发压力基线已由 Backend CI #47106100841 通过；该测试与多进程容器 Soak 是两种不同负载模型。
-8. 6 个独立 Docker Worker / OS 进程的 600 秒 Soak 已由 #47112964974 通过：2400/2400 Task succeeded，2401 Outbox 全部 dispatched；中途强杀一个活动 Worker 容器并替换，旧 Attempt lease 回收后新 Attempt 成功。后续 CPU / 内存双资源高压与故障期间吞吐已由 #47124097376 通过；数据库连接池饱和和生产容量仍待验收。
+8. 6 个独立 Docker Worker / OS 进程的 600 秒 Soak 已由 #47112964974 通过：2400/2400 Task succeeded，2401 Outbox 全部 dispatched；中途强杀一个活动 Worker 容器并替换，旧 Attempt lease 回收后新 Attempt 成功。后续 CPU / 内存双资源高压与故障期间吞吐已由 #47124097376 通过；单个 SQLAlchemy Engine 的连接池饱和/超时/释放恢复由 Backend CI #47136147350 通过；三 Worker 同时故障由 Soak #47137774879 通过。多实例全局连接容量与连接池饱和和多 Worker 同时故障的组合场景仍待验收。
 
 ### 8.3 下一步执行顺序
 
