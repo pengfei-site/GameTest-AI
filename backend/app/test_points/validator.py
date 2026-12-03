@@ -237,7 +237,25 @@ class TestPointContentValidator:
                     point_b["coverage_description"],
                 )
                 score = title_score * 0.3 + objective_score * 0.4 + coverage_score * 0.3
-                if score >= self.DUPLICATE_WARNING_THRESHOLD:
+                raw_title_score = self._similarity(
+                    point_a["title"], point_b["title"], remove_numbers=False
+                )
+                raw_objective_score = self._similarity(
+                    point_a["test_objective"],
+                    point_b["test_objective"],
+                    remove_numbers=False,
+                )
+                raw_coverage_score = self._similarity(
+                    point_a["coverage_description"],
+                    point_b["coverage_description"],
+                    remove_numbers=False,
+                )
+                raw_score = (
+                    raw_title_score * 0.3
+                    + raw_objective_score * 0.4
+                    + raw_coverage_score * 0.3
+                )
+                if score >= self.DUPLICATE_WARNING_THRESHOLD and raw_score >= 0.85:
                     warnings.append(
                         self._issue(
                             "POSSIBLE_DUPLICATE",
@@ -262,14 +280,22 @@ class TestPointContentValidator:
                     )
 
     @staticmethod
-    def _normalize_text(value: str) -> str:
-        without_numbers = re.sub(r"\d+(?:\.\d+)?", "", value.casefold())
-        return re.sub(r"[\W_]+", "", without_numbers)
+    def _normalize_text(value: str, *, remove_numbers: bool = True) -> str:
+        normalized = value.casefold()
+        if remove_numbers:
+            normalized = re.sub(r"\d+(?:\.\d+)?", "", normalized)
+        return re.sub(r"[\W_]+", "", normalized)
 
     @classmethod
-    def _similarity(cls, text_a: str, text_b: str) -> float:
-        normalized_a = cls._normalize_text(text_a)
-        normalized_b = cls._normalize_text(text_b)
+    def _similarity(
+        cls,
+        text_a: str,
+        text_b: str,
+        *,
+        remove_numbers: bool = True,
+    ) -> float:
+        normalized_a = cls._normalize_text(text_a, remove_numbers=remove_numbers)
+        normalized_b = cls._normalize_text(text_b, remove_numbers=remove_numbers)
         if not normalized_a or not normalized_b:
             return 0.0
         return SequenceMatcher(None, normalized_a, normalized_b).ratio()
