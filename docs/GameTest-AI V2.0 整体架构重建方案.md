@@ -6,7 +6,7 @@
 **基线分支：** `release/v2.0.0`  
 **架构方案分支：** `refactor/v2.0.0-architecture`  
 **文档状态：** 已确认的基础方案  
-**实施状态：** 架构设计与现有工程盘点阶段
+**实施状态：** PR-01～PR-04 已完成；PR-05 AI Platform / Async Tasks 实施中
 
 ---
 
@@ -96,7 +96,7 @@ V2.0 仍然需要重新设计业务数据模型。**不迁移历史数据不等�
 - 业务模块通过明确的 Service / Domain 接口协作，不直接依赖其他模块的 Repository 实现。
 - AI 长耗时任务由 Worker 执行，不依赖浏览器页面保持打开。
 - PostgreSQL 是业务数据和任务状态的持久化事实来源。
-- Redis 用于任务消息传递及必要缓存，不作为业务数据的唯一存储。
+- PostgreSQL 是任务、Attempt、Outbox 和 TaskEvent 的持久化事实来源。PR-05 首期使用 PostgreSQL Outbox + LISTEN/NOTIFY + Polling；Redis 可作为未来缓存或外部消息设施评估，但不是当前 Worker 运行依赖。
 - 文件内容存放在对象存储，数据库只保存文件元数据和对象定位信息。
 - 通过 OpenAPI 契约连接前后端，并生成或校验客户端类型。
 - 先以模块化单体交付，只有在真实规模和团队边界需要时再评估服务拆分。
@@ -120,7 +120,7 @@ V2.0 仍然需要重新设计业务数据模型。**不迁移历史数据不等�
 | 数据库 | PostgreSQL | 业务数据持久化 |
 | Schema 版本 | Alembic | 数据库结构版本管理 |
 | 异步任务投递与唤醒（PR-05 首期） | PostgreSQL Outbox + LISTEN/NOTIFY + Polling | Outbox 持久化投递、LISTEN/NOTIFY 低延迟唤醒、数据库轮询可靠回退；首期不依赖 Redis/Celery |
-| 异步任务 | Celery | AI 和其他长耗时任务 |
+| 异步执行 | 独立 Worker 进程（PR-05 首期） | 执行 AITask；PostgreSQL SKIP LOCKED + Attempt lease/heartbeat；Provider 网络调用在事务外 |
 | 实时进度 | SSE | 服务端向客户端推送任务事件 |
 | 文件存储 | MinIO / S3 | 上传文件和附件 |
 | 部署 | Docker Compose | 独立部署与本地环境 |
@@ -165,7 +165,7 @@ flowchart TB
 2. **Application / Service Layer**：用例编排、权限校验、事务边界。
 3. **Domain Layer**：核心业务规则、实体状态变化和领域约束。
 4. **Repository Layer**：抽象数据读写。
-5. **Infrastructure Layer**：SQLAlchemy、Redis、Celery、对象存储、模型供应商等具体实现。
+5. **Infrastructure Layer**：SQLAlchemy、PostgreSQL Outbox / LISTEN/NOTIFY、独立 Worker、对象存储、模型供应商等具体实现；Redis / Celery 属于未来可评估选项，不是 PR-05 首期前置依赖。
 
 不要求每个简单模块都机械地创建全部层级，但业务规则不能散落在 API 路由、页面组件或 ORM 模型事件中。
 
@@ -492,58 +492,31 @@ API Key 等凭据必须加密保存或通过安全配置注入，日志中不得
 
 ### 6.4 异步任务生命周期
 
-建议任务状态：
+当前 PR-05 首期任务状态以实现和字段字典为准：queued、running、succeeded、partial、failed、cancel_requested、cancelled。不要混用 pending / canceled 等未冻结枚举。
 
-- pending
-- queued
-- running
-- succeeded
-- failed
-- cancel_requested
-- canceled
+AITask 是执行状态权威记录；Attempt 独立记录每次执行，包含 attempt_no、worker_id、heartbeat_at、lease_until、开始/结束时间和脱敏错误。TaskEvent 以 task_id + sequence_no 追加保存；OutboxEvent 记录可靠投递、claim 次数与 lease，不作为任务状态事实来源。
 
-状态流转应集中管理，禁止不同业务服务自行定义不兼容的任务状态。
-
-任务记录至少需要表达：
-
-- task_id
-- organization_id
-- task_type
-- business_reference
-- status
-- created_by
-- created_at
-- started_at
-- finished_at
-- error_code / error_message
-- progress 或阶段信息
-
-执行尝试单独记录，包含 attempt 序号、开始结束时间、异常分类和必要的诊断信息。敏感输入和模型响应应按数据安全策略脱敏或限制保存。
+任务创建事务原子写入业务 Analysis、AITask、初始 TaskEvent、OutboxEvent 和 IdempotencyRecord。Dispatcher 通过 PostgreSQL FOR UPDATE SKIP LOCKED claim Outbox 并提交 lease 后在事务外发布。首期 Publisher 通过 pg_notify 发送轻量唤醒；Worker 使用 LISTEN 接收通知，同时必须轮询 PostgreSQL 作为可靠回退。Worker 领取任务也使用 SKIP LOCKED；重试创建新 Attempt，不覆盖历史。
 
 ### 6.5 任务可靠性
 
 必须设计并测试：
 
-- 幂等键或重复任务防护。
-- 自动重试与退避策略。
-- 可控的手动重试。
-- 任务取消语义。
-- Worker 崩溃与任务超时处理。
-- 服务重启后的待处理任务恢复。
-- 任务结果提交的原子性。
-- 任务事件的顺序和重复消费处理。
-- Token / 用量统计。
-- 组织上下文和权限边界传递。
+- 请求幂等：organization_id + actor_user_id + endpoint_key + idempotency_key；同键不同请求摘要冲突。
+- Outbox 至少一次投递、claim 次数上限、lease 到期恢复和 Dispatcher 并发领取保护。
+- Attempt heartbeat / lease、Worker 崩溃回收、最大尝试次数和指数退避。
+- queued / running 取消语义；Provider 请求可能无法即时中断。
+- 任务创建与 Outbox 原子提交；状态变化与 TaskEvent 同事务提交。
+- Provider 网络调用在数据库事务之外执行。
+- 组织上下文、项目权限和密钥脱敏。
 
-PostgreSQL 是任务状态的权威存储。Redis/Celery 用于调度和执行，不应出现任务状态只存在 Redis 或浏览器内存中的情况。
+PostgreSQL 是任务状态、投递记录和事件轨迹的权威存储。LISTEN/NOTIFY 只用于唤醒，不提供持久化、确认或重放；数据库轮询保证通知丢失或 listener 断线时仍可发现任务。首期不依赖 Redis/Celery。
 
 ### 6.6 SSE 进度推送
 
-API 服务负责向客户端提供 SSE 连接。Worker 不应直接持有浏览器连接；Worker 将任务事件发布到消息通道，API 服务订阅并向有权访问该任务的客户端推送。
+FastAPI API 负责向客户端提供 SSE；Worker 不持有浏览器连接。Worker 将事件先持久化为 TaskEvent，API 从 PostgreSQL 按 sequence_no 查询并推送，支持 Last-Event-ID / after_sequence 断点续传，并在空闲连接发送 keep-alive comment。
 
-客户端断线重连后，应能通过任务查询 API 获取当前权威状态，并在支持的情况下从事件游标继续接收更新。SSE 连接必须校验用户、组织和任务访问权限。
-
----
+SSE 连接必须校验用户、组织、项目和任务访问权限。客户端断线不取消任务；重连后按事件游标补读，并重新获取任务快照、按 sequence_no 去重。SSE 与 LISTEN/NOTIFY 是不同通道：NOTIFY 只唤醒 Worker，不直接透传到浏览器。
 
 ## 七、前端架构与设计规范
 
@@ -1067,3 +1040,7 @@ GameTest-AI V2.0 将从现有工具演进为具备完整身份与组织体系、
 本轮实现以 PostgreSQL Outbox + `pg_notify` / LISTEN + Polling 为首期机制，和原目标架构中“Redis / Celery”通用技术选型表述区分。首期 Worker 为独立进程入口 `python -m app.ai_platform.worker_process`，与 API 共用镜像和数据库，但独立运行。通知只缩短唤醒延迟；任务可靠性依靠 Outbox lease、SKIP LOCKED、Worker 数据库轮询、Attempt lease/heartbeat 和事务性 TaskEvent。
 
 任务进度通过 FastAPI SSE 读取持久化 TaskEvent，按 sequence_no / Last-Event-ID 恢复；SSE 不是 Worker 到 API 的消息总线。当前已实现 RequirementAnalysis 任务执行链路，test point / test case task_type 属于模型契约范围，不应据此声称相应 Worker executor 已交付。生产监控、生产密钥轮换、独立 OS 进程故障注入及压力测试仍未完成。
+
+### ADR-008 与 ADR-020 的首期适用关系
+
+架构历史决策表中的 ADR-008（Celery + Redis）保留为原始通用方案记录；PR-05 首期执行边界由后续 ADR-020 明确为 PostgreSQL Outbox + LISTEN/NOTIFY + Polling 与独立 Worker。不得把 ADR-008 的原始选型当作 PR-05 已部署事实。若未来决定引入 Celery/Redis 或其他 Broker，须先按 ADR 流程更新架构与运维基线。
