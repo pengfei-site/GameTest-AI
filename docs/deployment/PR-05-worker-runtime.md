@@ -170,4 +170,10 @@ Outbox Dispatcher 的 attempt_count 以领取次数（claim）计数，而不是
 2. Attempt failed 不必然意味着 AITask failed：可重试错误会结束当前 Attempt、安排新 Attempt 并使任务重新 queued。
 3. Attempt lease 到期与 Outbox lease 到期是两个独立回收器：前者恢复执行权，后者恢复投递权。
 4. cancel_requested 是请求态，不是终态；SSE 断线不是取消请求。
-5. 当前 CI 覆盖 Dispatcher claim 后进程中断模拟、lease 最大次数、SKIP LOCKED 与活动 lease 并发保护；独立 OS 进程强杀、容器重启、多 Worker 压力和生产监控尚未完成。
+5. 当前 CI 覆盖 Dispatcher claim 后进程中断模拟、lease 最大次数、SKIP LOCKED 与活动 lease 并发保护；另有 OS 子进程实际 claim 后 SIGKILL 测试，父进程将 Attempt lease 标记过期并验证 recover_expired_leases 重排。该测试不等待完整 lease 周期，也不等同 Docker/Kubernetes 容器重启；容器重启、多 Worker 压力和生产监控平台联调仍未完成。
+
+## OS 进程强杀验证记录（2026-12-03）
+
+Backend CI #47089702582 已通过 OS 子进程级 Worker 崩溃测试：子进程独立连接 PostgreSQL 并 claim 指定 AITask，父进程确认 task_id / attempt_id 后 SIGKILL 子进程；父进程将 Attempt heartbeat_at / lease_until 回拨为过期，再执行 recover_expired_leases。验证 Attempt 进入 failed / WORKER_LEASE_EXPIRED、AITask 回到 queued、追加 task.lease_expired 并创建 task.retry.1 Outbox。
+
+同一 CI 还验证 Worker 进程 heartbeat 在 SIGKILL 后保持最后 active 记录，由 stale 阈值导出 worker_up=0。尚未验证容器编排器重启、实际等待完整 lease 秒数和多副本同时恢复。
