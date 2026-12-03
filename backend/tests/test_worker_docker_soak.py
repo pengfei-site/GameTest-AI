@@ -592,9 +592,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         ]
         crashed_task_ids = {attempt.task_id for attempt in crashed_attempts}
         recovered_crashed_tasks = [
-            task
-            for task in tasks
-            if task.id in crashed_task_ids and task.finished_at is not None
+            task for task in tasks if task.id in crashed_task_ids and task.finished_at is not None
         ]
         recovery_seconds = (
             max(
@@ -602,8 +600,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 for task in recovered_crashed_tasks
                 if task.finished_at is not None and crash_injected_at is not None
             )
-            if crashed_task_ids
-            and len(recovered_crashed_tasks) == len(crashed_task_ids)
+            if crashed_task_ids and len(recovered_crashed_tasks) == len(crashed_task_ids)
             else None
         )
         fault_window_completions = (
