@@ -243,10 +243,17 @@ def run(args: argparse.Namespace) -> None:
     password = required_env("E2E_PASSWORD")
     api_key = required_env("DEEPSEEK_API_KEY")
 
-    print("[验收] 检查本地 API 健康状态")
-    health = urllib.request.urlopen(f"{base_url.rstrip('/')}/health/live", timeout=5)
-    if health.status != 200:
-        raise RuntimeError("Local API health check failed")
+    print("[验收] 等待本地 API 健康检查通过")
+    health_deadline = time.monotonic() + 60
+    while time.monotonic() < health_deadline:
+        try:
+            with urllib.request.urlopen(f"{base_url.rstrip('/')}/health/live", timeout=5) as health:
+                if health.status == 200:
+                    break
+        except (urllib.error.URLError, TimeoutError):
+            time.sleep(2)
+    else:
+        raise RuntimeError("Local API did not become healthy within 60 seconds")
 
     bootstrap_local_test_user(args, email, password)
     anonymous = API(base_url)
