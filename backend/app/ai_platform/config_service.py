@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -157,8 +158,6 @@ class AIConfigurationService:
         if provider is None:
             raise HTTPException(status_code=404, detail="Provider configuration not found")
         if provider.credential_revoked_at is None:
-            from datetime import UTC, datetime
-
             provider.credential_revoked_at = datetime.now(UTC)
             provider.credential_revoked_by = actor_user_id
             provider.credential_revocation_reason = reason.strip() if reason else None
