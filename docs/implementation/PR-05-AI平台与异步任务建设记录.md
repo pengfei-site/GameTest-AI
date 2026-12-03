@@ -304,6 +304,7 @@
 - 资源采样 Artifact `worker-docker-soak-47112964974`（120 组 Docker stats、20 组数据库连接样本）：单 Worker 容器 CPU 平均约 2.85%、采样最高 26.38%；单容器内存采样范围约 61.38–69.56 MiB。该轮没有达到资源饱和，不可作为 CPU/内存/连接池饱和容量结论。
 - Backend CI [#47112964823](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964823) 同样精确验证该 HEAD，success；Ruff format/check、Ruff、mypy、Alembic 空库迁移、单元/API smoke 与 Docker Worker recovery E2E 全部通过。
 - **验证边界：** 这是真实多 OS 进程、多 Docker 副本的 10 分钟持续负载及单 Worker 强杀/替换恢复证据；Provider 为本地 Mock HTTP 服务，不是生产 Provider。资源饱和、饱和期间吞吐/尾延迟、多个 Worker 同时故障和更长周期生产容量仍未验收。Outbox lease 完整周期仍未真实等待，既有 Outbox lease 到期重发测试仍通过推进数据库时间模拟。
+- 同步校准：整体架构重建方案和领域模型数据库设计中关于“独立 OS 进程故障注入 / 多 Worker 压测尚未完成”的概括已更新为 CI Soak 已通过、资源饱和和生产容量仍待验收；字段字典、核心 API 契约、ORM/Alembic 拆分与 ADR-020 的核心数据/状态/投递不变量未因本轮负载验证而改变。
 
 ## 5. CI 与验证证据
 
