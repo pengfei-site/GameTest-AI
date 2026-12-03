@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete
 
 from app.ai_platform.metrics import render_ai_platform_metrics
 from app.ai_platform.models import AIWorkerHeartbeat
@@ -118,12 +119,18 @@ async def main():
 
 asyncio.run(main())
 """
+    settings = _settings()
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-c",
         script,
         cwd=Path(__file__).resolve().parents[1],
-        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+        env={
+            **os.environ,
+            "PYTHONUNBUFFERED": "1",
+            "DATABASE_URL": settings.database_url.get_secret_value(),
+            "AUTH_JWT_SECRET": settings.auth_jwt_secret.get_secret_value(),
+        },
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
