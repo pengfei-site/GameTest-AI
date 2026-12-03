@@ -127,17 +127,36 @@ async def test_pending_question_rejects_test_point_generation_without_side_effec
             await session.rollback()
 
         async with factory() as session:
-            assert await session.scalar(select(func.count()).select_from(TestPointGenerationBatch)) == 0
-            assert await session.scalar(
-                select(func.count()).select_from(AITask).where(AITask.task_type == "test_point_generation")
-            ) == 0
-            assert await session.scalar(
-                select(func.count()).select_from(OutboxEvent).join(AITask, AITask.id == OutboxEvent.task_id)
-                .where(AITask.task_type == "test_point_generation")
-            ) == 0
-            assert await session.scalar(
-                select(func.count()).select_from(IdempotencyRecord)
-                .where(IdempotencyRecord.endpoint_key == TestPointGenerationService.ENDPOINT_KEY)
-            ) == 0
+            assert (
+                await session.scalar(select(func.count()).select_from(TestPointGenerationBatch))
+                == 0
+            )
+            assert (
+                await session.scalar(
+                    select(func.count())
+                    .select_from(AITask)
+                    .where(AITask.task_type == "test_point_generation")
+                )
+                == 0
+            )
+            assert (
+                await session.scalar(
+                    select(func.count())
+                    .select_from(OutboxEvent)
+                    .join(AITask, AITask.id == OutboxEvent.task_id)
+                    .where(AITask.task_type == "test_point_generation")
+                )
+                == 0
+            )
+            assert (
+                await session.scalar(
+                    select(func.count())
+                    .select_from(IdempotencyRecord)
+                    .where(
+                        IdempotencyRecord.endpoint_key == TestPointGenerationService.ENDPOINT_KEY
+                    )
+                )
+                == 0
+            )
     finally:
         await engine.dispose()
