@@ -106,3 +106,11 @@ docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml down -v
 - DeepSeek 凭据仅由宿主机脚本读取，并通过本机 API 写入加密 Provider Secret；Worker 执行时解密。Compose 不会把 `DEEPSEEK_API_KEY`、`E2E_EMAIL` 或 `E2E_PASSWORD` 注入 API / Worker 容器；本地测试身份初始化通过标准输入向隔离 API 容器执行。
 - 本阶段只做真实 Provider 成功路径验收。超时、断连、Worker 强制退出、租约过期和重复投递等故障注入属于后续阶段。
 - 若 Docker 镜像构建、迁移或容器启动失败，先解决环境问题；不要跳过迁移或直接连接其他数据库。
+
+## 验收记录与边界校准（2026-12-03）
+
+实施记录已记录一次本地隔离 Compose 环境中的真实 DeepSeek 正常路径调用：HTTP 200；RequirementAnalysis AITask succeeded；Attempt 1 succeeded；TaskEvent 为 task.queued → task.started → task.succeeded；分析结果与 SHA-256 持久化；Outbox dispatched。详细结论和限制见 docs/implementation/PR-05-AI平台与异步任务建设记录.md 的“本地真实 Provider E2E 运行记录”。
+
+该记录仅证明一次本地真实 Provider 成功路径，不证明本地 E2E 在当前 HEAD 上已重新执行，也不证明生产环境验收完成。每次执行应保留运行日期、分支/HEAD、Compose 镜像或代码版本、Provider（不得记录凭据）、任务 ID、终态、Attempt、事件顺序、Outbox 终态和日志脱敏检查结果。
+
+当前未形成可作为持续集成门禁的真实 Provider E2E（CI 不应依赖真实密钥）；真实请求仍由受控本地/部署环境人工触发。超时、断连、Provider 认证/限流、Worker 强杀、容器重启、凭据撤销/轮换和多 Worker 压力属于额外验收场景，不得由成功路径代替。
