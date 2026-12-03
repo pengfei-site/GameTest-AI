@@ -22,12 +22,9 @@ Base.metadata.sorted_tables
         timeout=15,
         check=False,
     )
-    assert result.returncode == 0, (
-        "独立 Worker ORM 元数据检查失败。
-"
-        f"stdout:
-{result.stdout}
-"
-        f"stderr:
-{result.stderr}"
+    failure_message = (
+        "独立 Worker ORM 元数据检查失败。\\n"
+        f"stdout:\\n{result.stdout}\\n"
+        f"stderr:\\n{result.stderr}"
     )
+    assert result.returncode == 0, failure_message
