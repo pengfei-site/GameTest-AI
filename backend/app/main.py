@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from app.api.ai_configuration import router as ai_configuration_router
 from app.api.ai_tasks import router as ai_tasks_router
+from app.api.ai_metrics import router as ai_metrics_router
 from app.api.health import router as health_router
 from app.api.identity import router as identity_router
 from app.api.projects import router as projects_router
@@ -42,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(requirements_router, prefix="/api/v1")
     app.include_router(ai_tasks_router, prefix="/api/v1")
     app.include_router(ai_configuration_router, prefix="/api/v1")
+    app.include_router(ai_metrics_router)
     return app
 
 
