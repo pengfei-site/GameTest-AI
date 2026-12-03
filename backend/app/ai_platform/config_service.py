@@ -131,8 +131,41 @@ class AIConfigurationService:
                 serialized,
                 associated_data=provider_secret_aad(organization_id, provider.id),
             )
+            provider.credential_revoked_at = None
+            provider.credential_revoked_by = None
+            provider.credential_revocation_reason = None
         await self.session.commit()
         await self.session.refresh(provider)
+        return provider
+
+    async def revoke_provider_credentials(
+        self,
+        *,
+        organization_id: UUID,
+        provider_config_id: UUID,
+        actor_user_id: UUID,
+        reason: str | None = None,
+    ) -> AIProviderConfig:
+        provider = await self.session.scalar(
+            select(AIProviderConfig)
+            .where(
+                AIProviderConfig.id == provider_config_id,
+                AIProviderConfig.organization_id == organization_id,
+            )
+            .with_for_update()
+        )
+        if provider is None:
+            raise HTTPException(status_code=404, detail="Provider configuration not found")
+        if provider.credential_revoked_at is None:
+            from datetime import UTC, datetime
+
+            provider.credential_revoked_at = datetime.now(UTC)
+            provider.credential_revoked_by = actor_user_id
+            provider.credential_revocation_reason = reason.strip() if reason else None
+            await self.session.commit()
+            await self.session.refresh(provider)
+        else:
+            await self.session.rollback()
         return provider
 
     async def list_models(self, organization_id: UUID) -> list[AIModelConfig]:
