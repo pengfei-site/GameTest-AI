@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     ai_worker_lease_seconds: int = Field(default=90, ge=30, le=600)
     ai_worker_max_attempts: int = Field(default=5, ge=1, le=20)
     ai_outbox_poll_interval_seconds: float = Field(default=1.0, gt=0, le=60)
+    ai_worker_process_heartbeat_interval_seconds: float = Field(default=10.0, gt=1, le=60)
+    ai_worker_process_heartbeat_stale_seconds: int = Field(default=45, ge=5, le=600)
+    ai_metrics_token: SecretStr | None = None
 
 
 @lru_cache
