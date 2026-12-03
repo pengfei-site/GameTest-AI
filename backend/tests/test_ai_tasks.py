@@ -369,6 +369,17 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
         blocking_publisher = BlockingPublisher()
         first_dispatcher = OutboxDispatcher(factory, blocking_publisher, lease_seconds=30)
         second_dispatcher = OutboxDispatcher(factory, blocking_publisher, lease_seconds=30)
+
+        async with factory() as lock_session:
+            async with lock_session.begin():
+                locked_event = await lock_session.scalar(
+                    select(OutboxEvent)
+                    .where(OutboxEvent.task_id == concurrent_dispatch_task_id)
+                    .with_for_update()
+                )
+                assert locked_event is not None
+                assert await second_dispatcher.dispatch_once(batch_size=1) == 0
+
         first_dispatch = asyncio.create_task(first_dispatcher.dispatch_once(batch_size=1))
         try:
             await asyncio.wait_for(blocking_publisher.entered.wait(), timeout=5)
