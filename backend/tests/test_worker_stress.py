@@ -107,9 +107,7 @@ async def test_multi_worker_concurrent_claim_soak() -> None:
                     task_type="test_point_generation",
                     idempotency_key=f"worker-soak-{suffix}-{index}",
                     endpoint_key="worker.soak",
-                    request_hash=canonical_request_hash(
-                        {"run": suffix, "task_index": index}
-                    ),
+                    request_hash=canonical_request_hash({"run": suffix, "task_index": index}),
                     business_type="test_point_generation",
                     business_id=uuid4(),
                     model_config_id=model_id,
