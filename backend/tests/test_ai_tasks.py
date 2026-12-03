@@ -640,9 +640,7 @@ asyncio.run(main())
 
             async def publish(self, published_task_id: UUID) -> None:
                 self.calls += 1
-                self.claims.append(
-                    await duplicate_worker.claim_one(task_id=published_task_id)
-                )
+                self.claims.append(await duplicate_worker.claim_one(task_id=published_task_id))
                 if self.calls == 1:
                     raise SystemExit("simulated dispatcher crash after notification publish")
 
