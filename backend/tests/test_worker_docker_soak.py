@@ -32,10 +32,12 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.ai_platform.secrets import AESGCMSecretStore
-from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.core.config import Settings
 from app.identity.models import Organization, User
 from app.identity.service import hash_password
+from app.projects.models import Project
+from app.requirements.models import RequirementDocument, RequirementDocumentVersion
+from app.requirements.service import RequirementService
 from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
 
@@ -220,6 +222,35 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             organization = Organization(name="Docker Worker Soak", slug=f"docker-soak-{suffix}")
             session.add_all([user, organization])
             await session.flush()
+            project = Project(
+                organization_id=organization.id,
+                name="Docker Worker Soak Project",
+                key=f"SOAK{suffix[:8]}",
+                created_by=user.id,
+            )
+            session.add(project)
+            await session.flush()
+            document = RequirementDocument(
+                organization_id=organization.id,
+                project_id=project.id,
+                title="Docker Worker Soak Requirement",
+                created_by=user.id,
+            )
+            session.add(document)
+            await session.flush()
+            requirement_text = "A stable multi-container worker soak requirement."
+            document_version = RequirementDocumentVersion(
+                organization_id=organization.id,
+                project_id=project.id,
+                requirement_document_id=document.id,
+                version_no=1,
+                extracted_text=requirement_text,
+                content_sha256=hashlib.sha256(requirement_text.encode("utf-8")).hexdigest(),
+                parse_status="succeeded",
+                created_by=user.id,
+            )
+            session.add(document_version)
+            await session.flush()
             catalog = await session.scalar(
                 select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
             )
@@ -264,7 +295,9 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             session.add(prompt)
             await session.commit()
             organization_id, user_id = organization.id, user.id
-            provider_id, model_id, prompt_id = provider.id, model.id, prompt.id
+            project_id, document_id = project.id, document.id
+            version_id = document_version.id
+            model_id, prompt_id = model.id, prompt.id
 
         for container_name, worker_id in zip(container_names, worker_ids, strict=True):
             _start_worker(
@@ -318,35 +351,18 @@ async def test_multi_process_multi_container_worker_soak() -> None:
 
         async def create_one_task(index: int) -> None:
             async with factory() as session:
-                task = await AITaskService(session).create_task(
-                    organization_id=organization_id,
-                    project_id=None,
-                    actor_user_id=user_id,
-                    task_type="requirement_analysis",
-                    idempotency_key=f"docker-soak-{suffix}-{index}",
-                    endpoint_key="requirements.analyze",
-                    request_hash=canonical_request_hash(
-                        {"docker_soak": suffix, "task_index": index}
-                    ),
-                    business_type="requirement_analysis",
-                    business_id=uuid4(),
+                _analysis, task = await RequirementService(session).create_analysis_task(
+                    organization_id,
+                    project_id,
+                    document_id,
+                    version_id,
+                    user_id,
                     model_config_id=model_id,
                     prompt_version_id=prompt_id,
-                    execution_snapshot={
-                        "provider_config_id": str(provider_id),
-                        "provider_adapter_key": "openai_compatible",
-                        "provider_base_url": provider_url,
-                        "model_code": "docker-soak-model",
-                        "model_parameters": {},
-                        "model_capabilities": {},
-                        "prompt_text": "Analyze this requirement: {{ requirement }}",
-                        "requirement_text": (
-                            f"Soak task {index}: verify stable multi-container execution."
-                        ),
-                    },
+                    idempotency_key=f"docker-soak-{suffix}-{index}",
+                    analysis_schema_version="v1",
                 )
                 task_ids.append(task.id)
-                await session.commit()
 
         soak_started_at = time.monotonic()
         producer_deadline = soak_started_at + duration_seconds
