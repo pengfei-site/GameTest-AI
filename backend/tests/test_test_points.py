@@ -128,9 +128,11 @@ async def test_pending_question_rejects_test_point_generation_without_side_effec
 
         async with factory() as session:
             assert (
-                await session.scalar(select(func.count()).select_from(PointGenerationBatch).where(
-                    PointGenerationBatch.organization_id == organization_id
-                ))
+                await session.scalar(
+                    select(func.count())
+                    .select_from(PointGenerationBatch)
+                    .where(PointGenerationBatch.organization_id == organization_id)
+                )
                 == 0
             )
             assert (
