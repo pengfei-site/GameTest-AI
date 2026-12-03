@@ -91,9 +91,9 @@ class AESGCMSecretStore:
             raise SecretDecryptionError("Stored AI secret envelope is invalid") from None
 
     def reencrypt(self, envelope: str, *, associated_data: bytes) -> str:
+        plaintext = self.decrypt(envelope, associated_data=associated_data)
         if self.key_version(envelope) == self._active_key_version:
             return envelope
-        plaintext = self.decrypt(envelope, associated_data=associated_data)
         return self.encrypt(plaintext, associated_data=associated_data)
 
     def decrypt(self, envelope: str, *, associated_data: bytes) -> str:
