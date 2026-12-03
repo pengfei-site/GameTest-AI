@@ -375,7 +375,7 @@
 - Backend CI [#47088177272](https://github.com/pengfei-site/GameTest-AI/actions/runs/47088177272) success，验证代码 SHA `421fcb01123222b67abf2f287d90e806409364fa`；Ruff format/check、Ruff、mypy、Alembic 空库 upgrade head 和 pytest 全部通过，**42 passed**。
 - CI 验证包括 0011 Provider credential revocation 与 0012 Worker heartbeat 两个迁移；还通过 OS 子进程真实 claim 后 SIGKILL，父进程将 lease_until 回拨为过期时间，再执行 recover_expired_leases 验证 Attempt failed、Task queued、新 retry Outbox 和 task.lease_expired 事件。
 - Backend CI [#47090328503](https://github.com/pengfei-site/GameTest-AI/actions/runs/47090328503) success，验证代码 SHA `3bb55e8f53b541ccfcde52398758f1162d875373`，pytest **43 passed**。
-- 尚未执行 Docker Worker 容器重启、真实等待完整 lease 超时的端到端场景、生产 Prometheus Server / 告警联调和多 Worker 压测。
+- 当时尚未执行 Docker Worker 容器重启和完整 lease 超时端到端场景；Docker 容器恢复随后已由 #47093206117 / #47094222326 覆盖，Attempt lease 完整 30 秒真实等待随后已由 #47101274521 覆盖。生产 Prometheus Server / 告警联调和多 Worker 压测仍未完成。
 
 
 ### Docker Worker 容器强杀与替换恢复 E2E CI
@@ -424,7 +424,7 @@
 2. **生产监控联调**：部署 Prometheus Server，配置 scrape token、网络隔离、告警规则和通知渠道；补齐生产阈值，以及 Provider 错误率、SSE 连接等尚未导出的指标。
 3. **SecretStore 生产轮换与灾备**：多实例滚动加载完整 keyring、切换 active key、执行 dry-run/批量重加密、验证旧版本密文归零、移除旧 key；演练 Provider 控制台旧凭据撤销和数据库备份恢复。
 4. **Worker / Outbox 故障恢复深化**：
-   - 实际等待完整 Attempt lease timeout，不再通过回拨数据库时间模拟到期。
+   - 完整 Attempt lease timeout 已由 Backend CI #47101274521 真实等待并通过自动恢复 E2E 验证。
    - 执行多 Worker 高并发压力 / soak 测试；当前 8 Worker 场景仅证明小规模并发正确性。
 5. **SSE 可靠性和容量**：验证客户端断线、Last-Event-ID 恢复、长连接资源回收及并发负载。
 6. **收尾验收**：对照字段字典、架构/时序图、OpenAPI、ORM/Migration、Worker Runtime 和生产运行手册完成一致性核验；所有阶段门槛满足后再申请关闭 PR-05。
