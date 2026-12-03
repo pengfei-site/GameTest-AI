@@ -4,13 +4,13 @@
 - 状态：进行中（Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、常驻 Worker / Dispatcher 和 SSE 首版均已交付；真实 Provider 生产验收、完整密钥轮换与生产监控仍待完成）
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
-- 最新 Backend CI 验收代码提交：`e12982d10e9aacd32461ec149fab1ef6b41478d8`
-- 最新 Backend CI：[#47085324192](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085324192)，40 passed
+- 最新 Backend CI 验收代码提交：`421fcb01123222b67abf2f287d90e806409364fa`
+- 最新 Backend CI：[#47088177272](https://github.com/pengfei-site/GameTest-AI/actions/runs/47088177272)，42 passed
 - 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限和多 Dispatcher 并发领取验证；历史 CI 与精确 SHA 见第 5 节
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`
-- 代码验证基准 HEAD：`e12982d10e9aacd32461ec149fab1ef6b41478d8`（Backend CI #47085324192）
+- 代码验证基准 HEAD：`421fcb01123222b67abf2f287d90e806409364fa`（Backend CI #47088177272）
 - 文档同步开始前 HEAD：`62a64c307b6202888dee090099fbdf21aa003163`；文档同步产生后续 docs-only commits，CI 需与代码验证 SHA 分开记录
-- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration；Backend CI 40 passed，OpenAPI Contract CI success。最新文档提交晚于代码 CI SHA，当前分支 HEAD 仍需重新核对
+- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；Backend CI 42 passed，OpenAPI Contract CI success。最新文档提交晚于代码 CI SHA，当前分支 HEAD 仍需重新核对
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
 ## 1. 阶段目标
@@ -354,3 +354,10 @@ PR-05 的剩余验收门槛仍以第 6、7 节为准；在所有适用门槛通�
 - 指标当前不包括 Provider 供应商侧费用/限流汇总、SSE 活跃连接/重连计数；后续需结合 Provider 结果事件和 SSE middleware 再扩展。
 - Worker heartbeat 反映进程 liveness；Attempt heartbeat / lease 反映任务执行权。两者不得互相替代。
 - 监控 endpoint 未配置 token 时返回 404；token 缺失或不匹配返回 403。生产必须配置高熵 token，并限制 scrape 来源网络。
+
+
+### 11.3 CI 验收记录
+
+- Worker metrics 首轮 CI 因 metrics.py 的 Prometheus HELP 文本超过 Ruff 100 字符行宽限制失败；已缩短帮助文本并重跑。
+- Backend CI [#47088177272](https://github.com/pengfei-site/GameTest-AI/actions/runs/47088177272) success，验证代码 SHA `421fcb01123222b67abf2f287d90e806409364fa`；Ruff format/check、Ruff、mypy、Alembic 空库 upgrade head 和 pytest 全部通过，**42 passed**。
+- CI 验证包括 0011 Provider credential revocation 与 0012 Worker heartbeat 两个迁移；未执行生产 Prometheus Server / 告警联调、真实 Worker 强杀和容器重启故障注入。
