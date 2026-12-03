@@ -647,24 +647,50 @@ class AITaskRuntime:
 class PostgresNotifyListener:
     """Wakes the polling consumer on committed outbox notifications."""
 
-    def __init__(self, database_url: str) -> None:
+    def __init__(
+        self,
+        database_url: str,
+        *,
+        application_name: str = "gametest-ai-task-listener",
+    ) -> None:
         self.database_url = database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
+        self.application_name = application_name[:63]
 
     async def run(self, stop_event: asyncio.Event, wake_event: asyncio.Event) -> None:
         while not stop_event.is_set():
             connection = None
             try:
-                connection = await asyncpg.connect(self.database_url)
+                connection = await asyncpg.connect(
+                    self.database_url,
+                    server_settings={"application_name": self.application_name},
+                )
+                connection_closed = asyncio.Event()
+                connection.add_termination_listener(
+                    lambda _connection: connection_closed.set()
+                )
                 await connection.add_listener(
                     "gametest_ai_task_ready",
                     lambda _connection, _pid, _channel, _payload: wake_event.set(),
                 )
-                await stop_event.wait()
+                stop_task = asyncio.create_task(stop_event.wait())
+                connection_closed_task = asyncio.create_task(connection_closed.wait())
+                done, pending = await asyncio.wait(
+                    {stop_task, connection_closed_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                for task in pending:
+                    task.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)
+                if connection_closed_task in done and not stop_event.is_set():
+                    raise ConnectionError("PostgreSQL task notification listener was terminated")
             except Exception:
                 logger.error("PostgreSQL task notification listener disconnected")
             finally:
                 if connection is not None:
-                    await connection.close()
+                    try:
+                        await connection.close()
+                    except Exception:
+                        logger.debug("PostgreSQL listener close after disconnect failed", exc_info=True)
             if not stop_event.is_set():
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=5)
