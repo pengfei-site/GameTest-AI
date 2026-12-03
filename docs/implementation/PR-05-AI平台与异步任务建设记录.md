@@ -142,6 +142,13 @@
 - 新增 `docs/deployment/PR-05-worker-runtime.md`，说明运行命令、配置、同镜像部署、横向扩容、日志脱敏、SQL 监控指标、告警和故障恢复。
 - 当前监控以结构化日志和 PostgreSQL 可查询指标为主；Prometheus exporter / HTTP metrics endpoint 尚未实现。
 
+### 4.8 SSE 实时任务事件流
+
+- 新增项目级 `GET /api/v1/projects/{project_id}/tasks/{task_id}/events/stream`，通过项目权限验证后返回 `text/event-stream`。
+- SSE `id` 对应 TaskEvent 单调 sequence_no；支持 `Last-Event-ID` 断点续传、事件重放、15 秒 keep-alive comment；任务进入 succeeded / partial / failed / cancelled 后发送剩余事件并关闭。
+- 流式响应使用独立短生命周期数据库 Session 轮询事件，不持有 API 请求 Session 或长事务；断连后停止轮询。
+- OpenAPI 契约已包含 SSE endpoint 和 Last-Event-ID 参数；测试通过真实 ASGI API 验证 queued/cancelled 事件顺序、序号和终态关闭。
+
 ### 4.9 Outbox 最大投递次数与 Dispatcher 并发保护（后续验证补充）
 
 - Outbox 的 attempt_count 统计 Dispatcher 每次成功领取（claim）的次数；即使进程在领取并提交 lease 后、发布前中断，该次领取也计入次数。Lease 过期后重新领取会继续累计，不会因进程崩溃而无限重试。
@@ -152,12 +159,6 @@
 - 同一集成测试增加双 Dispatcher 并发场景：一阶段通过显式行锁验证另一 Dispatcher 的 SKIP LOCKED 行为；另一阶段让首个 Dispatcher 在 Publisher 中暂停、保持已提交的活动 lease，再让第二个 Dispatcher 尝试领取，验证不会重复发布，最终仅发布一次且 attempt_count=1、lease 清空、Outbox 为 dispatched。该并发场景同样集成在现有测试函数中。
 - 上述测试的中文 docstring 已同步描述进程中断、最大次数和并发领取断言；CI 的 pytest 汇总均为 38 项通过。
 
-### 4.8 SSE 实时任务事件流
-
-- 新增项目级 `GET /api/v1/projects/{project_id}/tasks/{task_id}/events/stream`，通过项目权限验证后返回 `text/event-stream`。
-- SSE `id` 对应 TaskEvent 单调 sequence_no；支持 `Last-Event-ID` 断点续传、事件重放、15 秒 keep-alive comment；任务进入 succeeded / partial / failed / cancelled 后发送剩余事件并关闭。
-- 流式响应使用独立短生命周期数据库 Session 轮询事件，不持有 API 请求 Session 或长事务；断连后停止轮询。
-- OpenAPI 契约已包含 SSE endpoint 和 Last-Event-ID 参数；测试通过真实 ASGI API 验证 queued/cancelled 事件顺序、序号和终态关闭。
 
 ## 5. CI 与验证证据
 
