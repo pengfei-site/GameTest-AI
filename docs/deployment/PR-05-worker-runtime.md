@@ -173,7 +173,7 @@ Outbox Dispatcher 的 attempt_count 以领取次数（claim）计数，而不是
 2. Attempt failed 不必然意味着 AITask failed：可重试错误会结束当前 Attempt、安排新 Attempt 并使任务重新 queued。
 3. Attempt lease 到期与 Outbox lease 到期是两个独立回收器：前者恢复执行权，后者恢复投递权。
 4. cancel_requested 是请求态，不是终态；SSE 断线不是取消请求。
-5. 当前 CI 覆盖 Dispatcher claim 后进程中断模拟、lease 最大次数、SKIP LOCKED 与活动 lease 并发保护；另有 OS 子进程实际 claim 后 SIGKILL，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒、Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发和 listener 重复通知幂等的联合 E2E（#47099053124）。Attempt lease 完整真实等待和自动回收已由 #47101274521 覆盖；Outbox lease 到期仍通过父进程推进数据库时间模拟，未等待完整 Outbox lease 周期。多 Worker 高并发压力和生产监控平台联调仍未完成。
+5. 当前 CI 覆盖 Dispatcher claim 后进程中断模拟、lease 最大次数、SKIP LOCKED 与活动 lease 并发保护；另有 OS 子进程实际 claim 后 SIGKILL，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒、Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发和 listener 重复通知幂等的联合 E2E（#47099053124）。Attempt lease 完整真实等待和自动回收已由 #47101274521 覆盖；Outbox lease 到期仍通过父进程推进数据库时间模拟，未等待完整 Outbox lease 周期。12 Worker × 120 轮 / 1440 Task 的高并发压力基线已由 Backend CI #47106100841 验证；多 OS 进程/多 Docker 副本长时间 soak 和生产监控平台联调仍未完成。
 
 
 ## 完整 Attempt lease timeout 与 Docker Worker 自动恢复 E2E（2026-12-03）
@@ -247,4 +247,18 @@ Backend CI [#47099053124](https://github.com/pengfei-site/GameTest-AI/actions/ru
 8. 对替代容器执行 SIGTERM，验证进程心跳最终标记为 stopped。
 
 **边界：** 该测试真实覆盖 Docker 容器强杀/替换、PostgreSQL listener server-side termination/重连、Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发、真实 listener 收到重复 NOTIFY 且 Worker 不创建第二个 Attempt。此历史 CI 版本通过数据库时间推进模拟 Outbox 和 Attempt lease 过期；Attempt lease 的真实完整等待已由后续 CI #47101274521 覆盖，Outbox lease 仍未真实等待完整周期。
+
+## 多 Worker 高并发压力 / soak 基线（2026-12-03）
+
+测试文件：`backend/tests/test_worker_stress.py`。
+
+- 12 个独立 `AITaskWorker` 实例，各自使用独立数据库 Session。
+- 120 轮同步并发 claim / finish，每轮 12 个 Worker 均完成领取后才允许进入 finish；全部 Worker 完成本轮后进入下一轮。
+- 总计 1440 个 Task；每个 Worker 完成 120 个 Task。
+- 断言全部 Task / Attempt 均为 succeeded；每个 Task 恰好一个 Attempt、一个初始 Outbox，TaskEvent sequence_no 为 1、2、3，且 12 个 Worker 均参与。
+- 测试任务按 task_id 显式分配，避免同一测试数据库中其他用例遗留的同类型 queued Task 混入统计；同一 Task 被多个 Worker 竞争的 SKIP LOCKED 正确性仍由既有 8 Worker 并发测试覆盖。
+
+**CI 证据：** Backend CI [#47106100841](https://github.com/pengfei-site/GameTest-AI/actions/runs/47106100841)，success，直接验证代码 SHA `bcc32084f4701f72484d6ecaebc2ac99d8af911a`。主测试集 44 passed / 1 skipped；压力阶段 18.04 秒完成 1440 Task，吞吐 79.84 tasks/s。Ruff format/check、Ruff、mypy、Alembic upgrade/重复 upgrade/check 和 Docker Worker recovery E2E 均通过。
+
+**边界：** 这是同一 pytest 进程内的 12 个 Worker 实例并发压力基线，不是 12 个独立 OS 进程或 Docker 容器；claim/finish 测试不执行真实 Provider 网络请求。多进程/多容器长时间 soak、CPU/内存/连接池饱和、故障期间吞吐和生产容量仍需单独验收。
 
