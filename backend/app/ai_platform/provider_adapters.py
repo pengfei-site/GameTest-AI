@@ -243,6 +243,12 @@ class AIModelExecutionService:
                 retryable=False,
             )
         model, provider, catalog = row
+        if provider.credential_revoked_at is not None:
+            raise ProviderExecutionError(
+                "PROVIDER_CREDENTIALS_REVOKED",
+                "Provider credentials have been revoked",
+                retryable=False,
+            )
         if not provider.base_url:
             raise ProviderExecutionError(
                 "PROVIDER_BASE_URL_MISSING",
@@ -295,6 +301,12 @@ class AIModelExecutionService:
             raise ProviderExecutionError(
                 "PROVIDER_CONFIGURATION_UNAVAILABLE",
                 "Provider configuration is no longer active",
+                retryable=False,
+            )
+        if provider.credential_revoked_at is not None:
+            raise ProviderExecutionError(
+                "PROVIDER_CREDENTIALS_REVOKED",
+                "Provider credentials have been revoked",
                 retryable=False,
             )
         api_key = self._decrypt_api_key(organization_id, provider)
