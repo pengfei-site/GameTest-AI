@@ -173,7 +173,22 @@ Outbox Dispatcher 的 attempt_count 以领取次数（claim）计数，而不是
 2. Attempt failed 不必然意味着 AITask failed：可重试错误会结束当前 Attempt、安排新 Attempt 并使任务重新 queued。
 3. Attempt lease 到期与 Outbox lease 到期是两个独立回收器：前者恢复执行权，后者恢复投递权。
 4. cancel_requested 是请求态，不是终态；SSE 断线不是取消请求。
-5. 当前 CI 覆盖 Dispatcher claim 后进程中断模拟、lease 最大次数、SKIP LOCKED 与活动 lease 并发保护；另有 OS 子进程实际 claim 后 SIGKILL，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒、Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发和 listener 重复通知幂等的联合 E2E（#47099053124）。Outbox 与 Attempt lease 过期均通过父进程推进数据库时间模拟，不等待完整 lease 周期；多 Worker 高并发压力和生产监控平台联调仍未完成。
+5. 当前 CI 覆盖 Dispatcher claim 后进程中断模拟、lease 最大次数、SKIP LOCKED 与活动 lease 并发保护；另有 OS 子进程实际 claim 后 SIGKILL，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒、Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发和 listener 重复通知幂等的联合 E2E（#47099053124）。Attempt lease 完整真实等待和自动回收已由 #47101274521 覆盖；Outbox lease 到期仍通过父进程推进数据库时间模拟，未等待完整 Outbox lease 周期。多 Worker 高并发压力和生产监控平台联调仍未完成。
+
+
+## 完整 Attempt lease timeout 与 Docker Worker 自动恢复 E2E（2026-12-03）
+
+Backend CI [#47101274521](https://github.com/pengfei-site/GameTest-AI/actions/runs/47101274521) success。workflow 触发 SHA `11fc2e7a9b89b704ad68b0c6ad949b34addc23a6`；CI 自动格式化提交 `3c9fd1768b928696018fb4468fb40be1bdeb4ac3` 后，在格式化后的工作树执行检查和测试。Ruff format/check、Ruff、mypy、Alembic 空库 upgrade/重复 upgrade/check 全通过；主测试集 43 passed / 1 skipped；Docker E2E 1 passed in 41.84s。
+
+测试文件：`backend/tests/test_worker_docker_recovery.py`。
+
+1. Worker 正在 Mock Provider 阻塞请求中时，Docker 对容器发送 SIGKILL，确认退出码 137。
+2. 不更新、不回拨旧 Attempt 的 `heartbeat_at` 或 `lease_until`；从 PostgreSQL 读取原始 `lease_until`，并确认此时数据库 `now()` 尚未达到租约截止时间。
+3. 立即启动相同 Worker ID 的替代容器，poll interval 设为 0.25 秒。测试持续通过 PostgreSQL 比较 `lease_until <= now()`；在尚未到期时，断言 AITask 仍为 running、旧 Attempt 仍为 running、没有 `task.lease_expired` 事件，也没有 retry Outbox。
+4. 数据库时钟确认 lease 到期后，等待替代 Worker 的 `recover_expired_leases()` 周期运行，验证旧 Attempt 变为 failed / `WORKER_LEASE_EXPIRED`，AITask 回到 queued，追加 `task.lease_expired`，创建 `task.retry.1` pending Outbox，Worker process heartbeat 为 active。
+5. 替代容器随后通过 SIGTERM graceful stop，heartbeat 标记为 stopped。
+
+**验收边界：** Attempt lease 的完整 30 秒配置周期已真实等待，不通过时间回拨模拟；恢复轮询本身存在至多一个恢复间隔的延迟。该测试仍保留同一 E2E 中 Dispatcher 发布后崩溃、Outbox lease 重发、真实 LISTEN/NOTIFY 重复通知及 Worker 幂等领取场景。Outbox lease 到期仍通过推进数据库时间模拟，尚未实际等待完整 Outbox lease 周期。
 
 ## OS 进程强杀验证记录（2026-12-03）
 
@@ -231,5 +246,5 @@ Backend CI [#47099053124](https://github.com/pengfei-site/GameTest-AI/actions/ru
 7. 启动使用相同 AI_WORKER_ID 的替代容器，验证 recover_expired_leases 自动将旧 Attempt 标记为 failed / WORKER_LEASE_EXPIRED，将 AITask 重新置为 queued，追加 task.lease_expired 并创建 task.retry.1 pending Outbox。
 8. 对替代容器执行 SIGTERM，验证进程心跳最终标记为 stopped。
 
-**边界：** 该测试真实覆盖 Docker 容器强杀/替换、PostgreSQL listener server-side termination/重连、Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发、真实 listener 收到重复 NOTIFY 且 Worker 不创建第二个 Attempt。Outbox lease 与 Attempt lease 过期均通过数据库时间推进模拟，未等待完整 lease 周期。
+**边界：** 该测试真实覆盖 Docker 容器强杀/替换、PostgreSQL listener server-side termination/重连、Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发、真实 listener 收到重复 NOTIFY 且 Worker 不创建第二个 Attempt。此历史 CI 版本通过数据库时间推进模拟 Outbox 和 Attempt lease 过期；Attempt lease 的真实完整等待已由后续 CI #47101274521 覆盖，Outbox lease 仍未真实等待完整周期。
 
