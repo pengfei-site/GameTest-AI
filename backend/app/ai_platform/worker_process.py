@@ -67,14 +67,24 @@ async def run_worker_process() -> None:
         wake_event = asyncio.Event()
         notification_listener = PostgresNotifyListener(settings.database_url.get_secret_value())
         logging.getLogger(__name__).info("AI worker process started")
+        heartbeat_stop_event = asyncio.Event()
+
+        async def run_worker_components() -> None:
+            try:
+                await asyncio.gather(
+                    runtime.run(stop_event, wake_event),
+                    dispatcher_runtime.run(stop_event),
+                    notification_listener.run(stop_event, wake_event),
+                )
+            finally:
+                heartbeat_stop_event.set()
+
         await asyncio.gather(
-            runtime.run(stop_event, wake_event),
-            dispatcher_runtime.run(stop_event),
-            notification_listener.run(stop_event, wake_event),
+            run_worker_components(),
             run_worker_heartbeat(
                 session_factory,
                 worker_id,
-                stop_event,
+                heartbeat_stop_event,
                 interval_seconds=settings.ai_worker_process_heartbeat_interval_seconds,
                 process_id=os.getpid(),
             ),
