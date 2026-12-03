@@ -381,9 +381,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
         assert blocking_publisher.published_task_ids == [concurrent_dispatch_task_id]
         async with factory() as session:
             concurrent_outbox = await session.scalar(
-                select(OutboxEvent).where(
-                    OutboxEvent.task_id == concurrent_dispatch_task_id
-                )
+                select(OutboxEvent).where(OutboxEvent.task_id == concurrent_dispatch_task_id)
             )
             assert concurrent_outbox is not None
             assert concurrent_outbox.status == "dispatched"
