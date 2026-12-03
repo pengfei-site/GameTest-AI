@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from difflib import SequenceMatcher
+from typing import TypeGuard
 
 
 class TestPointContentValidator:
@@ -159,7 +160,7 @@ class TestPointContentValidator:
         )
 
     @staticmethod
-    def _non_empty_string(value: object) -> bool:
+    def _non_empty_string(value: object) -> TypeGuard[str]:
         return isinstance(value, str) and bool(value.strip())
 
     @staticmethod
