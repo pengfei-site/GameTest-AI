@@ -8,7 +8,7 @@
 - 最新 Backend CI：[#47074820267](https://github.com/pengfei-site/GameTest-AI/actions/runs/47074820267)，38 passed
 - 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限和多 Dispatcher 并发领取验证；历史 CI 与精确 SHA 见第 5 节
 - OpenAPI Contract CI：[#46934938318](https://github.com/pengfei-site/GameTest-AI/actions/runs/46934938318)，通过；合约文件此后未变
-- 本次实施记录更新前分支 HEAD：`fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03`
+- 代码验证基准 HEAD：`fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03`（Backend CI #47074820267）\n- 文档同步开始前 HEAD：`62a64c307b6202888dee090099fbdf21aa003163`；文档同步产生后续 docs-only commits，CI 需与代码验证 SHA 分开记录
 - 本次记录同步仅更新文档，不改变后端代码
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
@@ -266,3 +266,34 @@
 ## 8. 阶段交接
 
 本阶段结束时按总计划第 12 节强制执行：回读 GitHub HEAD、最新 CI、更新总计划与本记录、写交接记录及新聊天提示。新会话必须重新读取仓库状态。当前阶段仍在进行中，不得将 PR-05 标记完成。
+
+
+## 9. 2026-12-03 文档同步记录（PR-05 仍进行中）
+
+### 第一批：统一架构和数据基线
+
+1. ADR-020：补充 PostgreSQL LISTEN/NOTIFY + Polling 首期实现边界；通知仅唤醒，Outbox 与数据库轮询承担可靠性。
+2. 整体架构方案：更新 PR-05 异步任务链路、独立 Worker/Dispatcher、PostgreSQL 通知和 SSE 逻辑架构；明确首期不依赖 Redis/Celery。
+3. 领域模型：补充 AITask / Attempt / TaskEvent / Outbox / Idempotency 的实际职责、字段和恢复语义。
+4. 字段字典：按当前 SQLAlchemy ORM / 0008 Migration 校准 AI Task、Attempt、Event、Outbox、Idempotency 字段、约束和索引。
+
+### 第二批：统一接口和实施设计
+
+5. 核心 API 契约：区分已实现事件名与未来建议事件名；补充 Last-Event-ID、SSE cursor、keep-alive、权限范围和当前未实现的 cursor-expired 边界。
+6. ORM/Alembic 实施拆分：修正实际迁移序列（0007_ai_config、0008_ai_tasks、0009_ai_config_permissions、0010_requirement_analysis_finalize），将 Testing migrations 标记为后续待规划；补充 Worker/Dispatcher 的 SKIP LOCKED、lease、LISTEN/NOTIFY + Polling、进程连接池边界。
+7. SecretStore 配置说明：校正 Provider Config / Adapter 已集成的现状，明确 keyring 支持不等于生产轮换流程已交付。
+8. 本地 Provider E2E：链接并界定一次本地真实 DeepSeek 成功路径记录；明确不是当前 HEAD 重跑或生产验收。
+
+### 第三批：故障恢复设计闭环
+
+9. Worker Runtime 文档新增故障恢复状态矩阵，分别描述 Outbox、AITask、Attempt、SSE 在通知丢失、Dispatcher/Worker 崩溃、Provider 错误、取消和客户端断线时的状态与恢复动作。
+10. 本记录和总计划同步本轮文档状态、CI 证据与未验证范围；PR-05 仍进行中。
+
+### 当前验证证据与限制
+
+- 最新成功 Backend CI 仍为 #47074820267，38 passed，精确验证代码 SHA 为 fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03；backend job success。
+- 当前 HEAD 在该代码验证 SHA 之后包含文档同步提交。GitHub 对当前 HEAD 的 commit status 在本轮初始核验时为 pending / total_count=0；不能把 #47074820267 说成当前文档 HEAD 的 CI。
+- 文档同步没有改变后端代码；文档更新提交本身尚需最终回读 HEAD 与最新 workflow，确认是否触发新的 CI。
+- 本轮新增/校准的文档不代表 PR-05 的生产密钥轮换、生产监控、OS 级强杀/容器重启、多 Worker 压测或 SSE 长连接负载验收已完成。
+
+PR-05 的剩余验收门槛仍以第 6、7 节为准；在所有适用门槛通过前不得标记完成。
