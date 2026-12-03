@@ -497,6 +497,12 @@ class TestPointVersion(Base):
             name="fk_test_point_versions_point_scope",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["created_by"],
+            ["users.id"],
+            name="fk_test_point_versions_created_by",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint("version_no >= 1", name="version_no_positive"),
         CheckConstraint(
             "length(content_sha256) = 64 AND content_sha256 !~ '[^0-9a-f]'",
