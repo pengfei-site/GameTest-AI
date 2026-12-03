@@ -502,7 +502,7 @@
 - 冻结 Provider / Model / Prompt、SecretStore、AITask / Attempt / TaskEvent / Outbox / Idempotency、Worker / Dispatcher、RequirementAnalysis 异步执行及 SSE 的功能范围；不再追加非阻塞功能、重复压力测试或架构扩展。
 - 冻结不是验收通过：PR-05 仍为进行中，不得关闭；下列真实未完成项保留为后续补验，不得写成已完成。
 - G5 遗留项按 PR-05 的实际验收依赖与部署成熟度安排补验；不得将其他阶段的建设工作登记为 PR-05 任务。
-- 只有修复 G5 已交付功能的明确缺陷、安全问题或 G6 实际阻塞时，才允许重新打开对应 G5 范围；须先说明原因并限定变更范围。
+- 只有修复 G5 已交付功能的明确缺陷、安全问题或下游集成中的实际阻塞时，才允许重新打开对应 G5 范围；须先说明原因并限定变更范围。
 
 ### 6.1 少量未完成的 G5 后端边界验证
 
@@ -550,6 +550,7 @@
 - 不重复运行第 4、5 节已有明确通过证据的测试。遗留补验只有在真实执行后，才可更新为已完成，并将证据补入第 5 节。
 - 每项遗留补验完成后更新本节状态及第 5 节证据；若涉及实现变更，再同步第 4 节和受影响的现有设计文档。
 - PR-05 保持进行中；G5 建设冻结不构成阶段验收通过或 PR 关闭依据。最终关闭仍按第 7 节及总计划第 12 节执行。
+
 ### 6.4 文档一致性与阶段收尾
 
 - **2026-12-04 一致性核验与文档校准已完成（docs-only）**：对照字段字典、整体架构、核心 API / 时序、OpenAPI、ORM / Alembic、SecretStore、Worker Runtime 和生产运行手册。修正字段字典的 Outbox 复合租户 FK、request_hash varchar(64) 与 0012 迁移总览；OpenAPI Task / TaskEvent 响应字段；需求分析异步时序路径及事务边界；整体架构中的 Provider / Prompt 物理表名。ORM、Alembic、SecretStore 和 Worker Runtime 的核心实现语义未要求改动。
