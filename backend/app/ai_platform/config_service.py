@@ -164,8 +164,6 @@ class AIConfigurationService:
             provider.credential_revocation_reason = reason.strip() if reason else None
             await self.session.commit()
             await self.session.refresh(provider)
-        else:
-            await self.session.rollback()
         return provider
 
     async def list_models(self, organization_id: UUID) -> list[AIModelConfig]:
