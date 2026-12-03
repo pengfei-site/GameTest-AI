@@ -4,13 +4,13 @@
 - 状态：进行中（Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、常驻 Worker / Dispatcher 和 SSE 首版均已交付；真实 Provider 生产验收、完整密钥轮换与生产监控仍待完成）
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
-- 最新 Backend CI 验收代码提交：`3bb55e8f53b541ccfcde52398758f1162d875373`
-- 最新 Backend CI：[#47090328503](https://github.com/pengfei-site/GameTest-AI/actions/runs/47090328503)，43 passed
+- 最新 Backend CI 验收代码提交：`bbb33ca465ba68aaa76d63b932231555d1be6e4d`
+- 最新 Backend CI：[#47090878635](https://github.com/pengfei-site/GameTest-AI/actions/runs/47090878635)，43 passed
 - 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限和多 Dispatcher 并发领取验证；历史 CI 与精确 SHA 见第 5 节
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`
-- 代码验证基准 HEAD：`3bb55e8f53b541ccfcde52398758f1162d875373`（Backend CI #47090328503）
+- 代码验证基准 HEAD：`bbb33ca465ba68aaa76d63b932231555d1be6e4d`（Backend CI #47090878635）
 - 文档同步开始前 HEAD：`62a64c307b6202888dee090099fbdf21aa003163`；文档同步产生后续 docs-only commits，CI 需与代码验证 SHA 分开记录
-- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；新增 OS 子进程 SIGKILL 后 Attempt lease 回收、8 Worker 同任务竞争及 8 Worker 并行领取测试。Backend CI 43 passed，OpenAPI Contract CI success。最新文档提交晚于代码 CI SHA，当前分支 HEAD 仍需重新核对
+- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；新增 OS 子进程 SIGKILL 后 Attempt lease 回收、8 Worker 同任务竞争、8 Worker 并行领取及 Outbox 重复发布后的 Worker 单次 claim 测试。Backend CI 43 passed，OpenAPI Contract CI success。最新文档提交晚于代码 CI SHA，当前分支 HEAD 仍需重新核对
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
 ## 1. 阶段目标
@@ -245,7 +245,7 @@
 1. 在生产/部署配置的安全环境补充真实 Provider 端点验收，验证认证失败、限流、超时和网络重试；本地 Compose 环境已完成一次 DeepSeek 正常请求 E2E，不重复计作生产验收。
 2. 在目标环境部署 Prometheus Server，配置 scrape token、网络隔离、告警规则和通知渠道；代码已提供 Worker 进程心跳与数据库指标端点，但生产阈值、Provider 错误率/SSE 连接指标和告警联调仍需完成。
 3. 在真实部署环境执行 SecretStore 多版本密钥轮换、旧 key 移除、Provider 控制台凭据撤销与数据库灾备恢复演练；代码层 revoke/rotate 控制面已实现，需完成运维验收。
-4. 在现有 Dispatcher 行锁/活动 lease 并发测试、claim 后进程中断模拟和最大领取次数测试基础上，继续完成独立 OS 进程强杀/容器重启、多 Worker 任务领取压力、真实重复投递及完整 retry/backoff 故障注入。
+4. 在现有 Dispatcher 行锁/活动 lease 并发测试、OS 子进程强杀后 Attempt lease 恢复、8 Worker 并发领取和重复 Outbox publish 后 Worker 单次 claim 测试基础上，继续完成 Docker 容器重启、多 Worker 高并发压力、真实 PostgreSQL LISTEN/NOTIFY listener 重复投递端到端和完整 retry/backoff 故障注入。
 5. 完成 SSE 客户端断线重连、Last-Event-ID 恢复、长连接资源回收和负载测试。
 6. 完成 PR-05 字段字典、架构/时序图、生产运行手册和阶段验收；在上述门槛通过前不将 PR-05 标记完成。
 
@@ -378,3 +378,12 @@ PR-05 的剩余验收门槛仍以第 6、7 节为准；在所有适用门槛通�
 - 新增 8 个 Worker 同时竞争同一 AITask 的测试，断言只有一个 Worker 能创建 running Attempt，其他 Worker 均未领取成功。
 - 新增 8 个 Worker 并行领取 8 个独立 AITask 的测试，断言所有 task_id 唯一覆盖、每个任务仅创建一个 Attempt。
 - 两组测试验证 PostgreSQL SKIP LOCKED + task status / active Attempt 约束的并发领取行为；这属于小规模并发正确性测试，不代表高并发吞吐、长时间 soak 或多容器压力验收。
+
+
+## 13. Outbox 重复发布与 Worker 幂等领取验证（2026-12-03）
+
+- 新增故障注入：Dispatcher 第一次 claim Outbox 后调用 Publisher；Publisher 模拟通知已发出并触发 Worker claim，随后抛出 SystemExit，模拟 Dispatcher 在确认 dispatched 前进程崩溃。
+- 测试将 Outbox lease_until 设置为过期后再次运行 Dispatcher，第二次 Publisher 再次发布同一 task_id。
+- 第二次 Worker claim 因 AITask 已是 running 返回 None；数据库最终只有一个 Attempt，Outbox attempt_count=2 且 status=dispatched。
+- 该测试证明 at-least-once 重复发布下 Worker 的状态机领取幂等性；当前仍使用测试 Publisher 触发 claim，真实 Postgres LISTEN/NOTIFY listener 断线/重复通知端到端测试和容器重启仍待完成。
+- Backend CI [#47090878635](https://github.com/pengfei-site/GameTest-AI/actions/runs/47090878635) success，验证 SHA `bbb33ca465ba68aaa76d63b932231555d1be6e4d`，pytest **43 passed**。
