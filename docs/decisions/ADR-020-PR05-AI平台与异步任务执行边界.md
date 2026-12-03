@@ -74,3 +74,17 @@ PR-04 已交付需求文档、版本、分析快照和澄清事件。分析记�
 - 密钥丢失意味着对应密文不可恢复；部署必须备份/托管主密钥并制定轮换演练。
 - Migration 采用向前兼容的新增表/外键；先创建 AI 表，再为 PR-04 引用增加 FK。回滚代码前不得删除已被任务引用的配置或 Prompt Version。
 - 不迁移旧 SQLite，不引入 Reviewer/审核状态，不修改 release/v2.0.0。
+
+
+### 7. 首期 PostgreSQL LISTEN/NOTIFY + Polling 实现边界（2026-12-03 实施校准）
+
+- 首期不引入 Redis/Celery 作为任务投递的必要依赖。PostgreSQL 是 AITask、TaskEvent、OutboxEvent 的持久化事实来源；Outbox 行是待投递工作的可靠记录。
+- Dispatcher 通过数据库轮询领取 pending 或 lease 已过期的 OutboxEvent，使用事务内行锁与 `FOR UPDATE SKIP LOCKED` 完成 claim，并在提交 lease 后、数据库事务之外执行 Publisher。
+- 首期 Publisher 使用 PostgreSQL `pg_notify('gametest_ai_task_ready', ...)` 发出轻量唤醒信号。通知 payload 只用于提示 Worker 有工作可检查，不承载任务正文、凭据或权威状态，也不作为可靠消息队列。
+- Worker 使用专用 PostgreSQL LISTEN 连接接收通知；通知到达后提前唤醒任务检查循环。Worker 同时保留按 `AI_WORKER_POLL_INTERVAL_SECONDS` 进行的数据库轮询，因此通知丢失、监听断线或数据库连接重建不会导致任务永久丢失。
+- LISTEN/NOTIFY 是低延迟优化，不是持久化、确认、重放或 exactly-once 机制。任务执行仍以 AITask 状态、Attempt 活动唯一约束、lease/heartbeat 和 TaskEvent 为准；重复通知/重复投递必须安全。
+- Dispatcher 自身通过 `AI_OUTBOX_POLL_INTERVAL_SECONDS` 轮询 Outbox；Worker 的 LISTEN 监听不替代 Dispatcher 轮询，也不负责 Outbox 状态推进。
+- 连接断开后 listener 自动重连；重连后仍由 Worker 的数据库轮询补齐监听期间错过的唤醒。进程中断后的恢复依靠 Outbox lease 到期重领及 Attempt lease 到期回收。
+- PostgreSQL channel 名称、通知 payload 格式属于内部基础设施实现，不构成公开 API 契约。首期仅面向当前 PostgreSQL 部署；未来如引入 Redis、Celery 或外部消息代理，必须通过 ADR 评估，不得改变 Outbox 原子提交与消费者幂等语义。
+
+本节是首期已实现边界；生产环境独立进程强杀/容器重启、多 Worker 压力、生产监控和告警仍按 PR-05 验收记录列为待验证事项。
