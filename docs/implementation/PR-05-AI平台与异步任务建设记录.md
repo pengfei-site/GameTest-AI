@@ -459,7 +459,7 @@
 - 分支：`refactor/v2.0.0-architecture`
 - 阶段：G5 / PR-05 AI Platform & Async Tasks
 - 状态：**进行中，不得关闭**
-- 本轮代码提交后、文档同步前分支 HEAD：`3c9fd1768b928696018fb4468fb40be1bdeb4ac3`（CI 自动格式化提交；本次后续提交均为 docs-only）。
+- 本轮代码提交后分支 HEAD：`3c9fd1768b928696018fb4468fb40be1bdeb4ac3`（CI 自动格式化提交）。本轮文档同步前 HEAD：`f260a2338b797ffbb308418c22c95b91c67ae5fd`；本记录本次更新将产生后续 docs-only commit，最终 HEAD 必须重新回读。
 - 最新代码验证基准：`3c9fd1768b928696018fb4468fb40be1bdeb4ac3`；Backend CI #47101274521 的触发 SHA 为 `11fc2e7a9b89b704ad68b0c6ad949b34addc23a6`。
 - Backend CI：[#47101274521](https://github.com/pengfei-site/GameTest-AI/actions/runs/47101274521)，success；主测试集 43 passed / 1 skipped，完整 Attempt lease timeout + Docker Worker 恢复 E2E 1 passed in 41.84s。Ruff format/check、Ruff、mypy、Alembic upgrade/重复 upgrade/check 均通过。
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success；验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。
@@ -491,6 +491,6 @@
 >
 > 当前仍处于 G5 / PR-05，必须保持进行中，不得标记完成。完整 Attempt lease timeout 已有 Backend CI #47101274521 的真实时间等待 E2E 证据；Outbox lease 完整等待仍未覆盖。核心不变量：PostgreSQL 是 AITask、Attempt、TaskEvent、OutboxEvent 的持久化事实来源；AITask.status 是执行状态权威；每次重试创建新 Attempt；TaskEvent append-only；Outbox 与任务创建同事务；Dispatcher 至少一次投递；LISTEN/NOTIFY 只用于唤醒，数据库 polling 是可靠回退；SSE 与 Worker 通知通道相互独立。
 >
-> 已完成 Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、Worker / Dispatcher、SSE 首版、多版本 SecretStore keyring / re-encryption / credential revoke、Worker heartbeat / metrics endpoint，以及 OS SIGKILL、8 Worker 小规模并发、Outbox duplicate publish 幂等、Docker 容器替换恢复、PostgreSQL listener 断线重连和重复通知测试。Docker/OS 强杀测试通过推进数据库时间模拟 lease 到期，不代表完整 lease timeout。
+> 已完成 Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、Worker / Dispatcher、SSE 首版、多版本 SecretStore keyring / re-encryption / credential revoke、Worker heartbeat / metrics endpoint，以及 OS SIGKILL、8 Worker 小规模并发、Outbox duplicate publish 幂等、Docker 容器替换恢复、PostgreSQL listener 断线重连和重复通知测试。Attempt lease 完整 30 秒周期真实等待及自动回收已由 Backend CI #47101274521 覆盖；Outbox lease 到期仍通过数据库时间推进模拟，尚未等待完整 Outbox lease 周期。
 >
-> 下一步优先实现 Dispatcher 发布后崩溃 + Outbox lease 到期重发 + 真实 listener 联合 E2E，然后完成完整 lease 等待、多 Worker 高并发压力 / soak、Prometheus 告警联调、生产密钥轮换和灾备演练、真实 Provider 生产验收及 SSE 长连接负载测试。每次代码/测试结果变更都同步本实施记录和受影响文档。阶段结束时严格执行总计划第 12 节：重新读取 HEAD 和最新 CI，更新总计划与本记录，并在本记录第 8 节更新交接摘要和下一聊天提示。
+> 下一步按第 6 节推进多 Worker 高并发压力 / soak，重点验证多副本长时间运行、吞吐和 lease 恢复竞争；随后完成 Prometheus 告警联调、生产密钥轮换和灾备演练、真实 Provider 生产验收及 SSE 长连接负载测试。每次代码/测试结果变更都同步本实施记录和受影响文档。阶段结束时严格执行总计划第 12 节：重新读取 HEAD 和最新 CI，更新总计划与本记录，并在本记录第 8 节更新交接摘要和下一聊天提示。
