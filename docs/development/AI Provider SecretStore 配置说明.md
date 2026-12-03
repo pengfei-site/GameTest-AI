@@ -24,7 +24,7 @@ python -c "import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)
 
 ## 密钥轮换
 
-`AESGCMSecretStore` 支持传入多个 key version 的 keyring，并以 active key version 加密新数据。轮换期间保留旧 key version 用于读取历史密文；完成重加密与核验后，才可从部署密钥管理中撤销旧密钥。当前 Settings 工厂首期只装载活动密钥；生产轮换流程接入多版本部署密钥注入前，必须单独完成运维流程与演练。
+`AESGCMSecretStore` 支持传入多个 key version 的 keyring，并以 active key version 加密新数据。轮换期间保留旧 key version 用于读取历史密文；完成重加密与核验后，才可从部署密钥管理中撤销旧密钥。当前 Settings 已支持通过 `AI_SECRET_ENCRYPTION_KEYRING` 装载多个 key version，并由 `AI_SECRET_ENCRYPTION_KEY_VERSION` 指定活动写入版本；生产多实例密钥轮换、旧 key 移除和灾备恢复仍必须单独完成运维演练。
 
 ## 多版本密钥部署与轮换
 
