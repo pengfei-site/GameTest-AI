@@ -31,6 +31,9 @@ API 与 Worker 都需要数据库连接和相同的 SecretStore 解密密钥。W
 | `AI_WORKER_LEASE_SECONDS` | `90` | Attempt lease 时长 |
 | `AI_WORKER_MAX_ATTEMPTS` | `5` | 单任务最大执行次数 |
 | `AI_OUTBOX_POLL_INTERVAL_SECONDS` | `1` | Outbox dispatcher 轮询间隔 |
+| `AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS` | `10` | Worker 进程级心跳写入间隔 |
+| `AI_WORKER_PROCESS_HEARTBEAT_STALE_SECONDS` | `45` | 判定 Worker 心跳过期的阈值 |
+| `AI_METRICS_TOKEN` | 必填（启用指标端点时） | 内部 Prometheus scrape token；通过 X-Metrics-Token Header 传递 |
 
 密钥必须由部署 Secret Manager 注入，不写入镜像、代码仓库、日志或任务快照。Provider API Key 由 AES-GCM SecretStore 加密存储；Worker 仅在调用期间解密到内存。部署时先执行 Alembic migration，再启动 API 和 Worker。
 
@@ -84,7 +87,7 @@ uv run python -m app.ai_platform.worker_process
 
 日志只记录 worker_id、task_id、错误码和进程生命周期信息；禁止记录 Prompt 原文、需求文档内容、Authorization Header、API Key、加密密文或 Provider 原始错误响应。
 
-建议监控以下数据库指标：
+建议通过 Prometheus 抓取内部指标端点，并结合以下 SQL 手工排障：
 
 ```sql
 SELECT status, count(*)
@@ -108,7 +111,9 @@ WHERE status = 'queued'
   AND available_at < now() - interval '5 minutes';
 ```
 
-建议告警：queued backlog 持续增长、最老 queued task 超过业务 SLA、expired running attempts 持续不归零、Outbox failed 数量大于零、Worker heartbeat 长时间未更新、Provider 认证错误或限流错误突增。
+端点导出 `gametest_ai_tasks`（task_type/status）、`gametest_ai_outbox_events`（status）、`gametest_ai_oldest_queued_task_age_seconds`、`gametest_ai_expired_attempt_leases`、`gametest_ai_revoked_provider_credentials`、`gametest_ai_worker_up` 和 `gametest_ai_worker_last_seen_timestamp_seconds`。Worker 进程级心跳持久化于 `ai_worker_heartbeats`，与 Attempt heartbeat 分开；SIGTERM 时会在当前任务 drain 完成后标记 stopped，强杀时保留最后心跳并由 stale 阈值判定 down。
+
+建议告警：queued backlog 持续增长、最老 queued task 超过业务 SLA、expired running attempts 持续不归零、Outbox failed 数量大于零、Worker up=0、Provider 认证错误或限流错误突增。Prometheus Server、告警规则和通知渠道仍需在部署环境配置。
 
 ## Outbox 投递次数、Lease 恢复与并发语义
 
@@ -138,7 +143,7 @@ Outbox Dispatcher 的 attempt_count 以领取次数（claim）计数，而不是
 
 ## 当前边界
 
-本运行入口首期接通 RequirementAnalysis + OpenAI-compatible Chat Completions。尚未接入外部消息代理、Prometheus 指标端点、自动密钥轮换/凭据撤销控制面或多 Provider 专用协议。当前监控依赖结构化日志和 PostgreSQL 查询。生产启用前需配置真实 Provider 凭据，并执行一次端到端调用、故障注入和密钥灾备演练。
+本运行入口首期接通 RequirementAnalysis + OpenAI-compatible Chat Completions。尚未接入外部消息代理、Prometheus Server/告警规则、供应商侧自动撤销 API 或多 Provider 专用协议。生产启用前需配置真实 Provider 凭据，并执行端到端调用、故障注入和密钥灾备演练。
 
 ## 故障恢复状态矩阵（2026-12-03）
 
