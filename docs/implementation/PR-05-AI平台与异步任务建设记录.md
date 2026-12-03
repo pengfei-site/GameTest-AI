@@ -577,41 +577,33 @@
 
 ## 8. 阶段交接与新聊天启动提示
 
-> 本节是 PR-05 当前唯一的交接记录和新会话入口。阶段交接与实施事实统一维护在本文件，避免把“已交付记录”和“交接记录”拆成两份互相漂移的文档。
+> 本节仅记录 PR-05 / G5 自身的交接状态与后续恢复入口。其他阶段和 PR 的实施过程、任务清单及交付证据由对应 PR 文档独立维护。
 
 ### 8.1 当前交接快照
-
-- 本次一致性校准的提交前核对基线：分支 HEAD 为 `9c90d3580d9a49e1ca3bb61d53c81df4b4477782`。此前四份既有文档的 docs-only 提交依次为字段字典 `4a210ba4f1cf68bfac6b33ae0437ab6ebc9790c0`、OpenAPI `a6207f1c4ebc663cfe0c88986f1b7a00c2cccf17`、核心 API / 时序 `f1aa3f112c9ad85817cd639c39f09236fecbd2c9`、整体架构 `9c90d3580d9a49e1ca3bb61d53c81df4b4477782`。本记录随后提交；最终 HEAD 必须以 GitHub 实时分支查询为准。所有提交均为 docs-only，不代表 Backend CI / OpenAPI CI 已对这些文档提交执行。
-- 本次调整仅修改现有 PR-05 实施记录与 V2.0 总计划；未修改代码、未启动测试、未新增文档。MVP Demo 是当前优先交付目标；PR-05 仍进行中，MVP 达成不自动关闭 PR-05。
 
 - 项目：GameTest AI V2.0.0
 - 仓库：`pengfei-site/GameTest-AI`
 - 分支：`refactor/v2.0.0-architecture`
+- 本次整理前实时 HEAD：`cf4021d64dfa63694bf654eb07d890b45634361e`
+- 本次整理前 PR-05 文档 blob：`55417dc00f8ebdbd089a5de4721c3ee1f648d6ce`
 - 阶段：G5 / PR-05 AI Platform & Async Tasks
-- 状态：**G5 建设冻结，PR-05 仍进行中且不得关闭**；下一步按总计划进入 G6 / PR-06 测试点建设。Outbox lease 完整周期真实等待、SSE 客户端断线恢复与资源回收及生产化事项均作为 G5 后续补验保留在第 6 节，不作为当前 G6 主线任务。
-- 连接池专项 Backend CI #47136147350 success（head_sha=a76eddbe5fb8e5b3358db838061fea0bfeb1c472；45 passed / 2 skipped；Docker Recovery E2E 1 passed）。同时故障 Soak #47137774879 success（head_sha=621a76699b3b20f3d30ed877870c84a3f6bdc6a0；6 Worker × 300 秒；3 个 Worker 容器同时 SIGKILL；600/600 Task succeeded、602/602 Outbox dispatched；最长恢复 39.815 秒、故障窗口吞吐 2.21 tasks/s）。
-- 文档同步后分支 HEAD 为 docs-only 提交；当前高内存 Worker Docker Soak 的 head_sha 是 986f151981dd85a77cd4cdd84d25495611b73372，不等于 docs-only HEAD。必须区分代码验证 SHA 与文档 HEAD，并在新会话重新读取实时状态。
-- 最新 Backend CI：[#47140339315](https://github.com/pengfei-site/GameTest-AI/actions/runs/47140339315)，success，head_sha=95f7ccc0fcc9b80f447982af450dd68f916de006，45 passed / 2 skipped，新增连接池饱和测试通过；Docker Worker Recovery E2E 1 passed。
-- 已完成 CPU 高负载 / 故障吞吐 Soak：[#47121838245](https://github.com/pengfei-site/GameTest-AI/actions/runs/47121838245)，success，head_sha=66fb57d9d3680147b9d9f51c6a3de6d032eac617；内存峰值 39.20%，未达到高内存阈值。
-- CPU / 内存双资源压力 Worker Docker Soak：[#47124097376](https://github.com/pengfei-site/GameTest-AI/actions/runs/47124097376)，success，head_sha=986f151981dd85a77cd4cdd84d25495611b73372；使用 320 MiB 压力内存，CPU quota 利用率峰值 96.24%、内存峰值 76.81%，通过 70% 双资源阈值。
-- 三 Worker 同时故障 Soak：[#47137774879](https://github.com/pengfei-site/GameTest-AI/actions/runs/47137774879)，success；6 个独立 Docker Worker × 300 秒，单次注入同时强杀 3 个 Worker 容器；至少 2 个 Attempt 经真实 lease timeout 后创建新 Attempt，600/600 Task succeeded、602/602 Outbox dispatched、最长故障任务恢复 39.815 秒，故障窗口吞吐 2.21 tasks/s。
-- 既有 600 秒多进程基线 Worker Docker Soak：[#47112964974](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964974)，success；6 个独立 Docker Worker / OS 进程持续 600 秒，2400 Task 全成功，单容器强杀/替换恢复成功；2401 Outbox 全部 dispatched，P95 claim 196 ms、P99 247 ms、P95 end-to-end 579 ms，数据库连接峰值 25。该轮资源采样未达到饱和。
-- 先前 Attempt lease 真实等待证据仍为 Backend CI [#47101274521](https://github.com/pengfei-site/GameTest-AI/actions/runs/47101274521)，success；Docker E2E 1 passed in 41.84s。OpenAPI Contract CI [#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success。
-- OpenAPI Contract CI 最新成功：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`；当前 HEAD 的 OpenAPI 文件 blob SHA 与该验证提交一致（`f060b62856c732cbf5f91b67dd8c3e96f110f813`），本次无新 OpenAPI workflow run。
-- 重要可信度边界：以上 CI 验证代码 SHA，不代表后续 docs-only HEAD 本身运行过 CI。新会话必须重新读取分支 HEAD、最近提交、文件变更和最新 workflow，不得沿用本节 SHA 作为实时状态。
+- 状态：**G5 建设冻结，PR-05 仍进行中且不得关闭**。第 6 节是 PR-05 唯一遗留事项清单；第 7 节定义 PR-05 阶段验收门槛。
+- 代码验证证据以第 5 节列明的 workflow 与各自 head_sha 为准。历史 Backend CI / OpenAPI CI 不代表本次文档整理提交运行过 CI。
+- 本次整理范围限定为 PR-05 文档内部：清理跨 PR 的实施安排，明确 PR-05 遗留项和关闭门槛；不修改业务代码、测试代码、其他 PR 文档或总计划，不运行测试。
+- 本次提交后的分支 HEAD 与文件 blob SHA 应在提交后重新读取并记录；不得沿用本快照中的提交前 SHA 作为最新状态。
 
-### 8.2 新聊天启动提示
+### 8.2 PR-05 后续恢复提示
 
-在同一 Project 中开启新聊天后，复制以下提示：
+若后续需要继续处理 PR-05 / G5 遗留事项，在同一 Project 开启新聊天后使用以下提示：
 
-> 继续 GameTest AI V2.0.0 项目。请先读取当前 Project 历史和 GitHub 仓库 pengfei-site/GameTest-AI，核对分支 refactor/v2.0.0-architecture 的最新 HEAD、最近提交、文件变更、Backend CI 和 OpenAPI CI；不要信任本提示或历史记录中的 SHA，必须重新核对 workflow 的 head_sha 是否等于当前 HEAD。
+> 继续 GameTest AI V2.0.0 的 PR-05 / G5 工作。请先读取当前 Project 历史和 GitHub 仓库 `pengfei-site/GameTest-AI`，核对分支 `refactor/v2.0.0-architecture` 的最新 HEAD、最近提交、PR-05 文档变更及相关 Backend CI / OpenAPI CI；不要信任提示或历史记录中的 SHA，必须重新核对 workflow 的 head_sha。
 >
-> 当前状态为 **G5 / PR-05 建设冻结，下一步推进 G6 / PR-06 测试点建设**；工程工作流和文档纪律不变。先阅读 docs/V2.0 实际建设总计划与交付管理规范.md 第 1、3、11、12 节，以及 docs/implementation/PR-05-AI平台与异步任务建设记录.md 第 1～8 节；再核对 ADR-020、整体架构、领域模型、字段字典、核心 API 契约、ORM/Alembic 拆分、SecretStore、local Provider E2E 和 Worker Runtime 文档。PR-05 的实施、唯一待办清单、阶段交接和新聊天提示统一以 PR-05-AI平台与异步任务建设记录.md 为准，不新建重复清单或交接文件。
+> 当前 PR-05 状态为 **G5 建设冻结、PR-05 仍进行中且不得关闭**。先阅读 `docs/implementation/PR-05-AI平台与异步任务建设记录.md` 第 1～8 节及总计划中 PR-05 的阶段要求，再按需核对 ADR-020、整体架构、领域模型、字段字典、核心 API 契约、ORM/Alembic、SecretStore、Provider E2E 和 Worker Runtime 文档。
 >
-> 当前仍处于 G5 / PR-05，必须保持进行中，不得标记完成。当前 G5 / PR-05 基础功能建设已冻结，不再追加 G5 功能或非必要压力测试；G5 仍未完成最终阶段验收，PR-05 不得关闭。下一步按总计划 G6 / PR-06 建设 TestPoint batch/point/version、上下文快照、Validator、生成门禁与 P0 Service。Outbox lease 完整周期真实等待、SSE 客户端断线恢复/资源回收及生产化项目保留为 G5 后续补验，不要把它们误当作 G6 测试点领域建设。
+> 第 6 节是 PR-05 / G5 唯一遗留事项清单：Outbox lease 完整周期真实等待、SSE 客户端断线恢复与资源回收，以及 PostgreSQL 全局连接容量组合 Soak、Prometheus 生产联调、SecretStore 生产轮换/灾备、Provider 生产故障矩阵、SSE 并发容量。逐项区分已完成证据、未完成内容和实际补验结果；不得把模拟时间推进描述为真实等待，不得把本地 Provider E2E 描述为生产验收，也不得将未执行事项标记为完成。
 >
-> 第 6 节是 PR-05 / G5 唯一遗留事项清单。G5 建设已冻结，下一步按总计划 G6 / PR-06 推进测试点领域建设；Outbox lease 完整周期真实等待、SSE 客户端断线恢复与资源回收，以及全局 DB 连接容量、Prometheus、SecretStore 生产轮换/灾备、Provider 生产故障矩阵和 SSE 容量均是 G5 后续补验，不得标记完成。除非 G6 出现明确依赖或缺陷，不得重新打开 G5 建设范围。
+> 未经明确要求，不重新打开 G5 功能建设，不重复运行已有通过测试，不修改其他 PR 的实施文档，不新建平行计划/交接文件。若确有 PR-05 缺陷、安全问题或必要遗留补验，先确认范围，再实施并同步本记录第 4、5、6、7、8 节及受影响的既有文档。
 >
-> MVP 不得破坏既有不变量：PostgreSQL 是 AITask、Attempt、TaskEvent、OutboxEvent 的持久化事实来源；AITask.status 是执行状态权威；每次重试创建新 Attempt；TaskEvent append-only；Outbox 与任务创建同事务；Dispatcher 至少一次投递；LISTEN/NOTIFY 只用于唤醒，数据库 polling 是可靠回退；SSE 与 Worker 通知通道相互独立；需求澄清 P0 门禁、租户隔离和幂等语义保持有效。
+> 不变量必须保持：PostgreSQL 是 AITask、Attempt、TaskEvent、OutboxEvent 的持久化事实来源；AITask.status 是执行状态权威；每次重试创建新 Attempt；TaskEvent append-only；Outbox 与任务创建同事务；Dispatcher 至少一次投递；LISTEN/NOTIFY 只用于唤醒，数据库 polling 是可靠回退；SSE 与 Worker 通知通道相互独立；需求澄清 P0 门禁、租户隔离和幂等语义保持有效。
 >
-> 每次代码/测试/部署实施前先确定现有文档位置；实施或验证后立即同步第 4、5、6、7、8 节和受影响的现有文档；每次提交后核对代码 diff、文档 diff、GitHub HEAD 和 workflow。第 6 节仍是唯一待办权威清单。不得为 MVP 新建平行的计划/交接文档，不得把延期写成完成。MVP Demo 达成不等于 PR-05 完成；PR-05 关闭仍须满足第 7.2 节及总计划第 12 节。
+> 每次提交后核对代码 diff、文档 diff、GitHub HEAD 和 workflow。PR-05 关闭必须满足第 7 节及总计划第 12 节；G5 建设冻结不等于阶段验收通过。
