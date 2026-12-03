@@ -177,3 +177,12 @@ Outbox Dispatcher 的 attempt_count 以领取次数（claim）计数，而不是
 Backend CI #47089702582 已通过 OS 子进程级 Worker 崩溃测试：子进程独立连接 PostgreSQL 并 claim 指定 AITask，父进程确认 task_id / attempt_id 后 SIGKILL 子进程；父进程将 Attempt heartbeat_at / lease_until 回拨为过期，再执行 recover_expired_leases。验证 Attempt 进入 failed / WORKER_LEASE_EXPIRED、AITask 回到 queued、追加 task.lease_expired 并创建 task.retry.1 Outbox。
 
 同一 CI 还验证 Worker 进程 heartbeat 在 SIGKILL 后保持最后 active 记录，由 stale 阈值导出 worker_up=0。尚未验证容器编排器重启、实际等待完整 lease 秒数和多副本同时恢复。
+
+## 多 Worker 并发领取测试（2026-12-03）
+
+Backend CI #47090328503 新增两组 PostgreSQL 并发测试：
+
+1. 8 个 Worker 同时竞争同一个 queued AITask，只有一个 Worker 成功创建 running Attempt，其余均未领取成功。
+2. 8 个 Worker 并行领取 8 个独立 AITask，所有 task_id 唯一覆盖，每个任务仅创建一个 Attempt。
+
+该结果验证小规模并发正确性，不代表高吞吐压力、长时间 soak、多容器编排或生产容量验收。
