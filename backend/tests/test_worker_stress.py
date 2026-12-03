@@ -15,6 +15,7 @@ from app.ai_platform.models import (
     AITask,
     AITaskAttempt,
     AITaskEvent,
+    OutboxEvent,
     PromptTemplate,
     PromptVersion,
 )
@@ -174,15 +175,9 @@ async def test_multi_worker_concurrent_claim_soak() -> None:
                 ).all()
             )
             outbox_count = await session.scalar(
-                select(func.count()).select_from(
-                    select(AITask.id)
-                    .join(
-                        AITaskAttempt,
-                        AITaskAttempt.task_id == AITask.id,
-                    )
-                    .where(AITask.id.in_(task_ids))
-                    .subquery()
-                )
+                select(func.count())
+                .select_from(OutboxEvent)
+                .where(OutboxEvent.task_id.in_(task_ids))
             )
 
         assert len(tasks) == task_count
