@@ -391,18 +391,6 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                     delete(IdempotencyRecord).where(IdempotencyRecord.resource_id == task_id)
                 )
                 await session.execute(delete(AITask).where(AITask.id == task_id))
-                await session.execute(delete(PromptVersion).where(PromptVersion.id == prompt_id))
-                await session.execute(
-                    delete(PromptTemplate).where(PromptTemplate.id == template.id)
-                )
-                await session.execute(delete(AIModelConfig).where(AIModelConfig.id == model_id))
-                await session.execute(
-                    delete(AIProviderConfig).where(AIProviderConfig.id == provider_id)
-                )
-                await session.execute(
-                    delete(Organization).where(Organization.id == organization_id)
-                )
-                await session.execute(delete(User).where(User.id == user_id))
                 await session.execute(
                     delete(AIWorkerHeartbeat).where(AIWorkerHeartbeat.worker_id == worker_id)
                 )
