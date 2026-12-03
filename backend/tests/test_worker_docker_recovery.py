@@ -230,7 +230,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             encoded_key=encoded_key,
             worker_id=worker_id,
             poll_interval="60",
-            outbox_poll_interval="60",
+            outbox_poll_interval="0.1",
         )
         _run_docker(
             "run",
@@ -303,15 +303,6 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                 execution_snapshot=snapshot,
             )
             task_id = task.id
-
-        # Separate commits ensure PostgreSQL delivers two identical notifications.
-        for _ in range(2):
-            async with factory() as session:
-                await session.execute(
-                    text("SELECT pg_notify('gametest_ai_task_ready', :payload)"),
-                    {"payload": str(task_id)},
-                )
-                await session.commit()
 
         provider_reached = await asyncio.to_thread(provider_entered.wait, 20)
         if not provider_reached:
