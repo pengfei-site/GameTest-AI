@@ -159,7 +159,8 @@ class TestPointGenerationService:
                 detail={
                     "code": "UNRESOLVED_QUESTIONS",
                     "message": (
-                        "All clarification questions must be resolved before TestPoint generation"
+                        "All clarification questions must be resolved "
+                            "before TestPoint generation"
                     ),
                     "analysis_id": str(analysis.id),
                     "unresolved_count": len(pending),
@@ -185,7 +186,8 @@ class TestPointGenerationService:
                     detail={
                         "code": "UNRESOLVED_QUESTIONS",
                         "message": (
-                            "All clarification questions must be resolved before TestPoint generation"
+                            "All clarification questions must be resolved "
+                            "before TestPoint generation"
                         ),
                         "analysis_id": str(analysis.id),
                         "unresolved_count": 1,
