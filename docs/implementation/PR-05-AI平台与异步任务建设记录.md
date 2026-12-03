@@ -1,16 +1,16 @@
 # PR-05：AI Platform / Async Tasks 实施记录
 
 - 阶段：G5
-- 状态：进行中（Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、常驻 Worker / Dispatcher、SSE 首版及 Docker Worker + PostgreSQL LISTEN/NOTIFY 联合故障恢复 E2E 均已交付；真实 Provider 生产验收、完整密钥轮换、生产监控、完整 lease 等待、真实 Dispatcher 重复发布端到端和压力测试仍待完成）
+- 状态：进行中（Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、常驻 Worker / Dispatcher、SSE 首版及 Docker Worker + PostgreSQL LISTEN/NOTIFY + Dispatcher 崩溃重发联合故障恢复 E2E 均已交付；真实 Provider 生产验收、完整密钥轮换、生产监控、完整 Attempt lease 等待和高并发压力测试仍待完成）
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
-- 最新 Backend CI 验收代码提交：`862cc26a41a4eaaeff6f32de8c2a3d33a8af23ae`
-- 最新 Backend CI：[#47094222326](https://github.com/pengfei-site/GameTest-AI/actions/runs/47094222326)，success；主测试集 43 passed / 1 skipped，Docker + LISTEN/NOTIFY 联合 E2E 1 passed（10.25s）
-- 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限、多 Dispatcher 并发领取，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线重连和重复通知联合验证；历史 CI 与精确 SHA 见第 5 节
+- 最新 Backend CI 验收代码提交：`67244d9aff86a784e7c61ed445312c2262f41615`
+- 最新 Backend CI：[#47099053124](https://github.com/pengfei-site/GameTest-AI/actions/runs/47099053124)，success；验证 SHA `67244d9aff86a784e7c61ed445312c2262f41615`；主测试集 43 passed / 1 skipped，Dispatcher 崩溃重发 + Docker Worker / LISTEN/NOTIFY 联合 E2E 1 passed（12.39s）
+- 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限、多 Dispatcher 并发领取，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线重连、Dispatcher 发布后崩溃与 Outbox lease 到期重发联合验证；历史 CI 与精确 SHA 见第 5 节
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`
-- 代码验证基准 HEAD：`862cc26a41a4eaaeff6f32de8c2a3d33a8af23ae`（Backend CI #47094222326；workflow 触发 SHA 为 `5fa0a183b69fe520c8f8cc67f020d0c6b4555fa5`，CI 自动格式化产生上述最终代码提交；后续 docs-only 文档更新不改变代码验证基准）
+- 代码验证基准 HEAD：`67244d9aff86a784e7c61ed445312c2262f41615`（Backend CI #47099053124 直接验证该 SHA；后续 docs-only 文档更新不改变代码验证基准）
 - 文档同步开始前 HEAD：`62a64c307b6202888dee090099fbdf21aa003163`；文档同步产生后续 docs-only commits，CI 需与代码验证 SHA 分开记录
-- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；新增 OS 子进程 SIGKILL 后 Attempt lease 回收、8 Worker 同任务竞争、8 Worker 并行领取、Outbox 重复发布后的 Worker 单次 claim，以及 Docker Worker + PostgreSQL LISTEN/NOTIFY 联合故障恢复 E2E。Backend CI #47094222326 success：主测试集 43 passed / 1 skipped，Docker E2E 1 passed in 10.25s。OpenAPI Contract CI success。本文件后续 docs-only 更新不改变代码验证 SHA；不得将代码 CI 误称为对文档提交本身的 CI 验收。
+- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration，以及 Worker 进程心跳、Token 保护的 Prometheus 指标端点与 0012 migration；新增 OS 子进程 SIGKILL 后 Attempt lease 回收、8 Worker 同任务竞争、8 Worker 并行领取、Outbox 重复发布后的 Worker 单次 claim，以及 Docker Worker + PostgreSQL LISTEN/NOTIFY + Dispatcher 崩溃重发联合故障恢复 E2E。Backend CI #47099053124 success，直接验证 SHA `67244d9aff86a784e7c61ed445312c2262f41615`：主测试集 43 passed / 1 skipped，Docker E2E 1 passed in 12.39s。OpenAPI Contract CI #47085193961 success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。本文件后续 docs-only 更新不改变代码验证 SHA；不得将代码 CI 误称为对文档提交本身的 CI 验收。
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
 ## 1. 阶段目标
@@ -263,6 +263,15 @@
 
 
 
+### 4.15 Dispatcher 发布后崩溃与重复通知联合 E2E
+
+- `backend/tests/test_worker_docker_recovery.py` 扩展 Docker Worker + PostgreSQL LISTEN/NOTIFY 联合 E2E，使用独立 Dispatcher 容器运行真实 `OutboxDispatcher` 和 `PostgresNotifyPublisher`。
+- 第一次 Dispatcher 完成 Outbox claim 并提交 lease，真实执行并提交 `pg_notify` 后立即 `os._exit(86)`；故障点位于通知已提交、Outbox 尚未更新为 `dispatched` 的窗口。测试确认 Outbox 仍为 `dispatching` 且 `attempt_count=1`。
+- 真实 Worker listener 收到第一次通知并领取任务；Mock Provider 阻塞执行，数据库确认 AITask 为 running 且只有一个 running Attempt。
+- 测试仅将 Outbox `lease_until` 推进到过去时间（不代表完整等待 Outbox lease）；第二个真实 Dispatcher 重新领取并再次提交同一任务通知，随后成功将 Outbox 更新为 `dispatched`。
+- 最终断言 Outbox `attempt_count=2` / `dispatched`，任务仍只有一个 Attempt。重复通知被真实 listener 接收，而 Worker 对 running 任务的重复唤醒不创建新 Attempt。
+- 随后的 Worker 容器 SIGKILL、Attempt lease 时间推进、同 Worker ID 替代容器恢复流程仍继续执行；因此本测试同时保留了容器替换和 listener 重连覆盖。
+- 该场景验证 at-least-once 发布边界与 Worker 数据库幂等领取组合；尚未覆盖真实等待完整 Attempt lease timeout。
 
 ## 5. CI 与验证证据
 
@@ -341,7 +350,7 @@
 - 已完成一次本地真实 DeepSeek 单任务 E2E；尚未完成生产部署配置下的重复 smoke test、真实故障注入和生产验收。Adapter 协议级错误分类仍由 MockTransport 覆盖。
 - Prometheus exporter / HTTP metrics endpoint 与 Worker heartbeat 已实现并通过 Backend CI；尚未部署 Prometheus Server、scrape 配置、告警规则和通知渠道。
 - 已实现多版本 keyring 装载、批量重加密服务/CLI、Provider credential revoke API 和数据库撤销元数据；生产密钥注入、实际轮换、旧 key 移除、供应商侧撤销和灾备演练仍未执行。
-- 已完成 OS 子进程 SIGKILL 后 Attempt lease 回收、Docker Worker 容器强杀/替换恢复、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒和重复 NOTIFY 不产生重复 Attempt、8 Worker 并发领取及 Outbox 重复 publish 后 Worker 单次 claim 测试；尚未完成完整 lease 等待、真实 Dispatcher 崩溃后 Outbox 重复 publish + listener 联合 E2E、多 Worker 高并发压力测试和 SSE 长连接负载测试。
+- 已完成 OS 子进程 SIGKILL 后 Attempt lease 回收、Docker Worker 容器强杀/替换恢复、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒、Dispatcher 在通知提交后崩溃、Outbox lease 到期后由新 Dispatcher 重发，以及重复通知不产生第二个 Attempt 的联合 E2E；8 Worker 并发领取及 Outbox 重复 publish 后 Worker 单次 claim 也已有测试。尚未完成完整 Attempt lease 等待、多 Worker 高并发压力测试和 SSE 长连接负载测试。
 
 
 ### SecretStore 轮换与 Provider 凭据撤销 CI
@@ -373,6 +382,16 @@
 - Docker E2E 1 passed in 10.25s：真实容器内 listener backend 被 pg_terminate_backend 终止后自动重连；真实 Outbox Dispatcher 通知唤醒 Worker；重复 NOTIFY 不创建第二个 Attempt；随后 SIGKILL Worker 容器、启动同 Worker ID 的替代容器并恢复过期 Attempt。
 - lease 到期由测试父进程推进数据库时间模拟；没有等待完整 lease 周期。真实 Dispatcher 在发布后崩溃、重复 publish 与 listener 的组合 E2E 仍未覆盖。
 
+
+### Dispatcher 发布后崩溃 + Outbox lease 到期重发 + 真实 listener 联合 E2E
+
+- Backend CI [#47099053124](https://github.com/pengfei-site/GameTest-AI/actions/runs/47099053124) success，精确验证代码 SHA `67244d9aff86a784e7c61ed445312c2262f41615`。
+- Ruff format/check、Ruff、mypy、PostgreSQL 16 Alembic 空库升级/重复升级/Alembic check 全通过；主测试集 **43 passed / 1 skipped**。
+- Docker Worker + PostgreSQL 联合 E2E **1 passed in 12.39s**。独立 Dispatcher 容器在 PostgreSQL NOTIFY 提交后立即以退出码 86 退出，确保 Outbox 保留 dispatching / attempt_count=1；Outbox lease 到期后第二个真实 Dispatcher 再次发布并标记 dispatched / attempt_count=2；真实 Worker listener 收到重复通知，任务始终只有一个 Attempt。
+- 测试仍通过数据库时间推进模拟 Outbox lease 和后续 Attempt lease 过期；不应描述为等待完整 lease timeout。
+- 该 CI 直接运行于上述 SHA，无 CI 自动格式化后的额外代码提交；后续文档更新为 docs-only，不改变本次代码验证基准。
+
+
 ### OS 进程强杀、多 Worker 并发与 Outbox 重复发布 CI
 
 - Backend CI [#47090878635](https://github.com/pengfei-site/GameTest-AI/actions/runs/47090878635) success，精确验证代码 SHA `bbb33ca465ba68aaa76d63b932231555d1be6e4d`，pytest **43 passed**。
@@ -388,7 +407,6 @@
 3. **SecretStore 生产轮换与灾备**：多实例滚动加载完整 keyring、切换 active key、执行 dry-run/批量重加密、验证旧版本密文归零、移除旧 key；演练 Provider 控制台旧凭据撤销和数据库备份恢复。
 4. **Worker / Outbox 故障恢复深化**：
    - 实际等待完整 Attempt lease timeout，不再通过回拨数据库时间模拟到期。
-   - 构造 Dispatcher 发布后进程崩溃、Outbox lease 到期、重新发布，并通过真实 PostgreSQL LISTEN/NOTIFY listener 验证重复发布与 Worker 幂等领取的联合 E2E。
    - 执行多 Worker 高并发压力 / soak 测试；当前 8 Worker 场景仅证明小规模并发正确性。
 5. **SSE 可靠性和容量**：验证客户端断线、Last-Event-ID 恢复、长连接资源回收及并发负载。
 6. **收尾验收**：对照字段字典、架构/时序图、OpenAPI、ORM/Migration、Worker Runtime 和生产运行手册完成一致性核验；所有阶段门槛满足后再申请关闭 PR-05。
@@ -404,7 +422,7 @@
 - 同租户隔离、跨租户外键拒绝；配置读写权限符合 RBAC。
 - 幂等重复请求返回同一结果；并发同键创建不会产生重复 Analysis / AITask；同 key 不同 payload 返回 409。
 - Outbox 与任务原子提交；Dispatcher claim 后中断、lease 最大次数、双 Dispatcher SKIP LOCKED/活动 lease、OS 子进程 SIGKILL、Docker Worker 容器替换恢复、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒和重复 NOTIFY 不产生重复 Attempt 均已有测试证据。
-- **仍需补齐**完整 lease timeout 等待，以及 Dispatcher 发布后崩溃 + Outbox lease 到期重发 + 真实 listener 的组合 E2E；现有 Docker/OS 强杀测试通过推进数据库时间模拟 lease 到期，不等于完整等待。
+- **仍需补齐**完整 Attempt lease timeout 等待；现有 Docker/OS 强杀测试通过推进数据库时间模拟 Attempt lease 到期，不等于完整等待。Outbox lease 到期重发与真实 listener 的组合 E2E 已由 Backend CI #47099053124 覆盖。
 - 多 Worker 高并发压力 / soak 尚未完成；当前 8 Worker 测试仅为小规模并发正确性验证。
 - Attempt 重试独立、退避和最大次数生效；TaskEvent 序号唯一且不可修改/删除。
 - RequirementAnalysis 只允许首次 queued/running → succeeded 写入结果；最终化后快照不可修改/删除；成功/失败/取消状态一致。
@@ -423,9 +441,9 @@
 - 分支：`refactor/v2.0.0-architecture`
 - 阶段：G5 / PR-05 AI Platform & Async Tasks
 - 状态：**进行中，不得关闭**
-- 本次文档归并前回读 HEAD：`5c1c007cdfc91f8ea377e16a7c44289a2fbf766f`（当时为 docs-only 文档快照；归并后 HEAD 以新会话重新回读为准）
-- 最新代码验证基准：`862cc26a41a4eaaeff6f32de8c2a3d33a8af23ae`
-- Backend CI：[#47094222326](https://github.com/pengfei-site/GameTest-AI/actions/runs/47094222326)，success；workflow 触发 SHA `5fa0a183b69fe520c8f8cc67f020d0c6b4555fa5`，CI 自动格式化后代码基准为上列 SHA；主测试集 43 passed / 1 skipped，Docker + PostgreSQL LISTEN/NOTIFY 联合 E2E 1 passed in 10.25s。
+- 最近一次重新核对分支 HEAD（本次代码提交后、文档同步前）：`67244d9aff86a784e7c61ed445312c2262f41615`；文档同步后 HEAD 以本记录更新提交为准。
+- 最新代码验证基准：`67244d9aff86a784e7c61ed445312c2262f41615`
+- Backend CI：[#47099053124](https://github.com/pengfei-site/GameTest-AI/actions/runs/47099053124)，success，直接验证上述 SHA；主测试集 43 passed / 1 skipped，Dispatcher 崩溃重发 + Docker Worker / PostgreSQL LISTEN/NOTIFY 联合 E2E 1 passed in 12.39s。
 - OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success；验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。
 - 重要可信度边界：以上 CI 验证代码 SHA，不代表后续 docs-only HEAD 本身运行过 CI。新会话必须重新读取分支 HEAD、最近提交、文件变更和最新 workflow，不得沿用本节 SHA 作为实时状态。
 
@@ -436,16 +454,15 @@
 3. Worker heartbeat、受 Token 保护的 Prometheus metrics endpoint 和 Migration 0012 已交付；Prometheus Server、scrape、告警及通知渠道尚未完成生产联调。
 4. OS 子进程 SIGKILL lease recovery、8 Worker 小规模并发、Outbox 重复 publish 后 Worker 单次 claim 已有 CI 证据。
 5. Docker Worker 容器强杀/替换、PostgreSQL listener server-side termination 后自动重连、真实 Outbox 通知唤醒、重复 NOTIFY 不创建第二个 Attempt 已通过联合 E2E。
-6. Docker/OS 强杀测试通过父进程推进数据库时间模拟 lease 到期，没有等待完整 lease timeout；真实 Dispatcher 发布后崩溃、Outbox lease 到期重发与 listener 的组合链路仍待验证。
+6. Docker/OS 强杀测试通过父进程推进数据库时间模拟 Attempt lease 到期，没有等待完整 Attempt lease timeout；Dispatcher 在 NOTIFY 提交后崩溃、Outbox lease 到期重发、真实 listener 收到重复通知且 Worker 只保留一个 Attempt，已由 Backend CI #47099053124 联合 E2E 验证。
 
 ### 8.3 下一步执行顺序
 
-1. 优先完成 Dispatcher 发布后崩溃 + Outbox lease 到期重发 + 真实 LISTEN/NOTIFY listener 联合 E2E。
-2. 增加真实等待完整 Attempt lease timeout 的测试。
-3. 执行多 Worker 高并发压力 / soak。
-4. 完成 Prometheus Server / 告警联调、生产 SecretStore 轮换与灾备演练、真实 Provider 生产验收。
-5. 完成 SSE 断线恢复、长连接资源回收和负载测试。
-6. 每次实现和验证结果都同步更新本记录第 4、5、6、7 节及受影响的架构/数据/API/运行文档；PR-05 阶段最终关闭时再按总计划第 12 节核验并更新本节交接快照。
+1. 增加真实等待完整 Attempt lease timeout 的测试，不再通过回拨数据库时间模拟 Attempt lease 到期。
+2. 执行多 Worker 高并发压力 / soak。
+3. 完成 Prometheus Server / 告警联调、生产 SecretStore 轮换与灾备演练、真实 Provider 生产验收。
+4. 完成 SSE 断线恢复、长连接资源回收和负载测试。
+5. 每次实现和验证结果都同步更新本记录第 4、5、6、7 节及受影响的架构/数据/API/运行文档；PR-05 阶段最终关闭时再按总计划第 12 节核验并更新本节交接快照。
 
 ### 8.4 新聊天启动提示
 
