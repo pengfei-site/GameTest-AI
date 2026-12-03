@@ -691,7 +691,9 @@ class PostgresNotifyListener:
                     try:
                         await connection.close()
                     except Exception:
-                        logger.debug("PostgreSQL listener close after disconnect failed", exc_info=True)
+                        logger.debug(
+                            "PostgreSQL listener close after disconnect failed", exc_info=True
+                        )
             if not stop_event.is_set():
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=5)
