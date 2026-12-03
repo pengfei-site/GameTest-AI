@@ -35,11 +35,11 @@ from app.ai_platform.secrets import AESGCMSecretStore
 from app.core.config import Settings
 from app.identity.models import Organization, User
 from app.identity.service import hash_password
+from app.infrastructure.db import models as _models  # noqa: F401
+from app.infrastructure.db.session import create_engine, create_session_factory
 from app.projects.models import Project
 from app.requirements.models import RequirementDocument, RequirementDocumentVersion
 from app.requirements.service import RequirementService
-from app.infrastructure.db import models as _models  # noqa: F401
-from app.infrastructure.db.session import create_engine, create_session_factory
 
 
 def _settings() -> Settings:
