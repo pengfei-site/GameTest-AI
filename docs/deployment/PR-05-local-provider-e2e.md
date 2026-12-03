@@ -19,15 +19,16 @@ cp .env.local-e2e.example .env.local-e2e
 
 编辑 `.env.local-e2e`，至少设置：
 
-- `LOCAL_E2E_POSTGRES_PASSWORD`：本地隔离数据库密码
+- `LOCAL_E2E_POSTGRES_PASSWORD`：本地隔离数据库密码（建议使用 URL-safe 随机值）
 - `AUTH_JWT_SECRET`：独立 JWT 签名密钥
 - `AI_SECRET_ENCRYPTION_KEY`：Base64 编码且解码后恰好 32 字节的 AES-256 密钥
 - `E2E_EMAIL` / `E2E_PASSWORD`：本地临时 E2E 身份；脚本会在隔离数据库中自动创建该身份（若不存在）
 - `DEEPSEEK_API_KEY`：DeepSeek 凭据
 
-可用以下命令分别生成随机密钥：
+可用以下命令分别生成数据库密码和随机密钥：
 
 ```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 python -c "import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
 ```
@@ -88,6 +89,6 @@ docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml down -v
 
 - 不要把 `DATABASE_URL` 指向正式或共享数据库。
 - 不要提交 `.env.local-e2e`；该文件由仓库忽略规则排除。
-- DeepSeek 凭据仅由宿主机脚本读取，并通过本机 API 写入加密 Provider Secret；Worker 执行时解密。
+- DeepSeek 凭据仅由宿主机脚本读取，并通过本机 API 写入加密 Provider Secret；Worker 执行时解密。Compose 不会把 `DEEPSEEK_API_KEY`、`E2E_EMAIL` 或 `E2E_PASSWORD` 注入 API / Worker 容器；本地测试身份初始化通过标准输入向隔离 API 容器执行。
 - 本阶段只做真实 Provider 成功路径验收。超时、断连、Worker 强制退出、租约过期和重复投递等故障注入属于后续阶段。
 - 若 Docker 镜像构建、迁移或容器启动失败，先解决环境问题；不要跳过迁移或直接连接其他数据库。
