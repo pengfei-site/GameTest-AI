@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import secrets
 import subprocess
 import sys
 import time
@@ -129,6 +128,58 @@ def check_worker_logs(compose_file: Path, env_file: Path, api_key: str) -> None:
     if api_key in combined:
         raise RuntimeError("SECURITY FAILURE: DeepSeek API key was found in API/Worker logs")
     print("[验收] API/Worker 日志未发现 DeepSeek API Key")
+
+
+def database_query(args: argparse.Namespace, sql: str) -> str:
+    command = [
+        "docker", "compose", "--env-file", str(args.env_file),
+        "-f", str(args.compose_file), "exec", "-T", "postgres",
+        "psql", "-U", os.environ.get("LOCAL_E2E_POSTGRES_USER", "gametest_e2e"),
+        "-d", os.environ.get("LOCAL_E2E_POSTGRES_DB", "gametest_ai_e2e"),
+        "-At", "-c", sql,
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError("Could not query the isolated E2E PostgreSQL database") from None
+    if result.returncode != 0:
+        raise RuntimeError("Could not query the isolated E2E PostgreSQL database")
+    return result.stdout.strip()
+
+
+def check_database_consistency(
+    args: argparse.Namespace,
+    *,
+    organization_id: str,
+    task_id: str,
+    idempotency_key: str,
+) -> None:
+    attempt_rows = database_query(
+        args,
+        "SELECT status FROM ai_task_attempts "
+        f"WHERE task_id = '{task_id}'::uuid ORDER BY attempt_no",
+    ).splitlines()
+    if attempt_rows != ["succeeded"]:
+        raise RuntimeError(f"Expected exactly one succeeded AITaskAttempt; got {attempt_rows!r}")
+
+    outbox_rows = database_query(
+        args,
+        "SELECT status FROM outbox_events "
+        f"WHERE task_id = '{task_id}'::uuid ORDER BY created_at",
+    ).splitlines()
+    if not outbox_rows or any(status != "dispatched" for status in outbox_rows):
+        raise RuntimeError(f"OutboxEvent rows are not all dispatched: {outbox_rows!r}")
+
+    idempotency_count = database_query(
+        args,
+        "SELECT count(*) FROM idempotency_records "
+        f"WHERE organization_id = '{organization_id}'::uuid "
+        "AND endpoint_key = 'requirements.analysis.create' "
+        f"AND idempotency_key = '{idempotency_key}'",
+    )
+    if idempotency_count != "1":
+        raise RuntimeError("Expected exactly one matching IdempotencyRecord")
+    print("[验收] AITask / Attempt / Outbox / IdempotencyRecord 数据一致")
 
 
 def run(args: argparse.Namespace) -> None:
@@ -261,6 +312,7 @@ def run(args: argparse.Namespace) -> None:
     if version.get("parse_status") != "succeeded":
         raise RuntimeError("Test requirement version was not created in succeeded parse state")
 
+    idempotency_key = f"local-provider-e2e-{suffix}"
     print("[验收] 提交唯一一次真实 DeepSeek 分析请求（预算：1 次模型调用）")
     created = data(api.request(
         "POST",
@@ -270,7 +322,7 @@ def run(args: argparse.Namespace) -> None:
             "prompt_version_id": prompt_version_id,
             "analysis_schema_version": "1.0",
         },
-        headers={"Idempotency-Key": f"local-provider-e2e-{suffix}"},
+        headers={"Idempotency-Key": idempotency_key},
         expected=(202,),
     ))
     analysis_id = str(created["analysis"]["id"])
@@ -304,6 +356,12 @@ def run(args: argparse.Namespace) -> None:
     if not isinstance(questions, list):
         raise RuntimeError("Requirement analysis questions endpoint returned an invalid payload")
 
+    check_database_consistency(
+        args,
+        organization_id=organization_id,
+        task_id=task_id,
+        idempotency_key=idempotency_key,
+    )
     check_worker_logs(args.compose_file, args.env_file, api_key)
     print("[验收] 真实 Provider E2E 通过")
     print(f"[结果] organization_id={organization_id}")
