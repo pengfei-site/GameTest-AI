@@ -134,6 +134,7 @@ Outbox Dispatcher 的 attempt_count 以领取次数（claim）计数，而不是
 
 - **Worker 崩溃 / 节点重启：** Attempt lease 到期；新 Worker 通过 `recover_expired_leases` 关闭旧 Attempt，追加 `task.lease_expired`，并按最大尝试次数决定重新排队或失败。
 - **Docker Worker 容器强杀与替换：** Backend CI 已真实启动 worker_process 容器，在 Provider 请求阻塞时 SIGKILL，再启动相同 Worker ID 的替代容器；验证 Attempt lease 回收、任务重新排队、retry Outbox 和优雅停止。测试通过父进程推进数据库 lease 时间模拟过期，没有等待完整 lease 周期，见下方 E2E 记录。
+- **PostgreSQL LISTEN/NOTIFY listener 断线：** listener 注册 asyncpg termination callback，同时等待连接终止与进程停止事件；服务端主动终止 backend 后进入重连循环。application_name 在 LISTEN 订阅成功后设置，可从 pg_stat_activity 定位已就绪连接。CI 已验证 listener PID 变化、重连后的真实 Outbox NOTIFY 唤醒 Worker，以及重复 NOTIFY 不创建第二个 Attempt。
 - **Provider 超时 / 网络错误 / 429 / 5xx：** Adapter 映射为可重试错误；Worker 记录错误码并使用指数退避安排下一次 Attempt。
 - **Provider 401 / 403 或请求格式错误：** 作为不可重试失败；检查组织 Provider Config 与凭据轮换，不打印密钥。
 - **Outbox 通知丢失：** Worker 继续轮询 PostgreSQL queued task；Outbox dispatcher 对过期 lease 重新投递。lease 过期后的重新领取仍计入 attempt_count，不会重置投递次数。
@@ -171,13 +172,13 @@ Outbox Dispatcher 的 attempt_count 以领取次数（claim）计数，而不是
 2. Attempt failed 不必然意味着 AITask failed：可重试错误会结束当前 Attempt、安排新 Attempt 并使任务重新 queued。
 3. Attempt lease 到期与 Outbox lease 到期是两个独立回收器：前者恢复执行权，后者恢复投递权。
 4. cancel_requested 是请求态，不是终态；SSE 断线不是取消请求。
-5. 当前 CI 覆盖 Dispatcher claim 后进程中断模拟、lease 最大次数、SKIP LOCKED 与活动 lease 并发保护；另有 OS 子进程实际 claim 后 SIGKILL，以及 Docker Worker 容器强杀/替换恢复 E2E。两类强杀测试均由父进程将 Attempt lease 标记过期，不等待完整 lease 周期；真实 LISTEN/NOTIFY listener 断线/重连/重复通知、多 Worker 高并发压力和生产监控平台联调仍未完成。
+5. 当前 CI 覆盖 Dispatcher claim 后进程中断模拟、lease 最大次数、SKIP LOCKED 与活动 lease 并发保护；另有 OS 子进程实际 claim 后 SIGKILL，以及 Docker Worker 容器强杀/替换、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒和重复 NOTIFY 的联合 E2E。强杀测试均由父进程将 Attempt lease 标记过期，不等待完整 lease 周期；真实 Dispatcher 崩溃后 Outbox 重复 publish + listener 联合 E2E、多 Worker 高并发压力和生产监控平台联调仍未完成。
 
 ## OS 进程强杀验证记录（2026-12-03）
 
 Backend CI #47089702582 已通过 OS 子进程级 Worker 崩溃测试：子进程独立连接 PostgreSQL 并 claim 指定 AITask，父进程确认 task_id / attempt_id 后 SIGKILL 子进程；父进程将 Attempt heartbeat_at / lease_until 回拨为过期，再执行 recover_expired_leases。验证 Attempt 进入 failed / WORKER_LEASE_EXPIRED、AITask 回到 queued、追加 task.lease_expired 并创建 task.retry.1 Outbox。
 
-同一 CI 还验证 Worker 进程 heartbeat 在 SIGKILL 后保持最后 active 记录，由 stale 阈值导出 worker_up=0。尚未验证容器编排器重启、实际等待完整 lease 秒数和多副本同时恢复。
+同一 CI 还验证 Worker 进程 heartbeat 在 SIGKILL 后保持最后 active 记录，由 stale 阈值导出 worker_up=0。后续 Docker Worker 容器替换恢复 E2E 已在 #47093206117 / #47094222326 验证；实际等待完整 lease 秒数和多副本高并发恢复仍未完成。
 
 ## 多 Worker 并发领取测试（2026-12-03）
 
@@ -192,22 +193,25 @@ Backend CI #47090328503 新增两组 PostgreSQL 并发测试：
 
 Backend CI #47090878635 模拟 Dispatcher 已发布通知、但在更新 Outbox dispatched 状态前进程崩溃。Outbox lease 到期后再次发布同一 task_id，Worker 第二次 claim 因任务已处于 running 而返回 None；最终 Outbox attempt_count=2 / dispatched，AITask 仅有一个 Attempt。
 
-该测试验证 at-least-once 重复发布下的数据库领取幂等；仍需真实 PostgreSQL LISTEN/NOTIFY listener 与 Worker 进程组合的断线、重连、重复通知端到端验证。
+该测试验证 at-least-once 重复发布下的数据库领取幂等；真实 listener 断线/重连、Outbox 通知唤醒和重复 NOTIFY 已在 #47094222326 覆盖，但 Dispatcher 发布后崩溃、Outbox lease 过期重发与真实 listener 组合仍待端到端验证。
 
 
-## Docker Worker 容器强杀与替换恢复 E2E（2026-12-03）
+## Docker Worker + PostgreSQL LISTEN/NOTIFY 联合故障恢复 E2E（2026-12-03）
 
-Backend CI [#47093206117](https://github.com/pengfei-site/GameTest-AI/actions/runs/47093206117) 已执行独立 Docker E2E（1 passed in 4.45s），测试文件为 backend/tests/test_worker_docker_recovery.py。
+首次 Docker 容器强杀/替换恢复测试由 Backend CI [#47093206117](https://github.com/pengfei-site/GameTest-AI/actions/runs/47093206117) 通过（1 passed in 4.45s）。随后 Backend CI [#47094222326](https://github.com/pengfei-site/GameTest-AI/actions/runs/47094222326) 将 PostgreSQL listener 故障注入纳入同一 Docker E2E（1 passed in 10.25s）。
+
+测试文件：backend/tests/test_worker_docker_recovery.py。
 
 测试步骤：
 
 1. 构建后端镜像，并在独立 PostgreSQL 数据库中应用全部 Alembic migrations。
-2. 启动生产入口 app.ai_platform.worker_process，创建 queued RequirementAnalysis AITask。
-3. Mock Provider 接收请求后阻塞；确认 Worker 已领取任务并创建 running Attempt。
-4. 对 Worker 容器执行 SIGKILL，确认 Docker exit code 为 137。
-5. 父进程将 Attempt heartbeat_at / lease_until 推进到过去时间，模拟 lease 已过期。
-6. 启动使用相同 AI_WORKER_ID 的替代容器，验证 recover_expired_leases 自动将旧 Attempt 标记为 failed / WORKER_LEASE_EXPIRED，将 AITask 重新置为 queued，追加 task.lease_expired 并创建 task.retry.1 pending Outbox。
-7. 对替代容器执行 SIGTERM，验证进程心跳最终标记为 stopped。
+2. 启动生产入口 app.ai_platform.worker_process；Worker 暂无任务，使用 60 秒 polling interval 等待通知。
+3. 从 pg_stat_activity 定位 listener backend PID，调用 pg_terminate_backend 主动终止连接；listener 检测 termination event，等待重连，并在新连接完成 LISTEN 订阅后设置 application_name。测试确认新的 backend PID 已出现。
+4. 创建 queued RequirementAnalysis AITask，由真实 Outbox Dispatcher 发布 PostgreSQL NOTIFY；Worker 通过 listener 被唤醒并领取任务。再发送重复通知，验证数据库只有一个 running Attempt。
+5. Mock Provider 收到请求后阻塞；对 Worker 容器执行 SIGKILL，确认 Docker exit code 为 137。
+6. 父进程将 Attempt heartbeat_at / lease_until 推进到过去时间，模拟 lease 已过期。
+7. 启动使用相同 AI_WORKER_ID 的替代容器，验证 recover_expired_leases 自动将旧 Attempt 标记为 failed / WORKER_LEASE_EXPIRED，将 AITask 重新置为 queued，追加 task.lease_expired 并创建 task.retry.1 pending Outbox。
+8. 对替代容器执行 SIGTERM，验证进程心跳最终标记为 stopped。
 
-**边界：** 这是 Docker Engine 上真实容器强杀和替代容器启动，不是 Python 子进程替身；但 lease 过期通过数据库时间推进模拟，未等待完整 30 秒 lease。该测试也不覆盖真实 PostgreSQL LISTEN/NOTIFY listener 断线、重连与重复通知端到端行为。
+**边界：** 该测试真实覆盖 Docker 容器强杀/替换、PostgreSQL listener server-side termination/重连、真实 Outbox 通知唤醒和重复 NOTIFY；但 lease 过期通过数据库时间推进模拟，未等待完整 30 秒 lease。Dispatcher 在已发布后崩溃、Outbox lease 过期重发、重复发布和真实 listener 组合仍需单独 E2E。
 
