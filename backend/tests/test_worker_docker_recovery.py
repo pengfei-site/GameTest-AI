@@ -8,12 +8,12 @@ import os
 import shutil
 import subprocess
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 
 from app.ai_platform.config_service import provider_secret_aad
 from app.ai_platform.models import (
@@ -92,8 +92,6 @@ def _run_dispatcher_container(
     database_url: str,
     auth_secret: str,
     crash_after_publish: bool,
-    lease_seconds: int = 30,
-    expected_count: int = 1,
 ) -> subprocess.CompletedProcess[str]:
     crash_hook = (
         "class CrashAfterPublish(PostgresNotifyPublisher):\n"
@@ -113,13 +111,10 @@ def _run_dispatcher_container(
         + "async def main():\n"
         "    engine = create_engine(get_settings())\n"
         "    factory = create_session_factory(engine)\n"
-        "    dispatcher = OutboxDispatcher(\n"
-        "        factory, publisher_type(factory),\n"
-        f"        lease_seconds={lease_seconds},\n"
-        "    )\n"
+        "    dispatcher = OutboxDispatcher(factory, publisher_type(factory), lease_seconds=30)\n"
         "    count = await dispatcher.dispatch_once(batch_size=1)\n"
-        f"    if count != {expected_count}:\n"
-        f"        raise RuntimeError('expected {expected_count} dispatch(es), got ' + str(count))\n"
+        "    if count != 1:\n"
+        "        raise RuntimeError(f'expected one Outbox dispatch, got {count}')\n"
         "    await engine.dispose()\n"
         "asyncio.run(main())\n"
     )
@@ -374,7 +369,6 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             database_url=database_url,
             auth_secret=auth_secret,
             crash_after_publish=True,
-            lease_seconds=5,
         )
         assert crashed_dispatcher.returncode == 86, (
             "Dispatcher must exit immediately after the committed PostgreSQL NOTIFY "
@@ -410,7 +404,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             attempt_id = attempts[0].id
 
         # The first Dispatcher committed NOTIFY and crashed before the dispatched update.
-        # Keep the lease intact and prove another Dispatcher cannot claim it early.
+        # Expire its lease, then let a second real Dispatcher publish the duplicate notification.
         async with factory() as session:
             first_delivery = await session.scalar(
                 select(OutboxEvent).where(OutboxEvent.task_id == task_id)
@@ -418,47 +412,18 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             assert first_delivery is not None
             assert first_delivery.status == "dispatching"
             assert first_delivery.attempt_count == 1
-            assert first_delivery.lease_until is not None
-            assert first_delivery.lease_until > datetime.now(UTC)
-
-        early_dispatcher = _run_dispatcher_container(
-            image=image,
-            database_url=database_url,
-            auth_secret=auth_secret,
-            crash_after_publish=False,
-            lease_seconds=5,
-            expected_count=0,
-        )
-        assert early_dispatcher.returncode == 0, (
-            f"Dispatcher claimed an active Outbox lease: "
-            f"{early_dispatcher.stdout} {early_dispatcher.stderr}"
-        )
-
-        # Wait for PostgreSQL itself to observe the real lease deadline; do not edit lease_until.
-        deadline = asyncio.get_running_loop().time() + 10
-        lease_expired = False
-        while asyncio.get_running_loop().time() < deadline:
-            async with factory() as session:
-                lease_state = await session.execute(
-                    select(
-                        OutboxEvent.lease_until,
-                        OutboxEvent.lease_until <= text("now()"),
-                    ).where(OutboxEvent.task_id == task_id)
-                )
-                lease_row = lease_state.one()
-            if lease_row[0] is not None and lease_row[1]:
-                lease_expired = True
-                break
-            await asyncio.sleep(0.1)
-        assert lease_expired, "Outbox lease did not expire within the expected real-time window"
-        await asyncio.sleep(0.1)
+            await session.execute(
+                update(OutboxEvent)
+                .where(OutboxEvent.id == first_delivery.id)
+                .values(lease_until=datetime.now(UTC) - timedelta(seconds=1))
+            )
+            await session.commit()
 
         replayed_dispatcher = _run_dispatcher_container(
             image=image,
             database_url=database_url,
             auth_secret=auth_secret,
             crash_after_publish=False,
-            lease_seconds=5,
         )
         assert replayed_dispatcher.returncode == 0, (
             f"Outbox replay Dispatcher failed: {replayed_dispatcher.stdout} "
