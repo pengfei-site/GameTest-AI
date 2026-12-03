@@ -275,3 +275,17 @@ Backend CI [#47099053124](https://github.com/pengfei-site/GameTest-AI/actions/ru
 
 **边界：** 这是同一 pytest 进程内的 12 个 Worker 实例并发压力基线，不是 12 个独立 OS 进程或 Docker 容器；claim/finish 测试不执行真实 Provider 网络请求。多进程/多容器长时间 soak、CPU/内存/连接池饱和、故障期间吞吐和生产容量仍需单独验收。
 
+
+## CPU / 内存资源饱和与故障期间吞吐专项（2026-12-03）
+
+测试实现位于 backend/tests/test_worker_docker_soak.py，由 worker-docker-soak.yml 的 push 路径触发：
+
+- 6 个独立 Docker Worker / OS 进程，共享 PostgreSQL。
+- 每个 Worker 容器限制 0.75 CPU、512 MiB memory / swap；在同一容器 cgroup 内启动独立 CPU 压力进程，并分配及触碰 128 MiB 内存，避免只对宿主机施压。
+- 修正版持续负载 300 秒，任务到达间隔 500 ms，Mock Provider 延迟 350 ms；每 30 秒采集 Docker stats，并采集 PostgreSQL 活跃连接数。
+- 中途选择一个真实 running Attempt，对其所属 Worker 容器执行 SIGKILL，移除并以相同 Worker ID 替换；不手动修改 Attempt lease，等待真实 lease 到期和自动重试。
+- 输出健康窗口吞吐、故障窗口吞吐（排除被杀任务本身）、故障恢复耗时、claim / end-to-end P50/P95/P99、CPU quota 利用率、memory 峰值、DB 连接峰值及任务 / Attempt / Outbox 终态。
+
+首轮 CI #47120572219 因压力子进程命令语法错误而失败；尽管 2400/2400 Task succeeded、2401 Outbox dispatched、故障恢复耗时 36.436 秒、故障窗口吞吐 3.98 tasks/s、P95 end-to-end 0.564 秒、DB 连接峰值 25，但内存峰值仅 13.63%，未证明资源饱和。该结果仅作为故障恢复功能基线，不是资源压力验收通过。
+
+修正版 Backend CI #47121837968 已通过，代码 SHA 66fb57d9d3680147b9d9f51c6a3de6d032eac617。修正版 Worker Docker Soak #47121838245 当前正在执行，尚无最终结论；后续以其 artifact 和完整日志作为资源饱和验收证据。
