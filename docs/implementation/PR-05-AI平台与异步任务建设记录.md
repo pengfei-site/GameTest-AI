@@ -9,7 +9,7 @@
 - 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限和多 Dispatcher 并发领取验证；历史 CI 与精确 SHA 见第 5 节
 - OpenAPI Contract CI：[#46934938318](https://github.com/pengfei-site/GameTest-AI/actions/runs/46934938318)，通过；合约文件此后未变
 - 代码验证基准 HEAD：`fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03`（Backend CI #47074820267）\n- 文档同步开始前 HEAD：`62a64c307b6202888dee090099fbdf21aa003163`；文档同步产生后续 docs-only commits，CI 需与代码验证 SHA 分开记录
-- 本次记录同步仅更新文档，不改变后端代码
+- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration；代码验收以这些提交后的 CI 为准
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
 ## 1. 阶段目标
@@ -120,7 +120,7 @@
 - Adapter 支持组织 Provider Config 的 base_url、解密后的 API Key、Model Config 的 model_code / parameters 和消息列表；解析 assistant content、token usage、request id、finish reason。
 - HTTP 错误分类：401/403 认证失败（不可重试）、429 限流（可重试）、5xx 和网络异常（可重试）、4xx 请求错误及响应结构错误（不可重试）；异常消息不回显 Provider 原始响应体或凭据。
 - `AIModelExecutionService` 在事务外执行网络调用；Provider 凭据只在调用期间解密到内存，不进入 TaskEvent、日志或执行快照。
-- Provider Config 禁用只阻止新任务选择该配置；已创建任务使用冻结的 Provider endpoint / Model / Prompt 快照继续执行。凭据仍按执行时 SecretStore 当前值读取；独立凭据撤销与轮换控制面尚未交付。
+- Provider Config 禁用只阻止新任务选择该配置；已创建任务使用冻结的 Provider endpoint / Model / Prompt 快照继续执行。独立 credential revoke 会阻止后续所有新执行，包括已排队快照；新凭据写入会清除撤销标记。
 - `backend/tests/test_provider_adapters.py` 使用 httpx MockTransport 覆盖成功响应、认证失败、限流、服务端错误、客户端错误、网络错误和无效响应。当前没有真实外部 Provider 凭据，因此尚未执行真实公网端点 smoke test。
 
 ### 4.6 RequirementAnalysis 异步执行集成
@@ -236,14 +236,14 @@
 
 - 已完成一次本地真实 DeepSeek 单任务 E2E；尚未完成生产部署配置下的重复 smoke test、真实故障注入和生产验收。Adapter 协议级错误分类仍由 MockTransport 覆盖。
 - 未实现 Prometheus exporter / HTTP metrics endpoint；当前运行监控依赖结构化日志和 PostgreSQL 查询。
-- 未完成 SecretStore 生产密钥轮换、凭据撤销控制面和灾备演练。
+- 已实现多版本 keyring 装载、批量重加密服务/CLI、Provider credential revoke API 和数据库撤销元数据；生产密钥注入、实际轮换、旧 key 移除、供应商侧撤销和灾备演练仍未执行。
 - 已通过集成测试模拟 Dispatcher claim 后进程中断、lease 到期和最大次数耗尽；尚未完成独立 OS 进程强杀/容器重启的端到端故障注入、多 Worker 压力测试和 SSE 长连接负载测试。
 
 ## 6. 剩余实施顺序
 
 1. 在生产/部署配置的安全环境补充真实 Provider 端点验收，验证认证失败、限流、超时和网络重试；本地 Compose 环境已完成一次 DeepSeek 正常请求 E2E，不重复计作生产验收。
 2. 接入生产监控平台：Worker 存活/心跳、queued backlog、最老任务年龄、Outbox failed、expired lease、Provider 错误率和 SSE 连接指标；实现告警规则。
-3. 完成 SecretStore 多版本密钥轮换、Provider credential revoke/rotate 控制面与灾备演练，明确禁用 Provider 与撤销凭据的不同语义。
+3. 在真实部署环境执行 SecretStore 多版本密钥轮换、旧 key 移除、Provider 控制台凭据撤销与数据库灾备恢复演练；代码层 revoke/rotate 控制面已实现，需完成运维验收。
 4. 在现有 Dispatcher 行锁/活动 lease 并发测试、claim 后进程中断模拟和最大领取次数测试基础上，继续完成独立 OS 进程强杀/容器重启、多 Worker 任务领取压力、真实重复投递及完整 retry/backoff 故障注入。
 5. 完成 SSE 客户端断线重连、Last-Event-ID 恢复、长连接资源回收和负载测试。
 6. 完成 PR-05 字段字典、架构/时序图、生产运行手册和阶段验收；在上述门槛通过前不将 PR-05 标记完成。
@@ -251,9 +251,9 @@
 ## 7. 阶段验收门槛
 
 - 空 PostgreSQL 16 数据库可升级到 head，重复升级无变化，Alembic check 干净。
-- SecretStore 正常加解密、错误密钥/篡改密文/缺失密钥 fail closed；密钥与明文不出现在日志/API/数据库。
+- SecretStore 正常加解密、错误密钥/篡改密文/缺失密钥 fail closed；多版本 keyring、旧版本读取、重加密与数据库批处理均有测试；生产密钥注入/轮换/旧 key 移除和备份恢复演练仍需真实环境验收。
 - Prompt 发布后不可变；任务执行使用创建时冻结的 Provider endpoint、Model 参数和 Prompt Version。
-- Provider Config 禁用阻止新任务使用，但不会破坏已创建任务；凭据撤销另有明确操作流程。
+- Provider Config disabled 与 credential revoke 语义分离；撤销阻止后续新执行（含已排队快照），替换凭据显式清除撤销状态；在途请求和供应商侧 key 撤销边界已记录。
 - Provider Adapter 覆盖成功、认证、限流、客户端错误、服务端错误、网络异常和无效响应；网络调用不持有数据库事务。
 - 同租户隔离、跨租户外键拒绝；配置读写权限符合 RBAC。
 - 幂等重复请求返回同一结果；并发同键创建不会产生重复 Analysis / AITask；同 key 不同 payload 409。
@@ -302,3 +302,25 @@ PR-05 的剩余验收门槛仍以第 6、7 节为准；在所有适用门槛通�
 ### 2026-12-03 阶段交接
 
 已按总计划第 12 节形成独立交接记录：[`PR-05-文档同步阶段交接记录.md`](./PR-05-文档同步阶段交接记录.md)。记录包含三批文档同步清单、当前架构与数据不变量、CI SHA 区分、PR-05 未完成项及可复制的新聊天启动提示。新会话必须重新读取 GitHub 当前 HEAD 与最新 CI，不得沿用交接记录中的 SHA 作为实时状态。
+
+
+## 10. 2026-12-03 SecretStore 轮换与 Provider 凭据撤销实现
+
+### 10.1 代码交付
+
+- `backend/app/core/config.py` 新增 `AI_SECRET_ENCRYPTION_KEYRING`，使用 SecretStr 接收 JSON key-version → Base64 key 映射；`AI_SECRET_ENCRYPTION_KEY_VERSION` 指定活动写入版本。保留 `AI_SECRET_ENCRYPTION_KEY` 单密钥兼容路径。
+- `AESGCMSecretStore` 增加 active_key_version、key_version 和 reencrypt；轮换前会验证 envelope 的认证标签，即使 envelope 已使用活动版本也不会跳过认证校验。
+- `backend/app/ai_platform/rotation.py` 增加有限批次重加密服务；每批锁定 Provider Config 并独立提交，保持 organization/provider/secret AAD 不变。中断后可重跑，活动版本密文不会重复加密。
+- `backend/app/ai_platform/rotate_secrets.py` 增加运维 CLI：`python -m app.ai_platform.rotate_secrets --batch-size 100 --dry-run` 用于预检；去掉 `--dry-run` 执行重加密。输出仅包含记录数量，不输出密钥、明文或密文。
+- 新增 Migration `0011_provider_credential_revocation`，在 `ai_provider_configs` 增加 credential_revoked_at、credential_revoked_by、credential_revocation_reason 和部分索引。
+- 新增 `POST /api/v1/organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke`，受 `ai_config.manage` 保护，记录操作用户、时间和可选原因；重复撤销幂等。
+- Provider 正常 disabled 仍只阻止新任务选择；credential revoke 会阻止撤销后开始的所有 Provider 执行，包括旧任务冻结快照。替换 credentials 会清除撤销状态。已经发出的 HTTP 请求无法保证中断；供应商侧旧 API Key 仍须单独撤销。
+- `AIModelExecutionService.complete` 和 `complete_snapshot` 均检查撤销状态；新增 PostgreSQL 集成测试覆盖批量重加密、撤销阻断旧快照和凭据替换恢复。
+
+### 10.2 新增验收边界
+
+- 代码实现和 CI 测试不等于生产密钥轮换已完成。
+- 生产环境必须先让全部 API / Worker 实例加载完整 keyring，再统一切换活动版本；排空旧版本写入者后执行 dry-run、备份、轮换、二次 dry-run=0 和 Provider E2E。
+- 只有数据库中不再存在旧版本 envelope、所有实例已重启、备份恢复演练通过后，才能从运行时 keyring 移除旧 key。
+- 若旧 key 缺失、AAD 不匹配或 envelope 损坏，轮换必须 fail closed 并中止当前批次；不得跳过、明文回退或自动销毁密钥。
+- 凭据撤销只保证撤销状态提交后新开始的执行被阻止；在途请求可能继续。供应商侧 API Key 撤销、审批流和独立不可变审计日志仍未实现。
