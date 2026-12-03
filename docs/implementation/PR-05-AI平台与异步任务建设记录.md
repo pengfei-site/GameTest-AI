@@ -4,13 +4,13 @@
 - 状态：进行中（Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、常驻 Worker / Dispatcher 和 SSE 首版均已交付；真实 Provider 生产验收、完整密钥轮换与生产监控仍待完成）
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
-- 最新 Backend CI 验收代码提交：`fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03`
-- 最新 Backend CI：[#47074820267](https://github.com/pengfei-site/GameTest-AI/actions/runs/47074820267)，38 passed
+- 最新 Backend CI 验收代码提交：`e12982d10e9aacd32461ec149fab1ef6b41478d8`
+- 最新 Backend CI：[#47085324192](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085324192)，40 passed
 - 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限和多 Dispatcher 并发领取验证；历史 CI 与精确 SHA 见第 5 节
-- OpenAPI Contract CI：[#46934938318](https://github.com/pengfei-site/GameTest-AI/actions/runs/46934938318)，通过；合约文件此后未变
-- 代码验证基准 HEAD：`fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03`（Backend CI #47074820267）
+- OpenAPI Contract CI：[#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`
+- 代码验证基准 HEAD：`e12982d10e9aacd32461ec149fab1ef6b41478d8`（Backend CI #47085324192）
 - 文档同步开始前 HEAD：`62a64c307b6202888dee090099fbdf21aa003163`；文档同步产生后续 docs-only commits，CI 需与代码验证 SHA 分开记录
-- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration；代码验收以这些提交后的 CI 为准
+- 2026-12-03 后续实现新增 keyring 装载、批量凭据重加密、Provider 凭据撤销控制面与 0011 migration；Backend CI 40 passed，OpenAPI Contract CI success。最新文档提交晚于代码 CI SHA，当前分支 HEAD 仍需重新核对
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
 ## 1. 阶段目标
@@ -325,3 +325,12 @@ PR-05 的剩余验收门槛仍以第 6、7 节为准；在所有适用门槛通�
 - 只有数据库中不再存在旧版本 envelope、所有实例已重启、备份恢复演练通过后，才能从运行时 keyring 移除旧 key。
 - 若旧 key 缺失、AAD 不匹配或 envelope 损坏，轮换必须 fail closed 并中止当前批次；不得跳过、明文回退或自动销毁密钥。
 - 凭据撤销只保证撤销状态提交后新开始的执行被阻止；在途请求可能继续。供应商侧 API Key 撤销、审批流和独立不可变审计日志仍未实现。
+
+
+### 10.3 CI 验收记录（2026-12-03）
+
+- 首轮 Backend CI #47084758046 失败：Alembic 默认 `alembic_version.version_num` 为 varchar(32)，原 revision id `0011_provider_credential_revocation` 超长。已缩短 revision id 为 `0011_provider_cred_revoke`，Migration 文件名保持可读。
+- 首轮 OpenAPI Contract CI #47083837620 / #47083727264 失败：引用了未定义的 `#/components/responses/Forbidden`。已改为内联 403 description。
+- 修复后 OpenAPI Contract CI [#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961) success，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。
+- 修复后 Backend CI [#47085324192](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085324192) success，验证 SHA `e12982d10e9aacd32461ec149fab1ef6b41478d8`；Ruff format/check、Ruff、mypy、Alembic 空库升级及测试均通过，pytest **40 passed**。
+- Backend CI 验证 SHA 之后仍有文档记录提交；必须将代码验证 SHA 与最终文档 HEAD 分开记录，不能声称上述 workflow 直接验证最终文档 HEAD。
