@@ -619,7 +619,7 @@
 >
 > 当前仍处于 G5 / PR-05，必须保持进行中，不得标记完成。当前 G5 / PR-05 基础功能建设已冻结，不再追加 G5 功能或非必要压力测试；G5 仍未完成最终阶段验收，PR-05 不得关闭。下一步按总计划 G6 / PR-06 建设 TestPoint batch/point/version、上下文快照、Validator、生成门禁与 P0 Service。Outbox lease 完整周期真实等待、SSE 客户端断线恢复/资源回收及生产化项目保留为 G5 后续补验，不要把它们误当作 G6 测试点领域建设。
 >
-> 第 6 节是 PR-05 唯一未完成事项清单和交付计划。当前直接推进 6.1 的 G6-Backend：Outbox lease 完整周期真实等待、SSE 客户端断线恢复与资源回收；随后按 6.4 顺序推进前端和 MVP Demo。6.3 的全局数据库连接容量组合 Soak、生产 Prometheus 告警联调、SecretStore 生产轮换与灾备、Provider 生产级故障矩阵、SSE 并发容量属于 MVP 后生产化，不得删除或虚假标记完成，也不得自行插队，除非发现实际阻塞或用户明确调整优先级。
+> 第 6 节是 PR-05 / G5 唯一遗留事项清单。G5 建设已冻结，下一步按总计划 G6 / PR-06 推进测试点领域建设；Outbox lease 完整周期真实等待、SSE 客户端断线恢复与资源回收，以及全局 DB 连接容量、Prometheus、SecretStore 生产轮换/灾备、Provider 生产故障矩阵和 SSE 容量均是 G5 后续补验，不得标记完成。除非 G6 出现明确依赖或缺陷，不得重新打开 G5 建设范围。
 >
 > MVP 不得破坏既有不变量：PostgreSQL 是 AITask、Attempt、TaskEvent、OutboxEvent 的持久化事实来源；AITask.status 是执行状态权威；每次重试创建新 Attempt；TaskEvent append-only；Outbox 与任务创建同事务；Dispatcher 至少一次投递；LISTEN/NOTIFY 只用于唤醒，数据库 polling 是可靠回退；SSE 与 Worker 通知通道相互独立；需求澄清 P0 门禁、租户隔离和幂等语义保持有效。
 >
