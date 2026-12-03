@@ -660,10 +660,7 @@ class PostgresNotifyListener:
         while not stop_event.is_set():
             connection = None
             try:
-                connection = await asyncpg.connect(
-                    self.database_url,
-                    server_settings={"application_name": self.application_name},
-                )
+                connection = await asyncpg.connect(self.database_url)
                 connection_closed = asyncio.Event()
                 connection.add_termination_listener(
                     lambda _connection, closed_event=connection_closed: closed_event.set()
@@ -671,6 +668,10 @@ class PostgresNotifyListener:
                 await connection.add_listener(
                     "gametest_ai_task_ready",
                     lambda _connection, _pid, _channel, _payload: wake_event.set(),
+                )
+                await connection.execute(
+                    "SELECT set_config('application_name', $1, false)",
+                    self.application_name,
                 )
                 stop_task = asyncio.create_task(stop_event.wait())
                 connection_closed_task = asyncio.create_task(connection_closed.wait())
