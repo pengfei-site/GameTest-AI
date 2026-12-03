@@ -1,0 +1,410 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import os
+import shutil
+import subprocess
+import threading
+from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import delete, select, update
+
+from app.ai_platform.config_service import provider_secret_aad
+from app.ai_platform.models import (
+    AIModelConfig,
+    AIProviderCatalog,
+    AIProviderConfig,
+    AITask,
+    AITaskAttempt,
+    AITaskEvent,
+    AIWorkerHeartbeat,
+    IdempotencyRecord,
+    OutboxEvent,
+    PromptTemplate,
+    PromptVersion,
+)
+from app.ai_platform.secrets import AESGCMSecretStore
+from app.ai_platform.task_service import AITaskService, canonical_request_hash
+from app.core.config import Settings
+from app.identity.models import Organization, User
+from app.identity.service import hash_password
+from app.infrastructure.db.session import create_engine, create_session_factory
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url=os.environ.get(
+            "DATABASE_URL",
+            "postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        ),
+        auth_jwt_secret=os.environ.get(
+            "AUTH_JWT_SECRET",
+            "test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+        ),
+    )
+
+
+def _run_docker(*args: str, timeout: int = 60) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["docker", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+
+
+def _worker_env(
+    *,
+    database_url: str,
+    auth_secret: str,
+    encoded_key: str,
+    worker_id: str,
+    poll_interval: str,
+    outbox_poll_interval: str,
+) -> list[str]:
+    values = {
+        "APP_ENV": "test",
+        "DATABASE_URL": database_url,
+        "AUTH_JWT_SECRET": auth_secret,
+        "AI_SECRET_ENCRYPTION_KEY": encoded_key,
+        "AI_SECRET_ENCRYPTION_KEY_VERSION": "v1",
+        "AI_WORKER_ID": worker_id,
+        "AI_WORKER_LEASE_SECONDS": "30",
+        "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS": "5",
+        "AI_WORKER_POLL_INTERVAL_SECONDS": poll_interval,
+        "AI_OUTBOX_POLL_INTERVAL_SECONDS": outbox_poll_interval,
+        "AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS": "2",
+    }
+    return [argument for key, value in values.items() for argument in ("--env", f"{key}={value}")]
+
+
+@pytest.mark.asyncio
+async def test_docker_worker_container_restart_recovers_expired_attempt() -> None:
+    """验证真实 Worker 容器在 Provider 请求中被强杀后，重启容器可回收过期 Attempt 并重新排队。"""
+    if os.getenv("AI_WORKER_DOCKER_E2E") != "1":
+        pytest.skip("Docker Worker E2E is enabled only in the dedicated CI step")
+    if shutil.which("docker") is None:
+        pytest.fail("Docker CLI is required when AI_WORKER_DOCKER_E2E=1")
+    image = os.environ.get("AI_WORKER_DOCKER_TEST_IMAGE")
+    if not image:
+        pytest.fail("AI_WORKER_DOCKER_TEST_IMAGE must name the prebuilt backend image")
+
+    settings = _settings()
+    database_url = settings.database_url.get_secret_value()
+    auth_secret = settings.auth_jwt_secret.get_secret_value()
+    key = os.urandom(32)
+    encoded_key = base64.b64encode(key).decode("ascii")
+    secret_store = AESGCMSecretStore(keys={"v1": key}, active_key_version="v1")
+    suffix = uuid4().hex[:12]
+    worker_id = f"docker-restart-{suffix}"
+    first_container = f"gametest-worker-crash-{suffix}"
+    restarted_container = f"gametest-worker-restart-{suffix}"
+    provider_entered = threading.Event()
+    provider_release = threading.Event()
+
+    class BlockingProviderHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            content_length = int(self.headers.get("Content-Length", "0"))
+            self.rfile.read(content_length)
+            provider_entered.set()
+            provider_release.wait(timeout=60)
+            payload = json.dumps(
+                {
+                    "id": "docker-worker-recovery",
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {"analysis_result": {}, "questions": []}
+                                )
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {},
+                }
+            ).encode("utf-8")
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+            except OSError:
+                pass
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), BlockingProviderHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    provider_url = f"http://127.0.0.1:{server.server_port}/v1"
+
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    task_id = None
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"docker-worker-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="Docker Worker Recovery Test",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(
+                name="Docker Worker Recovery Test",
+                slug=f"docker-worker-{suffix}",
+            )
+            session.add_all([user, organization])
+            await session.flush()
+            catalog = await session.scalar(
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+            )
+            assert catalog is not None
+            provider = AIProviderConfig(
+                organization_id=organization.id,
+                provider_catalog_id=catalog.id,
+                display_name="Docker Recovery Provider",
+                base_url=provider_url,
+                credential_secret_ref="pending-envelope",
+                created_by=user.id,
+            )
+            session.add(provider)
+            await session.flush()
+            provider.credential_secret_ref = secret_store.encrypt(
+                json.dumps({"api_key": "docker-worker-test-key"}),
+                associated_data=provider_secret_aad(organization.id, provider.id),
+            )
+            model = AIModelConfig(
+                organization_id=organization.id,
+                provider_config_id=provider.id,
+                model_code="docker-recovery-model",
+                display_name="Docker Recovery Model",
+            )
+            template = PromptTemplate(
+                organization_id=organization.id,
+                code=f"docker-recovery-{suffix}",
+                name="Docker Recovery Prompt",
+                business_type="requirement_analysis",
+            )
+            session.add_all([model, template])
+            await session.flush()
+            prompt = PromptVersion(
+                organization_id=organization.id,
+                prompt_template_id=template.id,
+                version_no=1,
+                template_text="Analyze {{ requirement }}",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                created_by=user.id,
+            )
+            session.add(prompt)
+            await session.commit()
+            organization_id, user_id = organization.id, user.id
+            provider_id, model_id, prompt_id = provider.id, model.id, prompt.id
+
+        snapshot = {
+            "provider_config_id": str(provider_id),
+            "provider_adapter_key": "openai_compatible",
+            "provider_base_url": provider_url,
+            "model_code": "docker-recovery-model",
+            "model_parameters": {},
+            "model_capabilities": {},
+            "prompt_text": "Analyze this requirement: {{ requirement }}",
+            "requirement_text": "The worker must recover after its container is killed.",
+        }
+        async with factory() as session:
+            task = await AITaskService(session).create_task(
+                organization_id=organization_id,
+                project_id=None,
+                actor_user_id=user_id,
+                task_type="requirement_analysis",
+                idempotency_key=f"docker-worker-recovery-{suffix}",
+                endpoint_key="requirements.analyze",
+                request_hash=canonical_request_hash({"docker_worker_recovery": suffix}),
+                business_type="requirement_analysis",
+                business_id=uuid4(),
+                model_config_id=model_id,
+                prompt_version_id=prompt_id,
+                execution_snapshot=snapshot,
+            )
+            task_id = task.id
+
+        common_env = _worker_env(
+            database_url=database_url,
+            auth_secret=auth_secret,
+            encoded_key=encoded_key,
+            worker_id=worker_id,
+            poll_interval="0.1",
+            outbox_poll_interval="0.1",
+        )
+        _run_docker(
+            "run",
+            "-d",
+            "--name",
+            first_container,
+            "--network",
+            "host",
+            *common_env,
+            image,
+            "python",
+            "-m",
+            "app.ai_platform.worker_process",
+        )
+
+        provider_reached = await asyncio.to_thread(provider_entered.wait, 20)
+        if not provider_reached:
+            logs = subprocess.run(
+                ["docker", "logs", first_container],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            pytest.fail(f"Worker did not reach the blocking Provider endpoint: {logs.stdout}\n{logs.stderr}")
+
+        async with factory() as session:
+            task_state = await session.get(AITask, task_id)
+            attempt = await session.scalar(
+                select(AITaskAttempt)
+                .where(AITaskAttempt.task_id == task_id)
+                .order_by(AITaskAttempt.attempt_no.desc())
+                .limit(1)
+            )
+            assert task_state is not None and task_state.status == "running"
+            assert attempt is not None and attempt.status == "running"
+            attempt_id = attempt.id
+
+        _run_docker("kill", "--signal=KILL", first_container)
+        exit_code = _run_docker("wait", first_container).stdout.strip()
+        assert exit_code == "137"
+
+        expired_at = datetime.now(UTC) - timedelta(seconds=1)
+        async with factory() as session:
+            await session.execute(
+                update(AITaskAttempt)
+                .where(AITaskAttempt.id == attempt_id)
+                .values(heartbeat_at=expired_at, lease_until=expired_at)
+            )
+            await session.commit()
+
+        restart_env = _worker_env(
+            database_url=database_url,
+            auth_secret=auth_secret,
+            encoded_key=encoded_key,
+            worker_id=worker_id,
+            poll_interval="60",
+            outbox_poll_interval="60",
+        )
+        _run_docker(
+            "run",
+            "-d",
+            "--name",
+            restarted_container,
+            "--network",
+            "host",
+            *restart_env,
+            image,
+            "python",
+            "-m",
+            "app.ai_platform.worker_process",
+        )
+
+        recovered = False
+        for _ in range(100):
+            async with factory() as session:
+                task_state = await session.get(AITask, task_id)
+                attempt = await session.get(AITaskAttempt, attempt_id)
+                retry_outbox = await session.scalar(
+                    select(OutboxEvent).where(
+                        OutboxEvent.task_id == task_id,
+                        OutboxEvent.event_type == "task.retry.1",
+                    )
+                )
+                heartbeat = await session.get(AIWorkerHeartbeat, worker_id)
+                lease_event = await session.scalar(
+                    select(AITaskEvent).where(
+                        AITaskEvent.task_id == task_id,
+                        AITaskEvent.event_type == "task.lease_expired",
+                    )
+                )
+                recovered = (
+                    task_state is not None
+                    and task_state.status == "queued"
+                    and attempt is not None
+                    and attempt.status == "failed"
+                    and attempt.error_code == "WORKER_LEASE_EXPIRED"
+                    and retry_outbox is not None
+                    and retry_outbox.status == "pending"
+                    and lease_event is not None
+                    and heartbeat is not None
+                    and heartbeat.status == "active"
+                )
+            if recovered:
+                break
+            await asyncio.sleep(0.1)
+        if not recovered:
+            logs = subprocess.run(
+                ["docker", "logs", restarted_container],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            pytest.fail(f"Restarted Worker did not recover the expired Attempt: {logs.stdout}\n{logs.stderr}")
+
+        _run_docker("stop", "--time=10", restarted_container)
+        restart_exit_code = _run_docker("wait", restarted_container).stdout.strip()
+        assert restart_exit_code == "0"
+        async with factory() as session:
+            heartbeat = await session.get(AIWorkerHeartbeat, worker_id)
+            assert heartbeat is not None and heartbeat.status == "stopped"
+    finally:
+        provider_release.set()
+        for container in (first_container, restarted_container):
+            subprocess.run(
+                ["docker", "rm", "-f", container],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+        await asyncio.to_thread(server.shutdown)
+        server.server_close()
+        server_thread.join(timeout=5)
+        if task_id is not None:
+            async with factory() as session:
+                await session.execute(delete(AITaskEvent).where(AITaskEvent.task_id == task_id))
+                await session.execute(delete(AITaskAttempt).where(AITaskAttempt.task_id == task_id))
+                await session.execute(delete(OutboxEvent).where(OutboxEvent.task_id == task_id))
+                await session.execute(
+                    delete(IdempotencyRecord).where(IdempotencyRecord.resource_id == task_id)
+                )
+                await session.execute(delete(AITask).where(AITask.id == task_id))
+                await session.execute(delete(PromptVersion).where(PromptVersion.id == prompt_id))
+                await session.execute(
+                    delete(PromptTemplate).where(PromptTemplate.id == template.id)
+                )
+                await session.execute(delete(AIModelConfig).where(AIModelConfig.id == model_id))
+                await session.execute(
+                    delete(AIProviderConfig).where(AIProviderConfig.id == provider_id)
+                )
+                await session.execute(
+                    delete(Organization).where(Organization.id == organization_id)
+                )
+                await session.execute(delete(User).where(User.id == user_id))
+                await session.execute(
+                    delete(AIWorkerHeartbeat).where(AIWorkerHeartbeat.worker_id == worker_id)
+                )
+                await session.commit()
+        await engine.dispose()
