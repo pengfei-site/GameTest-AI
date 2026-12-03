@@ -184,7 +184,9 @@ class TestPointGenerationService:
                     status_code=409,
                     detail={
                         "code": "UNRESOLVED_QUESTIONS",
-                        "message": "All clarification questions must be resolved before TestPoint generation",
+                        "message": (
+                            "All clarification questions must be resolved before TestPoint generation"
+                        ),
                         "analysis_id": str(analysis.id),
                         "unresolved_count": 1,
                         "question_ids": [str(question.id)],
@@ -282,7 +284,8 @@ class TestPointGenerationService:
                 detail={
                     "code": "TEST_POINT_PROMPT_NOT_CONFIGURED",
                     "message": (
-                        "No enabled TestPoint generation prompt matches the requested generation_profile"
+                        "No enabled TestPoint generation prompt matches "
+                        "the requested generation_profile"
                     ),
                 },
             )
