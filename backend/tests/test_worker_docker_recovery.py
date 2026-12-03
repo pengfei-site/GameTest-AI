@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -12,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, text, update
 
 from app.ai_platform.config_service import provider_secret_aad
 from app.ai_platform.models import (
@@ -87,7 +88,7 @@ def _worker_env(
 
 @pytest.mark.asyncio
 async def test_docker_worker_container_restart_recovers_expired_attempt() -> None:
-    """验证真实 Worker 容器在 Provider 请求中被强杀后，重启容器可回收过期 Attempt 并重新排队。"""
+    """验证 Docker Worker 的 listener 断线重连、重复通知和容器强杀恢复。"""
     if os.getenv("AI_WORKER_DOCKER_E2E") != "1":
         pytest.skip("Docker Worker E2E is enabled only in the dedicated CI step")
     if shutil.which("docker") is None:
@@ -104,6 +105,8 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
     secret_store = AESGCMSecretStore(keys={"v1": key}, active_key_version="v1")
     suffix = uuid4().hex[:12]
     worker_id = f"docker-restart-{suffix}"
+    listener_hash = hashlib.sha256(worker_id.encode("utf-8")).hexdigest()[:16]
+    listener_application_name = f"gametest-ai-listener-{listener_hash}"
     first_container = f"gametest-worker-crash-{suffix}"
     restarted_container = f"gametest-worker-restart-{suffix}"
     provider_entered = threading.Event()
@@ -221,6 +224,69 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             "prompt_text": "Analyze this requirement: {{ requirement }}",
             "requirement_text": "The worker must recover after its container is killed.",
         }
+        common_env = _worker_env(
+            database_url=database_url,
+            auth_secret=auth_secret,
+            encoded_key=encoded_key,
+            worker_id=worker_id,
+            poll_interval="60",
+            outbox_poll_interval="60",
+        )
+        _run_docker(
+            "run",
+            "-d",
+            "--name",
+            first_container,
+            "--network",
+            "host",
+            *common_env,
+            image,
+            "python",
+            "-m",
+            "app.ai_platform.worker_process",
+        )
+
+        async def listener_pid() -> int | None:
+            async with factory() as session:
+                value = await session.scalar(
+                    text(
+                        "SELECT pid FROM pg_stat_activity "
+                        "WHERE application_name = :application_name "
+                        "AND datname = current_database() "
+                        "ORDER BY backend_start DESC LIMIT 1"
+                    ),
+                    {"application_name": listener_application_name},
+                )
+                return int(value) if value is not None else None
+
+        original_listener_pid = None
+        for _ in range(100):
+            original_listener_pid = await listener_pid()
+            if original_listener_pid is not None:
+                break
+            await asyncio.sleep(0.1)
+        assert original_listener_pid is not None
+
+        async with factory() as session:
+            terminated = await session.scalar(
+                text("SELECT pg_terminate_backend(:pid)"),
+                {"pid": original_listener_pid},
+            )
+            await session.commit()
+            assert terminated is True
+
+        reconnected_listener_pid = None
+        for _ in range(150):
+            reconnected_listener_pid = await listener_pid()
+            if (
+                reconnected_listener_pid is not None
+                and reconnected_listener_pid != original_listener_pid
+            ):
+                break
+            await asyncio.sleep(0.1)
+        assert reconnected_listener_pid is not None
+        assert reconnected_listener_pid != original_listener_pid
+
         async with factory() as session:
             task = await AITaskService(session).create_task(
                 organization_id=organization_id,
@@ -238,27 +304,14 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             )
             task_id = task.id
 
-        common_env = _worker_env(
-            database_url=database_url,
-            auth_secret=auth_secret,
-            encoded_key=encoded_key,
-            worker_id=worker_id,
-            poll_interval="0.1",
-            outbox_poll_interval="0.1",
-        )
-        _run_docker(
-            "run",
-            "-d",
-            "--name",
-            first_container,
-            "--network",
-            "host",
-            *common_env,
-            image,
-            "python",
-            "-m",
-            "app.ai_platform.worker_process",
-        )
+        # Separate commits ensure PostgreSQL delivers two identical notifications.
+        for _ in range(2):
+            async with factory() as session:
+                await session.execute(
+                    text("SELECT pg_notify('gametest_ai_task_ready', :payload)"),
+                    {"payload": str(task_id)},
+                )
+                await session.commit()
 
         provider_reached = await asyncio.to_thread(provider_entered.wait, 20)
         if not provider_reached:
@@ -275,15 +328,41 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
 
         async with factory() as session:
             task_state = await session.get(AITask, task_id)
-            attempt = await session.scalar(
-                select(AITaskAttempt)
-                .where(AITaskAttempt.task_id == task_id)
-                .order_by(AITaskAttempt.attempt_no.desc())
-                .limit(1)
+            attempts = list(
+                (
+                    await session.scalars(
+                        select(AITaskAttempt).where(AITaskAttempt.task_id == task_id)
+                    )
+                ).all()
             )
             assert task_state is not None and task_state.status == "running"
-            assert attempt is not None and attempt.status == "running"
-            attempt_id = attempt.id
+            assert len(attempts) == 1
+            assert attempts[0].status == "running"
+            attempt_id = attempts[0].id
+
+        # Duplicate wake-ups while the task is running must not create another Attempt.
+        for _ in range(2):
+            async with factory() as session:
+                await session.execute(
+                    text("SELECT pg_notify('gametest_ai_task_ready', :payload)"),
+                    {"payload": str(task_id)},
+                )
+                await session.commit()
+        await asyncio.sleep(0.2)
+        async with factory() as session:
+            attempt_count = await session.scalar(
+                select(AITaskAttempt.id).where(AITaskAttempt.task_id == task_id)
+            )
+            assert attempt_count is not None
+            assert len(
+                list(
+                    (
+                        await session.scalars(
+                            select(AITaskAttempt).where(AITaskAttempt.task_id == task_id)
+                        )
+                    ).all()
+                )
+            ) == 1
 
         _run_docker("kill", "--signal=KILL", first_container)
         exit_code = _run_docker("wait", first_container).stdout.strip()
