@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -40,6 +41,14 @@ from app.infrastructure.db.session import create_engine, create_session_factory
 from app.projects.models import Project
 from app.requirements.models import RequirementDocument, RequirementDocumentVersion
 from app.requirements.service import RequirementService
+
+
+def _percentile(values: list[float], percentile: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = min(len(ordered) - 1, math.ceil(percentile * len(ordered)) - 1)
+    return round(ordered[index], 3)
 
 
 def _settings() -> Settings:
@@ -210,6 +219,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
     crash_attempt_id = None
     crash_replacement_started = False
     sample_stats: list[dict[str, object]] = []
+    db_connection_samples: list[int] = []
     try:
         async with factory() as session:
             user = User(
@@ -449,6 +459,17 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                             sample_stats.append(json.loads(line))
                         except json.JSONDecodeError:
                             continue
+                async with factory() as session:
+                    db_connections = int(
+                        await session.scalar(
+                            text(
+                                "SELECT count(*) FROM pg_stat_activity "
+                                "WHERE datname = current_database()"
+                            )
+                        )
+                        or 0
+                    )
+                    db_connection_samples.append(db_connections)
                 next_stats_at += 30
             await asyncio.sleep(0.1)
 
@@ -507,6 +528,16 @@ async def test_multi_process_multi_container_worker_soak() -> None:
 
         elapsed = time.monotonic() - soak_started_at
         succeeded = sum(task.status == "succeeded" for task in tasks)
+        claim_latencies = [
+            (task.started_at - task.created_at).total_seconds()
+            for task in tasks
+            if task.started_at is not None
+        ]
+        end_to_end_latencies = [
+            (task.finished_at - task.created_at).total_seconds()
+            for task in tasks
+            if task.finished_at is not None
+        ]
         failed = sum(task.status == "failed" for task in tasks)
         queued_or_running = sum(task.status in {"queued", "running"} for task in tasks)
         result = {
@@ -517,6 +548,12 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             "tasks_created": len(task_ids),
             "arrival_rate_tasks_per_second": round(len(task_ids) / duration_seconds, 2),
             "completion_rate_tasks_per_second": round(succeeded / elapsed, 2) if elapsed else 0,
+            "claim_latency_p50_seconds": _percentile(claim_latencies, 0.50),
+            "claim_latency_p95_seconds": _percentile(claim_latencies, 0.95),
+            "claim_latency_p99_seconds": _percentile(claim_latencies, 0.99),
+            "end_to_end_latency_p95_seconds": _percentile(end_to_end_latencies, 0.95),
+            "db_connections_peak": max(db_connection_samples, default=0),
+            "db_connection_samples": db_connection_samples,
             "tasks_succeeded": succeeded,
             "tasks_failed": failed,
             "tasks_queued_or_running": queued_or_running,
@@ -551,7 +588,9 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         assert queued_or_running == 0
         assert all(attempt.status in {"succeeded", "failed"} for attempt in attempts)
         assert all(event.status == "dispatched" for event in outbox_rows)
-        assert len(outbox_rows) == len(task_ids)
+        retry_outbox_rows = [event for event in outbox_rows if event.event_type == "task.retry.1"]
+        assert len(retry_outbox_rows) == 1
+        assert len(outbox_rows) == len(task_ids) + len(retry_outbox_rows)
         assert all(item.status == "active" for item in heartbeats)
         assert len({attempt.worker_id for attempt in attempts}) >= min(worker_count, 2)
         assert crash_replacement_started, "No in-flight Worker container was killed and replaced"
