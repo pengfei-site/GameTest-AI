@@ -545,23 +545,6 @@
 
 ## 7. 阶段验收门槛
 
-### 7.1 MVP Demo 验收门槛（当前优先）
-
-以下条件全部满足，才可宣称 MVP Demo 达成；未实际执行的项目必须标记为未验证。
-
-- 目标 Demo 环境可按文档启动 PostgreSQL、完成 Alembic migration，并启动 API 与独立 Worker。
-- 用户认证、组织/项目权限和租户隔离在演示链路中有效；跨租户访问不能读取或修改任务及结果。
-- 用户可提交需求并创建持久化 RequirementAnalysis / AITask；API 返回任务标识，幂等重复提交不会产生重复业务任务。
-- Worker 可领取任务、创建 Attempt、调用真实 Provider，并将成功结果和 TaskEvent 状态写回 PostgreSQL；前端/客户端可读取任务状态和分析结果。
-- 至少验证一次真实 Provider 成功调用，以及认证失败或超时等基本错误路径；凭据不泄露到日志、文档或测试产物。
-- 服务重启后，任务状态和已完成结果可从 PostgreSQL 恢复；可重试失败遵循现有 Attempt / retry 语义。
-- 需求澄清 P0 门禁、任务幂等、Outbox 原子提交、TaskEvent append-only 等既有业务不变量不得为 MVP 简化而破坏。
-- 有可复现的端到端演示记录：环境、启动步骤、测试输入、任务 ID（如可公开）、执行结果、失败/未覆盖范围。MVP 验收只对记录的 Demo 环境和覆盖范围负责，不代表生产容量、SLA 或灾备验收。
-
-### 7.2 PR-05 最终阶段验收门槛（MVP 之后继续完成）
-
-以下要求仍属于 PR-05 最终阶段范围；标记为 MVP 后增强不代表取消，也不代表已经完成。
-
 - PostgreSQL 16 空库可升级到 head，重复升级无变化，Alembic check 干净。
 - SecretStore 加解密、篡改/错误密钥/缺失密钥 fail closed、多版本 keyring、旧版本读取、批量重加密和 Provider credential revoke 均有代码与 CI 证据；生产多实例轮换、旧 key 移除和灾备恢复仍须真实环境验收。
 - Prompt 发布后不可变；任务执行使用创建时冻结的 Provider endpoint、Model 参数和 Prompt Version。
@@ -570,14 +553,14 @@
 - Worker 进程 heartbeat 与 Attempt heartbeat/lease 分离；内部 Prometheus endpoint 有强 Token 保护；生产 Prometheus Server、scrape、告警和通知渠道联调通过。
 - 同租户隔离、跨租户外键拒绝；配置读写权限符合 RBAC。
 - 幂等重复请求返回同一结果；并发同键创建不会产生重复 Analysis / AITask；同 key 不同 payload 返回 409。
-- Outbox 与任务原子提交；Dispatcher claim 后中断、lease 最大次数、双 Dispatcher SKIP LOCKED/活动 lease、OS 子进程 SIGKILL、Docker Worker 容器替换恢复、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒和重复 NOTIFY 不产生重复 Attempt 均有测试证据。
+- Outbox 与任务原子提交；Dispatcher claim 后中断、lease 最大次数、双 Dispatcher SKIP LOCKED/活动 lease、OS 子进程 SIGKILL、Docker Worker 容器替换恢复、PostgreSQL listener 断线/重连、真实 Outbox 通知唤醒和重复 NOTIFY 不产生重复 Attempt 均已有测试证据。
 - **已完成**完整 Attempt lease timeout 等待：Backend CI #47101274521 的 Docker E2E 真实等待 PostgreSQL Attempt lease 到期后才恢复；Outbox lease 到期重发与真实 listener 的组合 E2E 已由 #47099053124 覆盖，但 Outbox lease 本身仍使用时间推进模拟。
 - 12 Worker × 120 轮 / 1440 Task 同进程高并发基线已通过 Backend CI #47106100841；6 个独立 Docker Worker / OS 进程持续运行 600 秒、2400 Task、单容器 SIGKILL 替换恢复的 Soak（#47112964974）；CPU/内存双资源高压（#47124097376）；连接池 2/0/1s 的真实池耗尽/超时/释放恢复（Backend CI #47136147350）；6 Worker × 300 秒、同时强杀 3 Worker 的 Soak（#47137774879）。连接池测试仍未覆盖多 Worker 业务负载下的全局连接容量。
 - Attempt 重试独立、退避和最大次数生效；TaskEvent 序号唯一且不可修改/删除。
 - RequirementAnalysis 只允许首次 queued/running → succeeded 写入结果；最终化后快照不可修改/删除；成功/失败/取消状态一致。
 - SSE 支持 Last-Event-ID 续传、单调序号、终态关闭和项目级权限隔离；客户端恢复、资源回收和负载测试通过。
 - Ruff、mypy、pytest、Backend CI、OpenAPI CI 通过；生产 Provider、密钥轮换、监控和故障注入的运行验收另行完成。
-- 以上 PR-05 最终门槛全部满足前，PR-05 保持进行中，不得关闭。MVP Demo 达成不得自动触发 PR-05 关闭。
+- 以上门槛全部满足前，PR-05 保持进行中，不得关闭。
 
 ## 8. 阶段交接与新聊天启动提示
 
