@@ -55,6 +55,10 @@ class AESGCMSecretStore:
         self._keys = validated
         self._active_key_version = active_key_version
 
+    @property
+    def active_key_version(self) -> str:
+        return self._active_key_version
+
     @classmethod
     def from_base64_key(cls, encoded_key: str, *, key_version: str) -> AESGCMSecretStore:
         try:
