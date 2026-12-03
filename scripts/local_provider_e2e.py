@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -380,6 +381,8 @@ def run(args: argparse.Namespace) -> None:
     ))
     analysis_id = str(created["analysis"]["id"])
     task_id = str(created["task"]["id"])
+    if str(created["task"].get("business_id")) != analysis_id:
+        raise RuntimeError("AITask business_id does not reference the created RequirementAnalysis")
     task = wait_for_task(api, project_id, task_id, timeout)
 
     if task.get("status") != "succeeded":
@@ -393,6 +396,14 @@ def run(args: argparse.Namespace) -> None:
         raise RuntimeError("RequirementAnalysis result was not persisted as a JSON object")
     if not analysis.get("analysis_sha256") or not analysis.get("source_content_sha256"):
         raise RuntimeError("Analysis/source integrity hashes are missing")
+    canonical_result = json.dumps(
+        analysis["analysis_result"], ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    expected_analysis_sha = hashlib.sha256(canonical_result.encode("utf-8")).hexdigest()
+    if analysis["analysis_sha256"] != expected_analysis_sha:
+        raise RuntimeError("Persisted analysis_sha256 does not match the stored analysis result")
+    if analysis["source_content_sha256"] != version.get("content_sha256"):
+        raise RuntimeError("Analysis source hash does not match its frozen document version")
 
     events = data(api.request("GET", f"/api/v1/projects/{project_id}/tasks/{task_id}/events"))
     sequence_numbers = [int(event["sequence_no"]) for event in events]
