@@ -11,7 +11,6 @@ from app.ai_platform.execution import (
     RequirementAnalysisTaskExecutor,
 )
 from app.ai_platform.secrets import create_secret_store
-from app.ai_platform.worker_heartbeat import run_worker_heartbeat
 from app.ai_platform.worker import (
     AITaskRuntime,
     AITaskWorker,
@@ -20,6 +19,7 @@ from app.ai_platform.worker import (
     PostgresNotifyListener,
     PostgresNotifyPublisher,
 )
+from app.ai_platform.worker_heartbeat import run_worker_heartbeat
 from app.core.config import get_settings
 from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory

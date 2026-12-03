@@ -74,9 +74,7 @@ async def run_worker_heartbeat(
     """Persist process liveness independently from task Attempt heartbeats."""
     try:
         try:
-            await _upsert_heartbeat(
-                session_factory, worker_id, process_id=process_id, started=True
-            )
+            await _upsert_heartbeat(session_factory, worker_id, process_id=process_id, started=True)
         except Exception:
             logger.exception(
                 "AI worker process heartbeat could not be initialized",
