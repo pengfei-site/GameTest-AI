@@ -145,6 +145,8 @@ def upgrade() -> None:
         RETURN NEW;
     END;
     $$;
+    """)
+    op.execute("""
     CREATE TRIGGER trg_test_point_generation_batches_snapshot_immutable
     BEFORE UPDATE OR DELETE ON test_point_generation_batches
     FOR EACH ROW EXECUTE FUNCTION protect_test_point_generation_batch_snapshot();
@@ -158,6 +160,8 @@ def upgrade() -> None:
             USING ERRCODE = '55000';
     END;
     $$;
+    """)
+    op.execute("""
     CREATE TRIGGER trg_test_point_versions_append_only
     BEFORE UPDATE OR DELETE ON test_point_versions
     FOR EACH ROW EXECUTE FUNCTION reject_test_point_version_mutation();
