@@ -4,10 +4,11 @@
 - 状态：进行中（Provider / Model / Prompt API、OpenAI-compatible Adapter、RequirementAnalysis 异步执行、常驻 Worker / Dispatcher 和 SSE 首版均已交付；真实 Provider 生产验收、完整密钥轮换与生产监控仍待完成）
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
-- 最新 Backend CI 验收代码提交：`63d50f823263754b65ae533e67759f0ecaaf945b`
-- 最新 Backend CI：[#46935679513](https://github.com/pengfei-site/GameTest-AI/actions/runs/46935679513)，37 passed
+- 最新 Backend CI 验收代码提交：`fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03`
+- 最新 Backend CI：[#47074820267](https://github.com/pengfei-site/GameTest-AI/actions/runs/47074820267)，38 passed
+- 本轮新增 Worker 模型注册、Outbox Lease 崩溃恢复上限和多 Dispatcher 并发领取验证；历史 CI 与精确 SHA 见第 5 节
 - OpenAPI Contract CI：[#46934938318](https://github.com/pengfei-site/GameTest-AI/actions/runs/46934938318)，通过；合约文件此后未变
-- 本次实施记录更新前分支 HEAD：`63d50f823263754b65ae533e67759f0ecaaf945b`
+- 本次实施记录更新前分支 HEAD：`fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03`
 - 本次记录同步仅更新文档，不改变后端代码
 - 关联决策：ADR-020；PR-04 澄清并发语义见 ADR-019
 
@@ -135,9 +136,21 @@
 
 - 新增 `backend/app/ai_platform/worker_process.py`，以 `python -m app.ai_platform.worker_process` 启动独立 Worker 进程；处理 SIGTERM/SIGINT，优雅停止领取并完成当前任务。
 - Worker 组合 AITask Runtime、Outbox Dispatcher Runtime 和 PostgreSQL LISTEN/NOTIFY listener；通知只用于唤醒，数据库轮询为可靠回退；监听断线自动重连。
+- Worker 进程入口显式导入统一 ORM model registry，保证仅启动 Worker 时也注册 AI Task、Identity、Project、Requirement、File 等模型元数据；独立子进程测试验证关键表存在并可执行 Base.metadata.sorted_tables，避免 Worker 启动时因缺失模型注册而失败。
 - Outbox 使用 lease、SKIP LOCKED、失败退避和最大投递次数；Attempt 使用 heartbeat/lease，过期任务可恢复或按策略终止。
+- Outbox claim 在提交 lease 后才执行发布，不在数据库事务内等待发布；并发 Dispatcher 通过 FOR UPDATE SKIP LOCKED 避开被其他事务锁定的行，并通过活动 lease 阻止重复领取。
 - 新增 `docs/deployment/PR-05-worker-runtime.md`，说明运行命令、配置、同镜像部署、横向扩容、日志脱敏、SQL 监控指标、告警和故障恢复。
 - 当前监控以结构化日志和 PostgreSQL 可查询指标为主；Prometheus exporter / HTTP metrics endpoint 尚未实现。
+
+### 4.9 Outbox 最大投递次数与 Dispatcher 并发保护（后续验证补充）
+
+- Outbox 的 attempt_count 统计 Dispatcher 每次成功领取（claim）的次数；即使进程在领取并提交 lease 后、发布前中断，该次领取也计入次数。Lease 过期后重新领取会继续累计，不会因进程崩溃而无限重试。
+- Dispatcher 在领取前识别已达到 max_attempts 且仍处于可恢复领取范围的记录，将 Outbox 标记为 failed，清空 lease_until，并写入稳定错误码 MAX_ATTEMPTS_EXCEEDED。
+- 若关联 AITask 仍为 queued，则将任务置为 failed，写入通用错误码 OUTBOX_DELIVERY_FAILED 和非敏感错误信息，并在同一事务追加下一个单调 sequence_no 的 task.dispatch_failed TaskEvent。若任务已不再是 queued，不覆盖其既有业务终态。
+- 领取查询同时限定 attempt_count < max_attempts；过期 lease 条件显式要求 lease_until IS NOT NULL，避免达到上限的记录再次被领取。
+- test_task_creation_idempotency_and_append_only_event_sequence 增加进程中断场景：Publisher 在 claim 后抛出 SystemExit 模拟进程终止；测试强制令 lease 过期并重复领取，验证达到两次上限后第三次不再领取，Outbox / queued AITask / TaskEvent 进入预期终态。该场景属于 PostgreSQL 集成测试中的一个子场景，并非独立 pytest 测试函数。
+- 同一集成测试增加双 Dispatcher 并发场景：一阶段通过显式行锁验证另一 Dispatcher 的 SKIP LOCKED 行为；另一阶段让首个 Dispatcher 在 Publisher 中暂停、保持已提交的活动 lease，再让第二个 Dispatcher 尝试领取，验证不会重复发布，最终仅发布一次且 attempt_count=1、lease 清空、Outbox 为 dispatched。该并发场景同样集成在现有测试函数中。
+- 上述测试的中文 docstring 已同步描述进程中断、最大次数和并发领取断言；CI 的 pytest 汇总均为 38 项通过。
 
 ### 4.8 SSE 实时任务事件流
 
@@ -204,12 +217,26 @@
 - OpenAPI Contract CI：[#46934938318](https://github.com/pengfei-site/GameTest-AI/actions/runs/46934938318)，运行于 `552b2ae9f8e87400be912bc3e11cda7a3e7e67a9`，结论 success；其后未修改 OpenAPI 合约文件。
 - Backend CI 和 OpenAPI CI 均已增加 `workflow_dispatch` 入口，便于后续手动验收。
 
+### 后续 Worker / Outbox 恢复与并发验证
+
+- **Worker ORM model registry**：Backend CI [#47069377490](https://github.com/pengfei-site/GameTest-AI/actions/runs/47069377490)，运行 SHA `3774f0105207daec8058e2857712b4c635ec3c1c`，结论 success，pytest **38 passed**。覆盖 Ruff format、Ruff、mypy、PostgreSQL 16 Alembic 空库升级及 unit/API smoke tests；新增独立子进程仅导入 worker_process 后检查关键模型表注册和 metadata 排序。
+- **Outbox Lease 过期重领最大次数 / 进程中断恢复**：Backend CI [#47074004822](https://github.com/pengfei-site/GameTest-AI/actions/runs/47074004822)，workflow 触发 SHA `5df2032ab05cff118f5dc4228fc71fa9c25d0a68`，结论 success，pytest **38 passed**。CI 自动格式化后的代码提交为 `709dd437acbe8dcf287dce2c56ef2f7f379dd21d`；因此记录区分 workflow 触发 SHA 与格式化后的分支提交，不将二者混为同一 SHA。测试模拟 Dispatcher 在 claim 后进程中断、lease 到期和达到最大领取次数后的失败终态。
+- **双 Dispatcher 并发领取**：Backend CI [#47074820267](https://github.com/pengfei-site/GameTest-AI/actions/runs/47074820267)，精确运行于当前分支 HEAD `fb6a9bcf0c6a4a65b847d8b47f35bd85d5602e03`，结论 success，pytest **38 passed**。Ruff format/check、Ruff、mypy、PostgreSQL 16 Alembic 空库升级和 Unit/API smoke tests 全通过；测试覆盖行锁下 SKIP LOCKED 与活动 lease 下的防重复领取。
+- 以上三次 CI 均由 GitHub Actions 的 backend job 执行；每次 pytest 均为 38 collected / 38 passed。测试场景是集成在 backend/tests/test_ai_tasks.py 的现有 PostgreSQL 集成测试中，不应误记为新增了多个独立 pytest nodeid。
+
+### 本地真实 Provider E2E 运行记录
+
+- 2026-12-03 在本地 Compose E2E 环境完成一次真实 DeepSeek Provider 调用；POST https://api.deepseek.com/chat/completions 返回 HTTP 200。
+- 已提交的单个 RequirementAnalysis 任务最终状态为 succeeded，Attempt 1 为 succeeded；TaskEvent 顺序为 task.queued、task.started、task.succeeded；RequirementAnalysis 成功写入结果与 64 位 SHA-256；对应 Outbox 最终为 dispatched。
+- 该结果证明本地测试配置下的一次真实 Provider 请求和正常执行路径可用；不等同于生产环境验收，也不覆盖 Provider 故障注入、生产密钥轮换、灾备或多 Worker 压力测试。
+- 此前观察到该 Outbox 的 attempt_count 曾增长至 26，触发了对进程中断后 lease 过期重领是否受最大次数约束的调查；现已通过上述修复和进程中断测试覆盖该缺陷。
+
 ### 当前未执行/未验证
 
-- 未配置真实生产 Provider 凭据，尚未执行真实公网模型调用 smoke test；当前协议验证使用 MockTransport。
+- 已完成一次本地真实 DeepSeek 单任务 E2E；尚未完成生产部署配置下的重复 smoke test、真实故障注入和生产验收。Adapter 协议级错误分类仍由 MockTransport 覆盖。
 - 未实现 Prometheus exporter / HTTP metrics endpoint；当前运行监控依赖结构化日志和 PostgreSQL 查询。
 - 未完成 SecretStore 生产密钥轮换、凭据撤销控制面和灾备演练。
-- 未完成多 Worker 压力测试、真实进程崩溃注入和 SSE 长连接负载测试。
+- 已通过集成测试模拟 Dispatcher claim 后进程中断、lease 到期和最大次数耗尽；尚未完成独立 OS 进程强杀/容器重启的端到端故障注入、多 Worker 压力测试和 SSE 长连接负载测试。
 
 ## 6. 剩余实施顺序
 
