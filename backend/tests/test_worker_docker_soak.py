@@ -131,7 +131,9 @@ async def test_multi_process_multi_container_worker_soak() -> None:
     worker_count = int(os.getenv("AI_WORKER_DOCKER_SOAK_WORKERS", "6"))
     duration_seconds = int(os.getenv("AI_WORKER_DOCKER_SOAK_DURATION_SECONDS", "600"))
     task_interval_seconds = float(os.getenv("AI_WORKER_DOCKER_SOAK_TASK_INTERVAL_SECONDS", "0.25"))
-    provider_delay_seconds = float(os.getenv("AI_WORKER_DOCKER_SOAK_PROVIDER_DELAY_SECONDS", "0.35"))
+    provider_delay_seconds = float(
+        os.getenv("AI_WORKER_DOCKER_SOAK_PROVIDER_DELAY_SECONDS", "0.35")
+    )
     assert 2 <= worker_count <= 16
     assert 60 <= duration_seconds <= 1800
     assert 0.1 <= task_interval_seconds <= 5
@@ -164,9 +166,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                     "choices": [
                         {
                             "message": {
-                                "content": json.dumps(
-                                    {"analysis_result": {}, "questions": []}
-                                )
+                                "content": json.dumps({"analysis_result": {}, "questions": []})
                             },
                             "finish_reason": "stop",
                         }
@@ -414,9 +414,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
 
         async with factory() as session:
             tasks = list(
-                (
-                    await session.scalars(select(AITask).where(AITask.id.in_(task_ids)))
-                ).all()
+                (await session.scalars(select(AITask).where(AITask.id.in_(task_ids)))).all()
             )
             attempts = list(
                 (
@@ -435,9 +433,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             heartbeats = list(
                 (
                     await session.scalars(
-                        select(AIWorkerHeartbeat).where(
-                            AIWorkerHeartbeat.worker_id.in_(worker_ids)
-                        )
+                        select(AIWorkerHeartbeat).where(AIWorkerHeartbeat.worker_id.in_(worker_ids))
                     )
                 ).all()
             )
