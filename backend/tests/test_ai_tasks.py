@@ -430,7 +430,6 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             cancelled = await AITaskService(session).request_cancel(concurrent_ids[0])
             assert cancelled.status == "cancelled"
 
-        crash_task = None
         async with factory() as session:
             crash_task = await AITaskService(session).create_task(
                 organization_id=organization_id,
@@ -451,6 +450,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
         crash_worker_id = f"os-crash-worker-{suffix}"
         child_script = f"""
 import asyncio
+from uuid import UUID
 from app.ai_platform.worker import AITaskWorker
 from app.core.config import get_settings
 from app.infrastructure.db.session import create_engine, create_session_factory
@@ -491,6 +491,10 @@ asyncio.run(main())
         try:
             assert child.stdout is not None
             claimed_line = await asyncio.wait_for(child.stdout.readline(), timeout=10)
+            if not claimed_line:
+                assert child.stderr is not None
+                child_error = (await child.stderr.read()).decode()
+                raise AssertionError(f"Worker child exited before claim: {child_error}")
             claimed_task_id_text, attempt_id_text = claimed_line.decode().strip().split("|")
             assert UUID(claimed_task_id_text) == crash_task_id
             child.kill()
