@@ -10,6 +10,7 @@ from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
+    AITask,
     AITaskEvent,
     IdempotencyRecord,
     OutboxEvent,
