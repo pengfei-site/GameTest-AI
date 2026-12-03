@@ -1,0 +1,219 @@
+from __future__ import annotations
+
+from typing import cast
+from uuid import uuid4
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.ai_platform.provider_adapters import ProviderCompletion, ProviderExecutionError
+from app.test_points.execution import TestPointTaskExecutor
+
+
+class _SessionContext:
+    async def __aenter__(self) -> object:
+        return object()
+
+    async def __aexit__(self, *_args: object) -> None:
+        return None
+
+
+class _SessionFactory:
+    def __call__(self) -> _SessionContext:
+        return _SessionContext()
+
+
+class _CompletionService:
+    completion: ProviderCompletion
+
+    def __init__(self, *_args: object) -> None:
+        pass
+
+    async def complete_snapshot(
+        self,
+        *,
+        organization_id: object,
+        execution_snapshot: dict[str, object],
+        messages: list[dict[str, object]],
+    ) -> ProviderCompletion:
+        assert messages[0]["role"] == "system"
+        assert messages[1]["role"] == "user"
+        assert "Daily reward" in str(messages[1]["content"])
+        return self.completion
+
+
+@pytest.fixture
+def snapshot() -> dict[str, object]:
+    context = {
+        "business_rules": [
+            {
+                "rule_id": "R1",
+                "rule_text": "A player can claim a daily reward once per day.",
+            }
+        ],
+        "analysis_result": {"business_rules": [
+            {
+                "rule_id": "R1",
+                "rule_text": "A player can claim a daily reward once per day.",
+            }
+        ]},
+    }
+    return {
+        "business_type": "test_point_generation",
+        "provider_config_id": str(uuid4()),
+        "provider_adapter_key": "openai_compatible",
+        "provider_base_url": "https://provider.example/v1",
+        "model_code": "test-model",
+        "prompt_text": (
+            "Generate TestPoints for {{generation_profile}}. "
+            "Context: {{requirement_context}} Options: {{options}}"
+        ),
+        "context_snapshot": context,
+        "context_sha256": "frozen-context-hash",
+        "batch_id": str(uuid4()),
+        "analysis_id": str(uuid4()),
+        "generation_profile": "default",
+        "options": {"include_negative": True},
+        "prompt_version_id": str(uuid4()),
+        "model_config_id": str(uuid4()),
+    }
+
+
+def _completion(payload: object) -> ProviderCompletion:
+    import json
+
+    return ProviderCompletion(
+        content=json.dumps(payload),
+        usage={"prompt_tokens": 10, "completion_tokens": 20, "total_tokens": 30},
+        request_id="request-123",
+        finish_reason="stop",
+    )
+
+
+def _collection() -> dict[str, object]:
+    return {
+        "module": "Daily reward",
+        "points": [
+            {
+                "point_id": "TP001",
+                "requirement_id": "R1",
+                "category": "positive",
+                "title": "Claim daily reward",
+                "test_objective": "Verify a player can claim the daily reward",
+                "coverage_description": "Claim one reward during the current day",
+                "priority": "P1",
+                "source_rule": "A player can claim a daily reward once per day.",
+            }
+        ],
+    }
+
+
+def test_render_prompt_substitutes_frozen_context_and_options(
+    snapshot: dict[str, object],
+) -> None:
+    rendered = TestPointTaskExecutor._render_prompt(
+        str(snapshot["prompt_text"]), snapshot
+    )
+
+    assert "{{" not in rendered
+    assert '"rule_id":"R1"' in rendered
+    assert '"include_negative":true' in rendered
+    assert "default" in rendered
+
+
+def test_render_prompt_rejects_unknown_variable(snapshot: dict[str, object]) -> None:
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        TestPointTaskExecutor._render_prompt("Unknown {{not_allowed}}", snapshot)
+
+    assert exc_info.value.code == "PROVIDER_INVALID_RESPONSE"
+    assert exc_info.value.retryable is False
+
+
+def test_parse_completion_accepts_collection_wrapper() -> None:
+    parsed = TestPointTaskExecutor._parse_completion(
+        _completion({"test_point_collection": _collection()})
+    )
+
+    assert parsed["test_point_collection"] == _collection()
+    assert parsed["provider_request_id"] == "request-123"
+
+
+@pytest.mark.parametrize("payload", [[], {"test_point_collection": []}, {"module": "x"}])
+def test_parse_completion_rejects_invalid_collection(payload: object) -> None:
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        TestPointTaskExecutor._parse_completion(_completion(payload))
+
+    assert exc_info.value.code == "PROVIDER_INVALID_RESPONSE"
+    assert exc_info.value.retryable is False
+
+
+@pytest.mark.asyncio
+async def test_execute_calls_provider_and_validator(
+    monkeypatch: pytest.MonkeyPatch,
+    snapshot: dict[str, object],
+) -> None:
+    from app.test_points import execution
+
+    _CompletionService.completion = _completion(_collection())
+    monkeypatch.setattr(execution, "AIModelExecutionService", _CompletionService)
+    executor = TestPointTaskExecutor(
+        cast(async_sessionmaker[AsyncSession], _SessionFactory()),
+        cast(object, object()),
+    )
+
+    result = await executor.execute(
+        organization_id=uuid4(),
+        execution_snapshot=snapshot,
+    )
+
+    assert result["test_point_collection"] == _collection()
+    assert result["validation"]["result"] == "passed"
+    assert result["batch_id"] == snapshot["batch_id"]
+    assert result["context_sha256"] == "frozen-context-hash"
+    assert result["usage"]["total_tokens"] == 30
+
+
+@pytest.mark.asyncio
+async def test_execute_rejects_validation_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    snapshot: dict[str, object],
+) -> None:
+    from app.test_points import execution
+
+    invalid_collection = _collection()
+    invalid_collection["points"] = []
+    _CompletionService.completion = _completion(invalid_collection)
+    monkeypatch.setattr(execution, "AIModelExecutionService", _CompletionService)
+    executor = TestPointTaskExecutor(
+        cast(async_sessionmaker[AsyncSession], _SessionFactory()),
+        cast(object, object()),
+    )
+
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        await executor.execute(
+            organization_id=uuid4(),
+            execution_snapshot=snapshot,
+        )
+
+    assert exc_info.value.code == "TEST_POINT_VALIDATION_FAILED"
+    assert exc_info.value.retryable is False
+
+
+@pytest.mark.asyncio
+async def test_execute_rejects_wrong_business_type(
+    snapshot: dict[str, object],
+) -> None:
+    executor = TestPointTaskExecutor(
+        cast(async_sessionmaker[AsyncSession], _SessionFactory()),
+        cast(object, object()),
+    )
+    snapshot["business_type"] = "requirement_analysis"
+
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        await executor.execute(
+            organization_id=uuid4(),
+            execution_snapshot=snapshot,
+        )
+
+    assert exc_info.value.code == "AI_EXECUTION_SNAPSHOT_INVALID"
+    assert exc_info.value.retryable is False
