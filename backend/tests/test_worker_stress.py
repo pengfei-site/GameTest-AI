@@ -190,11 +190,11 @@ async def test_multi_worker_concurrent_claim_soak() -> None:
         assert {attempt.worker_id for attempt in attempts} == {
             worker.worker_id for worker in workers
         }
-        assert len(events) == task_count * 2
+        assert len(events) == task_count * 3
         event_sequences: dict[object, list[int]] = {}
         for event in events:
             event_sequences.setdefault(event.task_id, []).append(event.sequence_no)
-        assert all(sequence == [1, 2] for sequence in event_sequences.values())
+        assert all(sequence == [1, 2, 3] for sequence in event_sequences.values())
         assert outbox_count == task_count
         assert per_worker_completed == [rounds] * worker_count
 
