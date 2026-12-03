@@ -38,6 +38,7 @@ class OutboxDispatcher:
         *,
         lease_seconds: int = 60,
         max_attempts: int = 12,
+        result_writer: TaskResultWriter | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.publisher = publisher
