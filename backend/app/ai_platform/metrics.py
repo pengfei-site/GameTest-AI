@@ -55,7 +55,15 @@ async def render_ai_platform_metrics(
         .select_from(AIProviderConfig)
         .where(AIProviderConfig.credential_revoked_at.is_not(None))
     )
-    workers = list((await session.scalars(select(AIWorkerHeartbeat))).all())
+    workers = (
+        await session.execute(
+            select(
+                AIWorkerHeartbeat.worker_id,
+                AIWorkerHeartbeat.status,
+                AIWorkerHeartbeat.last_seen_at,
+            )
+        )
+    ).all()
     await session.rollback()
 
     lines = [
@@ -94,11 +102,11 @@ async def render_ai_platform_metrics(
         ]
     )
     now = datetime.now(UTC)
-    for worker in workers:
-        age = (now - worker.last_seen_at).total_seconds()
-        is_up = worker.status == "active" and age <= worker_stale_seconds
-        worker_label = _label(worker.worker_id)
-        last_seen = worker.last_seen_at.timestamp()
+    for worker_id, worker_status, last_seen_at in workers:
+        age = (now - last_seen_at).total_seconds()
+        is_up = worker_status == "active" and age <= worker_stale_seconds
+        worker_label = _label(worker_id)
+        last_seen = last_seen_at.timestamp()
         lines.append(f'gametest_ai_worker_up{{worker_id="{worker_label}"}} {int(is_up)}')
         lines.append(
             f'gametest_ai_worker_last_seen_timestamp_seconds{{worker_id="{worker_label}"}} {last_seen}'
