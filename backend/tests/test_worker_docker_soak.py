@@ -364,13 +364,9 @@ async def test_multi_process_multi_container_worker_soak() -> None:
 
             # Detect unexpected process exits before injecting the planned crash.
             if now >= next_health_check_at:
-                stopped = [
-                    name for name in container_names if not _container_running(name)
-                ]
+                stopped = [name for name in container_names if not _container_running(name)]
                 if stopped:
-                    details = "\\n".join(
-                        f"{name}:\\n{_container_logs(name)}" for name in stopped
-                    )
+                    details = "\\n".join(f"{name}:\\n{_container_logs(name)}" for name in stopped)
                     pytest.fail(f"Worker container exited unexpectedly: {details}")
                 next_health_check_at += 5
 
