@@ -376,8 +376,16 @@ class AITaskWorker:
                 task.error_message = error_message
                 if (
                     self.result_writer is not None
-                    and task.business_type in {"requirement_analysis", "test_point_generation"}
-                    and task.status in {"succeeded", "partial", "failed", "cancelled"}
+                    and (
+                        (
+                            task.business_type == "requirement_analysis"
+                            and task.status in {"succeeded", "failed", "cancelled"}
+                        )
+                        or (
+                            task.business_type == "test_point_generation"
+                            and task.status in {"succeeded", "partial", "failed", "cancelled"}
+                        )
+                    )
                 ):
                     await self.result_writer.apply(
                         session,
