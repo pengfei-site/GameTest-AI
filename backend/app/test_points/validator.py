@@ -251,9 +251,7 @@ class TestPointContentValidator:
                     remove_numbers=False,
                 )
                 raw_score = (
-                    raw_title_score * 0.3
-                    + raw_objective_score * 0.4
-                    + raw_coverage_score * 0.3
+                    raw_title_score * 0.3 + raw_objective_score * 0.4 + raw_coverage_score * 0.3
                 )
                 if score >= self.DUPLICATE_WARNING_THRESHOLD and raw_score >= 0.98:
                     warnings.append(

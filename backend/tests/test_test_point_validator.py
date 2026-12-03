@@ -155,9 +155,7 @@ def test_invalid_requirement_context_fails(
 ) -> None:
     report = validator.validate(_content(_point()), {"business_rules": "invalid"})
 
-    assert "REQUIREMENT_CONTEXT_INVALID" in {
-        issue["code"] for issue in report["errors"]
-    }
+    assert "REQUIREMENT_CONTEXT_INVALID" in {issue["code"] for issue in report["errors"]}
 
 
 def test_similar_points_produce_warning_without_failing(
