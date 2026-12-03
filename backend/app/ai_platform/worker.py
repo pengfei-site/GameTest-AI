@@ -69,9 +69,7 @@ class OutboxDispatcher:
                     exhausted_event.lease_until = None
                     exhausted_event.last_error = "MAX_ATTEMPTS_EXCEEDED"
                     task = await session.scalar(
-                        select(AITask)
-                        .where(AITask.id == exhausted_event.task_id)
-                        .with_for_update()
+                        select(AITask).where(AITask.id == exhausted_event.task_id).with_for_update()
                     )
                     if task is not None and task.status == "queued":
                         task.status = "failed"
@@ -80,9 +78,9 @@ class OutboxDispatcher:
                         task.error_message = "Task could not be dispatched"
                         last_sequence = int(
                             await session.scalar(
-                                select(
-                                    func.coalesce(func.max(AITaskEvent.sequence_no), 0)
-                                ).where(AITaskEvent.task_id == task.id)
+                                select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
+                                    AITaskEvent.task_id == task.id
+                                )
                             )
                             or 0
                         )
