@@ -279,9 +279,7 @@ async def update_provider(
     return {"data": _provider(item), "meta": _meta(request)}
 
 
-@router.post(
-    "/organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke"
-)
+@router.post("/organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke")
 async def revoke_provider_credentials(
     org_id: Annotated[UUID, Path()],
     provider_config_id: Annotated[UUID, Path()],
