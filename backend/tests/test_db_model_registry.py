@@ -23,8 +23,6 @@ Base.metadata.sorted_tables
         check=False,
     )
     failure_message = (
-        "独立 Worker ORM 元数据检查失败。\\n"
-        f"stdout:\\n{result.stdout}\\n"
-        f"stderr:\\n{result.stderr}"
+        f"独立 Worker ORM 元数据检查失败。\\nstdout:\\n{result.stdout}\\nstderr:\\n{result.stderr}"
     )
     assert result.returncode == 0, failure_message

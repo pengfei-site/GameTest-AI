@@ -76,6 +76,7 @@ async def test_openai_compatible_adapter_sends_chat_completion_and_parses_usage(
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_maps_auth_rate_limit_and_server_errors() -> None:
     """验证 Provider 认证失败、限流和服务端错误被映射为正确的异常及重试策略。"""
+
     async def run_status(status_code: int) -> None:
         adapter = OpenAICompatibleAdapter(
             transport=httpx.MockTransport(
@@ -134,6 +135,7 @@ async def test_openai_compatible_adapter_rejects_client_errors_without_echoing_b
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_maps_network_errors_to_retryable_failure() -> None:
     """验证网络异常被映射为可重试的 Provider 不可用错误。"""
+
     def handler(_: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("network details must not be surfaced")
 
