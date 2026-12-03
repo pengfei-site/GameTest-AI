@@ -592,6 +592,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 and crashed_task is not None
                 and crashed_task.finished_at is not None
                 and task.finished_at <= crashed_task.finished_at
+                and task.id != crashed_task.id
                 for task in tasks
             )
             if recovery_seconds is not None
@@ -600,6 +601,27 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         fault_window_throughput = (
             round(fault_window_completions / recovery_seconds, 2)
             if recovery_seconds and recovery_seconds > 0
+            else 0
+        )
+        healthy_window_completions = (
+            sum(
+                task.status == "succeeded"
+                and task.finished_at is not None
+                and crash_injected_at is not None
+                and task.finished_at < crash_injected_at
+                for task in tasks
+            )
+            if crash_injected_at is not None
+            else 0
+        )
+        healthy_window_seconds = (
+            crash_injected_monotonic - soak_started_at
+            if crash_injected_monotonic is not None
+            else 0
+        )
+        healthy_window_throughput = (
+            round(healthy_window_completions / healthy_window_seconds, 2)
+            if healthy_window_seconds > 0
             else 0
         )
         claim_latencies = [
@@ -650,7 +672,9 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             "crash_recovery_seconds": round(recovery_seconds, 3)
             if recovery_seconds is not None
             else None,
-            "fault_window_tasks_succeeded": fault_window_completions,
+            "healthy_window_tasks_succeeded": healthy_window_completions,
+            "healthy_window_throughput_tasks_per_second": healthy_window_throughput,
+            "fault_window_tasks_succeeded_excluding_recovered_task": fault_window_completions,
             "fault_window_throughput_tasks_per_second": fault_window_throughput,
             "cpu_limit": os.getenv("AI_WORKER_DOCKER_SOAK_CPU_LIMIT", "0.75"),
             "memory_limit": os.getenv("AI_WORKER_DOCKER_SOAK_MEMORY_LIMIT", "512m"),
