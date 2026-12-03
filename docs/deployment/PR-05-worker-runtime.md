@@ -22,6 +22,9 @@ API 与 Worker 都需要数据库连接和相同的 SecretStore 解密密钥。W
 | 环境变量 | 默认值 | 说明 |
 |---|---:|---|
 | `DATABASE_URL` | 必填 | PostgreSQL async URL |
+| `DB_POOL_SIZE` | `5` | 每个 API / Worker 进程 SQLAlchemy 连接池基础连接数 |
+| `DB_MAX_OVERFLOW` | `10` | 每个进程允许的临时溢出连接数；`0` 表示不允许溢出 |
+| `DB_POOL_TIMEOUT_SECONDS` | `30` | 连接池耗尽时，等待连接归还的最长秒数；超时抛出 SQLAlchemy Pool Timeout |
 | `AI_SECRET_ENCRYPTION_KEYRING` | 生产推荐必填 | JSON keyring；包含所有仍需读取的版本及 Base64 32-byte keys |
 | `AI_SECRET_ENCRYPTION_KEY` | 可选，兼容旧部署 | 单个 Base64 32-byte AES-256 密钥；keyring 未配置时使用 |
 | `AI_SECRET_ENCRYPTION_KEY_VERSION` | `v1` | 当前活动写入版本，API 与 Worker 必须一致 |
@@ -38,6 +41,20 @@ API 与 Worker 都需要数据库连接和相同的 SecretStore 解密密钥。W
 密钥必须由部署 Secret Manager 注入，不写入镜像、代码仓库、日志或任务快照。Provider API Key 由 AES-GCM SecretStore 加密存储；Worker 仅在调用期间解密到内存。部署时先执行 Alembic migration，再启动 API 和 Worker。
 
 Provider Config 的 disabled 状态只阻止新任务选用该配置，不会阻止已排队任务按冻结快照执行。独立 credential revoke 会阻止撤销后新开始的 Provider 执行，包括已排队快照；替换 credentials 会清除撤销标记。撤销不能保证中断已发出的 Provider HTTP 请求，也不代替在供应商控制台撤销泄露的 API Key。
+
+## 数据库连接池容量与超时
+
+每个 API / Worker 进程各自创建一个 SQLAlchemy AsyncEngine 和独立连接池。单进程池的最大连接数为：
+
+`DB_POOL_SIZE + DB_MAX_OVERFLOW`
+
+部署容量预算应按所有 API 实例和 Worker 实例分别求和，并额外计入每个 Worker 的 PostgreSQL LISTEN/NOTIFY listener 连接（listener 使用独立 asyncpg 连接，不占 SQLAlchemy Engine pool），以及 migration、监控、管理和灾备连接。不要把单个进程的 pool size 当作整个服务的数据库连接上限；也不要将 `pg_stat_activity` 观测到的连接峰值当作连接池已经饱和的证据。
+
+`DB_POOL_TIMEOUT_SECONDS` 只约束 SQLAlchemy 从本进程连接池获取连接时的等待时间，不是 SQL 执行超时、PostgreSQL statement_timeout 或 TCP 建连超时。池中连接被占满且在该时限内没有归还时，请求会得到 SQLAlchemy Pool Timeout；归还连接后，后续请求可继续复用连接。
+
+已验证的单池饱和测试（Backend CI [#47136147350](https://github.com/pengfei-site/GameTest-AI/actions/runs/47136147350)，45 passed / 2 skipped）使用 `DB_POOL_SIZE=2`、`DB_MAX_OVERFLOW=0`、`DB_POOL_TIMEOUT_SECONDS=1`：持有两个 PostgreSQL 连接后，第三个连接获取请求按预期超时；释放其中一个连接后 `SELECT 1` 成功，测试结束时没有遗留 checked-out connection。
+
+多 Worker 同时故障 Soak [#47137774879](https://github.com/pengfei-site/GameTest-AI/actions/runs/47137774879) 已验证 6 个独立 Worker 中同时强杀 3 个容器时 Task / Attempt / Outbox 的恢复，但它没有同时耗尽 Worker SQLAlchemy 连接池。生产上线前仍需结合实际 API/Worker 副本数、池配置和 PostgreSQL `max_connections` 完成全局连接预算，并另行测试连接池耗尽期间的 Worker 吞吐、尾延迟与故障恢复。
 
 ## 多版本 SecretStore 部署与轮换
 
