@@ -86,19 +86,21 @@ class TestPointTaskResultWriter:
             raise RuntimeError("TestPoint collection contains no points")
 
         normalized: list[tuple[str, dict[str, object]]] = []
-        seen_keys: set[str] = set()
-        for raw_point in raw_points:
+        seen_point_ids: set[str] = set()
+        for index, raw_point in enumerate(raw_points, start=1):
             if not isinstance(raw_point, dict):
                 raise RuntimeError("TestPoint collection contains an invalid point")
             point_id = raw_point.get("point_id")
             if not isinstance(point_id, str) or not point_id.strip() or len(point_id) > 80:
                 raise RuntimeError("TestPoint point_id must contain 1 to 80 characters")
-            point_key = point_id.strip()
-            if point_key in seen_keys:
+            normalized_point_id = point_id.strip()
+            if normalized_point_id in seen_point_ids:
                 raise RuntimeError("TestPoint collection contains duplicate point identifiers")
-            seen_keys.add(point_key)
+            seen_point_ids.add(normalized_point_id)
+            # point_key is an internal batch-scoped identity and must not trust AI output.
+            point_key = f"TP-{index:04d}"
             content = dict(raw_point)
-            content["point_id"] = point_key
+            content["point_id"] = normalized_point_id
             content["module"] = module.strip()
             # Fail before any inserts if the JSONB payload contains unsupported values.
             json.loads(_canonical_json(content))
