@@ -10,6 +10,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from app.ai_platform.config_service import provider_secret_aad
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
@@ -22,7 +23,6 @@ from app.ai_platform.models import (
     PromptTemplate,
     PromptVersion,
 )
-from app.ai_platform.config_service import provider_secret_aad
 from app.ai_platform.secrets import AESGCMSecretStore
 from app.ai_platform.worker import (
     AITaskRuntime,
@@ -43,6 +43,7 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
+from app.test_points.execution import TestPointTaskExecutor
 from app.test_points.models import (
     TestPoint as _TestPoint,
 )
@@ -52,7 +53,6 @@ from app.test_points.models import (
 from app.test_points.models import (
     TestPointVersion as _TestPointVersion,
 )
-from app.test_points.execution import TestPointTaskExecutor
 from app.test_points.result_writer import TestPointTaskResultWriterRouter
 
 
@@ -907,7 +907,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         },
                     ),
                 )
-                edit_statuses = sorted(response.status_code for response in concurrent_edit_responses)
+                edit_statuses = sorted(
+                    response.status_code for response in concurrent_edit_responses
+                )
                 assert edit_statuses == [200, 409]
                 edit_conflict = next(
                     response
