@@ -69,9 +69,7 @@ async def create_test_case_generation_batch(
     batch_id: UUID,
     payload: TestCaseGenerationCreate,
     request: Request,
-    idempotency_key: Annotated[
-        str, Header(alias="Idempotency-Key", min_length=16, max_length=160)
-    ],
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=16, max_length=160)],
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
