@@ -439,6 +439,7 @@ class TestCaseGenerationService:
             "prompt_variables_schema": deepcopy(prompt.variables_schema or {}),
             "prompt_output_schema": deepcopy(prompt.output_schema or {}),
             "business_type": "test_case_generation",
+            "project_id": str(project_id),
             "source_test_point_batch_id": str(source_test_point_batch_id),
             "source_analysis_id": str(admission.analysis_id),
             "source_document_id": str(admission.document_id),
