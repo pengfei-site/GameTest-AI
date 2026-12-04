@@ -71,7 +71,7 @@ def _settings() -> Settings:
 
 @pytest.mark.asyncio
 async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow() -> None:
-    """验证真实 PostgreSQL HTTP 门禁、生成幂等并发、澄清竞争及版本化编辑闭环。"""
+    """验证 PostgreSQL HTTP 门禁、幂等与澄清竞争、跨租户隔离、Worker 消费及版本不可变性。"""
     settings = _settings()
     provider_requests: list[dict[str, object]] = []
     provider_collection = {
