@@ -1,0 +1,119 @@
+from sqlalchemy import bindparam, text
+
+from app.core.config import Settings
+from app.infrastructure.db import models as _models  # noqa: F401
+from app.infrastructure.db.base import Base
+from app.infrastructure.db.session import create_engine
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+    )
+
+
+def test_g7_metadata_registers_all_five_p0_tables_and_composite_keys() -> None:
+    """G7 五张 P0 表必须注册到 Alembic metadata，并声明冻结的复合约束。"""
+    expected_tables = {
+        "test_case_generation_batches",
+        "test_point_snapshots",
+        "test_case_generation_items",
+        "test_cases",
+        "test_case_versions",
+    }
+    assert expected_tables.issubset(Base.metadata.tables)
+
+    batch = Base.metadata.tables["test_case_generation_batches"]
+    batch_constraints = {constraint.name: constraint for constraint in batch.constraints}
+    assert "uq_test_case_generation_batches_source_scope" in batch_constraints
+    assert "fk_test_case_generation_batches_source_chain" in batch_constraints
+
+    snapshot = Base.metadata.tables["test_point_snapshots"]
+    snapshot_constraints = {constraint.name: constraint for constraint in snapshot.constraints}
+    assert "fk_test_point_snapshots_source_point_scope" in snapshot_constraints
+    assert "fk_test_point_snapshots_source_version_scope" in snapshot_constraints
+
+    item = Base.metadata.tables["test_case_generation_items"]
+    item_constraints = {constraint.name: constraint for constraint in item.constraints}
+    assert "fk_test_case_generation_items_snapshot_scope" in item_constraints
+
+    case = Base.metadata.tables["test_cases"]
+    case_constraints = {constraint.name: constraint for constraint in case.constraints}
+    current_version_fk = case_constraints["fk_test_cases_current_version_scope"]
+    assert current_version_fk.deferrable is True
+    assert current_version_fk.initially == "DEFERRED"
+    assert "uq_test_cases_item_case_key" in case_constraints
+
+    version = Base.metadata.tables["test_case_versions"]
+    version_constraints = {constraint.name: constraint for constraint in version.constraints}
+    assert "uq_test_case_versions_scope" in version_constraints
+
+
+async def test_g7_postgresql_migration_installs_source_constraints_and_guards() -> None:
+    """PostgreSQL 必须真实安装 G7 来源复合约束、延迟版本外键和不可变保护触发器。"""
+    engine = create_engine(_settings())
+    constraint_names = [
+        "uq_requirement_analyses_source_chain",
+        "uq_test_point_generation_batches_source_chain",
+        "fk_test_point_generation_batches_analysis_source_chain",
+        "uq_test_points_source_batch_scope",
+        "fk_test_case_generation_batches_source_chain",
+        "fk_test_point_snapshots_case_batch_source_scope",
+        "fk_test_point_snapshots_source_point_scope",
+        "fk_test_point_snapshots_source_version_scope",
+        "fk_test_case_generation_items_snapshot_scope",
+        "fk_test_cases_generation_item_scope",
+        "fk_test_case_versions_case_scope",
+        "fk_test_cases_current_version_scope",
+    ]
+    trigger_names = [
+        "trg_test_case_generation_batches_identity_immutable",
+        "trg_test_point_snapshots_append_only",
+        "trg_test_case_generation_items_identity_immutable",
+        "trg_test_cases_identity_immutable",
+        "trg_test_case_versions_append_only",
+    ]
+    try:
+        async with engine.connect() as connection:
+            constraint_result = await connection.execute(
+                text(
+                    """
+                    SELECT conname, contype, condeferrable, condeferred, confdeltype
+                    FROM pg_constraint
+                    WHERE conname IN :names
+                    """
+                ).bindparams(bindparam("names", expanding=True)),
+                {"names": constraint_names},
+            )
+            constraints = {row.conname: row for row in constraint_result}
+            assert set(constraint_names).issubset(constraints)
+            assert constraints["fk_test_cases_current_version_scope"].condeferrable is True
+            assert constraints["fk_test_cases_current_version_scope"].condeferred is True
+            for name in constraint_names:
+                row = constraints[name]
+                if row.contype == "f":
+                    assert row.confdeltype == "r"
+
+            trigger_result = await connection.execute(
+                text(
+                    """
+                    SELECT trigger.tgname
+                    FROM pg_trigger AS trigger
+                    JOIN pg_class AS relation ON relation.oid = trigger.tgrelid
+                    WHERE NOT trigger.tgisinternal
+                      AND relation.relname IN (
+                          'test_case_generation_batches',
+                          'test_point_snapshots',
+                          'test_case_generation_items',
+                          'test_cases',
+                          'test_case_versions'
+                      )
+                    """
+                )
+            )
+            installed_triggers = {row.tgname for row in trigger_result}
+            assert set(trigger_names).issubset(installed_triggers)
+    finally:
+        await engine.dispose()
