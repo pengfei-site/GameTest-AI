@@ -72,7 +72,7 @@ PR-07 前向 Migration 应为已有父表增加所需的候选键 / 复合唯一
 5. TestCaseGenerationBatch 通过 `(source_test_point_batch_id, analysis_id, document_version_id, document_id, organization_id, project_id)` 复合 FK 指向 TestPointGenerationBatch。
 6. TestPointSnapshot 增加 `source_test_point_batch_id`，并通过复合 FK 同时证明：其 Batch 指定了该来源批次、source TestPoint 属于该来源批次、source TestPointVersion 属于该 TestPoint。Snapshot 还增加候选键 `(id, test_case_generation_batch_id, organization_id, project_id)`。
 7. TestCaseGenerationItem 通过 `(test_point_snapshot_id, test_case_generation_batch_id, organization_id, project_id)` 指向同 Batch 的 Snapshot；增加候选键 `(id, test_case_generation_batch_id, test_point_snapshot_id, organization_id, project_id)`。
-8. TestCase 通过复合 FK 证明其 GenerationItem 与 Snapshot 同属一个 Batch / organization / project；并保留独立 Snapshot 复合 FK。
+8. TestCase 增加候选键 (id,organization_id,project_id)，通过复合 FK 证明其 GenerationItem 与 Snapshot 同属一个 Batch / organization / project；并保留独立 Snapshot 复合 FK。
 9. TestCaseVersion 通过 `(test_case_id, organization_id, project_id)` 关联所属 Case；增加 `(id, test_case_id, organization_id, project_id)` 候选键供 current_version_id 延迟复合 FK 使用。
 10. 所有项目业务关系均包含 organization_id / project_id。外键删除动作使用 RESTRICT，不使用 CASCADE。
 
