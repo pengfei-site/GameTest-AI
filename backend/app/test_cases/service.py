@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from copy import deepcopy
 import json
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.ai_platform.config_service import provider_secret_aad
@@ -23,8 +23,8 @@ from app.ai_platform.models import (
     PromptTemplate,
     PromptVersion,
 )
-from app.ai_platform.provider_adapters import ProviderAdapterRegistry, ProviderExecutionError
-from app.ai_platform.secrets import SecretDecryptionError, SecretStore
+from app.ai_platform.provider_adapters import ProviderExecutionError
+from app.ai_platform.secrets import SecretDecryptionError
 from app.ai_platform.task_service import canonical_request_hash
 from app.test_cases.models import (
     TestCaseGenerationBatch,
