@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.sql import Select
 
-from app.test_cases.repository import TestCaseGenerationRepository
+from app.test_cases.repository import _TestCaseGenerationRepository as __TestCaseGenerationRepository
 from app.test_points.service import _sha256
 
 
@@ -34,7 +34,7 @@ class _CaptureSession:
 @pytest.mark.asyncio
 async def test_repository_source_batch_query_is_scoped_and_row_locked() -> None:
     session = _CaptureSession()
-    repository = TestCaseGenerationRepository(session)  # type: ignore[arg-type]
+    repository = _TestCaseGenerationRepository(session)  # type: ignore[arg-type]
 
     result = await repository.lock_source_batch(
         organization_id=uuid4(),
@@ -52,7 +52,7 @@ async def test_repository_source_batch_query_is_scoped_and_row_locked() -> None:
 @pytest.mark.asyncio
 async def test_repository_point_query_locks_in_stable_uuid_order() -> None:
     session = _CaptureSession()
-    repository = TestCaseGenerationRepository(session)  # type: ignore[arg-type]
+    repository = _TestCaseGenerationRepository(session)  # type: ignore[arg-type]
 
     result = await repository.lock_source_test_points(
         organization_id=uuid4(),
@@ -75,7 +75,7 @@ def test_source_context_digest_uses_g6_canonical_json() -> None:
     }
     batch = SimpleNamespace(context_snapshot=snapshot, context_sha256=_sha256(snapshot))
 
-    assert TestCaseGenerationRepository.verify_source_context(batch) is True
+    assert _TestCaseGenerationRepository.verify_source_context(batch) is True
 
     batch.context_snapshot = {**snapshot, "business_rules": []}
-    assert TestCaseGenerationRepository.verify_source_context(batch) is False
+    assert _TestCaseGenerationRepository.verify_source_context(batch) is False
