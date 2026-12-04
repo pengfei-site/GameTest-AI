@@ -68,6 +68,7 @@ class SourceAdmissionResult:
     analysis_id: UUID
     document_id: UUID
     document_version_id: UUID
+    context_snapshot: dict[str, Any]
     model_config_id: UUID
     eligible: tuple[EligibleSourceTestPoint, ...]
     rejected: tuple[RejectedSourceTestPoint, ...]
@@ -443,6 +444,10 @@ class TestCaseGenerationService:
             "source_document_id": str(admission.document_id),
             "source_document_version_id": str(admission.document_version_id),
             "source_context_sha256": admission.source_context_sha256,
+            "context_snapshot": deepcopy(admission.context_snapshot),
+            "context_sha256": admission.source_context_sha256,
+            "batch_id": str(source_test_point_batch_id),
+            "analysis_id": str(admission.analysis_id),
             "generation_profile": generation_profile,
             "options": deepcopy(options),
         }
@@ -619,6 +624,7 @@ class TestCaseGenerationService:
             analysis_id=batch.analysis_id,
             document_id=batch.document_id,
             document_version_id=batch.document_version_id,
+            context_snapshot=deepcopy(batch.context_snapshot),
             model_config_id=batch.model_config_id,
             eligible=tuple(eligible),
             rejected=tuple(rejected),
