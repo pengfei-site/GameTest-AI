@@ -1791,6 +1791,48 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         )
                         await restore_session.commit()
 
+                    # HTTP Create API: accepted response, normalized DTO replay,
+                    # strict rejection of internal config fields, and scoped 404.
+                    g7_api_key = f"g7-http-create-{suffix}"
+                    g7_api_url = (
+                        f"/api/v1/projects/{project_id}/test-point-generation-batches/"
+                        f"{generated_batch_uuid}/test-case-generation-batches"
+                    )
+                    g7_api_response = await client.post(
+                        g7_api_url,
+                        headers={**headers, "Idempotency-Key": g7_api_key},
+                        json={},
+                    )
+                    assert g7_api_response.status_code == 202
+                    g7_api_data = g7_api_response.json()["data"]
+                    assert g7_api_data["resource_type"] == "test_case_generation_batch"
+                    assert g7_api_data["status"] == "queued"
+                    g7_api_replay = await client.post(
+                        g7_api_url,
+                        headers={**headers, "Idempotency-Key": g7_api_key},
+                        json={},
+                    )
+                    assert g7_api_replay.status_code == 202
+                    assert g7_api_replay.json()["data"]["resource_id"] == (
+                        g7_api_data["resource_id"]
+                    )
+                    g7_api_invalid = await client.post(
+                        g7_api_url,
+                        headers={**headers, "Idempotency-Key": f"g7-invalid-{suffix}"},
+                        json={"model_config_id": str(model_id)},
+                    )
+                    assert g7_api_invalid.status_code == 422
+                    g7_api_wrong_project = await client.post(
+                        (
+                            f"/api/v1/projects/{same_org_other_project_id}/"
+                            f"test-point-generation-batches/{generated_batch_uuid}/"
+                            "test-case-generation-batches"
+                        ),
+                        headers={**headers, "Idempotency-Key": f"g7-wrong-scope-{suffix}"},
+                        json={},
+                    )
+                    assert g7_api_wrong_project.status_code == 404
+
                     async def append_g6_edit(
                         edit_session: AsyncSession, point: _TestPoint, version_no: int
                     ) -> _TestPointVersion:
