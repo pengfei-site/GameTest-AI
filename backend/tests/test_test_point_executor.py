@@ -124,8 +124,8 @@ def test_render_prompt_substitutes_frozen_context_and_options(
 
 
 def test_render_prompt_rejects_unknown_variable(snapshot: dict[str, object]) -> None:
-    with pytest.raises(ProviderExecutionError) as exc_info:
     """Prompt 引用快照不支持的变量时应以不可重试错误拒绝执行。"""
+    with pytest.raises(ProviderExecutionError) as exc_info:
         TestPointTaskExecutor._render_prompt("Unknown {{not_allowed}}", snapshot)
 
     assert exc_info.value.code == "PROVIDER_INVALID_RESPONSE"
@@ -133,6 +133,7 @@ def test_render_prompt_rejects_unknown_variable(snapshot: dict[str, object]) -> 
 
 
 def test_parse_completion_accepts_collection_wrapper() -> None:
+    """Provider 响应包裹 TestPointCollection 时应解析集合并保留请求元数据。"""
     parsed = TestPointTaskExecutor._parse_completion(
         _completion({"test_point_collection": _collection()})
     )
@@ -143,9 +144,8 @@ def test_parse_completion_accepts_collection_wrapper() -> None:
 
 @pytest.mark.parametrize("payload", [[], {"test_point_collection": []}, {"module": "x"}])
 def test_parse_completion_rejects_invalid_collection(payload: object) -> None:
-    """Provider 响应包裹 TestPointCollection 时应解析集合并保留请求元数据。"""
-    with pytest.raises(ProviderExecutionError) as exc_info:
     """Provider 响应不是合法 TestPointCollection 时应拒绝解析。"""
+    with pytest.raises(ProviderExecutionError) as exc_info:
         TestPointTaskExecutor._parse_completion(_completion(payload))
 
     assert exc_info.value.code == "PROVIDER_INVALID_RESPONSE"
