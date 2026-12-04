@@ -2385,8 +2385,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         "prompt_version_id": str(g7_prompt_version_id),
                         "model_config_id": str(model_id),
                         "snapshot_results": [
-                            {"snapshot_id": str(g7_snapshot_id), "raw_output": {"n": 1}},
-                            {"snapshot_id": str(g7_snapshot_id), "raw_output": {"n": 2}},
+                            {"snapshot_id": str(g7_snapshot_id), "raw_output": {"n": 1}, "raw_content": "{}"},
+                            {"snapshot_id": str(g7_snapshot_id), "raw_output": {"n": 2}, "raw_content": "{}"},
                         ],
                     }
                     await g7_writer.apply(
