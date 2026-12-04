@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
 
 from app.test_points.service import _sha256
 from app.test_points.validator import TestPointContentValidator
@@ -322,9 +321,7 @@ class TestCaseContentValidator:
         self._validate_source(source_snapshot, requirement_context, errors)
 
         if not isinstance(raw_output, dict):
-            errors.append(
-                self._issue("OUTPUT_NOT_OBJECT", "model output must be a JSON object")
-            )
+            errors.append(self._issue("OUTPUT_NOT_OBJECT", "model output must be a JSON object"))
             raw_cases: object = None
         else:
             unknown_output_fields = sorted(set(raw_output) - {"test_cases"})
@@ -354,7 +351,9 @@ class TestCaseContentValidator:
             if normalized is None:
                 continue
             try:
-                digest = hashlib.sha256(self._canonical_json(normalized).encode("utf-8")).hexdigest()
+                digest = hashlib.sha256(
+                    self._canonical_json(normalized).encode("utf-8")
+                ).hexdigest()
             except (TypeError, ValueError):
                 errors.append(
                     self._issue(

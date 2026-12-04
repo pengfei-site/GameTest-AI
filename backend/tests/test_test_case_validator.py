@@ -93,7 +93,9 @@ def test_unknown_case_fields_are_rejected() -> None:
 
 def test_step_numbers_must_be_contiguous_and_start_at_one() -> None:
     """步骤编号必须从 1 连续递增，重复或跳号均应拒绝。"""
-    nodeid = "tests/test_test_case_validator.py::test_step_numbers_must_be_contiguous_and_start_at_one"
+    nodeid = (
+        "tests/test_test_case_validator.py::test_step_numbers_must_be_contiguous_and_start_at_one"
+    )
     _print_test_point(nodeid)
     invalid = _case()
     invalid["steps"] = [{"step_no": 2, "action": "Submit credentials"}]
@@ -116,7 +118,9 @@ def test_empty_model_result_is_rejected() -> None:
 
 def test_duplicate_case_content_within_item_is_rejected() -> None:
     """同一 Item 内重复的规范化 TestCase 内容必须拒绝。"""
-    nodeid = "tests/test_test_case_validator.py::test_duplicate_case_content_within_item_is_rejected"
+    nodeid = (
+        "tests/test_test_case_validator.py::test_duplicate_case_content_within_item_is_rejected"
+    )
     _print_test_point(nodeid)
     report = _validate({"test_cases": [_case(), _case()]})
 
