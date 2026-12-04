@@ -67,6 +67,7 @@ class SourceAdmissionResult:
     analysis_id: UUID
     document_id: UUID
     document_version_id: UUID
+    model_config_id: UUID
     eligible: tuple[EligibleSourceTestPoint, ...]
     rejected: tuple[RejectedSourceTestPoint, ...]
 
@@ -80,9 +81,13 @@ class TestCaseGenerationService:
         self,
         repository: TestCaseGenerationRepository,
         validator: TestPointContentValidator | None = None,
+        secret_store: SecretStore | None = None,
+        adapter_registry: ProviderAdapterRegistry | None = None,
     ) -> None:
         self.repository = repository
         self.validator = validator or TestPointContentValidator()
+        self.secret_store = secret_store
+        self.adapter_registry = adapter_registry or ProviderAdapterRegistry()
 
     ENDPOINT_KEY = "test_cases.generation_batches.create"
     IDEMPOTENCY_TTL = timedelta(hours=24)
@@ -280,9 +285,6 @@ class TestCaseGenerationService:
         idempotency_key: str,
         generation_profile: str,
         options: dict[str, object],
-        model_config_id: UUID,
-        prompt_version_id: UUID,
-        execution_snapshot: dict[str, object],
     ) -> tuple[TestCaseGenerationBatch, AITask]:
         """Stage the complete G7 creation write set; the caller owns commit/rollback."""
         request_payload = {
@@ -404,9 +406,22 @@ class TestCaseGenerationService:
                 detail="Source TestPoint generation batch not found",
             )
 
-        frozen_execution_snapshot = deepcopy(execution_snapshot)
-        frozen_execution_snapshot.update(
-            {
+        frozen_execution_snapshot: dict[str, object] = {
+                "model_config_id": str(model.id),
+                "model_code": model.model_code,
+                "model_parameters": deepcopy(model.parameters or {}),
+                "model_capabilities": deepcopy(model.capabilities or {}),
+                "provider_config_id": str(provider.id),
+                "provider_adapter_key": catalog.adapter_key,
+                "provider_base_url": provider.base_url,
+                "prompt_template_id": str(template.id),
+                "prompt_code": template.code,
+                "prompt_business_type": template.business_type,
+                "prompt_version_id": str(prompt.id),
+                "prompt_version_no": prompt.version_no,
+                "prompt_text": prompt.template_text,
+                "prompt_variables_schema": deepcopy(prompt.variables_schema or {}),
+                "prompt_output_schema": deepcopy(prompt.output_schema or {}),
                 "business_type": "test_case_generation",
                 "source_test_point_batch_id": str(source_test_point_batch_id),
                 "source_analysis_id": str(admission.analysis_id),
@@ -415,8 +430,7 @@ class TestCaseGenerationService:
                 "source_context_sha256": admission.source_context_sha256,
                 "generation_profile": generation_profile,
                 "options": deepcopy(options),
-            }
-        )
+        }
         task = AITask(
             id=task_id,
             organization_id=organization_id,
@@ -426,8 +440,8 @@ class TestCaseGenerationService:
             idempotency_key=idempotency_key,
             business_type="test_case_generation",
             business_id=batch_id,
-            model_config_id=model_config_id,
-            prompt_version_id=prompt_version_id,
+            model_config_id=model.id,
+            prompt_version_id=prompt.id,
             execution_snapshot=frozen_execution_snapshot,
             created_by=actor_user_id,
         )
@@ -445,8 +459,8 @@ class TestCaseGenerationService:
             ai_task_id=task_id,
             batch_no=allocated_no,
             status="queued",
-            prompt_version_id=prompt_version_id,
-            model_config_id=model_config_id,
+            prompt_version_id=prompt.id,
+            model_config_id=model.id,
             requested_by=actor_user_id,
         )
         session.add(batch)
@@ -590,6 +604,7 @@ class TestCaseGenerationService:
             analysis_id=batch.analysis_id,
             document_id=batch.document_id,
             document_version_id=batch.document_version_id,
+            model_config_id=batch.model_config_id,
             eligible=tuple(eligible),
             rejected=tuple(rejected),
         )
