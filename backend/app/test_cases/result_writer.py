@@ -89,6 +89,15 @@ class TestCaseTaskResultWriter:
                 raise RuntimeError("Successful TestCase task has no valid raw result envelope")
             if result.get("batch_id") != str(batch.id) or task.business_id != batch.id:
                 raise RuntimeError("TestCase result batch identifier does not match its task")
+            execution_snapshot = task.execution_snapshot
+            if not isinstance(execution_snapshot, dict):
+                raise RuntimeError("TestCase task execution snapshot is missing")
+            if result.get("context_sha256") != execution_snapshot.get("context_sha256"):
+                raise RuntimeError("TestCase result context hash does not match its task snapshot")
+            if result.get("prompt_version_id") != str(batch.prompt_version_id):
+                raise RuntimeError("TestCase result PromptVersion does not match its batch")
+            if result.get("model_config_id") != str(batch.model_config_id):
+                raise RuntimeError("TestCase result Model Config does not match its batch")
             raw_results = result.get("snapshot_results")
             if not isinstance(raw_results, list):
                 raise RuntimeError("TestCase result does not contain Snapshot results")
