@@ -28,6 +28,15 @@ class TestPointGenerationBatch(Base):
             "id", "organization_id", "project_id", name="uq_test_point_generation_batches_scope"
         ),
         UniqueConstraint(
+            "id",
+            "analysis_id",
+            "document_version_id",
+            "document_id",
+            "organization_id",
+            "project_id",
+            name="uq_test_point_generation_batches_source_chain",
+        ),
+        UniqueConstraint(
             "analysis_id", "batch_no", name="uq_test_point_generation_batches_analysis_batch"
         ),
         UniqueConstraint("ai_task_id", name="uq_test_point_generation_batches_ai_task"),
