@@ -280,6 +280,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 json.dumps({"api_key": "g6-s7-4-provider-key"}),
                 associated_data=provider_secret_aad(organization_id, provider_id),
             )
+            g7_template_id, g7_prompt_version_id = uuid4(), uuid4()
             session.add_all(
                 [
                     AIModelConfig(
@@ -296,6 +297,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         name="G6 S7 _TestPoint Prompt",
                         business_type="test_point_generation",
                     ),
+                    PromptTemplate(
+                        id=g7_template_id,
+                        organization_id=None,
+                        code="default",
+                        name="G7 S7 TestCase Prompt",
+                        business_type="test_case_generation",
+                    ),
                 ]
             )
             await session.flush()
@@ -306,6 +314,19 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     prompt_template_id=template_id,
                     version_no=1,
                     template_text="Generate test points for {{ requirement_context }}",
+                    variables_schema={"type": "object"},
+                    output_schema={"type": "object"},
+                    created_by=user_id,
+                )
+            )
+            await session.flush()
+            session.add(
+                PromptVersion(
+                    id=g7_prompt_version_id,
+                    organization_id=None,
+                    prompt_template_id=g7_template_id,
+                    version_no=1,
+                    template_text="Generate test cases from frozen TestPoint snapshots",
                     variables_schema={"type": "object"},
                     output_schema={"type": "object"},
                     created_by=user_id,
@@ -1457,7 +1478,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     async with factory() as g7_create_session:
                         async with g7_create_session.begin():
                             g7_service = _TestCaseGenerationService(
-                                _TestCaseGenerationRepository(g7_create_session)
+                                _TestCaseGenerationRepository(g7_create_session),
+                                secret_store=secret_store,
                             )
                             created_g7_batch, created_g7_task = await g7_service.create_batch(
                                 organization_id=organization_id,
@@ -1467,13 +1489,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 idempotency_key=g7_idempotency_key,
                                 generation_profile="default",
                                 options={},
-                                model_config_id=model_id,
-                                prompt_version_id=prompt_version_id,
-                                execution_snapshot={
-                                    "model_config_id": str(model_id),
-                                    "prompt_version_id": str(prompt_version_id),
-                                    "generation_profile": "default",
-                                },
+                                
                             )
                             g7_batch_id = created_g7_batch.id
                             g7_task_id = created_g7_task.id
@@ -1538,7 +1554,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     async with factory() as replay_session:
                         async with replay_session.begin():
                             replay_batch, replay_task = await _TestCaseGenerationService(
-                                _TestCaseGenerationRepository(replay_session)
+                                _TestCaseGenerationRepository(replay_session),
+                                secret_store=secret_store,
                             ).create_batch(
                                 organization_id=organization_id,
                                 project_id=project_id,
@@ -1547,9 +1564,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 idempotency_key=g7_idempotency_key,
                                 generation_profile="default",
                                 options={},
-                                model_config_id=model_id,
-                                prompt_version_id=prompt_version_id,
-                                execution_snapshot={"replay": True},
+                                
                             )
                             assert replay_batch.id == g7_batch_id
                             assert replay_task.id == g7_task_id
@@ -1566,9 +1581,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     idempotency_key=g7_idempotency_key,
                                     generation_profile="default",
                                     options={"different": True},
-                                    model_config_id=model_id,
-                                    prompt_version_id=prompt_version_id,
-                                    execution_snapshot={},
+                                    
                                 )
                             assert idempotency_conflict.value.status_code == 409
                             assert idempotency_conflict.value.detail["code"] == (
@@ -1584,7 +1597,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         async with factory() as rollback_session:
                             async with rollback_session.begin():
                                 rollback_batch, rollback_task = await _TestCaseGenerationService(
-                                    _TestCaseGenerationRepository(rollback_session)
+                                    _TestCaseGenerationRepository(rollback_session),
+                                    secret_store=secret_store,
                                 ).create_batch(
                                     organization_id=organization_id,
                                     project_id=project_id,
@@ -1667,7 +1681,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         async with factory() as first_session:
                             async with first_session.begin():
                                 batch, task = await _TestCaseGenerationService(
-                                    _TestCaseGenerationRepository(first_session)
+                                    _TestCaseGenerationRepository(first_session),
+                                    secret_store=secret_store,
                                 ).create_batch(
                                     organization_id=organization_id,
                                     project_id=project_id,
@@ -1688,7 +1703,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         async with factory() as second_session:
                             async with second_session.begin():
                                 batch, task = await _TestCaseGenerationService(
-                                    _TestCaseGenerationRepository(second_session)
+                                    _TestCaseGenerationRepository(second_session),
+                                    secret_store=secret_store,
                                 ).create_batch(
                                     organization_id=organization_id,
                                     project_id=project_id,
