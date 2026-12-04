@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from app.test_cases.repository import LockedSourceTestPoint
 from app.test_cases.service import (
-    TestCaseGenerationService,
+    _TestCaseGenerationService as __TestCaseGenerationService,
 )
 from app.test_points.service import _sha256
 
@@ -83,7 +83,7 @@ def _batch(status: str = "succeeded") -> SimpleNamespace:
 @pytest.mark.asyncio
 async def test_service_returns_eligible_point_with_distinct_database_and_ai_ids() -> None:
     source = _source()
-    service = TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
+    service = _TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
 
     result = await service.inspect_source(
         organization_id=uuid4(),
@@ -100,7 +100,7 @@ async def test_service_returns_eligible_point_with_distinct_database_and_ai_ids(
 
 @pytest.mark.asyncio
 async def test_service_rejects_nonterminal_source_batch_status() -> None:
-    service = TestCaseGenerationService(_Repository(_batch("running"), []))  # type: ignore[arg-type]
+    service = _TestCaseGenerationService(_Repository(_batch("running"), []))  # type: ignore[arg-type]
 
     with pytest.raises(HTTPException) as error:
         await service.inspect_source(
@@ -118,7 +118,7 @@ async def test_service_reports_inactive_point_and_projection_mismatch() -> None:
     inactive = _source(status="deleted")
     mismatched = _source()
     mismatched.point.current_content = {"tampered": True}
-    service = TestCaseGenerationService(
+    service = _TestCaseGenerationService(
         _Repository(_batch(), [inactive, mismatched])  # type: ignore[arg-type]
     )
 
@@ -138,7 +138,7 @@ async def test_service_reports_inactive_point_and_projection_mismatch() -> None:
 @pytest.mark.asyncio
 async def test_service_rejects_current_version_number_mismatch() -> None:
     source = _source(current_version_no=2, version_no=1)
-    service = TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
+    service = _TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
 
     result = await service.inspect_source(
         organization_id=uuid4(),
@@ -165,7 +165,7 @@ async def test_service_rejects_source_rule_mismatch_against_frozen_context() -> 
         }
     )
     source.point.current_content = source.current_version.content
-    service = TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
+    service = _TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
 
     result = await service.inspect_source(
         organization_id=uuid4(),
