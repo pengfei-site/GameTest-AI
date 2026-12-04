@@ -1570,7 +1570,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         async with conflict_session.begin():
                             with pytest.raises(HTTPException) as idempotency_conflict:
                                 await _TestCaseGenerationService(
-                                    _TestCaseGenerationRepository(conflict_session)
+                                    _TestCaseGenerationRepository(conflict_session),
+                                    secret_store=secret_store,
                                 ).create_batch(
                                     organization_id=organization_id,
                                     project_id=project_id,
@@ -1604,9 +1605,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     idempotency_key=rollback_key,
                                     generation_profile="default",
                                     options={"rollback": True},
-                                    model_config_id=model_id,
-                                    prompt_version_id=prompt_version_id,
-                                    execution_snapshot={},
+                                    
                                 )
                                 rollback_batch_id = rollback_batch.id
                                 rollback_task_id = rollback_task.id
@@ -1688,9 +1687,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     idempotency_key=concurrent_key,
                                     generation_profile="default",
                                     options={"concurrent": True},
-                                    model_config_id=model_id,
-                                    prompt_version_id=prompt_version_id,
-                                    execution_snapshot={},
+                                    
                                 )
                                 concurrent_results.append((batch.id, task.id))
                                 first_created.set()
@@ -1710,9 +1707,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     idempotency_key=concurrent_key,
                                     generation_profile="default",
                                     options={"concurrent": True},
-                                    model_config_id=model_id,
-                                    prompt_version_id=prompt_version_id,
-                                    execution_snapshot={},
+                                    
                                 )
                                 concurrent_results.append((batch.id, task.id))
 
@@ -1751,7 +1746,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         async with zero_session.begin():
                             with pytest.raises(HTTPException) as no_eligible:
                                 await _TestCaseGenerationService(
-                                    _TestCaseGenerationRepository(zero_session)
+                                    _TestCaseGenerationRepository(zero_session),
+                                    secret_store=secret_store,
                                 ).create_batch(
                                     organization_id=organization_id,
                                     project_id=project_id,
@@ -1760,9 +1756,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     idempotency_key=zero_eligible_key,
                                     generation_profile="default",
                                     options={},
-                                    model_config_id=model_id,
-                                    prompt_version_id=prompt_version_id,
-                                    execution_snapshot={},
+                                    
                                 )
                             assert no_eligible.value.status_code == 422
                             assert no_eligible.value.detail["code"] == ("NO_ELIGIBLE_TEST_POINTS")
