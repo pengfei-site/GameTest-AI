@@ -158,16 +158,15 @@ def _apply_session(
     return session
 
 
-def _print_test_point(nodeid: str) -> None:
+def _print_test_point(test_name: str) -> None:
     print("测试点：G7-07 ResultWriter Item 校验、失败隔离与 Batch 聚合")
-    print(f"pytest nodeid：{nodeid}")
+    print(f"pytest nodeid：tests/test_test_case_result_writer.py::{test_name}")
 
 
 @pytest.mark.asyncio
 async def test_on_claim_marks_batch_and_queued_items_running() -> None:
     """Worker claim 时应在同一事务内推进 Batch 与排队 Item 的运行状态。"""
-    nodeid = "tests/test_test_case_result_writer.py::test_on_claim_marks_batch_and_queued_items_running"
-    _print_test_point(nodeid)
+    _print_test_point("test_on_claim_marks_batch_and_queued_items_running")
     batch = _batch()
     items = [_item(batch, uuid4()), _item(batch, uuid4())]
     session = Mock()
@@ -184,8 +183,7 @@ async def test_on_claim_marks_batch_and_queued_items_running() -> None:
 @pytest.mark.asyncio
 async def test_apply_validates_each_snapshot_and_aggregates_success() -> None:
     """全部 Item 校验通过时应记录规范化结果并将 Batch 聚合为 succeeded。"""
-    nodeid = "tests/test_test_case_result_writer.py::test_apply_validates_each_snapshot_and_aggregates_success"
-    _print_test_point(nodeid)
+    _print_test_point("test_apply_validates_each_snapshot_and_aggregates_success")
     batch = _batch()
     items = [_item(batch, uuid4())]
     snapshot, source_batch = _source(batch, items[0])
@@ -208,8 +206,7 @@ async def test_apply_validates_each_snapshot_and_aggregates_success() -> None:
 @pytest.mark.asyncio
 async def test_apply_isolates_invalid_item_and_aggregates_partial() -> None:
     """单个 Item 内容不合法时只隔离该 Item，其他有效 Item 应保留成功结果。"""
-    nodeid = "tests/test_test_case_result_writer.py::test_apply_isolates_invalid_item_and_aggregates_partial"
-    _print_test_point(nodeid)
+    _print_test_point("test_apply_isolates_invalid_item_and_aggregates_partial")
     batch = _batch()
     items = [_item(batch, uuid4()), _item(batch, uuid4())]
     snapshots_and_source = [_source(batch, item) for item in items]
@@ -238,8 +235,7 @@ async def test_apply_isolates_invalid_item_and_aggregates_partial() -> None:
 @pytest.mark.asyncio
 async def test_apply_rejects_missing_snapshot_result_before_any_item_write() -> None:
     """Provider 结果缺少 Snapshot 时必须整体拒绝，不能留下部分 Item 写入。"""
-    nodeid = "tests/test_test_case_result_writer.py::test_apply_rejects_missing_snapshot_result_before_any_item_write"
-    _print_test_point(nodeid)
+    _print_test_point("test_apply_rejects_missing_snapshot_result_before_any_item_write")
     batch = _batch()
     items = [_item(batch, uuid4()), _item(batch, uuid4())]
     snapshots_and_source = [_source(batch, item) for item in items]
@@ -264,8 +260,7 @@ async def test_apply_rejects_missing_snapshot_result_before_any_item_write() -> 
 @pytest.mark.asyncio
 async def test_apply_marks_all_items_failed_when_task_execution_fails() -> None:
     """G5 Attempt 最终失败时应将尚未终态的 Item 隔离为 failed。"""
-    nodeid = "tests/test_test_case_result_writer.py::test_apply_marks_all_items_failed_when_task_execution_fails"
-    _print_test_point(nodeid)
+    _print_test_point("test_apply_marks_all_items_failed_when_task_execution_fails")
     batch = _batch()
     items = [_item(batch, uuid4()), _item(batch, uuid4())]
     task = _task(batch)
@@ -285,8 +280,7 @@ async def test_apply_marks_all_items_failed_when_task_execution_fails() -> None:
 @pytest.mark.asyncio
 async def test_apply_fails_item_when_frozen_context_digest_does_not_match() -> None:
     """冻结 G6 context hash 不一致时应失败隔离 Item，而不是使用新上下文替代。"""
-    nodeid = "tests/test_test_case_result_writer.py::test_apply_fails_item_when_frozen_context_digest_does_not_match"
-    _print_test_point(nodeid)
+    _print_test_point("test_apply_fails_item_when_frozen_context_digest_does_not_match")
     batch = _batch()
     items = [_item(batch, uuid4())]
     snapshot, source_batch = _source(batch, items[0])
@@ -309,8 +303,7 @@ async def test_apply_fails_item_when_frozen_context_digest_does_not_match() -> N
 @pytest.mark.asyncio
 async def test_apply_rejects_result_from_different_prompt_or_model() -> None:
     """结果使用不同 PromptVersion 或 Model Config 时不得写入 Item。"""
-    nodeid = "tests/test_test_case_result_writer.py::test_apply_rejects_result_from_different_prompt_or_model"
-    _print_test_point(nodeid)
+    _print_test_point("test_apply_rejects_result_from_different_prompt_or_model")
     batch = _batch()
     items = [_item(batch, uuid4())]
     snapshot, source_batch = _source(batch, items[0])
@@ -330,8 +323,7 @@ async def test_apply_rejects_result_from_different_prompt_or_model() -> None:
 @pytest.mark.asyncio
 async def test_apply_replays_same_terminal_result_without_overwriting() -> None:
     """相同任务结果重复提交时应幂等返回，不重写已终态 Item。"""
-    nodeid = "tests/test_test_case_result_writer.py::test_apply_replays_same_terminal_result_without_overwriting"
-    _print_test_point(nodeid)
+    _print_test_point("test_apply_replays_same_terminal_result_without_overwriting")
     batch = _batch()
     items = [_item(batch, uuid4())]
     snapshot, source_batch = _source(batch, items[0])
