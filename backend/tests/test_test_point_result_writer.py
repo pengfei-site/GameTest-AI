@@ -87,6 +87,7 @@ def _session(batch: SimpleNamespace) -> Mock:
 
 @pytest.mark.asyncio
 async def test_on_claim_moves_batch_to_running_in_claim_transaction() -> None:
+    """Worker claim 时应在同一事务内将生成批次推进为 running。"""
     batch = _batch()
     task = _task(batch)
     session = _session(batch)
@@ -100,7 +101,7 @@ async def test_on_claim_moves_batch_to_running_in_claim_transaction() -> None:
 
 @pytest.mark.asyncio
 async def test_apply_success_creates_point_and_v1_with_matching_content_hash() -> None:
-    """Worker claim 时应在同一事务内将生成批次推进为 running。"""
+    """成功结果应创建 TestPoint 与内容 hash 匹配的 V1 版本。"""
     batch = _batch()
     task = _task(batch)
     session = _session(batch)
@@ -132,7 +133,7 @@ async def test_apply_success_creates_point_and_v1_with_matching_content_hash() -
 
 @pytest.mark.asyncio
 async def test_apply_accepts_passed_with_warnings_and_preserves_warnings() -> None:
-    """成功结果应创建 TestPoint 与内容 hash 匹配的 V1 版本。"""
+    """Validator 警告不阻断可接受结果，且警告应保存在批次摘要中。"""
     batch = _batch()
     session = _session(batch)
 
@@ -158,7 +159,7 @@ async def test_terminal_failure_or_cancellation_updates_batch_without_points(
     outcome: str,
     expected_code: str,
 ) -> None:
-    """Validator 警告不阻断可接受结果，且警告应保存在批次摘要中。"""
+    """任务失败或取消时只更新批次终态，不创建测试点及版本。"""
     batch = _batch()
     task = _task(batch)
     task.error_code = "PROVIDER_ERROR" if outcome == "failed" else None
@@ -174,13 +175,13 @@ async def test_terminal_failure_or_cancellation_updates_batch_without_points(
 
 @pytest.mark.asyncio
 async def test_apply_rejects_validation_failure_without_inserting_points() -> None:
+    """Validator 未通过时 ResultWriter 不得写入测试点或版本。"""
     batch = _batch()
     result = _result(batch)
     result["validation"] = {"passed": False, "result": "failed"}
     session = _session(batch)
 
     with pytest.raises(RuntimeError, match="did not pass content validation"):
-    """Validator 未通过时 ResultWriter 不得写入测试点或版本。"""
         await TestPointTaskResultWriter().apply(
             session, _task(batch), outcome="succeeded", result=result
         )
@@ -191,13 +192,13 @@ async def test_apply_rejects_validation_failure_without_inserting_points() -> No
 
 @pytest.mark.asyncio
 async def test_apply_rejects_result_from_another_context() -> None:
+    """结果上下文 hash 与批次快照不一致时应拒绝持久化。"""
     batch = _batch()
     result = _result(batch)
     result["context_sha256"] = "b" * 64
     session = _session(batch)
 
     with pytest.raises(RuntimeError, match="context hash"):
-    """结果上下文 hash 与批次快照不一致时应拒绝持久化。"""
         await TestPointTaskResultWriter().apply(
             session, _task(batch), outcome="succeeded", result=result
         )
@@ -207,6 +208,7 @@ async def test_apply_rejects_result_from_another_context() -> None:
 
 @pytest.mark.asyncio
 async def test_apply_rejects_duplicate_point_keys_before_inserting() -> None:
+    """同一批次返回重复 point_key 时应拒绝整批写入。"""
     batch = _batch()
     result = _result(batch)
     collection = result["test_point_collection"]
@@ -215,7 +217,6 @@ async def test_apply_rejects_duplicate_point_keys_before_inserting() -> None:
     session = _session(batch)
 
     with pytest.raises(RuntimeError, match="duplicate point identifiers"):
-    """同一批次返回重复 point_key 时应拒绝整批写入。"""
         await TestPointTaskResultWriter().apply(
             session, _task(batch), outcome="succeeded", result=result
         )
@@ -225,6 +226,7 @@ async def test_apply_rejects_duplicate_point_keys_before_inserting() -> None:
 
 @pytest.mark.asyncio
 async def test_apply_rejects_overlong_point_key_before_inserting() -> None:
+    """超出字段长度限制的 point_key 应在写入前被拒绝。"""
     batch = _batch()
     result = _result(batch)
     collection = result["test_point_collection"]
@@ -233,7 +235,6 @@ async def test_apply_rejects_overlong_point_key_before_inserting() -> None:
     session = _session(batch)
 
     with pytest.raises(RuntimeError, match="1 to 80"):
-    """超出字段长度限制的 point_key 应在写入前被拒绝。"""
         await TestPointTaskResultWriter().apply(
             session, _task(batch), outcome="succeeded", result=result
         )
