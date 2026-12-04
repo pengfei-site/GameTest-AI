@@ -1640,13 +1640,17 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         )
                         assert (
                             await rollback_verify_session.scalar(
-                                select(OutboxEvent.id).where(OutboxEvent.task_id == rollback_task_id)
+                                select(OutboxEvent.id).where(
+                                    OutboxEvent.task_id == rollback_task_id
+                                )
                             )
                             is None
                         )
                         assert (
                             await rollback_verify_session.scalar(
-                                select(AITaskEvent.id).where(AITaskEvent.task_id == rollback_task_id)
+                                select(AITaskEvent.id).where(
+                                    AITaskEvent.task_id == rollback_task_id
+                                )
                             )
                             is None
                         )
@@ -1740,17 +1744,18 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     execution_snapshot={},
                                 )
                             assert no_eligible.value.status_code == 422
-                            assert no_eligible.value.detail["code"] == (
-                                "NO_ELIGIBLE_TEST_POINTS"
-                            )
+                            assert no_eligible.value.detail["code"] == ("NO_ELIGIBLE_TEST_POINTS")
                     async with factory() as zero_verify_session:
                         assert (
                             await zero_verify_session.scalar(
-                                select(_TestCaseGenerationBatch.id).where(
+                                select(_TestCaseGenerationBatch.id)
+                                .where(
                                     _TestCaseGenerationBatch.source_test_point_batch_id
                                     == generated_batch_uuid,
                                     _TestCaseGenerationBatch.organization_id == organization_id,
-                                ).order_by(_TestCaseGenerationBatch.batch_no.desc()).limit(1)
+                                )
+                                .order_by(_TestCaseGenerationBatch.batch_no.desc())
+                                .limit(1)
                             )
                             is not None
                         )
