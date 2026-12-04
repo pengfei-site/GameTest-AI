@@ -1848,6 +1848,28 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert g7_api_source_conflict.json()["error"]["code"] == (
                         "IDEMPOTENCY_KEY_REUSED"
                     )
+                    g7_api_concurrent_key = f"g7-http-concurrent-{suffix}"
+
+                    async def post_g7_create_concurrently():
+                        return await client.post(
+                            g7_api_url,
+                            headers={**headers, "Idempotency-Key": g7_api_concurrent_key},
+                            json={},
+                        )
+
+                    g7_concurrent_responses = await asyncio.gather(
+                        post_g7_create_concurrently(),
+                        post_g7_create_concurrently(),
+                    )
+                    assert [response.status_code for response in g7_concurrent_responses] == [
+                        202,
+                        202,
+                    ]
+                    g7_concurrent_ids = {
+                        response.json()["data"]["resource_id"]
+                        for response in g7_concurrent_responses
+                    }
+                    assert len(g7_concurrent_ids) == 1
                     g7_api_invalid = await client.post(
                         g7_api_url,
                         headers={**headers, "Idempotency-Key": f"g7-invalid-{suffix}"},
