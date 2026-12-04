@@ -1327,7 +1327,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     await asyncio.wait_for(editor_holder, timeout=5)
                     await asyncio.wait_for(g7_waiter, timeout=5)
 
-
                     # End-to-end PostgreSQL snapshot consistency: the snapshot and
                     # the competing G6-style version write use independent sessions.
                     from types import SimpleNamespace
