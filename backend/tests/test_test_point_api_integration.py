@@ -1027,7 +1027,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         "task.succeeded",
                     ]
                     assert len(generated_points) == 1
-                    assert generated_points[0].point_key == "TP-G6-S74-001"
+                    assert generated_points[0].point_key == "TP-0001"
+                    assert generated_points[0].current_content["point_id"] == "TP-G6-S74-001"
                     assert generated_points[0].current_version_no == 1
                     assert generated_points[0].current_content["source_rule"] == (
                         "A refund request can be submitted."
