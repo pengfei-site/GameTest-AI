@@ -360,22 +360,24 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert accepted_data["resource_type"] == "test_point_generation_batch"
                 generated_batch_id = accepted_data["resource_id"]
                 generated_task_id = accepted_data["task_id"]
+                generated_batch_uuid = UUID(generated_batch_id)
+                generated_task_uuid = UUID(generated_task_id)
                 assert accepted_data["status_url"] == f"/api/v1/ai-tasks/{generated_task_id}"
                 assert accepted_data["events_url"] == f"/api/v1/ai-tasks/{generated_task_id}/events"
 
                 async with factory() as session:
                     generated_batch = await session.get(
-                        _TestPointGenerationBatch, UUID(generated_batch_id)
+                        _TestPointGenerationBatch, generated_batch_uuid
                     )
-                    generated_task = await session.get(AITask, UUID(generated_task_id))
+                    generated_task = await session.get(AITask, generated_task_uuid)
                     outbox = await session.scalar(
-                        select(OutboxEvent).where(OutboxEvent.task_id == generated_task_id)
+                        select(OutboxEvent).where(OutboxEvent.task_id == generated_task_uuid)
                     )
                     task_events = list(
                         (
                             await session.scalars(
                                 select(AITaskEvent)
-                                .where(AITaskEvent.task_id == generated_task_id)
+                                .where(AITaskEvent.task_id == generated_task_uuid)
                                 .order_by(AITaskEvent.sequence_no)
                             )
                         ).all()
