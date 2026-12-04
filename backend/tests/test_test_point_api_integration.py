@@ -1331,11 +1331,11 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     # the competing G6-style version write use independent sessions.
                     from types import SimpleNamespace
 
-                    snapshot_batch_ids = [uuid4(), uuid4()]
-                    snapshot_task_ids = [uuid4(), uuid4()]
+                    snapshot_batch_ids = [uuid4(), uuid4(), uuid4()]
+                    snapshot_task_ids = [uuid4(), uuid4(), uuid4()]
                     async with factory() as seed_session:
                         for batch_no, snapshot_batch_id, snapshot_task_id in zip(
-                            (2, 3), snapshot_batch_ids, snapshot_task_ids, strict=True
+                            (2, 3, 4), snapshot_batch_ids, snapshot_task_ids, strict=True
                         ):
                             seed_session.add(
                                 AITask(
@@ -1558,6 +1558,47 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert snapshotted_version is not None
                         assert snapshotted_version.version_no == 3
                         assert snapshot.content_snapshot == snapshotted_version.content
+
+
+                    # A failure after the Snapshot flush must roll back the row.
+                    async with factory() as rollback_session:
+                        with pytest.raises(RuntimeError, match="force snapshot rollback"):
+                            async with rollback_session.begin():
+                                rollback_batch = await rollback_session.get(
+                                    _TestCaseGenerationBatch, snapshot_batch_ids[2]
+                                )
+                                assert rollback_batch is not None
+                                repository = _TestCaseGenerationRepository(rollback_session)
+                                locked = await repository.lock_source_test_points(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                )
+                                selected = next(
+                                    row for row in locked if row.point.id == generated_points[0].id
+                                )
+                                assert selected.current_version is not None
+                                await repository.create_source_snapshots(
+                                    test_case_generation_batch=rollback_batch,
+                                    eligible_points=[
+                                        SimpleNamespace(
+                                            test_point_id=selected.point.id,
+                                            version_id=selected.current_version.id,
+                                            point_key=selected.point.point_key,
+                                            content_snapshot=selected.current_version.content,
+                                            content_sha256=selected.current_version.content_sha256,
+                                        )
+                                    ],
+                                )
+                                raise RuntimeError("force snapshot rollback")
+                    async with factory() as verify_session:
+                        rolled_back_snapshot = await verify_session.scalar(
+                            select(_TestPointSnapshot).where(
+                                _TestPointSnapshot.test_case_generation_batch_id
+                                == snapshot_batch_ids[2]
+                            )
+                        )
+                        assert rolled_back_snapshot is None
 
                     generated_version_id = generated_version.id
                     original_version_content = generated_version.content
