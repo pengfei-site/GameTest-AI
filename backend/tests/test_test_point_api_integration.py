@@ -8,11 +8,11 @@ from sqlalchemy import select
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
+    AIProviderConfig,
+    AITask,
     AITaskEvent,
     IdempotencyRecord,
     OutboxEvent,
-    AIProviderConfig,
-    AITask,
     PromptTemplate,
     PromptVersion,
 )
@@ -408,9 +408,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert generated_task.execution_snapshot["context_sha256"] == (
                         generated_batch.context_sha256
                     )
-                    assert generated_task.execution_snapshot["batch_id"] == str(
-                        generated_batch.id
-                    )
+                    assert generated_task.execution_snapshot["batch_id"] == str(generated_batch.id)
                     assert generated_task.execution_snapshot["provider_config_id"] == str(
                         provider_id
                     )
