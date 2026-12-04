@@ -181,6 +181,55 @@ P0 校验摘要写入 GenerationItem 的 `validation_summary JSONB NOT NULL DEFA
 - 空 PostgreSQL upgrade head、重复 upgrade no-op、`alembic check`、trigger 负向测试和真实并发测试为准入要求。
 - downgrade 仅用于未承载业务数据的开发环境；一旦有批次、快照或用例数据，不通过 downgrade 删除历史资产，采用向前修复 Migration。
 
+
+
+### 15. 执行配置来源与冻结（D13～D15，2026-12-04 补充冻结）
+
+本节补充冻结 G7 执行配置来源，不改变 G5 AITask / Attempt / Outbox 状态机，也不修改 G6 已有 Batch / TestPoint / Version 契约。
+
+#### D13：Model Config 继承来源 G6 Batch
+
+1. G7 必须继承来源 `TestPointGenerationBatch.model_config_id`，不得继承来源 G6 Batch 的 `prompt_version_id`。
+2. 客户端不得提交或覆盖 `model_config_id`、`prompt_version_id`、Provider ID、执行快照或任何凭据。
+3. G7 创建时必须在创建事务内重新验证继承的 Model Config：记录属于当前 organization、`is_enabled=true`；关联 Provider 属于同一 organization、`status=active`、`credential_revoked_at IS NULL`；Provider Catalog 启用；Provider adapter 可用；Provider base URL 与凭据引用有效。
+4. 任一准入检查失败时 fail closed：拒绝创建，不得静默选择其他组织配置、系统配置或默认模型。失败不得留下 Batch、Snapshot、Item、AITask、TaskEvent、OutboxEvent 或成功 IdempotencyRecord。
+5. G7 Batch 与 AITask 的 `model_config_id` 必须等于来源 G6 Batch 的 `model_config_id`。
+
+#### D14：G7 独立解析 PromptVersion
+
+1. G7 Prompt 的 `business_type` 固定为 `test_case_generation`；不得继承 G6 的 `test_point_generation` PromptVersion。
+2. 请求中的 `generation_profile` 对应 PromptTemplate.code，默认值为 `default`；不得在找不到匹配项时静默切换 profile。
+3. 只选择 `is_enabled=true` 且 `business_type=test_case_generation`、`code=generation_profile` 的 PromptTemplate。先查当前 organization 的组织级模板；存在可用组织级模板时优先使用。没有可用组织级模板（不存在或禁用）时，回退到 `organization_id IS NULL` 的系统级启用模板。
+4. 在最终选定的单个 PromptTemplate 内选择最大 `version_no` 的 PromptVersion。不得跨组织级 / 系统级模板混合选取版本；不得选择其他业务类型模板。
+5. 组织级模板可用但其版本记录缺失或无有效版本时，配置解析失败并拒绝创建，不回退到系统级版本，以避免掩盖模板配置损坏。系统级模板同样必须存在有效版本。
+6. 找不到最终可用 PromptTemplate / PromptVersion 时 fail closed，不创建任何成功业务副作用。
+
+#### D15：执行快照冻结与凭据安全
+
+G7 创建时必须由服务端解析配置并构建不可变的 AITask.execution_snapshot。至少冻结以下非敏感数据：
+
+- Model：`model_config_id`、`model_code`、完整 `model_parameters`、`model_capabilities`。
+- Provider：`provider_config_id`、`provider_adapter_key`、`provider_base_url`。
+- Prompt：`prompt_template_id`、`prompt_code`、`prompt_business_type`、`prompt_version_id`、`prompt_version_no`、`prompt_text`、`variables_schema`、`output_schema`。
+- G7 请求：`generation_profile`、规范化后的 `options`。
+- G6 来源：来源 TestPointGenerationBatch ID、Analysis / Document / DocumentVersion ID、冻结 context SHA-256。
+- G7 来源快照：每个 Snapshot ID、来源 TestPoint ID / Version ID、point_key 与 content SHA-256。
+
+必须满足：
+
+1. `TestCaseGenerationBatch.model_config_id = AITask.model_config_id`，且均等于来源 G6 Batch 的 `model_config_id`。
+2. `TestCaseGenerationBatch.prompt_version_id = AITask.prompt_version_id = execution_snapshot.prompt_version_id`。
+3. 快照内的 Model / Provider / Prompt 标识与 Batch / AITask 关系一致；Worker 执行时不得重新解析最新 Model Config、PromptTemplate 或 PromptVersion，不得以源 TestPoint 当前内容替代 Snapshot。
+4. Provider 明文 API Key、解密后的 credential JSON、SecretStore 解密结果不得进入 Batch、AITask、execution_snapshot、TaskEvent、Outbox payload 或普通日志。
+5. Worker 根据冻结的 `provider_config_id` 在执行时从 SecretStore 取得当前凭据；仍须检查凭据撤销状态。凭据被撤销或不可解密时任务按不可重试配置错误失败，不得绕过撤销状态或自动切换 Provider。
+6. Provider 网络调用仍在数据库事务之外；配置解析和资源创建在 G7 创建事务内完成，所有创建记录同事务提交 / 回滚。
+
+#### D13～D15 的实现与验收边界
+
+G7 Create Service 必须从锁定的来源 Batch 取得 Model Config ID，自行完成 Model / Provider 准入、G7 Prompt 解析和 execution_snapshot 构建。HTTP DTO / API 不得暴露这些内部参数。幂等重放必须先返回原有资源，不因后续 Prompt 或 Model 配置变化重新解析并改变既有请求结果。
+
+必要测试包括：来源 Model Config 继承、跨组织 / 禁用 Model Config、Provider / Catalog 禁用、凭据撤销、组织级 Prompt 优先、系统级回退、组织级禁用回退、profile 不存在、Prompt 版本最大号选择、业务类型隔离、快照字段一致性、凭据不泄露、凭据撤销后 Worker 拒绝执行，以及任一配置解析失败时创建事务零残留。
+
 ## 后果
 
 - G7 来源关系可以由 PostgreSQL 约束验证，而非依赖应用层约定。
