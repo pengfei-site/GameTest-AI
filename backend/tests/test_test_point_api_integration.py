@@ -1816,6 +1816,27 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert (
                         g7_api_replay.json()["data"]["resource_id"] == (g7_api_data["resource_id"])
                     )
+                    g7_api_hash_conflict = await client.post(
+                        g7_api_url,
+                        headers={**headers, "Idempotency-Key": g7_api_key},
+                        json={"options": {"include_test_data": False}},
+                    )
+                    assert g7_api_hash_conflict.status_code == 409
+                    assert g7_api_hash_conflict.json()["error"]["code"] == (
+                        "IDEMPOTENCY_KEY_REUSED"
+                    )
+                    g7_api_source_conflict = await client.post(
+                        (
+                            f"/api/v1/projects/{project_id}/test-point-generation-batches/"
+                            f"{uuid4()}/test-case-generation-batches"
+                        ),
+                        headers={**headers, "Idempotency-Key": g7_api_key},
+                        json={},
+                    )
+                    assert g7_api_source_conflict.status_code == 409
+                    assert g7_api_source_conflict.json()["error"]["code"] == (
+                        "IDEMPOTENCY_KEY_REUSED"
+                    )
                     g7_api_invalid = await client.post(
                         g7_api_url,
                         headers={**headers, "Idempotency-Key": f"g7-invalid-{suffix}"},
