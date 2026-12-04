@@ -8,8 +8,6 @@ from fastapi import HTTPException
 
 from app.test_cases.repository import LockedSourceTestPoint
 from app.test_cases.service import (
-    EligibleSourceTestPoint,
-    RejectedSourceTestPoint,
     TestCaseGenerationService,
 )
 from app.test_points.service import _sha256
