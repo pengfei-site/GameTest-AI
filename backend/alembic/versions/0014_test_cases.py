@@ -553,13 +553,13 @@ def upgrade() -> None:
                     USING ERRCODE = '55000';
             END IF;
             IF ROW(
-                NEW.organization_id, NEW.project_id, NEW.document_id,
+                NEW.id, NEW.organization_id, NEW.project_id, NEW.document_id,
                 NEW.document_version_id, NEW.analysis_id,
                 NEW.source_test_point_batch_id, NEW.ai_task_id, NEW.batch_no,
                 NEW.prompt_version_id, NEW.model_config_id, NEW.requested_by,
                 NEW.created_at
             ) IS DISTINCT FROM ROW(
-                OLD.organization_id, OLD.project_id, OLD.document_id,
+                OLD.id, OLD.organization_id, OLD.project_id, OLD.document_id,
                 OLD.document_version_id, OLD.analysis_id,
                 OLD.source_test_point_batch_id, OLD.ai_task_id, OLD.batch_no,
                 OLD.prompt_version_id, OLD.model_config_id, OLD.requested_by,
@@ -610,11 +610,11 @@ def upgrade() -> None:
                     USING ERRCODE = '55000';
             END IF;
             IF ROW(
-                NEW.organization_id, NEW.project_id,
+                NEW.id, NEW.organization_id, NEW.project_id,
                 NEW.test_case_generation_batch_id, NEW.test_point_snapshot_id,
                 NEW.created_at
             ) IS DISTINCT FROM ROW(
-                OLD.organization_id, OLD.project_id,
+                OLD.id, OLD.organization_id, OLD.project_id,
                 OLD.test_case_generation_batch_id, OLD.test_point_snapshot_id,
                 OLD.created_at
             ) THEN
@@ -644,11 +644,11 @@ def upgrade() -> None:
                     USING ERRCODE = '55000';
             END IF;
             IF ROW(
-                NEW.organization_id, NEW.project_id,
+                NEW.id, NEW.organization_id, NEW.project_id,
                 NEW.test_case_generation_batch_id, NEW.generation_item_id,
                 NEW.test_point_snapshot_id, NEW.case_key, NEW.created_at
             ) IS DISTINCT FROM ROW(
-                OLD.organization_id, OLD.project_id,
+                OLD.id, OLD.organization_id, OLD.project_id,
                 OLD.test_case_generation_batch_id, OLD.generation_item_id,
                 OLD.test_point_snapshot_id, OLD.case_key, OLD.created_at
             ) THEN
