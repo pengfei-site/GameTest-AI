@@ -69,7 +69,16 @@ class _Repository:
     async def create_source_snapshots(
         self, *, test_case_generation_batch: object, eligible_points: list[object]
     ) -> list[object]:
-        self.created_snapshots = list(eligible_points)
+        self.created_snapshots = [
+            SimpleNamespace(
+                source_test_point_id=source.test_point_id,
+                source_test_point_version_id=source.version_id,
+                point_key=source.point_key,
+                content_snapshot=source.content_snapshot,
+                content_sha256=source.content_sha256,
+            )
+            for source in eligible_points
+        ]
         return self.created_snapshots
 
     def verify_source_context(self, batch: object) -> bool:
@@ -270,6 +279,6 @@ async def test_service_creates_snapshots_from_exact_admitted_version_without_com
     )
 
     assert len(snapshots) == 1
-    assert snapshots[0].version_id == admission.eligible[0].version_id
+    assert snapshots[0].source_test_point_version_id == admission.eligible[0].version_id
     assert snapshots[0].point_key == "TP-0001"
     assert snapshots[0].content_sha256 == _sha256(snapshots[0].content_snapshot)
