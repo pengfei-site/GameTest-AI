@@ -1,16 +1,30 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.ai_platform.models import AITask, AITaskEvent, IdempotencyRecord, OutboxEvent
+from app.ai_platform.config_service import provider_secret_aad
+from app.ai_platform.models import (
+    AIModelConfig,
+    AIProviderCatalog,
+    AIProviderConfig,
+    AITask,
+    AITaskEvent,
+    IdempotencyRecord,
+    OutboxEvent,
+    PromptTemplate,
+    PromptVersion,
+)
+from app.ai_platform.provider_adapters import ProviderAdapterRegistry, ProviderExecutionError
+from app.ai_platform.secrets import SecretDecryptionError, SecretStore
 from app.ai_platform.task_service import canonical_request_hash
 from app.test_cases.models import (
     TestCaseGenerationBatch,
@@ -70,7 +84,7 @@ class TestCaseGenerationService:
         self.repository = repository
         self.validator = validator or TestPointContentValidator()
 
-    ENDPOINT_KEY = "POST:/projects/{project_id}/test-case-generation-batches"
+    ENDPOINT_KEY = "test_cases.generation_batches.create"
     IDEMPOTENCY_TTL = timedelta(hours=24)
 
     async def _existing_generation(
@@ -125,6 +139,137 @@ class TestCaseGenerationService:
             )
         return batch, task
 
+    async def _resolve_execution_configuration(
+        self,
+        *,
+        organization_id: UUID,
+        model_config_id: UUID,
+        generation_profile: str,
+    ) -> tuple[AIModelConfig, AIProviderConfig, AIProviderCatalog, PromptTemplate, PromptVersion]:
+        """Resolve D13-D15 configuration from the frozen G6 Model Config in this transaction."""
+        session = self.repository.session
+        row = await session.execute(
+            select(AIModelConfig, AIProviderConfig, AIProviderCatalog)
+            .join(AIProviderConfig, AIProviderConfig.id == AIModelConfig.provider_config_id)
+            .join(AIProviderCatalog, AIProviderCatalog.id == AIProviderConfig.provider_catalog_id)
+            .where(
+                AIModelConfig.id == model_config_id,
+                AIModelConfig.organization_id == organization_id,
+                AIModelConfig.is_enabled.is_(True),
+                AIProviderConfig.organization_id == organization_id,
+                AIProviderConfig.status == "active",
+                AIProviderConfig.credential_revoked_at.is_(None),
+                AIProviderCatalog.is_enabled.is_(True),
+            )
+        )
+        config = row.one_or_none()
+        if config is None:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "G7_MODEL_CONFIGURATION_UNAVAILABLE",
+                    "message": "The source G6 model or provider configuration is unavailable",
+                },
+            )
+        model, provider, catalog = config
+        if not provider.base_url or not provider.credential_secret_ref:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "G7_PROVIDER_CONFIGURATION_INVALID",
+                    "message": "The source provider endpoint or credential reference is missing",
+                },
+            )
+        try:
+            self.adapter_registry.get(catalog.adapter_key)
+        except ProviderExecutionError:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "G7_PROVIDER_ADAPTER_UNAVAILABLE",
+                    "message": "The source provider adapter is unavailable",
+                },
+            ) from None
+        if self.secret_store is None:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "G7_SECRET_STORE_UNAVAILABLE",
+                    "message": "Provider credentials cannot be validated",
+                },
+            )
+        try:
+            credentials = json.loads(
+                self.secret_store.decrypt(
+                    provider.credential_secret_ref,
+                    associated_data=provider_secret_aad(organization_id, provider.id),
+                )
+            )
+        except (SecretDecryptionError, ValueError, TypeError):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "G7_PROVIDER_CREDENTIALS_UNAVAILABLE",
+                    "message": "The source provider credentials cannot be decrypted",
+                },
+            ) from None
+        api_key = credentials.get("api_key") if isinstance(credentials, dict) else None
+        if not isinstance(api_key, str) or not api_key.strip():
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "G7_PROVIDER_CREDENTIALS_INVALID",
+                    "message": "The source provider API key is missing",
+                },
+            )
+        # Do not retain or serialize the decrypted credential object.
+        del credentials, api_key
+
+        organization_template = await session.scalar(
+            select(PromptTemplate).where(
+                PromptTemplate.organization_id == organization_id,
+                PromptTemplate.code == generation_profile,
+                PromptTemplate.business_type == "test_case_generation",
+                PromptTemplate.is_enabled.is_(True),
+            )
+        )
+        template = organization_template
+        if template is None:
+            template = await session.scalar(
+                select(PromptTemplate).where(
+                    PromptTemplate.organization_id.is_(None),
+                    PromptTemplate.code == generation_profile,
+                    PromptTemplate.business_type == "test_case_generation",
+                    PromptTemplate.is_enabled.is_(True),
+                )
+            )
+        if template is None:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "G7_PROMPT_NOT_CONFIGURED",
+                    "message": "No enabled TestCase generation prompt matches generation_profile",
+                },
+            )
+        prompt = await session.scalar(
+            select(PromptVersion)
+            .where(
+                PromptVersion.prompt_template_id == template.id,
+                PromptVersion.organization_id == template.organization_id,
+            )
+            .order_by(PromptVersion.version_no.desc())
+            .limit(1)
+        )
+        if prompt is None:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "G7_PROMPT_VERSION_NOT_CONFIGURED",
+                    "message": "The selected TestCase prompt template has no valid version",
+                },
+            )
+        return model, provider, catalog, template, prompt
+
     async def create_batch(
         self,
         *,
@@ -169,6 +314,12 @@ class TestCaseGenerationService:
                     "message": "No eligible TestPoints remain after source validation",
                 },
             )
+
+        model, provider, catalog, template, prompt = await self._resolve_execution_configuration(
+            organization_id=organization_id,
+            model_config_id=admission.model_config_id,
+            generation_profile=generation_profile,
+        )
 
         # Recheck after acquiring the source batch lock, matching the G6
         # create_batch idempotency pattern for same-source concurrent requests.
