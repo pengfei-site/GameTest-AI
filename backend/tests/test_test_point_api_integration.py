@@ -1,5 +1,9 @@
 import asyncio
+import base64
+import json
+import threading
 from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,11 +15,20 @@ from app.ai_platform.models import (
     AIProviderCatalog,
     AIProviderConfig,
     AITask,
+    AITaskAttempt,
     AITaskEvent,
     IdempotencyRecord,
     OutboxEvent,
     PromptTemplate,
     PromptVersion,
+)
+from app.ai_platform.config_service import provider_secret_aad
+from app.ai_platform.secrets import AESGCMSecretStore
+from app.ai_platform.worker import (
+    AITaskRuntime,
+    AITaskWorker,
+    OutboxDispatcher,
+    PostgresNotifyPublisher,
 )
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Role, User
@@ -39,6 +52,8 @@ from app.test_points.models import (
 from app.test_points.models import (
     TestPointVersion as _TestPointVersion,
 )
+from app.test_points.execution import TestPointTaskExecutor
+from app.test_points.result_writer import TestPointTaskResultWriterRouter
 
 
 def _settings() -> Settings:
@@ -46,6 +61,7 @@ def _settings() -> Settings:
         app_env="test",
         database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+        ai_secret_encryption_key=base64.b64encode(bytes(range(32))).decode("ascii"),
     )
 
 
@@ -53,11 +69,68 @@ def _settings() -> Settings:
 async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow() -> None:
     """验证真实 PostgreSQL HTTP 门禁、生成幂等并发、澄清竞争及版本化编辑闭环。"""
     settings = _settings()
+    provider_requests: list[dict[str, object]] = []
+    provider_collection = {
+        "module": "Refund",
+        "points": [
+            {
+                "point_id": "TP-G6-S74-001",
+                "requirement_id": "REQ-001",
+                "category": "positive",
+                "title": "Submit a valid refund",
+                "test_objective": "Verify a valid refund request is accepted",
+                "coverage_description": "A valid refund request is submitted once",
+                "priority": "P1",
+                "source_rule": "A refund request can be submitted.",
+            }
+        ],
+    }
+
+    class TestPointProviderHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length))
+            provider_requests.append({"headers": dict(self.headers), "body": body})
+            response_body = json.dumps(
+                {
+                    "id": "g6-s7-4-provider-response",
+                    "choices": [
+                        {
+                            "message": {"content": json.dumps(provider_collection)},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {
+                        "prompt_tokens": 100,
+                        "completion_tokens": 80,
+                        "total_tokens": 180,
+                    },
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(response_body)))
+            self.end_headers()
+            self.wfile.write(response_body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            return
+
+    provider_server = ThreadingHTTPServer(("127.0.0.1", 0), TestPointProviderHandler)
+    provider_server.daemon_threads = True
+    provider_thread = threading.Thread(target=provider_server.serve_forever, daemon=True)
+    provider_thread.start()
+    provider_base_url = f"http://127.0.0.1:{provider_server.server_port}/v1"
+    secret_store = AESGCMSecretStore.from_base64_key(
+        settings.ai_secret_encryption_key.get_secret_value(),
+        key_version=settings.ai_secret_encryption_key_version,
+    )
     engine = create_engine(settings)
     factory = create_session_factory(engine)
     suffix = uuid4().hex
     now = datetime.now(UTC)
     user_id, organization_id, project_id = uuid4(), uuid4(), uuid4()
+    other_user_id, other_organization_id, other_project_id = uuid4(), uuid4(), uuid4()
     document_id, document_version_id, analysis_id, question_id = uuid4(), uuid4(), uuid4(), uuid4()
     provider_id, model_id, template_id, prompt_version_id = uuid4(), uuid4(), uuid4(), uuid4()
     task_id, batch_id, point_id, version_id = uuid4(), uuid4(), uuid4(), uuid4()
@@ -74,7 +147,20 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             organization = Organization(
                 id=organization_id, name="G6 S7 API Org", slug=f"g6-s7-{suffix[:16]}"
             )
-            session.add_all([user, organization])
+            other_user = User(
+                id=other_user_id,
+                email_normalized=f"g6-s7-4-other-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="G6 S7 Other Tenant",
+                status="active",
+                email_verified_at=now,
+            )
+            other_organization = Organization(
+                id=other_organization_id,
+                name="G6 S7 Other Tenant",
+                slug=f"g6-s7-4-other-{suffix[:16]}",
+            )
+            session.add_all([user, organization, other_user, other_organization])
             await session.flush()
             owner_role = (
                 await session.execute(
@@ -85,14 +171,30 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     )
                 )
             ).scalar_one()
-            session.add(
-                Membership(
-                    organization_id=organization_id,
-                    user_id=user_id,
-                    role_id=owner_role.id,
-                    status="active",
-                    joined_at=now,
-                )
+            session.add_all(
+                [
+                    Membership(
+                        organization_id=organization_id,
+                        user_id=user_id,
+                        role_id=owner_role.id,
+                        status="active",
+                        joined_at=now,
+                    ),
+                    Membership(
+                        organization_id=other_organization_id,
+                        user_id=other_user_id,
+                        role_id=owner_role.id,
+                        status="active",
+                        joined_at=now,
+                    ),
+                    Project(
+                        id=other_project_id,
+                        organization_id=other_organization_id,
+                        name="G6 S7-4 Other Project",
+                        key=f"OT{suffix[:8].upper()}",
+                        created_by=other_user_id,
+                    ),
+                ]
             )
             session.add_all(
                 [
@@ -131,18 +233,21 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
                 )
             ).scalar_one()
-            session.add(
-                AIProviderConfig(
-                    id=provider_id,
-                    organization_id=organization_id,
-                    provider_catalog_id=catalog.id,
-                    display_name="G6 S7 API Provider",
-                    base_url="https://provider.example/v1",
-                    credential_secret_ref="test-encrypted-secret-reference",
-                    created_by=user_id,
-                )
+            provider = AIProviderConfig(
+                id=provider_id,
+                organization_id=organization_id,
+                provider_catalog_id=catalog.id,
+                display_name="G6 S7 API Provider",
+                base_url=provider_base_url,
+                credential_secret_ref="pending-envelope",
+                created_by=user_id,
             )
+            session.add(provider)
             await session.flush()
+            provider.credential_secret_ref = secret_store.encrypt(
+                json.dumps({"api_key": "g6-s7-4-provider-key"}),
+                associated_data=provider_secret_aad(organization_id, provider_id),
+            )
             session.add_all(
                 [
                     AIModelConfig(
@@ -186,7 +291,15 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     is_current=True,
                     status="succeeded",
                     analysis_schema_version="1.0",
-                    analysis_result={"summary": "Refund submission"},
+                    analysis_result={
+                        "summary": "Refund submission",
+                        "business_rules": [
+                            {
+                                "rule_id": "REQ-001",
+                                "rule_text": "A refund request can be submitted.",
+                            }
+                        ],
+                    },
                     analysis_sha256="b" * 64,
                     source_content_sha256="a" * 64,
                     model_config_id=model_id,
@@ -608,6 +721,143 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert latest_analysis is not None
                     assert latest_analysis.clarification_revision == 2
 
+                # A second organization with its own valid membership cannot access tenant A assets.
+                other_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": f"g6-s7-4-other-{suffix}@example.com",
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert other_login.status_code == 200
+                other_headers = {
+                    "Authorization": f"Bearer {other_login.json()['data']['access_token']}"
+                }
+                foreign_batch = await client.get(
+                    f"/api/v1/projects/{other_project_id}/test-point-generation-batches/{batch_id}",
+                    headers=other_headers,
+                )
+                assert foreign_batch.status_code == 404
+                foreign_points = await client.get(
+                    f"/api/v1/projects/{other_project_id}/test-point-generation-batches/{batch_id}/test-points",
+                    headers=other_headers,
+                )
+                assert foreign_points.status_code == 404
+                foreign_point = await client.get(
+                    f"/api/v1/projects/{other_project_id}/test-points/{point_id}",
+                    headers=other_headers,
+                )
+                assert foreign_point.status_code == 404
+                foreign_versions = await client.get(
+                    f"/api/v1/projects/{other_project_id}/test-points/{point_id}/versions",
+                    headers=other_headers,
+                )
+                assert foreign_versions.status_code == 404
+                foreign_edit = await client.patch(
+                    f"/api/v1/projects/{other_project_id}/test-points/{point_id}",
+                    headers=other_headers,
+                    json={
+                        "expected_version_no": 2,
+                        "content": {**point_content, "title": "Cross-tenant overwrite"},
+                    },
+                )
+                assert foreign_edit.status_code == 404
+
+                # Exercise the real Outbox -> Dispatcher -> PostgreSQL claim -> Executor -> ResultWriter path.
+                result_writer = TestPointTaskResultWriterRouter()
+                dispatcher = OutboxDispatcher(
+                    factory,
+                    PostgresNotifyPublisher(factory),
+                    result_writer=result_writer,
+                )
+                dispatched = await dispatcher.dispatch_once(batch_size=50)
+                assert dispatched >= 1
+                worker = AITaskWorker(
+                    factory,
+                    worker_id=f"g6-s7-4-worker-{suffix[:12]}",
+                    lease_seconds=90,
+                    result_writer=result_writer,
+                )
+                claimed = await worker.claim_one(
+                    task_id=generated_task_uuid,
+                    task_type="test_point_generation",
+                )
+                assert claimed is not None
+                runtime = AITaskRuntime(
+                    worker,
+                    TestPointTaskExecutor(factory, secret_store),
+                    factory,
+                    poll_interval_seconds=0.05,
+                    heartbeat_interval_seconds=30,
+                    task_type="test_point_generation",
+                )
+                await runtime._process(*claimed)
+                async with factory() as session:
+                    consumed_task = await session.get(AITask, generated_task_uuid)
+                    consumed_batch = await session.get(
+                        _TestPointGenerationBatch, generated_batch_uuid
+                    )
+                    consumed_attempts = list(
+                        (
+                            await session.scalars(
+                                select(AITaskAttempt).where(
+                                    AITaskAttempt.task_id == generated_task_uuid
+                                )
+                            )
+                        ).all()
+                    )
+                    consumed_events = list(
+                        (
+                            await session.scalars(
+                                select(AITaskEvent)
+                                .where(AITaskEvent.task_id == generated_task_uuid)
+                                .order_by(AITaskEvent.sequence_no)
+                            )
+                        ).all()
+                    )
+                    consumed_outbox = await session.scalar(
+                        select(OutboxEvent).where(OutboxEvent.task_id == generated_task_uuid)
+                    )
+                    generated_points = list(
+                        (
+                            await session.scalars(
+                                select(_TestPoint).where(
+                                    _TestPoint.generation_batch_id == generated_batch_uuid
+                                )
+                            )
+                        ).all()
+                    )
+                    assert consumed_task is not None and consumed_task.status == "succeeded"
+                    assert consumed_batch is not None and consumed_batch.status == "succeeded"
+                    assert len(consumed_attempts) == 1
+                    assert consumed_attempts[0].status == "succeeded"
+                    assert consumed_outbox is not None and consumed_outbox.status == "dispatched"
+                    assert [event.event_type for event in consumed_events] == [
+                        "task.queued",
+                        "task.started",
+                        "task.succeeded",
+                    ]
+                    assert len(generated_points) == 1
+                    assert generated_points[0].point_key == "TP-G6-S74-001"
+                    assert generated_points[0].current_version_no == 1
+                    assert generated_points[0].current_content["source_rule"] == (
+                        "A refund request can be submitted."
+                    )
+                    generated_version = await session.scalar(
+                        select(_TestPointVersion).where(
+                            _TestPointVersion.test_point_id == generated_points[0].id,
+                            _TestPointVersion.version_no == 1,
+                        )
+                    )
+                    assert generated_version is not None
+                    assert generated_version.change_source == "generated"
+                    assert consumed_batch.result_summary["generated_count"] == 1
+                    assert consumed_batch.result_summary["usage"]["total_tokens"] == 180
+                assert len(provider_requests) == 1
+                assert provider_requests[0]["headers"]["Authorization"] == (
+                    "Bearer g6-s7-4-provider-key"
+                )
+
                 batches = await client.get(
                     f"/api/v1/projects/{project_id}/test-point-generation-batches",
                     headers=headers,
@@ -639,23 +889,38 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert versions.status_code == 200
                 assert [row["version_no"] for row in versions.json()["data"]] == [1]
 
-                edited_content = {**point_content, "title": "Submit refund request"}
-                edited = await client.patch(
-                    f"/api/v1/projects/{project_id}/test-points/{point_id}",
-                    headers=headers,
-                    json={"expected_version_no": 1, "content": edited_content},
+                concurrent_edit_responses = await asyncio.gather(
+                    client.patch(
+                        f"/api/v1/projects/{project_id}/test-points/{point_id}",
+                        headers=headers,
+                        json={
+                            "expected_version_no": 1,
+                            "content": {**point_content, "title": "Submit refund request A"},
+                        },
+                    ),
+                    client.patch(
+                        f"/api/v1/projects/{project_id}/test-points/{point_id}",
+                        headers=headers,
+                        json={
+                            "expected_version_no": 1,
+                            "content": {**point_content, "title": "Submit refund request B"},
+                        },
+                    ),
                 )
-                assert edited.status_code == 200
-                assert edited.json()["data"]["current_version_no"] == 2
-                assert edited.json()["data"]["content"]["title"] == "Submit refund request"
-
-                stale = await client.patch(
-                    f"/api/v1/projects/{project_id}/test-points/{point_id}",
-                    headers=headers,
-                    json={"expected_version_no": 1, "content": point_content},
+                edit_statuses = sorted(response.status_code for response in concurrent_edit_responses)
+                assert edit_statuses == [200, 409]
+                edit_conflict = next(
+                    response
+                    for response in concurrent_edit_responses
+                    if response.status_code == 409
                 )
-                assert stale.status_code == 409
-                assert stale.json()["error"]["code"] == "RESOURCE_VERSION_CONFLICT"
+                assert edit_conflict.json()["error"]["code"] == "RESOURCE_VERSION_CONFLICT"
+                edit_success = next(
+                    response
+                    for response in concurrent_edit_responses
+                    if response.status_code == 200
+                )
+                assert edit_success.json()["data"]["current_version_no"] == 2
                 history = await client.get(
                     f"/api/v1/projects/{project_id}/test-points/{point_id}/versions",
                     headers=headers,
@@ -663,12 +928,16 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert history.status_code == 200
                 assert [row["version_no"] for row in history.json()["data"]] == [2, 1]
                 assert history.json()["data"][0]["change_source"] == "user_edit"
+                assert history.json()["data"][1]["version_no"] == 1
 
         async with factory() as session:
             stored_point = await session.get(_TestPoint, point_id)
             assert stored_point is not None
             assert stored_point.current_version_no == 2
-            assert stored_point.current_content["title"] == "Submit refund request"
+            assert stored_point.current_content["title"] in {
+                "Submit refund request A",
+                "Submit refund request B",
+            }
             assert (
                 await session.scalar(
                     select(_TestPointVersion.id).where(
@@ -681,3 +950,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
     finally:
         # TestPointVersion is database-enforced append-only; the CI database is ephemeral.
         await engine.dispose()
+        provider_server.shutdown()
+        provider_server.server_close()
+        provider_thread.join(timeout=2)
