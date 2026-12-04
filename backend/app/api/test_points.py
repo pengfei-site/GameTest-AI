@@ -1,0 +1,205 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.identity import AuthenticatedPrincipal, get_current_principal
+from app.identity.service import IdentityRepository
+from app.infrastructure.db.session import get_session
+from app.projects.models import Project
+from app.test_points.assets import TestPointAssetService
+from app.test_points.models import TestPoint, TestPointGenerationBatch, TestPointVersion
+
+router = APIRouter(tags=["TestPoints"])
+
+
+class VersionedContentUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version_no: int = Field(ge=1)
+    content: dict[str, object]
+    change_summary: str | None = None
+
+
+async def _project_scope(
+    project_id: UUID,
+    principal: AuthenticatedPrincipal,
+    session: AsyncSession,
+    permission: str,
+) -> UUID:
+    organization_id = await session.scalar(
+        select(Project.organization_id).where(
+            Project.id == project_id,
+            Project.deleted_at.is_(None),
+        )
+    )
+    if organization_id is None or not await IdentityRepository(session).has_permission(
+        principal.user.id, organization_id, permission
+    ):
+        raise HTTPException(status_code=404, detail="Project not found")
+    return organization_id
+
+
+def _meta(request: Request) -> dict[str, object]:
+    return {"request_id": getattr(request.state, "request_id", None)}
+
+
+def _batch(item: TestPointGenerationBatch) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "organization_id": item.organization_id,
+        "project_id": item.project_id,
+        "document_id": item.document_id,
+        "document_version_id": item.document_version_id,
+        "analysis_id": item.analysis_id,
+        "ai_task_id": item.ai_task_id,
+        "batch_no": item.batch_no,
+        "status": item.status,
+        "clarification_revision": item.clarification_revision,
+        "context_schema_version": item.context_schema_version,
+        "context_sha256": item.context_sha256,
+        "prompt_version_id": item.prompt_version_id,
+        "model_config_id": item.model_config_id,
+        "requested_by": item.requested_by,
+        "started_at": item.started_at,
+        "finished_at": item.finished_at,
+        "result_summary": item.result_summary,
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
+    }
+
+
+def _point(item: TestPoint) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "generation_batch_id": item.generation_batch_id,
+        "point_key": item.point_key,
+        "current_version_no": item.current_version_no,
+        "content": item.current_content,
+        "status": item.status,
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
+    }
+
+
+def _version(item: TestPointVersion) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "test_point_id": item.test_point_id,
+        "version_no": item.version_no,
+        "content": item.content,
+        "content_sha256": item.content_sha256,
+        "change_source": item.change_source,
+        "change_summary": item.change_summary,
+        "created_by": item.created_by,
+        "created_at": item.created_at,
+    }
+
+
+@router.get("/projects/{project_id}/test-point-generation-batches")
+async def list_test_point_generation_batches(
+    project_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_scope(
+        project_id, principal, session, "test_point.read"
+    )
+    items = await TestPointAssetService(session).list_batches(organization_id, project_id)
+    return {"data": [_batch(item) for item in items], "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/test-point-generation-batches/{batch_id}")
+async def get_test_point_generation_batch(
+    project_id: UUID,
+    batch_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_scope(
+        project_id, principal, session, "test_point.read"
+    )
+    item = await TestPointAssetService(session).get_batch(
+        organization_id, project_id, batch_id
+    )
+    return {"data": _batch(item), "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/test-point-generation-batches/{batch_id}/test-points")
+async def list_test_points(
+    project_id: UUID,
+    batch_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_scope(
+        project_id, principal, session, "test_point.read"
+    )
+    items = await TestPointAssetService(session).list_points(
+        organization_id, project_id, batch_id
+    )
+    return {"data": [_point(item) for item in items], "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/test-points/{test_point_id}")
+async def get_test_point(
+    project_id: UUID,
+    test_point_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_scope(
+        project_id, principal, session, "test_point.read"
+    )
+    item = await TestPointAssetService(session).get_point(
+        organization_id, project_id, test_point_id
+    )
+    return {"data": _point(item), "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/test-points/{test_point_id}/versions")
+async def list_test_point_versions(
+    project_id: UUID,
+    test_point_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_scope(
+        project_id, principal, session, "test_point.read"
+    )
+    items = await TestPointAssetService(session).list_versions(
+        organization_id, project_id, test_point_id
+    )
+    return {"data": [_version(item) for item in items], "meta": _meta(request)}
+
+
+@router.patch("/projects/{project_id}/test-points/{test_point_id}")
+async def update_test_point(
+    project_id: UUID,
+    test_point_id: UUID,
+    payload: VersionedContentUpdateRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_scope(
+        project_id, principal, session, "test_point.update"
+    )
+    item = await TestPointAssetService(session).update_point(
+        organization_id=organization_id,
+        project_id=project_id,
+        test_point_id=test_point_id,
+        actor_user_id=principal.user.id,
+        expected_version_no=payload.expected_version_no,
+        content=payload.content,
+        change_summary=payload.change_summary,
+    )
+    return {"data": _point(item), "meta": _meta(request)}
