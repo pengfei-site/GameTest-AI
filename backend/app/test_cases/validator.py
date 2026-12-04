@@ -198,7 +198,7 @@ class TestCaseContentValidator:
                     )
                 step_no = raw_step.get("step_no")
                 action = raw_step.get("action")
-                if isinstance(step_no, bool) or step_no != step_index:
+                if not isinstance(step_no, int) or isinstance(step_no, bool) or step_no != step_index:
                     errors.append(
                         self._issue(
                             "CASE_STEP_SEQUENCE_INVALID",
@@ -218,7 +218,8 @@ class TestCaseContentValidator:
                         )
                     )
                 if (
-                    not isinstance(step_no, bool)
+                    isinstance(step_no, int)
+                    and not isinstance(step_no, bool)
                     and step_no == step_index
                     and isinstance(action, str)
                     and self._non_empty_string(action, maximum=2000)

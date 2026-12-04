@@ -275,9 +275,12 @@ class TestCaseTaskResultWriter:
                 item.error_message = None
             else:
                 item.status = "failed"
-                item.error_code = "TEST_CASE_VALIDATION_FAILED"
                 errors = report.get("errors")
                 first_error = errors[0] if isinstance(errors, list) and errors else {}
+                first_code = first_error.get("code") if isinstance(first_error, dict) else None
+                item.error_code = (
+                    first_code if isinstance(first_code, str) else "TEST_CASE_VALIDATION_FAILED"
+                )
                 item.error_message = (
                     str(first_error.get("message", "TestCase validation failed"))
                     if isinstance(first_error, dict)

@@ -183,43 +183,60 @@ class TestCaseTaskExecutor:
                     retryable=False,
                 )
             seen_ids.add(snapshot_id)
-            frozen_source = await self._load_frozen_snapshot(
-                organization_id=organization_id,
-                execution_snapshot=execution_snapshot,
-                metadata=source_snapshot,
-            )
-            rendered = self._render_prompt(
-                prompt,
-                execution_snapshot=execution_snapshot,
-                source_snapshot=frozen_source,
-            )
-            messages: list[dict[str, object]] = [
-                {
-                    "role": "system",
-                    "content": (
-                        "You are a senior software test analyst. Generate test cases for the "
-                        "single supplied immutable TestPoint snapshot. Return exactly one JSON "
-                        "object conforming to the supplied output contract. Do not create or "
-                        "invent source identifiers. Return JSON only, without Markdown fences."
-                    ),
-                },
-                {"role": "user", "content": rendered},
-            ]
-            async with self.session_factory() as session:
-                completion = await AIModelExecutionService(
-                    session, self.secret_store, self.registry
-                ).complete_snapshot(
+            try:
+                frozen_source = await self._load_frozen_snapshot(
                     organization_id=organization_id,
                     execution_snapshot=execution_snapshot,
-                    messages=messages,
+                    metadata=source_snapshot,
                 )
+                rendered = self._render_prompt(
+                    prompt,
+                    execution_snapshot=execution_snapshot,
+                    source_snapshot=frozen_source,
+                )
+                messages: list[dict[str, object]] = [
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are a senior software test analyst. Generate test cases for the "
+                            "single supplied immutable TestPoint snapshot. Return exactly one JSON "
+                            "object conforming to the supplied output contract. Do not create or "
+                            "invent source identifiers. Return JSON only, without Markdown fences."
+                        ),
+                    },
+                    {"role": "user", "content": rendered},
+                ]
+                async with self.session_factory() as session:
+                    completion = await AIModelExecutionService(
+                        session, self.secret_store, self.registry
+                    ).complete_snapshot(
+                        organization_id=organization_id,
+                        execution_snapshot=execution_snapshot,
+                        messages=messages,
+                    )
+            except ProviderExecutionError as exc:
+                if exc.retryable:
+                    raise
+                results.append(
+                    {
+                        "snapshot_id": snapshot_id,
+                        "raw_output": {"_item_execution_error": exc.code},
+                        "raw_content": "",
+                        "usage": {},
+                        "provider_request_id": None,
+                        "finish_reason": None,
+                        "execution_error": {"code": exc.code, "message": str(exc)},
+                    }
+                )
+                continue
+
             try:
                 raw_output = json.loads(completion.content)
             except (json.JSONDecodeError, TypeError):
-                raise ProviderResponseError("AI model response is not valid JSON") from None
+                raw_output = {"_invalid_json": True}
             if not isinstance(raw_output, (dict, list)):
-                raise ProviderResponseError("AI model response must be a JSON object or array")
-            # Keep the provider payload unvalidated; G7-07 owns all business validation.
+                raw_output = {"_invalid_response_type": type(raw_output).__name__}
+            # Preserve malformed payloads for deterministic Item-level validation.
             results.append(
                 {
                     "snapshot_id": snapshot_id,

@@ -13,6 +13,11 @@ from app.ai_platform.secrets import SecretStore
 from app.test_cases.execution import TestCaseTaskExecutor
 
 
+def _print_test_point(test_name: str) -> None:
+    print("测试点：G7-07 Executor 单 Item 错误隔离与 G5 重试边界")
+    print(f"pytest nodeid：tests/test_test_case_executor.py::{test_name}")
+
+
 class _SessionContext:
     def __init__(self, row: object) -> None:
         self.row = row
@@ -105,6 +110,7 @@ def _snapshot(content: dict[str, object]) -> dict[str, object]:
 
 def test_render_prompt_uses_only_frozen_snapshot_values() -> None:
     """Prompt 模板应从冻结的来源 Snapshot 与执行上下文替换变量。"""
+    _print_test_point("test_render_prompt_uses_only_frozen_snapshot_values")
     execution = _snapshot({"title": "Daily reward", "test_objective": "Claim once"})
     source_snapshots = cast(list[dict[str, object]], execution["source_snapshots"])
     source = {
@@ -126,6 +132,7 @@ def test_render_prompt_uses_only_frozen_snapshot_values() -> None:
 
 def test_render_prompt_rejects_unknown_variable() -> None:
     """Prompt 使用未支持的变量时应以不可重试错误拒绝执行。"""
+    _print_test_point("test_render_prompt_rejects_unknown_variable")
     with pytest.raises(ProviderExecutionError) as exc_info:
         TestCaseTaskExecutor._render_prompt(
             "Unsupported {{not_allowed}}",
@@ -142,6 +149,7 @@ async def test_execute_stages_unvalidated_raw_output(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Executor 应按 Snapshot 调用 Provider 并返回未经业务校验的原始输出。"""
+    _print_test_point("test_execute_stages_unvalidated_raw_output")
     from app.test_cases import execution
 
     content = {"title": "Daily reward", "test_objective": "Claim once"}
@@ -177,6 +185,7 @@ async def test_execute_stages_unvalidated_raw_output(
 @pytest.mark.asyncio
 async def test_execute_rejects_wrong_business_type() -> None:
     """执行快照业务类型不匹配时应拒绝按测试用例任务执行。"""
+    _print_test_point("test_execute_rejects_wrong_business_type")
     executor = TestCaseTaskExecutor(
         cast(async_sessionmaker[AsyncSession], _SessionFactory(object())),
         cast(SecretStore, object()),
@@ -190,3 +199,116 @@ async def test_execute_rejects_wrong_business_type() -> None:
 
     assert exc_info.value.code == "AI_EXECUTION_SNAPSHOT_INVALID"
     assert exc_info.value.retryable is False
+
+
+@pytest.mark.asyncio
+async def test_execute_keeps_invalid_json_as_item_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """单个 Snapshot 返回非法 JSON 时应保留原文并交由 Validator 隔离该 Item。"""
+    _print_test_point("test_execute_keeps_invalid_json_as_item_result")
+    from app.test_cases import execution
+
+    content = {"title": "Daily reward", "test_objective": "Claim once"}
+    row = _SnapshotRow(content)
+    snapshot = _snapshot(content)
+    source_snapshots = cast(list[dict[str, object]], snapshot["source_snapshots"])
+    snapshot["source_snapshots"] = [
+        {**source_snapshots[0], "content_sha256": row.content_sha256}
+    ]
+    _CompletionService.completion = ProviderCompletion(
+        content="not-json",
+        usage={"total_tokens": 1},
+        request_id="invalid-json",
+        finish_reason="stop",
+    )
+    monkeypatch.setattr(execution, "AIModelExecutionService", _CompletionService)
+    executor = TestCaseTaskExecutor(
+        cast(async_sessionmaker[AsyncSession], _SessionFactory(row)),
+        cast(SecretStore, object()),
+    )
+
+    result = await executor.execute(organization_id=uuid4(), execution_snapshot=snapshot)
+
+    entry = result["snapshot_results"][0]
+    assert entry["raw_output"] == {"_invalid_json": True}
+    assert entry["raw_content"] == "not-json"
+
+
+@pytest.mark.asyncio
+async def test_execute_isolates_non_retryable_provider_error_by_snapshot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """不可重试的单 Snapshot Provider 错误应记录为 Item 错误并继续任务结果封装。"""
+    from app.test_cases import execution
+
+    content = {"title": "Daily reward", "test_objective": "Claim once"}
+    row = _SnapshotRow(content)
+    snapshot = _snapshot(content)
+    source_snapshots = cast(list[dict[str, object]], snapshot["source_snapshots"])
+    snapshot["source_snapshots"] = [
+        {**source_snapshots[0], "content_sha256": row.content_sha256}
+    ]
+
+    class _RejectedCompletionService:
+        def __init__(self, *_args: object) -> None:
+            pass
+
+        async def complete_snapshot(self, **_kwargs: object) -> ProviderCompletion:
+            raise ProviderExecutionError(
+                "PROVIDER_AUTHENTICATION_FAILED",
+                "Provider rejected the configured credentials",
+                retryable=False,
+            )
+
+    _print_test_point("test_execute_isolates_non_retryable_provider_error_by_snapshot")
+    monkeypatch.setattr(execution, "AIModelExecutionService", _RejectedCompletionService)
+    executor = TestCaseTaskExecutor(
+        cast(async_sessionmaker[AsyncSession], _SessionFactory(row)),
+        cast(SecretStore, object()),
+    )
+
+    result = await executor.execute(organization_id=uuid4(), execution_snapshot=snapshot)
+
+    entry = result["snapshot_results"][0]
+    assert entry["execution_error"]["code"] == "PROVIDER_AUTHENTICATION_FAILED"
+    assert entry["raw_output"] == {"_item_execution_error": "PROVIDER_AUTHENTICATION_FAILED"}
+
+
+@pytest.mark.asyncio
+async def test_execute_bubbles_retryable_provider_error_for_g5_attempt_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """可重试 Provider 错误必须交给既有 G5 Attempt 重试机制处理。"""
+    from app.test_cases import execution
+
+    content = {"title": "Daily reward", "test_objective": "Claim once"}
+    row = _SnapshotRow(content)
+    snapshot = _snapshot(content)
+    source_snapshots = cast(list[dict[str, object]], snapshot["source_snapshots"])
+    snapshot["source_snapshots"] = [
+        {**source_snapshots[0], "content_sha256": row.content_sha256}
+    ]
+
+    class _UnavailableCompletionService:
+        def __init__(self, *_args: object) -> None:
+            pass
+
+        async def complete_snapshot(self, **_kwargs: object) -> ProviderCompletion:
+            raise ProviderExecutionError(
+                "PROVIDER_UNAVAILABLE",
+                "Provider is temporarily unavailable",
+                retryable=True,
+            )
+
+    _print_test_point("test_execute_bubbles_retryable_provider_error_for_g5_attempt_retry")
+    monkeypatch.setattr(execution, "AIModelExecutionService", _UnavailableCompletionService)
+    executor = TestCaseTaskExecutor(
+        cast(async_sessionmaker[AsyncSession], _SessionFactory(row)),
+        cast(SecretStore, object()),
+    )
+
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        await executor.execute(organization_id=uuid4(), execution_snapshot=snapshot)
+
+    assert exc_info.value.retryable is True
