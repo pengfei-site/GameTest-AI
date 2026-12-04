@@ -1547,6 +1547,17 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert persisted_g7_task.execution_snapshot["source_snapshots"][0][
                             "source_test_point_version_id"
                         ] == str(generated_version.id)
+                        assert persisted_g7_batch.model_config_id == model_id
+                        assert persisted_g7_task.model_config_id == model_id
+                        assert persisted_g7_batch.prompt_version_id == g7_prompt_version_id
+                        assert persisted_g7_task.prompt_version_id == g7_prompt_version_id
+                        frozen_execution = persisted_g7_task.execution_snapshot
+                        assert frozen_execution["model_config_id"] == str(model_id)
+                        assert frozen_execution["provider_config_id"] == str(provider_id)
+                        assert frozen_execution["prompt_template_id"] == str(g7_template_id)
+                        assert frozen_execution["prompt_business_type"] == "test_case_generation"
+                        assert frozen_execution["prompt_version_id"] == str(g7_prompt_version_id)
+                        assert "g6-s7-4-provider-key" not in json.dumps(frozen_execution)
 
                     # Same key + same request replays the exact G7 batch/task;
                     # same key + different request hash is rejected.
