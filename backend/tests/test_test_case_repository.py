@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.sql import Select
 
-from app.test_cases.repository import _TestCaseGenerationRepository as __TestCaseGenerationRepository
+from app.test_cases.repository import TestCaseGenerationRepository as _TestCaseGenerationRepository
 from app.test_points.service import _sha256
 
 
