@@ -164,7 +164,10 @@ async def test_execute_stages_unvalidated_raw_output(
 
     assert result["business_type"] == "test_case_generation"
     assert len(result["snapshot_results"]) == 1
-    assert result["snapshot_results"][0]["snapshot_id"] == snapshot["source_snapshots"][0]["snapshot_id"]
+    assert (
+        result["snapshot_results"][0]["snapshot_id"]
+        == snapshot["source_snapshots"][0]["snapshot_id"]
+    )
     assert result["snapshot_results"][0]["raw_output"] == {
         "test_cases": [{"title": "Claim reward"}]
     }
