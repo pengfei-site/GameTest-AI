@@ -1021,6 +1021,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert generated_version.content_sha256 == expected_version_hash
                     original_version_content = generated_version.content
                     original_version_hash = generated_version.content_sha256
+                    assert consumed_batch.result_summary["generated_count"] == 1
+                    assert consumed_batch.result_summary["usage"]["total_tokens"] == 180
                     with pytest.raises(DBAPIError):
                         await session.execute(
                             update(_TestPointVersion)
@@ -1039,8 +1041,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert immutable_version is not None
                     assert immutable_version.content == original_version_content
                     assert immutable_version.content_sha256 == original_version_hash
-                    assert consumed_batch.result_summary["generated_count"] == 1
-                    assert consumed_batch.result_summary["usage"]["total_tokens"] == 180
                 assert len(provider_requests) == 1
                 assert provider_requests[0]["headers"]["Authorization"] == (
                     "Bearer g6-s7-4-provider-key"
