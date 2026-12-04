@@ -115,7 +115,8 @@ async def test_apply_success_creates_point_and_v1_with_matching_content_hash() -
     versions = [item for item in added if isinstance(item, TestPointVersion)]
     assert len(points) == 1
     assert len(versions) == 1
-    assert points[0].point_key == "TP-001"
+    assert points[0].point_key == "TP-0001"
+    assert versions[0].content["point_id"] == "TP-001"
     assert points[0].current_version_no == 1
     assert points[0].current_version_id == versions[0].id
     assert points[0].current_content == versions[0].content
@@ -207,8 +208,8 @@ async def test_apply_rejects_result_from_another_context() -> None:
 
 
 @pytest.mark.asyncio
-async def test_apply_rejects_duplicate_point_keys_before_inserting() -> None:
-    """同一批次返回重复 point_key 时应拒绝整批写入。"""
+async def test_apply_rejects_duplicate_point_ids_before_inserting() -> None:
+    """AI 返回重复 point_id 时应拒绝整批写入，不能生成重复内容标识。"""
     batch = _batch()
     result = _result(batch)
     collection = result["test_point_collection"]
@@ -225,8 +226,8 @@ async def test_apply_rejects_duplicate_point_keys_before_inserting() -> None:
 
 
 @pytest.mark.asyncio
-async def test_apply_rejects_overlong_point_key_before_inserting() -> None:
-    """超出字段长度限制的 point_key 应在写入前被拒绝。"""
+async def test_apply_rejects_overlong_point_id_before_inserting() -> None:
+    """超出 point_id 内容字段长度限制时应在写入前拒绝。"""
     batch = _batch()
     result = _result(batch)
     collection = result["test_point_collection"]
