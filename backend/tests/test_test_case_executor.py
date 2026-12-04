@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.ai_platform.provider_adapters import ProviderCompletion, ProviderExecutionError
 from app.ai_platform.secrets import SecretStore
 from app.test_cases.execution import TestCaseTaskExecutor
+from app.test_points.service import _sha256
 
 
 def _print_test_point(test_name: str) -> None:
@@ -45,6 +46,12 @@ class _SnapshotRow:
         self.content_snapshot = content
         encoded = json.dumps(content, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         self.content_sha256 = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        self.context_snapshot = {
+            "business_rules": [
+                {"rule_id": "R1", "rule_text": "User can claim a daily reward"}
+            ]
+        }
+        self.context_sha256 = _sha256(self.context_snapshot)
 
 
 class _CompletionService:
@@ -88,8 +95,10 @@ def _snapshot(content: dict[str, object]) -> dict[str, object]:
             "Generate cases for {{point_key}} from {{test_point}} "
             "with context {{requirement_context}} and options {{options}}"
         ),
-        "context_snapshot": {"business_rules": [{"rule_id": "R1"}]},
-        "context_sha256": "frozen-context-hash",
+        "context_snapshot": row.context_snapshot,
+        "context_sha256": row.context_sha256,
+        "source_context_sha256": row.context_sha256,
+        "source_test_point_batch_id": str(uuid4()),
         "batch_id": str(uuid4()),
         "project_id": str(uuid4()),
         "generation_profile": "default",

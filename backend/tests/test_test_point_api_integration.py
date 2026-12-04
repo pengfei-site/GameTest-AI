@@ -134,15 +134,11 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             body = json.loads(self.rfile.read(length))
             provider_requests.append({"headers": dict(self.headers), "body": body})
             messages = body.get("messages", [])
-            system_message = (
-                str(messages[0].get("content", ""))
-                if isinstance(messages, list) and messages and isinstance(messages[0], dict)
-                else ""
-            )
+            serialized_messages = json.dumps(messages, ensure_ascii=False).lower()
             provider_output = (
-                provider_collection
-                if "TestPointCollection" in system_message
-                else provider_case_output
+                provider_case_output
+                if "generate test cases" in serialized_messages
+                else provider_collection
             )
             response_body = json.dumps(
                 {
