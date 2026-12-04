@@ -6,10 +6,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai_platform.secrets import SecretStoreError, create_secret_store
 from app.api.identity import AuthenticatedPrincipal, get_current_principal
 from app.core.config import Settings, get_settings
 from app.identity.service import IdentityRepository
-from app.ai_platform.secrets import SecretStoreError, create_secret_store
 from app.infrastructure.db.session import get_session
 from app.projects.models import Project
 from app.test_cases.repository import TestCaseGenerationRepository
