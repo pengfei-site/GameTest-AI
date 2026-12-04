@@ -8,6 +8,9 @@ from sqlalchemy import select
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
+    AITaskEvent,
+    IdempotencyRecord,
+    OutboxEvent,
     AIProviderConfig,
     AITask,
     PromptTemplate,
@@ -20,6 +23,7 @@ from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
 from app.projects.models import Project
 from app.requirements.models import (
+    QuestionResolutionEvent,
     RequirementAnalysis,
     RequirementDocument,
     RequirementDocumentVersion,
@@ -150,7 +154,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     PromptTemplate(
                         id=template_id,
                         organization_id=organization_id,
-                        code=f"g6-s7-{suffix[:12]}",
+                        code="default",
                         name="G6 S7 _TestPoint Prompt",
                         business_type="test_point_generation",
                     ),
@@ -312,6 +316,124 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 assert rejected.status_code == 409
                 assert rejected.json()["error"]["code"] == "UNRESOLVED_QUESTIONS"
+
+                # Append the clarification decision as immutable history, then advance its revision.
+                resolution_event_id = uuid4()
+                async with factory() as session:
+                    analysis_row = await session.get(RequirementAnalysis, analysis_id)
+                    assert analysis_row is not None
+                    analysis_row.clarification_revision = 1
+                    session.add(
+                        QuestionResolutionEvent(
+                            id=resolution_event_id,
+                            organization_id=organization_id,
+                            project_id=project_id,
+                            analysis_id=analysis_id,
+                            question_id=question_id,
+                            revision_no=1,
+                            action="resolved",
+                            resolution_text="Refund submission is idempotent per business request.",
+                            comment="Resolved for G6 S7-2 success-path verification.",
+                            actor_user_id=user_id,
+                        )
+                    )
+                    await session.commit()
+
+                ready_after_resolution = await client.get(
+                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/generation-readiness",
+                    headers=headers,
+                )
+                assert ready_after_resolution.status_code == 200
+                assert ready_after_resolution.json()["data"]["can_generate_test_points"] is True
+                assert ready_after_resolution.json()["data"]["blockers"] == []
+                assert ready_after_resolution.json()["data"]["clarification_revision"] == 1
+
+                success_key = f"g6-s7-2-success-{suffix}"
+                accepted = await client.post(
+                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
+                    headers={**headers, "Idempotency-Key": success_key},
+                    json={"expected_clarification_revision": 1},
+                )
+                assert accepted.status_code == 202
+                accepted_data = accepted.json()["data"]
+                assert accepted_data["status"] == "queued"
+                assert accepted_data["resource_type"] == "test_point_generation_batch"
+                generated_batch_id = accepted_data["resource_id"]
+                generated_task_id = accepted_data["task_id"]
+                assert accepted_data["status_url"] == f"/api/v1/ai-tasks/{generated_task_id}"
+                assert accepted_data["events_url"] == f"/api/v1/ai-tasks/{generated_task_id}/events"
+
+                async with factory() as session:
+                    generated_batch = await session.get(
+                        _TestPointGenerationBatch, generated_batch_id
+                    )
+                    generated_task = await session.get(AITask, generated_task_id)
+                    outbox = await session.scalar(
+                        select(OutboxEvent).where(OutboxEvent.task_id == generated_task_id)
+                    )
+                    task_events = list(
+                        (
+                            await session.scalars(
+                                select(AITaskEvent)
+                                .where(AITaskEvent.task_id == generated_task_id)
+                                .order_by(AITaskEvent.sequence_no)
+                            )
+                        ).all()
+                    )
+                    idempotency = await session.scalar(
+                        select(IdempotencyRecord).where(
+                            IdempotencyRecord.organization_id == organization_id,
+                            IdempotencyRecord.actor_user_id == user_id,
+                            IdempotencyRecord.endpoint_key
+                            == "test_points.generation_batches.create",
+                            IdempotencyRecord.idempotency_key == success_key,
+                        )
+                    )
+                    assert generated_batch is not None
+                    assert generated_task is not None
+                    assert outbox is not None
+                    assert idempotency is not None
+                    assert generated_batch.status == "queued"
+                    assert generated_task.status == "queued"
+                    assert generated_task.task_type == "test_point_generation"
+                    assert generated_task.business_id == generated_batch.id
+                    assert generated_batch.ai_task_id == generated_task.id
+                    assert generated_batch.clarification_revision == 1
+                    assert generated_batch.context_sha256
+                    assert len(generated_batch.context_sha256) == 64
+                    assert generated_batch.context_snapshot["clarification_revision"] == 1
+                    assert generated_batch.context_snapshot["resolved_questions"][0][
+                        "resolution_event_id"
+                    ] == str(resolution_event_id)
+                    assert generated_task.execution_snapshot["context_sha256"] == (
+                        generated_batch.context_sha256
+                    )
+                    assert generated_task.execution_snapshot["batch_id"] == str(
+                        generated_batch.id
+                    )
+                    assert generated_task.execution_snapshot["provider_config_id"] == str(
+                        provider_id
+                    )
+                    assert generated_task.execution_snapshot["model_config_id"] == str(model_id)
+                    assert generated_task.execution_snapshot["prompt_version_id"] == str(
+                        prompt_version_id
+                    )
+                    assert generated_task.execution_snapshot["prompt_text"] == (
+                        "Generate test points for {{ requirement }}"
+                    )
+                    assert outbox.organization_id == organization_id
+                    assert outbox.event_type == "task.queued"
+                    assert outbox.status == "pending"
+                    assert outbox.payload == {"task_id": str(generated_task.id)}
+                    assert [(event.sequence_no, event.event_type) for event in task_events] == [
+                        (1, "task.queued")
+                    ]
+                    assert idempotency.response_status == 202
+                    assert idempotency.resource_type == "test_point_generation_batch"
+                    assert idempotency.resource_id == generated_batch.id
+                    assert len(idempotency.request_hash) == 64
+                    assert idempotency.response_body["batch_id"] == str(generated_batch.id)
+                    assert idempotency.response_body["task_id"] == str(generated_task.id)
 
                 batches = await client.get(
                     f"/api/v1/projects/{project_id}/test-point-generation-batches",
