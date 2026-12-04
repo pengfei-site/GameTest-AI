@@ -67,13 +67,14 @@ PR-07 前向 Migration 应为已有父表增加所需的候选键 / 复合唯一
 
 1. `requirement_analyses` 增加唯一候选键 `(id, document_version_id, requirement_document_id, organization_id, project_id)`。
 2. `test_point_generation_batches` 增加复合 FK `(analysis_id, document_version_id, document_id, organization_id, project_id)`，指向上述 Analysis 候选键；增加来源批次候选键 `(id, analysis_id, document_version_id, document_id, organization_id, project_id)`。
-3. `test_points` 增加候选键 `(id, generation_batch_id, organization_id, project_id)`。
-4. TestCaseGenerationBatch 通过 `(source_test_point_batch_id, analysis_id, document_version_id, document_id, organization_id, project_id)` 复合 FK 指向 TestPointGenerationBatch。
-5. TestPointSnapshot 增加 `source_test_point_batch_id`，并通过复合 FK 同时证明：其 Batch 指定了该来源批次、source TestPoint 属于该来源批次、source TestPointVersion 属于该 TestPoint。
-6. TestCaseGenerationItem 通过 `(test_point_snapshot_id, test_case_generation_batch_id, organization_id, project_id)` 指向同 Batch 的 Snapshot。
-7. TestCase 通过复合 FK 证明其 GenerationItem 与 Snapshot 同属一个 Batch / organization / project；并保留独立 Snapshot 复合 FK。
-8. TestCaseVersion 通过 `(test_case_id, organization_id, project_id)` 关联所属 Case；增加 `(id, test_case_id, organization_id, project_id)` 候选键供 current_version_id 延迟复合 FK 使用。
-9. 所有项目业务关系均包含 organization_id / project_id。外键删除动作使用 RESTRICT，不使用 CASCADE。
+3. `test_case_generation_batches` 增加候选键 `(id, source_test_point_batch_id, organization_id, project_id)`，供 Snapshot 复合 FK 锁定其声明的来源批次。
+4. `test_points` 增加候选键 `(id, generation_batch_id, organization_id, project_id)`。
+5. TestCaseGenerationBatch 通过 `(source_test_point_batch_id, analysis_id, document_version_id, document_id, organization_id, project_id)` 复合 FK 指向 TestPointGenerationBatch。
+5. TestCaseGenerationBatch 增加候选键 `(id, source_test_point_batch_id, organization_id, project_id)`。TestPointSnapshot 增加 `source_test_point_batch_id`，并通过复合 FK 同时证明：其 Batch 指定了该来源批次、source TestPoint 属于该来源批次、source TestPointVersion 属于该 TestPoint。
+7. TestCaseGenerationItem 通过 `(test_point_snapshot_id, test_case_generation_batch_id, organization_id, project_id)` 指向同 Batch 的 Snapshot。
+8. TestCase 通过复合 FK 证明其 GenerationItem 与 Snapshot 同属一个 Batch / organization / project；并保留独立 Snapshot 复合 FK。
+9. TestCaseVersion 通过 `(test_case_id, organization_id, project_id)` 关联所属 Case；增加 `(id, test_case_id, organization_id, project_id)` 候选键供 current_version_id 延迟复合 FK 使用。
+10. 所有项目业务关系均包含 organization_id / project_id。外键删除动作使用 RESTRICT，不使用 CASCADE。
 
 如既有 RequirementAnalysis / TestPointGenerationBatch 的历史数据不满足新增复合约束，Migration 必须 fail closed 并输出可定位数据，不允许跳过约束或关闭 FK 检查。
 
