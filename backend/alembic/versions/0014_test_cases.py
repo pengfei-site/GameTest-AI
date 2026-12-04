@@ -17,6 +17,55 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    # Fail before DDL if legacy G6 rows do not satisfy the newly enforced
+    # analysis -> document version -> document source chain. This makes the
+    # migration failure actionable and avoids partially applying later DDL.
+    op.execute(
+        """
+        DO $
+        DECLARE
+            invalid_count BIGINT;
+            sample_batch_ids TEXT;
+        BEGIN
+            SELECT COUNT(*)
+              INTO invalid_count
+              FROM test_point_generation_batches AS batch
+              LEFT JOIN requirement_analyses AS analysis
+                ON analysis.id = batch.analysis_id
+               AND analysis.document_version_id = batch.document_version_id
+               AND analysis.requirement_document_id = batch.document_id
+               AND analysis.organization_id = batch.organization_id
+               AND analysis.project_id = batch.project_id
+             WHERE analysis.id IS NULL;
+
+            IF invalid_count > 0 THEN
+                SELECT string_agg(batch.id::text, ', ')
+                  INTO sample_batch_ids
+                  FROM (
+                      SELECT batch.id
+                        FROM test_point_generation_batches AS batch
+                        LEFT JOIN requirement_analyses AS analysis
+                          ON analysis.id = batch.analysis_id
+                         AND analysis.document_version_id = batch.document_version_id
+                         AND analysis.requirement_document_id = batch.document_id
+                         AND analysis.organization_id = batch.organization_id
+                         AND analysis.project_id = batch.project_id
+                       WHERE analysis.id IS NULL
+                       ORDER BY batch.id
+                       LIMIT 10
+                  ) AS batch;
+
+                RAISE EXCEPTION
+                    'DB-14 preflight failed: % legacy test_point_generation_batches violate the analysis/document source chain; sample batch IDs: %',
+                    invalid_count,
+                    COALESCE(sample_batch_ids, '<unavailable>')
+                    USING ERRCODE = '23514';
+            END IF;
+        END;
+        $;
+        """
+    )
+
     # Add forward-only candidate keys and the missing same-source-chain FK.
     op.create_unique_constraint(
         "uq_requirement_analyses_source_chain",
