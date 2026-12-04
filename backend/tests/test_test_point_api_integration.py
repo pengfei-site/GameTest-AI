@@ -62,6 +62,7 @@ from app.test_cases.models import (
     TestPointSnapshot as _TestPointSnapshot,
 )
 from app.test_cases.repository import TestCaseGenerationRepository as _TestCaseGenerationRepository
+from app.test_cases.service import TestCaseGenerationService as _TestCaseGenerationService
 from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExecutor
 from app.test_points.models import (
     TestPoint as _TestPoint,
@@ -1448,6 +1449,175 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     await asyncio.wait_for(first_allocator, timeout=5)
                     await asyncio.wait_for(second_allocator, timeout=5)
                     assert sorted(allocated_numbers) == [5, 6]
+
+                    # The complete G7 creation write set must commit as one
+                    # transaction and replay through the shared G5 idempotency table.
+                    g7_idempotency_key = f"g7-atomic-create-{suffix}"
+                    async with factory() as g7_create_session:
+                        async with g7_create_session.begin():
+                            g7_service = _TestCaseGenerationService(
+                                _TestCaseGenerationRepository(g7_create_session)
+                            )
+                            created_g7_batch, created_g7_task = await g7_service.create_batch(
+                                organization_id=organization_id,
+                                project_id=project_id,
+                                source_test_point_batch_id=generated_batch_uuid,
+                                actor_user_id=user_id,
+                                idempotency_key=g7_idempotency_key,
+                                generation_profile="default",
+                                options={},
+                                model_config_id=model_id,
+                                prompt_version_id=prompt_version_id,
+                                execution_snapshot={
+                                    "model_config_id": str(model_id),
+                                    "prompt_version_id": str(prompt_version_id),
+                                    "generation_profile": "default",
+                                },
+                            )
+                            g7_batch_id = created_g7_batch.id
+                            g7_task_id = created_g7_task.id
+
+                    async with factory() as verify_g7_session:
+                        persisted_g7_batch = await verify_g7_session.get(
+                            _TestCaseGenerationBatch, g7_batch_id
+                        )
+                        persisted_g7_task = await verify_g7_session.get(AITask, g7_task_id)
+                        g7_snapshots = list(
+                            (
+                                await verify_g7_session.scalars(
+                                    select(_TestPointSnapshot).where(
+                                        _TestPointSnapshot.test_case_generation_batch_id
+                                        == g7_batch_id
+                                    )
+                                )
+                            ).all()
+                        )
+                        g7_items = list(
+                            (
+                                await verify_g7_session.scalars(
+                                    select(_TestCaseGenerationItem).where(
+                                        _TestCaseGenerationItem.test_case_generation_batch_id
+                                        == g7_batch_id
+                                    )
+                                )
+                            ).all()
+                        )
+                        g7_outbox = await verify_g7_session.scalar(
+                            select(OutboxEvent).where(OutboxEvent.task_id == g7_task_id)
+                        )
+                        g7_task_event = await verify_g7_session.scalar(
+                            select(AITaskEvent).where(
+                                AITaskEvent.task_id == g7_task_id,
+                                AITaskEvent.sequence_no == 1,
+                            )
+                        )
+                        g7_idempotency = await verify_g7_session.scalar(
+                            select(IdempotencyRecord).where(
+                                IdempotencyRecord.endpoint_key
+                                == _TestCaseGenerationService.ENDPOINT_KEY,
+                                IdempotencyRecord.idempotency_key == g7_idempotency_key,
+                            )
+                        )
+                        assert persisted_g7_batch is not None and persisted_g7_batch.batch_no == 7
+                        assert persisted_g7_task is not None
+                        assert len(g7_snapshots) == len(g7_items) == 1
+                        assert g7_outbox is not None and g7_outbox.status == "pending"
+                        assert g7_task_event is not None and g7_task_event.event_type == "task.queued"
+                        assert g7_idempotency is not None
+                        assert g7_idempotency.resource_id == g7_batch_id
+                        assert persisted_g7_task.progress_total == 1
+                        assert persisted_g7_task.execution_snapshot["source_snapshots"][0][
+                            "source_test_point_version_id"
+                        ] == str(generated_version.id)
+
+                    # Same key + same request replays the exact G7 batch/task;
+                    # same key + different request hash is rejected.
+                    async with factory() as replay_session:
+                        async with replay_session.begin():
+                            replay_batch, replay_task = await _TestCaseGenerationService(
+                                _TestCaseGenerationRepository(replay_session)
+                            ).create_batch(
+                                organization_id=organization_id,
+                                project_id=project_id,
+                                source_test_point_batch_id=generated_batch_uuid,
+                                actor_user_id=user_id,
+                                idempotency_key=g7_idempotency_key,
+                                generation_profile="default",
+                                options={},
+                                model_config_id=model_id,
+                                prompt_version_id=prompt_version_id,
+                                execution_snapshot={"replay": True},
+                            )
+                            assert replay_batch.id == g7_batch_id
+                            assert replay_task.id == g7_task_id
+                    async with factory() as conflict_session:
+                        async with conflict_session.begin():
+                            with pytest.raises(HTTPException) as idempotency_conflict:
+                                await _TestCaseGenerationService(
+                                    _TestCaseGenerationRepository(conflict_session)
+                                ).create_batch(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                    actor_user_id=user_id,
+                                    idempotency_key=g7_idempotency_key,
+                                    generation_profile="default",
+                                    options={"different": True},
+                                    model_config_id=model_id,
+                                    prompt_version_id=prompt_version_id,
+                                    execution_snapshot={},
+                                )
+                            assert idempotency_conflict.value.status_code == 409
+                            assert idempotency_conflict.value.detail["code"] == (
+                                "IDEMPOTENCY_KEY_REUSED"
+                            )
+
+                    # Force failure after every G7 row has been flushed. The
+                    # caller-owned transaction must roll back every table.
+                    rollback_key = f"g7-atomic-rollback-{suffix}"
+                    rollback_batch_id: UUID | None = None
+                    rollback_task_id: UUID | None = None
+                    with pytest.raises(RuntimeError, match="force G7 transaction rollback"):
+                        async with factory() as rollback_session:
+                            async with rollback_session.begin():
+                                rollback_batch, rollback_task = (
+                                    await _TestCaseGenerationService(
+                                        _TestCaseGenerationRepository(rollback_session)
+                                    ).create_batch(
+                                        organization_id=organization_id,
+                                        project_id=project_id,
+                                        source_test_point_batch_id=generated_batch_uuid,
+                                        actor_user_id=user_id,
+                                        idempotency_key=rollback_key,
+                                        generation_profile="default",
+                                        options={"rollback": True},
+                                        model_config_id=model_id,
+                                        prompt_version_id=prompt_version_id,
+                                        execution_snapshot={},
+                                    )
+                                )
+                                rollback_batch_id = rollback_batch.id
+                                rollback_task_id = rollback_task.id
+                                raise RuntimeError("force G7 transaction rollback")
+                    assert rollback_batch_id is not None and rollback_task_id is not None
+                    async with factory() as rollback_verify_session:
+                        assert (
+                            await rollback_verify_session.get(
+                                _TestCaseGenerationBatch, rollback_batch_id
+                            )
+                            is None
+                        )
+                        assert await rollback_verify_session.get(AITask, rollback_task_id) is None
+                        assert (
+                            await rollback_verify_session.scalar(
+                                select(IdempotencyRecord).where(
+                                    IdempotencyRecord.endpoint_key
+                                    == _TestCaseGenerationService.ENDPOINT_KEY,
+                                    IdempotencyRecord.idempotency_key == rollback_key,
+                                )
+                            )
+                            is None
+                        )
 
                     async def append_g6_edit(
                         edit_session: AsyncSession, point: _TestPoint, version_no: int
