@@ -1559,7 +1559,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert snapshotted_version.version_no == 3
                         assert snapshot.content_snapshot == snapshotted_version.content
 
-
                     # A failure after the Snapshot flush must roll back the row.
                     async with factory() as rollback_session:
                         with pytest.raises(RuntimeError, match="force snapshot rollback"):
