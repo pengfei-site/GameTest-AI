@@ -51,7 +51,11 @@ class TestCaseTaskExecutor:
         return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
     async def _load_frozen_snapshot(
-        self, *, organization_id: UUID, execution_snapshot: dict[str, object], metadata: dict[str, object]
+        self,
+        *,
+        organization_id: UUID,
+        execution_snapshot: dict[str, object],
+        metadata: dict[str, object],
     ) -> dict[str, object]:
         try:
             snapshot_id = UUID(str(metadata["snapshot_id"]))
