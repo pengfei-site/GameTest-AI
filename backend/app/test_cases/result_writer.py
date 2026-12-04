@@ -14,9 +14,7 @@ from app.test_cases.models import TestCaseGenerationBatch, TestCaseGenerationIte
 class TestCaseTaskResultWriter:
     """Stage raw model payloads by Snapshot without performing G7-07 validation."""
 
-    async def _batch_for_task(
-        self, session: AsyncSession, task: AITask
-    ) -> TestCaseGenerationBatch:
+    async def _batch_for_task(self, session: AsyncSession, task: AITask) -> TestCaseGenerationBatch:
         batch = await session.scalar(
             select(TestCaseGenerationBatch)
             .where(
@@ -143,7 +141,9 @@ class TestCaseTaskResultWriter:
         batch.started_at = batch.started_at or task.started_at
         batch.result_summary = {
             **(batch.result_summary or {}),
-            "stage": "raw_results_staged" if outcome in {"succeeded", "partial"} else "execution_failed",
+            "stage": "raw_results_staged"
+            if outcome in {"succeeded", "partial"}
+            else "execution_failed",
             "snapshot_count": len(items),
             "validation_pending": outcome in {"succeeded", "partial"},
         }
@@ -171,6 +171,4 @@ class TestCaseTaskResultWriterRouter:
         if task.business_type == "requirement_analysis":
             await self.requirement_analysis.apply(session, task, outcome=outcome, result=result)
         elif task.business_type == "test_case_generation":
-            await self.test_case_generation.apply(
-                session, task, outcome=outcome, result=result
-            )
+            await self.test_case_generation.apply(session, task, outcome=outcome, result=result)

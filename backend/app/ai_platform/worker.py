@@ -78,10 +78,10 @@ class OutboxDispatcher:
                         task.finished_at = now
                         task.error_code = "OUTBOX_DELIVERY_FAILED"
                         task.error_message = "Task could not be dispatched"
-                        if (
-                            self.result_writer is not None
-                            and task.business_type in {"test_point_generation", "test_case_generation"}
-                        ):
+                        if self.result_writer is not None and task.business_type in {
+                            "test_point_generation",
+                            "test_case_generation",
+                        }:
                             await self.result_writer.apply(
                                 session, task, outcome="failed", result=None
                             )
@@ -472,7 +472,8 @@ class AITaskWorker:
                             task.available_at = now + timedelta(seconds=retry_delay)
                     if (
                         self.result_writer is not None
-                        and task.business_type in {"requirement_analysis", "test_point_generation", "test_case_generation"}
+                        and task.business_type
+                        in {"requirement_analysis", "test_point_generation", "test_case_generation"}
                         and task.status in {"failed", "cancelled"}
                     ):
                         await self.result_writer.apply(
