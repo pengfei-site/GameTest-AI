@@ -184,11 +184,17 @@ class TestCaseGenerationService:
             )
 
         content = version.content
+        if not isinstance(content, dict):
+            return reject(
+                "CURRENT_VERSION_CONTENT_INVALID",
+                "The current TestPoint version content is not an object",
+            )
         ai_point_id = content.get("point_id")
         if not isinstance(ai_point_id, str) or not ai_point_id.strip():
             return reject("AI_POINT_ID_MISSING", "The G6 AI point_id is missing")
         if ai_point_id in seen_ai_point_ids:
             return reject("DUPLICATE_AI_POINT_ID", "The G6 AI point_id is duplicated")
+        ai_point_id = ai_point_id.strip()
         seen_ai_point_ids.add(ai_point_id)
 
         validation = self.validator.validate(
