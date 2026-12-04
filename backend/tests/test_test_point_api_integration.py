@@ -2462,7 +2462,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             assert g7_item.validation_summary["raw_content"] == json.dumps(
                 provider_collection, ensure_ascii=False
             )
-            assert g7_item.validation_summary["snapshot_id"] == str(g7_snapshot_id)
+            assert g7_item.test_point_snapshot_id == g7_snapshot_id
             assert g7_item.validation_summary["context_sha256"] == "d" * 64
             assert g7_item.validation_summary["prompt_version_id"] == str(g7_prompt_version_id)
             assert g7_item.validation_summary["model_config_id"] == str(model_id)
