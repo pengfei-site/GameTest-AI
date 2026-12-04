@@ -106,9 +106,7 @@ async def list_test_point_generation_batches(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    organization_id = await _project_scope(
-        project_id, principal, session, "test_point.read"
-    )
+    organization_id = await _project_scope(project_id, principal, session, "test_point.read")
     items = await TestPointAssetService(session).list_batches(organization_id, project_id)
     return {"data": [_batch(item) for item in items], "meta": _meta(request)}
 
@@ -121,12 +119,8 @@ async def get_test_point_generation_batch(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    organization_id = await _project_scope(
-        project_id, principal, session, "test_point.read"
-    )
-    item = await TestPointAssetService(session).get_batch(
-        organization_id, project_id, batch_id
-    )
+    organization_id = await _project_scope(project_id, principal, session, "test_point.read")
+    item = await TestPointAssetService(session).get_batch(organization_id, project_id, batch_id)
     return {"data": _batch(item), "meta": _meta(request)}
 
 
@@ -138,12 +132,8 @@ async def list_test_points(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    organization_id = await _project_scope(
-        project_id, principal, session, "test_point.read"
-    )
-    items = await TestPointAssetService(session).list_points(
-        organization_id, project_id, batch_id
-    )
+    organization_id = await _project_scope(project_id, principal, session, "test_point.read")
+    items = await TestPointAssetService(session).list_points(organization_id, project_id, batch_id)
     return {"data": [_point(item) for item in items], "meta": _meta(request)}
 
 
@@ -155,9 +145,7 @@ async def get_test_point(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    organization_id = await _project_scope(
-        project_id, principal, session, "test_point.read"
-    )
+    organization_id = await _project_scope(project_id, principal, session, "test_point.read")
     item = await TestPointAssetService(session).get_point(
         organization_id, project_id, test_point_id
     )
@@ -172,9 +160,7 @@ async def list_test_point_versions(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    organization_id = await _project_scope(
-        project_id, principal, session, "test_point.read"
-    )
+    organization_id = await _project_scope(project_id, principal, session, "test_point.read")
     items = await TestPointAssetService(session).list_versions(
         organization_id, project_id, test_point_id
     )
@@ -190,9 +176,7 @@ async def update_test_point(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    organization_id = await _project_scope(
-        project_id, principal, session, "test_point.update"
-    )
+    organization_id = await _project_scope(project_id, principal, session, "test_point.update")
     item = await TestPointAssetService(session).update_point(
         organization_id=organization_id,
         project_id=project_id,
