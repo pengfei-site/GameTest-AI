@@ -53,7 +53,9 @@ from app.test_points.models import (
 from app.test_points.models import (
     TestPointVersion as _TestPointVersion,
 )
-from app.test_points.result_writer import TestPointTaskResultWriterRouter as _TestPointTaskResultWriterRouter
+from app.test_points.result_writer import (
+    TestPointTaskResultWriterRouter as _TestPointTaskResultWriterRouter,
+)
 
 
 def _settings() -> Settings:
