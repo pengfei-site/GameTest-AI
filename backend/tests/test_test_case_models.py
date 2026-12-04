@@ -2,6 +2,7 @@ import runpy
 
 import pytest
 from sqlalchemy import bindparam, text
+from sqlalchemy.engine import Connection
 
 from app.core.config import Settings
 from app.infrastructure.db import models as _models  # noqa: F401
@@ -129,7 +130,7 @@ async def test_db14_legacy_preflight_accepts_valid_rows_and_rejects_mismatched_h
     engine = create_engine(_settings())
     try:
         async with engine.connect() as connection:
-            async def exercise(sync_connection: object) -> None:
+            def exercise(sync_connection: Connection) -> None:
                 sync_connection.exec_driver_sql(
                     """
                     CREATE TEMP TABLE requirement_analyses (
