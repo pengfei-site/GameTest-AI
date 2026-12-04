@@ -95,6 +95,9 @@ def _batch(status: str = "succeeded") -> SimpleNamespace:
     }
     return SimpleNamespace(
         id=uuid4(),
+        analysis_id=uuid4(),
+        document_id=uuid4(),
+        document_version_id=uuid4(),
         status=status,
         context_snapshot=snapshot,
         context_sha256=_sha256(snapshot),
