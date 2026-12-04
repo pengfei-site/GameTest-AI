@@ -61,6 +61,8 @@ class TestCaseTaskExecutor:
     ) -> dict[str, object]:
         try:
             snapshot_id = UUID(str(metadata["snapshot_id"]))
+            source_test_point_id = UUID(str(metadata["source_test_point_id"]))
+            source_test_point_version_id = UUID(str(metadata["source_test_point_version_id"]))
             batch_id = UUID(str(execution_snapshot["batch_id"]))
             project_id = UUID(str(execution_snapshot["project_id"]))
         except (KeyError, TypeError, ValueError):
@@ -73,6 +75,9 @@ class TestCaseTaskExecutor:
             row = await session.scalar(
                 select(TestPointSnapshot).where(
                     TestPointSnapshot.id == snapshot_id,
+                    TestPointSnapshot.source_test_point_id == source_test_point_id,
+                    TestPointSnapshot.source_test_point_version_id == source_test_point_version_id,
+                    TestPointSnapshot.point_key == metadata.get("point_key"),
                     TestPointSnapshot.test_case_generation_batch_id == batch_id,
                     TestPointSnapshot.organization_id == organization_id,
                     TestPointSnapshot.project_id == project_id,
