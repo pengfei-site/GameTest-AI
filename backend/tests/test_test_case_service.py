@@ -233,7 +233,6 @@ async def test_service_rejects_current_version_content_hash_mismatch() -> None:
     assert result.rejected[0].reason_code == "CURRENT_VERSION_HASH_MISMATCH"
 
 
-
 @pytest.mark.asyncio
 async def test_service_rejects_empty_eligible_set_without_creating_snapshots() -> None:
     repository = _Repository(_batch(), [])

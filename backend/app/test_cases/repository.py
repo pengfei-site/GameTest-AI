@@ -106,7 +106,6 @@ class TestCaseGenerationRepository:
             return False
         return _sha256(context_snapshot) == batch.context_sha256
 
-
     async def create_source_snapshots(
         self,
         *,

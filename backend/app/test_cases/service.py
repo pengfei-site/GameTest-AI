@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from copy import deepcopy
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -225,7 +225,6 @@ class TestCaseGenerationService:
             content_snapshot=content,
             content_sha256=version.content_sha256,
         )
-
 
     async def create_snapshots(
         self,
