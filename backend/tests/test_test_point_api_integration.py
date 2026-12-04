@@ -43,7 +43,7 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
-from app.test_points.execution import TestPointTaskExecutor
+from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExecutor
 from app.test_points.models import (
     TestPoint as _TestPoint,
 )
@@ -53,7 +53,7 @@ from app.test_points.models import (
 from app.test_points.models import (
     TestPointVersion as _TestPointVersion,
 )
-from app.test_points.result_writer import TestPointTaskResultWriterRouter
+from app.test_points.result_writer import TestPointTaskResultWriterRouter as _TestPointTaskResultWriterRouter
 
 
 def _settings() -> Settings:
@@ -764,7 +764,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert foreign_edit.status_code == 404
 
                 # Exercise real Outbox, Dispatcher, Worker, Executor and ResultWriter.
-                result_writer = TestPointTaskResultWriterRouter()
+                result_writer = _TestPointTaskResultWriterRouter()
                 dispatcher = OutboxDispatcher(
                     factory,
                     PostgresNotifyPublisher(factory),
@@ -785,7 +785,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert claimed is not None
                 runtime = AITaskRuntime(
                     worker,
-                    TestPointTaskExecutor(factory, secret_store),
+                    _TestPointTaskExecutor(factory, secret_store),
                     factory,
                     poll_interval_seconds=0.05,
                     heartbeat_interval_seconds=30,
@@ -827,7 +827,12 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             )
                         ).all()
                     )
-                    assert consumed_task is not None and consumed_task.status == "succeeded"
+                    assert consumed_task is not None and consumed_task.status == "succeeded", (
+                        f"task_status={consumed_task.status if consumed_task else None}, "
+                        f"error_code={consumed_task.error_code if consumed_task else None}, "
+                        f"error_message={consumed_task.error_message if consumed_task else None}, "
+                        f"provider_requests={len(provider_requests)}"
+                    )
                     assert consumed_batch is not None and consumed_batch.status == "succeeded"
                     assert len(consumed_attempts) == 1
                     assert consumed_attempts[0].status == "succeeded"
