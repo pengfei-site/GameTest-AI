@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+
+from app.test_cases.repository import LockedSourceTestPoint
+from app.test_cases.service import (
+    EligibleSourceTestPoint,
+    RejectedSourceTestPoint,
+    TestCaseGenerationService,
+)
+from app.test_points.service import _sha256
+
+
+def _source(
+    *,
+    status: str = "active",
+    current_version_no: int = 1,
+    version_no: int = 1,
+    current_content: dict[str, object] | None = None,
+    version_content: dict[str, object] | None = None,
+    point_id: str = "TP-AI-001",
+) -> LockedSourceTestPoint:
+    content = version_content or {
+        "point_id": point_id,
+        "requirement_id": "REQ-001",
+        "category": "positive",
+        "title": "Submit a refund",
+        "test_objective": "Verify a refund can be submitted",
+        "coverage_description": "A valid refund request is submitted",
+        "priority": "P1",
+        "source_rule": "A refund request can be submitted.",
+    }
+    point = SimpleNamespace(
+        id=uuid4(),
+        point_key="TP-0001",
+        status=status,
+        current_version_id=uuid4(),
+        current_version_no=current_version_no,
+        current_content=current_content if current_content is not None else content,
+    )
+    version = SimpleNamespace(
+        id=point.current_version_id,
+        test_point_id=point.id,
+        version_no=version_no,
+        content=content,
+        content_sha256=_sha256(content),
+    )
+    return LockedSourceTestPoint(point=point, current_version=version)
+
+
+class _Repository:
+    def __init__(self, batch: object, points: list[LockedSourceTestPoint]) -> None:
+        self.batch = batch
+        self.points = points
+
+    async def lock_source_batch(self, **_kwargs: object) -> object:
+        return self.batch
+
+    async def lock_source_test_points(self, **_kwargs: object) -> list[LockedSourceTestPoint]:
+        return self.points
+
+    @staticmethod
+    def verify_source_context(_batch: object) -> bool:
+        return True
+
+
+def _batch(status: str = "succeeded") -> SimpleNamespace:
+    snapshot = {
+        "business_rules": [
+            {"rule_id": "REQ-001", "rule_text": "A refund request can be submitted."}
+        ]
+    }
+    return SimpleNamespace(
+        id=uuid4(),
+        status=status,
+        context_snapshot=snapshot,
+        context_sha256=_sha256(snapshot),
+    )
+
+
+@pytest.mark.asyncio
+async def test_service_returns_eligible_point_with_distinct_database_and_ai_ids() -> None:
+    source = _source()
+    service = TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
+
+    result = await service.inspect_source(
+        organization_id=uuid4(),
+        project_id=uuid4(),
+        source_test_point_batch_id=uuid4(),
+    )
+
+    assert len(result.eligible) == 1
+    assert result.eligible[0].point_key == "TP-0001"
+    assert result.eligible[0].point_id == "TP-AI-001"
+    assert result.eligible[0].test_point_id == source.point.id
+    assert result.rejected == ()
+
+
+@pytest.mark.asyncio
+async def test_service_rejects_nonterminal_source_batch_status() -> None:
+    service = TestCaseGenerationService(_Repository(_batch("running"), []))  # type: ignore[arg-type]
+
+    with pytest.raises(HTTPException) as error:
+        await service.inspect_source(
+            organization_id=uuid4(),
+            project_id=uuid4(),
+            source_test_point_batch_id=uuid4(),
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail["code"] == "SOURCE_TEST_POINT_BATCH_NOT_READY"
+
+
+@pytest.mark.asyncio
+async def test_service_reports_inactive_point_and_projection_mismatch() -> None:
+    inactive = _source(status="deleted")
+    mismatched = _source()
+    mismatched.point.current_content = {"tampered": True}
+    service = TestCaseGenerationService(
+        _Repository(_batch(), [inactive, mismatched])  # type: ignore[arg-type]
+    )
+
+    result = await service.inspect_source(
+        organization_id=uuid4(),
+        project_id=uuid4(),
+        source_test_point_batch_id=uuid4(),
+    )
+
+    assert result.eligible == ()
+    assert [item.reason_code for item in result.rejected] == [
+        "TEST_POINT_NOT_ACTIVE",
+        "CURRENT_CONTENT_MISMATCH",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_service_rejects_current_version_number_mismatch() -> None:
+    source = _source(current_version_no=2, version_no=1)
+    service = TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
+
+    result = await service.inspect_source(
+        organization_id=uuid4(),
+        project_id=uuid4(),
+        source_test_point_batch_id=uuid4(),
+    )
+
+    assert len(result.rejected) == 1
+    assert result.rejected[0].reason_code == "CURRENT_VERSION_NUMBER_MISMATCH"
+
+
+@pytest.mark.asyncio
+async def test_service_rejects_source_rule_mismatch_against_frozen_context() -> None:
+    source = _source(
+        version_content={
+            "point_id": "TP-AI-001",
+            "requirement_id": "REQ-001",
+            "category": "positive",
+            "title": "Submit a refund",
+            "test_objective": "Verify a refund can be submitted",
+            "coverage_description": "A valid refund request is submitted",
+            "priority": "P1",
+            "source_rule": "A different rule.",
+        }
+    )
+    source.point.current_content = source.current_version.content
+    service = TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
+
+    result = await service.inspect_source(
+        organization_id=uuid4(),
+        project_id=uuid4(),
+        source_test_point_batch_id=uuid4(),
+    )
+
+    assert len(result.rejected) == 1
+    assert result.rejected[0].reason_code == "SOURCE_RULE_MISMATCH"
