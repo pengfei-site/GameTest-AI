@@ -520,9 +520,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     json={"expected_clarification_revision": 99},
                 )
                 assert stale_revision.status_code == 409
-                assert stale_revision.json()["error"]["code"] == (
-                    "CLARIFICATION_REVISION_CONFLICT"
-                )
+                assert stale_revision.json()["error"]["code"] == ("CLARIFICATION_REVISION_CONFLICT")
                 await assert_no_generation_side_effects(
                     [
                         missing_analysis_key,
@@ -1037,9 +1035,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             )
                         )
                     await session.rollback()
-                    immutable_version = await session.get(
-                        _TestPointVersion, generated_version.id
-                    )
+                    immutable_version = await session.get(_TestPointVersion, generated_version.id)
                     assert immutable_version is not None
                     assert immutable_version.content == original_version_content
                     assert immutable_version.content_sha256 == original_version_hash
