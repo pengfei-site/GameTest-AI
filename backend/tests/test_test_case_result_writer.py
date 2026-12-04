@@ -32,6 +32,11 @@ def _task(batch: SimpleNamespace) -> SimpleNamespace:
         project_id=batch.project_id,
         started_at=datetime.now(UTC),
         error_code=None,
+        execution_snapshot={
+            "context_sha256": "frozen-context-sha",
+            "prompt_version_id": str(batch.prompt_version_id),
+            "model_config_id": str(batch.model_config_id),
+        },
     )
 
 
@@ -146,3 +151,37 @@ async def test_apply_records_task_failure_without_premature_item_aggregation() -
     assert batch.result_summary["error_code"] == "PROVIDER_UNAVAILABLE"
     assert batch.status == "queued"
     assert items[0].status == "queued"
+
+
+@pytest.mark.asyncio
+async def test_apply_rejects_result_from_different_frozen_context() -> None:
+    """Provider 结果的 context hash 不匹配当前任务快照时应拒绝暂存。"""
+    batch = _batch()
+    items = [_item(batch, uuid4())]
+    result = _result(batch, items)
+    result["context_sha256"] = "different-context-sha"
+    session = _session(batch, items)
+
+    with pytest.raises(RuntimeError, match="context hash"):
+        await TestCaseTaskResultWriter().apply(
+            session, _task(batch), outcome="succeeded", result=result
+        )
+
+    assert items[0].validation_summary == {}
+
+
+@pytest.mark.asyncio
+async def test_apply_rejects_result_from_different_model_config() -> None:
+    """Provider 结果的 Model Config 不匹配 Batch 时应拒绝暂存。"""
+    batch = _batch()
+    items = [_item(batch, uuid4())]
+    result = _result(batch, items)
+    result["model_config_id"] = str(uuid4())
+    session = _session(batch, items)
+
+    with pytest.raises(RuntimeError, match="Model Config"):
+        await TestCaseTaskResultWriter().apply(
+            session, _task(batch), outcome="succeeded", result=result
+        )
+
+    assert items[0].validation_summary == {}
