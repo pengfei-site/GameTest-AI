@@ -9,8 +9,8 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, func, select, update
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.ai_platform.config_service import provider_secret_aad
 from app.ai_platform.models import (
@@ -556,6 +556,51 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     await session.execute(statement)
                     await session.commit()
                 await session.rollback()
+
+        # A second valid analysis in the same tenant/document/version is
+        # intentionally paired with the first G6 batch. The composite FK must
+        # reject this cross-analysis source tuple.
+        invalid_case_task_id, invalid_case_batch_id = uuid4(), uuid4()
+        async with factory() as session:
+            session.add(
+                AITask(
+                    id=invalid_case_task_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    task_type="test_case_generation",
+                    status="queued",
+                    idempotency_key=f"g7-db14-invalid-chain-{suffix}",
+                    business_type="test_case_generation",
+                    business_id=invalid_case_batch_id,
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_version_id,
+                    execution_snapshot={"business_type": "test_case_generation"},
+                    created_by=user_id,
+                )
+            )
+            await session.flush()
+            with pytest.raises(IntegrityError) as source_chain_error:
+                await session.execute(
+                    insert(_TestCaseGenerationBatch).values(
+                        id=invalid_case_batch_id,
+                        organization_id=organization_id,
+                        project_id=project_id,
+                        document_id=document_id,
+                        document_version_id=document_version_id,
+                        analysis_id=not_ready_analysis_id,
+                        source_test_point_batch_id=batch_id,
+                        ai_task_id=invalid_case_task_id,
+                        batch_no=2,
+                        status="queued",
+                        prompt_version_id=prompt_version_id,
+                        model_config_id=model_id,
+                        requested_by=user_id,
+                    )
+                )
+            assert "fk_test_case_generation_batches_source_chain" in str(
+                source_chain_error.value.orig
+            )
+            await session.rollback()
 
         await assert_postgres_rejects(
             update(_TestPointSnapshot)
