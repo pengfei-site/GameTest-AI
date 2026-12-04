@@ -25,7 +25,11 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
-from app.test_points.models import TestPoint, TestPointGenerationBatch, TestPointVersion
+from app.test_points.models import (
+    TestPoint as _TestPoint,
+    TestPointGenerationBatch as _TestPointGenerationBatch,
+    TestPointVersion as _TestPointVersion,
+)
 
 
 def _settings() -> Settings:
@@ -143,7 +147,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         id=template_id,
                         organization_id=organization_id,
                         code=f"g6-s7-{suffix[:12]}",
-                        name="G6 S7 TestPoint Prompt",
+                        name="G6 S7 _TestPoint Prompt",
                         business_type="test_point_generation",
                     ),
                 ]
@@ -222,7 +226,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         created_by=user_id,
                         finished_at=now,
                     ),
-                    TestPointGenerationBatch(
+                    _TestPointGenerationBatch(
                         id=batch_id,
                         organization_id=organization_id,
                         project_id=project_id,
@@ -243,7 +247,12 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         finished_at=now,
                         result_summary={"generated_count": 1},
                     ),
-                    TestPoint(
+                ]
+            )
+            await session.flush()
+            session.add_all(
+                [
+                    _TestPoint(
                         id=point_id,
                         organization_id=organization_id,
                         project_id=project_id,
@@ -254,7 +263,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         current_content=point_content,
                         status="active",
                     ),
-                    TestPointVersion(
+                    _TestPointVersion(
                         id=version_id,
                         organization_id=organization_id,
                         project_id=project_id,
@@ -357,14 +366,14 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert history.json()["data"][0]["change_source"] == "user_edit"
 
         async with factory() as session:
-            stored_point = await session.get(TestPoint, point_id)
+            stored_point = await session.get(_TestPoint, point_id)
             assert stored_point is not None
             assert stored_point.current_version_no == 2
             assert stored_point.current_content["title"] == "Submit refund request"
             assert (
                 await session.scalar(
-                    select(TestPointVersion.id).where(
-                        TestPointVersion.test_point_id == point_id, TestPointVersion.version_no == 1
+                    select(_TestPointVersion.id).where(
+                        _TestPointVersion.test_point_id == point_id, _TestPointVersion.version_no == 1
                     )
                 )
                 == version_id
@@ -372,11 +381,11 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
     finally:
         async with factory() as session:
             await session.execute(
-                delete(TestPointVersion).where(TestPointVersion.test_point_id == point_id)
+                delete(_TestPointVersion).where(_TestPointVersion.test_point_id == point_id)
             )
-            await session.execute(delete(TestPoint).where(TestPoint.id == point_id))
+            await session.execute(delete(_TestPoint).where(_TestPoint.id == point_id))
             await session.execute(
-                delete(TestPointGenerationBatch).where(TestPointGenerationBatch.id == batch_id)
+                delete(_TestPointGenerationBatch).where(_TestPointGenerationBatch.id == batch_id)
             )
             await session.execute(delete(AITask).where(AITask.id == task_id))
             await session.execute(
