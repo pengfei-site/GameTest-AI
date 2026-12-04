@@ -103,9 +103,7 @@ async def test_apply_stages_raw_output_by_snapshot_without_marking_success() -> 
 
     for index, item in enumerate(items, start=1):
         assert item.validation_summary["stage"] == "raw_pending_validation"
-        assert item.validation_summary["raw_output"] == {
-            "test_cases": [{"title": f"Case {index}"}]
-        }
+        assert item.validation_summary["raw_output"] == {"test_cases": [{"title": f"Case {index}"}]}
         assert item.validation_summary["provider_request_id"] == f"provider-{index}"
         assert item.generated_count == 0
         assert item.status == "queued"
@@ -142,9 +140,7 @@ async def test_apply_records_task_failure_without_premature_item_aggregation() -
     task.error_code = "PROVIDER_UNAVAILABLE"
     session = _session(batch, items)
 
-    await TestCaseTaskResultWriter().apply(
-        session, task, outcome="failed", result=None
-    )
+    await TestCaseTaskResultWriter().apply(session, task, outcome="failed", result=None)
 
     assert batch.result_summary["stage"] == "execution_failed"
     assert batch.result_summary["error_code"] == "PROVIDER_UNAVAILABLE"
