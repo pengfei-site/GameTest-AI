@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.test_points.models import TestPoint, TestPointGenerationBatch, TestPointVersion
+from app.test_points.service import _sha256
+
+
+@dataclass(frozen=True, slots=True)
+class LockedSourceTestPoint:
+    """A TestPoint and the exact version selected while its parent row is locked."""
+
+    point: TestPoint
+    current_version: TestPointVersion | None
+
+
+class TestCaseGenerationRepository:
+    """Scoped G6 source queries and the row-lock boundary required by ADR-021.
+
+    Lock order is always source TestPointGenerationBatch first, followed by
+    TestPoint rows ordered by UUID. G6 edits and soft-deletes lock the same
+    TestPoint row, so the selected current pointer is stable until this
+    transaction completes. TestPointVersion rows are append-only and are read
+    after the TestPoint locks have been acquired.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def lock_source_batch(
+        self,
+        *,
+        organization_id: UUID,
+        project_id: UUID,
+        source_test_point_batch_id: UUID,
+    ) -> TestPointGenerationBatch | None:
+        result = await self.session.execute(
+            select(TestPointGenerationBatch)
+            .where(
+                TestPointGenerationBatch.id == source_test_point_batch_id,
+                TestPointGenerationBatch.organization_id == organization_id,
+                TestPointGenerationBatch.project_id == project_id,
+            )
+            .with_for_update(of=TestPointGenerationBatch)
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
+    async def lock_source_test_points(
+        self,
+        *,
+        organization_id: UUID,
+        project_id: UUID,
+        source_test_point_batch_id: UUID,
+    ) -> list[LockedSourceTestPoint]:
+        """Lock every point in deterministic order, then resolve its current version.
+
+        Deleted points are deliberately returned too: eligibility is a service
+        decision and must be based on the locked status, not a pre-lock filter.
+        """
+        result = await self.session.execute(
+            select(TestPoint)
+            .where(
+                TestPoint.generation_batch_id == source_test_point_batch_id,
+                TestPoint.organization_id == organization_id,
+                TestPoint.project_id == project_id,
+            )
+            .order_by(TestPoint.id)
+            .with_for_update(of=TestPoint)
+            .execution_options(populate_existing=True)
+        )
+        points = list(result.scalars().all())
+        if not points:
+            return []
+
+        version_ids = [point.current_version_id for point in points]
+        versions_result = await self.session.execute(
+            select(TestPointVersion).where(
+                TestPointVersion.id.in_(version_ids),
+                TestPointVersion.organization_id == organization_id,
+                TestPointVersion.project_id == project_id,
+            )
+        )
+        versions_by_id = {version.id: version for version in versions_result.scalars().all()}
+        return [
+            LockedSourceTestPoint(
+                point=point,
+                current_version=versions_by_id.get(point.current_version_id),
+            )
+            for point in points
+        ]
+
+    @staticmethod
+    def verify_source_context(batch: TestPointGenerationBatch) -> bool:
+        """Verify the immutable G6 context snapshot against its stored digest."""
+        context_snapshot: Any = batch.context_snapshot
+        if not isinstance(context_snapshot, dict):
+            return False
+        if not isinstance(batch.context_sha256, str):
+            return False
+        return _sha256(context_snapshot) == batch.context_sha256
