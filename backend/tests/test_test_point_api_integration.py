@@ -493,6 +493,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     requested_by=user_id,
                 )
             )
+            await session.flush()
             session.add(
                 _TestPointSnapshot(
                     id=snapshot_id,
@@ -518,6 +519,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     generated_count=1,
                 )
             )
+            await session.flush()
             session.add(
                 _TestCase(
                     id=case_id,
