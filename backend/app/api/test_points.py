@@ -10,7 +10,11 @@ from app.api.identity import AuthenticatedPrincipal, get_current_principal
 from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 from app.projects.models import Project
-from app.requirements.models import QuestionResolutionEvent, RequirementAnalysis, RequirementQuestion
+from app.requirements.models import (
+    QuestionResolutionEvent,
+    RequirementAnalysis,
+    RequirementQuestion,
+)
 from app.test_points.assets import TestPointAssetService
 from app.test_points.models import TestPoint, TestPointGenerationBatch, TestPointVersion
 from app.test_points.service import TestPointGenerationService
@@ -180,7 +184,9 @@ async def get_generation_readiness(
         blockers.append(
             {
                 "code": "UNRESOLVED_QUESTIONS",
-                "message": "All clarification questions must be resolved before TestPoint generation",
+                "message": (
+                    "All clarification questions must be resolved before TestPoint generation"
+                ),
                 "question_ids": [str(question_id) for question_id in unresolved_ids],
             }
         )
