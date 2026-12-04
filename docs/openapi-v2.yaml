@@ -832,6 +832,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/SingleTestCaseGenerationBatchEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/test-case-generation-batches/{batch_id}/items:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -844,10 +845,11 @@ paths:
         - {$ref: "#/components/parameters/PageSize"}
       responses:
         "200":
-          description: Per-source-point execution results
+          description: Per-source-point execution results, including read-only source snapshot projection
           content:
             application/json:
               schema: {$ref: "#/components/schemas/TestCaseGenerationItemListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/test-case-generation-batches/{batch_id}/test-cases:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -864,6 +866,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/TestCaseListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/test-cases/{test_case_id}:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -916,6 +919,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/TestCaseVersionListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/test-cases/{test_case_id}/validation-runs:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -1606,7 +1610,7 @@ components:
         created_at: {$ref: "#/components/schemas/Timestamp"}
     TestCaseGenerationItem:
       type: object
-      required: [id, organization_id, project_id, test_case_generation_batch_id, test_point_snapshot_id, status, generated_count, validation_summary, error_code, error_message, started_at, finished_at, created_at, updated_at]
+      required: [id, organization_id, project_id, test_case_generation_batch_id, test_point_snapshot_id, status, generated_count, validation_summary, source_snapshot, error_code, error_message, started_at, finished_at, created_at, updated_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
         organization_id: {$ref: "#/components/schemas/UUID"}
@@ -1616,6 +1620,7 @@ components:
         status: {type: string, enum: [queued, running, succeeded, failed, skipped]}
         generated_count: {type: integer, minimum: 0}
         validation_summary: {type: object, additionalProperties: true}
+        source_snapshot: {$ref: "#/components/schemas/TestPointSnapshot"}
         error_code: {type: [string, "null"]}
         error_message: {type: [string, "null"]}
         started_at: {type: [string, "null"], format: date-time}
@@ -1632,7 +1637,7 @@ components:
     TestCaseContent:
       type: object
       additionalProperties: false
-      required: [title, preconditions, steps, expected_results, priority, test_data]
+      required: [title, steps, expected_results, priority]
       properties:
         title: {type: string, minLength: 1, maxLength: 200}
         preconditions:
@@ -1642,6 +1647,7 @@ components:
         steps:
           type: array
           minItems: 1
+          description: step_no values must be unique and contiguous from 1.
           items: {$ref: "#/components/schemas/TestCaseStep"}
         expected_results:
           type: array
