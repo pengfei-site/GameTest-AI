@@ -148,9 +148,7 @@ async def test_execute_stages_unvalidated_raw_output(
     row = _SnapshotRow(content)
     snapshot = _snapshot(content)
     source_snapshots = cast(list[dict[str, object]], snapshot["source_snapshots"])
-    snapshot["source_snapshots"] = [
-        {**source_snapshots[0], "content_sha256": row.content_sha256}
-    ]
+    snapshot["source_snapshots"] = [{**source_snapshots[0], "content_sha256": row.content_sha256}]
     _CompletionService.completion = _completion({"test_cases": [{"title": "Claim reward"}]})
     _CompletionService.rendered_messages = []
     monkeypatch.setattr(execution, "AIModelExecutionService", _CompletionService)
