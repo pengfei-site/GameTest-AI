@@ -738,6 +738,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/AsyncAcceptedEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/ValidationError"}
   /projects/{project_id}/test-point-generation-batches:
@@ -900,6 +901,7 @@ paths:
               schema: {$ref: "#/components/schemas/SingleTestCaseEnvelope"}
         "409": {$ref: "#/components/responses/Conflict"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/ValidationError"}
   /projects/{project_id}/test-cases/{test_case_id}/versions:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
