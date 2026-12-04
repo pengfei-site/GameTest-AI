@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.test_cases.models import TestCaseGenerationBatch, TestPointSnapshot
@@ -51,6 +51,36 @@ class TestCaseGenerationRepository:
             .execution_options(populate_existing=True)
         )
         return result.scalar_one_or_none()
+
+    async def allocate_batch_no(
+        self,
+        *,
+        organization_id: UUID,
+        project_id: UUID,
+        source_test_point_batch_id: UUID,
+    ) -> int | None:
+        """Allocate the next number while holding the source G6 batch row lock.
+
+        The caller must keep this transaction open and insert the G7 Batch
+        before committing. This makes the parent-row lock serialize MAX + 1
+        with the unique (source_test_point_batch_id, batch_no) constraint as
+        the final integrity guard. A missing or out-of-scope source returns
+        None; no number is reserved outside the caller's transaction.
+        """
+        source_batch = await self.lock_source_batch(
+            organization_id=organization_id,
+            project_id=project_id,
+            source_test_point_batch_id=source_test_point_batch_id,
+        )
+        if source_batch is None:
+            return None
+
+        result = await self.session.execute(
+            select(func.coalesce(func.max(TestCaseGenerationBatch.batch_no), 0) + 1).where(
+                TestCaseGenerationBatch.source_test_point_batch_id == source_test_point_batch_id
+            )
+        )
+        return result.scalar_one()
 
     async def lock_source_test_points(
         self,
