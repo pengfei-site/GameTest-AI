@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.ai_platform.provider_adapters import (
@@ -13,6 +15,7 @@ from app.ai_platform.provider_adapters import (
     ProviderResponseError,
 )
 from app.ai_platform.secrets import SecretStore
+from app.test_cases.models import TestPointSnapshot
 
 
 class TestCaseTaskExecutor:
@@ -46,6 +49,45 @@ class TestCaseTaskExecutor:
     @staticmethod
     def _json(value: object) -> str:
         return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+    async def _load_frozen_snapshot(
+        self, *, organization_id: UUID, execution_snapshot: dict[str, object], metadata: dict[str, object]
+    ) -> dict[str, object]:
+        try:
+            snapshot_id = UUID(str(metadata["snapshot_id"]))
+            batch_id = UUID(str(execution_snapshot["batch_id"]))
+            project_id = UUID(str(execution_snapshot["project_id"]))
+        except (KeyError, TypeError, ValueError):
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Source Snapshot identity is invalid",
+                retryable=False,
+            ) from None
+        async with self.session_factory() as session:
+            row = await session.scalar(
+                select(TestPointSnapshot).where(
+                    TestPointSnapshot.id == snapshot_id,
+                    TestPointSnapshot.test_case_generation_batch_id == batch_id,
+                    TestPointSnapshot.organization_id == organization_id,
+                    TestPointSnapshot.project_id == project_id,
+                    TestPointSnapshot.content_sha256 == metadata.get("content_sha256"),
+                )
+            )
+            if row is None:
+                raise ProviderExecutionError(
+                    "SOURCE_SNAPSHOT_INTEGRITY_FAILED",
+                    "Frozen TestPoint Snapshot could not be verified",
+                    retryable=False,
+                )
+            content = dict(row.content_snapshot)
+            encoded = self._json(content).encode("utf-8")
+            if hashlib.sha256(encoded).hexdigest() != row.content_sha256:
+                raise ProviderExecutionError(
+                    "SOURCE_SNAPSHOT_INTEGRITY_FAILED",
+                    "Frozen TestPoint Snapshot hash verification failed",
+                    retryable=False,
+                )
+            return {**metadata, "content_snapshot": content}
 
     @classmethod
     def _render_prompt(
@@ -130,10 +172,15 @@ class TestCaseTaskExecutor:
                     retryable=False,
                 )
             seen_ids.add(snapshot_id)
+            frozen_source = await self._load_frozen_snapshot(
+                organization_id=organization_id,
+                execution_snapshot=execution_snapshot,
+                metadata=source_snapshot,
+            )
             rendered = self._render_prompt(
                 prompt,
                 execution_snapshot=execution_snapshot,
-                source_snapshot=source_snapshot,
+                source_snapshot=frozen_source,
             )
             messages: list[dict[str, object]] = [
                 {
