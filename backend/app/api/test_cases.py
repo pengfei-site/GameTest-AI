@@ -34,9 +34,7 @@ class TestCaseGenerationSelection(BaseModel):
 class TestCaseGenerationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    generation_profile: str = Field(
-        default="default", min_length=1, max_length=60
-    )
+    generation_profile: str = Field(default="default", min_length=1, max_length=60)
     options: TestCaseGenerationOptions = Field(default_factory=TestCaseGenerationOptions)
     selection: TestCaseGenerationSelection = Field(default_factory=TestCaseGenerationSelection)
 
