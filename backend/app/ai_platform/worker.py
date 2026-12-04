@@ -151,7 +151,7 @@ class OutboxDispatcher:
                                 task.error_message = "Task could not be dispatched"
                                 if (
                                     self.result_writer is not None
-                                    and task.business_type == "test_point_generation"
+                                    and task.business_type in {"test_point_generation", "test_case_generation"}
                                 ):
                                     await self.result_writer.apply(
                                         session, task, outcome="failed", result=None
