@@ -45,7 +45,7 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
-from app.test_cases.models import (
+from app.test_cases.repository import TestCaseGenerationRepository\nfrom app.test_cases.models import (
     TestCase as _TestCase,
 )
 from app.test_cases.models import (
@@ -1237,6 +1237,89 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         ).encode("utf-8")
                     ).hexdigest()
                     assert generated_version.content_sha256 == expected_version_hash
+
+                    # Real PostgreSQL two-session lock competition in both acquisition orders.
+                    # G7 locks the source batch and TestPoint; a G6-style editor must wait.
+                    async with factory() as g7_lock_session:
+                        async with g7_lock_session.begin():
+                            g7_repository = TestCaseGenerationRepository(g7_lock_session)
+                            locked_source_batch = await g7_repository.lock_source_batch(
+                                organization_id=organization_id,
+                                project_id=project_id,
+                                source_test_point_batch_id=generated_batch_uuid,
+                            )
+                            assert locked_source_batch is not None
+                            locked_source_points = await g7_repository.lock_source_test_points(
+                                organization_id=organization_id,
+                                project_id=project_id,
+                                source_test_point_batch_id=generated_batch_uuid,
+                            )
+                            assert any(row.point.id == generated_points[0].id for row in locked_source_points)
+
+                            async def g6_editor_waiting_for_g7() -> None:
+                                async with factory() as editor_session:
+                                    async with editor_session.begin():
+                                        await editor_session.scalar(
+                                            select(_TestPoint)
+                                            .where(
+                                                _TestPoint.id == generated_points[0].id,
+                                                _TestPoint.organization_id == organization_id,
+                                                _TestPoint.project_id == project_id,
+                                                _TestPoint.status == "active",
+                                            )
+                                            .with_for_update()
+                                        )
+
+                            editor_task = asyncio.create_task(g6_editor_waiting_for_g7())
+                            await asyncio.sleep(0.1)
+                            assert not editor_task.done(), "G6 editor did not wait for G7 row lock"
+                    await asyncio.wait_for(editor_task, timeout=5)
+
+                    # Reverse order: a G6-style editor locks the point first; G7 must wait.
+                    editor_locked = asyncio.Event()
+                    release_editor = asyncio.Event()
+
+                    async def g6_editor_holding_point() -> None:
+                        async with factory() as editor_session:
+                            async with editor_session.begin():
+                                await editor_session.scalar(
+                                    select(_TestPoint)
+                                    .where(
+                                        _TestPoint.id == generated_points[0].id,
+                                        _TestPoint.organization_id == organization_id,
+                                        _TestPoint.project_id == project_id,
+                                        _TestPoint.status == "active",
+                                    )
+                                    .with_for_update()
+                                )
+                                editor_locked.set()
+                                await release_editor.wait()
+
+                    async def g7_waiting_for_editor() -> None:
+                        async with factory() as g7_session:
+                            async with g7_session.begin():
+                                repository = TestCaseGenerationRepository(g7_session)
+                                source_batch = await repository.lock_source_batch(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                )
+                                assert source_batch is not None
+                                await repository.lock_source_test_points(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                )
+
+                    editor_holder = asyncio.create_task(g6_editor_holding_point())
+                    await asyncio.wait_for(editor_locked.wait(), timeout=5)
+                    g7_waiter = asyncio.create_task(g7_waiting_for_editor())
+                    await asyncio.sleep(0.1)
+                    assert not g7_waiter.done(), "G7 snapshot admission did not wait for G6 row lock"
+                    release_editor.set()
+                    await asyncio.wait_for(editor_holder, timeout=5)
+                    await asyncio.wait_for(g7_waiter, timeout=5)
+
                     generated_version_id = generated_version.id
                     original_version_content = generated_version.content
                     original_version_hash = generated_version.content_sha256
