@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 import json
 import threading
 from datetime import UTC, datetime
@@ -8,7 +9,8 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import DBAPIError
 
 from app.ai_platform.config_service import provider_secret_aad
 from app.ai_platform.models import (
@@ -133,7 +135,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
     now = datetime.now(UTC)
     user_id, organization_id, project_id = uuid4(), uuid4(), uuid4()
     other_user_id, other_organization_id, other_project_id = uuid4(), uuid4(), uuid4()
+    same_org_other_project_id = uuid4()
     document_id, document_version_id, analysis_id, question_id = uuid4(), uuid4(), uuid4(), uuid4()
+    not_ready_analysis_id = uuid4()
     provider_id, model_id, template_id, prompt_version_id = uuid4(), uuid4(), uuid4(), uuid4()
     task_id, batch_id, point_id, version_id = uuid4(), uuid4(), uuid4(), uuid4()
     try:
@@ -195,6 +199,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         name="G6 S7-4 Other Project",
                         key=f"OT{suffix[:8].upper()}",
                         created_by=other_user_id,
+                    ),
+                    Project(
+                        id=same_org_other_project_id,
+                        organization_id=organization_id,
+                        name="G6 S7 Same-Org Other Project",
+                        key=f"SO{suffix[:8].upper()}",
+                        created_by=user_id,
                     ),
                 ]
             )
@@ -311,6 +322,26 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     finished_at=now,
                 )
             )
+            session.add(
+                RequirementAnalysis(
+                    id=not_ready_analysis_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    requirement_document_id=document_id,
+                    document_version_id=document_version_id,
+                    revision_no=2,
+                    is_current=False,
+                    status="running",
+                    analysis_schema_version="1.0",
+                    analysis_result={},
+                    analysis_sha256="f" * 64,
+                    source_content_sha256="a" * 64,
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_version_id,
+                    clarification_revision=0,
+                    created_by=user_id,
+                )
+            )
             await session.flush()
             point_content = {
                 "module": "Refund",
@@ -416,6 +447,90 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 assert login.status_code == 200
                 headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
+
+                async def assert_no_generation_side_effects(keys: list[str]) -> None:
+                    async with factory() as session:
+                        assert (
+                            await session.scalar(
+                                select(func.count())
+                                .select_from(IdempotencyRecord)
+                                .where(IdempotencyRecord.idempotency_key.in_(keys))
+                            )
+                            == 0
+                        )
+                        assert (
+                            await session.scalar(
+                                select(func.count())
+                                .select_from(AITask)
+                                .where(AITask.idempotency_key.in_(keys))
+                            )
+                            == 0
+                        )
+                        assert (
+                            await session.scalar(
+                                select(func.count())
+                                .select_from(OutboxEvent)
+                                .join(AITask, AITask.id == OutboxEvent.task_id)
+                                .where(AITask.idempotency_key.in_(keys))
+                            )
+                            == 0
+                        )
+                        assert (
+                            await session.scalar(
+                                select(func.count())
+                                .select_from(_TestPointGenerationBatch)
+                                .join(
+                                    AITask,
+                                    AITask.id == _TestPointGenerationBatch.ai_task_id,
+                                )
+                                .where(AITask.idempotency_key.in_(keys))
+                            )
+                            == 0
+                        )
+
+                missing_analysis_key = f"g6-s7-4-missing-analysis-{suffix}"
+                missing_analysis = await client.post(
+                    f"/api/v1/projects/{project_id}/analyses/{uuid4()}/test-point-generation-batches",
+                    headers={**headers, "Idempotency-Key": missing_analysis_key},
+                    json={"expected_clarification_revision": 0},
+                )
+                assert missing_analysis.status_code == 404
+
+                cross_project_key = f"g6-s7-4-cross-project-analysis-{suffix}"
+                cross_project_analysis = await client.post(
+                    f"/api/v1/projects/{same_org_other_project_id}/analyses/{analysis_id}/test-point-generation-batches",
+                    headers={**headers, "Idempotency-Key": cross_project_key},
+                    json={"expected_clarification_revision": 0},
+                )
+                assert cross_project_analysis.status_code == 404
+
+                not_ready_key = f"g6-s7-4-analysis-not-ready-{suffix}"
+                not_ready = await client.post(
+                    f"/api/v1/projects/{project_id}/analyses/{not_ready_analysis_id}/test-point-generation-batches",
+                    headers={**headers, "Idempotency-Key": not_ready_key},
+                    json={"expected_clarification_revision": 0},
+                )
+                assert not_ready.status_code == 409
+                assert not_ready.json()["error"]["code"] == "ANALYSIS_NOT_READY"
+
+                stale_revision_key = f"g6-s7-4-stale-revision-{suffix}"
+                stale_revision = await client.post(
+                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
+                    headers={**headers, "Idempotency-Key": stale_revision_key},
+                    json={"expected_clarification_revision": 99},
+                )
+                assert stale_revision.status_code == 409
+                assert stale_revision.json()["error"]["code"] == (
+                    "CLARIFICATION_REVISION_CONFLICT"
+                )
+                await assert_no_generation_side_effects(
+                    [
+                        missing_analysis_key,
+                        cross_project_key,
+                        not_ready_key,
+                        stale_revision_key,
+                    ]
+                )
 
                 readiness = await client.get(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/generation-readiness",
@@ -723,6 +838,36 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert latest_analysis is not None
                     assert latest_analysis.clarification_revision == 2
 
+                # A latest reopened event must block generation even with the current revision.
+                reopened_key = f"g6-s7-4-reopened-question-{suffix}"
+                async with factory() as session:
+                    analysis_row = await session.get(RequirementAnalysis, analysis_id)
+                    assert analysis_row is not None
+                    analysis_row.clarification_revision = 3
+                    session.add(
+                        QuestionResolutionEvent(
+                            id=uuid4(),
+                            organization_id=organization_id,
+                            project_id=project_id,
+                            analysis_id=analysis_id,
+                            question_id=question_id,
+                            revision_no=3,
+                            action="reopened",
+                            resolution_text=None,
+                            comment="Reopened to verify the P0 generation gate.",
+                            actor_user_id=user_id,
+                        )
+                    )
+                    await session.commit()
+                reopened_response = await client.post(
+                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
+                    headers={**headers, "Idempotency-Key": reopened_key},
+                    json={"expected_clarification_revision": 3},
+                )
+                assert reopened_response.status_code == 409
+                assert reopened_response.json()["error"]["code"] == "UNRESOLVED_QUESTIONS"
+                await assert_no_generation_side_effects([reopened_key])
+
                 # A second organization with its own valid membership cannot access tenant A assets.
                 other_login = await client.post(
                     "/api/v1/auth/login",
@@ -764,6 +909,14 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     },
                 )
                 assert foreign_edit.status_code == 404
+                foreign_analysis_key = f"g6-s7-4-cross-tenant-analysis-{suffix}"
+                foreign_analysis = await client.post(
+                    f"/api/v1/projects/{other_project_id}/analyses/{analysis_id}/test-point-generation-batches",
+                    headers={**other_headers, "Idempotency-Key": foreign_analysis_key},
+                    json={"expected_clarification_revision": 3},
+                )
+                assert foreign_analysis.status_code == 404
+                await assert_no_generation_side_effects([foreign_analysis_key])
 
                 # Exercise real Outbox, Dispatcher, Worker, Executor and ResultWriter.
                 result_writer = _TestPointTaskResultWriterRouter()
@@ -858,6 +1011,38 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     )
                     assert generated_version is not None
                     assert generated_version.change_source == "generated"
+                    assert generated_points[0].current_version_id == generated_version.id
+                    expected_version_hash = hashlib.sha256(
+                        json.dumps(
+                            generated_version.content,
+                            ensure_ascii=False,
+                            sort_keys=True,
+                            separators=(",", ":"),
+                        ).encode("utf-8")
+                    ).hexdigest()
+                    assert generated_version.content_sha256 == expected_version_hash
+                    original_version_content = generated_version.content
+                    original_version_hash = generated_version.content_sha256
+                    with pytest.raises(DBAPIError):
+                        await session.execute(
+                            update(_TestPointVersion)
+                            .where(_TestPointVersion.id == generated_version.id)
+                            .values(content={"tampered": True})
+                        )
+                    await session.rollback()
+                    with pytest.raises(DBAPIError):
+                        await session.execute(
+                            delete(_TestPointVersion).where(
+                                _TestPointVersion.id == generated_version.id
+                            )
+                        )
+                    await session.rollback()
+                    immutable_version = await session.get(
+                        _TestPointVersion, generated_version.id
+                    )
+                    assert immutable_version is not None
+                    assert immutable_version.content == original_version_content
+                    assert immutable_version.content_sha256 == original_version_hash
                     assert consumed_batch.result_summary["generated_count"] == 1
                     assert consumed_batch.result_summary["usage"]["total_tokens"] == 180
                 assert len(provider_requests) == 1
