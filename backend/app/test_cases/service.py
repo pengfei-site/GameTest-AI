@@ -5,6 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -23,8 +24,8 @@ from app.ai_platform.models import (
     PromptTemplate,
     PromptVersion,
 )
-from app.ai_platform.provider_adapters import ProviderExecutionError
-from app.ai_platform.secrets import SecretDecryptionError
+from app.ai_platform.provider_adapters import ProviderAdapterRegistry, ProviderExecutionError
+from app.ai_platform.secrets import SecretDecryptionError, SecretStore
 from app.ai_platform.task_service import canonical_request_hash
 from app.test_cases.models import (
     TestCaseGenerationBatch,
@@ -183,6 +184,20 @@ class TestCaseGenerationService:
                 detail={
                     "code": "G7_PROVIDER_CONFIGURATION_INVALID",
                     "message": "The source provider endpoint or credential reference is missing",
+                },
+            )
+        parsed_base_url = urlsplit(provider.base_url)
+        if (
+            parsed_base_url.scheme not in {"http", "https"}
+            or not parsed_base_url.netloc
+            or parsed_base_url.username is not None
+            or parsed_base_url.password is not None
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "G7_PROVIDER_BASE_URL_INVALID",
+                    "message": "The source provider base URL is invalid",
                 },
             )
         try:
