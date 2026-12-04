@@ -130,6 +130,7 @@ async def test_db14_legacy_preflight_accepts_valid_rows_and_rejects_mismatched_h
     engine = create_engine(_settings())
     try:
         async with engine.connect() as connection:
+
             def exercise(sync_connection: Connection) -> None:
                 sync_connection.exec_driver_sql(
                     """
