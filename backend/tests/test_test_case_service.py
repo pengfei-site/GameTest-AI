@@ -51,9 +51,16 @@ def _source(
 
 
 class _Repository:
-    def __init__(self, batch: object, points: list[LockedSourceTestPoint]) -> None:
+    def __init__(
+        self,
+        batch: object,
+        points: list[LockedSourceTestPoint],
+        *,
+        context_valid: bool = True,
+    ) -> None:
         self.batch = batch
         self.points = points
+        self.context_valid = context_valid
 
     async def lock_source_batch(self, **_kwargs: object) -> object:
         return self.batch
@@ -62,8 +69,8 @@ class _Repository:
         return self.points
 
     @staticmethod
-    def verify_source_context(_batch: object) -> bool:
-        return True
+    def verify_source_context(self, _batch: object) -> bool:
+        return self.context_valid
 
 
 def _batch(status: str = "succeeded") -> SimpleNamespace:
@@ -83,7 +90,7 @@ def _batch(status: str = "succeeded") -> SimpleNamespace:
 @pytest.mark.asyncio
 async def test_service_returns_eligible_point_with_distinct_database_and_ai_ids() -> None:
     source = _source()
-    service = _TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
+    service = __TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
 
     result = await service.inspect_source(
         organization_id=uuid4(),
@@ -100,7 +107,7 @@ async def test_service_returns_eligible_point_with_distinct_database_and_ai_ids(
 
 @pytest.mark.asyncio
 async def test_service_rejects_nonterminal_source_batch_status() -> None:
-    service = _TestCaseGenerationService(_Repository(_batch("running"), []))  # type: ignore[arg-type]
+    service = __TestCaseGenerationService(_Repository(_batch("running"), []))  # type: ignore[arg-type]
 
     with pytest.raises(HTTPException) as error:
         await service.inspect_source(
@@ -118,7 +125,7 @@ async def test_service_reports_inactive_point_and_projection_mismatch() -> None:
     inactive = _source(status="deleted")
     mismatched = _source()
     mismatched.point.current_content = {"tampered": True}
-    service = _TestCaseGenerationService(
+    service = __TestCaseGenerationService(
         _Repository(_batch(), [inactive, mismatched])  # type: ignore[arg-type]
     )
 
@@ -138,7 +145,7 @@ async def test_service_reports_inactive_point_and_projection_mismatch() -> None:
 @pytest.mark.asyncio
 async def test_service_rejects_current_version_number_mismatch() -> None:
     source = _source(current_version_no=2, version_no=1)
-    service = _TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
+    service = __TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
 
     result = await service.inspect_source(
         organization_id=uuid4(),
@@ -165,7 +172,7 @@ async def test_service_rejects_source_rule_mismatch_against_frozen_context() -> 
         }
     )
     source.point.current_content = source.current_version.content
-    service = _TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
+    service = __TestCaseGenerationService(_Repository(_batch(), [source]))  # type: ignore[arg-type]
 
     result = await service.inspect_source(
         organization_id=uuid4(),
@@ -175,3 +182,39 @@ async def test_service_rejects_source_rule_mismatch_against_frozen_context() -> 
 
     assert len(result.rejected) == 1
     assert result.rejected[0].reason_code == "SOURCE_RULE_MISMATCH"
+
+
+
+@pytest.mark.asyncio
+async def test_service_rejects_tampered_source_context_digest() -> None:
+    service = _TestCaseGenerationService(
+        _Repository(_batch(), [], context_valid=False)  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await service.inspect_source(
+            organization_id=uuid4(),
+            project_id=uuid4(),
+            source_test_point_batch_id=uuid4(),
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail["code"] == "SOURCE_CONTEXT_INTEGRITY_FAILED"
+
+
+@pytest.mark.asyncio
+async def test_service_rejects_current_version_content_hash_mismatch() -> None:
+    source = _source()
+    source.current_version.content_sha256 = "0" * 64
+    service = _TestCaseGenerationService(
+        _Repository(_batch(), [source])  # type: ignore[arg-type]
+    )
+
+    result = await service.inspect_source(
+        organization_id=uuid4(),
+        project_id=uuid4(),
+        source_test_point_batch_id=uuid4(),
+    )
+
+    assert result.eligible == ()
+    assert result.rejected[0].reason_code == "CURRENT_VERSION_HASH_MISMATCH"
