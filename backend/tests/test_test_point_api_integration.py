@@ -1373,6 +1373,84 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             )
                         await seed_session.commit()
 
+                    # Concurrent G7 Batch number allocation: the source G6 batch
+                    # row lock must serialize MAX(batch_no) + 1 through the insert.
+                    allocation_first_locked = asyncio.Event()
+                    release_first_allocation = asyncio.Event()
+                    allocated_numbers: list[int] = []
+
+                    async def allocate_and_insert_batch(*, hold_lock: bool = False) -> None:
+                        async with factory() as allocation_session:
+                            async with allocation_session.begin():
+                                allocation_repository = _TestCaseGenerationRepository(
+                                    allocation_session
+                                )
+                                allocated_no = await allocation_repository.allocate_batch_no(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                )
+                                assert allocated_no is not None
+                                allocated_numbers.append(allocated_no)
+                                allocation_batch_id = uuid4()
+                                allocation_task_id = uuid4()
+                                allocation_session.add(
+                                    AITask(
+                                        id=allocation_task_id,
+                                        organization_id=organization_id,
+                                        project_id=project_id,
+                                        task_type="test_case_generation",
+                                        status="queued",
+                                        idempotency_key=(
+                                            f"g7-batch-number-{allocated_no}-{suffix}"
+                                        ),
+                                        business_type="test_case_generation",
+                                        business_id=allocation_batch_id,
+                                        model_config_id=model_id,
+                                        prompt_version_id=prompt_version_id,
+                                        execution_snapshot={
+                                            "business_type": "test_case_generation"
+                                        },
+                                        created_by=user_id,
+                                    )
+                                )
+                                await allocation_session.flush()
+                                allocation_session.add(
+                                    _TestCaseGenerationBatch(
+                                        id=allocation_batch_id,
+                                        organization_id=organization_id,
+                                        project_id=project_id,
+                                        document_id=document_id,
+                                        document_version_id=document_version_id,
+                                        analysis_id=analysis_id,
+                                        source_test_point_batch_id=generated_batch_uuid,
+                                        ai_task_id=allocation_task_id,
+                                        batch_no=allocated_no,
+                                        status="queued",
+                                        prompt_version_id=prompt_version_id,
+                                        model_config_id=model_id,
+                                        requested_by=user_id,
+                                    )
+                                )
+                                await allocation_session.flush()
+                                if hold_lock:
+                                    allocation_first_locked.set()
+                                    await release_first_allocation.wait()
+
+                    first_allocator = asyncio.create_task(
+                        allocate_and_insert_batch(hold_lock=True)
+                    )
+                    await asyncio.wait_for(allocation_first_locked.wait(), timeout=5)
+                    second_allocator = asyncio.create_task(allocate_and_insert_batch())
+                    await asyncio.sleep(0.1)
+                    assert not second_allocator.done(), (
+                        "Concurrent G7 Batch allocator did not wait for the source row lock"
+                    )
+                    release_first_allocation.set()
+                    await asyncio.wait_for(first_allocator, timeout=5)
+                    await asyncio.wait_for(second_allocator, timeout=5)
+                    assert sorted(allocated_numbers) == [5, 6]
+
                     async def append_g6_edit(
                         edit_session: AsyncSession, point: _TestPoint, version_no: int
                     ) -> _TestPointVersion:
