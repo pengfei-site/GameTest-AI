@@ -47,9 +47,17 @@ from app.requirements.models import (
 )
 from app.test_cases.models import (
     TestCase as _TestCase,
+)
+from app.test_cases.models import (
     TestCaseGenerationBatch as _TestCaseGenerationBatch,
+)
+from app.test_cases.models import (
     TestCaseGenerationItem as _TestCaseGenerationItem,
+)
+from app.test_cases.models import (
     TestCaseVersion as _TestCaseVersion,
+)
+from app.test_cases.models import (
     TestPointSnapshot as _TestPointSnapshot,
 )
 from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExecutor
@@ -442,9 +450,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
         # Exercise DB-14 append-only guards with a complete, valid source chain.
         case_batch_id, case_task_id = uuid4(), uuid4()
-        snapshot_id, item_id, case_id, case_version_id = (
-            uuid4(), uuid4(), uuid4(), uuid4()
-        )
+        snapshot_id, item_id, case_id, case_version_id = (uuid4(), uuid4(), uuid4(), uuid4())
         case_content = {
             "title": "Submit a valid refund",
             "preconditions": [],
