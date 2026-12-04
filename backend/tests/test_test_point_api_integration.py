@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -50,7 +51,7 @@ def _settings() -> Settings:
 
 @pytest.mark.asyncio
 async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow() -> None:
-    """验证真实 PostgreSQL 与 HTTP 下的 readiness、生成门禁、资产查询和版本化编辑闭环。"""
+    """验证真实 PostgreSQL HTTP 门禁、生成幂等并发、澄清竞争及版本化编辑闭环。"""
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
@@ -434,6 +435,157 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert len(idempotency.request_hash) == 64
                     assert idempotency.response_body["batch_id"] == str(generated_batch.id)
                     assert idempotency.response_body["task_id"] == str(generated_task.id)
+
+                # Two independent HTTP requests race on a fresh key and identical payload.
+                concurrent_same_key = f"g6-s7-3-same-{suffix}"
+                same_key_request = {
+                    "expected_clarification_revision": 1,
+                    "generation_profile": "default",
+                }
+                same_key_responses = await asyncio.gather(
+                    *[
+                        client.post(
+                            f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
+                            headers={**headers, "Idempotency-Key": concurrent_same_key},
+                            json=same_key_request,
+                        )
+                        for _ in range(2)
+                    ]
+                )
+                assert [response.status_code for response in same_key_responses] == [202, 202]
+                same_key_data = [response.json()["data"] for response in same_key_responses]
+                assert same_key_data[0]["resource_id"] == same_key_data[1]["resource_id"]
+                assert same_key_data[0]["task_id"] == same_key_data[1]["task_id"]
+
+                # Different payloads racing on one key must produce one winner and one conflict.
+                concurrent_mismatch_key = f"g6-s7-3-mismatch-{suffix}"
+                mismatch_responses = await asyncio.gather(
+                    client.post(
+                        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
+                        headers={**headers, "Idempotency-Key": concurrent_mismatch_key},
+                        json={
+                            "expected_clarification_revision": 1,
+                            "options": {
+                                "include_boundary_cases": True,
+                                "include_negative_cases": True,
+                            },
+                        },
+                    ),
+                    client.post(
+                        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
+                        headers={**headers, "Idempotency-Key": concurrent_mismatch_key},
+                        json={
+                            "expected_clarification_revision": 1,
+                            "options": {
+                                "include_boundary_cases": False,
+                                "include_negative_cases": True,
+                            },
+                        },
+                    ),
+                )
+                mismatch_statuses = sorted(response.status_code for response in mismatch_responses)
+                assert mismatch_statuses == [202, 409]
+                mismatch_conflict = next(
+                    response for response in mismatch_responses if response.status_code == 409
+                )
+                assert mismatch_conflict.json()["error"]["code"] == "IDEMPOTENCY_KEY_REUSED"
+
+                # Clarification and generation contend for the same Analysis row lock.
+                competing_generation_key = f"g6-s7-3-clarification-race-{suffix}"
+                generation_response, clarification_response = await asyncio.gather(
+                    client.post(
+                        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
+                        headers={**headers, "Idempotency-Key": competing_generation_key},
+                        json={"expected_clarification_revision": 1},
+                    ),
+                    client.post(
+                        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question_id}/resolution-events",
+                        headers=headers,
+                        json={
+                            "action": "revised",
+                            "resolution_text": "Refund submission remains idempotent after revision.",
+                            "comment": "Concurrent G6 S7-3 clarification race.",
+                            "expected_clarification_revision": 1,
+                        },
+                    ),
+                )
+                assert clarification_response.status_code == 201
+                assert clarification_response.json()["data"]["revision_no"] == 2
+                assert generation_response.status_code in {202, 409}
+                if generation_response.status_code == 409:
+                    assert (
+                        generation_response.json()["error"]["code"]
+                        == "CLARIFICATION_REVISION_CONFLICT"
+                    )
+                else:
+                    assert generation_response.json()["data"]["status"] == "queued"
+
+                async with factory() as session:
+                    records = list(
+                        (
+                            await session.scalars(
+                                select(IdempotencyRecord).where(
+                                    IdempotencyRecord.organization_id == organization_id,
+                                    IdempotencyRecord.actor_user_id == user_id,
+                                    IdempotencyRecord.endpoint_key
+                                    == "test_points.generation_batches.create",
+                                    IdempotencyRecord.idempotency_key.in_(
+                                        [
+                                            concurrent_same_key,
+                                            concurrent_mismatch_key,
+                                            competing_generation_key,
+                                        ]
+                                    ),
+                                )
+                            )
+                        ).all()
+                    )
+                    assert len(records) == 2 + int(generation_response.status_code == 202)
+                    assert len({record.idempotency_key for record in records}) == len(records)
+                    resource_ids = {record.resource_id for record in records}
+                    concurrent_batches = list(
+                        (
+                            await session.scalars(
+                                select(_TestPointGenerationBatch).where(
+                                    _TestPointGenerationBatch.id.in_(resource_ids)
+                                )
+                            )
+                        ).all()
+                    )
+                    assert len(concurrent_batches) == len(resource_ids)
+                    concurrent_task_ids = {batch.ai_task_id for batch in concurrent_batches}
+                    concurrent_tasks = list(
+                        (
+                            await session.scalars(
+                                select(AITask).where(AITask.id.in_(concurrent_task_ids))
+                            )
+                        ).all()
+                    )
+                    concurrent_outbox = list(
+                        (
+                            await session.scalars(
+                                select(OutboxEvent).where(
+                                    OutboxEvent.task_id.in_(concurrent_task_ids)
+                                )
+                            )
+                        ).all()
+                    )
+                    assert len(concurrent_tasks) == len(resource_ids)
+                    assert len(concurrent_outbox) == len(resource_ids)
+                    assert all(batch.status == "queued" for batch in concurrent_batches)
+                    if generation_response.status_code == 202:
+                        raced_batch_id = UUID(generation_response.json()["data"]["resource_id"])
+                        raced_batch = await session.get(_TestPointGenerationBatch, raced_batch_id)
+                        assert raced_batch is not None
+                        assert raced_batch.clarification_revision == 1
+                        assert raced_batch.context_snapshot["clarification_revision"] == 1
+                    else:
+                        assert competing_generation_key not in {
+                            record.idempotency_key for record in records
+                        }
+                    latest_analysis = await session.get(RequirementAnalysis, analysis_id)
+                    assert latest_analysis is not None
+                    assert latest_analysis.clarification_revision == 2
 
                 batches = await client.get(
                     f"/api/v1/projects/{project_id}/test-point-generation-batches",
