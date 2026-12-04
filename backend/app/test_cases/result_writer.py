@@ -1,19 +1,33 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_platform.execution import RequirementAnalysisResultWriter
 from app.ai_platform.models import AITask
-from app.test_cases.models import TestCaseGenerationBatch, TestCaseGenerationItem
+from app.test_cases.models import (
+    TestCaseGenerationBatch,
+    TestCaseGenerationItem,
+    TestPointSnapshot,
+)
+from app.test_cases.validator import TestCaseContentValidator
+from app.test_points.models import TestPointGenerationBatch
 from app.test_points.result_writer import TestPointTaskResultWriter
+from app.test_points.service import _sha256
 
 
 class TestCaseTaskResultWriter:
-    """Stage raw model payloads by Snapshot without performing G7-07 validation."""
+    """Validate each frozen Snapshot result and aggregate Item outcomes atomically."""
+
+    __test__ = False
+
+    TERMINAL_BATCH_STATUSES = frozenset({"succeeded", "partial", "failed", "cancelled"})
+    TERMINAL_ITEM_STATUSES = frozenset({"succeeded", "failed", "skipped"})
+
+    def __init__(self, validator: TestCaseContentValidator | None = None) -> None:
+        self.validator = validator or TestCaseContentValidator()
 
     async def _batch_for_task(self, session: AsyncSession, task: AITask) -> TestCaseGenerationBatch:
         batch = await session.scalar(
@@ -37,6 +51,7 @@ class TestCaseTaskResultWriter:
             batch.started_at = task.started_at or datetime.now(UTC)
         elif batch.status != "running":
             raise RuntimeError("TestCase generation batch is already terminal")
+
         items = list(
             (
                 await session.scalars(
@@ -57,6 +72,231 @@ class TestCaseTaskResultWriter:
             item.status = "running"
             item.started_at = item.started_at or now
 
+    @staticmethod
+    def _failed_report(code: str, message: str) -> dict[str, object]:
+        return {
+            "validator_name": TestCaseContentValidator.NAME,
+            "validator_version": TestCaseContentValidator.VERSION,
+            "result": "failed",
+            "passed": False,
+            "total": 0,
+            "generated_count": 0,
+            "error_count": 1,
+            "warning_count": 0,
+            "errors": [{"code": code, "message": message}],
+            "warnings": [],
+            "validated_cases": [],
+        }
+
+    async def _source_context(
+        self,
+        session: AsyncSession,
+        batch: TestCaseGenerationBatch,
+        task: AITask,
+        result: dict[str, object],
+    ) -> tuple[dict[str, object] | None, bool]:
+        source_batch = await session.scalar(
+            select(TestPointGenerationBatch).where(
+                TestPointGenerationBatch.id == batch.source_test_point_batch_id,
+                TestPointGenerationBatch.organization_id == batch.organization_id,
+                TestPointGenerationBatch.project_id == batch.project_id,
+            )
+        )
+        execution_snapshot = task.execution_snapshot
+        if source_batch is None or not isinstance(execution_snapshot, dict):
+            return None, False
+
+        context_snapshot = source_batch.context_snapshot
+        if not isinstance(context_snapshot, dict):
+            return None, False
+        try:
+            digest = _sha256(context_snapshot)
+            frozen_context = execution_snapshot.get("context_snapshot")
+            frozen_digest = _sha256(frozen_context)
+        except (TypeError, ValueError):
+            return context_snapshot, False
+
+        valid = (
+            digest == source_batch.context_sha256
+            and digest == execution_snapshot.get("context_sha256")
+            and digest == result.get("context_sha256")
+            and frozen_digest == digest
+            and frozen_context == context_snapshot
+            and execution_snapshot.get("source_test_point_batch_id") == str(source_batch.id)
+        )
+        return context_snapshot, valid
+
+    async def _validate_successful_result(
+        self,
+        session: AsyncSession,
+        batch: TestCaseGenerationBatch,
+        task: AITask,
+        items: list[TestCaseGenerationItem],
+        result: dict[str, object],
+        *,
+        task_result_sha256: str,
+        now: datetime,
+    ) -> None:
+        if result.get("business_type") != "test_case_generation":
+            raise RuntimeError("Successful TestCase task has an invalid result business type")
+        if result.get("batch_id") != str(batch.id) or task.business_id != batch.id:
+            raise RuntimeError("TestCase result batch identifier does not match its task")
+        if result.get("prompt_version_id") != str(batch.prompt_version_id):
+            raise RuntimeError("TestCase result PromptVersion does not match its batch")
+        if result.get("model_config_id") != str(batch.model_config_id):
+            raise RuntimeError("TestCase result Model Config does not match its batch")
+
+        raw_results = result.get("snapshot_results")
+        if not isinstance(raw_results, list):
+            raise RuntimeError("TestCase result does not contain Snapshot results")
+
+        item_by_snapshot = {str(item.test_point_snapshot_id): item for item in items}
+        snapshot_ids = [item.test_point_snapshot_id for item in items]
+        snapshots = list(
+            (
+                await session.scalars(
+                    select(TestPointSnapshot).where(
+                        TestPointSnapshot.id.in_(snapshot_ids),
+                        TestPointSnapshot.test_case_generation_batch_id == batch.id,
+                        TestPointSnapshot.organization_id == batch.organization_id,
+                        TestPointSnapshot.project_id == batch.project_id,
+                    )
+                )
+            ).all()
+        )
+        snapshot_by_id = {str(snapshot.id): snapshot for snapshot in snapshots}
+
+        seen: set[str] = set()
+        result_by_snapshot: dict[str, dict[str, object]] = {}
+        for entry in raw_results:
+            if not isinstance(entry, dict):
+                raise RuntimeError("TestCase raw Snapshot result is invalid")
+            snapshot_id = entry.get("snapshot_id")
+            if not isinstance(snapshot_id, str) or snapshot_id not in item_by_snapshot:
+                raise RuntimeError("TestCase raw result references an unknown Snapshot")
+            if snapshot_id in seen:
+                raise RuntimeError("TestCase raw result contains a duplicate Snapshot")
+            raw_content = entry.get("raw_content")
+            raw_output = entry.get("raw_output")
+            if not isinstance(raw_content, str) or not isinstance(raw_output, (dict, list)):
+                raise RuntimeError("TestCase raw model output is malformed")
+            seen.add(snapshot_id)
+            result_by_snapshot[snapshot_id] = entry
+
+        if seen != set(item_by_snapshot):
+            raise RuntimeError("TestCase result must contain exactly one result per Snapshot")
+
+        context_snapshot, context_valid = await self._source_context(
+            session, batch, task, result
+        )
+        for snapshot_id, item in item_by_snapshot.items():
+            entry = result_by_snapshot[snapshot_id]
+            snapshot = snapshot_by_id.get(snapshot_id)
+            if snapshot is None:
+                report = self._failed_report(
+                    "SOURCE_SNAPSHOT_NOT_FOUND",
+                    "The immutable source Snapshot could not be loaded",
+                )
+            else:
+                source_projection = {
+                    "snapshot_id": str(snapshot.id),
+                    "source_test_point_id": str(snapshot.source_test_point_id),
+                    "source_test_point_version_id": str(snapshot.source_test_point_version_id),
+                    "point_key": snapshot.point_key,
+                    "content_sha256": snapshot.content_sha256,
+                    "content_snapshot": snapshot.content_snapshot,
+                }
+                execution_error = entry.get("execution_error")
+                if isinstance(execution_error, dict):
+                    code = execution_error.get("code")
+                    message = execution_error.get("message")
+                    report = self._failed_report(
+                        code if isinstance(code, str) else "PROVIDER_ITEM_EXECUTION_FAILED",
+                        message
+                        if isinstance(message, str)
+                        else "Provider execution failed for this Item",
+                    )
+                else:
+                    report = self.validator.validate(
+                        entry["raw_output"],
+                        source_snapshot=source_projection,
+                        requirement_context=context_snapshot,
+                    )
+
+            if not context_valid:
+                errors = report.get("errors")
+                error_list = list(errors) if isinstance(errors, list) else []
+                error_list.append(
+                    {
+                        "code": "SOURCE_CONTEXT_INTEGRITY_FAILED",
+                        "message": "The frozen G6 source context failed integrity verification",
+                    }
+                )
+                report = {
+                    **report,
+                    "result": "failed",
+                    "passed": False,
+                    "generated_count": 0,
+                    "error_count": len(error_list),
+                    "errors": error_list,
+                    "validated_cases": [],
+                }
+
+            entry_digest = _sha256(entry)
+            if item.status in self.TERMINAL_ITEM_STATUSES:
+                if item.validation_summary.get("result_sha256") != entry_digest:
+                    raise RuntimeError(
+                        "A terminal TestCase Item cannot be overwritten by a different result"
+                    )
+                continue
+
+            passed = report.get("passed") is True
+            validated_cases = report.get("validated_cases")
+            case_count = (
+                len(validated_cases) if passed and isinstance(validated_cases, list) else 0
+            )
+            item.validation_summary = {
+                "stage": "validated",
+                "schema_version": 1,
+                "raw_output": entry["raw_output"],
+                "raw_content": entry["raw_content"],
+                "usage": entry.get("usage", {}),
+                "provider_request_id": entry.get("provider_request_id"),
+                "finish_reason": entry.get("finish_reason"),
+                "prompt_version_id": str(batch.prompt_version_id),
+                "model_config_id": str(batch.model_config_id),
+                "context_sha256": result.get("context_sha256"),
+                "result_sha256": entry_digest,
+                "validation": report,
+                "validated_cases": validated_cases if passed else [],
+                "validated_at": now.isoformat(),
+            }
+            item.generated_count = case_count
+            item.finished_at = now
+            if passed:
+                item.status = "succeeded"
+                item.error_code = None
+                item.error_message = None
+            else:
+                item.status = "failed"
+                item.error_code = "TEST_CASE_VALIDATION_FAILED"
+                errors = report.get("errors")
+                first_error = errors[0] if isinstance(errors, list) and errors else {}
+                item.error_message = (
+                    str(first_error.get("message", "TestCase validation failed"))
+                    if isinstance(first_error, dict)
+                    else "TestCase validation failed"
+                )
+
+        batch.result_summary = {
+            **(batch.result_summary or {}),
+            "stage": "validated",
+            "task_outcome": "succeeded",
+            "task_result_sha256": task_result_sha256,
+            "snapshot_count": len(items),
+            "source_context_sha256": result.get("context_sha256"),
+        }
+
     async def apply(
         self,
         session: AsyncSession,
@@ -66,9 +306,6 @@ class TestCaseTaskResultWriter:
         result: dict[str, object] | None,
     ) -> None:
         batch = await self._batch_for_task(session, task)
-        if batch.status not in {"queued", "running"}:
-            raise RuntimeError("TestCase generation batch is already terminal")
-
         items = list(
             (
                 await session.scalars(
@@ -84,78 +321,99 @@ class TestCaseTaskResultWriter:
             ).all()
         )
         now = datetime.now(UTC)
-        if outcome in {"succeeded", "partial"}:
-            if result is None or result.get("business_type") != "test_case_generation":
-                raise RuntimeError("Successful TestCase task has no valid raw result envelope")
-            if result.get("batch_id") != str(batch.id) or task.business_id != batch.id:
-                raise RuntimeError("TestCase result batch identifier does not match its task")
-            execution_snapshot = task.execution_snapshot
-            if not isinstance(execution_snapshot, dict):
-                raise RuntimeError("TestCase task execution snapshot is missing")
-            if result.get("context_sha256") != execution_snapshot.get("context_sha256"):
-                raise RuntimeError("TestCase result context hash does not match its task snapshot")
-            if result.get("prompt_version_id") != str(batch.prompt_version_id):
-                raise RuntimeError("TestCase result PromptVersion does not match its batch")
-            if result.get("model_config_id") != str(batch.model_config_id):
-                raise RuntimeError("TestCase result Model Config does not match its batch")
-            raw_results = result.get("snapshot_results")
-            if not isinstance(raw_results, list):
-                raise RuntimeError("TestCase result does not contain Snapshot results")
+        task_result_sha256 = _sha256(
+            {
+                "outcome": outcome,
+                "result": result,
+                "error_code": task.error_code,
+                "error_message": task.error_message,
+            }
+        )
+        if batch.status in self.TERMINAL_BATCH_STATUSES:
+            if batch.result_summary.get("task_result_sha256") == task_result_sha256:
+                return
+            raise RuntimeError(
+                "A terminal TestCase batch cannot be overwritten by a different task result"
+            )
 
-            item_by_snapshot = {str(item.test_point_snapshot_id): item for item in items}
-            seen: set[str] = set()
-            staged: dict[str, dict[str, Any]] = {}
-            for entry in raw_results:
-                if not isinstance(entry, dict):
-                    raise RuntimeError("TestCase raw Snapshot result is invalid")
-                snapshot_id = entry.get("snapshot_id")
-                if not isinstance(snapshot_id, str) or snapshot_id not in item_by_snapshot:
-                    raise RuntimeError("TestCase raw result references an unknown Snapshot")
-                if snapshot_id in seen:
-                    raise RuntimeError("TestCase raw result contains a duplicate Snapshot")
-                raw_output = entry.get("raw_output")
-                raw_content = entry.get("raw_content")
-                if not isinstance(raw_output, (dict, list)) or not isinstance(raw_content, str):
-                    raise RuntimeError("TestCase raw model output is malformed")
-                seen.add(snapshot_id)
-                staged[snapshot_id] = {
-                    "stage": "raw_pending_validation",
-                    "schema_version": 1,
-                    "raw_output": raw_output,
-                    "raw_content": raw_content,
-                    "usage": entry.get("usage", {}),
-                    "provider_request_id": entry.get("provider_request_id"),
-                    "finish_reason": entry.get("finish_reason"),
-                    "prompt_version_id": str(batch.prompt_version_id),
-                    "model_config_id": str(batch.model_config_id),
-                    "context_sha256": result.get("context_sha256"),
-                    "staged_at": now.isoformat(),
-                }
-            if seen != set(item_by_snapshot):
-                raise RuntimeError("TestCase result must contain exactly one result per Snapshot")
-            for snapshot_id, payload in staged.items():
-                item = item_by_snapshot[snapshot_id]
-                item.validation_summary = payload
-                item.generated_count = 0
+        if outcome in {"succeeded", "partial"}:
+            if result is None:
+                raise RuntimeError("Successful TestCase task has no raw result payload")
+            await self._validate_successful_result(
+                session,
+                batch,
+                task,
+                items,
+                result,
+                task_result_sha256=task_result_sha256,
+                now=now,
+            )
         elif outcome in {"failed", "cancelled"}:
+            terminal_item_status = "skipped" if outcome == "cancelled" else "failed"
+            error_code = task.error_code or (
+                "TASK_CANCELLED" if outcome == "cancelled" else "AI_TASK_EXECUTION_FAILED"
+            )
+            error_message = task.error_message or (
+                "Task was cancelled"
+                if outcome == "cancelled"
+                else "TestCase generation task failed"
+            )
+            for item in items:
+                if item.status in self.TERMINAL_ITEM_STATUSES:
+                    continue
+                item.status = terminal_item_status
+                item.error_code = error_code
+                item.error_message = error_message
+                item.generated_count = 0
+                item.finished_at = now
+                item.validation_summary = {
+                    "stage": "cancelled" if outcome == "cancelled" else "execution_failed",
+                    "error_code": error_code,
+                    "error_message": error_message,
+                }
             batch.result_summary = {
-                "stage": "execution_failed",
-                "error_code": task.error_code or "AI_TASK_EXECUTION_FAILED",
+                "stage": "execution_failed" if outcome == "failed" else "cancelled",
+                "task_outcome": outcome,
+                "task_result_sha256": task_result_sha256,
+                "error_code": error_code,
                 "generated_count": 0,
             }
         else:
             raise ValueError(f"Unsupported TestCase task outcome: {outcome}")
 
-        # G7-06 intentionally leaves Item and Batch aggregate statuses non-terminal.
-        # G7-07 owns validation, failure isolation, and terminal aggregation.
-        batch.started_at = batch.started_at or task.started_at
+        counts = {
+            status: sum(1 for item in items if item.status == status)
+            for status in ("succeeded", "failed", "skipped")
+        }
+        if outcome == "cancelled":
+            batch.status = "cancelled"
+        elif counts["succeeded"] == len(items) and items:
+            batch.status = "succeeded"
+        elif counts["succeeded"] > 0:
+            batch.status = "partial"
+        else:
+            batch.status = "failed"
+
+        batch.started_at = batch.started_at or task.started_at or now
+        batch.finished_at = now
+        validation_error_count = 0
+        for item in items:
+            validation = item.validation_summary.get("validation")
+            if isinstance(validation, dict):
+                validation_error_count += int(validation.get("error_count", 0))
         batch.result_summary = {
             **(batch.result_summary or {}),
-            "stage": "raw_results_staged"
+            "stage": "validated"
             if outcome in {"succeeded", "partial"}
-            else "execution_failed",
+            else batch.result_summary.get("stage"),
+            "task_outcome": outcome,
+            "task_result_sha256": task_result_sha256,
             "snapshot_count": len(items),
-            "validation_pending": outcome in {"succeeded", "partial"},
+            "succeeded_item_count": counts["succeeded"],
+            "failed_item_count": counts["failed"],
+            "skipped_item_count": counts["skipped"],
+            "generated_count": sum(item.generated_count for item in items),
+            "validation_error_count": validation_error_count,
         }
 
 

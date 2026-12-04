@@ -94,7 +94,7 @@ def _settings() -> Settings:
 
 @pytest.mark.asyncio
 async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow() -> None:
-    """验证 PostgreSQL HTTP/G6 契约、G7 Writer 原子暂存与专属 Worker Runtime 全链路。"""
+    """验证 PostgreSQL HTTP/G6 契约、G7 Validator 聚合与专属 Worker Runtime 全链路。"""
     settings = _settings()
     provider_requests: list[dict[str, object]] = []
     provider_collection = {
@@ -112,18 +112,44 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             }
         ],
     }
+    provider_case_output = {
+        "test_cases": [
+            {
+                "title": "Submit a valid refund request",
+                "preconditions": ["A user has an active account"],
+                "steps": [
+                    {"step_no": 1, "action": "Open the refund page"},
+                    {"step_no": 2, "action": "Submit a valid refund request"},
+                ],
+                "expected_results": ["The refund request is accepted"],
+                "priority": "P1",
+                "test_data": {"refund_amount": 25},
+            }
+        ]
+    }
 
     class TestPointProviderHandler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length))
             provider_requests.append({"headers": dict(self.headers), "body": body})
+            messages = body.get("messages", [])
+            system_message = (
+                str(messages[0].get("content", ""))
+                if isinstance(messages, list) and messages and isinstance(messages[0], dict)
+                else ""
+            )
+            provider_output = (
+                provider_case_output
+                if "senior software test analyst" in system_message
+                else provider_collection
+            )
             response_body = json.dumps(
                 {
                     "id": "g6-s7-4-provider-response",
                     "choices": [
                         {
-                            "message": {"content": json.dumps(provider_collection)},
+                            "message": {"content": json.dumps(provider_output, ensure_ascii=False)},
                             "finish_reason": "stop",
                         }
                     ],
@@ -2246,6 +2272,14 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
         # G7-06 real PostgreSQL Writer + dedicated Worker Runtime acceptance.
         g7_batch_id, g7_task_id = uuid4(), uuid4()
         g7_snapshot_id, g7_item_id = uuid4(), uuid4()
+        async with factory() as session:
+            source_g6_batch = await session.get(_TestPointGenerationBatch, batch_id)
+            source_point = await session.get(_TestPoint, point_id)
+            assert source_g6_batch is not None
+            assert source_point is not None
+            frozen_context_snapshot = source_g6_batch.context_snapshot
+            frozen_context_sha256 = source_g6_batch.context_sha256
+            frozen_point_key = source_point.point_key
         canonical_source = json.dumps(
             point_content, ensure_ascii=False, sort_keys=True, separators=(",", ":")
         )
@@ -2272,9 +2306,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             "source_analysis_id": str(analysis_id),
             "source_document_id": str(document_id),
             "source_document_version_id": str(document_version_id),
-            "source_context_sha256": "d" * 64,
-            "context_snapshot": {"analysis_id": str(analysis_id)},
-            "context_sha256": "d" * 64,
+            "source_context_sha256": frozen_context_sha256,
+            "context_snapshot": frozen_context_snapshot,
+            "context_sha256": frozen_context_sha256,
             "batch_id": str(g7_batch_id),
             "analysis_id": str(analysis_id),
             "generation_profile": "default",
@@ -2284,7 +2318,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     "snapshot_id": str(g7_snapshot_id),
                     "source_test_point_id": str(point_id),
                     "source_test_point_version_id": str(version_id),
-                    "point_key": "TP-001",
+                    "point_key": frozen_point_key,
                     "content_sha256": frozen_source_sha,
                 }
             ],
@@ -2454,18 +2488,22 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 ).all()
             )
             assert g7_task is not None and g7_task.status == "succeeded"
-            assert g7_batch is not None and g7_batch.status == "running"
-            assert g7_item is not None and g7_item.status == "running"
-            assert g7_item.generated_count == 0
-            assert g7_item.validation_summary["stage"] == "raw_pending_validation"
-            assert g7_item.validation_summary["raw_output"] == provider_collection
+            assert g7_batch is not None and g7_batch.status == "succeeded"
+            assert g7_item is not None and g7_item.status == "succeeded"
+            assert g7_item.generated_count == 1
+            assert g7_item.validation_summary["stage"] == "validated"
+            assert g7_item.validation_summary["raw_output"] == provider_case_output
             assert g7_item.validation_summary["raw_content"] == json.dumps(
-                provider_collection, ensure_ascii=False
+                provider_case_output, ensure_ascii=False
             )
+            assert g7_item.validation_summary["validation"]["passed"] is True
+            assert g7_item.validation_summary["validated_cases"][0]["case_key"] == "TC-0001"
             assert g7_item.test_point_snapshot_id == g7_snapshot_id
-            assert g7_item.validation_summary["context_sha256"] == "d" * 64
+            assert g7_item.validation_summary["context_sha256"] == frozen_context_sha256
             assert g7_item.validation_summary["prompt_version_id"] == str(g7_prompt_version_id)
             assert g7_item.validation_summary["model_config_id"] == str(model_id)
+            assert g7_batch.result_summary["succeeded_item_count"] == 1
+            assert g7_batch.result_summary["failed_item_count"] == 0
             assert g7_outbox is not None and g7_outbox.status == "dispatched"
             assert len(g7_attempts) == 1 and g7_attempts[0].status == "succeeded"
             assert [event.event_type for event in g7_events] == [

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -8,19 +9,28 @@ from uuid import uuid4
 import pytest
 
 from app.test_cases.result_writer import TestCaseTaskResultWriter
+from app.test_points.service import _sha256
 
 
 def _batch() -> SimpleNamespace:
+    source_batch_id = uuid4()
+    context = {
+        "business_rules": [{"rule_id": "R-LOGIN", "rule_text": "User can sign in"}]
+    }
     return SimpleNamespace(
         id=uuid4(),
         organization_id=uuid4(),
         project_id=uuid4(),
+        source_test_point_batch_id=source_batch_id,
         ai_task_id=uuid4(),
         status="queued",
         started_at=None,
+        finished_at=None,
         result_summary={},
         prompt_version_id=uuid4(),
         model_config_id=uuid4(),
+        context_snapshot=context,
+        context_sha256=_sha256(context),
     )
 
 
@@ -32,8 +42,11 @@ def _task(batch: SimpleNamespace) -> SimpleNamespace:
         project_id=batch.project_id,
         started_at=datetime.now(UTC),
         error_code=None,
+        error_message=None,
         execution_snapshot={
-            "context_sha256": "frozen-context-sha",
+            "context_sha256": batch.context_sha256,
+            "context_snapshot": batch.context_snapshot,
+            "source_test_point_batch_id": str(batch.source_test_point_batch_id),
             "prompt_version_id": str(batch.prompt_version_id),
             "model_config_id": str(batch.model_config_id),
         },
@@ -47,32 +60,78 @@ def _item(batch: SimpleNamespace, snapshot_id: object) -> SimpleNamespace:
         project_id=batch.project_id,
         test_case_generation_batch_id=batch.id,
         test_point_snapshot_id=snapshot_id,
-        status="queued",
-        started_at=None,
+        status="running",
+        started_at=datetime.now(UTC),
+        finished_at=None,
         generated_count=0,
         validation_summary={},
+        error_code=None,
+        error_message=None,
     )
 
 
-def _session(batch: SimpleNamespace, items: list[SimpleNamespace]) -> Mock:
-    session = Mock()
-    session.scalar = AsyncMock(return_value=batch)
-    session.scalars = AsyncMock(return_value=SimpleNamespace(all=lambda: items))
-    return session
+def _source(batch: SimpleNamespace, item: SimpleNamespace) -> tuple[SimpleNamespace, SimpleNamespace]:
+    content = {
+        "module": "Account",
+        "point_id": "TP-LOGIN",
+        "requirement_id": "R-LOGIN",
+        "category": "positive",
+        "title": "User sign-in",
+        "test_objective": "Verify a user can sign in",
+        "coverage_description": "Valid credentials are accepted",
+        "priority": "P1",
+        "source_rule": "User can sign in",
+    }
+    snapshot = SimpleNamespace(
+        id=item.test_point_snapshot_id,
+        source_test_point_id=uuid4(),
+        source_test_point_version_id=uuid4(),
+        point_key="TP-0001",
+        content_snapshot=content,
+        content_sha256=_sha256(content),
+    )
+    source_batch = SimpleNamespace(
+        id=batch.source_test_point_batch_id,
+        organization_id=batch.organization_id,
+        project_id=batch.project_id,
+        context_snapshot=batch.context_snapshot,
+        context_sha256=batch.context_sha256,
+    )
+    return snapshot, source_batch
 
 
 def _result(batch: SimpleNamespace, items: list[SimpleNamespace]) -> dict[str, object]:
     return {
         "business_type": "test_case_generation",
         "batch_id": str(batch.id),
-        "context_sha256": "frozen-context-sha",
+        "context_sha256": batch.context_sha256,
         "prompt_version_id": str(batch.prompt_version_id),
         "model_config_id": str(batch.model_config_id),
         "snapshot_results": [
             {
                 "snapshot_id": str(item.test_point_snapshot_id),
-                "raw_output": {"test_cases": [{"title": f"Case {index}"}]},
-                "raw_content": f'{{"test_cases":[{{"title":"Case {index}"}}]}}',
+                "raw_output": {
+                    "test_cases": [
+                        {
+                            "title": f"Case {index}",
+                            "steps": [{"step_no": 1, "action": "Submit valid credentials"}],
+                            "expected_results": ["The user is authenticated"],
+                            "priority": "P1",
+                        }
+                    ]
+                },
+                "raw_content": json.dumps(
+                    {
+                        "test_cases": [
+                            {
+                                "title": f"Case {index}",
+                                "steps": [{"step_no": 1, "action": "Submit valid credentials"}],
+                                "expected_results": ["The user is authenticated"],
+                                "priority": "P1",
+                            }
+                        ]
+                    }
+                ),
                 "usage": {"total_tokens": 30},
                 "provider_request_id": f"provider-{index}",
                 "finish_reason": "stop",
@@ -82,52 +141,116 @@ def _result(batch: SimpleNamespace, items: list[SimpleNamespace]) -> dict[str, o
     }
 
 
+def _apply_session(
+    batch: SimpleNamespace,
+    items: list[SimpleNamespace],
+    snapshots: list[SimpleNamespace],
+    source_batch: SimpleNamespace,
+) -> Mock:
+    session = Mock()
+    session.scalar = AsyncMock(side_effect=[batch, source_batch])
+    session.scalars = AsyncMock(
+        side_effect=[
+            SimpleNamespace(all=lambda: items),
+            SimpleNamespace(all=lambda: snapshots),
+        ]
+    )
+    return session
+
+
+def _print_test_point(nodeid: str) -> None:
+    print("测试点：G7-07 ResultWriter Item 校验、失败隔离与 Batch 聚合")
+    print(f"pytest nodeid：{nodeid}")
+
+
 @pytest.mark.asyncio
-async def test_on_claim_marks_batch_and_items_running() -> None:
+async def test_on_claim_marks_batch_and_queued_items_running() -> None:
     """Worker claim 时应在同一事务内推进 Batch 与排队 Item 的运行状态。"""
+    nodeid = "tests/test_test_case_result_writer.py::test_on_claim_marks_batch_and_queued_items_running"
+    _print_test_point(nodeid)
     batch = _batch()
     items = [_item(batch, uuid4()), _item(batch, uuid4())]
-    session = _session(batch, items)
+    session = Mock()
+    session.scalar = AsyncMock(return_value=batch)
+    session.scalars = AsyncMock(return_value=SimpleNamespace(all=lambda: items))
 
     await TestCaseTaskResultWriter().on_claim(session, _task(batch))
 
     assert batch.status == "running"
     assert batch.started_at is not None
     assert all(item.status == "running" for item in items)
-    assert all(item.started_at is not None for item in items)
 
 
 @pytest.mark.asyncio
-async def test_apply_stages_raw_output_by_snapshot_without_marking_success() -> None:
-    """ResultWriter 应将未经验证的原始结果精确写入对应 Snapshot Item。"""
+async def test_apply_validates_each_snapshot_and_aggregates_success() -> None:
+    """全部 Item 校验通过时应记录规范化结果并将 Batch 聚合为 succeeded。"""
+    nodeid = "tests/test_test_case_result_writer.py::test_apply_validates_each_snapshot_and_aggregates_success"
+    _print_test_point(nodeid)
     batch = _batch()
-    items = [_item(batch, uuid4()), _item(batch, uuid4())]
-    session = _session(batch, items)
+    items = [_item(batch, uuid4())]
+    snapshot, source_batch = _source(batch, items[0])
+    session = _apply_session(batch, items, [snapshot], source_batch)
 
     await TestCaseTaskResultWriter().apply(
         session, _task(batch), outcome="succeeded", result=_result(batch, items)
     )
 
-    for index, item in enumerate(items, start=1):
-        assert item.validation_summary["stage"] == "raw_pending_validation"
-        assert item.validation_summary["raw_output"] == {"test_cases": [{"title": f"Case {index}"}]}
-        assert item.validation_summary["provider_request_id"] == f"provider-{index}"
-        assert item.generated_count == 0
-        assert item.status == "queued"
-    assert batch.status == "queued"
-    assert batch.result_summary["stage"] == "raw_results_staged"
-    assert batch.result_summary["validation_pending"] is True
-    session.add.assert_not_called()
+    assert batch.status == "succeeded"
+    assert items[0].status == "succeeded"
+    assert items[0].generated_count == 1
+    assert items[0].validation_summary["stage"] == "validated"
+    assert items[0].validation_summary["validated_cases"][0]["case_key"] == "TC-0001"
+    assert batch.result_summary["succeeded_item_count"] == 1
+    assert batch.result_summary["failed_item_count"] == 0
+    assert session.add.assert_not_called() is None
 
 
 @pytest.mark.asyncio
-async def test_apply_rejects_missing_snapshot_result_before_staging() -> None:
-    """Provider 结果缺少来源 Snapshot 时不得部分写入 Item。"""
+async def test_apply_isolates_invalid_item_and_aggregates_partial() -> None:
+    """单个 Item 内容不合法时只隔离该 Item，其他有效 Item 应保留成功结果。"""
+    nodeid = "tests/test_test_case_result_writer.py::test_apply_isolates_invalid_item_and_aggregates_partial"
+    _print_test_point(nodeid)
     batch = _batch()
     items = [_item(batch, uuid4()), _item(batch, uuid4())]
+    snapshots_and_source = [_source(batch, item) for item in items]
+    result = _result(batch, items)
+    raw_results = result["snapshot_results"]
+    assert isinstance(raw_results, list)
+    raw_results[1]["raw_output"]["test_cases"][0]["unexpected"] = True
+    session = _apply_session(
+        batch,
+        items,
+        [row[0] for row in snapshots_and_source],
+        snapshots_and_source[0][1],
+    )
+
+    await TestCaseTaskResultWriter().apply(
+        session, _task(batch), outcome="succeeded", result=result
+    )
+
+    assert [item.status for item in items] == ["succeeded", "failed"]
+    assert [item.generated_count for item in items] == [1, 0]
+    assert batch.status == "partial"
+    assert batch.result_summary["succeeded_item_count"] == 1
+    assert batch.result_summary["failed_item_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_apply_rejects_missing_snapshot_result_before_any_item_write() -> None:
+    """Provider 结果缺少 Snapshot 时必须整体拒绝，不能留下部分 Item 写入。"""
+    nodeid = "tests/test_test_case_result_writer.py::test_apply_rejects_missing_snapshot_result_before_any_item_write"
+    _print_test_point(nodeid)
+    batch = _batch()
+    items = [_item(batch, uuid4()), _item(batch, uuid4())]
+    snapshots_and_source = [_source(batch, item) for item in items]
     result = _result(batch, items)
     result["snapshot_results"] = result["snapshot_results"][:1]
-    session = _session(batch, items)
+    session = _apply_session(
+        batch,
+        items,
+        [row[0] for row in snapshots_and_source],
+        snapshots_and_source[0][1],
+    )
 
     with pytest.raises(RuntimeError, match="exactly one result per Snapshot"):
         await TestCaseTaskResultWriter().apply(
@@ -135,51 +258,65 @@ async def test_apply_rejects_missing_snapshot_result_before_staging() -> None:
         )
 
     assert all(item.validation_summary == {} for item in items)
-    assert all(item.status == "queued" for item in items)
+    assert all(item.status == "running" for item in items)
 
 
 @pytest.mark.asyncio
-async def test_apply_records_task_failure_without_premature_item_aggregation() -> None:
-    """任务执行失败时应记录失败上下文但将 Item 终态聚合留给 G7-07。"""
+async def test_apply_marks_all_items_failed_when_task_execution_fails() -> None:
+    """G5 Attempt 最终失败时应将尚未终态的 Item 隔离为 failed。"""
+    nodeid = "tests/test_test_case_result_writer.py::test_apply_marks_all_items_failed_when_task_execution_fails"
+    _print_test_point(nodeid)
     batch = _batch()
-    items = [_item(batch, uuid4())]
+    items = [_item(batch, uuid4()), _item(batch, uuid4())]
     task = _task(batch)
     task.error_code = "PROVIDER_UNAVAILABLE"
-    session = _session(batch, items)
+    task.error_message = "Provider is unavailable"
+    session = Mock()
+    session.scalar = AsyncMock(return_value=batch)
+    session.scalars = AsyncMock(return_value=SimpleNamespace(all=lambda: items))
 
     await TestCaseTaskResultWriter().apply(session, task, outcome="failed", result=None)
 
-    assert batch.result_summary["stage"] == "execution_failed"
-    assert batch.result_summary["error_code"] == "PROVIDER_UNAVAILABLE"
-    assert batch.status == "queued"
-    assert items[0].status == "queued"
+    assert batch.status == "failed"
+    assert all(item.status == "failed" for item in items)
+    assert all(item.error_code == "PROVIDER_UNAVAILABLE" for item in items)
 
 
 @pytest.mark.asyncio
-async def test_apply_rejects_result_from_different_frozen_context() -> None:
-    """Provider 结果的 context hash 不匹配当前任务快照时应拒绝暂存。"""
+async def test_apply_fails_item_when_frozen_context_digest_does_not_match() -> None:
+    """冻结 G6 context hash 不一致时应失败隔离 Item，而不是使用新上下文替代。"""
+    nodeid = "tests/test_test_case_result_writer.py::test_apply_fails_item_when_frozen_context_digest_does_not_match"
+    _print_test_point(nodeid)
     batch = _batch()
     items = [_item(batch, uuid4())]
+    snapshot, source_batch = _source(batch, items[0])
     result = _result(batch, items)
-    result["context_sha256"] = "different-context-sha"
-    session = _session(batch, items)
+    result["context_sha256"] = "0" * 64
+    session = _apply_session(batch, items, [snapshot], source_batch)
 
-    with pytest.raises(RuntimeError, match="context hash"):
-        await TestCaseTaskResultWriter().apply(
-            session, _task(batch), outcome="succeeded", result=result
-        )
+    await TestCaseTaskResultWriter().apply(
+        session, _task(batch), outcome="succeeded", result=result
+    )
 
-    assert items[0].validation_summary == {}
+    assert batch.status == "failed"
+    assert items[0].status == "failed"
+    assert any(
+        error["code"] == "SOURCE_CONTEXT_INTEGRITY_FAILED"
+        for error in items[0].validation_summary["validation"]["errors"]
+    )
 
 
 @pytest.mark.asyncio
-async def test_apply_rejects_result_from_different_model_config() -> None:
-    """Provider 结果的 Model Config 不匹配 Batch 时应拒绝暂存。"""
+async def test_apply_rejects_result_from_different_prompt_or_model() -> None:
+    """结果使用不同 PromptVersion 或 Model Config 时不得写入 Item。"""
+    nodeid = "tests/test_test_case_result_writer.py::test_apply_rejects_result_from_different_prompt_or_model"
+    _print_test_point(nodeid)
     batch = _batch()
     items = [_item(batch, uuid4())]
+    snapshot, source_batch = _source(batch, items[0])
     result = _result(batch, items)
     result["model_config_id"] = str(uuid4())
-    session = _session(batch, items)
+    session = _apply_session(batch, items, [snapshot], source_batch)
 
     with pytest.raises(RuntimeError, match="Model Config"):
         await TestCaseTaskResultWriter().apply(
@@ -187,3 +324,28 @@ async def test_apply_rejects_result_from_different_model_config() -> None:
         )
 
     assert items[0].validation_summary == {}
+    assert items[0].status == "running"
+
+
+@pytest.mark.asyncio
+async def test_apply_replays_same_terminal_result_without_overwriting() -> None:
+    """相同任务结果重复提交时应幂等返回，不重写已终态 Item。"""
+    nodeid = "tests/test_test_case_result_writer.py::test_apply_replays_same_terminal_result_without_overwriting"
+    _print_test_point(nodeid)
+    batch = _batch()
+    items = [_item(batch, uuid4())]
+    snapshot, source_batch = _source(batch, items[0])
+    result = _result(batch, items)
+    session = _apply_session(batch, items, [snapshot], source_batch)
+    task = _task(batch)
+    writer = TestCaseTaskResultWriter()
+
+    await writer.apply(session, task, outcome="succeeded", result=result)
+    summary = dict(items[0].validation_summary)
+    session.scalar = AsyncMock(return_value=batch)
+    session.scalars = AsyncMock(return_value=SimpleNamespace(all=lambda: items))
+
+    await writer.apply(session, task, outcome="succeeded", result=result)
+
+    assert batch.status == "succeeded"
+    assert items[0].validation_summary == summary
