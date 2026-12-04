@@ -114,6 +114,7 @@ def _collection() -> dict[str, object]:
 def test_render_prompt_substitutes_frozen_context_and_options(
     snapshot: dict[str, object],
 ) -> None:
+    """Prompt 模板变量应使用冻结上下文、生成配置与选项完成替换。"""
     rendered = TestPointTaskExecutor._render_prompt(str(snapshot["prompt_text"]), snapshot)
 
     assert "{{" not in rendered
@@ -124,6 +125,7 @@ def test_render_prompt_substitutes_frozen_context_and_options(
 
 def test_render_prompt_rejects_unknown_variable(snapshot: dict[str, object]) -> None:
     with pytest.raises(ProviderExecutionError) as exc_info:
+    """Prompt 引用快照不支持的变量时应以不可重试错误拒绝执行。"""
         TestPointTaskExecutor._render_prompt("Unknown {{not_allowed}}", snapshot)
 
     assert exc_info.value.code == "PROVIDER_INVALID_RESPONSE"
@@ -141,7 +143,9 @@ def test_parse_completion_accepts_collection_wrapper() -> None:
 
 @pytest.mark.parametrize("payload", [[], {"test_point_collection": []}, {"module": "x"}])
 def test_parse_completion_rejects_invalid_collection(payload: object) -> None:
+    """Provider 响应包裹 TestPointCollection 时应解析集合并保留请求元数据。"""
     with pytest.raises(ProviderExecutionError) as exc_info:
+    """Provider 响应不是合法 TestPointCollection 时应拒绝解析。"""
         TestPointTaskExecutor._parse_completion(_completion(payload))
 
     assert exc_info.value.code == "PROVIDER_INVALID_RESPONSE"
@@ -153,6 +157,7 @@ async def test_execute_calls_provider_and_validator(
     monkeypatch: pytest.MonkeyPatch,
     snapshot: dict[str, object],
 ) -> None:
+    """Executor 应使用冻结快照调用模型并对返回集合执行 Validator。"""
     from app.test_points import execution
 
     _CompletionService.completion = _completion(_collection())
@@ -179,6 +184,7 @@ async def test_execute_rejects_validation_failure(
     monkeypatch: pytest.MonkeyPatch,
     snapshot: dict[str, object],
 ) -> None:
+    """生成集合未通过 Validator 时应返回不可重试的校验失败。"""
     from app.test_points import execution
 
     invalid_collection = _collection()
@@ -204,6 +210,7 @@ async def test_execute_rejects_validation_failure(
 async def test_execute_rejects_wrong_business_type(
     snapshot: dict[str, object],
 ) -> None:
+    """执行快照业务类型不匹配时应拒绝按测试点生成任务执行。"""
     executor = TestPointTaskExecutor(
         cast(async_sessionmaker[AsyncSession], _SessionFactory()),
         cast(object, object()),
