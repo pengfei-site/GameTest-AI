@@ -694,6 +694,16 @@ paths:
         in: path
         required: true
         schema: {$ref: "#/components/schemas/UUID"}
+    get:
+      tags: [TestPoints]
+      operationId: getTestPoint
+      responses:
+        "200":
+          description: Current TestPoint content and version
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTestPointEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
     patch:
       tags: [TestPoints]
       operationId: updateTestPoint
