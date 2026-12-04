@@ -138,6 +138,14 @@ class RequirementAnalysis(Base):
         UniqueConstraint(
             "id", "organization_id", "project_id", name="uq_requirement_analyses_scope"
         ),
+        UniqueConstraint(
+            "id",
+            "document_version_id",
+            "requirement_document_id",
+            "organization_id",
+            "project_id",
+            name="uq_requirement_analyses_source_chain",
+        ),
         ForeignKeyConstraint(
             ["ai_task_id"],
             ["ai_tasks.id"],
