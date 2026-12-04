@@ -45,6 +45,13 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
+from app.test_cases.models import (
+    TestCase as _TestCase,
+    TestCaseGenerationBatch as _TestCaseGenerationBatch,
+    TestCaseGenerationItem as _TestCaseGenerationItem,
+    TestCaseVersion as _TestCaseVersion,
+    TestPointSnapshot as _TestPointSnapshot,
+)
 from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExecutor
 from app.test_points.models import (
     TestPoint as _TestPoint,
@@ -432,6 +439,131 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 ]
             )
             await session.commit()
+
+        # Exercise DB-14 append-only guards with a complete, valid source chain.
+        case_batch_id, case_task_id = uuid4(), uuid4()
+        snapshot_id, item_id, case_id, case_version_id = (
+            uuid4(), uuid4(), uuid4(), uuid4()
+        )
+        case_content = {
+            "title": "Submit a valid refund",
+            "preconditions": [],
+            "steps": [{"step_no": 1, "action": "Submit refund"}],
+            "expected_results": ["Refund is accepted"],
+            "priority": "P1",
+            "test_data": {},
+        }
+        async with factory() as session:
+            session.add(
+                AITask(
+                    id=case_task_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    task_type="test_case_generation",
+                    status="queued",
+                    idempotency_key=f"g7-db14-{suffix}",
+                    business_type="test_case_generation",
+                    business_id=case_batch_id,
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_version_id,
+                    execution_snapshot={"business_type": "test_case_generation"},
+                    created_by=user_id,
+                )
+            )
+            session.add(
+                _TestCaseGenerationBatch(
+                    id=case_batch_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    document_id=document_id,
+                    document_version_id=document_version_id,
+                    analysis_id=analysis_id,
+                    source_test_point_batch_id=batch_id,
+                    ai_task_id=case_task_id,
+                    batch_no=1,
+                    status="queued",
+                    prompt_version_id=prompt_version_id,
+                    model_config_id=model_id,
+                    requested_by=user_id,
+                )
+            )
+            session.add(
+                _TestPointSnapshot(
+                    id=snapshot_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    test_case_generation_batch_id=case_batch_id,
+                    source_test_point_batch_id=batch_id,
+                    source_test_point_id=point_id,
+                    source_test_point_version_id=version_id,
+                    point_key="TP-001",
+                    content_snapshot=point_content,
+                    content_sha256="e" * 64,
+                )
+            )
+            session.add(
+                _TestCaseGenerationItem(
+                    id=item_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    test_case_generation_batch_id=case_batch_id,
+                    test_point_snapshot_id=snapshot_id,
+                    status="succeeded",
+                    generated_count=1,
+                )
+            )
+            session.add(
+                _TestCase(
+                    id=case_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    test_case_generation_batch_id=case_batch_id,
+                    generation_item_id=item_id,
+                    test_point_snapshot_id=snapshot_id,
+                    case_key="TC-DB14-001",
+                    current_version_id=case_version_id,
+                    current_version_no=1,
+                    current_content=case_content,
+                )
+            )
+            session.add(
+                _TestCaseVersion(
+                    id=case_version_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    test_case_id=case_id,
+                    version_no=1,
+                    content=case_content,
+                    content_sha256="f" * 64,
+                    change_source="generated",
+                    created_by=user_id,
+                )
+            )
+            await session.commit()
+
+        async def assert_postgres_rejects(statement: object) -> None:
+            async with factory() as session:
+                with pytest.raises(DBAPIError):
+                    await session.execute(statement)
+                    await session.commit()
+                await session.rollback()
+
+        await assert_postgres_rejects(
+            update(_TestPointSnapshot)
+            .where(_TestPointSnapshot.id == snapshot_id)
+            .values(point_key="MUTATED")
+        )
+        await assert_postgres_rejects(
+            delete(_TestPointSnapshot).where(_TestPointSnapshot.id == snapshot_id)
+        )
+        await assert_postgres_rejects(
+            update(_TestCaseVersion)
+            .where(_TestCaseVersion.id == case_version_id)
+            .values(change_summary="MUTATED")
+        )
+        await assert_postgres_rejects(
+            delete(_TestCaseVersion).where(_TestCaseVersion.id == case_version_id)
+        )
 
         app = create_app(settings)
         async with app.router.lifespan_context(app):
