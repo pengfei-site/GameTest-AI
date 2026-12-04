@@ -87,7 +87,7 @@ PR-07 前向 Migration 应为已有父表增加所需的候选键 / 复合唯一
 - current_version_id 指向该 TestPoint 的版本；
 - current_version_no 与版本 version_no 一致；
 - current_content 与当前版本 content 一致；
-- 当前版本内容通过 G7 TestPoint 输入 Schema、业务规则和来源追溯检查。
+- 当前版本内容按 G6 TestPointContentValidator 的既有规则重新校验：将单条 current_content 包装为 TestPointCollection（module + points=[content]），并使用来源 TestPointGenerationBatch.context_snapshot 中冻结的 business_rules 作为 Requirement Context；校验 point_id、requirement_id、source_rule、category、priority 等既有字段。point_key 是数据库内部 TP-0001 标识，不等同于内容中的 point_id。不得改用当前 Analysis 结果或后续澄清状态替代该冻结上下文。
 
 在 G7 创建时重新验证当前明确版本，不要求 G6 P1 TestPointValidationRun 存在或 passed。部分来源点不合格时排除不合格项，只对 eligible 点创建 Snapshot / Item；零 eligible 时返回 422 `NO_ELIGIBLE_TEST_POINTS`，且 Batch、AITask、TaskEvent、OutboxEvent、IdempotencyRecord 均不得留下成功创建副作用。
 
