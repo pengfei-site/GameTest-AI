@@ -810,6 +810,9 @@ paths:
     get:
       tags: [TestCases]
       operationId: listTestCaseGenerationBatches
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
       responses:
         "200":
           description: Test case generation batches
@@ -836,6 +839,9 @@ paths:
     get:
       tags: [TestCases]
       operationId: listTestCaseGenerationItems
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
       responses:
         "200":
           description: Per-source-point execution results
@@ -849,6 +855,9 @@ paths:
     get:
       tags: [TestCases]
       operationId: listTestCases
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
       responses:
         "200":
           description: Generated test cases
@@ -870,7 +879,8 @@ paths:
           description: Test case detail
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+              schema: {$ref: "#/components/schemas/SingleTestCaseEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
     patch:
       tags: [TestCases]
       operationId: updateTestCase
@@ -878,7 +888,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: "#/components/schemas/VersionedContentUpdate"}
+            schema: {$ref: "#/components/schemas/TestCaseVersionedContentUpdate"}
       responses:
         "200":
           description: New immutable test case version created
@@ -897,6 +907,9 @@ paths:
     get:
       tags: [TestCases]
       operationId: listTestCaseVersions
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
       responses:
         "200":
           description: Immutable test case versions
@@ -1463,6 +1476,14 @@ components:
       properties:
         expected_version_no: {type: integer, minimum: 1}
         content: {type: object, additionalProperties: true}
+        change_summary: {type: [string, "null"]}
+    TestCaseVersionedContentUpdate:
+      type: object
+      additionalProperties: false
+      required: [expected_version_no, content]
+      properties:
+        expected_version_no: {type: integer, minimum: 1}
+        content: {$ref: "#/components/schemas/TestCaseContent"}
         change_summary: {type: [string, "null"]}
     TestPoint:
       type: object
