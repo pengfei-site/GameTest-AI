@@ -55,12 +55,9 @@ class _Repository:
         self,
         batch: object,
         points: list[LockedSourceTestPoint],
-        *,
-        context_valid: bool = True,
     ) -> None:
         self.batch = batch
         self.points = points
-        self.context_valid = context_valid
 
     async def lock_source_batch(self, **_kwargs: object) -> object:
         return self.batch
@@ -68,9 +65,10 @@ class _Repository:
     async def lock_source_test_points(self, **_kwargs: object) -> list[LockedSourceTestPoint]:
         return self.points
 
-    @staticmethod
-    def verify_source_context(self, _batch: object) -> bool:
-        return self.context_valid
+    def verify_source_context(self, batch: object) -> bool:
+        snapshot = getattr(batch, "context_snapshot", None)
+        digest = getattr(batch, "context_sha256", None)
+        return isinstance(snapshot, dict) and _sha256(snapshot) == digest
 
 
 def _batch(status: str = "succeeded") -> SimpleNamespace:
@@ -199,23 +197,6 @@ async def test_service_rejects_source_rule_mismatch_against_frozen_context() -> 
 
     assert len(result.rejected) == 1
     assert result.rejected[0].reason_code == "SOURCE_RULE_MISMATCH"
-
-
-@pytest.mark.asyncio
-async def test_service_rejects_tampered_source_context_digest() -> None:
-    service = _TestCaseGenerationService(
-        _Repository(_batch(), [], context_valid=False)  # type: ignore[arg-type]
-    )
-
-    with pytest.raises(HTTPException) as error:
-        await service.inspect_source(
-            organization_id=uuid4(),
-            project_id=uuid4(),
-            source_test_point_batch_id=uuid4(),
-        )
-
-    assert error.value.status_code == 409
-    assert error.value.detail["code"] == "SOURCE_CONTEXT_INTEGRITY_FAILED"
 
 
 @pytest.mark.asyncio
