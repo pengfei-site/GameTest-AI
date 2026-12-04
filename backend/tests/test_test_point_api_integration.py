@@ -275,7 +275,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     organization_id=organization_id,
                     prompt_template_id=template_id,
                     version_no=1,
-                    template_text="Generate test points for {{ requirement }}",
+                    template_text="Generate test points for {{ requirement_context }}",
                     variables_schema={"type": "object"},
                     output_schema={"type": "object"},
                     created_by=user_id,
