@@ -1620,6 +1620,164 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             is None
                         )
 
+                        assert (
+                            await rollback_verify_session.scalar(
+                                select(_TestPointSnapshot.id).where(
+                                    _TestPointSnapshot.test_case_generation_batch_id
+                                    == rollback_batch_id
+                                )
+                            )
+                            is None
+                        )
+                        assert (
+                            await rollback_verify_session.scalar(
+                                select(_TestCaseGenerationItem.id).where(
+                                    _TestCaseGenerationItem.test_case_generation_batch_id
+                                    == rollback_batch_id
+                                )
+                            )
+                            is None
+                        )
+                        assert (
+                            await rollback_verify_session.scalar(
+                                select(OutboxEvent.id).where(OutboxEvent.task_id == rollback_task_id)
+                            )
+                            is None
+                        )
+                        assert (
+                            await rollback_verify_session.scalar(
+                                select(AITaskEvent.id).where(AITaskEvent.task_id == rollback_task_id)
+                            )
+                            is None
+                        )
+
+                    # Two concurrent same-key requests against the same source
+                    # serialize on the G6 source row; the second returns the
+                    # first transaction's resource rather than creating another.
+                    concurrent_key = f"g7-concurrent-idempotency-{suffix}"
+                    first_created = asyncio.Event()
+                    release_first_create = asyncio.Event()
+                    concurrent_results: list[tuple[UUID, UUID]] = []
+
+                    async def first_idempotent_create() -> None:
+                        async with factory() as first_session:
+                            async with first_session.begin():
+                                batch, task = await _TestCaseGenerationService(
+                                    _TestCaseGenerationRepository(first_session)
+                                ).create_batch(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                    actor_user_id=user_id,
+                                    idempotency_key=concurrent_key,
+                                    generation_profile="default",
+                                    options={"concurrent": True},
+                                    model_config_id=model_id,
+                                    prompt_version_id=prompt_version_id,
+                                    execution_snapshot={},
+                                )
+                                concurrent_results.append((batch.id, task.id))
+                                first_created.set()
+                                await release_first_create.wait()
+
+                    async def second_idempotent_create() -> None:
+                        async with factory() as second_session:
+                            async with second_session.begin():
+                                batch, task = await _TestCaseGenerationService(
+                                    _TestCaseGenerationRepository(second_session)
+                                ).create_batch(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                    actor_user_id=user_id,
+                                    idempotency_key=concurrent_key,
+                                    generation_profile="default",
+                                    options={"concurrent": True},
+                                    model_config_id=model_id,
+                                    prompt_version_id=prompt_version_id,
+                                    execution_snapshot={},
+                                )
+                                concurrent_results.append((batch.id, task.id))
+
+                    first_create_task = asyncio.create_task(first_idempotent_create())
+                    await asyncio.wait_for(first_created.wait(), timeout=5)
+                    second_create_task = asyncio.create_task(second_idempotent_create())
+                    await asyncio.sleep(0.1)
+                    assert not second_create_task.done(), (
+                        "The duplicate G7 request did not wait for the source row lock"
+                    )
+                    release_first_create.set()
+                    await asyncio.wait_for(first_create_task, timeout=10)
+                    await asyncio.wait_for(second_create_task, timeout=10)
+                    assert len(concurrent_results) == 2
+                    assert concurrent_results[0] == concurrent_results[1]
+
+                    # Zero eligible points must reject before claiming the key
+                    # or writing any G7 / G5 resource rows.
+                    zero_eligible_key = f"g7-zero-eligible-{suffix}"
+                    async with factory() as inactive_session:
+                        await inactive_session.execute(
+                            update(_TestPoint)
+                            .where(_TestPoint.id == generated_points[0].id)
+                            .values(status="deleted")
+                        )
+                        await inactive_session.commit()
+                    async with factory() as zero_session:
+                        async with zero_session.begin():
+                            with pytest.raises(HTTPException) as no_eligible:
+                                await _TestCaseGenerationService(
+                                    _TestCaseGenerationRepository(zero_session)
+                                ).create_batch(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                    actor_user_id=user_id,
+                                    idempotency_key=zero_eligible_key,
+                                    generation_profile="default",
+                                    options={},
+                                    model_config_id=model_id,
+                                    prompt_version_id=prompt_version_id,
+                                    execution_snapshot={},
+                                )
+                            assert no_eligible.value.status_code == 422
+                            assert no_eligible.value.detail["code"] == (
+                                "NO_ELIGIBLE_TEST_POINTS"
+                            )
+                    async with factory() as zero_verify_session:
+                        assert (
+                            await zero_verify_session.scalar(
+                                select(_TestCaseGenerationBatch.id).where(
+                                    _TestCaseGenerationBatch.source_test_point_batch_id
+                                    == generated_batch_uuid,
+                                    _TestCaseGenerationBatch.organization_id == organization_id,
+                                ).order_by(_TestCaseGenerationBatch.batch_no.desc()).limit(1)
+                            )
+                            is not None
+                        )
+                        assert (
+                            await zero_verify_session.scalar(
+                                select(AITask.id).where(AITask.idempotency_key == zero_eligible_key)
+                            )
+                            is None
+                        )
+                        assert (
+                            await zero_verify_session.scalar(
+                                select(IdempotencyRecord.id).where(
+                                    IdempotencyRecord.endpoint_key
+                                    == _TestCaseGenerationService.ENDPOINT_KEY,
+                                    IdempotencyRecord.idempotency_key == zero_eligible_key,
+                                )
+                            )
+                            is None
+                        )
+                    async with factory() as restore_session:
+                        await restore_session.execute(
+                            update(_TestPoint)
+                            .where(_TestPoint.id == generated_points[0].id)
+                            .values(status="active")
+                        )
+                        await restore_session.commit()
+
                     async def append_g6_edit(
                         edit_session: AsyncSession, point: _TestPoint, version_no: int
                     ) -> _TestPointVersion:
