@@ -1560,7 +1560,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert frozen_execution["batch_id"] == str(generated_batch_uuid)
                         assert frozen_execution["analysis_id"] == str(analysis_id)
                         assert frozen_execution["context_sha256"] == generated_batch.context_sha256
-                        assert frozen_execution["context_snapshot"] == generated_batch.context_snapshot
+                        assert (
+                            frozen_execution["context_snapshot"] == generated_batch.context_snapshot
+                        )
                         assert "g6-s7-4-provider-key" not in json.dumps(frozen_execution)
 
                     # Same key + same request replays the exact G7 batch/task;
