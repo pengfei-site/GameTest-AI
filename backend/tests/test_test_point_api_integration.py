@@ -384,41 +384,5 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 == version_id
             )
     finally:
-        async with factory() as session:
-            await session.execute(
-                delete(_TestPointVersion).where(_TestPointVersion.test_point_id == point_id)
-            )
-            await session.execute(delete(_TestPoint).where(_TestPoint.id == point_id))
-            await session.execute(
-                delete(_TestPointGenerationBatch).where(_TestPointGenerationBatch.id == batch_id)
-            )
-            await session.execute(delete(AITask).where(AITask.id == task_id))
-            await session.execute(
-                delete(RequirementQuestion).where(RequirementQuestion.id == question_id)
-            )
-            await session.execute(
-                delete(RequirementAnalysis).where(RequirementAnalysis.id == analysis_id)
-            )
-            await session.execute(
-                delete(RequirementDocumentVersion).where(
-                    RequirementDocumentVersion.id == document_version_id
-                )
-            )
-            await session.execute(
-                delete(RequirementDocument).where(RequirementDocument.id == document_id)
-            )
-            await session.execute(
-                delete(PromptVersion).where(PromptVersion.id == prompt_version_id)
-            )
-            await session.execute(delete(PromptTemplate).where(PromptTemplate.id == template_id))
-            await session.execute(delete(AIModelConfig).where(AIModelConfig.id == model_id))
-            await session.execute(
-                delete(AIProviderConfig).where(AIProviderConfig.id == provider_id)
-            )
-            await session.execute(delete(UserSession).where(UserSession.user_id == user_id))
-            await session.execute(delete(Membership).where(Membership.user_id == user_id))
-            await session.execute(delete(Project).where(Project.id == project_id))
-            await session.execute(delete(Organization).where(Organization.id == organization_id))
-            await session.execute(delete(User).where(User.id == user_id))
-            await session.commit()
+        # TestPointVersion is database-enforced append-only; the CI database is ephemeral.
         await engine.dispose()
