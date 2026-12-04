@@ -58,12 +58,19 @@ class _Repository:
     ) -> None:
         self.batch = batch
         self.points = points
+        self.created_snapshots: list[object] = []
 
     async def lock_source_batch(self, **_kwargs: object) -> object:
         return self.batch
 
     async def lock_source_test_points(self, **_kwargs: object) -> list[LockedSourceTestPoint]:
         return self.points
+
+    async def create_source_snapshots(
+        self, *, test_case_generation_batch: object, eligible_points: list[object]
+    ) -> list[object]:
+        self.created_snapshots = list(eligible_points)
+        return self.created_snapshots
 
     def verify_source_context(self, batch: object) -> bool:
         snapshot = getattr(batch, "context_snapshot", None)
@@ -215,3 +222,54 @@ async def test_service_rejects_current_version_content_hash_mismatch() -> None:
 
     assert result.eligible == ()
     assert result.rejected[0].reason_code == "CURRENT_VERSION_HASH_MISMATCH"
+
+
+
+@pytest.mark.asyncio
+async def test_service_rejects_empty_eligible_set_without_creating_snapshots() -> None:
+    repository = _Repository(_batch(), [])
+    service = _TestCaseGenerationService(repository)  # type: ignore[arg-type]
+    admission = await service.inspect_source(
+        organization_id=uuid4(),
+        project_id=uuid4(),
+        source_test_point_batch_id=uuid4(),
+    )
+    g7_batch = SimpleNamespace(source_test_point_batch_id=admission.source_batch_id)
+
+    with pytest.raises(HTTPException) as error:
+        await service.create_snapshots(
+            test_case_generation_batch=g7_batch,  # type: ignore[arg-type]
+            admission=admission,
+        )
+
+    assert error.value.status_code == 422
+    assert error.value.detail["code"] == "NO_ELIGIBLE_TEST_POINTS"
+    assert repository.created_snapshots == []
+
+
+@pytest.mark.asyncio
+async def test_service_creates_snapshots_from_exact_admitted_version_without_commit() -> None:
+    source = _source()
+    repository = _Repository(_batch(), [source])
+    service = _TestCaseGenerationService(repository)  # type: ignore[arg-type]
+    admission = await service.inspect_source(
+        organization_id=uuid4(),
+        project_id=uuid4(),
+        source_test_point_batch_id=uuid4(),
+    )
+    g7_batch = SimpleNamespace(
+        id=uuid4(),
+        source_test_point_batch_id=admission.source_batch_id,
+        organization_id=uuid4(),
+        project_id=uuid4(),
+    )
+
+    snapshots = await service.create_snapshots(
+        test_case_generation_batch=g7_batch,  # type: ignore[arg-type]
+        admission=admission,
+    )
+
+    assert len(snapshots) == 1
+    assert snapshots[0].version_id == admission.eligible[0].version_id
+    assert snapshots[0].point_key == "TP-0001"
+    assert snapshots[0].content_sha256 == _sha256(snapshots[0].content_snapshot)
