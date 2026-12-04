@@ -737,7 +737,7 @@ paths:
           description: Test case generation accepted
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/AsyncAcceptedEnvelope"}
+              schema: {$ref: "#/components/schemas/TestCaseGenerationAcceptedEnvelope"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
@@ -1459,6 +1459,23 @@ components:
           default: {mode: all_eligible}
           properties:
             mode: {type: string, enum: [all_eligible], default: all_eligible}
+    TestCaseGenerationAccepted:
+      type: object
+      additionalProperties: false
+      required: [task_id, resource_type, resource_id, status, status_url, events_url]
+      properties:
+        task_id: {$ref: "#/components/schemas/UUID"}
+        resource_type: {type: string, const: test_case_generation_batch}
+        resource_id: {$ref: "#/components/schemas/UUID"}
+        status: {type: string, const: queued}
+        status_url: {type: string}
+        events_url: {type: string}
+    TestCaseGenerationAcceptedEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/TestCaseGenerationAccepted"}
+        meta: {$ref: "#/components/schemas/Meta"}
     AsyncAccepted:
       type: object
       required: [task_id, resource_type, resource_id, status, status_url, events_url]
