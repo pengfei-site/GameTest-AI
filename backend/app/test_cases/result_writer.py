@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai_platform.execution import RequirementAnalysisResultWriter
 from app.ai_platform.models import AITask
 from app.test_cases.models import TestCaseGenerationBatch, TestCaseGenerationItem
+from app.test_points.result_writer import TestPointTaskResultWriter
 
 
 class TestCaseTaskResultWriter:
@@ -154,10 +155,13 @@ class TestCaseTaskResultWriterRouter:
 
     def __init__(self) -> None:
         self.requirement_analysis = RequirementAnalysisResultWriter()
+        self.test_point_generation = TestPointTaskResultWriter()
         self.test_case_generation = TestCaseTaskResultWriter()
 
     async def on_claim(self, session: AsyncSession, task: AITask) -> None:
-        if task.business_type == "test_case_generation":
+        if task.business_type == "test_point_generation":
+            await self.test_point_generation.on_claim(session, task)
+        elif task.business_type == "test_case_generation":
             await self.test_case_generation.on_claim(session, task)
 
     async def apply(
