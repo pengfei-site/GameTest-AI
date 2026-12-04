@@ -140,7 +140,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 else ""
             )
             provider_output = (
-                provider_collection if "TestPointCollection" in system_message else provider_case_output
+                provider_collection
+                if "TestPointCollection" in system_message
+                else provider_case_output
             )
             response_body = json.dumps(
                 {
