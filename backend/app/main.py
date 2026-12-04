@@ -11,6 +11,7 @@ from app.api.identity import router as identity_router
 from app.api.projects import router as projects_router
 from app.api.requirements import router as requirements_router
 from app.api.test_points import router as test_points_router
+from app.api.test_cases import router as test_cases_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
@@ -43,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(projects_router, prefix="/api/v1")
     app.include_router(requirements_router, prefix="/api/v1")
     app.include_router(test_points_router, prefix="/api/v1")
+    app.include_router(test_cases_router, prefix="/api/v1")
     app.include_router(ai_tasks_router, prefix="/api/v1")
     app.include_router(ai_configuration_router, prefix="/api/v1")
     app.include_router(ai_metrics_router)
