@@ -14,7 +14,7 @@ G7 需要将 G6 TestPoint 的准确版本转换为可追溯、可编辑且保留
 
 ## 决策
 
-### 1. Batch 字段与来源权威
+### D01：Batch 字段与来源权威
 
 `test_case_generation_batches` P0 字段使用字段字典命名：
 
@@ -34,11 +34,11 @@ G7 需要将 G6 TestPoint 的准确版本转换为可追溯、可编辑且保留
 
 `ai_task_id` NOT NULL。Batch 与 AITask 通过 `(ai_task_id, organization_id)` 复合 FK 关联；AITask.business_id 指向 Batch ID 的业务关联继续遵循 ADR-020 的事务写入和 ResultWriter 规则，不修改 AITask 状态机。
 
-### 2. 外键命名
+### D02：外键命名
 
 所有 PR-07 对 Batch 的外键列统一命名为 `test_case_generation_batch_id`。禁止使用 `testcase_generation_batch_id`。不修改 G6 已交付的 `test_points.generation_batch_id`。
 
-### 3. 关系基数与 Case 归属
+### D03：关系基数与 Case 归属
 
 - 一个 TestCaseGenerationBatch 引用一个 TestPointGenerationBatch。
 - 每个准入 TestPoint 对应一个 TestPointSnapshot。
@@ -49,7 +49,7 @@ G7 需要将 G6 TestPoint 的准确版本转换为可追溯、可编辑且保留
 
 保留 `generation_item_id` 与 `test_point_snapshot_id` 两个显式归属列。Case 唯一键为 `UNIQUE(generation_item_id, case_key)`；不得改成仅以 Snapshot 作为唯一归属。
 
-### 4. 当前版本投影
+### D04：当前版本投影
 
 `test_cases` 必须包含：
 
@@ -59,7 +59,7 @@ G7 需要将 G6 TestPoint 的准确版本转换为可追溯、可编辑且保留
 
 `current_version_id` 是权威版本引用；版本号和内容是同一事务维护的读取投影。使用延迟复合 FK `(current_version_id, test_case_id, organization_id, project_id)` 指向 `test_case_versions(id, test_case_id, organization_id, project_id)`。Case 与 V1 Version 同事务创建，事务提交时延迟约束必须成立。
 
-### 5. 来源链复合约束
+### D05：来源链复合约束
 
 数据库必须能够拒绝跨来源拼接，不以 Service 分别查询存在性替代复合约束。
 
@@ -78,7 +78,7 @@ PR-07 前向 Migration 应为已有父表增加所需的候选键 / 复合唯一
 
 如既有 RequirementAnalysis / TestPointGenerationBatch 的历史数据不满足新增复合约束，Migration 必须 fail closed 并输出可定位数据，不允许跳过约束或关闭 FK 检查。
 
-### 6. 来源准入与历史语义
+### D06：来源准入与历史语义
 
 仅接受来源 TestPointGenerationBatch.status 为 succeeded 或 partial 的批次。逐个 TestPoint 检查：
 
@@ -93,7 +93,7 @@ PR-07 前向 Migration 应为已有父表增加所需的候选键 / 复合唯一
 
 来源 Analysis / Document Version 由来源 TestPointGenerationBatch 冻结。不得要求 Analysis 在 G7 执行时仍为 current；不得因后续 Question reopened 或新 Analysis 产生而改变已创建来源批次的历史有效性。此规则承接 ADR-019。
 
-### 7. Snapshot 原子性、并发与删除
+### D07：Snapshot 原子性、并发与删除
 
 创建 TestCaseGenerationBatch 的事务内完成来源批次校验、eligible 集合选择、Snapshot / Item 创建，以及 AITask / TaskEvent / OutboxEvent / IdempotencyRecord 原子创建。
 
@@ -107,7 +107,7 @@ PR-07 前向 Migration 应为已有父表增加所需的候选键 / 复合唯一
 
 Batch 的来源身份列、Snapshot 的来源身份列、Item 的父关系列、Case 的来源归属列创建后不可改写；Batch / Item 的执行状态、时间、摘要，以及 Case 的 current-version 投影和软删除字段按各自 Service 规则更新。
 
-### 8. TestCase 内容 Schema 与业务校验
+### D08：TestCase 内容 Schema 与业务校验
 
 TestCase 内容为独立、版本化的 JSON 对象，不复用 TestPoint JSON Schema。P0 Schema 固定为：
 
@@ -123,11 +123,11 @@ Validator 为纯 Python 确定性 P0 组件。除上述结构外，还校验来�
 
 P0 校验摘要写入 GenerationItem 的 `validation_summary JSONB NOT NULL DEFAULT {}`，并聚合到 Batch.result_summary；不创建 ValidationRun 表。
 
-### 9. Batch 编号
+### D09：Batch 编号
 
 创建批次时先锁定来源 TestPointGenerationBatch 行，再在同一事务内分配 `MAX(batch_no) + 1`。唯一约束 `UNIQUE(source_test_point_batch_id, batch_no)` 是最终并发保护。不得使用无锁 MAX+1。
 
-### 10. API 与幂等
+### D10：API 与幂等
 
 保留现有 OpenAPI 资源路径，不新增 Snapshot CRUD。创建请求：
 
@@ -152,11 +152,11 @@ P0 校验摘要写入 GenerationItem 的 `validation_summary JSONB NOT NULL DEFA
 
 所有 Batch / Item / Case / Version 列表使用既有 page / page_size，默认 1 / 20，page_size 最大 100，按 created_at + id 稳定排序。
 
-### 11. 权限
+### D11：权限
 
 复用 0003 已存在的 `test_case.read`、`test_case.generate`、`test_case.update`。本次不新增权限码或权限 Migration。每次读写同时验证 membership、organization、project 和资源归属；不可见资源返回 404。export 权限虽已存在，但本次不实现导出。
 
-### 12. Worker / Outbox 边界
+### D12：Worker / Outbox 边界
 
 新增 `test_case_generation` Runtime / Executor / ResultWriter 注册，复用 AITask / Attempt / Outbox / Dispatcher / TaskEvent / Idempotency 既有实现。
 
