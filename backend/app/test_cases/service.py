@@ -317,12 +317,6 @@ class TestCaseGenerationService:
                 },
             )
 
-        model, provider, catalog, template, prompt = await self._resolve_execution_configuration(
-            organization_id=organization_id,
-            model_config_id=admission.model_config_id,
-            generation_profile=generation_profile,
-        )
-
         # Recheck after acquiring the source batch lock, matching the G6
         # create_batch idempotency pattern for same-source concurrent requests.
         replay = await self._existing_generation(
@@ -333,6 +327,12 @@ class TestCaseGenerationService:
         )
         if replay is not None:
             return replay
+
+        model, provider, catalog, template, prompt = await self._resolve_execution_configuration(
+            organization_id=organization_id,
+            model_config_id=admission.model_config_id,
+            generation_profile=generation_profile,
+        )
 
         session = self.repository.session
         now = datetime.now(UTC)
