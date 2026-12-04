@@ -1437,9 +1437,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     allocation_first_locked.set()
                                     await release_first_allocation.wait()
 
-                    first_allocator = asyncio.create_task(
-                        allocate_and_insert_batch(hold_lock=True)
-                    )
+                    first_allocator = asyncio.create_task(allocate_and_insert_batch(hold_lock=True))
                     await asyncio.wait_for(allocation_first_locked.wait(), timeout=5)
                     second_allocator = asyncio.create_task(allocate_and_insert_batch())
                     await asyncio.sleep(0.1)
