@@ -47,7 +47,7 @@ async def test_update_test_point_appends_immutable_user_version() -> None:
     )
     session = _SessionStub(current)
     content = {"title": "new", "steps": ["open"]}
-    result = await __TestPointAssetService(session).update_point(
+    result = await _TestPointAssetService(session).update_point(
         organization_id=organization_id,
         project_id=project_id,
         test_point_id=point_id,
