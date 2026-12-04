@@ -184,7 +184,6 @@ async def test_service_rejects_source_rule_mismatch_against_frozen_context() -> 
     assert result.rejected[0].reason_code == "SOURCE_RULE_MISMATCH"
 
 
-
 @pytest.mark.asyncio
 async def test_service_rejects_tampered_source_context_digest() -> None:
     service = _TestCaseGenerationService(
