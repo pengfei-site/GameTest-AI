@@ -47,6 +47,7 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
+from app.test_cases.execution import TestCaseTaskExecutor as _TestCaseTaskExecutor
 from app.test_cases.models import (
     TestCase as _TestCase,
 )
@@ -63,8 +64,9 @@ from app.test_cases.models import (
     TestPointSnapshot as _TestPointSnapshot,
 )
 from app.test_cases.repository import TestCaseGenerationRepository as _TestCaseGenerationRepository
-from app.test_cases.execution import TestCaseTaskExecutor as _TestCaseTaskExecutor
-from app.test_cases.result_writer import TestCaseTaskResultWriterRouter as _TestCaseTaskResultWriterRouter
+from app.test_cases.result_writer import (
+    TestCaseTaskResultWriterRouter as _TestCaseTaskResultWriterRouter,
+)
 from app.test_cases.service import TestCaseGenerationService as _TestCaseGenerationService
 from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExecutor
 from app.test_points.models import (
@@ -2408,9 +2410,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             lease_seconds=90,
             result_writer=g7_writer,
         )
-        g7_claim = await g7_worker.claim_one(
-            task_id=g7_task_id, task_type="test_case_generation"
-        )
+        g7_claim = await g7_worker.claim_one(task_id=g7_task_id, task_type="test_case_generation")
         assert g7_claim is not None
         g7_runtime = AITaskRuntime(
             g7_worker,
@@ -2461,19 +2461,27 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             assert g7_outbox is not None and g7_outbox.status == "dispatched"
             assert len(g7_attempts) == 1 and g7_attempts[0].status == "succeeded"
             assert [event.event_type for event in g7_events] == [
-                "task.queued", "task.started", "task.succeeded"
+                "task.queued",
+                "task.started",
+                "task.succeeded",
             ]
-            assert await session.scalar(
-                select(func.count()).select_from(_TestCase).where(
-                    _TestCase.test_case_generation_batch_id == g7_batch_id
+            assert (
+                await session.scalar(
+                    select(func.count())
+                    .select_from(_TestCase)
+                    .where(_TestCase.test_case_generation_batch_id == g7_batch_id)
                 )
-            ) == 0
-            assert await session.scalar(
-                select(func.count())
-                .select_from(_TestCaseVersion)
-                .join(_TestCase, _TestCase.id == _TestCaseVersion.test_case_id)
-                .where(_TestCase.test_case_generation_batch_id == g7_batch_id)
-            ) == 0
+                == 0
+            )
+            assert (
+                await session.scalar(
+                    select(func.count())
+                    .select_from(_TestCaseVersion)
+                    .join(_TestCase, _TestCase.id == _TestCaseVersion.test_case_id)
+                    .where(_TestCase.test_case_generation_batch_id == g7_batch_id)
+                )
+                == 0
+            )
         assert any(
             str(request["body"].get("model", "")) == "g6-s7-api-model"
             for request in provider_requests
