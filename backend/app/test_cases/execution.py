@@ -1,0 +1,185 @@
+from __future__ import annotations
+
+import json
+import re
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.ai_platform.provider_adapters import (
+    AIModelExecutionService,
+    ProviderAdapterRegistry,
+    ProviderExecutionError,
+    ProviderResponseError,
+)
+from app.ai_platform.secrets import SecretStore
+
+
+class TestCaseTaskExecutor:
+    """Generate one raw TestCase payload per immutable TestPoint snapshot.
+
+    Validation and asset persistence are deliberately deferred to G7-07/G7-08.
+    """
+
+    _VARIABLE = re.compile(r"{{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*}}")
+    _REQUIRED_FIELDS = (
+        "provider_config_id",
+        "provider_adapter_key",
+        "provider_base_url",
+        "model_code",
+        "prompt_text",
+        "prompt_version_id",
+        "context_snapshot",
+        "source_snapshots",
+    )
+
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        secret_store: SecretStore,
+        registry: ProviderAdapterRegistry | None = None,
+    ) -> None:
+        self.session_factory = session_factory
+        self.secret_store = secret_store
+        self.registry = registry or ProviderAdapterRegistry()
+
+    @staticmethod
+    def _json(value: object) -> str:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+    @classmethod
+    def _render_prompt(
+        cls,
+        template: str,
+        *,
+        execution_snapshot: dict[str, object],
+        source_snapshot: dict[str, object],
+    ) -> str:
+        context = execution_snapshot.get("context_snapshot")
+        options = execution_snapshot.get("options", {})
+        content = source_snapshot.get("content_snapshot")
+        values: dict[str, str] = {
+            "test_point": cls._json(content),
+            "test_point_snapshot": cls._json(source_snapshot),
+            "source_snapshot": cls._json(source_snapshot),
+            "context_snapshot": cls._json(context),
+            "requirement_context": cls._json(context),
+            "business_rules": cls._json(
+                context.get("business_rules", []) if isinstance(context, dict) else []
+            ),
+            "options": cls._json(options),
+            "generation_profile": str(execution_snapshot.get("generation_profile", "default")),
+            "snapshot_id": str(source_snapshot.get("snapshot_id", "")),
+            "point_key": str(source_snapshot.get("point_key", "")),
+            "context_sha256": str(execution_snapshot.get("context_sha256", "")),
+        }
+
+        def replace(match: re.Match[str]) -> str:
+            name = match.group(1)
+            if name not in values:
+                raise ProviderResponseError(
+                    f"Prompt contains an unsupported variable: {name}"
+                )
+            return values[name]
+
+        rendered = cls._VARIABLE.sub(replace, template)
+        if "{{" in rendered or "}}" in rendered:
+            raise ProviderResponseError("Prompt contains an invalid variable expression")
+        return rendered
+
+    async def execute(
+        self,
+        *,
+        organization_id: UUID,
+        execution_snapshot: dict[str, object],
+    ) -> dict[str, object]:
+        if execution_snapshot.get("business_type") != "test_case_generation":
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Task snapshot business_type is not test_case_generation",
+                retryable=False,
+            )
+        missing = [key for key in self._REQUIRED_FIELDS if key not in execution_snapshot]
+        if missing:
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Task execution snapshot is incomplete",
+                retryable=False,
+            )
+        prompt = execution_snapshot.get("prompt_text")
+        snapshots = execution_snapshot.get("source_snapshots")
+        if not isinstance(prompt, str) or not prompt.strip() or not isinstance(snapshots, list):
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Task prompt or source snapshots are invalid",
+                retryable=False,
+            )
+
+        results: list[dict[str, object]] = []
+        seen_ids: set[str] = set()
+        for source_snapshot in snapshots:
+            if not isinstance(source_snapshot, dict):
+                raise ProviderExecutionError(
+                    "AI_EXECUTION_SNAPSHOT_INVALID",
+                    "A source snapshot entry is invalid",
+                    retryable=False,
+                )
+            snapshot_id = source_snapshot.get("snapshot_id")
+            if not isinstance(snapshot_id, str) or not snapshot_id or snapshot_id in seen_ids:
+                raise ProviderExecutionError(
+                    "AI_EXECUTION_SNAPSHOT_INVALID",
+                    "Source snapshot identifiers must be present and unique",
+                    retryable=False,
+                )
+            seen_ids.add(snapshot_id)
+            rendered = self._render_prompt(
+                prompt,
+                execution_snapshot=execution_snapshot,
+                source_snapshot=source_snapshot,
+            )
+            messages: list[dict[str, object]] = [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a senior software test analyst. Generate test cases for the "
+                        "single supplied immutable TestPoint snapshot. Return exactly one JSON "
+                        "object conforming to the supplied output contract. Do not create or "
+                        "invent source identifiers. Return JSON only, without Markdown fences."
+                    ),
+                },
+                {"role": "user", "content": rendered},
+            ]
+            async with self.session_factory() as session:
+                completion = await AIModelExecutionService(
+                    session, self.secret_store, self.registry
+                ).complete_snapshot(
+                    organization_id=organization_id,
+                    execution_snapshot=execution_snapshot,
+                    messages=messages,
+                )
+            try:
+                raw_output = json.loads(completion.content)
+            except (json.JSONDecodeError, TypeError):
+                raise ProviderResponseError("AI model response is not valid JSON") from None
+            if not isinstance(raw_output, (dict, list)):
+                raise ProviderResponseError("AI model response must be a JSON object or array")
+            # Keep the provider payload unvalidated; G7-07 owns all business validation.
+            results.append(
+                {
+                    "snapshot_id": snapshot_id,
+                    "raw_output": raw_output,
+                    "raw_content": completion.content,
+                    "usage": completion.usage,
+                    "provider_request_id": completion.request_id,
+                    "finish_reason": completion.finish_reason,
+                }
+            )
+
+        return {
+            "business_type": "test_case_generation",
+            "batch_id": str(execution_snapshot.get("batch_id", "")),
+            "prompt_version_id": str(execution_snapshot.get("prompt_version_id", "")),
+            "model_config_id": str(execution_snapshot.get("model_config_id", "")),
+            "context_sha256": str(execution_snapshot.get("context_sha256", "")),
+            "snapshot_results": results,
+        }
