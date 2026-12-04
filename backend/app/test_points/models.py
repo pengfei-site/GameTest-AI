@@ -171,6 +171,13 @@ class TestPoint(Base):
     __tablename__ = "test_points"
     __table_args__ = (
         UniqueConstraint("id", "organization_id", "project_id", name="uq_test_points_scope"),
+        UniqueConstraint(
+            "id",
+            "generation_batch_id",
+            "organization_id",
+            "project_id",
+            name="uq_test_points_source_batch_scope",
+        ),
         UniqueConstraint("generation_batch_id", "point_key", name="uq_test_points_batch_point_key"),
         ForeignKeyConstraint(
             ["generation_batch_id", "organization_id", "project_id"],
