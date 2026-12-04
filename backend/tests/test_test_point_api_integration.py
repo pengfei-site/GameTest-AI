@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -365,9 +365,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
                 async with factory() as session:
                     generated_batch = await session.get(
-                        _TestPointGenerationBatch, generated_batch_id
+                        _TestPointGenerationBatch, UUID(generated_batch_id)
                     )
-                    generated_task = await session.get(AITask, generated_task_id)
+                    generated_task = await session.get(AITask, UUID(generated_task_id))
                     outbox = await session.scalar(
                         select(OutboxEvent).where(OutboxEvent.task_id == generated_task_id)
                     )
