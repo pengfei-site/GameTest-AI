@@ -11,6 +11,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_platform.config_service import provider_secret_aad
 from app.ai_platform.models import (
@@ -1374,7 +1375,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         await seed_session.commit()
 
                     async def append_g6_edit(
-                        edit_session: object, point: _TestPoint, version_no: int
+                        edit_session: AsyncSession, point: _TestPoint, version_no: int
                     ) -> _TestPointVersion:
                         content = dict(point.current_content)
                         content["title"] = f"Refund edit version {version_no}"
