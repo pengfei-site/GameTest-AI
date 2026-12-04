@@ -121,6 +121,23 @@ async def test_service_rejects_nonterminal_source_batch_status() -> None:
 
 
 @pytest.mark.asyncio
+async def test_service_rejects_tampered_source_context_digest() -> None:
+    batch = _batch()
+    batch.context_snapshot = {"business_rules": []}
+    service = _TestCaseGenerationService(_Repository(batch, []))  # type: ignore[arg-type]
+
+    with pytest.raises(HTTPException) as error:
+        await service.inspect_source(
+            organization_id=uuid4(),
+            project_id=uuid4(),
+            source_test_point_batch_id=uuid4(),
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail["code"] == "SOURCE_CONTEXT_INTEGRITY_FAILED"
+
+
+@pytest.mark.asyncio
 async def test_service_reports_inactive_point_and_projection_mismatch() -> None:
     inactive = _source(status="deleted")
     mismatched = _source()
