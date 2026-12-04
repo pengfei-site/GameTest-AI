@@ -98,6 +98,7 @@ def _batch(status: str = "succeeded") -> SimpleNamespace:
         analysis_id=uuid4(),
         document_id=uuid4(),
         document_version_id=uuid4(),
+        model_config_id=uuid4(),
         status=status,
         context_snapshot=snapshot,
         context_sha256=_sha256(snapshot),
