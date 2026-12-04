@@ -78,6 +78,24 @@ class TestPointGenerationBatch(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
+            [
+                "analysis_id",
+                "document_version_id",
+                "document_id",
+                "organization_id",
+                "project_id",
+            ],
+            [
+                "requirement_analyses.id",
+                "requirement_analyses.document_version_id",
+                "requirement_analyses.requirement_document_id",
+                "requirement_analyses.organization_id",
+                "requirement_analyses.project_id",
+            ],
+            name="fk_test_point_generation_batches_analysis_source_chain",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["ai_task_id", "organization_id"],
             ["ai_tasks.id", "ai_tasks.organization_id"],
             name="fk_test_point_generation_batches_ai_task_scope",
