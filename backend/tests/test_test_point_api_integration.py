@@ -1,0 +1,290 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete, select
+
+from app.ai_platform.models import AIModelConfig, AIProviderCatalog, AIProviderConfig, AITask, PromptTemplate, PromptVersion
+from app.core.config import Settings
+from app.identity.models import Membership, Organization, Role, User, UserSession
+from app.identity.service import hash_password
+from app.infrastructure.db.session import create_engine, create_session_factory
+from app.main import create_app
+from app.projects.models import Project
+from app.requirements.models import RequirementAnalysis, RequirementDocument, RequirementDocumentVersion, RequirementQuestion
+from app.test_points.models import TestPoint, TestPointGenerationBatch, TestPointVersion
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+    )
+
+
+@pytest.mark.asyncio
+async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow() -> None:
+    """验证真实 PostgreSQL 与 HTTP 下的 readiness、生成门禁、资产查询和版本化编辑闭环。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex
+    now = datetime.now(UTC)
+    user_id, organization_id, project_id = uuid4(), uuid4(), uuid4()
+    document_id, document_version_id, analysis_id, question_id = uuid4(), uuid4(), uuid4(), uuid4()
+    provider_id, model_id, template_id, prompt_version_id = uuid4(), uuid4(), uuid4(), uuid4()
+    task_id, batch_id, point_id, version_id = uuid4(), uuid4(), uuid4(), uuid4()
+    try:
+        async with factory() as session:
+            user = User(
+                id=user_id, email_normalized=f"g6-s7-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="G6 S7 API Integration", status="active", email_verified_at=now,
+            )
+            organization = Organization(
+                id=organization_id, name="G6 S7 API Org", slug=f"g6-s7-{suffix[:16]}"
+            )
+            session.add_all([user, organization])
+            await session.flush()
+            owner_role = (await session.execute(
+                select(Role).where(
+                    Role.code == "owner", Role.organization_id.is_(None), Role.is_system.is_(True)
+                )
+            )).scalar_one()
+            session.add(Membership(
+                organization_id=organization_id, user_id=user_id, role_id=owner_role.id,
+                status="active", joined_at=now,
+            ))
+            session.add_all([
+                Project(
+                    id=project_id, organization_id=organization_id, name="G6 S7 API Project",
+                    key=f"S7{suffix[:8].upper()}", created_by=user_id,
+                ),
+                RequirementDocument(
+                    id=document_id, organization_id=organization_id, project_id=project_id,
+                    title="API integration requirement", created_by=user_id,
+                ),
+            ])
+            await session.flush()
+            session.add(RequirementDocumentVersion(
+                id=document_version_id, organization_id=organization_id, project_id=project_id,
+                requirement_document_id=document_id, version_no=1,
+                extracted_text="A refund request can be submitted.", content_sha256="a" * 64,
+                parse_status="succeeded", created_by=user_id,
+            ))
+            catalog = (await session.execute(
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+            )).scalar_one()
+            session.add(AIProviderConfig(
+                id=provider_id, organization_id=organization_id,
+                provider_catalog_id=catalog.id, display_name="G6 S7 API Provider",
+                base_url="https://provider.example/v1",
+                credential_secret_ref="test-encrypted-secret-reference", created_by=user_id,
+            ))
+            await session.flush()
+            session.add_all([
+                AIModelConfig(
+                    id=model_id, organization_id=organization_id, provider_config_id=provider_id,
+                    model_code="g6-s7-api-model", display_name="G6 S7 API Model",
+                ),
+                PromptTemplate(
+                    id=template_id, organization_id=organization_id, code=f"g6-s7-{suffix[:12]}",
+                    name="G6 S7 TestPoint Prompt", business_type="test_point_generation",
+                ),
+            ])
+            await session.flush()
+            session.add(PromptVersion(
+                id=prompt_version_id, organization_id=organization_id,
+                prompt_template_id=template_id, version_no=1,
+                template_text="Generate test points for {{ requirement }}",
+                variables_schema={"type": "object"}, output_schema={"type": "object"},
+                created_by=user_id,
+            ))
+            await session.flush()
+            session.add(RequirementAnalysis(
+                id=analysis_id, organization_id=organization_id, project_id=project_id,
+                requirement_document_id=document_id, document_version_id=document_version_id,
+                revision_no=1, is_current=True, status="succeeded",
+                analysis_schema_version="1.0", analysis_result={"summary": "Refund submission"},
+                analysis_sha256="b" * 64, source_content_sha256="a" * 64,
+                model_config_id=model_id, prompt_version_id=prompt_version_id,
+                clarification_revision=0, created_by=user_id, finished_at=now,
+            ))
+            await session.flush()
+            point_content = {
+                "module": "Refund", "point_id": "TP-001", "requirement_id": "REQ-001",
+                "category": "positive", "title": "Submit refund",
+                "test_objective": "Verify a refund can be submitted",
+                "coverage_description": "Valid refund submission", "priority": "P1",
+                "source_rule": "A refund request can be submitted.",
+            }
+            session.add_all([
+                RequirementQuestion(
+                    id=question_id, organization_id=organization_id, project_id=project_id,
+                    analysis_id=analysis_id, question_no=1, question_key="Q-001",
+                    question_text="Can the same refund be submitted twice?",
+                    question_fingerprint="c" * 64,
+                ),
+                AITask(
+                    id=task_id, organization_id=organization_id, project_id=project_id,
+                    task_type="test_point_generation", status="succeeded",
+                    idempotency_key=f"g6-s7-seed-{suffix}", business_type="test_point_generation",
+                    business_id=batch_id, model_config_id=model_id,
+                    prompt_version_id=prompt_version_id,
+                    execution_snapshot={"business_type": "test_point_generation"},
+                    created_by=user_id, finished_at=now,
+                ),
+                TestPointGenerationBatch(
+                    id=batch_id, organization_id=organization_id, project_id=project_id,
+                    document_id=document_id, document_version_id=document_version_id,
+                    analysis_id=analysis_id, ai_task_id=task_id, batch_no=1, status="succeeded",
+                    clarification_revision=0, context_schema_version="1.0",
+                    context_snapshot={"analysis_id": str(analysis_id)}, context_sha256="d" * 64,
+                    prompt_version_id=prompt_version_id, model_config_id=model_id,
+                    requested_by=user_id, started_at=now, finished_at=now,
+                    result_summary={"generated_count": 1},
+                ),
+                TestPoint(
+                    id=point_id, organization_id=organization_id, project_id=project_id,
+                    generation_batch_id=batch_id, point_key="TP-001",
+                    current_version_id=version_id, current_version_no=1,
+                    current_content=point_content, status="active",
+                ),
+                TestPointVersion(
+                    id=version_id, organization_id=organization_id, project_id=project_id,
+                    test_point_id=point_id, version_no=1, content=point_content,
+                    content_sha256="e" * 64, change_source="generated", created_by=user_id,
+                ),
+            ])
+            await session.commit()
+
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={"email": f"g6-s7-{suffix}@example.com",
+                          "password": "Correct-Horse-Battery-12!"},
+                )
+                assert login.status_code == 200
+                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
+
+                readiness = await client.get(
+                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/generation-readiness",
+                    headers=headers,
+                )
+                assert readiness.status_code == 200
+                assert readiness.json()["data"]["can_generate_test_points"] is False
+                assert readiness.json()["data"]["blockers"][0]["code"] == "UNRESOLVED_QUESTIONS"
+
+                rejected = await client.post(
+                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
+                    headers={**headers, "Idempotency-Key": f"g6-s7-{suffix}"},
+                    json={"expected_clarification_revision": 0},
+                )
+                assert rejected.status_code == 409
+                assert rejected.json()["error"]["code"] == "UNRESOLVED_QUESTIONS"
+
+                batches = await client.get(
+                    f"/api/v1/projects/{project_id}/test-point-generation-batches",
+                    headers=headers,
+                )
+                assert batches.status_code == 200
+                assert any(row["id"] == str(batch_id) for row in batches.json()["data"])
+                batch_detail = await client.get(
+                    f"/api/v1/projects/{project_id}/test-point-generation-batches/{batch_id}",
+                    headers=headers,
+                )
+                assert batch_detail.status_code == 200
+                assert batch_detail.json()["data"]["context_sha256"] == "d" * 64
+
+                points = await client.get(
+                    f"/api/v1/projects/{project_id}/test-point-generation-batches/{batch_id}/test-points",
+                    headers=headers,
+                )
+                assert points.status_code == 200
+                assert points.json()["data"][0]["id"] == str(point_id)
+                point_detail = await client.get(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}", headers=headers
+                )
+                assert point_detail.status_code == 200
+                assert point_detail.json()["data"]["current_version_no"] == 1
+                versions = await client.get(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}/versions",
+                    headers=headers,
+                )
+                assert versions.status_code == 200
+                assert [row["version_no"] for row in versions.json()["data"]] == [1]
+
+                edited_content = {**point_content, "title": "Submit refund request"}
+                edited = await client.patch(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}",
+                    headers=headers,
+                    json={"expected_version_no": 1, "content": edited_content},
+                )
+                assert edited.status_code == 200
+                assert edited.json()["data"]["current_version_no"] == 2
+                assert edited.json()["data"]["content"]["title"] == "Submit refund request"
+
+                stale = await client.patch(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}",
+                    headers=headers,
+                    json={"expected_version_no": 1, "content": point_content},
+                )
+                assert stale.status_code == 409
+                assert stale.json()["error"]["code"] == "RESOURCE_VERSION_CONFLICT"
+                history = await client.get(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}/versions",
+                    headers=headers,
+                )
+                assert history.status_code == 200
+                assert [row["version_no"] for row in history.json()["data"]] == [2, 1]
+                assert history.json()["data"][0]["change_source"] == "user_edit"
+
+        async with factory() as session:
+            stored_point = await session.get(TestPoint, point_id)
+            assert stored_point is not None
+            assert stored_point.current_version_no == 2
+            assert stored_point.current_content["title"] == "Submit refund request"
+            assert await session.scalar(select(TestPointVersion.id).where(
+                TestPointVersion.test_point_id == point_id, TestPointVersion.version_no == 1
+            )) == version_id
+    finally:
+        async with factory() as session:
+            await session.execute(delete(TestPointVersion).where(
+                TestPointVersion.test_point_id == point_id
+            ))
+            await session.execute(delete(TestPoint).where(TestPoint.id == point_id))
+            await session.execute(delete(TestPointGenerationBatch).where(
+                TestPointGenerationBatch.id == batch_id
+            ))
+            await session.execute(delete(AITask).where(AITask.id == task_id))
+            await session.execute(delete(RequirementQuestion).where(
+                RequirementQuestion.id == question_id
+            ))
+            await session.execute(delete(RequirementAnalysis).where(
+                RequirementAnalysis.id == analysis_id
+            ))
+            await session.execute(delete(RequirementDocumentVersion).where(
+                RequirementDocumentVersion.id == document_version_id
+            ))
+            await session.execute(delete(RequirementDocument).where(
+                RequirementDocument.id == document_id
+            ))
+            await session.execute(delete(PromptVersion).where(
+                PromptVersion.id == prompt_version_id
+            ))
+            await session.execute(delete(PromptTemplate).where(PromptTemplate.id == template_id))
+            await session.execute(delete(AIModelConfig).where(AIModelConfig.id == model_id))
+            await session.execute(delete(AIProviderConfig).where(
+                AIProviderConfig.id == provider_id
+            ))
+            await session.execute(delete(UserSession).where(UserSession.user_id == user_id))
+            await session.execute(delete(Membership).where(Membership.user_id == user_id))
+            await session.execute(delete(Project).where(Project.id == project_id))
+            await session.execute(delete(Organization).where(Organization.id == organization_id))
+            await session.execute(delete(User).where(User.id == user_id))
+            await session.commit()
+        await engine.dispose()
