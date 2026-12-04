@@ -16,11 +16,8 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-def upgrade() -> None:
-    # Fail before DDL if legacy G6 rows do not satisfy the newly enforced
-    # analysis -> document version -> document source chain. Keep this as
-    # ordinary SELECTs so SQLAlchemy does not rewrite PostgreSQL dollar quotes.
-    connection = op.get_bind()
+def _preflight_legacy_source_chain(connection: sa.Connection) -> None:
+    """Reject legacy G6 batches whose analysis/document source chain is inconsistent."""
     invalid_count = connection.execute(
         sa.text(
             """
@@ -60,6 +57,11 @@ def upgrade() -> None:
             "the analysis/document source chain; sample batch IDs: "
             f"{', '.join(sample_batch_ids)}"
         )
+
+
+def upgrade() -> None:
+    # This must run before adding the new unique key and composite FK.
+    _preflight_legacy_source_chain(op.get_bind())
 
     # Add forward-only candidate keys and the missing same-source-chain FK.
     op.create_unique_constraint(
