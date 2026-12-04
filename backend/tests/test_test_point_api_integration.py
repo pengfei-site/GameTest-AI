@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, select
+from sqlalchemy import select
 
 from app.ai_platform.models import (
     AIModelConfig,
@@ -14,7 +14,7 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.core.config import Settings
-from app.identity.models import Membership, Organization, Role, User, UserSession
+from app.identity.models import Membership, Organization, Role, User
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
