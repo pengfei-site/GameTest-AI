@@ -66,6 +66,8 @@ def _result(batch: SimpleNamespace, items: list[SimpleNamespace]) -> dict[str, o
         "business_type": "test_case_generation",
         "batch_id": str(batch.id),
         "context_sha256": "frozen-context-sha",
+        "prompt_version_id": str(batch.prompt_version_id),
+        "model_config_id": str(batch.model_config_id),
         "snapshot_results": [
             {
                 "snapshot_id": str(item.test_point_snapshot_id),
