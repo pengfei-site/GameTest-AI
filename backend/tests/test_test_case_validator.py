@@ -59,7 +59,10 @@ def _print_test_point(nodeid: str) -> None:
 
 def test_valid_case_is_normalized_with_defaults_and_stable_key() -> None:
     """合法 TestCase 应补齐默认字段并按 Item 内顺序生成稳定 case_key。"""
-    nodeid = "tests/test_test_case_validator.py::test_valid_case_is_normalized_with_defaults_and_stable_key"
+    nodeid = (
+        "tests/test_test_case_validator.py::"
+        "test_valid_case_is_normalized_with_defaults_and_stable_key"
+    )
     _print_test_point(nodeid)
     report = _validate({"test_cases": [_case()]})
 
@@ -140,7 +143,10 @@ def test_snapshot_hash_mismatch_is_rejected() -> None:
 
 def test_snapshot_source_rule_must_match_frozen_business_rules() -> None:
     """来源 TestPoint 的 requirement_id 与 source_rule 必须匹配冻结 business_rules。"""
-    nodeid = "tests/test_test_case_validator.py::test_snapshot_source_rule_must_match_frozen_business_rules"
+    nodeid = (
+        "tests/test_test_case_validator.py::"
+        "test_snapshot_source_rule_must_match_frozen_business_rules"
+    )
     _print_test_point(nodeid)
     snapshot, context = _source()
     content = dict(snapshot["content_snapshot"])
