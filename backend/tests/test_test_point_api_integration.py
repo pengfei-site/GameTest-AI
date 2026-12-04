@@ -2369,7 +2369,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     source_test_point_batch_id=batch_id,
                     source_test_point_id=point_id,
                     source_test_point_version_id=version_id,
-                    point_key="TP-001",
+                    point_key=frozen_point_key,
                     content_snapshot=point_content,
                     content_sha256=frozen_source_sha,
                 )
