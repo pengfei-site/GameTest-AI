@@ -47,7 +47,7 @@ async def test_update_test_point_appends_immutable_user_version() -> None:
     )
     session = _SessionStub(current)
     content = {"title": "new", "steps": ["open"]}
-    result = await _TestPointAssetService(session).update_point(
+    result = await __TestPointAssetService(session).update_point(
         organization_id=organization_id,
         project_id=project_id,
         test_point_id=point_id,
@@ -84,7 +84,7 @@ async def test_update_test_point_rejects_stale_expected_version() -> None:
     session = _SessionStub(current)
 
     with pytest.raises(HTTPException) as exc_info:
-        await TestPointAssetService(session).update_point(
+        await _TestPointAssetService(session).update_point(
             organization_id=uuid4(),
             project_id=uuid4(),
             test_point_id=current.id,
@@ -106,7 +106,7 @@ async def test_update_test_point_hides_missing_or_deleted_resource() -> None:
     session = _SessionStub(None)
 
     with pytest.raises(HTTPException) as exc_info:
-        await TestPointAssetService(session).update_point(
+        await _TestPointAssetService(session).update_point(
             organization_id=uuid4(),
             project_id=uuid4(),
             test_point_id=uuid4(),
