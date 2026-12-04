@@ -12,9 +12,7 @@ from app.test_points.models import TestPoint, TestPointGenerationBatch, TestPoin
 
 
 def _content_sha256(content: dict[str, object]) -> str:
-    canonical = json.dumps(
-        content, ensure_ascii=False, sort_keys=True, separators=(",", ":")
-    )
+    canonical = json.dumps(content, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
