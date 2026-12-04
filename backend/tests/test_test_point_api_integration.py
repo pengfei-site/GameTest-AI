@@ -2374,7 +2374,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
         g7_writer = _TestCaseTaskResultWriterRouter()
         async with factory() as session:
-            with pytest.raises(RuntimeError, match="exactly one result per Snapshot"):
+            with pytest.raises(RuntimeError, match="duplicate Snapshot"):
                 async with session.begin():
                     task_row = await session.get(AITask, g7_task_id)
                     assert task_row is not None
