@@ -45,7 +45,8 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
-from app.test_cases.repository import TestCaseGenerationRepository\nfrom app.test_cases.models import (
+from app.test_cases.repository import TestCaseGenerationRepository
+from app.test_cases.models import (
     TestCase as _TestCase,
 )
 from app.test_cases.models import (
