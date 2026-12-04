@@ -188,7 +188,10 @@ class TestCaseContentValidator:
                     errors.append(
                         self._issue(
                             "CASE_STEP_UNKNOWN_FIELDS",
-                            f"test_cases[{index}].steps[{step_index - 1}] contains unsupported fields",
+                            (
+                                f"test_cases[{index}].steps[{step_index - 1}] "
+                                "contains unsupported fields"
+                            ),
                             index=index,
                             step_index=step_index,
                             fields=unknown_step_fields,
