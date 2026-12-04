@@ -1489,7 +1489,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 idempotency_key=g7_idempotency_key,
                                 generation_profile="default",
                                 options={},
-                                
                             )
                             g7_batch_id = created_g7_batch.id
                             g7_task_id = created_g7_task.id
@@ -1564,7 +1563,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 idempotency_key=g7_idempotency_key,
                                 generation_profile="default",
                                 options={},
-                                
                             )
                             assert replay_batch.id == g7_batch_id
                             assert replay_task.id == g7_task_id
@@ -1581,7 +1579,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     idempotency_key=g7_idempotency_key,
                                     generation_profile="default",
                                     options={"different": True},
-                                    
                                 )
                             assert idempotency_conflict.value.status_code == 409
                             assert idempotency_conflict.value.detail["code"] == (
