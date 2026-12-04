@@ -3,24 +3,20 @@ from __future__ import annotations
 from types import SimpleNamespace
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
 from app.test_cases.repository import TestCaseGenerationRepository
+from app.test_points.models import TestPoint, TestPointGenerationBatch
 from app.test_points.service import _sha256
 
 
 def test_source_point_query_locks_in_stable_uuid_order() -> None:
     statement = (
-        __import__("sqlalchemy")
-        .select(__import__("app.test_points.models", fromlist=["TestPoint"]).TestPoint)
-        .where(
-            __import__("app.test_points.models", fromlist=["TestPoint"]).TestPoint.generation_batch_id
-            == uuid4()
-        )
-        .order_by(__import__("app.test_points.models", fromlist=["TestPoint"]).TestPoint.id)
-        .with_for_update(
-            of=__import__("app.test_points.models", fromlist=["TestPoint"]).TestPoint
-        )
+        select(TestPoint)
+        .where(TestPoint.generation_batch_id == uuid4())
+        .order_by(TestPoint.id)
+        .with_for_update(of=TestPoint)
     )
 
     sql = str(statement.compile(dialect=postgresql.dialect()))
@@ -29,10 +25,6 @@ def test_source_point_query_locks_in_stable_uuid_order() -> None:
 
 
 def test_source_batch_query_is_scoped_and_row_locked() -> None:
-    from sqlalchemy import select
-
-    from app.test_points.models import TestPointGenerationBatch
-
     statement = (
         select(TestPointGenerationBatch)
         .where(
