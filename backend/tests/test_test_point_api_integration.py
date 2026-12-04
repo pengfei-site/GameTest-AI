@@ -1326,6 +1326,239 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     await asyncio.wait_for(editor_holder, timeout=5)
                     await asyncio.wait_for(g7_waiter, timeout=5)
 
+
+                    # End-to-end PostgreSQL snapshot consistency: the snapshot and
+                    # the competing G6-style version write use independent sessions.
+                    from types import SimpleNamespace
+
+                    snapshot_batch_ids = [uuid4(), uuid4()]
+                    snapshot_task_ids = [uuid4(), uuid4()]
+                    async with factory() as seed_session:
+                        for batch_no, snapshot_batch_id, snapshot_task_id in zip(
+                            (2, 3), snapshot_batch_ids, snapshot_task_ids, strict=True
+                        ):
+                            seed_session.add(
+                                AITask(
+                                    id=snapshot_task_id,
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    task_type="test_case_generation",
+                                    status="queued",
+                                    idempotency_key=f"g7-snapshot-race-{batch_no}-{suffix}",
+                                    business_type="test_case_generation",
+                                    business_id=snapshot_batch_id,
+                                    model_config_id=model_id,
+                                    prompt_version_id=prompt_version_id,
+                                    execution_snapshot={"business_type": "test_case_generation"},
+                                    created_by=user_id,
+                                )
+                            )
+                            await seed_session.flush()
+                            seed_session.add(
+                                _TestCaseGenerationBatch(
+                                    id=snapshot_batch_id,
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    document_id=document_id,
+                                    document_version_id=document_version_id,
+                                    analysis_id=analysis_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                    ai_task_id=snapshot_task_id,
+                                    batch_no=batch_no,
+                                    status="queued",
+                                    prompt_version_id=prompt_version_id,
+                                    model_config_id=model_id,
+                                    requested_by=user_id,
+                                )
+                            )
+                        await seed_session.commit()
+
+                    async def append_g6_edit(
+                        edit_session: object, point: _TestPoint, version_no: int
+                    ) -> _TestPointVersion:
+                        content = dict(point.current_content)
+                        content["title"] = f"Refund edit version {version_no}"
+                        digest = hashlib.sha256(
+                            json.dumps(
+                                content,
+                                ensure_ascii=False,
+                                sort_keys=True,
+                                separators=(",", ":"),
+                            ).encode("utf-8")
+                        ).hexdigest()
+                        version = _TestPointVersion(
+                            id=uuid4(),
+                            organization_id=organization_id,
+                            project_id=project_id,
+                            test_point_id=point.id,
+                            version_no=version_no,
+                            content=content,
+                            content_sha256=digest,
+                            change_source="user_edit",
+                            created_by=user_id,
+                        )
+                        edit_session.add(version)
+                        await edit_session.flush()
+                        point.current_version_id = version.id
+                        point.current_version_no = version_no
+                        point.current_content = content
+                        await edit_session.flush()
+                        return version
+
+                    # Race A: G7 owns the TestPoint lock first. The G6 edit must
+                    # wait; the committed Snapshot therefore references V1.
+                    async with factory() as g7_snapshot_session:
+                        async with g7_snapshot_session.begin():
+                            g7_batch = await g7_snapshot_session.get(
+                                _TestCaseGenerationBatch, snapshot_batch_ids[0]
+                            )
+                            assert g7_batch is not None
+                            repository = _TestCaseGenerationRepository(g7_snapshot_session)
+                            locked_batch = await repository.lock_source_batch(
+                                organization_id=organization_id,
+                                project_id=project_id,
+                                source_test_point_batch_id=generated_batch_uuid,
+                            )
+                            assert locked_batch is not None
+                            locked = await repository.lock_source_test_points(
+                                organization_id=organization_id,
+                                project_id=project_id,
+                                source_test_point_batch_id=generated_batch_uuid,
+                            )
+                            selected = next(
+                                row for row in locked if row.point.id == generated_points[0].id
+                            )
+                            assert selected.current_version is not None
+                            assert selected.current_version.version_no == 1
+                            source_dto = SimpleNamespace(
+                                test_point_id=selected.point.id,
+                                version_id=selected.current_version.id,
+                                point_key=selected.point.point_key,
+                                content_snapshot=selected.current_version.content,
+                                content_sha256=selected.current_version.content_sha256,
+                            )
+                            snapshots = await repository.create_source_snapshots(
+                                test_case_generation_batch=g7_batch,
+                                eligible_points=[source_dto],
+                            )
+                            assert snapshots[0].source_test_point_version_id == generated_version.id
+
+                            async def g6_edit_waiting_for_snapshot() -> None:
+                                async with factory() as editor_session:
+                                    async with editor_session.begin():
+                                        point = await editor_session.scalar(
+                                            select(_TestPoint)
+                                            .where(_TestPoint.id == generated_points[0].id)
+                                            .with_for_update()
+                                        )
+                                        assert point is not None
+                                        await append_g6_edit(editor_session, point, 2)
+
+                            edit_waiter = asyncio.create_task(g6_edit_waiting_for_snapshot())
+                            await asyncio.sleep(0.1)
+                            assert not edit_waiter.done(), (
+                                "G6 edit must wait until G7 Snapshot transaction commits"
+                            )
+                    await asyncio.wait_for(edit_waiter, timeout=5)
+                    async with factory() as verify_session:
+                        snapshot = await verify_session.scalar(
+                            select(_TestPointSnapshot).where(
+                                _TestPointSnapshot.test_case_generation_batch_id
+                                == snapshot_batch_ids[0]
+                            )
+                        )
+                        point_after_edit = await verify_session.get(
+                            _TestPoint, generated_points[0].id
+                        )
+                        assert snapshot is not None
+                        assert snapshot.source_test_point_version_id == generated_version.id
+                        assert point_after_edit is not None
+                        assert point_after_edit.current_version_no == 2
+
+                    # Race B: G6 commits V3 while holding the row lock first.
+                    # G7 waits, then selects V3 and snapshots that exact version.
+                    editor_locked_for_v3 = asyncio.Event()
+                    release_editor_v3 = asyncio.Event()
+
+                    async def g6_edit_holding_before_snapshot() -> None:
+                        async with factory() as editor_session:
+                            async with editor_session.begin():
+                                point = await editor_session.scalar(
+                                    select(_TestPoint)
+                                    .where(_TestPoint.id == generated_points[0].id)
+                                    .with_for_update()
+                                )
+                                assert point is not None
+                                await append_g6_edit(editor_session, point, 3)
+                                editor_locked_for_v3.set()
+                                await release_editor_v3.wait()
+
+                    async def g7_snapshot_after_g6_commit() -> None:
+                        async with factory() as g7_session:
+                            async with g7_session.begin():
+                                g7_batch = await g7_session.get(
+                                    _TestCaseGenerationBatch, snapshot_batch_ids[1]
+                                )
+                                assert g7_batch is not None
+                                repository = _TestCaseGenerationRepository(g7_session)
+                                locked_batch = await repository.lock_source_batch(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                )
+                                assert locked_batch is not None
+                                locked = await repository.lock_source_test_points(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                )
+                                selected = next(
+                                    row for row in locked if row.point.id == generated_points[0].id
+                                )
+                                assert selected.current_version is not None
+                                assert selected.current_version.version_no == 3
+                                snapshot_rows = await repository.create_source_snapshots(
+                                    test_case_generation_batch=g7_batch,
+                                    eligible_points=[
+                                        SimpleNamespace(
+                                            test_point_id=selected.point.id,
+                                            version_id=selected.current_version.id,
+                                            point_key=selected.point.point_key,
+                                            content_snapshot=selected.current_version.content,
+                                            content_sha256=selected.current_version.content_sha256,
+                                        )
+                                    ],
+                                )
+                                assert snapshot_rows[0].source_test_point_version_id == (
+                                    selected.current_version.id
+                                )
+
+                    editor_v3 = asyncio.create_task(g6_edit_holding_before_snapshot())
+                    await asyncio.wait_for(editor_locked_for_v3.wait(), timeout=5)
+                    g7_v3_waiter = asyncio.create_task(g7_snapshot_after_g6_commit())
+                    await asyncio.sleep(0.1)
+                    assert not g7_v3_waiter.done(), (
+                        "G7 Snapshot must wait while G6 holds the TestPoint row lock"
+                    )
+                    release_editor_v3.set()
+                    await asyncio.wait_for(editor_v3, timeout=5)
+                    await asyncio.wait_for(g7_v3_waiter, timeout=5)
+                    async with factory() as verify_session:
+                        snapshot = await verify_session.scalar(
+                            select(_TestPointSnapshot).where(
+                                _TestPointSnapshot.test_case_generation_batch_id
+                                == snapshot_batch_ids[1]
+                            )
+                        )
+                        assert snapshot is not None
+                        assert snapshot.source_test_point_version_id != generated_version.id
+                        snapshotted_version = await verify_session.get(
+                            _TestPointVersion, snapshot.source_test_point_version_id
+                        )
+                        assert snapshotted_version is not None
+                        assert snapshotted_version.version_no == 3
+                        assert snapshot.content_snapshot == snapshotted_version.content
+
                     generated_version_id = generated_version.id
                     original_version_content = generated_version.content
                     original_version_hash = generated_version.content_sha256
