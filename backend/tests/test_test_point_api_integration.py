@@ -60,7 +60,7 @@ from app.test_cases.models import (
 from app.test_cases.models import (
     TestPointSnapshot as _TestPointSnapshot,
 )
-from app.test_cases.repository import TestCaseGenerationRepository as _TestCaseGenerationRepository
+from app.test_cases.repository import TestCaseGenerationRepository as _TestCaseGenerationRepository as _TestCaseGenerationRepository
 from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExecutor
 from app.test_points.models import (
     TestPoint as _TestPoint,
@@ -1243,7 +1243,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     # G7 locks the source batch and TestPoint; a G6-style editor must wait.
                     async with factory() as g7_lock_session:
                         async with g7_lock_session.begin():
-                            g7_repository = _TestCaseGenerationRepository(g7_lock_session)
+                            g7_repository = __TestCaseGenerationRepository(g7_lock_session)
                             locked_source_batch = await g7_repository.lock_source_batch(
                                 organization_id=organization_id,
                                 project_id=project_id,
@@ -1302,7 +1302,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     async def g7_waiting_for_editor() -> None:
                         async with factory() as g7_session:
                             async with g7_session.begin():
-                                repository = _TestCaseGenerationRepository(g7_session)
+                                repository = __TestCaseGenerationRepository(g7_session)
                                 source_batch = await repository.lock_source_batch(
                                     organization_id=organization_id,
                                     project_id=project_id,
