@@ -160,7 +160,8 @@ P0 校验摘要写入 GenerationItem 的 `validation_summary JSONB NOT NULL DEFA
 
 新增 `test_case_generation` Runtime / Executor / ResultWriter 注册，复用 AITask / Attempt / Outbox / Dispatcher / TaskEvent / Idempotency 既有实现。
 
-- AITask.execution_snapshot 固定 Batch ID、Snapshot IDs 与 SHA、generation_profile、options 及必要的非敏感配置引用。
+- AITask.execution_snapshot 固定 Batch ID、source_test_point_batch_id、该来源批次的 context_sha256、Snapshot IDs 与 SHA、generation_profile、options 及必要的非敏感配置引用。
+- Worker 通过 source_test_point_batch_id 读取不可变的 G6 context_snapshot，复算并核对 context_sha256 后使用其中冻结的 business_rules；不得读取当前 Analysis / 最新澄清状态替代它。
 - Worker 从 Snapshot 读取冻结内容，不读取 TestPoint 当前内容替代 Snapshot。
 - Provider 网络请求在 DB 事务之外；Item / Case / Version / Batch 汇总与 Attempt 终态 / TaskEvent 按既有 ResultWriter 事务边界提交。
 - 每个 Item 独立持久化结果；重复投递、Attempt 恢复不能重复创建 Case / Version。
