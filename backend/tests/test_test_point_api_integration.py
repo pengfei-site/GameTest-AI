@@ -1719,6 +1719,14 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     # Zero eligible points must reject before claiming the key
                     # or writing any G7 / G5 resource rows.
                     zero_eligible_key = f"g7-zero-eligible-{suffix}"
+                    async with factory() as zero_baseline_session:
+                        latest_batch_no_before_zero_eligible = await zero_baseline_session.scalar(
+                            select(func.max(_TestCaseGenerationBatch.batch_no)).where(
+                                _TestCaseGenerationBatch.source_test_point_batch_id
+                                == generated_batch_uuid,
+                                _TestCaseGenerationBatch.organization_id == organization_id,
+                            )
+                        )
                     async with factory() as inactive_session:
                         await inactive_session.execute(
                             update(_TestPoint)
@@ -1746,18 +1754,15 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             assert no_eligible.value.status_code == 422
                             assert no_eligible.value.detail["code"] == ("NO_ELIGIBLE_TEST_POINTS")
                     async with factory() as zero_verify_session:
-                        assert (
-                            await zero_verify_session.scalar(
-                                select(_TestCaseGenerationBatch.id)
-                                .where(
-                                    _TestCaseGenerationBatch.source_test_point_batch_id
-                                    == generated_batch_uuid,
-                                    _TestCaseGenerationBatch.organization_id == organization_id,
-                                )
-                                .order_by(_TestCaseGenerationBatch.batch_no.desc())
-                                .limit(1)
+                        latest_batch_no_after_zero_eligible = await zero_verify_session.scalar(
+                            select(func.max(_TestCaseGenerationBatch.batch_no)).where(
+                                _TestCaseGenerationBatch.source_test_point_batch_id
+                                == generated_batch_uuid,
+                                _TestCaseGenerationBatch.organization_id == organization_id,
                             )
-                            is not None
+                        )
+                        assert latest_batch_no_after_zero_eligible == (
+                            latest_batch_no_before_zero_eligible
                         )
                         assert (
                             await zero_verify_session.scalar(
