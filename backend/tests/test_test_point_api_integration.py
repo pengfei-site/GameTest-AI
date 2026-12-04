@@ -1813,8 +1813,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         json={},
                     )
                     assert g7_api_replay.status_code == 202
-                    assert g7_api_replay.json()["data"]["resource_id"] == (
-                        g7_api_data["resource_id"]
+                    assert (
+                        g7_api_replay.json()["data"]["resource_id"] == (g7_api_data["resource_id"])
                     )
                     g7_api_invalid = await client.post(
                         g7_api_url,
