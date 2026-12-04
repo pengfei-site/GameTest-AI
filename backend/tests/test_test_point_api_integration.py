@@ -545,6 +545,25 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert len(records) == 2 + int(generation_response.status_code == 202)
                     assert len({record.idempotency_key for record in records}) == len(records)
                     resource_ids = {record.resource_id for record in records}
+                    all_key_tasks = list(
+                        (
+                            await session.scalars(
+                                select(AITask).where(
+                                    AITask.organization_id == organization_id,
+                                    AITask.created_by == user_id,
+                                    AITask.idempotency_key.in_(
+                                        [
+                                            concurrent_same_key,
+                                            concurrent_mismatch_key,
+                                            competing_generation_key,
+                                        ]
+                                    ),
+                                    AITask.business_type == "test_point_generation",
+                                )
+                            )
+                        ).all()
+                    )
+                    assert len(all_key_tasks) == len(resource_ids)
                     concurrent_batches = list(
                         (
                             await session.scalars(
