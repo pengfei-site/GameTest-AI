@@ -1523,7 +1523,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert persisted_g7_task is not None
                         assert len(g7_snapshots) == len(g7_items) == 1
                         assert g7_outbox is not None and g7_outbox.status == "pending"
-                        assert g7_task_event is not None and g7_task_event.event_type == "task.queued"
+                        assert (
+                            g7_task_event is not None and g7_task_event.event_type == "task.queued"
+                        )
                         assert g7_idempotency is not None
                         assert g7_idempotency.resource_id == g7_batch_id
                         assert persisted_g7_task.progress_total == 1
@@ -1581,21 +1583,19 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     with pytest.raises(RuntimeError, match="force G7 transaction rollback"):
                         async with factory() as rollback_session:
                             async with rollback_session.begin():
-                                rollback_batch, rollback_task = (
-                                    await _TestCaseGenerationService(
-                                        _TestCaseGenerationRepository(rollback_session)
-                                    ).create_batch(
-                                        organization_id=organization_id,
-                                        project_id=project_id,
-                                        source_test_point_batch_id=generated_batch_uuid,
-                                        actor_user_id=user_id,
-                                        idempotency_key=rollback_key,
-                                        generation_profile="default",
-                                        options={"rollback": True},
-                                        model_config_id=model_id,
-                                        prompt_version_id=prompt_version_id,
-                                        execution_snapshot={},
-                                    )
+                                rollback_batch, rollback_task = await _TestCaseGenerationService(
+                                    _TestCaseGenerationRepository(rollback_session)
+                                ).create_batch(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                    actor_user_id=user_id,
+                                    idempotency_key=rollback_key,
+                                    generation_profile="default",
+                                    options={"rollback": True},
+                                    model_config_id=model_id,
+                                    prompt_version_id=prompt_version_id,
+                                    execution_snapshot={},
                                 )
                                 rollback_batch_id = rollback_batch.id
                                 rollback_task_id = rollback_task.id
