@@ -198,14 +198,12 @@ class TestCaseGenerationService:
         if validation.get("passed") is not True:
             errors = validation.get("errors")
             first_error = errors[0] if isinstance(errors, list) and errors else {}
-            code = (
-                first_error.get("code")
-                if isinstance(first_error, dict) and isinstance(first_error.get("code"), str)
-                else "TEST_POINT_VALIDATION_FAILED"
-            )
+            raw_code = first_error.get("code") if isinstance(first_error, dict) else None
+            raw_message = first_error.get("message") if isinstance(first_error, dict) else None
+            code = raw_code if isinstance(raw_code, str) else "TEST_POINT_VALIDATION_FAILED"
             message = (
-                first_error.get("message")
-                if isinstance(first_error, dict) and isinstance(first_error.get("message"), str)
+                raw_message
+                if isinstance(raw_message, str)
                 else "The TestPoint failed the frozen G6 content validator"
             )
             return reject(code, message)
