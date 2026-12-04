@@ -535,7 +535,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         prompt_version_id
                     )
                     assert generated_task.execution_snapshot["prompt_text"] == (
-                        "Generate test points for {{ requirement }}"
+                        "Generate test points for {{ requirement_context }}"
                     )
                     assert outbox.organization_id == organization_id
                     assert outbox.event_type == "task.queued"
