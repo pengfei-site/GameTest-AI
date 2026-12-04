@@ -1,3 +1,6 @@
+import runpy
+
+import pytest
 from sqlalchemy import bindparam, text
 
 from app.core.config import Settings
@@ -115,5 +118,83 @@ async def test_g7_postgresql_migration_installs_source_constraints_and_guards() 
             )
             installed_triggers = {row.tgname for row in trigger_result}
             assert set(trigger_names).issubset(installed_triggers)
+    finally:
+        await engine.dispose()
+
+
+async def test_db14_legacy_preflight_accepts_valid_rows_and_rejects_mismatched_history() -> None:
+    """真实 PostgreSQL 验证 DB-14 历史来源链 preflight 的成功与拒绝分支。"""
+    migration = runpy.run_path("alembic/versions/0014_test_cases.py")
+    preflight = migration["_preflight_legacy_source_chain"]
+    engine = create_engine(_settings())
+    try:
+        async with engine.connect() as connection:
+            async def exercise(sync_connection: object) -> None:
+                sync_connection.exec_driver_sql(
+                    """
+                    CREATE TEMP TABLE requirement_analyses (
+                        id UUID PRIMARY KEY,
+                        document_version_id UUID NOT NULL,
+                        requirement_document_id UUID NOT NULL,
+                        organization_id UUID NOT NULL,
+                        project_id UUID NOT NULL
+                    )
+                    """
+                )
+                sync_connection.exec_driver_sql(
+                    """
+                    CREATE TEMP TABLE test_point_generation_batches (
+                        id UUID PRIMARY KEY,
+                        analysis_id UUID NOT NULL,
+                        document_version_id UUID NOT NULL,
+                        document_id UUID NOT NULL,
+                        organization_id UUID NOT NULL,
+                        project_id UUID NOT NULL
+                    )
+                    """
+                )
+                sync_connection.exec_driver_sql(
+                    """
+                    INSERT INTO requirement_analyses
+                    VALUES (
+                        '10000000-0000-0000-0000-000000000001',
+                        '20000000-0000-0000-0000-000000000001',
+                        '30000000-0000-0000-0000-000000000001',
+                        '40000000-0000-0000-0000-000000000001',
+                        '50000000-0000-0000-0000-000000000001'
+                    )
+                    """
+                )
+                sync_connection.exec_driver_sql(
+                    """
+                    INSERT INTO test_point_generation_batches
+                    VALUES (
+                        '60000000-0000-0000-0000-000000000001',
+                        '10000000-0000-0000-0000-000000000001',
+                        '20000000-0000-0000-0000-000000000001',
+                        '30000000-0000-0000-0000-000000000001',
+                        '40000000-0000-0000-0000-000000000001',
+                        '50000000-0000-0000-0000-000000000001'
+                    )
+                    """
+                )
+                preflight(sync_connection)
+                sync_connection.exec_driver_sql(
+                    """
+                    INSERT INTO test_point_generation_batches
+                    VALUES (
+                        '60000000-0000-0000-0000-000000000002',
+                        '10000000-0000-0000-0000-000000000001',
+                        '20000000-0000-0000-0000-000000000099',
+                        '30000000-0000-0000-0000-000000000001',
+                        '40000000-0000-0000-0000-000000000001',
+                        '50000000-0000-0000-0000-000000000001'
+                    )
+                    """
+                )
+                with pytest.raises(RuntimeError, match="60000000-0000-0000-0000-000000000002"):
+                    preflight(sync_connection)
+
+            await connection.run_sync(exercise)
     finally:
         await engine.dispose()
