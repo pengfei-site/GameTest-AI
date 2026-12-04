@@ -780,7 +780,7 @@ paths:
           description: Immutable test point versions
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+              schema: {$ref: "#/components/schemas/TestPointVersionListEnvelope"}
   /projects/{project_id}/test-points/{test_point_id}/validation-runs:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -1461,12 +1461,16 @@ components:
         change_summary: {type: [string, "null"]}
     TestPoint:
       type: object
-      required: [id, generation_batch_id, current_version_no, content]
+      required: [id, generation_batch_id, point_key, current_version_no, content, status, created_at, updated_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
         generation_batch_id: {$ref: "#/components/schemas/UUID"}
+        point_key: {type: string, minLength: 1, maxLength: 80}
         current_version_no: {type: integer, minimum: 1}
         content: {type: object, additionalProperties: true}
+        status: {type: string, enum: [active, deleted]}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
     SingleTestPointEnvelope:
       type: object
       required: [data, meta]
@@ -1478,6 +1482,25 @@ components:
       required: [data, meta]
       properties:
         data: {type: array, items: {$ref: "#/components/schemas/TestPoint"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TestPointVersion:
+      type: object
+      required: [id, test_point_id, version_no, content, content_sha256, change_source, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        test_point_id: {$ref: "#/components/schemas/UUID"}
+        version_no: {type: integer, minimum: 1}
+        content: {type: object, additionalProperties: true}
+        content_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        change_source: {type: string, enum: [generated, user_edit, system_update]}
+        change_summary: {type: [string, "null"]}
+        created_by: {type: [string, "null"], format: uuid}
+        created_at: {type: string, format: date-time}
+    TestPointVersionListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/TestPointVersion"}}
         meta: {$ref: "#/components/schemas/Meta"}
     Task:
       type: object
