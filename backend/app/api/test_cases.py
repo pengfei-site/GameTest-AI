@@ -35,7 +35,7 @@ class TestCaseGenerationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     generation_profile: str = Field(
-        default="default", min_length=1, max_length=60, pattern=r"^\\S(?:.*\\S)?$"
+        default="default", min_length=1, max_length=60, pattern=r"^\S(?:.*\S)?$"
     )
     options: TestCaseGenerationOptions = Field(default_factory=TestCaseGenerationOptions)
     selection: TestCaseGenerationSelection = Field(default_factory=TestCaseGenerationSelection)
