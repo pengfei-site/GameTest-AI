@@ -63,6 +63,8 @@ from app.test_cases.models import (
     TestPointSnapshot as _TestPointSnapshot,
 )
 from app.test_cases.repository import TestCaseGenerationRepository as _TestCaseGenerationRepository
+from app.test_cases.execution import TestCaseTaskExecutor as _TestCaseTaskExecutor
+from app.test_cases.result_writer import TestCaseTaskResultWriterRouter as _TestCaseTaskResultWriterRouter
 from app.test_cases.service import TestCaseGenerationService as _TestCaseGenerationService
 from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExecutor
 from app.test_points.models import (
@@ -2238,6 +2240,245 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 == version_id
             )
+
+        # G7-06 real PostgreSQL Writer + dedicated Worker Runtime acceptance.
+        g7_batch_id, g7_task_id = uuid4(), uuid4()
+        g7_snapshot_id, g7_item_id = uuid4(), uuid4()
+        canonical_source = json.dumps(
+            point_content, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        frozen_source_sha = hashlib.sha256(canonical_source.encode("utf-8")).hexdigest()
+        g7_execution_snapshot = {
+            "model_config_id": str(model_id),
+            "model_code": "g6-s7-api-model",
+            "model_parameters": {},
+            "model_capabilities": {},
+            "provider_config_id": str(provider_id),
+            "provider_adapter_key": "openai_compatible",
+            "provider_base_url": provider_base_url,
+            "prompt_template_id": str(g7_template_id),
+            "prompt_code": "default",
+            "prompt_business_type": "test_case_generation",
+            "prompt_version_id": str(g7_prompt_version_id),
+            "prompt_version_no": 1,
+            "prompt_text": "Generate test cases from frozen TestPoint snapshots",
+            "prompt_variables_schema": {"type": "object"},
+            "prompt_output_schema": {"type": "object"},
+            "business_type": "test_case_generation",
+            "project_id": str(project_id),
+            "source_test_point_batch_id": str(batch_id),
+            "source_analysis_id": str(analysis_id),
+            "source_document_id": str(document_id),
+            "source_document_version_id": str(document_version_id),
+            "source_context_sha256": "d" * 64,
+            "context_snapshot": {"analysis_id": str(analysis_id)},
+            "context_sha256": "d" * 64,
+            "batch_id": str(g7_batch_id),
+            "analysis_id": str(analysis_id),
+            "generation_profile": "default",
+            "options": {},
+            "source_snapshots": [
+                {
+                    "snapshot_id": str(g7_snapshot_id),
+                    "source_test_point_id": str(point_id),
+                    "source_test_point_version_id": str(version_id),
+                    "point_key": "TP-001",
+                    "content_sha256": frozen_source_sha,
+                }
+            ],
+        }
+        async with factory() as session:
+            session.add(
+                AITask(
+                    id=g7_task_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    task_type="test_case_generation",
+                    status="queued",
+                    idempotency_key=f"g7-runtime-{suffix}",
+                    business_type="test_case_generation",
+                    business_id=g7_batch_id,
+                    model_config_id=model_id,
+                    prompt_version_id=g7_prompt_version_id,
+                    execution_snapshot=g7_execution_snapshot,
+                    created_by=user_id,
+                    progress_total=1,
+                )
+            )
+            await session.flush()
+            session.add(
+                _TestCaseGenerationBatch(
+                    id=g7_batch_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    document_id=document_id,
+                    document_version_id=document_version_id,
+                    analysis_id=analysis_id,
+                    source_test_point_batch_id=batch_id,
+                    ai_task_id=g7_task_id,
+                    batch_no=2,
+                    status="queued",
+                    prompt_version_id=g7_prompt_version_id,
+                    model_config_id=model_id,
+                    requested_by=user_id,
+                )
+            )
+            await session.flush()
+            session.add(
+                _TestPointSnapshot(
+                    id=g7_snapshot_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    test_case_generation_batch_id=g7_batch_id,
+                    source_test_point_batch_id=batch_id,
+                    source_test_point_id=point_id,
+                    source_test_point_version_id=version_id,
+                    point_key="TP-001",
+                    content_snapshot=point_content,
+                    content_sha256=frozen_source_sha,
+                )
+            )
+            await session.flush()
+            session.add(
+                _TestCaseGenerationItem(
+                    id=g7_item_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    test_case_generation_batch_id=g7_batch_id,
+                    test_point_snapshot_id=g7_snapshot_id,
+                    status="queued",
+                    generated_count=0,
+                    validation_summary={},
+                )
+            )
+            session.add_all(
+                [
+                    OutboxEvent(
+                        organization_id=organization_id,
+                        task_id=g7_task_id,
+                        event_type="task.queued",
+                        payload={"task_id": str(g7_task_id)},
+                        status="pending",
+                    ),
+                    AITaskEvent(
+                        task_id=g7_task_id,
+                        sequence_no=1,
+                        event_type="task.queued",
+                        payload={"business_type": "test_case_generation"},
+                    ),
+                ]
+            )
+            await session.commit()
+
+        g7_writer = _TestCaseTaskResultWriterRouter()
+        async with factory() as session:
+            with pytest.raises(RuntimeError, match="exactly one result per Snapshot"):
+                async with session.begin():
+                    task_row = await session.get(AITask, g7_task_id)
+                    assert task_row is not None
+                    malformed_result = {
+                        "business_type": "test_case_generation",
+                        "batch_id": str(g7_batch_id),
+                        "context_sha256": "d" * 64,
+                        "prompt_version_id": str(g7_prompt_version_id),
+                        "model_config_id": str(model_id),
+                        "snapshot_results": [
+                            {"snapshot_id": str(g7_snapshot_id), "raw_output": {"n": 1}},
+                            {"snapshot_id": str(g7_snapshot_id), "raw_output": {"n": 2}},
+                        ],
+                    }
+                    await g7_writer.apply(
+                        session, task_row, outcome="succeeded", result=malformed_result
+                    )
+        async with factory() as session:
+            persisted_item = await session.get(_TestCaseGenerationItem, g7_item_id)
+            assert persisted_item is not None
+            assert persisted_item.validation_summary == {}
+            assert persisted_item.status == "queued"
+
+        g7_dispatcher = OutboxDispatcher(
+            factory,
+            PostgresNotifyPublisher(factory),
+            result_writer=g7_writer,
+        )
+        assert await g7_dispatcher.dispatch_once(batch_size=100) >= 1
+        g7_worker = AITaskWorker(
+            factory,
+            worker_id=f"g7-runtime-{suffix[:12]}",
+            lease_seconds=90,
+            result_writer=g7_writer,
+        )
+        g7_claim = await g7_worker.claim_one(
+            task_id=g7_task_id, task_type="test_case_generation"
+        )
+        assert g7_claim is not None
+        g7_runtime = AITaskRuntime(
+            g7_worker,
+            _TestCaseTaskExecutor(factory, secret_store),
+            factory,
+            poll_interval_seconds=0.05,
+            heartbeat_interval_seconds=30,
+            task_type="test_case_generation",
+        )
+        await g7_runtime._process(*g7_claim)
+
+        async with factory() as session:
+            g7_task = await session.get(AITask, g7_task_id)
+            g7_batch = await session.get(_TestCaseGenerationBatch, g7_batch_id)
+            g7_item = await session.get(_TestCaseGenerationItem, g7_item_id)
+            g7_outbox = await session.scalar(
+                select(OutboxEvent).where(OutboxEvent.task_id == g7_task_id)
+            )
+            g7_attempts = list(
+                (
+                    await session.scalars(
+                        select(AITaskAttempt).where(AITaskAttempt.task_id == g7_task_id)
+                    )
+                ).all()
+            )
+            g7_events = list(
+                (
+                    await session.scalars(
+                        select(AITaskEvent)
+                        .where(AITaskEvent.task_id == g7_task_id)
+                        .order_by(AITaskEvent.sequence_no)
+                    )
+                ).all()
+            )
+            assert g7_task is not None and g7_task.status == "succeeded"
+            assert g7_batch is not None and g7_batch.status == "running"
+            assert g7_item is not None and g7_item.status == "running"
+            assert g7_item.generated_count == 0
+            assert g7_item.validation_summary["stage"] == "raw_pending_validation"
+            assert g7_item.validation_summary["raw_output"] == provider_collection
+            assert g7_item.validation_summary["raw_content"] == json.dumps(
+                provider_collection, ensure_ascii=False
+            )
+            assert g7_item.validation_summary["snapshot_id"] == str(g7_snapshot_id)
+            assert g7_item.validation_summary["context_sha256"] == "d" * 64
+            assert g7_item.validation_summary["prompt_version_id"] == str(g7_prompt_version_id)
+            assert g7_item.validation_summary["model_config_id"] == str(model_id)
+            assert g7_outbox is not None and g7_outbox.status == "dispatched"
+            assert len(g7_attempts) == 1 and g7_attempts[0].status == "succeeded"
+            assert [event.event_type for event in g7_events] == [
+                "task.queued", "task.started", "task.succeeded"
+            ]
+            assert await session.scalar(
+                select(func.count()).select_from(_TestCase).where(
+                    _TestCase.test_case_generation_batch_id == g7_batch_id
+                )
+            ) == 0
+            assert await session.scalar(
+                select(func.count())
+                .select_from(_TestCaseVersion)
+                .join(_TestCase, _TestCase.id == _TestCaseVersion.test_case_id)
+                .where(_TestCase.test_case_generation_batch_id == g7_batch_id)
+            ) == 0
+        assert any(
+            str(request["body"].get("model", "")) == "g6-s7-api-model"
+            for request in provider_requests
+        )
+
     finally:
         # TestPointVersion is database-enforced append-only; the CI database is ephemeral.
         await engine.dispose()
