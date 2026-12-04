@@ -120,7 +120,6 @@ def _version(item: TestPointVersion) -> dict[str, object]:
     }
 
 
-
 @router.get("/projects/{project_id}/analyses/{analysis_id}/generation-readiness")
 async def get_generation_readiness(
     project_id: UUID,
@@ -129,9 +128,7 @@ async def get_generation_readiness(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    organization_id = await _project_scope(
-        project_id, principal, session, "test_point.read"
-    )
+    organization_id = await _project_scope(project_id, principal, session, "test_point.read")
     analysis = await session.scalar(
         select(RequirementAnalysis).where(
             RequirementAnalysis.id == analysis_id,
@@ -211,15 +208,11 @@ async def create_test_point_generation_batch(
     analysis_id: UUID,
     payload: TestPointGenerationCreateRequest,
     request: Request,
-    idempotency_key: Annotated[
-        str, Header(alias="Idempotency-Key", min_length=1, max_length=128)
-    ],
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=128)],
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
-    organization_id = await _project_scope(
-        project_id, principal, session, "test_point.generate"
-    )
+    organization_id = await _project_scope(project_id, principal, session, "test_point.generate")
     options = payload.options.model_dump() if payload.options is not None else {}
     batch, task = await TestPointGenerationService(session).create_batch(
         organization_id=organization_id,
