@@ -40,7 +40,7 @@ class _SecretStore:
 
 def test_create_dto_accepts_empty_object_and_applies_frozen_defaults() -> None:
     """验证 G7 Create DTO 空对象合法且默认值与 ADR-021 D10 一致。"""
-    payload = __TestCaseGenerationCreate.model_validate({})
+    payload = _TestCaseGenerationCreate.model_validate({})
 
     assert payload.generation_profile == "default"
     assert payload.options.model_dump() == {
@@ -97,7 +97,7 @@ async def test_config_resolution_prefers_organization_prompt_and_uses_latest_ver
         model_row=(model, provider, catalog),
         scalar_rows=[organization_template, latest_prompt],
     )
-    service = __TestCaseGenerationService(
+    service = _TestCaseGenerationService(
         SimpleNamespace(session=session),  # type: ignore[arg-type]
         secret_store=_SecretStore(),  # type: ignore[arg-type]
     )
