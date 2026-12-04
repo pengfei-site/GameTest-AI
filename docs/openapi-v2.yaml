@@ -790,6 +790,8 @@ paths:
         schema: {$ref: "#/components/schemas/UUID"}
     post:
       tags: [TestPoints]
+      summary: "[P1] Create a version-bound TestPoint ValidationRun"
+      description: "Planned P1 endpoint. ValidationRun persistence is not implemented in PR-06 P0."
       operationId: createTestPointValidationRun
       requestBody:
         required: true
