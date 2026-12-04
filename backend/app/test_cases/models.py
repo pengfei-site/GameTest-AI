@@ -5,7 +5,6 @@ from sqlalchemy import (
     CHAR,
     CheckConstraint,
     DateTime,
-    ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
