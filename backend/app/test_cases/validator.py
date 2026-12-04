@@ -220,6 +220,7 @@ class TestCaseContentValidator:
                 if (
                     not isinstance(step_no, bool)
                     and step_no == step_index
+                    and isinstance(action, str)
                     and self._non_empty_string(action, maximum=2000)
                     and not unknown_step_fields
                 ):
@@ -282,7 +283,8 @@ class TestCaseContentValidator:
             test_data = {}
 
         if (
-            not self._non_empty_string(title, maximum=200)
+            not isinstance(title, str)
+            or not self._non_empty_string(title, maximum=200)
             or not isinstance(raw_steps, list)
             or not raw_steps
             or len(normalized_steps) != len(raw_steps)
