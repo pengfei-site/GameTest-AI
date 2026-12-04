@@ -22,7 +22,8 @@ from app.core.config import get_settings
 from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.test_points.execution import TestPointTaskExecutor
-from app.test_points.result_writer import TestPointTaskResultWriterRouter
+from app.test_cases.execution import TestCaseTaskExecutor
+from app.test_cases.result_writer import TestCaseTaskResultWriterRouter
 
 
 async def run_worker_process() -> None:
@@ -39,7 +40,7 @@ async def run_worker_process() -> None:
 
     try:
         secret_store = create_secret_store(settings)
-        result_writer = TestPointTaskResultWriterRouter()
+        result_writer = TestCaseTaskResultWriterRouter()
         worker_id = settings.ai_worker_id or f"ai-worker-{uuid4().hex[:12]}"
         worker = AITaskWorker(
             session_factory,
@@ -50,6 +51,7 @@ async def run_worker_process() -> None:
         )
         executor = RequirementAnalysisTaskExecutor(session_factory, secret_store)
         test_point_executor = TestPointTaskExecutor(session_factory, secret_store)
+        test_case_executor = TestCaseTaskExecutor(session_factory, secret_store)
         runtime = AITaskRuntime(
             worker,
             executor,
@@ -65,6 +67,14 @@ async def run_worker_process() -> None:
             poll_interval_seconds=settings.ai_worker_poll_interval_seconds,
             heartbeat_interval_seconds=settings.ai_worker_heartbeat_interval_seconds,
             task_type="test_point_generation",
+        )
+        test_case_runtime = AITaskRuntime(
+            worker,
+            test_case_executor,
+            session_factory,
+            poll_interval_seconds=settings.ai_worker_poll_interval_seconds,
+            heartbeat_interval_seconds=settings.ai_worker_heartbeat_interval_seconds,
+            task_type="test_case_generation",
         )
         dispatcher = OutboxDispatcher(
             session_factory,
@@ -89,6 +99,7 @@ async def run_worker_process() -> None:
                 await asyncio.gather(
                     runtime.run(stop_event, wake_event),
                     test_point_runtime.run(stop_event, wake_event),
+                    test_case_runtime.run(stop_event, wake_event),
                     dispatcher_runtime.run(stop_event),
                     notification_listener.run(stop_event, wake_event),
                 )
