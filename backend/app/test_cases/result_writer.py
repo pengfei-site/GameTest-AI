@@ -186,9 +186,7 @@ class TestCaseTaskResultWriter:
         if seen != set(item_by_snapshot):
             raise RuntimeError("TestCase result must contain exactly one result per Snapshot")
 
-        context_snapshot, context_valid = await self._source_context(
-            session, batch, task, result
-        )
+        context_snapshot, context_valid = await self._source_context(session, batch, task, result)
         for snapshot_id, item in item_by_snapshot.items():
             entry = result_by_snapshot[snapshot_id]
             snapshot = snapshot_by_id.get(snapshot_id)
@@ -252,9 +250,7 @@ class TestCaseTaskResultWriter:
 
             passed = report.get("passed") is True
             validated_cases = report.get("validated_cases")
-            case_count = (
-                len(validated_cases) if passed and isinstance(validated_cases, list) else 0
-            )
+            case_count = len(validated_cases) if passed and isinstance(validated_cases, list) else 0
             item.validation_summary = {
                 "stage": "validated",
                 "schema_version": 1,

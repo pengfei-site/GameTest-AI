@@ -14,9 +14,7 @@ from app.test_points.service import _sha256
 
 def _batch() -> SimpleNamespace:
     source_batch_id = uuid4()
-    context = {
-        "business_rules": [{"rule_id": "R-LOGIN", "rule_text": "User can sign in"}]
-    }
+    context = {"business_rules": [{"rule_id": "R-LOGIN", "rule_text": "User can sign in"}]}
     return SimpleNamespace(
         id=uuid4(),
         organization_id=uuid4(),
@@ -70,7 +68,9 @@ def _item(batch: SimpleNamespace, snapshot_id: object) -> SimpleNamespace:
     )
 
 
-def _source(batch: SimpleNamespace, item: SimpleNamespace) -> tuple[SimpleNamespace, SimpleNamespace]:
+def _source(
+    batch: SimpleNamespace, item: SimpleNamespace
+) -> tuple[SimpleNamespace, SimpleNamespace]:
     content = {
         "module": "Account",
         "point_id": "TP-LOGIN",
