@@ -320,17 +320,19 @@ class TestCaseGenerationService:
         session.add_all(items)
         await session.flush()
 
-        frozen_execution_snapshot["source_snapshots"] = [
-            {
-                "snapshot_id": str(snapshot.id),
-                "source_test_point_id": str(snapshot.source_test_point_id),
-                "source_test_point_version_id": str(snapshot.source_test_point_version_id),
-                "point_key": snapshot.point_key,
-                "content_sha256": snapshot.content_sha256,
-            }
-            for snapshot in snapshots
-        ]
-        task.execution_snapshot = frozen_execution_snapshot
+        task.execution_snapshot = {
+            **frozen_execution_snapshot,
+            "source_snapshots": [
+                {
+                    "snapshot_id": str(snapshot.id),
+                    "source_test_point_id": str(snapshot.source_test_point_id),
+                    "source_test_point_version_id": str(snapshot.source_test_point_version_id),
+                    "point_key": snapshot.point_key,
+                    "content_sha256": snapshot.content_sha256,
+                }
+                for snapshot in snapshots
+            ],
+        }
         task.progress_total = len(items)
         session.add_all(
             [
