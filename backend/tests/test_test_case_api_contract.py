@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+
+from app.api.test_cases import TestCaseGenerationCreate
+from app.test_cases.service import TestCaseGenerationService
+
+
+class _Result:
+    def __init__(self, row: object | None) -> None:
+        self.row = row
+
+    def one_or_none(self) -> object | None:
+        return self.row
+
+
+class _ConfigSession:
+    def __init__(self, *, model_row: object, scalar_rows: list[object | None]) -> None:
+        self.model_row = model_row
+        self.scalar_rows = list(scalar_rows)
+
+    async def execute(self, _statement: object) -> _Result:
+        return _Result(self.model_row)
+
+    async def scalar(self, _statement: object) -> object | None:
+        return self.scalar_rows.pop(0)
+
+
+class _SecretStore:
+    def decrypt(self, envelope: str, *, associated_data: bytes) -> str:
+        assert envelope == "encrypted-envelope"
+        assert b"provider_config:" in associated_data
+        return json.dumps({"api_key": "must-not-be-snapshotted"})
+
+
+def test_create_dto_accepts_empty_object_and_applies_frozen_defaults() -> None:
+    """验证 G7 Create DTO 空对象合法且默认值与 ADR-021 D10 一致。"""
+    payload = TestCaseGenerationCreate.model_validate({})
+
+    assert payload.generation_profile == "default"
+    assert payload.options.model_dump() == {
+        "include_test_data": True,
+        "include_preconditions": True,
+    }
+    assert payload.selection.mode == "all_eligible"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"model_config_id": str(uuid4())},
+        {"prompt_version_id": str(uuid4())},
+        {"provider_config_id": str(uuid4())},
+        {"execution_snapshot": {}},
+        {"credential": "secret"},
+        {"selection": {"mode": "manual"}},
+        {"options": {"unexpected": True}},
+    ],
+)
+def test_create_dto_rejects_internal_fields_and_unsupported_selection(
+    payload: dict[str, object],
+) -> None:
+    """验证客户端不能覆盖服务端配置、快照、凭据或选择其他来源模式。"""
+    with pytest.raises(ValueError):
+        TestCaseGenerationCreate.model_validate(payload)
+
+
+@pytest.mark.asyncio
+async def test_config_resolution_prefers_organization_prompt_and_uses_latest_version() -> None:
+    """验证 D13 模型继承与 D14 组织级 Prompt 选择、版本快照解析。"""
+    organization_id = uuid4()
+    model = SimpleNamespace(
+        id=uuid4(),
+        model_code="tenant-model",
+        parameters={"temperature": 0.2},
+        capabilities={"json_mode": True},
+    )
+    provider = SimpleNamespace(
+        id=uuid4(),
+        base_url="https://provider.example/v1",
+        credential_secret_ref="encrypted-envelope",
+    )
+    catalog = SimpleNamespace(adapter_key="openai_compatible")
+    organization_template = SimpleNamespace(
+        id=uuid4(),
+        organization_id=organization_id,
+        code="default",
+        business_type="test_case_generation",
+    )
+    latest_prompt = SimpleNamespace(id=uuid4(), version_no=7)
+    session = _ConfigSession(
+        model_row=(model, provider, catalog),
+        scalar_rows=[organization_template, latest_prompt],
+    )
+    service = TestCaseGenerationService(
+        SimpleNamespace(session=session),  # type: ignore[arg-type]
+        secret_store=_SecretStore(),  # type: ignore[arg-type]
+    )
+
+    resolved = await service._resolve_execution_configuration(
+        organization_id=organization_id,
+        model_config_id=model.id,
+        generation_profile="default",
+    )
+
+    assert resolved == (model, provider, catalog, organization_template, latest_prompt)
+
+
+@pytest.mark.asyncio
+async def test_config_resolution_fails_closed_when_selected_prompt_has_no_version() -> None:
+    """验证组织级启用 Prompt 缺少版本时拒绝创建且不回退系统级 Prompt。"""
+    organization_id = uuid4()
+    model = SimpleNamespace(id=uuid4(), model_code="tenant-model")
+    provider = SimpleNamespace(
+        id=uuid4(),
+        base_url="https://provider.example/v1",
+        credential_secret_ref="encrypted-envelope",
+    )
+    catalog = SimpleNamespace(adapter_key="openai_compatible")
+    organization_template = SimpleNamespace(
+        id=uuid4(),
+        organization_id=organization_id,
+        code="default",
+        business_type="test_case_generation",
+    )
+    session = _ConfigSession(
+        model_row=(model, provider, catalog),
+        scalar_rows=[organization_template, None],
+    )
+    service = TestCaseGenerationService(
+        SimpleNamespace(session=session),  # type: ignore[arg-type]
+        secret_store=_SecretStore(),  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await service._resolve_execution_configuration(
+            organization_id=organization_id,
+            model_config_id=model.id,
+            generation_profile="default",
+        )
+
+    assert error.value.status_code == 422
+    assert error.value.detail["code"] == "G7_PROMPT_VERSION_NOT_CONFIGURED"
+    assert session.scalar_rows == []
