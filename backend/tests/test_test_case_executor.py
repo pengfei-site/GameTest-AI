@@ -47,9 +47,7 @@ class _SnapshotRow:
         encoded = json.dumps(content, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         self.content_sha256 = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
         self.context_snapshot = {
-            "business_rules": [
-                {"rule_id": "R1", "rule_text": "User can claim a daily reward"}
-            ]
+            "business_rules": [{"rule_id": "R1", "rule_text": "User can claim a daily reward"}]
         }
         self.context_sha256 = _sha256(self.context_snapshot)
 
