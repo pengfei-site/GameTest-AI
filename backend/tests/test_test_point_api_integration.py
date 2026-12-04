@@ -916,6 +916,37 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert foreign_analysis.status_code == 404
                 await assert_no_generation_side_effects([foreign_analysis_key])
 
+                # The same organization still cannot use another project's scope for these assets.
+                cross_project_batch = await client.get(
+                    f"/api/v1/projects/{same_org_other_project_id}/test-point-generation-batches/{batch_id}",
+                    headers=headers,
+                )
+                assert cross_project_batch.status_code == 404
+                cross_project_points = await client.get(
+                    f"/api/v1/projects/{same_org_other_project_id}/test-point-generation-batches/{batch_id}/test-points",
+                    headers=headers,
+                )
+                assert cross_project_points.status_code == 404
+                cross_project_point = await client.get(
+                    f"/api/v1/projects/{same_org_other_project_id}/test-points/{point_id}",
+                    headers=headers,
+                )
+                assert cross_project_point.status_code == 404
+                cross_project_versions = await client.get(
+                    f"/api/v1/projects/{same_org_other_project_id}/test-points/{point_id}/versions",
+                    headers=headers,
+                )
+                assert cross_project_versions.status_code == 404
+                cross_project_edit = await client.patch(
+                    f"/api/v1/projects/{same_org_other_project_id}/test-points/{point_id}",
+                    headers=headers,
+                    json={
+                        "expected_version_no": 2,
+                        "content": {**point_content, "title": "Cross-project overwrite"},
+                    },
+                )
+                assert cross_project_edit.status_code == 404
+
                 # Exercise real Outbox, Dispatcher, Worker, Executor and ResultWriter.
                 result_writer = _TestPointTaskResultWriterRouter()
                 dispatcher = OutboxDispatcher(
@@ -1019,6 +1050,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         ).encode("utf-8")
                     ).hexdigest()
                     assert generated_version.content_sha256 == expected_version_hash
+                    generated_version_id = generated_version.id
                     original_version_content = generated_version.content
                     original_version_hash = generated_version.content_sha256
                     assert consumed_batch.result_summary["generated_count"] == 1
@@ -1026,18 +1058,18 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     with pytest.raises(DBAPIError):
                         await session.execute(
                             update(_TestPointVersion)
-                            .where(_TestPointVersion.id == generated_version.id)
+                            .where(_TestPointVersion.id == generated_version_id)
                             .values(content={"tampered": True})
                         )
                     await session.rollback()
                     with pytest.raises(DBAPIError):
                         await session.execute(
                             delete(_TestPointVersion).where(
-                                _TestPointVersion.id == generated_version.id
+                                _TestPointVersion.id == generated_version_id
                             )
                         )
                     await session.rollback()
-                    immutable_version = await session.get(_TestPointVersion, generated_version.id)
+                    immutable_version = await session.get(_TestPointVersion, generated_version_id)
                     assert immutable_version is not None
                     assert immutable_version.content == original_version_content
                     assert immutable_version.content_sha256 == original_version_hash
