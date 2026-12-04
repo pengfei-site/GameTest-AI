@@ -106,8 +106,9 @@ def _snapshot(content: dict[str, object]) -> dict[str, object]:
 def test_render_prompt_uses_only_frozen_snapshot_values() -> None:
     """Prompt 模板应从冻结的来源 Snapshot 与执行上下文替换变量。"""
     execution = _snapshot({"title": "Daily reward", "test_objective": "Claim once"})
+    source_snapshots = cast(list[dict[str, object]], execution["source_snapshots"])
     source = {
-        **execution["source_snapshots"][0],
+        **source_snapshots[0],
         "content_snapshot": {"title": "Daily reward", "test_objective": "Claim once"},
     }
 
@@ -146,8 +147,9 @@ async def test_execute_stages_unvalidated_raw_output(
     content = {"title": "Daily reward", "test_objective": "Claim once"}
     row = _SnapshotRow(content)
     snapshot = _snapshot(content)
+    source_snapshots = cast(list[dict[str, object]], snapshot["source_snapshots"])
     snapshot["source_snapshots"] = [
-        {**snapshot["source_snapshots"][0], "content_sha256": row.content_sha256}
+        {**source_snapshots[0], "content_sha256": row.content_sha256}
     ]
     _CompletionService.completion = _completion({"test_cases": [{"title": "Claim reward"}]})
     _CompletionService.rendered_messages = []
