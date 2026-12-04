@@ -306,3 +306,35 @@ async def test_execute_bubbles_retryable_provider_error_for_g5_attempt_retry(
         await executor.execute(organization_id=uuid4(), execution_snapshot=snapshot)
 
     assert exc_info.value.retryable is True
+
+
+@pytest.mark.asyncio
+async def test_execute_rejects_changed_frozen_g6_context_before_provider_call() -> None:
+    """Worker 必须读取 G6 不可变上下文并核对摘要，不能信任被篡改的 Task JSON。"""
+    from app.test_cases import execution
+
+    _print_test_point("test_execute_rejects_changed_frozen_g6_context_before_provider_call")
+    content = {"title": "Daily reward", "test_objective": "Claim once"}
+    row = _SnapshotRow(content)
+    snapshot = _snapshot(content)
+    snapshot["context_sha256"] = "0" * 64
+    _CompletionService.completion = ProviderCompletion(
+        content=json.dumps({"test_cases": []}),
+        usage={},
+        request_id="must-not-be-called",
+        finish_reason="stop",
+    )
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(execution, "AIModelExecutionService", _CompletionService)
+    executor = TestCaseTaskExecutor(
+        cast(async_sessionmaker[AsyncSession], _SessionFactory(row)),
+        cast(SecretStore, object()),
+    )
+
+    try:
+        with pytest.raises(ProviderExecutionError) as exc_info:
+            await executor.execute(organization_id=uuid4(), execution_snapshot=snapshot)
+    finally:
+        monkeypatch.undo()
+
+    assert exc_info.value.code == "SOURCE_CONTEXT_INTEGRITY_FAILED"

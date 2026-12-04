@@ -2528,6 +2528,42 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 == 0
             )
+        replay_result = {
+            "business_type": "test_case_generation",
+            "batch_id": str(g7_batch_id),
+            "prompt_version_id": str(g7_prompt_version_id),
+            "model_config_id": str(model_id),
+            "context_sha256": frozen_context_sha256,
+            "snapshot_results": [
+                {
+                    "snapshot_id": str(g7_snapshot_id),
+                    "raw_output": provider_case_output,
+                    "raw_content": json.dumps(provider_case_output, ensure_ascii=False),
+                    "usage": {
+                        "prompt_tokens": 100,
+                        "completion_tokens": 80,
+                        "total_tokens": 180,
+                    },
+                    "provider_request_id": "g6-s7-4-provider-response",
+                    "finish_reason": "stop",
+                }
+            ],
+        }
+        async with factory() as session:
+            stored_task = await session.get(AITask, g7_task_id)
+            stored_item = await session.get(_TestCaseGenerationItem, g7_item_id)
+            assert stored_task is not None and stored_item is not None
+            original_validation_summary = dict(stored_item.validation_summary)
+            await _TestCaseTaskResultWriterRouter().apply(
+                session,
+                stored_task,
+                outcome="succeeded",
+                result=replay_result,
+            )
+            await session.commit()
+            assert stored_item.status == "succeeded"
+            assert stored_item.validation_summary == original_validation_summary
+
         assert any(
             str(request["body"].get("model", "")) == "g6-s7-api-model"
             for request in provider_requests

@@ -16,6 +16,8 @@ from app.ai_platform.provider_adapters import (
 )
 from app.ai_platform.secrets import SecretStore
 from app.test_cases.models import TestPointSnapshot
+from app.test_points.models import TestPointGenerationBatch
+from app.test_points.service import _sha256
 
 
 class TestCaseTaskExecutor:
@@ -35,6 +37,11 @@ class TestCaseTaskExecutor:
         "prompt_text",
         "prompt_version_id",
         "context_snapshot",
+        "context_sha256",
+        "source_context_sha256",
+        "source_test_point_batch_id",
+        "project_id",
+        "batch_id",
         "source_snapshots",
     )
 
@@ -99,6 +106,56 @@ class TestCaseTaskExecutor:
                     retryable=False,
                 )
             return {**metadata, "content_snapshot": content}
+
+    async def _load_frozen_context(
+        self,
+        *,
+        organization_id: UUID,
+        execution_snapshot: dict[str, object],
+    ) -> dict[str, object]:
+        """Read and verify the immutable G6 context before any Provider request."""
+        try:
+            source_batch_id = UUID(str(execution_snapshot["source_test_point_batch_id"]))
+            project_id = UUID(str(execution_snapshot["project_id"]))
+        except (KeyError, TypeError, ValueError):
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Frozen G6 source batch identity is invalid",
+                retryable=False,
+            ) from None
+
+        async with self.session_factory() as session:
+            source_batch = await session.scalar(
+                select(TestPointGenerationBatch).where(
+                    TestPointGenerationBatch.id == source_batch_id,
+                    TestPointGenerationBatch.organization_id == organization_id,
+                    TestPointGenerationBatch.project_id == project_id,
+                )
+            )
+        if source_batch is None or not isinstance(source_batch.context_snapshot, dict):
+            raise ProviderExecutionError(
+                "SOURCE_CONTEXT_INTEGRITY_FAILED",
+                "Frozen G6 source context could not be loaded",
+                retryable=False,
+            )
+
+        context_snapshot = source_batch.context_snapshot
+        try:
+            context_digest = _sha256(context_snapshot)
+        except (TypeError, ValueError):
+            context_digest = ""
+        if (
+            context_digest != source_batch.context_sha256
+            or context_digest != execution_snapshot.get("context_sha256")
+            or context_digest != execution_snapshot.get("source_context_sha256")
+            or context_snapshot != execution_snapshot.get("context_snapshot")
+        ):
+            raise ProviderExecutionError(
+                "SOURCE_CONTEXT_INTEGRITY_FAILED",
+                "Frozen G6 source context hash does not match the task snapshot",
+                retryable=False,
+            )
+        return dict(context_snapshot)
 
     @classmethod
     def _render_prompt(
@@ -166,6 +223,14 @@ class TestCaseTaskExecutor:
                 retryable=False,
             )
 
+        frozen_context = await self._load_frozen_context(
+            organization_id=organization_id,
+            execution_snapshot=execution_snapshot,
+        )
+        frozen_execution_snapshot = {
+            **execution_snapshot,
+            "context_snapshot": frozen_context,
+        }
         results: list[dict[str, object]] = []
         seen_ids: set[str] = set()
         for source_snapshot in snapshots:
@@ -186,12 +251,12 @@ class TestCaseTaskExecutor:
             try:
                 frozen_source = await self._load_frozen_snapshot(
                     organization_id=organization_id,
-                    execution_snapshot=execution_snapshot,
+                    execution_snapshot=frozen_execution_snapshot,
                     metadata=source_snapshot,
                 )
                 rendered = self._render_prompt(
                     prompt,
-                    execution_snapshot=execution_snapshot,
+                    execution_snapshot=frozen_execution_snapshot,
                     source_snapshot=frozen_source,
                 )
                 messages: list[dict[str, object]] = [
@@ -211,7 +276,7 @@ class TestCaseTaskExecutor:
                         session, self.secret_store, self.registry
                     ).complete_snapshot(
                         organization_id=organization_id,
-                        execution_snapshot=execution_snapshot,
+                        execution_snapshot=frozen_execution_snapshot,
                         messages=messages,
                     )
             except ProviderExecutionError as exc:
