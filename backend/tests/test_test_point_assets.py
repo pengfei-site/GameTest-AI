@@ -5,7 +5,8 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.test_points.assets import TestPointAssetService as _TestPointAssetService, _content_sha256
+from app.test_points.assets import TestPointAssetService as _TestPointAssetService
+from app.test_points.assets import _content_sha256
 from app.test_points.models import TestPointVersion as _TestPointVersion
 
 
