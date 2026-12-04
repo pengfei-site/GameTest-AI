@@ -213,9 +213,7 @@ async def test_execute_keeps_invalid_json_as_item_result(
     row = _SnapshotRow(content)
     snapshot = _snapshot(content)
     source_snapshots = cast(list[dict[str, object]], snapshot["source_snapshots"])
-    snapshot["source_snapshots"] = [
-        {**source_snapshots[0], "content_sha256": row.content_sha256}
-    ]
+    snapshot["source_snapshots"] = [{**source_snapshots[0], "content_sha256": row.content_sha256}]
     _CompletionService.completion = ProviderCompletion(
         content="not-json",
         usage={"total_tokens": 1},
@@ -246,9 +244,7 @@ async def test_execute_isolates_non_retryable_provider_error_by_snapshot(
     row = _SnapshotRow(content)
     snapshot = _snapshot(content)
     source_snapshots = cast(list[dict[str, object]], snapshot["source_snapshots"])
-    snapshot["source_snapshots"] = [
-        {**source_snapshots[0], "content_sha256": row.content_sha256}
-    ]
+    snapshot["source_snapshots"] = [{**source_snapshots[0], "content_sha256": row.content_sha256}]
 
     class _RejectedCompletionService:
         def __init__(self, *_args: object) -> None:
@@ -286,9 +282,7 @@ async def test_execute_bubbles_retryable_provider_error_for_g5_attempt_retry(
     row = _SnapshotRow(content)
     snapshot = _snapshot(content)
     source_snapshots = cast(list[dict[str, object]], snapshot["source_snapshots"])
-    snapshot["source_snapshots"] = [
-        {**source_snapshots[0], "content_sha256": row.content_sha256}
-    ]
+    snapshot["source_snapshots"] = [{**source_snapshots[0], "content_sha256": row.content_sha256}]
 
     class _UnavailableCompletionService:
         def __init__(self, *_args: object) -> None:
