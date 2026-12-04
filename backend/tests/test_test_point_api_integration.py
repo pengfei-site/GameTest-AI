@@ -60,7 +60,7 @@ from app.test_cases.models import (
 from app.test_cases.models import (
     TestPointSnapshot as _TestPointSnapshot,
 )
-from app.test_cases.repository import _TestCaseGenerationRepository as __TestCaseGenerationRepository
+from app.test_cases.repository import TestCaseGenerationRepository as _TestCaseGenerationRepository
 from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExecutor
 from app.test_points.models import (
     TestPoint as _TestPoint,
