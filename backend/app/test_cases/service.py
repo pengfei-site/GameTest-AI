@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from copy import deepcopy
 from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
 
+from app.test_cases.models import TestCaseGenerationBatch, TestPointSnapshot
 from app.test_cases.repository import (
     LockedSourceTestPoint,
     TestCaseGenerationRepository,
@@ -222,4 +224,62 @@ class TestCaseGenerationService:
             version_no=version.version_no,
             content_snapshot=content,
             content_sha256=version.content_sha256,
+        )
+
+
+    async def create_snapshots(
+        self,
+        *,
+        test_case_generation_batch: TestCaseGenerationBatch,
+        admission: SourceAdmissionResult,
+    ) -> list[TestPointSnapshot]:
+        """Create all eligible immutable snapshots inside the caller's transaction.
+
+        Source locks acquired by inspect_source must still be held. The method
+        flushes but never commits; the caller commits or rolls back the entire
+        Batch + Snapshot + subsequent Item / Task / Outbox write set atomically.
+        """
+        if test_case_generation_batch.source_test_point_batch_id != admission.source_batch_id:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "SOURCE_BATCH_BINDING_MISMATCH",
+                    "message": "The G7 batch does not reference the admitted G6 source batch",
+                },
+            )
+        if not admission.eligible:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "NO_ELIGIBLE_TEST_POINTS",
+                    "message": "No eligible TestPoints remain after source validation",
+                },
+            )
+        for source in admission.eligible:
+            if _sha256(source.content_snapshot) != source.content_sha256:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "SOURCE_SNAPSHOT_HASH_MISMATCH",
+                        "message": "An admitted source content snapshot no longer matches its hash",
+                        "test_point_id": str(source.test_point_id),
+                    },
+                )
+        # Defensive deep copies prevent accidental in-memory mutation from
+        # leaking into the JSONB payload before the transaction is flushed.
+        stable_sources = [
+            EligibleSourceTestPoint(
+                test_point_id=source.test_point_id,
+                point_key=source.point_key,
+                point_id=source.point_id,
+                version_id=source.version_id,
+                version_no=source.version_no,
+                content_snapshot=deepcopy(source.content_snapshot),
+                content_sha256=source.content_sha256,
+            )
+            for source in admission.eligible
+        ]
+        return await self.repository.create_source_snapshots(
+            test_case_generation_batch=test_case_generation_batch,
+            eligible_points=stable_sources,
         )
