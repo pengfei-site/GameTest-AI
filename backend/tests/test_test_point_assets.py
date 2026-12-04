@@ -1,10 +1,12 @@
 from types import SimpleNamespace
+from typing import cast
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
 
 from app.test_points.assets import TestPointAssetService, _content_sha256
+from app.test_points.models import TestPointVersion
 
 
 class _SessionStub:
@@ -55,7 +57,7 @@ async def test_update_test_point_appends_immutable_user_version() -> None:
         change_summary="clarify steps",
     )
 
-    version = session.added[0]
+    version = cast(TestPointVersion, session.added[0])
     assert result is current
     assert version.test_point_id == point_id
     assert version.version_no == 3
