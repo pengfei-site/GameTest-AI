@@ -763,7 +763,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 assert foreign_edit.status_code == 404
 
-                # Exercise the real Outbox, Dispatcher, Worker claim, Executor and ResultWriter path.
+                # Exercise real Outbox, Dispatcher, Worker, Executor and ResultWriter.
                 result_writer = TestPointTaskResultWriterRouter()
                 dispatcher = OutboxDispatcher(
                     factory,
