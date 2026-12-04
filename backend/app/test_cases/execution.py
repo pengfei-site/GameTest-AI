@@ -77,9 +77,7 @@ class TestCaseTaskExecutor:
         def replace(match: re.Match[str]) -> str:
             name = match.group(1)
             if name not in values:
-                raise ProviderResponseError(
-                    f"Prompt contains an unsupported variable: {name}"
-                )
+                raise ProviderResponseError(f"Prompt contains an unsupported variable: {name}")
             return values[name]
 
         rendered = cls._VARIABLE.sub(replace, template)
