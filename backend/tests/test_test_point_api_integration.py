@@ -45,7 +45,6 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
-from app.test_cases.repository import TestCaseGenerationRepository
 from app.test_cases.models import (
     TestCase as _TestCase,
 )
@@ -61,6 +60,7 @@ from app.test_cases.models import (
 from app.test_cases.models import (
     TestPointSnapshot as _TestPointSnapshot,
 )
+from app.test_cases.repository import TestCaseGenerationRepository
 from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExecutor
 from app.test_points.models import (
     TestPoint as _TestPoint,
@@ -1255,7 +1255,10 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 project_id=project_id,
                                 source_test_point_batch_id=generated_batch_uuid,
                             )
-                            assert any(row.point.id == generated_points[0].id for row in locked_source_points)
+                            assert any(
+                                row.point.id == generated_points[0].id
+                                for row in locked_source_points
+                            )
 
                             async def g6_editor_waiting_for_g7() -> None:
                                 async with factory() as editor_session:
@@ -1316,7 +1319,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     await asyncio.wait_for(editor_locked.wait(), timeout=5)
                     g7_waiter = asyncio.create_task(g7_waiting_for_editor())
                     await asyncio.sleep(0.1)
-                    assert not g7_waiter.done(), "G7 snapshot admission did not wait for G6 row lock"
+                    assert not g7_waiter.done(), (
+                        "G7 snapshot admission did not wait for G6 row lock"
+                    )
                     release_editor.set()
                     await asyncio.wait_for(editor_holder, timeout=5)
                     await asyncio.wait_for(g7_waiter, timeout=5)
