@@ -1725,7 +1725,7 @@ components:
       required: [data, meta]
       properties:
         data: {type: array, items: {$ref: "#/components/schemas/TestCaseVersion"}}
-        meta: {$ref: "#/components/schemas/Meta"}}
+        meta: {$ref: "#/components/schemas/Meta"}
     ValidationRunCreate:
       type: object
       additionalProperties: false
