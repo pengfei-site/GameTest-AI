@@ -503,7 +503,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         headers=headers,
                         json={
                             "action": "revised",
-                            "resolution_text": "Refund submission remains idempotent after revision.",
+                            "resolution_text": (
+                                "Refund submission remains idempotent after revision."
+                            ),
                             "comment": "Concurrent G6 S7-3 clarification race.",
                             "expected_clarification_revision": 1,
                         },
