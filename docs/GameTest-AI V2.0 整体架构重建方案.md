@@ -1040,7 +1040,7 @@ GameTest-AI V2.0 将从现有工具演进为具备完整身份与组织体系、
 
 本轮实现以 PostgreSQL Outbox + `pg_notify` / LISTEN + Polling 为首期机制，和原目标架构中“Redis / Celery”通用技术选型表述区分。首期 Worker 为独立进程入口 `python -m app.ai_platform.worker_process`，与 API 共用镜像和数据库，但独立运行。通知只缩短唤醒延迟；任务可靠性依靠 Outbox lease、SKIP LOCKED、Worker 数据库轮询、Attempt lease/heartbeat 和事务性 TaskEvent。
 
-任务进度通过 FastAPI SSE 读取持久化 TaskEvent，按 sequence_no / Last-Event-ID 恢复；SSE 不是 Worker 到 API 的消息总线。当前已实现 RequirementAnalysis 任务执行链路，test point / test case task_type 属于模型契约范围，不应据此声称相应 Worker executor 已交付。CI 已覆盖独立 OS Worker 进程、多 Docker Worker 副本持续运行、单容器 SIGKILL 后替换恢复，以及 12 Worker 同进程并发和 6 Docker Worker × 600 秒多进程 Soak（Backend CI #47106100841、Worker Docker Soak #47112964974）。当前仍未完成 CPU/内存/数据库连接池资源饱和、饱和/故障期间吞吐与尾延迟、生产容量、Prometheus 告警联调和生产密钥轮换；这些 CI 证据不等于生产环境验收。
+任务进度通过 FastAPI SSE 读取持久化 TaskEvent，按 sequence_no / Last-Event-ID 恢复；SSE 不是 Worker 到 API 的消息总线。当前已实现 RequirementAnalysis 与 TestPoint（`test_point_generation`）任务执行链路：PR-06 / G6 已交付 TestPoint Executor、ResultWriter，并完成真实 PostgreSQL + Dispatcher / Worker claim / Runtime / Provider Adapter 的一次消费与结果持久化联动；对应 P0 验收及边界见 `docs/implementation/PR-06-测试点生成与质量校验建设记录.md`。TestCase（`test_case_generation`）仍属于后续 PR-07 范围，不能据此声称其 Worker Executor 已交付。CI 已覆盖独立 OS Worker 进程、多 Docker Worker 副本持续运行、单容器 SIGKILL 后替换恢复，以及 12 Worker 同进程并发和 6 Docker Worker × 600 秒多进程 Soak（Backend CI #47106100841、Worker Docker Soak #47112964974）；这些是 PR-05 通用 Worker 证据，不等同于 G6 专项多容器 TestPoint Worker soak / restart。当前仍未完成 CPU/内存/数据库连接池资源饱和、饱和/故障期间吞吐与尾延迟、生产容量、Prometheus 告警联调和生产密钥轮换；这些 CI 证据不等于生产环境验收。
 
 ### ADR-008 与 ADR-020 的首期适用关系
 
