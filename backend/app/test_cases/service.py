@@ -10,7 +10,6 @@ from app.test_cases.repository import (
     LockedSourceTestPoint,
     TestCaseGenerationRepository,
 )
-from app.test_points.models import TestPointGenerationBatch
 from app.test_points.service import _sha256
 from app.test_points.validator import TestPointContentValidator
 
