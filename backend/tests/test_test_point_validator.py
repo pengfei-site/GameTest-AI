@@ -57,6 +57,7 @@ def test_valid_content_passes(
     validator: TestPointContentValidator,
     requirement_context: dict[str, object],
 ) -> None:
+    """符合结构、字段、枚举及来源规则的测试点集合应通过校验。"""
     report = validator.validate(_content(_point()), requirement_context)
 
     assert report["result"] == "passed"
@@ -82,6 +83,7 @@ def test_invalid_collection_shape_fails(
     content: object,
     error_code: str,
 ) -> None:
+    """集合结构缺失或类型错误时应返回对应结构校验错误。"""
     report = validator.validate(content, requirement_context)
 
     assert report["result"] == "failed"
@@ -93,6 +95,7 @@ def test_missing_required_field_fails(
     validator: TestPointContentValidator,
     requirement_context: dict[str, object],
 ) -> None:
+    """测试点缺少必填字段时应报告字段级错误。"""
     point = _point()
     del point["test_objective"]
 
@@ -119,6 +122,7 @@ def test_enum_values_are_enforced(
     value: str,
     error_code: str,
 ) -> None:
+    """测试点 category 与 priority 必须符合冻结枚举。"""
     point = _point()
     point[field] = value
 
@@ -131,6 +135,7 @@ def test_duplicate_point_ids_fail(
     validator: TestPointContentValidator,
     requirement_context: dict[str, object],
 ) -> None:
+    """同一集合内重复的 point_id 应被识别为校验错误。"""
     report = validator.validate(_content(_point("TP001"), _point("TP001")), requirement_context)
 
     assert "DUPLICATE_POINT_ID" in {issue["code"] for issue in report["errors"]}
@@ -140,6 +145,7 @@ def test_unknown_requirement_and_mismatched_source_rule_fail(
     validator: TestPointContentValidator,
     requirement_context: dict[str, object],
 ) -> None:
+    """引用未知需求规则或来源文本不精确匹配时应校验失败。"""
     unknown = _point("TP001", requirement_id="R404")
     mismatch = _point("TP002", source_rule="A different source rule")
 
@@ -153,6 +159,7 @@ def test_unknown_requirement_and_mismatched_source_rule_fail(
 def test_invalid_requirement_context_fails(
     validator: TestPointContentValidator,
 ) -> None:
+    """需求上下文缺少有效业务规则映射时应报告上下文错误。"""
     report = validator.validate(_content(_point()), {"business_rules": "invalid"})
 
     assert "REQUIREMENT_CONTEXT_INVALID" in {issue["code"] for issue in report["errors"]}
@@ -162,6 +169,7 @@ def test_similar_points_produce_warning_without_failing(
     validator: TestPointContentValidator,
     requirement_context: dict[str, object],
 ) -> None:
+    """相似测试点应产生重复风险警告但不自动删除内容。"""
     first = _point("TP001")
     second = _point("TP002")
 
@@ -177,6 +185,7 @@ def test_different_numeric_inputs_are_reported_as_parameterized_candidate(
     validator: TestPointContentValidator,
     requirement_context: dict[str, object],
 ) -> None:
+    """仅输入数值不同的相似测试点应被标记为参数化候选。"""
     first = _point(
         "TP001",
         title="Claim 1 daily reward",
@@ -199,6 +208,7 @@ def test_different_numeric_inputs_are_reported_as_parameterized_candidate(
 def test_context_can_be_supplied_as_full_effective_snapshot(
     validator: TestPointContentValidator,
 ) -> None:
+    """Validator 应支持直接读取完整 Effective Requirement Context 快照。"""
     context = {
         "analysis_result": {
             "business_rules": [
