@@ -1605,7 +1605,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     idempotency_key=rollback_key,
                                     generation_profile="default",
                                     options={"rollback": True},
-                                    
                                 )
                                 rollback_batch_id = rollback_batch.id
                                 rollback_task_id = rollback_task.id
@@ -1687,7 +1686,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     idempotency_key=concurrent_key,
                                     generation_profile="default",
                                     options={"concurrent": True},
-                                    
                                 )
                                 concurrent_results.append((batch.id, task.id))
                                 first_created.set()
@@ -1707,7 +1705,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     idempotency_key=concurrent_key,
                                     generation_profile="default",
                                     options={"concurrent": True},
-                                    
                                 )
                                 concurrent_results.append((batch.id, task.id))
 
@@ -1756,7 +1753,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     idempotency_key=zero_eligible_key,
                                     generation_profile="default",
                                     options={},
-                                    
                                 )
                             assert no_eligible.value.status_code == 422
                             assert no_eligible.value.detail["code"] == ("NO_ELIGIBLE_TEST_POINTS")
