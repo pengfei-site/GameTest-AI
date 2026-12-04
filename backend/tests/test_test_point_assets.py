@@ -8,6 +8,8 @@ from fastapi import HTTPException
 from app.test_points.assets import TestPointAssetService as _TestPointAssetService
 from app.test_points.assets import _content_sha256
 from app.test_points.models import TestPointVersion as _TestPointVersion
+from app.api.test_points import _project_scope
+from app.identity.service import IdentityRepository
 
 
 class _SessionStub:
@@ -127,3 +129,68 @@ def test_content_sha256_is_canonical_for_object_key_order() -> None:
     assert _content_sha256({"title": "测试", "priority": "P1"}) == _content_sha256(
         {"priority": "P1", "title": "测试"}
     )
+
+
+@pytest.mark.asyncio
+async def test_project_scope_hides_resources_without_test_point_permission(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """缺少测试点读取权限时，项目作用域解析应统一返回 404。"""
+    organization_id = uuid4()
+    user_id = uuid4()
+    calls: list[tuple[object, object, str]] = []
+
+    async def deny_permission(
+        self: IdentityRepository,
+        checked_user_id: object,
+        checked_organization_id: object,
+        permission: str,
+    ) -> bool:
+        calls.append((checked_user_id, checked_organization_id, permission))
+        return False
+
+    monkeypatch.setattr(IdentityRepository, "has_permission", deny_permission)
+
+    class _ScopeSession:
+        async def scalar(self, statement: object) -> object:
+            return organization_id
+
+    principal = SimpleNamespace(user=SimpleNamespace(id=user_id))
+    with pytest.raises(HTTPException) as exc_info:
+        await _project_scope(uuid4(), principal, _ScopeSession(), "test_point.read")
+
+    assert exc_info.value.status_code == 404
+    assert calls == [(user_id, organization_id, "test_point.read")]
+
+
+@pytest.mark.asyncio
+async def test_asset_queries_always_include_organization_and_project_scope() -> None:
+    """批次和测试点资源查询必须同时限定 organization_id 与 project_id。"""
+
+    class _QuerySession:
+        statement: object | None = None
+
+        async def scalar(self, statement: object) -> None:
+            self.statement = statement
+            return None
+
+    session = _QuerySession()
+    service = _TestPointAssetService(session)
+    organization_id = uuid4()
+    project_id = uuid4()
+
+    with pytest.raises(HTTPException) as batch_error:
+        await service.get_batch(organization_id, project_id, uuid4())
+    assert batch_error.value.status_code == 404
+    assert session.statement is not None
+    batch_sql = str(session.statement)
+    assert "test_point_generation_batches.organization_id" in batch_sql
+    assert "test_point_generation_batches.project_id" in batch_sql
+
+    with pytest.raises(HTTPException) as point_error:
+        await service.get_point(organization_id, project_id, uuid4())
+    assert point_error.value.status_code == 404
+    assert session.statement is not None
+    point_sql = str(session.statement)
+    assert "test_points.organization_id" in point_sql
+    assert "test_points.project_id" in point_sql
