@@ -2,12 +2,21 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.test_cases.models import TestCaseGenerationBatch, TestPointSnapshot
+from app.ai_platform.models import AITask, AITaskEvent, IdempotencyRecord, OutboxEvent
+from app.ai_platform.task_service import canonical_request_hash
+from app.test_cases.models import (
+    TestCaseGenerationBatch,
+    TestCaseGenerationItem,
+    TestPointSnapshot,
+)
 from app.test_cases.repository import (
     LockedSourceTestPoint,
     TestCaseGenerationRepository,
@@ -41,6 +50,9 @@ class RejectedSourceTestPoint:
 class SourceAdmissionResult:
     source_batch_id: UUID
     source_context_sha256: str
+    analysis_id: UUID
+    document_id: UUID
+    document_version_id: UUID
     eligible: tuple[EligibleSourceTestPoint, ...]
     rejected: tuple[RejectedSourceTestPoint, ...]
 
@@ -57,6 +69,293 @@ class TestCaseGenerationService:
     ) -> None:
         self.repository = repository
         self.validator = validator or TestPointContentValidator()
+
+    ENDPOINT_KEY = "POST:/projects/{project_id}/test-case-generation-batches"
+    IDEMPOTENCY_TTL = timedelta(hours=24)
+
+    async def _existing_generation(
+        self,
+        *,
+        organization_id: UUID,
+        actor_user_id: UUID,
+        idempotency_key: str,
+        request_hash: str,
+    ) -> tuple[TestCaseGenerationBatch, AITask] | None:
+        session = self.repository.session
+        record = await session.scalar(
+            select(IdempotencyRecord).where(
+                IdempotencyRecord.organization_id == organization_id,
+                IdempotencyRecord.actor_user_id == actor_user_id,
+                IdempotencyRecord.endpoint_key == self.ENDPOINT_KEY,
+                IdempotencyRecord.idempotency_key == idempotency_key,
+                IdempotencyRecord.expires_at > datetime.now(UTC),
+            )
+        )
+        if record is None:
+            return None
+        if record.request_hash != request_hash:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "IDEMPOTENCY_KEY_REUSED",
+                    "message": "Idempotency key was used with a different request",
+                },
+            )
+        batch = await session.scalar(
+            select(TestCaseGenerationBatch).where(
+                TestCaseGenerationBatch.id == record.resource_id,
+                TestCaseGenerationBatch.organization_id == organization_id,
+            )
+        )
+        if batch is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Idempotent TestCase generation batch is unavailable",
+            )
+        task = await session.scalar(
+            select(AITask).where(
+                AITask.id == batch.ai_task_id,
+                AITask.organization_id == organization_id,
+            )
+        )
+        if task is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Idempotent TestCase generation task is unavailable",
+            )
+        return batch, task
+
+    async def create_batch(
+        self,
+        *,
+        organization_id: UUID,
+        project_id: UUID,
+        source_test_point_batch_id: UUID,
+        actor_user_id: UUID,
+        idempotency_key: str,
+        generation_profile: str,
+        options: dict[str, object],
+        model_config_id: UUID,
+        prompt_version_id: UUID,
+        execution_snapshot: dict[str, object],
+    ) -> tuple[TestCaseGenerationBatch, AITask]:
+        """Stage the complete G7 creation write set; the caller owns commit/rollback."""
+        request_payload = {
+            "source_test_point_batch_id": str(source_test_point_batch_id),
+            "selection": {"mode": "all_eligible"},
+            "generation_profile": generation_profile,
+            "options": options,
+        }
+        request_hash = canonical_request_hash(request_payload)
+        replay = await self._existing_generation(
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
+        )
+        if replay is not None:
+            return replay
+
+        admission = await self.inspect_source(
+            organization_id=organization_id,
+            project_id=project_id,
+            source_test_point_batch_id=source_test_point_batch_id,
+        )
+        if not admission.eligible:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "NO_ELIGIBLE_TEST_POINTS",
+                    "message": "No eligible TestPoints remain after source validation",
+                },
+            )
+
+        # Recheck after acquiring the source batch lock, matching the G6
+        # create_batch idempotency pattern for same-source concurrent requests.
+        replay = await self._existing_generation(
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
+        )
+        if replay is not None:
+            return replay
+
+        session = self.repository.session
+        now = datetime.now(UTC)
+        await session.execute(
+            delete(IdempotencyRecord).where(
+                IdempotencyRecord.organization_id == organization_id,
+                IdempotencyRecord.actor_user_id == actor_user_id,
+                IdempotencyRecord.endpoint_key == self.ENDPOINT_KEY,
+                IdempotencyRecord.idempotency_key == idempotency_key,
+                IdempotencyRecord.expires_at <= now,
+            )
+        )
+
+        batch_id = uuid4()
+        task_id = uuid4()
+        idempotency_insert = (
+            pg_insert(IdempotencyRecord)
+            .values(
+                organization_id=organization_id,
+                actor_user_id=actor_user_id,
+                endpoint_key=self.ENDPOINT_KEY,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+                response_status=202,
+                response_body={
+                    "batch_id": str(batch_id),
+                    "task_id": str(task_id),
+                    "project_id": str(project_id),
+                    "status": "queued",
+                },
+                resource_type="test_case_generation_batch",
+                resource_id=batch_id,
+                expires_at=now + self.IDEMPOTENCY_TTL,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[
+                    IdempotencyRecord.organization_id,
+                    IdempotencyRecord.actor_user_id,
+                    IdempotencyRecord.endpoint_key,
+                    IdempotencyRecord.idempotency_key,
+                ]
+            )
+            .returning(IdempotencyRecord.id)
+        )
+        claimed_id = await session.scalar(idempotency_insert)
+        if claimed_id is None:
+            replay = await self._existing_generation(
+                organization_id=organization_id,
+                actor_user_id=actor_user_id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+            )
+            if replay is not None:
+                return replay
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "IDEMPOTENCY_CLAIM_CONFLICT",
+                    "message": "The idempotency key is being processed by another request",
+                },
+            )
+
+        allocated_no = await self.repository.allocate_batch_no(
+            organization_id=organization_id,
+            project_id=project_id,
+            source_test_point_batch_id=source_test_point_batch_id,
+        )
+        if allocated_no is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Source TestPoint generation batch not found",
+            )
+
+        frozen_execution_snapshot = deepcopy(execution_snapshot)
+        frozen_execution_snapshot.update(
+            {
+                "business_type": "test_case_generation",
+                "source_test_point_batch_id": str(source_test_point_batch_id),
+                "source_analysis_id": str(admission.analysis_id),
+                "source_document_id": str(admission.document_id),
+                "source_document_version_id": str(admission.document_version_id),
+                "source_context_sha256": admission.source_context_sha256,
+                "generation_profile": generation_profile,
+                "options": deepcopy(options),
+            }
+        )
+        task = AITask(
+            id=task_id,
+            organization_id=organization_id,
+            project_id=project_id,
+            task_type="test_case_generation",
+            status="queued",
+            idempotency_key=idempotency_key,
+            business_type="test_case_generation",
+            business_id=batch_id,
+            model_config_id=model_config_id,
+            prompt_version_id=prompt_version_id,
+            execution_snapshot=frozen_execution_snapshot,
+            created_by=actor_user_id,
+        )
+        session.add(task)
+        await session.flush()
+
+        batch = TestCaseGenerationBatch(
+            id=batch_id,
+            organization_id=organization_id,
+            project_id=project_id,
+            document_id=admission.document_id,
+            document_version_id=admission.document_version_id,
+            analysis_id=admission.analysis_id,
+            source_test_point_batch_id=source_test_point_batch_id,
+            ai_task_id=task_id,
+            batch_no=allocated_no,
+            status="queued",
+            prompt_version_id=prompt_version_id,
+            model_config_id=model_config_id,
+            requested_by=actor_user_id,
+        )
+        session.add(batch)
+        await session.flush()
+
+        snapshots = await self.create_snapshots(
+            test_case_generation_batch=batch,
+            admission=admission,
+        )
+        items = [
+            TestCaseGenerationItem(
+                organization_id=organization_id,
+                project_id=project_id,
+                test_case_generation_batch_id=batch_id,
+                test_point_snapshot_id=snapshot.id,
+                status="queued",
+                generated_count=0,
+                validation_summary={},
+            )
+            for snapshot in snapshots
+        ]
+        session.add_all(items)
+        await session.flush()
+
+        frozen_execution_snapshot["source_snapshots"] = [
+            {
+                "snapshot_id": str(snapshot.id),
+                "source_test_point_id": str(snapshot.source_test_point_id),
+                "source_test_point_version_id": str(snapshot.source_test_point_version_id),
+                "point_key": snapshot.point_key,
+                "content_sha256": snapshot.content_sha256,
+            }
+            for snapshot in snapshots
+        ]
+        task.execution_snapshot = frozen_execution_snapshot
+        task.progress_total = len(items)
+        session.add_all(
+            [
+                OutboxEvent(
+                    organization_id=organization_id,
+                    task_id=task_id,
+                    event_type="task.queued",
+                    payload={"task_id": str(task_id)},
+                    status="pending",
+                ),
+                AITaskEvent(
+                    task_id=task_id,
+                    sequence_no=1,
+                    event_type="task.queued",
+                    payload={
+                        "status": "queued",
+                        "business_type": "test_case_generation",
+                        "batch_id": str(batch_id),
+                        "item_count": len(items),
+                    },
+                ),
+            ]
+        )
+        await session.flush()
+        return batch, task
 
     async def inspect_source(
         self,
@@ -135,6 +434,9 @@ class TestCaseGenerationService:
         return SourceAdmissionResult(
             source_batch_id=batch.id,
             source_context_sha256=batch.context_sha256,
+            analysis_id=batch.analysis_id,
+            document_id=batch.document_id,
+            document_version_id=batch.document_version_id,
             eligible=tuple(eligible),
             rejected=tuple(rejected),
         )
