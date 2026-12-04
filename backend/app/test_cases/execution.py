@@ -19,12 +19,12 @@ from app.test_cases.models import TestPointSnapshot
 
 
 class TestCaseTaskExecutor:
-    __test__ = False
-
     """Generate one raw TestCase payload per immutable TestPoint snapshot.
 
     Validation and asset persistence are deliberately deferred to G7-07/G7-08.
     """
+
+    __test__ = False
 
     _VARIABLE = re.compile(r"{{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*}}")
     _REQUIRED_FIELDS = (
