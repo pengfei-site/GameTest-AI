@@ -27,7 +27,11 @@ from app.requirements.models import (
 )
 from app.test_points.models import (
     TestPoint as _TestPoint,
+)
+from app.test_points.models import (
     TestPointGenerationBatch as _TestPointGenerationBatch,
+)
+from app.test_points.models import (
     TestPointVersion as _TestPointVersion,
 )
 
@@ -373,7 +377,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             assert (
                 await session.scalar(
                     select(_TestPointVersion.id).where(
-                        _TestPointVersion.test_point_id == point_id, _TestPointVersion.version_no == 1
+                        _TestPointVersion.test_point_id == point_id,
+                        _TestPointVersion.version_no == 1,
                     )
                 )
                 == version_id
