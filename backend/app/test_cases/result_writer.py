@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,8 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai_platform.execution import RequirementAnalysisResultWriter
 from app.ai_platform.models import AITask
 from app.test_cases.models import (
+    TestCase,
     TestCaseGenerationBatch,
     TestCaseGenerationItem,
+    TestCaseVersion,
     TestPointSnapshot,
 )
 from app.test_cases.validator import TestCaseContentValidator
@@ -187,6 +191,8 @@ class TestCaseTaskResultWriter:
             raise RuntimeError("TestCase result must contain exactly one result per Snapshot")
 
         context_snapshot, context_valid = await self._source_context(session, batch, task, result)
+        cases_to_create: list[TestCase] = []
+        versions_to_create: list[TestCaseVersion] = []
         for snapshot_id, item in item_by_snapshot.items():
             entry = result_by_snapshot[snapshot_id]
             snapshot = snapshot_by_id.get(snapshot_id)
@@ -251,6 +257,47 @@ class TestCaseTaskResultWriter:
             passed = report.get("passed") is True
             validated_cases = report.get("validated_cases")
             case_count = len(validated_cases) if passed and isinstance(validated_cases, list) else 0
+            if passed:
+                if not isinstance(validated_cases, list) or not validated_cases:
+                    raise RuntimeError("A validated TestCase Item has no normalized cases")
+                for candidate in validated_cases:
+                    if not isinstance(candidate, dict):
+                        raise RuntimeError("A validated TestCase candidate is malformed")
+                    case_key = candidate.get("case_key")
+                    content = candidate.get("content")
+                    if not isinstance(case_key, str) or not case_key or not isinstance(content, dict):
+                        raise RuntimeError("A validated TestCase candidate has invalid identity or content")
+                    case_id = uuid4()
+                    version_id = uuid4()
+                    cases_to_create.append(
+                        TestCase(
+                            id=case_id,
+                            organization_id=batch.organization_id,
+                            project_id=batch.project_id,
+                            test_case_generation_batch_id=batch.id,
+                            generation_item_id=item.id,
+                            test_point_snapshot_id=item.test_point_snapshot_id,
+                            case_key=case_key,
+                            current_version_id=version_id,
+                            current_version_no=1,
+                            current_content=deepcopy(content),
+                            status="active",
+                        )
+                    )
+                    versions_to_create.append(
+                        TestCaseVersion(
+                            id=version_id,
+                            organization_id=batch.organization_id,
+                            project_id=batch.project_id,
+                            test_case_id=case_id,
+                            version_no=1,
+                            content=deepcopy(content),
+                            content_sha256=_sha256(content),
+                            change_source="generated",
+                            change_summary="由 G7 TestCase 生成批次创建",
+                            created_by=batch.requested_by,
+                        )
+                    )
             item.validation_summary = {
                 "stage": "validated",
                 "schema_version": 1,
@@ -286,6 +333,15 @@ class TestCaseTaskResultWriter:
                     if isinstance(first_error, dict)
                     else "TestCase validation failed"
                 )
+
+        # Insert parent Case rows before their V1 rows; the reverse
+        # current-version FK is deferred until the caller commits the G5
+        # ResultWriter transaction.
+        if cases_to_create:
+            session.add_all(cases_to_create)
+            await session.flush()
+            session.add_all(versions_to_create)
+            await session.flush()
 
         batch.result_summary = {
             **(batch.result_summary or {}),

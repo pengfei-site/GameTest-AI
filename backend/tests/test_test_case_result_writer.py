@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.test_cases.models import TestCase, TestCaseVersion
 from app.test_cases.result_writer import TestCaseTaskResultWriter
 from app.test_points.service import _sha256
 
@@ -189,15 +190,42 @@ async def test_apply_validates_each_snapshot_and_aggregates_success() -> None:
     snapshot, source_batch = _source(batch, items[0])
     session = _apply_session(batch, items, [snapshot], source_batch)
 
-    await TestCaseTaskResultWriter().apply(
-        session, _task(batch), outcome="succeeded", result=_result(batch, items)
+    result = _result(batch, items)
+    raw_cases = result["snapshot_results"][0]["raw_output"]["test_cases"]
+    raw_cases.append(
+        {
+            "title": "Case 1 additional path",
+            "steps": [{"step_no": 1, "action": "Submit invalid credentials"}],
+            "expected_results": ["The user remains unauthenticated"],
+            "priority": "P2",
+        }
+    )
+    result["snapshot_results"][0]["raw_content"] = json.dumps(
+        result["snapshot_results"][0]["raw_output"]
     )
 
+    await TestCaseTaskResultWriter().apply(
+        session, _task(batch), outcome="succeeded", result=result
+    )
+
+    inserted = [
+        row
+        for call in session.add_all.call_args_list
+        for row in call.args[0]
+    ]
+    cases = [row for row in inserted if isinstance(row, TestCase)]
+    versions = [row for row in inserted if isinstance(row, TestCaseVersion)]
     assert batch.status == "succeeded"
     assert items[0].status == "succeeded"
-    assert items[0].generated_count == 1
+    assert items[0].generated_count == 2
     assert items[0].validation_summary["stage"] == "validated"
-    assert items[0].validation_summary["validated_cases"][0]["case_key"] == "TC-0001"
+    assert [case.case_key for case in cases] == ["TC-0001", "TC-0002"]
+    assert len(versions) == 2
+    assert {version.version_no for version in versions} == {1}
+    assert all(case.current_version_no == 1 for case in cases)
+    assert {case.current_version_id for case in cases} == {version.id for version in versions}
+    assert all(version.content_sha256 == _sha256(version.content) for version in versions)
+    assert all(version.change_source == "generated" for version in versions)
     assert batch.result_summary["succeeded_item_count"] == 1
     assert batch.result_summary["failed_item_count"] == 0
     assert session.add.assert_not_called() is None
@@ -338,6 +366,10 @@ async def test_apply_replays_same_terminal_result_without_overwriting() -> None:
     session.scalars = AsyncMock(return_value=SimpleNamespace(all=lambda: items))
 
     await writer.apply(session, task, outcome="succeeded", result=result)
+    inserted_count = sum(len(call.args[0]) for call in session.add_all.call_args_list)
+
+    await writer.apply(session, task, outcome="succeeded", result=result)
 
     assert batch.status == "succeeded"
     assert items[0].validation_summary == summary
+    assert sum(len(call.args[0]) for call in session.add_all.call_args_list) == inserted_count
