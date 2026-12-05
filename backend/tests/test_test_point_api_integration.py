@@ -209,7 +209,14 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 name="G6 S7 Other Tenant",
                 slug=f"g6-s7-4-other-{suffix[:16]}",
             )
-            session.add_all([user, organization, other_user, other_organization])
+            session.add_all(
+                [
+                    user,
+                    organization,
+                    other_user,
+                    other_organization,
+                ]
+            )
             await session.flush()
             owner_role = (
                 await session.execute(
