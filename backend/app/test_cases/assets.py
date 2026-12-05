@@ -16,6 +16,7 @@ from app.test_cases.models import (
     TestPointSnapshot,
 )
 from app.test_cases.validator import TestCaseContentValidator
+from app.test_points.models import TestPointGenerationBatch
 
 
 def _content_sha256(content: dict[str, object]) -> str:
@@ -180,6 +181,13 @@ class TestCaseAssetService:
         )
         if snapshot is None:
             raise HTTPException(status_code=409, detail="TestCase source Snapshot is unavailable")
+        source_batch = await self.session.scalar(select(TestPointGenerationBatch).where(
+            TestPointGenerationBatch.id == batch.source_test_point_batch_id,
+            TestPointGenerationBatch.organization_id == organization_id,
+            TestPointGenerationBatch.project_id == project_id,
+        ))
+        if source_batch is None or not isinstance(source_batch.context_snapshot, dict):
+            raise HTTPException(status_code=409, detail="Frozen source requirement context is unavailable")
         validation = TestCaseContentValidator().validate(
             {"test_cases": [content]},
             source_snapshot={
