@@ -111,7 +111,10 @@ async def run_worker_process() -> None:
         async def run_worker_components() -> None:
             try:
                 await asyncio.gather(
-                    *(worker_runtime.run(stop_event, wake_event) for worker_runtime in selected_runtimes),
+                    *(
+                        worker_runtime.run(stop_event, wake_event)
+                        for worker_runtime in selected_runtimes
+                    ),
                     dispatcher_runtime.run(stop_event),
                     notification_listener.run(stop_event, wake_event),
                 )
