@@ -7,8 +7,8 @@ import subprocess
 import threading
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from uuid import UUID, uuid4
 from unittest.mock import patch
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -2135,9 +2135,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         for model in (AITaskAttempt, AITaskEvent, OutboxEvent):
                             assert (
                                 await rollback_http_verify.scalar(
-                                    select(func.count()).select_from(model).where(
-                                        model.task_id == rollback_http_task_id
-                                    )
+                                    select(func.count())
+                                    .select_from(model)
+                                    .where(model.task_id == rollback_http_task_id)
                                 )
                                 == 0
                             )
@@ -2145,9 +2145,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             await rollback_http_verify.scalar(
                                 select(func.count())
                                 .select_from(IdempotencyRecord)
-                                .where(
-                                    IdempotencyRecord.idempotency_key == rollback_http_key
-                                )
+                                .where(IdempotencyRecord.idempotency_key == rollback_http_key)
                             )
                             == 0
                         )
@@ -2162,9 +2160,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         json={},
                     )
                     assert rollback_http_retry.status_code == 202
-                    assert (
-                        rollback_http_retry.json()["data"]["resource_id"]
-                        != str(rollback_http_batch_id)
+                    assert rollback_http_retry.json()["data"]["resource_id"] != str(
+                        rollback_http_batch_id
                     )
 
                     async def append_g6_edit(
