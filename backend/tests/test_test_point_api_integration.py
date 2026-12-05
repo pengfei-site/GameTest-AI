@@ -14,7 +14,7 @@ from sqlalchemy import delete, event, func, insert, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai_platform.config_service import provider_secret_aad
+from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
@@ -2643,6 +2643,196 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 ).hexdigest()
             )
             assert g7_version.change_source == "generated"
+
+        # G7-10A real PostgreSQL + G7 Worker credential-revocation acceptance.
+        revoked_batch_id, revoked_task_id = uuid4(), uuid4()
+        revoked_snapshot_id, revoked_item_id = uuid4(), uuid4()
+        revoked_execution_snapshot = {
+            **g7_execution_snapshot,
+            "batch_id": str(revoked_batch_id),
+            "source_snapshots": [
+                {
+                    **g7_execution_snapshot["source_snapshots"][0],
+                    "snapshot_id": str(revoked_snapshot_id),
+                }
+            ],
+        }
+        async with factory() as session:
+            session.add(
+                AITask(
+                    id=revoked_task_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    task_type="test_case_generation",
+                    status="queued",
+                    idempotency_key=f"g7-revoked-{suffix}",
+                    business_type="test_case_generation",
+                    business_id=revoked_batch_id,
+                    model_config_id=model_id,
+                    prompt_version_id=g7_prompt_version_id,
+                    execution_snapshot=revoked_execution_snapshot,
+                    created_by=user_id,
+                    progress_total=1,
+                )
+            )
+            await session.flush()
+            session.add(
+                _TestCaseGenerationBatch(
+                    id=revoked_batch_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    document_id=document_id,
+                    document_version_id=document_version_id,
+                    analysis_id=analysis_id,
+                    source_test_point_batch_id=batch_id,
+                    ai_task_id=revoked_task_id,
+                    batch_no=3,
+                    status="queued",
+                    prompt_version_id=g7_prompt_version_id,
+                    model_config_id=model_id,
+                    requested_by=user_id,
+                )
+            )
+            await session.flush()
+            session.add(
+                _TestPointSnapshot(
+                    id=revoked_snapshot_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    test_case_generation_batch_id=revoked_batch_id,
+                    source_test_point_batch_id=batch_id,
+                    source_test_point_id=point_id,
+                    source_test_point_version_id=version_id,
+                    point_key=frozen_point_key,
+                    content_snapshot=point_content,
+                    content_sha256=frozen_source_sha,
+                )
+            )
+            await session.flush()
+            session.add(
+                _TestCaseGenerationItem(
+                    id=revoked_item_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    test_case_generation_batch_id=revoked_batch_id,
+                    test_point_snapshot_id=revoked_snapshot_id,
+                    status="queued",
+                    generated_count=0,
+                    validation_summary={},
+                )
+            )
+            session.add_all(
+                [
+                    OutboxEvent(
+                        organization_id=organization_id,
+                        task_id=revoked_task_id,
+                        event_type="task.queued",
+                        payload={"task_id": str(revoked_task_id)},
+                        status="pending",
+                    ),
+                    AITaskEvent(
+                        task_id=revoked_task_id,
+                        sequence_no=1,
+                        event_type="task.queued",
+                        payload={"business_type": "test_case_generation"},
+                    ),
+                ]
+            )
+            await session.commit()
+
+        async with factory() as session:
+            revoked_provider = await AIConfigurationService(
+                session, secret_store
+            ).revoke_provider_credentials(
+                organization_id=organization_id,
+                provider_config_id=provider_id,
+                actor_user_id=user_id,
+                reason="G7-10A integration acceptance",
+            )
+            assert revoked_provider.credential_revoked_at is not None
+
+        class CountingSecretStore:
+            def __init__(self, delegate: AESGCMSecretStore) -> None:
+                self.delegate = delegate
+                self.decrypt_calls = 0
+
+            def decrypt(self, envelope: str, *, associated_data: bytes) -> str:
+                self.decrypt_calls += 1
+                return self.delegate.decrypt(envelope, associated_data=associated_data)
+
+        counting_secret_store = CountingSecretStore(secret_store)
+        provider_request_count_before_revoked_attempt = len(provider_requests)
+        revoked_dispatcher = OutboxDispatcher(
+            factory,
+            PostgresNotifyPublisher(factory),
+            result_writer=g7_writer,
+        )
+        assert await revoked_dispatcher.dispatch_once(batch_size=100) >= 1
+        revoked_worker = AITaskWorker(
+            factory,
+            worker_id=f"g7-revoked-{suffix[:12]}",
+            lease_seconds=90,
+            result_writer=g7_writer,
+        )
+        revoked_claim = await revoked_worker.claim_one(
+            task_id=revoked_task_id, task_type="test_case_generation"
+        )
+        assert revoked_claim is not None
+        revoked_runtime = AITaskRuntime(
+            revoked_worker,
+            _TestCaseTaskExecutor(factory, counting_secret_store),
+            factory,
+            poll_interval_seconds=0.05,
+            heartbeat_interval_seconds=30,
+            task_type="test_case_generation",
+        )
+        await revoked_runtime._process(*revoked_claim)
+
+        assert counting_secret_store.decrypt_calls == 0
+        assert len(provider_requests) == provider_request_count_before_revoked_attempt
+        async with factory() as session:
+            revoked_task = await session.get(AITask, revoked_task_id)
+            revoked_batch = await session.get(_TestCaseGenerationBatch, revoked_batch_id)
+            revoked_item = await session.get(_TestCaseGenerationItem, revoked_item_id)
+            revoked_outbox = await session.scalar(
+                select(OutboxEvent).where(OutboxEvent.task_id == revoked_task_id)
+            )
+            revoked_attempts = list(
+                (
+                    await session.scalars(
+                        select(AITaskAttempt).where(AITaskAttempt.task_id == revoked_task_id)
+                    )
+                ).all()
+            )
+            revoked_events = list(
+                (
+                    await session.scalars(
+                        select(AITaskEvent)
+                        .where(AITaskEvent.task_id == revoked_task_id)
+                        .order_by(AITaskEvent.sequence_no)
+                    )
+                ).all()
+            )
+            assert revoked_task is not None and revoked_task.status == "succeeded"
+            assert revoked_batch is not None and revoked_batch.status == "failed"
+            assert revoked_batch.result_summary["failed_item_count"] == 1
+            assert revoked_item is not None and revoked_item.status == "failed"
+            assert revoked_item.error_code == "PROVIDER_CREDENTIALS_REVOKED"
+            assert revoked_item.validation_summary["raw_output"] == {
+                "_item_execution_error": "PROVIDER_CREDENTIALS_REVOKED"
+            }
+            assert revoked_item.validation_summary["validation"]["errors"][0]["code"] == (
+                "PROVIDER_CREDENTIALS_REVOKED"
+            )
+            assert "test-only-secret" not in revoked_item.error_message
+            assert "test-only-secret" not in str(revoked_item.validation_summary)
+            assert revoked_outbox is not None and revoked_outbox.status == "dispatched"
+            assert len(revoked_attempts) == 1 and revoked_attempts[0].status == "succeeded"
+            assert [event.event_type for event in revoked_events] == [
+                "task.queued",
+                "task.started",
+                "task.succeeded",
+            ]
 
         # G7-09 real PostgreSQL asset queries and competing immutable-version PATCHes.
         async with factory() as session:
