@@ -2567,16 +2567,18 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             assert [row.id for row in await assets.list_batches(organization_id, project_id)] == [
                 g7_batch_id
             ]
-            assert (await assets.get_batch(organization_id, project_id, g7_batch_id)).id == g7_batch_id
-            assert [row.id for row in await assets.list_items(organization_id, project_id, g7_batch_id)] == [
-                g7_item_id
-            ]
+            assert (
+                await assets.get_batch(organization_id, project_id, g7_batch_id)
+            ).id == g7_batch_id
+            assert [
+                row.id for row in await assets.list_items(organization_id, project_id, g7_batch_id)
+            ] == [g7_item_id]
             assert (
                 await assets.get_item(organization_id, project_id, g7_batch_id, g7_item_id)
             ).test_point_snapshot_id == g7_snapshot_id
-            assert [row.id for row in await assets.list_cases(organization_id, project_id, g7_batch_id)] == [
-                g7_case.id
-            ]
+            assert [
+                row.id for row in await assets.list_cases(organization_id, project_id, g7_batch_id)
+            ] == [g7_case.id]
             assert (await assets.get_case(organization_id, project_id, g7_case.id)).id == g7_case.id
             assert [
                 row.version_no
@@ -2599,9 +2601,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             patch_generated_case(), patch_generated_case(), return_exceptions=True
         )
         patch_successes = [result for result in patch_results if isinstance(result, _TestCase)]
-        patch_conflicts = [
-            result for result in patch_results if isinstance(result, HTTPException)
-        ]
+        patch_conflicts = [result for result in patch_results if isinstance(result, HTTPException)]
         assert len(patch_successes) == 1
         assert len(patch_conflicts) == 1
         assert patch_conflicts[0].status_code == 409
