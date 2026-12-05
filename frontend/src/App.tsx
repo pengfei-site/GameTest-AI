@@ -3,7 +3,7 @@ import type {ErrorInfo,ReactNode} from 'react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {BrowserRouter,Link,NavLink,Outlet,Route,Routes} from 'react-router-dom';
 import {useTheme,useThemeStore} from './theme';
-
+import type {ThemeMode} from './theme';
 function ThemeRoot({children}:{children:ReactNode}) {useTheme();return children;}
 function Shell(){const mode=useThemeStore(s=>s.mode);const setMode=useThemeStore(s=>s.setMode);return <div className="frame"><aside className="sidebar" aria-label="主导航"><div className="logo">GT</div><strong>GameTest AI</strong><small>测试工程工作台</small><nav aria-label="工作区导航"><NavLink to="/" end>⌂ 工作台</NavLink><span>▤ 项目 <small>即将开放</small></span><span>◇ 需求 <small>即将开放</small></span><span>✓ 测试资产 <small>即将开放</small></span></nav><footer>V2.0 · Preview</footer></aside><div className="main"><header><div><small>GAME TESTING PLATFORM</small><strong>工作区</strong></div><label>主题 <select aria-label="界面主题" value={mode} onChange={e=>setMode(e.target.value as ThemeMode)}><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label></header><main><Outlet/></main></div></div>;}
 function Home(){return <section className="welcome"><small>YOUR QUALITY WORKSPACE</small><h1>让测试工作更清晰、更可靠。</h1><p>从需求理解到测试资产管理，逐步构建可追溯的 AI 测试工作流。</p><div className="status"><i/>前端基础工作台已启动 · 业务模块正在分阶段接入</div></section>;}
