@@ -2987,20 +2987,41 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
             def run_worker_container(container_name: str, *, poll_interval: str) -> None:
                 command = [
-                    "docker", "run", "-d", "--name", container_name, "--network", "host",
-                    "--env", "APP_ENV=test",
-                    "--env", f"DATABASE_URL={database_url}",
-                    "--env", f"AUTH_JWT_SECRET={auth_secret}",
-                    "--env", f"AI_SECRET_ENCRYPTION_KEY={encoded_key}",
-                    "--env", "AI_SECRET_ENCRYPTION_KEY_VERSION=v1",
-                    "--env", f"AI_WORKER_ID={worker_id}",
-                    "--env", "AI_WORKER_LEASE_SECONDS=10",
-                    "--env", "AI_WORKER_MAX_ATTEMPTS=5",
-                    "--env", "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS=2",
-                    "--env", f"AI_WORKER_POLL_INTERVAL_SECONDS={poll_interval}",
-                    "--env", "AI_OUTBOX_POLL_INTERVAL_SECONDS=0.1",
-                    "--env", "AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS=2",
-                    image, "python", "-m", "app.ai_platform.worker_process",
+                    "docker",
+                    "run",
+                    "-d",
+                    "--name",
+                    container_name,
+                    "--network",
+                    "host",
+                    "--env",
+                    "APP_ENV=test",
+                    "--env",
+                    f"DATABASE_URL={database_url}",
+                    "--env",
+                    f"AUTH_JWT_SECRET={auth_secret}",
+                    "--env",
+                    f"AI_SECRET_ENCRYPTION_KEY={encoded_key}",
+                    "--env",
+                    "AI_SECRET_ENCRYPTION_KEY_VERSION=v1",
+                    "--env",
+                    f"AI_WORKER_ID={worker_id}",
+                    "--env",
+                    "AI_WORKER_LEASE_SECONDS=10",
+                    "--env",
+                    "AI_WORKER_MAX_ATTEMPTS=5",
+                    "--env",
+                    "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS=2",
+                    "--env",
+                    f"AI_WORKER_POLL_INTERVAL_SECONDS={poll_interval}",
+                    "--env",
+                    "AI_OUTBOX_POLL_INTERVAL_SECONDS=0.1",
+                    "--env",
+                    "AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS=2",
+                    image,
+                    "python",
+                    "-m",
+                    "app.ai_platform.worker_process",
                 ]
                 result = subprocess.run(
                     command, capture_output=True, text=True, timeout=30, check=False
@@ -3012,13 +3033,14 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
             try:
                 run_worker_container(crashed_container, poll_interval="60")
-                provider_reached = await asyncio.to_thread(
-                    g7_crash_provider_entered.wait, 30
-                )
+                provider_reached = await asyncio.to_thread(g7_crash_provider_entered.wait, 30)
                 if not provider_reached:
                     logs = subprocess.run(
                         ["docker", "logs", crashed_container],
-                        capture_output=True, text=True, timeout=10, check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        check=False,
                     )
                     pytest.fail(
                         "G7 Worker did not reach the blocked Provider request: "
@@ -3030,9 +3052,11 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     running_batch = await session.get(_TestCaseGenerationBatch, crash_batch_id)
                     running_item = await session.get(_TestCaseGenerationItem, crash_item_id)
                     running_attempts = list(
-                        (await session.scalars(
-                            select(AITaskAttempt).where(AITaskAttempt.task_id == crash_task_id)
-                        )).all()
+                        (
+                            await session.scalars(
+                                select(AITaskAttempt).where(AITaskAttempt.task_id == crash_task_id)
+                            )
+                        ).all()
                     )
                     assert running_task is not None and running_task.status == "running"
                     assert running_batch is not None and running_batch.status == "running"
@@ -3044,12 +3068,18 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
                 killed = subprocess.run(
                     ["docker", "kill", "--signal=KILL", crashed_container],
-                    capture_output=True, text=True, timeout=15, check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
                 )
                 assert killed.returncode == 0, f"Could not kill G7 Worker: {killed.stderr}"
                 waited = subprocess.run(
                     ["docker", "wait", crashed_container],
-                    capture_output=True, text=True, timeout=15, check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
                 )
                 assert waited.returncode == 0 and waited.stdout.strip() == "137"
                 g7_crash_provider_release.set()
@@ -3059,11 +3089,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 lease_deadline = asyncio.get_running_loop().time() + 20
                 while asyncio.get_running_loop().time() < lease_deadline:
                     async with factory() as session:
-                        lease_expired = bool(await session.scalar(
-                            select(AITaskAttempt.lease_until <= func.now()).where(
-                                AITaskAttempt.id == first_attempt_id
+                        lease_expired = bool(
+                            await session.scalar(
+                                select(AITaskAttempt.lease_until <= func.now()).where(
+                                    AITaskAttempt.id == first_attempt_id
+                                )
                             )
-                        ))
+                        )
                     if lease_expired:
                         break
                     await asyncio.sleep(0.2)
@@ -3076,23 +3108,28 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     async with factory() as session:
                         task_state = await session.get(AITask, crash_task_id)
                         attempts_state = list(
-                            (await session.scalars(
-                                select(AITaskAttempt)
-                                .where(AITaskAttempt.task_id == crash_task_id)
-                                .order_by(AITaskAttempt.attempt_no)
-                            )).all()
+                            (
+                                await session.scalars(
+                                    select(AITaskAttempt)
+                                    .where(AITaskAttempt.task_id == crash_task_id)
+                                    .order_by(AITaskAttempt.attempt_no)
+                                )
+                            ).all()
                         )
                         item_state = await session.get(_TestCaseGenerationItem, crash_item_id)
                         batch_state = await session.get(_TestCaseGenerationBatch, crash_batch_id)
                         recovered = (
-                            task_state is not None and task_state.status == "succeeded"
+                            task_state is not None
+                            and task_state.status == "succeeded"
                             and len(attempts_state) == 2
                             and attempts_state[0].status == "failed"
                             and attempts_state[0].error_code == "WORKER_LEASE_EXPIRED"
                             and attempts_state[1].attempt_no == 2
                             and attempts_state[1].status == "succeeded"
-                            and item_state is not None and item_state.status == "succeeded"
-                            and batch_state is not None and batch_state.status == "succeeded"
+                            and item_state is not None
+                            and item_state.status == "succeeded"
+                            and batch_state is not None
+                            and batch_state.status == "succeeded"
                         )
                     if recovered:
                         break
@@ -3100,7 +3137,10 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 if not recovered:
                     logs = subprocess.run(
                         ["docker", "logs", recovered_container],
-                        capture_output=True, text=True, timeout=10, check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        check=False,
                     )
                     pytest.fail(
                         "G7 Worker did not finish the recovered Attempt: "
@@ -3112,36 +3152,50 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     final_item = await session.get(_TestCaseGenerationItem, crash_item_id)
                     final_batch = await session.get(_TestCaseGenerationBatch, crash_batch_id)
                     final_attempts = list(
-                        (await session.scalars(
-                            select(AITaskAttempt)
-                            .where(AITaskAttempt.task_id == crash_task_id)
-                            .order_by(AITaskAttempt.attempt_no)
-                        )).all()
+                        (
+                            await session.scalars(
+                                select(AITaskAttempt)
+                                .where(AITaskAttempt.task_id == crash_task_id)
+                                .order_by(AITaskAttempt.attempt_no)
+                            )
+                        ).all()
                     )
                     final_events = list(
-                        (await session.scalars(
-                            select(AITaskEvent)
-                            .where(AITaskEvent.task_id == crash_task_id)
-                            .order_by(AITaskEvent.sequence_no)
-                        )).all()
+                        (
+                            await session.scalars(
+                                select(AITaskEvent)
+                                .where(AITaskEvent.task_id == crash_task_id)
+                                .order_by(AITaskEvent.sequence_no)
+                            )
+                        ).all()
                     )
                     task_outboxes = list(
-                        (await session.scalars(
-                            select(OutboxEvent)
-                            .where(OutboxEvent.task_id == crash_task_id)
-                            .order_by(OutboxEvent.created_at, OutboxEvent.event_type)
-                        )).all()
+                        (
+                            await session.scalars(
+                                select(OutboxEvent)
+                                .where(OutboxEvent.task_id == crash_task_id)
+                                .order_by(OutboxEvent.created_at, OutboxEvent.event_type)
+                            )
+                        ).all()
                     )
-                    cases = list((await session.scalars(
-                        select(_TestCase).where(
-                            _TestCase.test_case_generation_batch_id == crash_batch_id
-                        )
-                    )).all())
-                    versions = list((await session.scalars(
-                        select(_TestCaseVersion)
-                        .join(_TestCase, _TestCase.id == _TestCaseVersion.test_case_id)
-                        .where(_TestCase.test_case_generation_batch_id == crash_batch_id)
-                    )).all())
+                    cases = list(
+                        (
+                            await session.scalars(
+                                select(_TestCase).where(
+                                    _TestCase.test_case_generation_batch_id == crash_batch_id
+                                )
+                            )
+                        ).all()
+                    )
+                    versions = list(
+                        (
+                            await session.scalars(
+                                select(_TestCaseVersion)
+                                .join(_TestCase, _TestCase.id == _TestCaseVersion.test_case_id)
+                                .where(_TestCase.test_case_generation_batch_id == crash_batch_id)
+                            )
+                        ).all()
+                    )
                     assert final_task is not None and final_task.status == "succeeded"
                     assert final_item is not None and final_item.generated_count == 1
                     assert final_batch is not None
@@ -3150,12 +3204,16 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert [attempt.attempt_no for attempt in final_attempts] == [1, 2]
                     assert [attempt.status for attempt in final_attempts] == ["failed", "succeeded"]
                     assert [event.event_type for event in final_events] == [
-                        "task.queued", "task.started", "task.lease_expired",
-                        "task.started", "task.succeeded",
+                        "task.queued",
+                        "task.started",
+                        "task.lease_expired",
+                        "task.started",
+                        "task.succeeded",
                     ]
                     assert len(task_outboxes) == 2
                     assert {event.event_type for event in task_outboxes} == {
-                        "task.queued", "task.retry.1"
+                        "task.queued",
+                        "task.retry.1",
                     }
                     assert all(event.status == "dispatched" for event in task_outboxes)
                     assert len(cases) == 1 and cases[0].case_key == "TC-0001"
@@ -3168,7 +3226,10 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 for container_name in containers:
                     subprocess.run(
                         ["docker", "rm", "-f", container_name],
-                        capture_output=True, text=True, timeout=15, check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=15,
+                        check=False,
                     )
 
         # G7-10A real PostgreSQL + G7 Worker credential-revocation acceptance.
