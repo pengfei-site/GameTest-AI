@@ -2,6 +2,8 @@ import asyncio
 import base64
 import hashlib
 import json
+import os
+import subprocess
 import threading
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -88,7 +90,10 @@ from app.test_points.result_writer import (
 def _settings() -> Settings:
     return Settings(
         app_env="test",
-        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        database_url=os.environ.get(
+            "DATABASE_URL",
+            "postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        ),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ai_secret_encryption_key=base64.b64encode(bytes(range(32))).decode("ascii"),
     )
@@ -99,6 +104,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
     """验证 PostgreSQL HTTP/G6 契约、G7 Validator 聚合与专属 Worker Runtime 全链路。"""
     settings = _settings()
     provider_requests: list[dict[str, object]] = []
+    g7_crash_provider_entered = threading.Event()
+    g7_crash_provider_release = threading.Event()
     provider_collection = {
         "module": "Refund",
         "points": [
@@ -135,6 +142,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length))
             provider_requests.append({"headers": dict(self.headers), "body": body})
+            if len(provider_requests) == 3:
+                g7_crash_provider_entered.set()
+                g7_crash_provider_release.wait(timeout=90)
             provider_output = (
                 provider_collection if len(provider_requests) == 1 else provider_case_output
             )
@@ -158,7 +168,11 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(response_body)))
             self.end_headers()
-            self.wfile.write(response_body)
+            try:
+                self.wfile.write(response_body)
+            except OSError:
+                # The first G7 request is intentionally interrupted by a killed Worker.
+                pass
 
         def log_message(self, _format: str, *_args: object) -> None:
             return
@@ -2861,6 +2875,301 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 ).hexdigest()
             )
             assert g7_version.change_source == "generated"
+
+        # G7-10C: kill a real G7 Worker process while its Provider request is in flight,
+        # then let an independent G7 Worker recover the expired lease and finish the same task.
+        if os.getenv("G7_WORKER_DOCKER_E2E") == "1":
+            image = os.environ.get("AI_WORKER_DOCKER_TEST_IMAGE")
+            if not image:
+                pytest.fail("AI_WORKER_DOCKER_TEST_IMAGE must name the prebuilt backend image")
+            crash_batch_id, crash_task_id = uuid4(), uuid4()
+            crash_snapshot_id, crash_item_id = uuid4(), uuid4()
+            crash_execution_snapshot = {
+                **g7_execution_snapshot,
+                "batch_id": str(crash_batch_id),
+                "source_snapshots": [
+                    {
+                        **g7_execution_snapshot["source_snapshots"][0],
+                        "snapshot_id": str(crash_snapshot_id),
+                    }
+                ],
+            }
+            async with factory() as session:
+                session.add(
+                    AITask(
+                        id=crash_task_id,
+                        organization_id=organization_id,
+                        project_id=project_id,
+                        task_type="test_case_generation",
+                        status="queued",
+                        idempotency_key=f"g7-crash-retry-{suffix}",
+                        business_type="test_case_generation",
+                        business_id=crash_batch_id,
+                        model_config_id=model_id,
+                        prompt_version_id=g7_prompt_version_id,
+                        execution_snapshot=crash_execution_snapshot,
+                        created_by=user_id,
+                        progress_total=1,
+                    )
+                )
+                await session.flush()
+                session.add(
+                    _TestCaseGenerationBatch(
+                        id=crash_batch_id,
+                        organization_id=organization_id,
+                        project_id=project_id,
+                        document_id=document_id,
+                        document_version_id=document_version_id,
+                        analysis_id=analysis_id,
+                        source_test_point_batch_id=batch_id,
+                        ai_task_id=crash_task_id,
+                        batch_no=7,
+                        status="queued",
+                        prompt_version_id=g7_prompt_version_id,
+                        model_config_id=model_id,
+                        requested_by=user_id,
+                    )
+                )
+                await session.flush()
+                session.add(
+                    _TestPointSnapshot(
+                        id=crash_snapshot_id,
+                        organization_id=organization_id,
+                        project_id=project_id,
+                        test_case_generation_batch_id=crash_batch_id,
+                        source_test_point_batch_id=batch_id,
+                        source_test_point_id=point_id,
+                        source_test_point_version_id=version_id,
+                        point_key=frozen_point_key,
+                        content_snapshot=point_content,
+                        content_sha256=frozen_source_sha,
+                    )
+                )
+                await session.flush()
+                session.add(
+                    _TestCaseGenerationItem(
+                        id=crash_item_id,
+                        organization_id=organization_id,
+                        project_id=project_id,
+                        test_case_generation_batch_id=crash_batch_id,
+                        test_point_snapshot_id=crash_snapshot_id,
+                        status="queued",
+                        generated_count=0,
+                        validation_summary={},
+                    )
+                )
+                session.add_all(
+                    [
+                        OutboxEvent(
+                            organization_id=organization_id,
+                            task_id=crash_task_id,
+                            event_type="task.queued",
+                            payload={"task_id": str(crash_task_id)},
+                            status="pending",
+                        ),
+                        AITaskEvent(
+                            task_id=crash_task_id,
+                            sequence_no=1,
+                            event_type="task.queued",
+                            payload={"business_type": "test_case_generation"},
+                        ),
+                    ]
+                )
+                await session.commit()
+
+            worker_id = f"g7-crash-{suffix[:12]}"
+            crashed_container = f"gametest-g7-crash-{suffix[:12]}"
+            recovered_container = f"gametest-g7-retry-{suffix[:12]}"
+            database_url = settings.database_url.get_secret_value()
+            auth_secret = settings.auth_jwt_secret.get_secret_value()
+            encoded_key = settings.ai_secret_encryption_key.get_secret_value()
+            containers = (crashed_container, recovered_container)
+
+            def run_worker_container(container_name: str, *, poll_interval: str) -> None:
+                command = [
+                    "docker", "run", "-d", "--name", container_name, "--network", "host",
+                    "--env", "APP_ENV=test",
+                    "--env", f"DATABASE_URL={database_url}",
+                    "--env", f"AUTH_JWT_SECRET={auth_secret}",
+                    "--env", f"AI_SECRET_ENCRYPTION_KEY={encoded_key}",
+                    "--env", "AI_SECRET_ENCRYPTION_KEY_VERSION=v1",
+                    "--env", f"AI_WORKER_ID={worker_id}",
+                    "--env", "AI_WORKER_LEASE_SECONDS=10",
+                    "--env", "AI_WORKER_MAX_ATTEMPTS=5",
+                    "--env", "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS=2",
+                    "--env", f"AI_WORKER_POLL_INTERVAL_SECONDS={poll_interval}",
+                    "--env", "AI_OUTBOX_POLL_INTERVAL_SECONDS=0.1",
+                    "--env", "AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS=2",
+                    image, "python", "-m", "app.ai_platform.worker_process",
+                ]
+                result = subprocess.run(
+                    command, capture_output=True, text=True, timeout=30, check=False
+                )
+                if result.returncode != 0:
+                    raise RuntimeError(
+                        f"Could not start G7 Worker container: {result.stdout} {result.stderr}"
+                    )
+
+            try:
+                run_worker_container(crashed_container, poll_interval="60")
+                provider_reached = await asyncio.to_thread(
+                    g7_crash_provider_entered.wait, 30
+                )
+                if not provider_reached:
+                    logs = subprocess.run(
+                        ["docker", "logs", crashed_container],
+                        capture_output=True, text=True, timeout=10, check=False,
+                    )
+                    pytest.fail(
+                        "G7 Worker did not reach the blocked Provider request: "
+                        f"{logs.stdout} {logs.stderr}"
+                    )
+
+                async with factory() as session:
+                    running_task = await session.get(AITask, crash_task_id)
+                    running_batch = await session.get(_TestCaseGenerationBatch, crash_batch_id)
+                    running_item = await session.get(_TestCaseGenerationItem, crash_item_id)
+                    running_attempts = list(
+                        (await session.scalars(
+                            select(AITaskAttempt).where(AITaskAttempt.task_id == crash_task_id)
+                        )).all()
+                    )
+                    assert running_task is not None and running_task.status == "running"
+                    assert running_batch is not None and running_batch.status == "running"
+                    assert running_item is not None and running_item.status == "running"
+                    assert len(running_attempts) == 1
+                    assert running_attempts[0].attempt_no == 1
+                    assert running_attempts[0].status == "running"
+                    first_attempt_id = running_attempts[0].id
+
+                killed = subprocess.run(
+                    ["docker", "kill", "--signal=KILL", crashed_container],
+                    capture_output=True, text=True, timeout=15, check=False,
+                )
+                assert killed.returncode == 0, f"Could not kill G7 Worker: {killed.stderr}"
+                waited = subprocess.run(
+                    ["docker", "wait", crashed_container],
+                    capture_output=True, text=True, timeout=15, check=False,
+                )
+                assert waited.returncode == 0 and waited.stdout.strip() == "137"
+                g7_crash_provider_release.set()
+
+                # Wait for the real lease timestamp to expire; do not mutate it in the test.
+                lease_expired = False
+                lease_deadline = asyncio.get_running_loop().time() + 20
+                while asyncio.get_running_loop().time() < lease_deadline:
+                    async with factory() as session:
+                        lease_expired = bool(await session.scalar(
+                            select(AITaskAttempt.lease_until <= func.now()).where(
+                                AITaskAttempt.id == first_attempt_id
+                            )
+                        ))
+                    if lease_expired:
+                        break
+                    await asyncio.sleep(0.2)
+                assert lease_expired, "Killed G7 Worker Attempt lease did not expire naturally"
+
+                run_worker_container(recovered_container, poll_interval="0.1")
+                recovered = False
+                recovery_deadline = asyncio.get_running_loop().time() + 60
+                while asyncio.get_running_loop().time() < recovery_deadline:
+                    async with factory() as session:
+                        task_state = await session.get(AITask, crash_task_id)
+                        attempts_state = list(
+                            (await session.scalars(
+                                select(AITaskAttempt)
+                                .where(AITaskAttempt.task_id == crash_task_id)
+                                .order_by(AITaskAttempt.attempt_no)
+                            )).all()
+                        )
+                        item_state = await session.get(_TestCaseGenerationItem, crash_item_id)
+                        batch_state = await session.get(_TestCaseGenerationBatch, crash_batch_id)
+                        recovered = (
+                            task_state is not None and task_state.status == "succeeded"
+                            and len(attempts_state) == 2
+                            and attempts_state[0].status == "failed"
+                            and attempts_state[0].error_code == "WORKER_LEASE_EXPIRED"
+                            and attempts_state[1].attempt_no == 2
+                            and attempts_state[1].status == "succeeded"
+                            and item_state is not None and item_state.status == "succeeded"
+                            and batch_state is not None and batch_state.status == "succeeded"
+                        )
+                    if recovered:
+                        break
+                    await asyncio.sleep(0.25)
+                if not recovered:
+                    logs = subprocess.run(
+                        ["docker", "logs", recovered_container],
+                        capture_output=True, text=True, timeout=10, check=False,
+                    )
+                    pytest.fail(
+                        "G7 Worker did not finish the recovered Attempt: "
+                        f"{logs.stdout} {logs.stderr}"
+                    )
+
+                async with factory() as session:
+                    final_task = await session.get(AITask, crash_task_id)
+                    final_item = await session.get(_TestCaseGenerationItem, crash_item_id)
+                    final_batch = await session.get(_TestCaseGenerationBatch, crash_batch_id)
+                    final_attempts = list(
+                        (await session.scalars(
+                            select(AITaskAttempt)
+                            .where(AITaskAttempt.task_id == crash_task_id)
+                            .order_by(AITaskAttempt.attempt_no)
+                        )).all()
+                    )
+                    final_events = list(
+                        (await session.scalars(
+                            select(AITaskEvent)
+                            .where(AITaskEvent.task_id == crash_task_id)
+                            .order_by(AITaskEvent.sequence_no)
+                        )).all()
+                    )
+                    task_outboxes = list(
+                        (await session.scalars(
+                            select(OutboxEvent)
+                            .where(OutboxEvent.task_id == crash_task_id)
+                            .order_by(OutboxEvent.created_at, OutboxEvent.event_type)
+                        )).all()
+                    )
+                    cases = list((await session.scalars(
+                        select(_TestCase).where(
+                            _TestCase.test_case_generation_batch_id == crash_batch_id
+                        )
+                    )).all())
+                    versions = list((await session.scalars(
+                        select(_TestCaseVersion)
+                        .join(_TestCase, _TestCase.id == _TestCaseVersion.test_case_id)
+                        .where(_TestCase.test_case_generation_batch_id == crash_batch_id)
+                    )).all())
+                    assert final_task is not None and final_task.status == "succeeded"
+                    assert final_item is not None and final_item.generated_count == 1
+                    assert final_batch is not None
+                    assert final_batch.result_summary["succeeded_item_count"] == 1
+                    assert final_batch.result_summary["failed_item_count"] == 0
+                    assert [attempt.attempt_no for attempt in final_attempts] == [1, 2]
+                    assert [attempt.status for attempt in final_attempts] == ["failed", "succeeded"]
+                    assert [event.event_type for event in final_events] == [
+                        "task.queued", "task.started", "task.lease_expired",
+                        "task.started", "task.succeeded",
+                    ]
+                    assert len(task_outboxes) == 2
+                    assert {event.event_type for event in task_outboxes} == {
+                        "task.queued", "task.retry.1"
+                    }
+                    assert all(event.status == "dispatched" for event in task_outboxes)
+                    assert len(cases) == 1 and cases[0].case_key == "TC-0001"
+                    assert len(versions) == 1 and versions[0].version_no == 1
+                    assert cases[0].current_version_id == versions[0].id
+                    assert cases[0].current_content == versions[0].content
+                    assert len(provider_requests) == 4
+            finally:
+                g7_crash_provider_release.set()
+                for container_name in containers:
+                    subprocess.run(
+                        ["docker", "rm", "-f", container_name],
+                        capture_output=True, text=True, timeout=15, check=False,
+                    )
 
         # G7-10A real PostgreSQL + G7 Worker credential-revocation acceptance.
         revoked_batch_id, revoked_task_id = uuid4(), uuid4()
