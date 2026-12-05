@@ -3013,6 +3013,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     "--env",
                     f"AI_WORKER_ID={worker_id}",
                     "--env",
+                    "AI_WORKER_TASK_TYPE=test_case_generation",
+                    "--env",
                     "AI_WORKER_LEASE_SECONDS=30",
                     "--env",
                     "AI_WORKER_MAX_ATTEMPTS=5",
