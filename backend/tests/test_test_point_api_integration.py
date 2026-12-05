@@ -2658,6 +2658,14 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             ],
         }
         async with factory() as session:
+            revoked_batch_no = await _TestCaseGenerationRepository(
+                session
+            ).allocate_batch_no(
+                organization_id=organization_id,
+                project_id=project_id,
+                source_test_point_batch_id=batch_id,
+            )
+            assert revoked_batch_no is not None
             session.add(
                 AITask(
                     id=revoked_task_id,
@@ -2686,7 +2694,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     analysis_id=analysis_id,
                     source_test_point_batch_id=batch_id,
                     ai_task_id=revoked_task_id,
-                    batch_no=3,
+                    batch_no=revoked_batch_no,
                     status="queued",
                     prompt_version_id=g7_prompt_version_id,
                     model_config_id=model_id,
@@ -2824,8 +2832,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             assert revoked_item.validation_summary["validation"]["errors"][0]["code"] == (
                 "PROVIDER_CREDENTIALS_REVOKED"
             )
-            assert "test-only-secret" not in revoked_item.error_message
-            assert "test-only-secret" not in str(revoked_item.validation_summary)
+            assert "g6-s7-4-provider-key" not in revoked_item.error_message
+            assert "g6-s7-4-provider-key" not in str(revoked_item.validation_summary)
             assert revoked_outbox is not None and revoked_outbox.status == "dispatched"
             assert len(revoked_attempts) == 1 and revoked_attempts[0].status == "succeeded"
             assert [event.event_type for event in revoked_events] == [
