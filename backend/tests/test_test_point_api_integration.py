@@ -2692,6 +2692,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             content_sha256=frozen_source_sha,
                         )
                     )
+                    await session.flush()
                     session.add(
                         _TestCaseGenerationItem(
                             id=failure_item_id,
