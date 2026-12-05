@@ -229,6 +229,7 @@ async def _generation_item(
         "updated_at": item.updated_at,
     }
 
+
 def _test_case(item: TestCase) -> dict[str, object]:
     return {
         "id": item.id,
@@ -276,7 +277,9 @@ async def list_test_case_generation_batches(
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
-    items = await TestCaseAssetService(session).list_batches(organization_id, project_id, page=page, page_size=page_size)
+    items = await TestCaseAssetService(session).list_batches(
+        organization_id, project_id, page=page, page_size=page_size
+    )
     return {"data": [_generation_batch(item) for item in items], "meta": _meta(request)}
 
 
@@ -308,8 +311,13 @@ async def list_test_case_generation_items(
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
-    items = await TestCaseAssetService(session).list_items(organization_id, project_id, batch_id, page=page, page_size=page_size)
-    return {"data": [await _generation_item(item, session) for item in items], "meta": _meta(request)}
+    items = await TestCaseAssetService(session).list_items(
+        organization_id, project_id, batch_id, page=page, page_size=page_size
+    )
+    return {
+        "data": [await _generation_item(item, session) for item in items],
+        "meta": _meta(request),
+    }
 
 
 @router.get("/projects/{project_id}/test-case-generation-batches/{batch_id}/items/{item_id}")
@@ -343,7 +351,9 @@ async def list_generated_test_cases(
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
-    items = await TestCaseAssetService(session).list_cases(organization_id, project_id, batch_id, page=page, page_size=page_size)
+    items = await TestCaseAssetService(session).list_cases(
+        organization_id, project_id, batch_id, page=page, page_size=page_size
+    )
     return {"data": [_test_case(item) for item in items], "meta": _meta(request)}
 
 
@@ -375,7 +385,9 @@ async def list_test_case_versions(
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
-    items = await TestCaseAssetService(session).list_versions(organization_id, project_id, test_case_id, page=page, page_size=page_size)
+    items = await TestCaseAssetService(session).list_versions(
+        organization_id, project_id, test_case_id, page=page, page_size=page_size
+    )
     return {"data": [_test_case_version(item) for item in items], "meta": _meta(request)}
 
 

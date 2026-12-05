@@ -9,6 +9,8 @@ from fastapi import HTTPException
 
 from app.api.test_cases import (
     TestCaseGenerationCreate as _TestCaseGenerationCreate,
+)
+from app.api.test_cases import (
     TestCaseVersionedContentUpdate as _TestCaseVersionedContentUpdate,
 )
 from app.test_cases.service import TestCaseGenerationService as _TestCaseGenerationService
@@ -153,34 +155,45 @@ async def test_config_resolution_fails_closed_when_selected_prompt_has_no_versio
 
 
 def test_versioned_test_case_patch_requires_expected_version_and_strict_content() -> None:
-    payload = _TestCaseVersionedContentUpdate.model_validate({
-        "expected_version_no": 1,
-        "content": {
-            "title": "Refund a completed order",
-            "preconditions": [],
-            "steps": [{"step_no": 1, "action": "Open the completed order"}],
-            "expected_results": ["The refund is accepted"],
-            "priority": "P1",
-            "test_data": {},
-        },
-    })
+    payload = _TestCaseVersionedContentUpdate.model_validate(
+        {
+            "expected_version_no": 1,
+            "content": {
+                "title": "Refund a completed order",
+                "preconditions": [],
+                "steps": [{"step_no": 1, "action": "Open the completed order"}],
+                "expected_results": ["The refund is accepted"],
+                "priority": "P1",
+                "test_data": {},
+            },
+        }
+    )
     assert payload.expected_version_no == 1
     assert payload.content.steps[0].step_no == 1
 
     with pytest.raises(ValueError):
-        _TestCaseVersionedContentUpdate.model_validate({
-            "expected_version_no": 0,
-            "content": {
-                "title": "Invalid", "steps": [{"step_no": 1, "action": "Act"}],
-                "expected_results": ["Done"], "priority": "P1", "unexpected": True,
-            },
-        })
+        _TestCaseVersionedContentUpdate.model_validate(
+            {
+                "expected_version_no": 0,
+                "content": {
+                    "title": "Invalid",
+                    "steps": [{"step_no": 1, "action": "Act"}],
+                    "expected_results": ["Done"],
+                    "priority": "P1",
+                    "unexpected": True,
+                },
+            }
+        )
 
     with pytest.raises(ValueError):
-        _TestCaseVersionedContentUpdate.model_validate({
-            "expected_version_no": 1,
-            "content": {
-                "title": "Invalid", "steps": [{"step_no": 1, "action": "Act", "extra": "no"}],
-                "expected_results": ["Done"], "priority": "P1",
-            },
-        })
+        _TestCaseVersionedContentUpdate.model_validate(
+            {
+                "expected_version_no": 1,
+                "content": {
+                    "title": "Invalid",
+                    "steps": [{"step_no": 1, "action": "Act", "extra": "no"}],
+                    "expected_results": ["Done"],
+                    "priority": "P1",
+                },
+            }
+        )

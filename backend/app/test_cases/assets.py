@@ -42,7 +42,8 @@ class TestCaseAssetService:
                 TestCaseGenerationBatch.project_id == project_id,
             )
             .order_by(TestCaseGenerationBatch.created_at.desc(), TestCaseGenerationBatch.id.desc())
-            .offset((page - 1) * page_size).limit(page_size)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
         )
         return list(result)
 
@@ -61,7 +62,13 @@ class TestCaseAssetService:
         return item
 
     async def list_items(
-        self, organization_id: UUID, project_id: UUID, batch_id: UUID, *, page: int = 1, page_size: int = 50
+        self,
+        organization_id: UUID,
+        project_id: UUID,
+        batch_id: UUID,
+        *,
+        page: int = 1,
+        page_size: int = 50,
     ) -> list[TestCaseGenerationItem]:
         await self.get_batch(organization_id, project_id, batch_id)
         result = await self.session.scalars(
@@ -72,7 +79,8 @@ class TestCaseAssetService:
                 TestCaseGenerationItem.project_id == project_id,
             )
             .order_by(TestCaseGenerationItem.created_at, TestCaseGenerationItem.id)
-            .offset((page - 1) * page_size).limit(page_size)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
         )
         return list(result)
 
@@ -92,7 +100,13 @@ class TestCaseAssetService:
         return item
 
     async def list_cases(
-        self, organization_id: UUID, project_id: UUID, batch_id: UUID, *, page: int = 1, page_size: int = 50
+        self,
+        organization_id: UUID,
+        project_id: UUID,
+        batch_id: UUID,
+        *,
+        page: int = 1,
+        page_size: int = 50,
     ) -> list[TestCase]:
         await self.get_batch(organization_id, project_id, batch_id)
         result = await self.session.scalars(
@@ -104,7 +118,8 @@ class TestCaseAssetService:
                 TestCase.status == "active",
             )
             .order_by(TestCase.created_at, TestCase.id)
-            .offset((page - 1) * page_size).limit(page_size)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
         )
         return list(result)
 
@@ -122,7 +137,13 @@ class TestCaseAssetService:
         return item
 
     async def list_versions(
-        self, organization_id: UUID, project_id: UUID, case_id: UUID, *, page: int = 1, page_size: int = 50
+        self,
+        organization_id: UUID,
+        project_id: UUID,
+        case_id: UUID,
+        *,
+        page: int = 1,
+        page_size: int = 50,
     ) -> list[TestCaseVersion]:
         await self.get_case(organization_id, project_id, case_id)
         result = await self.session.scalars(
@@ -133,7 +154,8 @@ class TestCaseAssetService:
                 TestCaseVersion.project_id == project_id,
             )
             .order_by(TestCaseVersion.version_no.desc())
-            .offset((page - 1) * page_size).limit(page_size)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
         )
         return list(result)
 
