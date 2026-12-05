@@ -136,5 +136,8 @@ jobs:
         env:
           DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_docker
           AI_WORKER_DOCKER_E2E: "1"
+          G7_WORKER_DOCKER_E2E: "1"
           AI_WORKER_DOCKER_TEST_IMAGE: gametest-ai-worker-e2e:ci
-        run: uv run pytest tests/test_worker_docker_recovery.py
+        run: |
+          uv run pytest tests/test_worker_docker_recovery.py
+          uv run pytest tests/test_test_point_api_integration.py::test_test_point_api_http_readiness_generation_and_versioned_edit_flow
