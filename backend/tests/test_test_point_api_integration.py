@@ -2642,7 +2642,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     .join(_TestCase, _TestCase.id == _TestCaseVersion.test_case_id)
                     .where(_TestCase.test_case_generation_batch_id == g7_batch_id)
                 )
-                == 1
+                == 2
             )
         replay_result = {
             "business_type": "test_case_generation",
