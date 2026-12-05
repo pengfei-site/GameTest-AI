@@ -8,7 +8,7 @@ on:
     paths: ['frontend/**','.nvmrc','.npmrc','.github/workflows/frontend-ci.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   frontend:
     runs-on: ubuntu-latest
@@ -18,21 +18,27 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 26}
-      # Bootstrap only: CI creates a genuine lockfile and exports it as an artifact.
-      # After committing that artifact, replace these two steps with npm ci.
-      - name: Generate bootstrap lockfile
+      # Bootstrap exactly once: commit the genuine npm-generated lockfile.
+      - name: Generate initial lockfile
+        if: hashFiles('frontend/package-lock.json') == ''
         run: npm install --package-lock-only --ignore-scripts
-      - name: Frozen install against generated lock
+      - name: Commit generated lockfile
+        if: hashFiles('frontend/package-lock.json') == ''
+        working-directory: .
+        run: |
+          git add frontend/package-lock.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build(pr-08): lock frontend dependencies"
+          git push
+      - name: Frozen install against committed lockfile
         run: npm ci
+      - name: Dependency audit summary
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e "const a=require('./npm-audit.json'); console.log(JSON.stringify(a.metadata?.vulnerabilities ?? {}, null, 2)); for (const [name,v] of Object.entries(a.vulnerabilities ?? {})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==='string'?x:{title:x.title,url:x.url})}));"
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test
       - run: npm run format
       - run: npm run build
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: frontend-package-lock-bootstrap
-          path: frontend/package-lock.json
-          if-no-files-found: warn
-          retention-days: 7
