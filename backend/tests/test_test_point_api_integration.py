@@ -3126,9 +3126,11 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         item_state = await session.get(_TestCaseGenerationItem, crash_item_id)
                         batch_state = await session.get(_TestCaseGenerationBatch, crash_batch_id)
                         outbox_states = list(
-                            (await session.scalars(
-                                select(OutboxEvent).where(OutboxEvent.task_id == crash_task_id)
-                            )).all()
+                            (
+                                await session.scalars(
+                                    select(OutboxEvent).where(OutboxEvent.task_id == crash_task_id)
+                                )
+                            ).all()
                         )
                         recovered = (
                             task_state is not None
@@ -3243,12 +3245,20 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
                 stopped = subprocess.run(
                     ["docker", "stop", "--time=10", recovered_container],
-                    capture_output=True, text=True, timeout=20, check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                    check=False,
                 )
-                assert stopped.returncode == 0, f"Could not stop recovered G7 Worker: {stopped.stderr}"
+                assert stopped.returncode == 0, (
+                    f"Could not stop recovered G7 Worker: {stopped.stderr}"
+                )
                 stopped_wait = subprocess.run(
                     ["docker", "wait", recovered_container],
-                    capture_output=True, text=True, timeout=15, check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
                 )
                 assert stopped_wait.returncode == 0 and stopped_wait.stdout.strip() == "0"
             finally:
