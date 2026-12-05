@@ -42,6 +42,7 @@ class TestCaseAssetService:
                 TestCaseGenerationBatch.project_id == project_id,
             )
             .order_by(TestCaseGenerationBatch.created_at.desc(), TestCaseGenerationBatch.id.desc())
+            .offset((page - 1) * page_size).limit(page_size)
         )
         return list(result)
 
@@ -71,6 +72,7 @@ class TestCaseAssetService:
                 TestCaseGenerationItem.project_id == project_id,
             )
             .order_by(TestCaseGenerationItem.created_at, TestCaseGenerationItem.id)
+            .offset((page - 1) * page_size).limit(page_size)
         )
         return list(result)
 
@@ -102,6 +104,7 @@ class TestCaseAssetService:
                 TestCase.status == "active",
             )
             .order_by(TestCase.created_at, TestCase.id)
+            .offset((page - 1) * page_size).limit(page_size)
         )
         return list(result)
 
@@ -130,6 +133,7 @@ class TestCaseAssetService:
                 TestCaseVersion.project_id == project_id,
             )
             .order_by(TestCaseVersion.version_no.desc())
+            .offset((page - 1) * page_size).limit(page_size)
         )
         return list(result)
 
