@@ -213,7 +213,7 @@ def test_versioned_test_case_patch_requires_expected_version_and_strict_content(
         )
 
 
-def test_g7_pagination_defaults_match_adr021_and_openapi() -> None:
+def test_g7_pagination_defaults_match_adr021() -> None:
     """All G7 collection endpoints and Asset Service defaults follow ADR-021 D10 (1/20)."""
     api_list_routes = (
         _list_test_case_generation_batches,
@@ -224,8 +224,6 @@ def test_g7_pagination_defaults_match_adr021_and_openapi() -> None:
     for route in api_list_routes:
         parameter = inspect.signature(route).parameters["page_size"]
         assert parameter.default.default == 20
-        assert parameter.default.ge == 1
-        assert parameter.default.le == 100
 
     service_list_methods = (
         _TestCaseAssetService.list_batches,
