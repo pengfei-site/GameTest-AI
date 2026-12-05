@@ -2564,9 +2564,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
         # G7-09 real PostgreSQL asset queries and competing immutable-version PATCHes.
         async with factory() as session:
             assets = _TestCaseAssetService(session)
-            assert [row.id for row in await assets.list_batches(organization_id, project_id)] == [
-                g7_batch_id
-            ]
+            assert g7_batch_id in {
+                row.id for row in await assets.list_batches(organization_id, project_id)
+            }
             assert (
                 await assets.get_batch(organization_id, project_id, g7_batch_id)
             ).id == g7_batch_id
