@@ -10,12 +10,12 @@ React + TypeScript + Vite application shell for GameTest AI V2.0.
 
 ## Local development
 
-~~~bash
+```bash
 cd frontend
 npm ci
 cp .env.example .env.local
 npm run dev
-~~~
+```
 
 The app is served by Vite. Set `VITE_API_BASE_URL` in `.env.local` when the API is not exposed through the same-origin `/api/v1` reverse-proxy path. The default prefix `/api/v1` follows the frozen `docs/openapi-v2.yaml` server declaration.
 
@@ -23,13 +23,13 @@ Vite `VITE_*` variables are public browser configuration. Never put Provider key
 
 ## Quality commands
 
-~~~bash
+```bash
 npm run lint
 npm run typecheck
 npm run test
 npm run format
 npm run build
-~~~
+```
 
 ## Current application boundary
 
