@@ -249,10 +249,10 @@ def _test_case_version(item: TestCaseVersion) -> dict[str, object]:
 async def list_test_case_generation_batches(
     project_id: UUID,
     request: Request,
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=50, ge=1, le=100),
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
 ) -> dict[str, object]:
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
@@ -281,10 +281,10 @@ async def list_test_case_generation_items(
     project_id: UUID,
     batch_id: UUID,
     request: Request,
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=50, ge=1, le=100),
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
 ) -> dict[str, object]:
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
@@ -316,10 +316,10 @@ async def list_generated_test_cases(
     project_id: UUID,
     batch_id: UUID,
     request: Request,
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=50, ge=1, le=100),
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
 ) -> dict[str, object]:
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
@@ -348,10 +348,10 @@ async def list_test_case_versions(
     project_id: UUID,
     test_case_id: UUID,
     request: Request,
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=50, ge=1, le=100),
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
 ) -> dict[str, object]:
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
