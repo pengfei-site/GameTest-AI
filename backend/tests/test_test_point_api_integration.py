@@ -2317,7 +2317,10 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         )
                         assert race_a_current_version is not None
                         assert race_a_current_version.version_no == 4
-                        assert race_a_current_version.id != race_a_snapshot.source_test_point_version_id
+                        assert (
+                            race_a_current_version.id
+                            != race_a_snapshot.source_test_point_version_id
+                        )
                         assert race_a_point.current_content == race_a_current_version.content
                         assert race_a_snapshot.content_snapshot != race_a_point.current_content
                         assert race_a_source_version.version_no == 3
