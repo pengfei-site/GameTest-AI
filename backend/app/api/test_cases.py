@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -249,13 +249,15 @@ def _test_case_version(item: TestCaseVersion) -> dict[str, object]:
 async def list_test_case_generation_batches(
     project_id: UUID,
     request: Request,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
-    items = await TestCaseAssetService(session).list_batches(organization_id, project_id)
+    items = await TestCaseAssetService(session).list_batches(organization_id, project_id, page=page, page_size=page_size)
     return {"data": [_generation_batch(item) for item in items], "meta": _meta(request)}
 
 
@@ -279,13 +281,15 @@ async def list_test_case_generation_items(
     project_id: UUID,
     batch_id: UUID,
     request: Request,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
-    items = await TestCaseAssetService(session).list_items(organization_id, project_id, batch_id)
+    items = await TestCaseAssetService(session).list_items(organization_id, project_id, batch_id, page=page, page_size=page_size)
     return {"data": [await _generation_item(item, session) for item in items], "meta": _meta(request)}
 
 
@@ -312,13 +316,15 @@ async def list_generated_test_cases(
     project_id: UUID,
     batch_id: UUID,
     request: Request,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
-    items = await TestCaseAssetService(session).list_cases(organization_id, project_id, batch_id)
+    items = await TestCaseAssetService(session).list_cases(organization_id, project_id, batch_id, page=page, page_size=page_size)
     return {"data": [_test_case(item) for item in items], "meta": _meta(request)}
 
 
@@ -342,13 +348,15 @@ async def list_test_case_versions(
     project_id: UUID,
     test_case_id: UUID,
     request: Request,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
-    items = await TestCaseAssetService(session).list_versions(organization_id, project_id, case_id)
+    items = await TestCaseAssetService(session).list_versions(organization_id, project_id, test_case_id, page=page, page_size=page_size)
     return {"data": [_test_case_version(item) for item in items], "meta": _meta(request)}
 
 
