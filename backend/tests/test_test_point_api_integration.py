@@ -2741,20 +2741,16 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             failure_task = await session.get(AITask, failure_task_id)
                             failure_attempt = await session.get(AITaskAttempt, failure_attempt_id)
                             failure_outbox = await session.scalar(
-                                select(OutboxEvent).where(
-                                    OutboxEvent.task_id == failure_task_id
-                                )
+                                select(OutboxEvent).where(OutboxEvent.task_id == failure_task_id)
                             )
                             assert failure_task is not None
                             assert failure_attempt is not None
                             assert failure_outbox is not None
 
                             if failure_stage == "after_case_flush":
+
                                 def fail_after_case_flush(sync_session, _flush_context):
-                                    if any(
-                                        isinstance(row, _TestCase)
-                                        for row in sync_session.new
-                                    ):
+                                    if any(isinstance(row, _TestCase) for row in sync_session.new):
                                         raise RuntimeError("after_case_flush")
 
                                 failure_handler = fail_after_case_flush
@@ -2764,6 +2760,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     failure_handler,
                                 )
                             elif failure_stage == "before_version_flush":
+
                                 def fail_before_version_flush(
                                     sync_session, _flush_context, _instances
                                 ):
@@ -2848,15 +2845,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             # not merely the in-memory ORM objects.
             async with factory() as session:
                 rolled_back_task = await session.get(AITask, failure_task_id)
-                rolled_back_batch = await session.get(
-                    _TestCaseGenerationBatch, failure_batch_id
-                )
-                rolled_back_item = await session.get(
-                    _TestCaseGenerationItem, failure_item_id
-                )
-                rolled_back_attempt = await session.get(
-                    AITaskAttempt, failure_attempt_id
-                )
+                rolled_back_batch = await session.get(_TestCaseGenerationBatch, failure_batch_id)
+                rolled_back_item = await session.get(_TestCaseGenerationItem, failure_item_id)
+                rolled_back_attempt = await session.get(AITaskAttempt, failure_attempt_id)
                 rolled_back_outbox = await session.scalar(
                     select(OutboxEvent).where(OutboxEvent.task_id == failure_task_id)
                 )
@@ -2887,9 +2878,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     await session.scalar(
                         select(func.count())
                         .select_from(_TestCase)
-                        .where(
-                            _TestCase.test_case_generation_batch_id == failure_batch_id
-                        )
+                        .where(_TestCase.test_case_generation_batch_id == failure_batch_id)
                     )
                     == 0
                 )
@@ -2901,9 +2890,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             _TestCase,
                             _TestCase.id == _TestCaseVersion.test_case_id,
                         )
-                        .where(
-                            _TestCase.test_case_generation_batch_id == failure_batch_id
-                        )
+                        .where(_TestCase.test_case_generation_batch_id == failure_batch_id)
                     )
                     == 0
                 )
