@@ -22,14 +22,15 @@ jobs:
         run: npm ci
       - name: Format source files
         run: npx prettier --write .
-      - name: Commit formatting changes
+      - name: Remove generated dependencies and commit formatting
         working-directory: .
         run: |
+          git rm -r --cached frontend/node_modules || true
           git add frontend
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "style(pr-08): format frontend source files"
+            git commit -m "style(pr-08): format frontend and ignore generated dependencies"
             git push
           fi
       - name: Dependency audit
