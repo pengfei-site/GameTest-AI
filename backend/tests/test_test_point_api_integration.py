@@ -215,6 +215,22 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     organization,
                     other_user,
                     other_organization,
+                    User(
+                        id=read_only_user_id,
+                        email_normalized=f"g7-read-{suffix}@example.com",
+                        password_hash=hash_password("Correct-Horse-Battery-12!"),
+                        display_name="G7 Read Only",
+                        status="active",
+                        email_verified_at=now,
+                    ),
+                    User(
+                        id=update_only_user_id,
+                        email_normalized=f"g7-update-{suffix}@example.com",
+                        password_hash=hash_password("Correct-Horse-Battery-12!"),
+                        display_name="G7 Update Only",
+                        status="active",
+                        email_verified_at=now,
+                    ),
                 ]
             )
             await session.flush()
@@ -273,22 +289,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             for permission in test_case_permissions
                             if permission.code == "test_case.update"
                         ),
-                    ),
-                    User(
-                        id=read_only_user_id,
-                        email_normalized=f"g7-read-{suffix}@example.com",
-                        password_hash=hash_password("Correct-Horse-Battery-12!"),
-                        display_name="G7 Read Only",
-                        status="active",
-                        email_verified_at=now,
-                    ),
-                    User(
-                        id=update_only_user_id,
-                        email_normalized=f"g7-update-{suffix}@example.com",
-                        password_hash=hash_password("Correct-Horse-Battery-12!"),
-                        display_name="G7 Update Only",
-                        status="active",
-                        email_verified_at=now,
                     ),
                     Membership(
                         organization_id=organization_id,
