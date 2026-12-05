@@ -131,11 +131,29 @@ async def create_test_case_generation_batch(
     }
 
 
+class TestCaseStepPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    step_no: int = Field(ge=1)
+    action: str = Field(min_length=1, max_length=2000)
+
+
+class TestCaseContentPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=200)
+    preconditions: list[str] = Field(default_factory=list)
+    steps: list[TestCaseStepPayload] = Field(min_length=1)
+    expected_results: list[str] = Field(min_length=1)
+    priority: Literal["P0", "P1", "P2", "P3"]
+    test_data: dict[str, object] = Field(default_factory=dict)
+
+
 class TestCaseVersionedContentUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_version_no: int = Field(ge=1)
-    content: dict[str, object]
+    content: TestCaseContentPayload
     change_summary: str | None = Field(default=None, max_length=2000)
 
 
@@ -380,7 +398,7 @@ async def update_test_case(
             case_id=test_case_id,
             actor_user_id=principal.user.id,
             expected_version_no=payload.expected_version_no,
-            content=payload.content,
+            content=payload.content.model_dump(mode="json"),
             change_summary=payload.change_summary,
         )
     except BaseException:
