@@ -2753,9 +2753,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
         empty_item_page = await client.get(f"{g7_items_url}?page=2&page_size=1", headers=headers)
         assert empty_item_page.status_code == 200
         assert empty_item_page.json()["data"] == []
-        assert (
-            await client.get(f"{g7_cases_url}?page=0", headers=headers)
-        ).status_code == 422
+        assert (await client.get(f"{g7_cases_url}?page=0", headers=headers)).status_code == 422
         assert (
             await client.get(f"{g7_batch_url}?page_size=101", headers=headers)
         ).status_code == 422
@@ -2803,7 +2801,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             assert (await client.get(foreign_batch_url, headers=foreign_headers)).status_code == 404
             assert (await client.get(foreign_item_url, headers=foreign_headers)).status_code == 404
             assert (await client.get(foreign_case_url, headers=foreign_headers)).status_code == 404
-            assert (await client.get(foreign_versions_url, headers=foreign_headers)).status_code == 404
+            assert (
+                await client.get(foreign_versions_url, headers=foreign_headers)
+            ).status_code == 404
             foreign_patch = await client.patch(
                 foreign_case_url,
                 headers=foreign_headers,
