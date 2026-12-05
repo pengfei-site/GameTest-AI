@@ -147,3 +147,169 @@ async def test_openai_compatible_adapter_maps_network_errors_to_retryable_failur
     assert exc_info.value.code == "PROVIDER_UNAVAILABLE"
     assert exc_info.value.retryable is True
     assert "network details" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_complete_snapshot_rejects_revoked_credentials_before_decrypt_or_provider_call() -> None:
+    """运行时凭据撤销必须在 SecretStore 解密和外部 Provider 请求前阻断。"""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.ai_platform.provider_adapters import AIModelExecutionService
+
+    organization_id, provider_id = uuid4(), uuid4()
+    provider = SimpleNamespace(
+        id=provider_id,
+        credential_revoked_at=datetime.now(UTC),
+        credential_secret_ref="encrypted-envelope",
+    )
+
+    class Session:
+        async def scalar(self, _statement: object) -> object:
+            return provider
+
+        async def rollback(self) -> None:
+            raise AssertionError("revoked credentials must not reach the provider transaction")
+
+    class SecretStore:
+        decrypt_calls = 0
+
+        def decrypt(self, _envelope: str, *, associated_data: bytes) -> str:
+            self.decrypt_calls += 1
+            raise AssertionError("revoked credentials must not be decrypted")
+
+    class Adapter:
+        calls = 0
+
+        async def complete(self, _request: object) -> object:
+            self.calls += 1
+            raise AssertionError("revoked credentials must not reach the provider")
+
+    class Registry:
+        def __init__(self, adapter: Adapter) -> None:
+            self.adapter = adapter
+
+        def get(self, _adapter_key: str) -> Adapter:
+            return self.adapter
+
+    secret_store = SecretStore()
+    adapter = Adapter()
+    service = AIModelExecutionService(
+        Session(),  # type: ignore[arg-type]
+        secret_store,  # type: ignore[arg-type]
+        Registry(adapter),  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        await service.complete_snapshot(
+            organization_id=organization_id,
+            execution_snapshot={
+                "provider_config_id": str(provider_id),
+                "provider_adapter_key": "openai_compatible",
+                "provider_base_url": "https://frozen-provider.example/v1",
+                "model_code": "frozen-model",
+            },
+            messages=[{"role": "user", "content": "generate"}],
+        )
+
+    assert exc_info.value.code == "PROVIDER_CREDENTIALS_REVOKED"
+    assert exc_info.value.retryable is False
+    assert "encrypted-envelope" not in str(exc_info.value)
+    assert secret_store.decrypt_calls == 0
+    assert adapter.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_complete_snapshot_uses_current_secret_with_frozen_provider_routing() -> None:
+    """执行时读取当前凭据，但 Provider 地址、Adapter 和模型仍取冻结快照。"""
+    import json
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.ai_platform.config_service import provider_secret_aad
+    from app.ai_platform.provider_adapters import (
+        AIModelExecutionService,
+        ProviderCompletion,
+        ProviderCompletionRequest,
+    )
+
+    organization_id, provider_id = uuid4(), uuid4()
+    provider = SimpleNamespace(
+        id=provider_id,
+        credential_revoked_at=None,
+        credential_secret_ref="current-encrypted-envelope",
+    )
+
+    class Session:
+        rolled_back = False
+
+        async def scalar(self, _statement: object) -> object:
+            return provider
+
+        async def rollback(self) -> None:
+            self.rolled_back = True
+
+    class SecretStore:
+        observed_envelope: str | None = None
+        observed_aad: bytes | None = None
+
+        def decrypt(self, envelope: str, *, associated_data: bytes) -> str:
+            self.observed_envelope = envelope
+            self.observed_aad = associated_data
+            return json.dumps({"api_key": "current-secret-value"})
+
+    class Adapter:
+        request: ProviderCompletionRequest | None = None
+
+        async def complete(self, request: ProviderCompletionRequest) -> ProviderCompletion:
+            self.request = request
+            return ProviderCompletion(
+                content='{"ok": true}',
+                usage={},
+                request_id="request-1",
+                finish_reason="stop",
+            )
+
+    class Registry:
+        def __init__(self, adapter: Adapter) -> None:
+            self.adapter = adapter
+            self.adapter_key: str | None = None
+
+        def get(self, adapter_key: str) -> Adapter:
+            self.adapter_key = adapter_key
+            return self.adapter
+
+    session = Session()
+    secret_store = SecretStore()
+    adapter = Adapter()
+    registry = Registry(adapter)
+    service = AIModelExecutionService(
+        session,  # type: ignore[arg-type]
+        secret_store,  # type: ignore[arg-type]
+        registry,  # type: ignore[arg-type]
+    )
+
+    result = await service.complete_snapshot(
+        organization_id=organization_id,
+        execution_snapshot={
+            "provider_config_id": str(provider_id),
+            "provider_adapter_key": "openai_compatible",
+            "provider_base_url": "https://frozen-provider.example/v1",
+            "model_code": "frozen-model",
+            "model_parameters": {"temperature": 0.25},
+        },
+        messages=[{"role": "user", "content": "generate"}],
+    )
+
+    assert result.content == '{"ok": true}'
+    assert secret_store.observed_envelope == "current-encrypted-envelope"
+    assert secret_store.observed_aad == provider_secret_aad(organization_id, provider_id)
+    assert registry.adapter_key == "openai_compatible"
+    assert session.rolled_back is True
+    request = adapter.request
+    assert request is not None
+    assert request.base_url == "https://frozen-provider.example/v1"
+    assert request.model_code == "frozen-model"
+    assert request.api_key == "current-secret-value"
+    assert "current-secret-value" not in repr(request)
