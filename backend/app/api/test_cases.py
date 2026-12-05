@@ -18,6 +18,7 @@ from app.test_cases.models import (
     TestCaseGenerationBatch,
     TestCaseGenerationItem,
     TestCaseVersion,
+    TestPointSnapshot,
 )
 from app.test_cases.repository import TestCaseGenerationRepository
 from app.test_cases.service import TestCaseGenerationService
