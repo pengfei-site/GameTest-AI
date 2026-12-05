@@ -35,7 +35,7 @@ from app.ai_platform.worker import (
     PostgresNotifyPublisher,
 )
 from app.core.config import Settings
-from app.identity.models import Membership, Organization, Role, User
+from app.identity.models import Membership, Organization, Permission, Role, RolePermission, User
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
@@ -177,6 +177,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
     now = datetime.now(UTC)
     user_id, organization_id, project_id = uuid4(), uuid4(), uuid4()
     other_user_id, other_organization_id, other_project_id = uuid4(), uuid4(), uuid4()
+    read_only_user_id, update_only_user_id = uuid4(), uuid4()
     same_org_other_project_id = uuid4()
     document_id, document_version_id, analysis_id, question_id = uuid4(), uuid4(), uuid4(), uuid4()
     not_ready_analysis_id = uuid4()
@@ -219,8 +220,83 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     )
                 )
             ).scalar_one()
+            read_only_role = Role(
+                id=uuid4(),
+                organization_id=organization_id,
+                code=f"g7-read-{suffix[:12]}",
+                name="G7 TestCase Read Only",
+                is_system=False,
+            )
+            update_only_role = Role(
+                id=uuid4(),
+                organization_id=organization_id,
+                code=f"g7-update-{suffix[:12]}",
+                name="G7 TestCase Update Only",
+                is_system=False,
+            )
+            session.add_all([read_only_role, update_only_role])
+            await session.flush()
+            test_case_permissions = list(
+                (
+                    await session.scalars(
+                        select(Permission).where(
+                            Permission.code.in_(["test_case.read", "test_case.update"])
+                        )
+                    )
+                ).all()
+            )
+            assert {permission.code for permission in test_case_permissions} == {
+                "test_case.read",
+                "test_case.update",
+            }
             session.add_all(
                 [
+                    RolePermission(
+                        role_id=read_only_role.id,
+                        permission_id=next(
+                            permission.id
+                            for permission in test_case_permissions
+                            if permission.code == "test_case.read"
+                        ),
+                    ),
+                    RolePermission(
+                        role_id=update_only_role.id,
+                        permission_id=next(
+                            permission.id
+                            for permission in test_case_permissions
+                            if permission.code == "test_case.update"
+                        ),
+                    ),
+                    User(
+                        id=read_only_user_id,
+                        email_normalized=f"g7-read-{suffix}@example.com",
+                        password_hash=hash_password("Correct-Horse-Battery-12!"),
+                        display_name="G7 Read Only",
+                        status="active",
+                        email_verified_at=now,
+                    ),
+                    User(
+                        id=update_only_user_id,
+                        email_normalized=f"g7-update-{suffix}@example.com",
+                        password_hash=hash_password("Correct-Horse-Battery-12!"),
+                        display_name="G7 Update Only",
+                        status="active",
+                        email_verified_at=now,
+                    ),
+                    Membership(
+                        organization_id=organization_id,
+                        user_id=read_only_user_id,
+                        role_id=read_only_role.id,
+                        status="active",
+                        joined_at=now,
+                    ),
+                    Membership(
+                        organization_id=organization_id,
+                        user_id=update_only_user_id,
+                        role_id=update_only_role.id,
+                        status="active",
+                        joined_at=now,
+                    ),
                     Membership(
                         organization_id=organization_id,
                         user_id=user_id,
