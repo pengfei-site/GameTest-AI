@@ -2265,9 +2265,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
                             async def g6_update_waiting_for_g7_service() -> None:
                                 async with factory() as editor_session:
-                                    point = await _TestPointAssetService(
-                                        editor_session
-                                    ).get_point(
+                                    point = await _TestPointAssetService(editor_session).get_point(
                                         organization_id,
                                         project_id,
                                         generated_points[0].id,
@@ -2303,9 +2301,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         race_a_point = await verify_service_race_a.get(
                             _TestPoint, generated_points[0].id
                         )
-                        race_a_source_version = await verify_service_race_a.get(
-                            _TestPointVersion, race_a_snapshot.source_test_point_version_id
-                        ) if race_a_snapshot is not None else None
+                        race_a_source_version = (
+                            await verify_service_race_a.get(
+                                _TestPointVersion, race_a_snapshot.source_test_point_version_id
+                            )
+                            if race_a_snapshot is not None
+                            else None
+                        )
                         assert race_a_snapshot is not None
                         assert race_a_point is not None
                         assert race_a_point.current_version_no == 4
@@ -2318,14 +2320,17 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert race_a_snapshot.content_sha256 == (
                             race_a_source_version.content_sha256
                         )
-                        assert hashlib.sha256(
-                            json.dumps(
-                                race_a_snapshot.content_snapshot,
-                                ensure_ascii=False,
-                                sort_keys=True,
-                                separators=(",", ":"),
-                            ).encode("utf-8")
-                        ).hexdigest() == race_a_snapshot.content_sha256
+                        assert (
+                            hashlib.sha256(
+                                json.dumps(
+                                    race_a_snapshot.content_snapshot,
+                                    ensure_ascii=False,
+                                    sort_keys=True,
+                                    separators=(",", ":"),
+                                ).encode("utf-8")
+                            ).hexdigest()
+                            == race_a_snapshot.content_sha256
+                        )
 
                     # G7-10B Service-level race B: G6's real update_point service
                     # acquires the row lock first. Gate its commit only in this test
@@ -2352,7 +2357,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 await release_g6_commit.wait()
                                 await original_commit()
 
-                            setattr(editor_session, "commit", gated_commit)
+                            editor_session.commit = gated_commit
                             await _TestPointAssetService(editor_session).update_point(
                                 organization_id=organization_id,
                                 project_id=project_id,
@@ -2411,9 +2416,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         race_b_point = await verify_service_race_b.get(
                             _TestPoint, generated_points[0].id
                         )
-                        race_b_source_version = await verify_service_race_b.get(
-                            _TestPointVersion, race_b_snapshot.source_test_point_version_id
-                        ) if race_b_snapshot is not None else None
+                        race_b_source_version = (
+                            await verify_service_race_b.get(
+                                _TestPointVersion, race_b_snapshot.source_test_point_version_id
+                            )
+                            if race_b_snapshot is not None
+                            else None
+                        )
                         assert race_b_snapshot is not None
                         assert race_b_point is not None
                         assert race_b_point.current_version_no == 5
@@ -2426,14 +2435,17 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert race_b_snapshot.content_sha256 == (
                             race_b_source_version.content_sha256
                         )
-                        assert hashlib.sha256(
-                            json.dumps(
-                                race_b_snapshot.content_snapshot,
-                                ensure_ascii=False,
-                                sort_keys=True,
-                                separators=(",", ":"),
-                            ).encode("utf-8")
-                        ).hexdigest() == race_b_snapshot.content_sha256
+                        assert (
+                            hashlib.sha256(
+                                json.dumps(
+                                    race_b_snapshot.content_snapshot,
+                                    ensure_ascii=False,
+                                    sort_keys=True,
+                                    separators=(",", ":"),
+                                ).encode("utf-8")
+                            ).hexdigest()
+                            == race_b_snapshot.content_sha256
+                        )
 
                     generated_version_id = generated_version.id
                     original_version_content = generated_version.content
