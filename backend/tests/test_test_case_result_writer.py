@@ -151,6 +151,7 @@ def _apply_session(
     source_batch: SimpleNamespace,
 ) -> Mock:
     session = Mock()
+    session.flush = AsyncMock()
     session.scalar = AsyncMock(side_effect=[batch, source_batch])
     session.scalars = AsyncMock(
         side_effect=[
