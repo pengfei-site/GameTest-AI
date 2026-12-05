@@ -215,7 +215,15 @@ class TestCaseAssetService:
                     "errors": validation.get("errors", []),
                 },
             )
-        normalized = validation["validated_cases"][0]["content"]
+        validated_cases = validation.get("validated_cases")
+        if (
+            not isinstance(validated_cases, list)
+            or not validated_cases
+            or not isinstance(validated_cases[0], dict)
+            or not isinstance(validated_cases[0].get("content"), dict)
+        ):
+            raise HTTPException(status_code=422, detail="TestCase content normalization failed")
+        normalized = validated_cases[0]["content"]
         next_no = item.current_version_no + 1
         version = TestCaseVersion(
             id=uuid4(),
