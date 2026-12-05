@@ -120,3 +120,170 @@ async def create_test_case_generation_batch(
         },
         "meta": {"request_id": getattr(request.state, "request_id", None)},
     }
+
+
+from app.test_cases.assets import TestCaseAssetService
+from app.test_cases.models import TestCase, TestCaseGenerationBatch, TestCaseGenerationItem, TestCaseVersion
+
+
+class TestCaseVersionedContentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version_no: int = Field(ge=1)
+    content: dict[str, object]
+    change_summary: str | None = Field(default=None, max_length=2000)
+
+
+def _meta(request: Request) -> dict[str, object]:
+    return {"request_id": getattr(request.state, "request_id", None)}
+
+
+def _generation_batch(item: TestCaseGenerationBatch) -> dict[str, object]:
+    return {
+        "id": item.id, "organization_id": item.organization_id, "project_id": item.project_id,
+        "document_id": item.document_id, "document_version_id": item.document_version_id,
+        "analysis_id": item.analysis_id, "source_test_point_batch_id": item.source_test_point_batch_id,
+        "ai_task_id": item.ai_task_id, "batch_no": item.batch_no, "status": item.status,
+        "prompt_version_id": item.prompt_version_id, "model_config_id": item.model_config_id,
+        "requested_by": item.requested_by, "started_at": item.started_at,
+        "finished_at": item.finished_at, "result_summary": item.result_summary,
+        "created_at": item.created_at, "updated_at": item.updated_at,
+    }
+
+
+def _generation_item(item: TestCaseGenerationItem) -> dict[str, object]:
+    return {
+        "id": item.id, "organization_id": item.organization_id, "project_id": item.project_id,
+        "test_case_generation_batch_id": item.test_case_generation_batch_id,
+        "test_point_snapshot_id": item.test_point_snapshot_id, "status": item.status,
+        "generated_count": item.generated_count, "validation_summary": item.validation_summary,
+        "error_code": item.error_code, "error_message": item.error_message,
+        "started_at": item.started_at, "finished_at": item.finished_at,
+        "created_at": item.created_at, "updated_at": item.updated_at,
+    }
+
+
+def _test_case(item: TestCase) -> dict[str, object]:
+    return {
+        "id": item.id, "organization_id": item.organization_id, "project_id": item.project_id,
+        "test_case_generation_batch_id": item.test_case_generation_batch_id,
+        "generation_item_id": item.generation_item_id, "test_point_snapshot_id": item.test_point_snapshot_id,
+        "case_key": item.case_key, "current_version_id": item.current_version_id,
+        "current_version_no": item.current_version_no, "current_content": item.current_content,
+        "status": item.status, "created_at": item.created_at, "updated_at": item.updated_at,
+        "deleted_at": item.deleted_at,
+    }
+
+
+def _test_case_version(item: TestCaseVersion) -> dict[str, object]:
+    return {
+        "id": item.id, "organization_id": item.organization_id, "project_id": item.project_id,
+        "test_case_id": item.test_case_id, "version_no": item.version_no, "content": item.content,
+        "content_sha256": item.content_sha256, "change_source": item.change_source,
+        "change_summary": item.change_summary, "created_by": item.created_by,
+        "created_at": item.created_at,
+    }
+
+
+@router.get("/projects/{project_id}/test-case-generation-batches")
+async def list_test_case_generation_batches(
+    project_id: UUID, request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_organization(project_id=project_id, principal=principal,
+                                                  session=session, permission="test_case.read")
+    items = await TestCaseAssetService(session).list_batches(organization_id, project_id)
+    return {"data": [_generation_batch(item) for item in items], "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/test-case-generation-batches/{batch_id}")
+async def get_test_case_generation_batch(
+    project_id: UUID, batch_id: UUID, request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_organization(project_id=project_id, principal=principal,
+                                                  session=session, permission="test_case.read")
+    item = await TestCaseAssetService(session).get_batch(organization_id, project_id, batch_id)
+    return {"data": _generation_batch(item), "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/test-case-generation-batches/{batch_id}/items")
+async def list_test_case_generation_items(
+    project_id: UUID, batch_id: UUID, request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_organization(project_id=project_id, principal=principal,
+                                                  session=session, permission="test_case.read")
+    items = await TestCaseAssetService(session).list_items(organization_id, project_id, batch_id)
+    return {"data": [_generation_item(item) for item in items], "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/test-case-generation-batches/{batch_id}/items/{item_id}")
+async def get_test_case_generation_item(
+    project_id: UUID, batch_id: UUID, item_id: UUID, request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_organization(project_id=project_id, principal=principal,
+                                                  session=session, permission="test_case.read")
+    item = await TestCaseAssetService(session).get_item(organization_id, project_id, batch_id, item_id)
+    return {"data": _generation_item(item), "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/test-case-generation-batches/{batch_id}/test-cases")
+async def list_generated_test_cases(
+    project_id: UUID, batch_id: UUID, request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_organization(project_id=project_id, principal=principal,
+                                                  session=session, permission="test_case.read")
+    items = await TestCaseAssetService(session).list_cases(organization_id, project_id, batch_id)
+    return {"data": [_test_case(item) for item in items], "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/test-cases/{case_id}")
+async def get_test_case(
+    project_id: UUID, case_id: UUID, request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_organization(project_id=project_id, principal=principal,
+                                                  session=session, permission="test_case.read")
+    item = await TestCaseAssetService(session).get_case(organization_id, project_id, case_id)
+    return {"data": _test_case(item), "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/test-cases/{case_id}/versions")
+async def list_test_case_versions(
+    project_id: UUID, case_id: UUID, request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_organization(project_id=project_id, principal=principal,
+                                                  session=session, permission="test_case.read")
+    items = await TestCaseAssetService(session).list_versions(organization_id, project_id, case_id)
+    return {"data": [_test_case_version(item) for item in items], "meta": _meta(request)}
+
+
+@router.patch("/projects/{project_id}/test-cases/{case_id}")
+async def update_test_case(
+    project_id: UUID, case_id: UUID, payload: TestCaseVersionedContentUpdate, request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_organization(project_id=project_id, principal=principal,
+                                                  session=session, permission="test_case.update")
+    try:
+        item = await TestCaseAssetService(session).update_case(
+            organization_id=organization_id, project_id=project_id, case_id=case_id,
+            actor_user_id=principal.user.id, expected_version_no=payload.expected_version_no,
+            content=payload.content, change_summary=payload.change_summary,
+        )
+    except BaseException:
+        await session.rollback()
+        raise
+    return {"data": _test_case(item), "meta": _meta(request)}
