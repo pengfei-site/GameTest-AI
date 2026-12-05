@@ -33,7 +33,7 @@ class TestCaseAssetService:
         self.session = session
 
     async def list_batches(
-        self, organization_id: UUID, project_id: UUID, *, page: int = 1, page_size: int = 50
+        self, organization_id: UUID, project_id: UUID, *, page: int = 1, page_size: int = 20
     ) -> list[TestCaseGenerationBatch]:
         result = await self.session.scalars(
             select(TestCaseGenerationBatch)
@@ -68,7 +68,7 @@ class TestCaseAssetService:
         batch_id: UUID,
         *,
         page: int = 1,
-        page_size: int = 50,
+        page_size: int = 20,
     ) -> list[TestCaseGenerationItem]:
         await self.get_batch(organization_id, project_id, batch_id)
         result = await self.session.scalars(
@@ -106,7 +106,7 @@ class TestCaseAssetService:
         batch_id: UUID,
         *,
         page: int = 1,
-        page_size: int = 50,
+        page_size: int = 20,
     ) -> list[TestCase]:
         await self.get_batch(organization_id, project_id, batch_id)
         result = await self.session.scalars(
@@ -143,7 +143,7 @@ class TestCaseAssetService:
         case_id: UUID,
         *,
         page: int = 1,
-        page_size: int = 50,
+        page_size: int = 20,
     ) -> list[TestCaseVersion]:
         await self.get_case(organization_id, project_id, case_id)
         result = await self.session.scalars(
