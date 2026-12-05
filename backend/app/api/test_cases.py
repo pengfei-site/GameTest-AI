@@ -165,7 +165,13 @@ def _generation_batch(item: TestCaseGenerationBatch) -> dict[str, object]:
     }
 
 
-def _generation_item(item: TestCaseGenerationItem) -> dict[str, object]:
+async def _generation_item(item: TestCaseGenerationItem, session: AsyncSession) -> dict[str, object]:
+    snapshot = await session.scalar(select(TestPointSnapshot).where(
+        TestPointSnapshot.id == item.test_point_snapshot_id,
+        TestPointSnapshot.test_case_generation_batch_id == item.test_case_generation_batch_id,
+        TestPointSnapshot.organization_id == item.organization_id,
+        TestPointSnapshot.project_id == item.project_id,
+    ))
     return {
         "id": item.id,
         "organization_id": item.organization_id,
@@ -260,7 +266,7 @@ async def list_test_case_generation_items(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
     items = await TestCaseAssetService(session).list_items(organization_id, project_id, batch_id)
-    return {"data": [_generation_item(item) for item in items], "meta": _meta(request)}
+    return {"data": [await _generation_item(item, session) for item in items], "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/test-case-generation-batches/{batch_id}/items/{item_id}")
@@ -278,7 +284,7 @@ async def get_test_case_generation_item(
     item = await TestCaseAssetService(session).get_item(
         organization_id, project_id, batch_id, item_id
     )
-    return {"data": _generation_item(item), "meta": _meta(request)}
+    return {"data": await _generation_item(item, session), "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/test-case-generation-batches/{batch_id}/test-cases")
