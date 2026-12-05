@@ -265,8 +265,14 @@ class TestCaseTaskResultWriter:
                         raise RuntimeError("A validated TestCase candidate is malformed")
                     case_key = candidate.get("case_key")
                     content = candidate.get("content")
-                    if not isinstance(case_key, str) or not case_key or not isinstance(content, dict):
-                        raise RuntimeError("A validated TestCase candidate has invalid identity or content")
+                    if (
+                        not isinstance(case_key, str)
+                        or not case_key
+                        or not isinstance(content, dict)
+                    ):
+                        raise RuntimeError(
+                            "A validated TestCase candidate has invalid identity or content"
+                        )
                     case_id = uuid4()
                     version_id = uuid4()
                     cases_to_create.append(

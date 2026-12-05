@@ -208,11 +208,7 @@ async def test_apply_validates_each_snapshot_and_aggregates_success() -> None:
         session, _task(batch), outcome="succeeded", result=result
     )
 
-    inserted = [
-        row
-        for call in session.add_all.call_args_list
-        for row in call.args[0]
-    ]
+    inserted = [row for call in session.add_all.call_args_list for row in call.args[0]]
     cases = [row for row in inserted if isinstance(row, TestCase)]
     versions = [row for row in inserted if isinstance(row, TestCaseVersion)]
     assert batch.status == "succeeded"
