@@ -2529,33 +2529,35 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 "task.succeeded",
             ]
             g7_case = await session.scalar(
-                select(_TestCase).where(
-                    _TestCase.test_case_generation_batch_id == g7_batch_id
-                )
+                select(_TestCase).where(_TestCase.test_case_generation_batch_id == g7_batch_id)
             )
             assert g7_case is not None
             assert g7_case.case_key == "TC-0001"
             assert g7_case.generation_item_id == g7_item_id
             assert g7_case.test_point_snapshot_id == g7_snapshot_id
             assert g7_case.current_version_no == 1
-            assert g7_case.current_content == g7_item.validation_summary["validated_cases"][0]["content"]
+            assert (
+                g7_case.current_content
+                == g7_item.validation_summary["validated_cases"][0]["content"]
+            )
             g7_version = await session.scalar(
-                select(_TestCaseVersion).where(
-                    _TestCaseVersion.id == g7_case.current_version_id
-                )
+                select(_TestCaseVersion).where(_TestCaseVersion.id == g7_case.current_version_id)
             )
             assert g7_version is not None
             assert g7_version.test_case_id == g7_case.id
             assert g7_version.version_no == 1
             assert g7_version.content == g7_case.current_content
-            assert g7_version.content_sha256 == hashlib.sha256(
-                json.dumps(
-                    g7_version.content,
-                    ensure_ascii=False,
-                    sort_keys=True,
-                    separators=(",", ":"),
-                ).encode("utf-8")
-            ).hexdigest()
+            assert (
+                g7_version.content_sha256
+                == hashlib.sha256(
+                    json.dumps(
+                        g7_version.content,
+                        ensure_ascii=False,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ).encode("utf-8")
+                ).hexdigest()
+            )
             assert g7_version.change_source == "generated"
             assert (
                 await session.scalar(

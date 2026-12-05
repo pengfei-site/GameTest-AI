@@ -8,7 +8,8 @@ from uuid import uuid4
 
 import pytest
 
-from app.test_cases.models import TestCase as _TestCase, TestCaseVersion as _TestCaseVersion
+from app.test_cases.models import TestCase as _TestCase
+from app.test_cases.models import TestCaseVersion as _TestCaseVersion
 from app.test_cases.result_writer import TestCaseTaskResultWriter
 from app.test_points.service import _sha256
 
@@ -250,11 +251,7 @@ async def test_apply_isolates_invalid_item_and_aggregates_partial() -> None:
         session, _task(batch), outcome="succeeded", result=result
     )
 
-    inserted = [
-        row
-        for call in session.add_all.call_args_list
-        for row in call.args[0]
-    ]
+    inserted = [row for call in session.add_all.call_args_list for row in call.args[0]]
     assert sum(isinstance(row, _TestCase) for row in inserted) == 1
     assert sum(isinstance(row, _TestCaseVersion) for row in inserted) == 1
     assert [item.status for item in items] == ["succeeded", "failed"]
