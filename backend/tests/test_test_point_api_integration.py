@@ -745,7 +745,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
             assert "fk_test_case_generation_batches_source_chain" in str(
                 source_chain_error.value.orig
-            )            await session.rollback()
+            )
+            await session.rollback()
 
         await assert_postgres_rejects(
             update(_TestPointSnapshot)
