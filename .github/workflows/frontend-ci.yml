@@ -27,3 +27,17 @@ jobs:
       - run: npm run test
       - run: npm run format
       - run: npm run build
+      - name: Development server smoke test
+        run: |
+          npx vite --host 127.0.0.1 --port 4173 --strictPort > /tmp/frontend-vite.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              echo "Vite development server responded successfully."
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/frontend-vite.log
+          exit 1
