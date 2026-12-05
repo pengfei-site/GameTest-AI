@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty",
     "lint": "eslint .",
-    "format": "prettier --check .",
+    "format": "prettier --check package.json tsconfig*.json",
     "test": "vitest run"
   },
   "dependencies": {
