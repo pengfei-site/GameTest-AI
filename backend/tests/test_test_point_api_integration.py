@@ -2312,6 +2312,14 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert race_a_point is not None
                         assert race_a_point.current_version_no == 4
                         assert race_a_source_version is not None
+                        race_a_current_version = await verify_service_race_a.get(
+                            _TestPointVersion, race_a_point.current_version_id
+                        )
+                        assert race_a_current_version is not None
+                        assert race_a_current_version.version_no == 4
+                        assert race_a_current_version.id != race_a_snapshot.source_test_point_version_id
+                        assert race_a_point.current_content == race_a_current_version.content
+                        assert race_a_snapshot.content_snapshot != race_a_point.current_content
                         assert race_a_source_version.version_no == 3
                         assert race_a_snapshot.source_test_point_version_id == (
                             race_a_source_version.id
@@ -2428,6 +2436,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert race_b_point.current_version_no == 5
                         assert race_b_source_version is not None
                         assert race_b_source_version.version_no == 5
+                        assert race_b_point.current_version_id == race_b_source_version.id
+                        assert race_b_point.current_content == race_b_source_version.content
                         assert race_b_snapshot.source_test_point_version_id == (
                             race_b_source_version.id
                         )
