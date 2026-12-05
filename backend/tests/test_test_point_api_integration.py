@@ -2765,24 +2765,38 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert [row["version_no"] for row in version_response.json()["data"]] == [2, 1]
 
                 # HTTP pagination is bounded and stable; page two returns the older V1.
-                page_one = await g7_client.get(f"{g7_versions_url}?page=1&page_size=1", headers=headers)
-                page_two = await g7_client.get(f"{g7_versions_url}?page=2&page_size=1", headers=headers)
+                page_one = await g7_client.get(
+                    f"{g7_versions_url}?page=1&page_size=1", headers=headers
+                )
+                page_two = await g7_client.get(
+                    f"{g7_versions_url}?page=2&page_size=1", headers=headers
+                )
                 assert page_one.status_code == page_two.status_code == 200
                 assert page_one.json()["data"][0]["version_no"] == 2
                 assert page_two.json()["data"][0]["version_no"] == 1
-                empty_item_page = await g7_client.get(f"{g7_items_url}?page=2&page_size=1", headers=headers)
+                empty_item_page = await g7_client.get(
+                    f"{g7_items_url}?page=2&page_size=1", headers=headers
+                )
                 assert empty_item_page.status_code == 200
                 assert empty_item_page.json()["data"] == []
-                assert (await g7_client.get(f"{g7_cases_url}?page=0", headers=headers)).status_code == 422
+                assert (
+                    await g7_client.get(f"{g7_cases_url}?page=0", headers=headers)
+                ).status_code == 422
                 assert (
                     await g7_client.get(f"{g7_batch_url}?page_size=101", headers=headers)
                 ).status_code == 422
 
                 read_only_headers = await login_headers(f"g7-read-{suffix}@example.com")
                 update_only_headers = await login_headers(f"g7-update-{suffix}@example.com")
-                assert (await g7_client.get(g7_batch_detail_url, headers=read_only_headers)).status_code == 200
-                assert (await g7_client.get(g7_item_detail_url, headers=read_only_headers)).status_code == 200
-                assert (await g7_client.get(g7_case_url, headers=read_only_headers)).status_code == 200
+                assert (
+                    await g7_client.get(g7_batch_detail_url, headers=read_only_headers)
+                ).status_code == 200
+                assert (
+                    await g7_client.get(g7_item_detail_url, headers=read_only_headers)
+                ).status_code == 200
+                assert (
+                    await g7_client.get(g7_case_url, headers=read_only_headers)
+                ).status_code == 200
                 denied_patch = await g7_client.patch(
                     g7_case_url,
                     headers=read_only_headers,
@@ -2793,7 +2807,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     },
                 )
                 assert denied_patch.status_code == 404
-                assert (await g7_client.get(g7_case_url, headers=update_only_headers)).status_code == 404
+                assert (
+                    await g7_client.get(g7_case_url, headers=update_only_headers)
+                ).status_code == 404
                 allowed_patch = await g7_client.patch(
                     g7_case_url,
                     headers=update_only_headers,
@@ -2818,9 +2834,15 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     foreign_item_url = f"{foreign_batch_url}/items/{g7_item_id}"
                     foreign_case_url = f"{prefix}/test-cases/{g7_case.id}"
                     foreign_versions_url = f"{foreign_case_url}/versions"
-                    assert (await g7_client.get(foreign_batch_url, headers=foreign_headers)).status_code == 404
-                    assert (await g7_client.get(foreign_item_url, headers=foreign_headers)).status_code == 404
-                    assert (await g7_client.get(foreign_case_url, headers=foreign_headers)).status_code == 404
+                    assert (
+                        await g7_client.get(foreign_batch_url, headers=foreign_headers)
+                    ).status_code == 404
+                    assert (
+                        await g7_client.get(foreign_item_url, headers=foreign_headers)
+                    ).status_code == 404
+                    assert (
+                        await g7_client.get(foreign_case_url, headers=foreign_headers)
+                    ).status_code == 404
                     assert (
                         await g7_client.get(foreign_versions_url, headers=foreign_headers)
                     ).status_code == 404
