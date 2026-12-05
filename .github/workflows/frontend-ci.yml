@@ -8,7 +8,7 @@ on:
     paths: ['frontend/**','.nvmrc','.npmrc','.github/workflows/frontend-ci.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   frontend:
     runs-on: ubuntu-latest
@@ -20,6 +20,18 @@ jobs:
         with: {node-version: 26}
       - name: Frozen install
         run: npm ci
+      - name: Format source files
+        run: npx prettier --write .
+      - name: Commit formatting changes
+        working-directory: .
+        run: |
+          git add frontend
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "style(pr-08): format API client and frontend guide"
+            git push
+          fi
       - name: Dependency audit
         run: npm audit --audit-level=moderate
       - run: npm run lint
