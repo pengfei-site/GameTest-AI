@@ -2731,124 +2731,124 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as g7_client:
-            # G7-09 HTTP contract: all read routes, pagination, RBAC and scoped 404s.
-            g7_batch_url = f"/api/v1/projects/{project_id}/test-case-generation-batches"
-            g7_batch_detail_url = f"{g7_batch_url}/{g7_batch_id}"
-            g7_items_url = f"{g7_batch_detail_url}/items"
-            g7_item_detail_url = f"{g7_items_url}/{g7_item_id}"
-            g7_cases_url = f"{g7_batch_detail_url}/test-cases"
-            g7_case_url = f"/api/v1/projects/{project_id}/test-cases/{g7_case.id}"
-            g7_versions_url = f"{g7_case_url}/versions"
+                # G7-09 HTTP contract: all read routes, pagination, RBAC and scoped 404s.
+                g7_batch_url = f"/api/v1/projects/{project_id}/test-case-generation-batches"
+                g7_batch_detail_url = f"{g7_batch_url}/{g7_batch_id}"
+                g7_items_url = f"{g7_batch_detail_url}/items"
+                g7_item_detail_url = f"{g7_items_url}/{g7_item_id}"
+                g7_cases_url = f"{g7_batch_detail_url}/test-cases"
+                g7_case_url = f"/api/v1/projects/{project_id}/test-cases/{g7_case.id}"
+                g7_versions_url = f"{g7_case_url}/versions"
 
-            async def login_headers(email: str) -> dict[str, str]:
-                response = await g7_client.post(
-                    "/api/v1/auth/login",
-                    json={"email": email, "password": "Correct-Horse-Battery-12!"},
-                )
-                assert response.status_code == 200
-                return {"Authorization": f"Bearer {response.json()['data']['access_token']}"}
+                async def login_headers(email: str) -> dict[str, str]:
+                    response = await g7_client.post(
+                        "/api/v1/auth/login",
+                        json={"email": email, "password": "Correct-Horse-Battery-12!"},
+                    )
+                    assert response.status_code == 200
+                    return {"Authorization": f"Bearer {response.json()['data']['access_token']}"}
 
-            assert (await g7_client.get(g7_batch_url, headers=headers)).status_code == 200
-            batch_response = await g7_client.get(g7_batch_detail_url, headers=headers)
-            assert batch_response.status_code == 200
-            assert batch_response.json()["data"]["id"] == str(g7_batch_id)
-            assert (await g7_client.get(g7_items_url, headers=headers)).status_code == 200
-            item_response = await g7_client.get(g7_item_detail_url, headers=headers)
-            assert item_response.status_code == 200
-            assert item_response.json()["data"]["source_snapshot"]["id"] == str(g7_snapshot_id)
-            assert (await g7_client.get(g7_cases_url, headers=headers)).status_code == 200
-            case_response = await g7_client.get(g7_case_url, headers=headers)
-            assert case_response.status_code == 200
-            assert case_response.json()["data"]["current_version_no"] == 2
-            version_response = await g7_client.get(g7_versions_url, headers=headers)
-            assert version_response.status_code == 200
-            assert [row["version_no"] for row in version_response.json()["data"]] == [2, 1]
+                assert (await g7_client.get(g7_batch_url, headers=headers)).status_code == 200
+                batch_response = await g7_client.get(g7_batch_detail_url, headers=headers)
+                assert batch_response.status_code == 200
+                assert batch_response.json()["data"]["id"] == str(g7_batch_id)
+                assert (await g7_client.get(g7_items_url, headers=headers)).status_code == 200
+                item_response = await g7_client.get(g7_item_detail_url, headers=headers)
+                assert item_response.status_code == 200
+                assert item_response.json()["data"]["source_snapshot"]["id"] == str(g7_snapshot_id)
+                assert (await g7_client.get(g7_cases_url, headers=headers)).status_code == 200
+                case_response = await g7_client.get(g7_case_url, headers=headers)
+                assert case_response.status_code == 200
+                assert case_response.json()["data"]["current_version_no"] == 2
+                version_response = await g7_client.get(g7_versions_url, headers=headers)
+                assert version_response.status_code == 200
+                assert [row["version_no"] for row in version_response.json()["data"]] == [2, 1]
 
-            # HTTP pagination is bounded and stable; page two returns the older V1.
-            page_one = await g7_client.get(f"{g7_versions_url}?page=1&page_size=1", headers=headers)
-            page_two = await g7_client.get(f"{g7_versions_url}?page=2&page_size=1", headers=headers)
-            assert page_one.status_code == page_two.status_code == 200
-            assert page_one.json()["data"][0]["version_no"] == 2
-            assert page_two.json()["data"][0]["version_no"] == 1
-            empty_item_page = await g7_client.get(f"{g7_items_url}?page=2&page_size=1", headers=headers)
-            assert empty_item_page.status_code == 200
-            assert empty_item_page.json()["data"] == []
-            assert (await g7_client.get(f"{g7_cases_url}?page=0", headers=headers)).status_code == 422
-            assert (
-                await g7_client.get(f"{g7_batch_url}?page_size=101", headers=headers)
-            ).status_code == 422
-
-            read_only_headers = await login_headers(f"g7-read-{suffix}@example.com")
-            update_only_headers = await login_headers(f"g7-update-{suffix}@example.com")
-            assert (await g7_client.get(g7_batch_detail_url, headers=read_only_headers)).status_code == 200
-            assert (await g7_client.get(g7_item_detail_url, headers=read_only_headers)).status_code == 200
-            assert (await g7_client.get(g7_case_url, headers=read_only_headers)).status_code == 200
-            denied_patch = await g7_client.patch(
-                g7_case_url,
-                headers=read_only_headers,
-                json={
-                    "expected_version_no": 2,
-                    "content": provider_case_output["test_cases"][0],
-                    "change_summary": "Must be denied without update permission",
-                },
-            )
-            assert denied_patch.status_code == 404
-            assert (await g7_client.get(g7_case_url, headers=update_only_headers)).status_code == 404
-            allowed_patch = await g7_client.patch(
-                g7_case_url,
-                headers=update_only_headers,
-                json={
-                    "expected_version_no": 2,
-                    "content": provider_case_output["test_cases"][0],
-                    "change_summary": "G7-09 update-only RBAC acceptance",
-                },
-            )
-            assert allowed_patch.status_code == 200
-            assert allowed_patch.json()["data"]["current_version_no"] == 3
-
-            # Tenant and same-tenant cross-project IDs are deliberately indistinguishable.
-            other_tenant_headers = await login_headers(f"g6-s7-4-other-{suffix}@example.com")
-            foreign_project_prefix = f"/api/v1/projects/{other_project_id}"
-            same_org_prefix = f"/api/v1/projects/{same_org_other_project_id}"
-            for prefix, foreign_headers in (
-                (foreign_project_prefix, other_tenant_headers),
-                (same_org_prefix, headers),
-            ):
-                foreign_batch_url = f"{prefix}/test-case-generation-batches/{g7_batch_id}"
-                foreign_item_url = f"{foreign_batch_url}/items/{g7_item_id}"
-                foreign_case_url = f"{prefix}/test-cases/{g7_case.id}"
-                foreign_versions_url = f"{foreign_case_url}/versions"
-                assert (await g7_client.get(foreign_batch_url, headers=foreign_headers)).status_code == 404
-                assert (await g7_client.get(foreign_item_url, headers=foreign_headers)).status_code == 404
-                assert (await g7_client.get(foreign_case_url, headers=foreign_headers)).status_code == 404
+                # HTTP pagination is bounded and stable; page two returns the older V1.
+                page_one = await g7_client.get(f"{g7_versions_url}?page=1&page_size=1", headers=headers)
+                page_two = await g7_client.get(f"{g7_versions_url}?page=2&page_size=1", headers=headers)
+                assert page_one.status_code == page_two.status_code == 200
+                assert page_one.json()["data"][0]["version_no"] == 2
+                assert page_two.json()["data"][0]["version_no"] == 1
+                empty_item_page = await g7_client.get(f"{g7_items_url}?page=2&page_size=1", headers=headers)
+                assert empty_item_page.status_code == 200
+                assert empty_item_page.json()["data"] == []
+                assert (await g7_client.get(f"{g7_cases_url}?page=0", headers=headers)).status_code == 422
                 assert (
-                    await g7_client.get(foreign_versions_url, headers=foreign_headers)
-                ).status_code == 404
-                foreign_patch = await g7_client.patch(
-                    foreign_case_url,
-                    headers=foreign_headers,
+                    await g7_client.get(f"{g7_batch_url}?page_size=101", headers=headers)
+                ).status_code == 422
+
+                read_only_headers = await login_headers(f"g7-read-{suffix}@example.com")
+                update_only_headers = await login_headers(f"g7-update-{suffix}@example.com")
+                assert (await g7_client.get(g7_batch_detail_url, headers=read_only_headers)).status_code == 200
+                assert (await g7_client.get(g7_item_detail_url, headers=read_only_headers)).status_code == 200
+                assert (await g7_client.get(g7_case_url, headers=read_only_headers)).status_code == 200
+                denied_patch = await g7_client.patch(
+                    g7_case_url,
+                    headers=read_only_headers,
                     json={
-                        "expected_version_no": 3,
+                        "expected_version_no": 2,
                         "content": provider_case_output["test_cases"][0],
+                        "change_summary": "Must be denied without update permission",
                     },
                 )
-                assert foreign_patch.status_code == 404
+                assert denied_patch.status_code == 404
+                assert (await g7_client.get(g7_case_url, headers=update_only_headers)).status_code == 404
+                allowed_patch = await g7_client.patch(
+                    g7_case_url,
+                    headers=update_only_headers,
+                    json={
+                        "expected_version_no": 2,
+                        "content": provider_case_output["test_cases"][0],
+                        "change_summary": "G7-09 update-only RBAC acceptance",
+                    },
+                )
+                assert allowed_patch.status_code == 200
+                assert allowed_patch.json()["data"]["current_version_no"] == 3
 
-            async with factory() as http_verify_session:
-                assert (
-                    await http_verify_session.scalar(
-                        select(func.count())
-                        .select_from(_TestCaseVersion)
-                        .where(_TestCaseVersion.test_case_id == g7_case.id)
+                # Tenant and same-tenant cross-project IDs are deliberately indistinguishable.
+                other_tenant_headers = await login_headers(f"g6-s7-4-other-{suffix}@example.com")
+                foreign_project_prefix = f"/api/v1/projects/{other_project_id}"
+                same_org_prefix = f"/api/v1/projects/{same_org_other_project_id}"
+                for prefix, foreign_headers in (
+                    (foreign_project_prefix, other_tenant_headers),
+                    (same_org_prefix, headers),
+                ):
+                    foreign_batch_url = f"{prefix}/test-case-generation-batches/{g7_batch_id}"
+                    foreign_item_url = f"{foreign_batch_url}/items/{g7_item_id}"
+                    foreign_case_url = f"{prefix}/test-cases/{g7_case.id}"
+                    foreign_versions_url = f"{foreign_case_url}/versions"
+                    assert (await g7_client.get(foreign_batch_url, headers=foreign_headers)).status_code == 404
+                    assert (await g7_client.get(foreign_item_url, headers=foreign_headers)).status_code == 404
+                    assert (await g7_client.get(foreign_case_url, headers=foreign_headers)).status_code == 404
+                    assert (
+                        await g7_client.get(foreign_versions_url, headers=foreign_headers)
+                    ).status_code == 404
+                    foreign_patch = await g7_client.patch(
+                        foreign_case_url,
+                        headers=foreign_headers,
+                        json={
+                            "expected_version_no": 3,
+                            "content": provider_case_output["test_cases"][0],
+                        },
                     )
-                    == 3
-                )
-                assert (
-                    await http_verify_session.scalar(
-                        select(_TestCase.current_version_no).where(_TestCase.id == g7_case.id)
+                    assert foreign_patch.status_code == 404
+
+                async with factory() as http_verify_session:
+                    assert (
+                        await http_verify_session.scalar(
+                            select(func.count())
+                            .select_from(_TestCaseVersion)
+                            .where(_TestCaseVersion.test_case_id == g7_case.id)
+                        )
+                        == 3
                     )
-                    == 3
-                )
+                    assert (
+                        await http_verify_session.scalar(
+                            select(_TestCase.current_version_no).where(_TestCase.id == g7_case.id)
+                        )
+                        == 3
+                    )
 
         replay_result = {
             "business_type": "test_case_generation",
