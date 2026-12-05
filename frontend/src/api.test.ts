@@ -5,17 +5,15 @@ describe("API client", () => {
   it("parses structured API errors and preserves status", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(
-            JSON.stringify({
-              code: "PROJECT_NOT_FOUND",
-              message: "项目不存在",
-            }),
-            { status: 404, headers: { "Content-Type": "application/json" } },
-          ),
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            code: "PROJECT_NOT_FOUND",
+            message: "项目不存在",
+          }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
         ),
+      ),
     );
     await expect(apiRequest("/projects/missing")).rejects.toMatchObject({
       name: "ApiError",
