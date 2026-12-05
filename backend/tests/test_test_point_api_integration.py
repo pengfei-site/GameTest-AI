@@ -416,6 +416,23 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 "priority": "P1",
                 "source_rule": "A refund request can be submitted.",
             }
+            source_context_snapshot = {
+                "analysis_id": str(analysis_id),
+                "business_rules": [
+                    {
+                        "rule_id": "REQ-001",
+                        "rule_text": "A refund request can be submitted.",
+                    }
+                ],
+            }
+            source_context_sha256 = hashlib.sha256(
+                json.dumps(
+                    source_context_snapshot,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
             session.add_all(
                 [
                     RequirementQuestion(
@@ -455,8 +472,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         status="succeeded",
                         clarification_revision=0,
                         context_schema_version="1.0",
-                        context_snapshot={"analysis_id": str(analysis_id)},
-                        context_sha256="d" * 64,
+                        context_snapshot=source_context_snapshot,
+                        context_sha256=source_context_sha256,
                         prompt_version_id=prompt_version_id,
                         model_config_id=model_id,
                         requested_by=user_id,
@@ -2180,7 +2197,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     headers=headers,
                 )
                 assert batch_detail.status_code == 200
-                assert batch_detail.json()["data"]["context_sha256"] == "d" * 64
+                assert batch_detail.json()["data"]["context_sha256"] == source_context_sha256
 
                 points = await client.get(
                     f"/api/v1/projects/{project_id}/test-point-generation-batches/{batch_id}/test-points",
