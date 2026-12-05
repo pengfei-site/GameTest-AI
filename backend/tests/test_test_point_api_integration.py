@@ -106,6 +106,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
     provider_requests: list[dict[str, object]] = []
     g7_crash_provider_entered = threading.Event()
     g7_crash_provider_release = threading.Event()
+    g7_crash_gate_enabled = threading.Event()
     provider_collection = {
         "module": "Refund",
         "points": [
@@ -142,7 +143,12 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length))
             provider_requests.append({"headers": dict(self.headers), "body": body})
-            if len(provider_requests) == 3:
+            if (
+                g7_crash_gate_enabled.is_set()
+                and "Generate test cases from frozen TestPoint snapshots"
+                in json.dumps(body, ensure_ascii=False)
+                and not g7_crash_provider_entered.is_set()
+            ):
                 g7_crash_provider_entered.set()
                 g7_crash_provider_release.wait(timeout=90)
             provider_output = (
@@ -3032,6 +3038,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     )
 
             try:
+                g7_crash_gate_enabled.set()
                 run_worker_container(crashed_container, poll_interval="60")
                 provider_reached = await asyncio.to_thread(g7_crash_provider_entered.wait, 30)
                 if not provider_reached:
@@ -3220,7 +3227,12 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert len(versions) == 1 and versions[0].version_no == 1
                     assert cases[0].current_version_id == versions[0].id
                     assert cases[0].current_content == versions[0].content
-                    assert len(provider_requests) == 4
+                    g7_request_count = sum(
+                        "Generate test cases from frozen TestPoint snapshots"
+                        in json.dumps(request["body"], ensure_ascii=False)
+                        for request in provider_requests
+                    )
+                    assert g7_request_count == 3
             finally:
                 g7_crash_provider_release.set()
                 for container_name in containers:
