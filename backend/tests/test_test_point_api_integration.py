@@ -2658,9 +2658,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             ],
         }
         async with factory() as session:
-            revoked_batch_no = await _TestCaseGenerationRepository(
-                session
-            ).allocate_batch_no(
+            revoked_batch_no = await _TestCaseGenerationRepository(session).allocate_batch_no(
                 organization_id=organization_id,
                 project_id=project_id,
                 source_test_point_batch_id=batch_id,
