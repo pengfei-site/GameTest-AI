@@ -94,12 +94,24 @@ async def run_worker_process() -> None:
         logging.getLogger(__name__).info("AI worker process started")
         heartbeat_stop_event = asyncio.Event()
 
+        runtimes_by_task_type = {
+            "requirement_analysis": runtime,
+            "test_point_generation": test_point_runtime,
+            "test_case_generation": test_case_runtime,
+        }
+        selected_task_type = os.getenv("AI_WORKER_TASK_TYPE")
+        if selected_task_type is not None and selected_task_type not in runtimes_by_task_type:
+            raise ValueError("AI_WORKER_TASK_TYPE is not a supported task type")
+        selected_runtimes = (
+            [runtimes_by_task_type[selected_task_type]]
+            if selected_task_type is not None
+            else list(runtimes_by_task_type.values())
+        )
+
         async def run_worker_components() -> None:
             try:
                 await asyncio.gather(
-                    runtime.run(stop_event, wake_event),
-                    test_point_runtime.run(stop_event, wake_event),
-                    test_case_runtime.run(stop_event, wake_event),
+                    *(worker_runtime.run(stop_event, wake_event) for worker_runtime in selected_runtimes),
                     dispatcher_runtime.run(stop_event),
                     notification_listener.run(stop_event, wake_event),
                 )
