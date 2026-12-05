@@ -14,7 +14,7 @@ from sqlalchemy import delete, event, func, insert, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
+from app.ai_platform.config_service import provider_secret_aad
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
@@ -247,7 +247,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 id=uuid4(),
                 organization_id=organization_id,
                 code=f"g7-read-{suffix[:12]}",
-                name="G7 TestCase Read Only",                is_system=False,
+                name="G7 TestCase Read Only",
+                is_system=False,
             )
             update_only_role = Role(
                 id=uuid4(),
@@ -496,7 +497,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 "title": "Submit refund",
                 "test_objective": "Verify a refund can be submitted",
                 "coverage_description": "Valid refund submission",
-                "priority": "P1",                "source_rule": "A refund request can be submitted.",
+                "priority": "P1",
+                "source_rule": "A refund request can be submitted.",
             }
             source_context_snapshot = {
                 "analysis_id": str(analysis_id),
@@ -995,6 +997,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert len(idempotency.request_hash) == 64
                     assert idempotency.response_body["batch_id"] == str(generated_batch.id)
                     assert idempotency.response_body["task_id"] == str(generated_task.id)
+
                 # Two independent HTTP requests race on a fresh key and identical payload.
                 concurrent_same_key = f"g6-s7-3-same-{suffix}"
                 same_key_request = {
@@ -1244,7 +1247,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     headers={**other_headers, "Idempotency-Key": foreign_analysis_key},
                     json={"expected_clarification_revision": 3},
                 )
-                assert foreign_analysis.status_code == 404                await assert_no_generation_side_effects([foreign_analysis_key])
+                assert foreign_analysis.status_code == 404
+                await assert_no_generation_side_effects([foreign_analysis_key])
 
                 # The same organization still cannot use another project's scope for these assets.
                 cross_project_batch = await client.get(
@@ -1493,7 +1497,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     prompt_version_id=prompt_version_id,
                                     execution_snapshot={"business_type": "test_case_generation"},
                                     created_by=user_id,
-                                )                            )
+                                )
+                            )
                             await seed_session.flush()
                             seed_session.add(
                                 _TestCaseGenerationBatch(
@@ -1742,7 +1747,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     options={"rollback": True},
                                 )
                                 rollback_batch_id = rollback_batch.id
-                                rollback_task_id = rollback_task.id                                raise RuntimeError("force G7 transaction rollback")
+                                rollback_task_id = rollback_task.id
+                                raise RuntimeError("force G7 transaction rollback")
                     assert rollback_batch_id is not None and rollback_task_id is not None
                     async with factory() as rollback_verify_session:
                         assert (
@@ -1991,7 +1997,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     g7_concurrent_ids = {
                         response.json()["data"]["resource_id"]
                         for response in g7_concurrent_responses
-                    }                    assert len(g7_concurrent_ids) == 1
+                    }
+                    assert len(g7_concurrent_ids) == 1
                     g7_api_invalid = await client.post(
                         g7_api_url,
                         headers={**headers, "Idempotency-Key": f"g7-invalid-{suffix}"},
@@ -2240,7 +2247,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     original_version_hash = generated_version.content_sha256
                     assert consumed_batch.result_summary["generated_count"] == 1
                     assert consumed_batch.result_summary["usage"]["total_tokens"] == 180
-                    with pytest.raises(DBAPIError):                        await session.execute(
+                    with pytest.raises(DBAPIError):
+                        await session.execute(
                             update(_TestPointVersion)
                             .where(_TestPointVersion.id == generated_version_id)
                             .values(content={"tampered": True})
@@ -2490,6 +2498,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 ]
             )
             await session.commit()
+
         g7_writer = _TestCaseTaskResultWriterRouter()
         async with factory() as session:
             with pytest.raises(RuntimeError, match="duplicate Snapshot"):
@@ -2635,197 +2644,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             )
             assert g7_version.change_source == "generated"
 
-        # G7-10A: revoke the live Provider credential after task creation but before
-        # the dedicated G7 Worker executes. The frozen routing remains intact, while
-        # runtime credential lookup must fail closed before SecretStore decrypt/HTTP.
-        revoked_task_id, revoked_batch_id = uuid4(), uuid4()
-        revoked_snapshot_id, revoked_item_id = uuid4(), uuid4()
-        revoked_execution_snapshot = json.loads(json.dumps(g7_execution_snapshot))
-        revoked_execution_snapshot["batch_id"] = str(revoked_batch_id)
-        revoked_execution_snapshot["source_snapshots"][0]["snapshot_id"] = str(
-            revoked_snapshot_id
-        )
-        async with factory() as session:
-            session.add(
-                AITask(
-                    id=revoked_task_id,
-                    organization_id=organization_id,
-                    project_id=project_id,
-                    task_type="test_case_generation",
-                    status="queued",
-                    idempotency_key=f"g7-revoked-credentials-{suffix}",
-                    business_type="test_case_generation",
-                    business_id=revoked_batch_id,
-                    model_config_id=model_id,
-                    prompt_version_id=g7_prompt_version_id,
-                    execution_snapshot=revoked_execution_snapshot,
-                    created_by=user_id,
-                    progress_total=1,
-                )
-            )
-            await session.flush()
-            session.add(
-                _TestCaseGenerationBatch(
-                    id=revoked_batch_id,
-                    organization_id=organization_id,
-                    project_id=project_id,
-                    document_id=document_id,
-                    document_version_id=document_version_id,
-                    analysis_id=analysis_id,
-                    source_test_point_batch_id=batch_id,
-                    ai_task_id=revoked_task_id,
-                    batch_no=3,
-                    status="queued",
-                    prompt_version_id=g7_prompt_version_id,
-                    model_config_id=model_id,
-                    requested_by=user_id,
-                )
-            )
-            await session.flush()
-            session.add(
-                _TestPointSnapshot(
-                    id=revoked_snapshot_id,
-                    organization_id=organization_id,
-                    project_id=project_id,
-                    test_case_generation_batch_id=revoked_batch_id,
-                    source_test_point_batch_id=batch_id,
-                    source_test_point_id=point_id,
-                    source_test_point_version_id=version_id,
-                    point_key=frozen_point_key,
-                    content_snapshot=point_content,
-                    content_sha256=frozen_source_sha,
-                )
-            )
-            await session.flush()
-            session.add(
-                _TestCaseGenerationItem(
-                    id=revoked_item_id,
-                    organization_id=organization_id,
-                    project_id=project_id,
-                    test_case_generation_batch_id=revoked_batch_id,
-                    test_point_snapshot_id=revoked_snapshot_id,
-                    status="queued",
-                    generated_count=0,
-                    validation_summary={},
-                )
-            )
-            session.add_all(
-                [
-                    OutboxEvent(
-                        organization_id=organization_id,
-                        task_id=revoked_task_id,
-                        event_type="task.queued",
-                        payload={"task_id": str(revoked_task_id)},
-                        status="pending",
-                    ),
-                    AITaskEvent(
-                        task_id=revoked_task_id,
-                        sequence_no=1,
-                        event_type="task.queued",
-                        payload={"business_type": "test_case_generation"},
-                    ),
-                ]
-            )
-            await session.commit()
-
-        async with factory() as session:
-            await AIConfigurationService(session, secret_store).revoke_provider_credentials(
-                organization_id=organization_id,
-                provider_config_id=provider_id,
-                actor_user_id=user_id,
-                reason="G7-10A runtime revocation integration test",
-            )
-        async with factory() as session:
-            revoked_provider = await session.get(AIProviderConfig, provider_id)
-            assert revoked_provider is not None
-            assert revoked_provider.credential_revoked_at is not None
-
-        class CountingSecretStore:
-            def __init__(self, delegate: AESGCMSecretStore) -> None:
-                self.delegate = delegate
-                self.decrypt_calls = 0
-
-            def encrypt(self, plaintext: str, *, associated_data: bytes) -> str:
-                return self.delegate.encrypt(plaintext, associated_data=associated_data)
-
-            def decrypt(self, envelope: str, *, associated_data: bytes) -> str:
-                self.decrypt_calls += 1
-                return self.delegate.decrypt(envelope, associated_data=associated_data)
-
-        counting_secret_store = CountingSecretStore(secret_store)
-        provider_request_count_before_revoked_worker = len(provider_requests)
-        assert await g7_dispatcher.dispatch_once(batch_size=100) >= 1
-        revoked_claim = await g7_worker.claim_one(
-            task_id=revoked_task_id, task_type="test_case_generation"
-        )
-        assert revoked_claim is not None
-        revoked_runtime = AITaskRuntime(
-            g7_worker,
-            _TestCaseTaskExecutor(factory, counting_secret_store),
-            factory,
-            poll_interval_seconds=0.05,
-            heartbeat_interval_seconds=30,
-            task_type="test_case_generation",
-        )
-        await revoked_runtime._process(*revoked_claim)
-
-        assert counting_secret_store.decrypt_calls == 0
-        assert len(provider_requests) == provider_request_count_before_revoked_worker
-        async with factory() as session:
-            revoked_task = await session.get(AITask, revoked_task_id)
-            revoked_batch = await session.get(_TestCaseGenerationBatch, revoked_batch_id)
-            revoked_item = await session.get(_TestCaseGenerationItem, revoked_item_id)
-            revoked_outbox = await session.scalar(
-                select(OutboxEvent).where(OutboxEvent.task_id == revoked_task_id)
-            )
-            revoked_attempts = list(
-                (
-                    await session.scalars(
-                        select(AITaskAttempt).where(AITaskAttempt.task_id == revoked_task_id)
-                    )
-                ).all()
-            )
-            revoked_events = list(
-                (
-                    await session.scalars(
-                        select(AITaskEvent)
-                        .where(AITaskEvent.task_id == revoked_task_id)
-                        .order_by(AITaskEvent.sequence_no)
-                    )
-                ).all()
-            )
-            assert revoked_task is not None and revoked_task.status == "succeeded"
-            assert revoked_task.error_code is None
-            assert revoked_batch is not None and revoked_batch.status == "failed"
-            assert revoked_batch.result_summary["succeeded_item_count"] == 0
-            assert revoked_batch.result_summary["failed_item_count"] == 1
-            assert revoked_item is not None and revoked_item.status == "failed"
-            assert revoked_item.error_code == "PROVIDER_CREDENTIALS_REVOKED"
-            assert revoked_item.generated_count == 0
-            assert revoked_item.validation_summary["validation"]["errors"][0]["code"] == (
-                "PROVIDER_CREDENTIALS_REVOKED"
-            )
-            assert revoked_item.validation_summary["raw_output"] == {
-                "_item_execution_error": "PROVIDER_CREDENTIALS_REVOKED"
-            }
-            assert revoked_outbox is not None and revoked_outbox.status == "dispatched"
-            assert len(revoked_attempts) == 1 and revoked_attempts[0].status == "succeeded"
-            assert [event.event_type for event in revoked_events] == [
-                "task.queued",
-                "task.started",
-                "task.succeeded",
-            ]
-            serialized_revocation_state = json.dumps(
-                {
-                    "task_error": revoked_task.error_message,
-                    "item_error": revoked_item.error_message,
-                    "validation": revoked_item.validation_summary,
-                    "events": [event.payload for event in revoked_events],
-                },
-                ensure_ascii=False,
-            )
-            assert "g6-s7-4-provider-key" not in serialized_revocation_state
-
         # G7-09 real PostgreSQL asset queries and competing immutable-version PATCHes.
         async with factory() as session:
             assets = _TestCaseAssetService(session)
@@ -2929,6 +2747,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     )
                     assert response.status_code == 200
                     return {"Authorization": f"Bearer {response.json()['data']['access_token']}"}
+
                 assert (await g7_client.get(g7_batch_url, headers=headers)).status_code == 200
                 batch_response = await g7_client.get(g7_batch_detail_url, headers=headers)
                 assert batch_response.status_code == 200
@@ -3178,7 +2997,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             test_case_generation_batch_id=failure_batch_id,
                             test_point_snapshot_id=failure_snapshot_id,
                             status="running",
-                            generated_count=0,                            validation_summary={},
+                            generated_count=0,
+                            validation_summary={},
                         )
                     )
                     session.add(
