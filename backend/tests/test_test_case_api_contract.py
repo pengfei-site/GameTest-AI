@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import json
 from types import SimpleNamespace
 from uuid import uuid4
@@ -10,6 +11,16 @@ from fastapi import HTTPException
 from app.api.test_cases import (
     TestCaseGenerationCreate as _TestCaseGenerationCreate,
 )
+from app.api.test_cases import (
+    get_test_case_generation_batch as _get_test_case_generation_batch,
+    get_test_case_generation_item as _get_test_case_generation_item,
+    get_test_case as _get_test_case,
+    list_generated_test_cases as _list_generated_test_cases,
+    list_test_case_generation_batches as _list_test_case_generation_batches,
+    list_test_case_generation_items as _list_test_case_generation_items,
+    list_test_case_versions as _list_test_case_versions,
+)
+from app.test_cases.assets import TestCaseAssetService as _TestCaseAssetService
 from app.api.test_cases import (
     TestCaseVersionedContentUpdate as _TestCaseVersionedContentUpdate,
 )
@@ -197,3 +208,28 @@ def test_versioned_test_case_patch_requires_expected_version_and_strict_content(
                 },
             }
         )
+
+
+
+def test_g7_pagination_defaults_match_adr021_and_openapi() -> None:
+    """All G7 collection endpoints and Asset Service defaults follow ADR-021 D10 (1/20)."""
+    api_list_routes = (
+        _list_test_case_generation_batches,
+        _list_test_case_generation_items,
+        _list_generated_test_cases,
+        _list_test_case_versions,
+    )
+    for route in api_list_routes:
+        parameter = inspect.signature(route).parameters["page_size"]
+        assert parameter.default.default == 20
+        assert parameter.default.ge == 1
+        assert parameter.default.le == 100
+
+    service_list_methods = (
+        _TestCaseAssetService.list_batches,
+        _TestCaseAssetService.list_items,
+        _TestCaseAssetService.list_cases,
+        _TestCaseAssetService.list_versions,
+    )
+    for method in service_list_methods:
+        assert inspect.signature(method).parameters["page_size"].default == 20
