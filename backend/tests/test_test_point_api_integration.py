@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, event, func, insert, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -2611,6 +2611,302 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             await session.commit()
             assert stored_item.status == "succeeded"
             assert stored_item.validation_summary == original_validation_summary
+
+        # Exercise real PostgreSQL transaction rollback at three distinct
+        # persistence boundaries. Each scenario starts from a committed,
+        # running G5 task/attempt plus G7 batch/snapshot/item/outbox/event set.
+        for failure_index, failure_stage in enumerate(
+            ("after_case_flush", "before_version_flush", "after_g5_terminal_flush"),
+            start=3,
+        ):
+            failure_task_id = uuid4()
+            failure_batch_id = uuid4()
+            failure_snapshot_id = uuid4()
+            failure_item_id = uuid4()
+            failure_attempt_id = uuid4()
+            failure_now = datetime.now(UTC)
+            failure_execution_snapshot = {
+                "source_test_point_batch_id": str(batch_id),
+                "context_snapshot": frozen_context_snapshot,
+                "context_sha256": frozen_context_sha256,
+                "source_snapshots": [
+                    {
+                        "snapshot_id": str(failure_snapshot_id),
+                        "source_test_point_id": str(point_id),
+                        "source_test_point_version_id": str(version_id),
+                        "point_key": frozen_point_key,
+                        "content_sha256": frozen_source_sha,
+                    }
+                ],
+            }
+            async with factory() as session:
+                async with session.begin():
+                    session.add(
+                        AITask(
+                            id=failure_task_id,
+                            organization_id=organization_id,
+                            project_id=project_id,
+                            task_type="test_case_generation",
+                            status="running",
+                            idempotency_key=f"g7-rollback-{suffix}-{failure_index}",
+                            business_type="test_case_generation",
+                            business_id=failure_batch_id,
+                            model_config_id=model_id,
+                            prompt_version_id=g7_prompt_version_id,
+                            execution_snapshot=failure_execution_snapshot,
+                            created_by=user_id,
+                            started_at=failure_now,
+                            progress_total=1,
+                        )
+                    )
+                    await session.flush()
+                    session.add(
+                        _TestCaseGenerationBatch(
+                            id=failure_batch_id,
+                            organization_id=organization_id,
+                            project_id=project_id,
+                            document_id=document_id,
+                            document_version_id=document_version_id,
+                            analysis_id=analysis_id,
+                            source_test_point_batch_id=batch_id,
+                            ai_task_id=failure_task_id,
+                            batch_no=failure_index,
+                            status="running",
+                            prompt_version_id=g7_prompt_version_id,
+                            model_config_id=model_id,
+                            requested_by=user_id,
+                        )
+                    )
+                    await session.flush()
+                    session.add(
+                        _TestPointSnapshot(
+                            id=failure_snapshot_id,
+                            organization_id=organization_id,
+                            project_id=project_id,
+                            test_case_generation_batch_id=failure_batch_id,
+                            source_test_point_batch_id=batch_id,
+                            source_test_point_id=point_id,
+                            source_test_point_version_id=version_id,
+                            point_key=frozen_point_key,
+                            content_snapshot=point_content,
+                            content_sha256=frozen_source_sha,
+                        )
+                    )
+                    session.add(
+                        _TestCaseGenerationItem(
+                            id=failure_item_id,
+                            organization_id=organization_id,
+                            project_id=project_id,
+                            test_case_generation_batch_id=failure_batch_id,
+                            test_point_snapshot_id=failure_snapshot_id,
+                            status="running",
+                            generated_count=0,
+                            validation_summary={},
+                        )
+                    )
+                    session.add(
+                        AITaskAttempt(
+                            id=failure_attempt_id,
+                            task_id=failure_task_id,
+                            attempt_no=1,
+                            status="running",
+                            worker_id=f"g7-rollback-{failure_index}",
+                            started_at=failure_now,
+                        )
+                    )
+                    session.add(
+                        OutboxEvent(
+                            organization_id=organization_id,
+                            task_id=failure_task_id,
+                            event_type="task.queued",
+                            payload={"task_id": str(failure_task_id)},
+                            status="dispatching",
+                            attempt_count=1,
+                        )
+                    )
+                    session.add(
+                        AITaskEvent(
+                            task_id=failure_task_id,
+                            sequence_no=1,
+                            event_type="task.started",
+                            payload={"attempt_no": 1},
+                        )
+                    )
+
+            failure_handler = None
+            async with factory() as session:
+                try:
+                    with pytest.raises(RuntimeError, match=failure_stage):
+                        async with session.begin():
+                            failure_task = await session.get(AITask, failure_task_id)
+                            failure_attempt = await session.get(AITaskAttempt, failure_attempt_id)
+                            failure_outbox = await session.scalar(
+                                select(OutboxEvent).where(
+                                    OutboxEvent.task_id == failure_task_id
+                                )
+                            )
+                            assert failure_task is not None
+                            assert failure_attempt is not None
+                            assert failure_outbox is not None
+
+                            if failure_stage == "after_case_flush":
+                                def fail_after_case_flush(sync_session, _flush_context):
+                                    if any(
+                                        isinstance(row, _TestCase)
+                                        for row in sync_session.new
+                                    ):
+                                        raise RuntimeError("after_case_flush")
+
+                                failure_handler = fail_after_case_flush
+                                event.listen(
+                                    session.sync_session,
+                                    "after_flush",
+                                    failure_handler,
+                                )
+                            elif failure_stage == "before_version_flush":
+                                def fail_before_version_flush(
+                                    sync_session, _flush_context, _instances
+                                ):
+                                    if any(
+                                        isinstance(row, _TestCaseVersion)
+                                        for row in sync_session.new
+                                    ):
+                                        raise RuntimeError("before_version_flush")
+
+                                failure_handler = fail_before_version_flush
+                                event.listen(
+                                    session.sync_session,
+                                    "before_flush",
+                                    failure_handler,
+                                )
+
+                            failure_result = {
+                                "business_type": "test_case_generation",
+                                "batch_id": str(failure_batch_id),
+                                "prompt_version_id": str(g7_prompt_version_id),
+                                "model_config_id": str(model_id),
+                                "context_sha256": frozen_context_sha256,
+                                "snapshot_results": [
+                                    {
+                                        "snapshot_id": str(failure_snapshot_id),
+                                        "raw_output": provider_case_output,
+                                        "raw_content": json.dumps(
+                                            provider_case_output, ensure_ascii=False
+                                        ),
+                                        "usage": {
+                                            "prompt_tokens": 100,
+                                            "completion_tokens": 80,
+                                            "total_tokens": 180,
+                                        },
+                                        "provider_request_id": "g7-rollback-injection",
+                                        "finish_reason": "stop",
+                                    }
+                                ],
+                            }
+                            await _TestCaseTaskResultWriterRouter().apply(
+                                session,
+                                failure_task,
+                                outcome="succeeded",
+                                result=failure_result,
+                            )
+
+                            if failure_stage == "after_g5_terminal_flush":
+                                failure_task.status = "succeeded"
+                                failure_task.progress_current = 1
+                                failure_task.finished_at = failure_now
+                                failure_attempt.status = "succeeded"
+                                failure_attempt.finished_at = failure_now
+                                failure_outbox.status = "dispatched"
+                                failure_outbox.dispatched_at = failure_now
+                                session.add(
+                                    AITaskEvent(
+                                        task_id=failure_task_id,
+                                        sequence_no=2,
+                                        event_type="task.succeeded",
+                                        payload={"attempt_no": 1},
+                                    )
+                                )
+                                await session.flush()
+                                raise RuntimeError("after_g5_terminal_flush")
+                finally:
+                    if failure_handler is not None:
+                        event_name = (
+                            "after_flush"
+                            if failure_stage == "after_case_flush"
+                            else "before_flush"
+                            if failure_stage == "before_version_flush"
+                            else None
+                        )
+                        if event_name is not None:
+                            event.remove(
+                                session.sync_session,
+                                event_name,
+                                failure_handler,
+                            )
+
+            # A new Session proves the transaction rollback reached PostgreSQL,
+            # not merely the in-memory ORM objects.
+            async with factory() as session:
+                rolled_back_task = await session.get(AITask, failure_task_id)
+                rolled_back_batch = await session.get(
+                    _TestCaseGenerationBatch, failure_batch_id
+                )
+                rolled_back_item = await session.get(
+                    _TestCaseGenerationItem, failure_item_id
+                )
+                rolled_back_attempt = await session.get(
+                    AITaskAttempt, failure_attempt_id
+                )
+                rolled_back_outbox = await session.scalar(
+                    select(OutboxEvent).where(OutboxEvent.task_id == failure_task_id)
+                )
+                assert rolled_back_task is not None
+                assert rolled_back_task.status == "running"
+                assert rolled_back_task.progress_current == 0
+                assert rolled_back_batch is not None
+                assert rolled_back_batch.status == "running"
+                assert rolled_back_batch.result_summary == {}
+                assert rolled_back_item is not None
+                assert rolled_back_item.status == "running"
+                assert rolled_back_item.generated_count == 0
+                assert rolled_back_item.validation_summary == {}
+                assert rolled_back_attempt is not None
+                assert rolled_back_attempt.status == "running"
+                assert rolled_back_outbox is not None
+                assert rolled_back_outbox.status == "dispatching"
+                assert rolled_back_outbox.attempt_count == 1
+                assert (
+                    await session.scalar(
+                        select(func.count())
+                        .select_from(AITaskEvent)
+                        .where(AITaskEvent.task_id == failure_task_id)
+                    )
+                    == 1
+                )
+                assert (
+                    await session.scalar(
+                        select(func.count())
+                        .select_from(_TestCase)
+                        .where(
+                            _TestCase.test_case_generation_batch_id == failure_batch_id
+                        )
+                    )
+                    == 0
+                )
+                assert (
+                    await session.scalar(
+                        select(func.count())
+                        .select_from(_TestCaseVersion)
+                        .join(
+                            _TestCase,
+                            _TestCase.id == _TestCaseVersion.test_case_id,
+                        )
+                        .where(
+                            _TestCase.test_case_generation_batch_id == failure_batch_id
+                        )
+                    )
+                    == 0
+                )
 
         assert any(
             str(request["body"].get("model", "")) == "g6-s7-api-model"
