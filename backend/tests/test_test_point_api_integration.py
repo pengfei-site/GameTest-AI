@@ -69,6 +69,7 @@ from app.test_cases.result_writer import (
     TestCaseTaskResultWriterRouter as _TestCaseTaskResultWriterRouter,
 )
 from app.test_cases.service import TestCaseGenerationService as _TestCaseGenerationService
+from app.test_points.assets import TestPointAssetService as _TestPointAssetService
 from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExecutor
 from app.test_points.models import (
     TestPoint as _TestPoint,
@@ -2241,6 +2242,198 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             )
                         )
                         assert rolled_back_snapshot is None
+
+                    # G7-10B Service-level race A: G7's real create_batch service
+                    # acquires the source/TestPoint locks first; G6's real update_point
+                    # service must wait, so the immutable Snapshot remains on V3.
+                    async with factory() as g7_service_session:
+                        async with g7_service_session.begin():
+                            g7_service = _TestCaseGenerationService(
+                                _TestCaseGenerationRepository(g7_service_session),
+                                secret_store=secret_store,
+                            )
+                            service_race_a_batch, _ = await g7_service.create_batch(
+                                organization_id=organization_id,
+                                project_id=project_id,
+                                source_test_point_batch_id=generated_batch_uuid,
+                                actor_user_id=user_id,
+                                idempotency_key=f"g7-10b-service-g7-first-{suffix}",
+                                generation_profile="default",
+                                options={"g7_10b_race": "g7-first"},
+                            )
+                            service_race_a_batch_id = service_race_a_batch.id
+
+                            async def g6_update_waiting_for_g7_service() -> None:
+                                async with factory() as editor_session:
+                                    point = await _TestPointAssetService(
+                                        editor_session
+                                    ).get_point(
+                                        organization_id,
+                                        project_id,
+                                        generated_points[0].id,
+                                    )
+                                    content = dict(point.current_content)
+                                    content["title"] = "Refund edit after G7 snapshot"
+                                    await _TestPointAssetService(editor_session).update_point(
+                                        organization_id=organization_id,
+                                        project_id=project_id,
+                                        test_point_id=generated_points[0].id,
+                                        actor_user_id=user_id,
+                                        expected_version_no=3,
+                                        content=content,
+                                        change_summary="G7-10B G6 edit waits for G7 snapshot",
+                                    )
+
+                            g6_after_g7_task = asyncio.create_task(
+                                g6_update_waiting_for_g7_service()
+                            )
+                            await asyncio.sleep(0.1)
+                            assert not g6_after_g7_task.done(), (
+                                "G6 update_point Service must wait for G7 create_batch locks"
+                            )
+                    await asyncio.wait_for(g6_after_g7_task, timeout=5)
+
+                    async with factory() as verify_service_race_a:
+                        race_a_snapshot = await verify_service_race_a.scalar(
+                            select(_TestPointSnapshot).where(
+                                _TestPointSnapshot.test_case_generation_batch_id
+                                == service_race_a_batch_id
+                            )
+                        )
+                        race_a_point = await verify_service_race_a.get(
+                            _TestPoint, generated_points[0].id
+                        )
+                        race_a_source_version = await verify_service_race_a.get(
+                            _TestPointVersion, race_a_snapshot.source_test_point_version_id
+                        ) if race_a_snapshot is not None else None
+                        assert race_a_snapshot is not None
+                        assert race_a_point is not None
+                        assert race_a_point.current_version_no == 4
+                        assert race_a_source_version is not None
+                        assert race_a_source_version.version_no == 3
+                        assert race_a_snapshot.source_test_point_version_id == (
+                            race_a_source_version.id
+                        )
+                        assert race_a_snapshot.content_snapshot == race_a_source_version.content
+                        assert race_a_snapshot.content_sha256 == (
+                            race_a_source_version.content_sha256
+                        )
+                        assert hashlib.sha256(
+                            json.dumps(
+                                race_a_snapshot.content_snapshot,
+                                ensure_ascii=False,
+                                sort_keys=True,
+                                separators=(",", ":"),
+                            ).encode("utf-8")
+                        ).hexdigest() == race_a_snapshot.content_sha256
+
+                    # G7-10B Service-level race B: G6's real update_point service
+                    # acquires the row lock first. Gate its commit only in this test
+                    # so G7's real create_batch service is forced to wait on that lock.
+                    async with factory() as point_before_race_b_session:
+                        point_before_race_b = await _TestPointAssetService(
+                            point_before_race_b_session
+                        ).get_point(
+                            organization_id,
+                            project_id,
+                            generated_points[0].id,
+                        )
+                        race_b_content = dict(point_before_race_b.current_content)
+                        race_b_content["title"] = "Refund edit committed before G7 snapshot"
+                    g6_commit_entered = asyncio.Event()
+                    release_g6_commit = asyncio.Event()
+
+                    async def g6_update_holding_lock_until_release() -> None:
+                        async with factory() as editor_session:
+                            original_commit = editor_session.commit
+
+                            async def gated_commit() -> None:
+                                g6_commit_entered.set()
+                                await release_g6_commit.wait()
+                                await original_commit()
+
+                            setattr(editor_session, "commit", gated_commit)
+                            await _TestPointAssetService(editor_session).update_point(
+                                organization_id=organization_id,
+                                project_id=project_id,
+                                test_point_id=generated_points[0].id,
+                                actor_user_id=user_id,
+                                expected_version_no=4,
+                                content=race_b_content,
+                                change_summary="G7-10B G6 update commits before G7 snapshot",
+                            )
+
+                    async def g7_create_after_g6_service_commit() -> UUID:
+                        async with factory() as g7_session:
+                            async with g7_session.begin():
+                                service = _TestCaseGenerationService(
+                                    _TestCaseGenerationRepository(g7_session),
+                                    secret_store=secret_store,
+                                )
+                                batch, _ = await service.create_batch(
+                                    organization_id=organization_id,
+                                    project_id=project_id,
+                                    source_test_point_batch_id=generated_batch_uuid,
+                                    actor_user_id=user_id,
+                                    idempotency_key=f"g7-10b-service-g6-first-{suffix}",
+                                    generation_profile="default",
+                                    options={"g7_10b_race": "g6-first"},
+                                )
+                                return batch.id
+
+                    g6_service_update_task = asyncio.create_task(
+                        g6_update_holding_lock_until_release()
+                    )
+                    await asyncio.wait_for(g6_commit_entered.wait(), timeout=5)
+                    g7_after_g6_service_task = asyncio.create_task(
+                        g7_create_after_g6_service_commit()
+                    )
+                    try:
+                        await asyncio.sleep(0.1)
+                        assert not g7_after_g6_service_task.done(), (
+                            "G7 create_batch Service must wait while G6 update_point "
+                            "holds the TestPoint row lock"
+                        )
+                    finally:
+                        release_g6_commit.set()
+                    await asyncio.wait_for(g6_service_update_task, timeout=5)
+                    service_race_b_batch_id = await asyncio.wait_for(
+                        g7_after_g6_service_task, timeout=5
+                    )
+
+                    async with factory() as verify_service_race_b:
+                        race_b_snapshot = await verify_service_race_b.scalar(
+                            select(_TestPointSnapshot).where(
+                                _TestPointSnapshot.test_case_generation_batch_id
+                                == service_race_b_batch_id
+                            )
+                        )
+                        race_b_point = await verify_service_race_b.get(
+                            _TestPoint, generated_points[0].id
+                        )
+                        race_b_source_version = await verify_service_race_b.get(
+                            _TestPointVersion, race_b_snapshot.source_test_point_version_id
+                        ) if race_b_snapshot is not None else None
+                        assert race_b_snapshot is not None
+                        assert race_b_point is not None
+                        assert race_b_point.current_version_no == 5
+                        assert race_b_source_version is not None
+                        assert race_b_source_version.version_no == 5
+                        assert race_b_snapshot.source_test_point_version_id == (
+                            race_b_source_version.id
+                        )
+                        assert race_b_snapshot.content_snapshot == race_b_source_version.content
+                        assert race_b_snapshot.content_sha256 == (
+                            race_b_source_version.content_sha256
+                        )
+                        assert hashlib.sha256(
+                            json.dumps(
+                                race_b_snapshot.content_snapshot,
+                                ensure_ascii=False,
+                                sort_keys=True,
+                                separators=(",", ":"),
+                            ).encode("utf-8")
+                        ).hexdigest() == race_b_snapshot.content_sha256
 
                     generated_version_id = generated_version.id
                     original_version_content = generated_version.content
