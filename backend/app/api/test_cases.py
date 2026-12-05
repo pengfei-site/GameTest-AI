@@ -358,7 +358,7 @@ async def get_test_case(
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
-    item = await TestCaseAssetService(session).get_case(organization_id, project_id, case_id)
+    item = await TestCaseAssetService(session).get_case(organization_id, project_id, test_case_id)
     return {"data": _test_case(item), "meta": _meta(request)}
 
 
