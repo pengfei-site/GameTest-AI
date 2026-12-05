@@ -851,6 +851,24 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/TestCaseGenerationItemListEnvelope"}
         "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/test-case-generation-batches/{batch_id}/items/{item_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/BatchId"}
+      - name: item_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    get:
+      tags: [TestCases]
+      operationId: getTestCaseGenerationItem
+      responses:
+        "200":
+          description: Per-source-point execution result
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTestCaseGenerationItemEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/test-case-generation-batches/{batch_id}/test-cases:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -1718,6 +1736,12 @@ components:
       required: [data, meta]
       properties:
         data: {type: array, items: {$ref: "#/components/schemas/TestCaseGenerationBatch"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    SingleTestCaseGenerationItemEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/TestCaseGenerationItem"}
         meta: {$ref: "#/components/schemas/Meta"}
     TestCaseGenerationItemListEnvelope:
       type: object
