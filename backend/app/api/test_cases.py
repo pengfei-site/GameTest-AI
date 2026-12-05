@@ -12,6 +12,8 @@ from app.core.config import Settings, get_settings
 from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 from app.projects.models import Project
+from app.test_cases.assets import TestCaseAssetService
+from app.test_cases.models import TestCase, TestCaseGenerationBatch, TestCaseGenerationItem, TestCaseVersion
 from app.test_cases.repository import TestCaseGenerationRepository
 from app.test_cases.service import TestCaseGenerationService
 
@@ -122,8 +124,6 @@ async def create_test_case_generation_batch(
     }
 
 
-from app.test_cases.assets import TestCaseAssetService
-from app.test_cases.models import TestCase, TestCaseGenerationBatch, TestCaseGenerationItem, TestCaseVersion
 
 
 class TestCaseVersionedContentUpdate(BaseModel):
