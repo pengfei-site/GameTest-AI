@@ -8,6 +8,7 @@ import threading
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import UUID, uuid4
+from unittest.mock import patch
 
 import pytest
 from fastapi import HTTPException
@@ -2036,6 +2037,135 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         json={},
                     )
                     assert g7_api_wrong_project.status_code == 404
+
+                    # G7-10D: fail through the real HTTP route after the Service has
+                    # flushed its complete G7/G5 write set but before the route commits.
+                    rollback_http_key = f"g7-http-midflight-rollback-{suffix}"
+                    rollback_http_ids: dict[str, UUID] = {}
+                    original_create_batch = _TestCaseGenerationService.create_batch
+
+                    async def fail_after_g7_flush(
+                        service: _TestCaseGenerationService,
+                        *,
+                        organization_id: UUID,
+                        project_id: UUID,
+                        source_test_point_batch_id: UUID,
+                        actor_user_id: UUID,
+                        idempotency_key: str,
+                        generation_profile: str,
+                        options: dict[str, object],
+                    ) -> tuple[_TestCaseGenerationBatch, AITask]:
+                        batch, task = await original_create_batch(
+                            service,
+                            organization_id=organization_id,
+                            project_id=project_id,
+                            source_test_point_batch_id=source_test_point_batch_id,
+                            actor_user_id=actor_user_id,
+                            idempotency_key=idempotency_key,
+                            generation_profile=generation_profile,
+                            options=options,
+                        )
+                        rollback_http_ids["batch_id"] = batch.id
+                        rollback_http_ids["task_id"] = task.id
+                        raise HTTPException(
+                            status_code=500,
+                            detail={
+                                "code": "G7_INJECTED_HTTP_FAILURE",
+                                "message": "Injected failure after G7 write-set flush",
+                            },
+                        )
+
+                    with patch.object(
+                        _TestCaseGenerationService,
+                        "create_batch",
+                        new=fail_after_g7_flush,
+                    ):
+                        rollback_http_response = await client.post(
+                            g7_api_url,
+                            headers={
+                                **headers,
+                                "Idempotency-Key": rollback_http_key,
+                            },
+                            json={},
+                        )
+                    assert rollback_http_response.status_code == 500
+                    rollback_http_batch_id = rollback_http_ids["batch_id"]
+                    rollback_http_task_id = rollback_http_ids["task_id"]
+
+                    # A fresh PostgreSQL Session must see none of the staged rows.
+                    async with factory() as rollback_http_verify:
+                        assert (
+                            await rollback_http_verify.scalar(
+                                select(func.count())
+                                .select_from(_TestCaseGenerationBatch)
+                                .where(_TestCaseGenerationBatch.id == rollback_http_batch_id)
+                            )
+                            == 0
+                        )
+                        assert (
+                            await rollback_http_verify.scalar(
+                                select(func.count())
+                                .select_from(_TestPointSnapshot)
+                                .where(
+                                    _TestPointSnapshot.test_case_generation_batch_id
+                                    == rollback_http_batch_id
+                                )
+                            )
+                            == 0
+                        )
+                        assert (
+                            await rollback_http_verify.scalar(
+                                select(func.count())
+                                .select_from(_TestCaseGenerationItem)
+                                .where(
+                                    _TestCaseGenerationItem.test_case_generation_batch_id
+                                    == rollback_http_batch_id
+                                )
+                            )
+                            == 0
+                        )
+                        assert (
+                            await rollback_http_verify.scalar(
+                                select(func.count())
+                                .select_from(AITask)
+                                .where(AITask.id == rollback_http_task_id)
+                            )
+                            == 0
+                        )
+                        for model in (AITaskAttempt, AITaskEvent, OutboxEvent):
+                            assert (
+                                await rollback_http_verify.scalar(
+                                    select(func.count()).select_from(model).where(
+                                        model.task_id == rollback_http_task_id
+                                    )
+                                )
+                                == 0
+                            )
+                        assert (
+                            await rollback_http_verify.scalar(
+                                select(func.count())
+                                .select_from(IdempotencyRecord)
+                                .where(
+                                    IdempotencyRecord.idempotency_key == rollback_http_key
+                                )
+                            )
+                            == 0
+                        )
+
+                    # The failed request must not reserve its idempotency key.
+                    rollback_http_retry = await client.post(
+                        g7_api_url,
+                        headers={
+                            **headers,
+                            "Idempotency-Key": rollback_http_key,
+                        },
+                        json={},
+                    )
+                    assert rollback_http_retry.status_code == 202
+                    assert (
+                        rollback_http_retry.json()["data"]["resource_id"]
+                        != str(rollback_http_batch_id)
+                    )
 
                     async def append_g6_edit(
                         edit_session: AsyncSession, point: _TestPoint, version_no: int
