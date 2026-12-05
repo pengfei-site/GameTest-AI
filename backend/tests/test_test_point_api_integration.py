@@ -2479,7 +2479,15 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     )
                 ).all()
             )
-            assert g7_task is not None and g7_task.status == "succeeded"
+            assert g7_task is not None and g7_task.status == "succeeded", (
+                f"G7 task failed: status={g7_task.status if g7_task else None}, "
+                f"error_code={g7_task.error_code if g7_task else None}, "
+                f"error_message={g7_task.error_message if g7_task else None}, "
+                f"item_status={g7_item.status if g7_item else None}, "
+                f"item_error={g7_item.error_code if g7_item else None}:"
+                f"{g7_item.error_message if g7_item else None}, "
+                f"validation_summary={g7_item.validation_summary if g7_item else None}"
+            )
             assert g7_batch is not None and g7_batch.status == "succeeded"
             assert g7_item is not None and g7_item.status == "succeeded"
             assert g7_item.generated_count == 1
