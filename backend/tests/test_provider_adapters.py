@@ -150,7 +150,9 @@ async def test_openai_compatible_adapter_maps_network_errors_to_retryable_failur
 
 
 @pytest.mark.asyncio
-async def test_complete_snapshot_rejects_revoked_credentials_before_decrypt_or_provider_call() -> None:
+async def test_complete_snapshot_rejects_revoked_credentials_before_decrypt_or_provider_call() -> (
+    None
+):
     """运行时凭据撤销必须在 SecretStore 解密和外部 Provider 请求前阻断。"""
     from datetime import UTC, datetime
     from types import SimpleNamespace
