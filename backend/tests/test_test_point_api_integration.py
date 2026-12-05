@@ -47,6 +47,7 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
+from app.test_cases.assets import TestCaseAssetService as _TestCaseAssetService
 from app.test_cases.execution import TestCaseTaskExecutor as _TestCaseTaskExecutor
 from app.test_cases.models import (
     TestCase as _TestCase,
@@ -2559,6 +2560,73 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 ).hexdigest()
             )
             assert g7_version.change_source == "generated"
+
+        # G7-09 real PostgreSQL asset queries and competing immutable-version PATCHes.
+        async with factory() as session:
+            assets = _TestCaseAssetService(session)
+            assert [row.id for row in await assets.list_batches(organization_id, project_id)] == [
+                g7_batch_id
+            ]
+            assert (await assets.get_batch(organization_id, project_id, g7_batch_id)).id == g7_batch_id
+            assert [row.id for row in await assets.list_items(organization_id, project_id, g7_batch_id)] == [
+                g7_item_id
+            ]
+            assert (
+                await assets.get_item(organization_id, project_id, g7_batch_id, g7_item_id)
+            ).test_point_snapshot_id == g7_snapshot_id
+            assert [row.id for row in await assets.list_cases(organization_id, project_id, g7_batch_id)] == [
+                g7_case.id
+            ]
+            assert (await assets.get_case(organization_id, project_id, g7_case.id)).id == g7_case.id
+            assert [
+                row.version_no
+                for row in await assets.list_versions(organization_id, project_id, g7_case.id)
+            ] == [1]
+
+        async def patch_generated_case() -> _TestCase:
+            async with factory() as session:
+                return await _TestCaseAssetService(session).update_case(
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    case_id=g7_case.id,
+                    actor_user_id=user_id,
+                    expected_version_no=1,
+                    content=provider_case_output["test_cases"][0],
+                    change_summary="G7-09 concurrent edit acceptance",
+                )
+
+        patch_results = await asyncio.gather(
+            patch_generated_case(), patch_generated_case(), return_exceptions=True
+        )
+        patch_successes = [result for result in patch_results if isinstance(result, _TestCase)]
+        patch_conflicts = [
+            result for result in patch_results if isinstance(result, HTTPException)
+        ]
+        assert len(patch_successes) == 1
+        assert len(patch_conflicts) == 1
+        assert patch_conflicts[0].status_code == 409
+        assert patch_conflicts[0].detail["code"] == "RESOURCE_VERSION_CONFLICT"
+
+        async with factory() as session:
+            edited_case = await session.get(_TestCase, g7_case.id)
+            assert edited_case is not None
+            assert edited_case.current_version_no == 2
+            assert edited_case.current_version_id != g7_version.id
+            assert edited_case.current_content == provider_case_output["test_cases"][0]
+            history = list(
+                (
+                    await session.scalars(
+                        select(_TestCaseVersion)
+                        .where(_TestCaseVersion.test_case_id == g7_case.id)
+                        .order_by(_TestCaseVersion.version_no.desc())
+                    )
+                ).all()
+            )
+            assert [version.version_no for version in history] == [2, 1]
+            assert history[1].id == g7_version.id
+            assert history[1].content == g7_version.content
+            assert history[0].change_source == "user_edit"
+            assert history[0].created_by == user_id
             assert (
                 await session.scalar(
                     select(func.count())
