@@ -51,6 +51,7 @@ async def _project_organization(
     project_id: UUID,
     principal: AuthenticatedPrincipal,
     session: AsyncSession,
+    permission: str = "test_case.generate",
 ) -> UUID:
     organization_id = await session.scalar(
         select(Project.organization_id).where(
@@ -59,7 +60,7 @@ async def _project_organization(
         )
     )
     if organization_id is None or not await IdentityRepository(session).has_permission(
-        principal.user.id, organization_id, "test_case.generate"
+        principal.user.id, organization_id, permission
     ):
         raise HTTPException(status_code=404, detail="Project not found")
     return organization_id
