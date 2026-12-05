@@ -33,7 +33,7 @@ class TestCaseAssetService:
         self.session = session
 
     async def list_batches(
-        self, organization_id: UUID, project_id: UUID
+        self, organization_id: UUID, project_id: UUID, *, page: int = 1, page_size: int = 50
     ) -> list[TestCaseGenerationBatch]:
         result = await self.session.scalars(
             select(TestCaseGenerationBatch)
@@ -61,7 +61,7 @@ class TestCaseAssetService:
         return item
 
     async def list_items(
-        self, organization_id: UUID, project_id: UUID, batch_id: UUID
+        self, organization_id: UUID, project_id: UUID, batch_id: UUID, *, page: int = 1, page_size: int = 50
     ) -> list[TestCaseGenerationItem]:
         await self.get_batch(organization_id, project_id, batch_id)
         result = await self.session.scalars(
@@ -92,7 +92,7 @@ class TestCaseAssetService:
         return item
 
     async def list_cases(
-        self, organization_id: UUID, project_id: UUID, batch_id: UUID
+        self, organization_id: UUID, project_id: UUID, batch_id: UUID, *, page: int = 1, page_size: int = 50
     ) -> list[TestCase]:
         await self.get_batch(organization_id, project_id, batch_id)
         result = await self.session.scalars(
@@ -122,7 +122,7 @@ class TestCaseAssetService:
         return item
 
     async def list_versions(
-        self, organization_id: UUID, project_id: UUID, case_id: UUID
+        self, organization_id: UUID, project_id: UUID, case_id: UUID, *, page: int = 1, page_size: int = 50
     ) -> list[TestCaseVersion]:
         await self.get_case(organization_id, project_id, case_id)
         result = await self.session.scalars(
@@ -206,9 +206,7 @@ class TestCaseAssetService:
                 "content_snapshot": snapshot.content_snapshot,
                 "content_sha256": snapshot.content_sha256,
             },
-            requirement_context=batch.result_summary.get("requirement_context")
-            if isinstance(batch.result_summary, dict)
-            else None,
+            requirement_context=source_batch.context_snapshot,
         )
         if validation.get("passed") is not True:
             raise HTTPException(
