@@ -165,19 +165,40 @@ def _generation_batch(item: TestCaseGenerationBatch) -> dict[str, object]:
     }
 
 
-async def _generation_item(item: TestCaseGenerationItem, session: AsyncSession) -> dict[str, object]:
-    snapshot = await session.scalar(select(TestPointSnapshot).where(
-        TestPointSnapshot.id == item.test_point_snapshot_id,
-        TestPointSnapshot.test_case_generation_batch_id == item.test_case_generation_batch_id,
-        TestPointSnapshot.organization_id == item.organization_id,
-        TestPointSnapshot.project_id == item.project_id,
-    ))
+async def _generation_item(
+    item: TestCaseGenerationItem, session: AsyncSession
+) -> dict[str, object]:
+    snapshot = await session.scalar(
+        select(TestPointSnapshot).where(
+            TestPointSnapshot.id == item.test_point_snapshot_id,
+            TestPointSnapshot.test_case_generation_batch_id == item.test_case_generation_batch_id,
+            TestPointSnapshot.organization_id == item.organization_id,
+            TestPointSnapshot.project_id == item.project_id,
+        )
+    )
     return {
         "id": item.id,
         "organization_id": item.organization_id,
         "project_id": item.project_id,
         "test_case_generation_batch_id": item.test_case_generation_batch_id,
         "test_point_snapshot_id": item.test_point_snapshot_id,
+        "source_snapshot": (
+            {
+                "id": snapshot.id,
+                "organization_id": snapshot.organization_id,
+                "project_id": snapshot.project_id,
+                "test_case_generation_batch_id": snapshot.test_case_generation_batch_id,
+                "source_test_point_batch_id": snapshot.source_test_point_batch_id,
+                "source_test_point_id": snapshot.source_test_point_id,
+                "source_test_point_version_id": snapshot.source_test_point_version_id,
+                "point_key": snapshot.point_key,
+                "content_snapshot": snapshot.content_snapshot,
+                "content_sha256": snapshot.content_sha256,
+                "created_at": snapshot.created_at,
+            }
+            if snapshot is not None
+            else None
+        ),
         "status": item.status,
         "generated_count": item.generated_count,
         "validation_summary": item.validation_summary,
@@ -188,7 +209,6 @@ async def _generation_item(item: TestCaseGenerationItem, session: AsyncSession) 
         "created_at": item.created_at,
         "updated_at": item.updated_at,
     }
-
 
 def _test_case(item: TestCase) -> dict[str, object]:
     return {
