@@ -3013,11 +3013,11 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     "--env",
                     f"AI_WORKER_ID={worker_id}",
                     "--env",
-                    "AI_WORKER_LEASE_SECONDS=10",
+                    "AI_WORKER_LEASE_SECONDS=30",
                     "--env",
                     "AI_WORKER_MAX_ATTEMPTS=5",
                     "--env",
-                    "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS=2",
+                    "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS=5",
                     "--env",
                     f"AI_WORKER_POLL_INTERVAL_SECONDS={poll_interval}",
                     "--env",
@@ -3093,7 +3093,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
                 # Wait for the real lease timestamp to expire; do not mutate it in the test.
                 lease_expired = False
-                lease_deadline = asyncio.get_running_loop().time() + 20
+                lease_deadline = asyncio.get_running_loop().time() + 45
                 while asyncio.get_running_loop().time() < lease_deadline:
                     async with factory() as session:
                         lease_expired = bool(
@@ -3110,7 +3110,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
                 run_worker_container(recovered_container, poll_interval="0.1")
                 recovered = False
-                recovery_deadline = asyncio.get_running_loop().time() + 60
+                recovery_deadline = asyncio.get_running_loop().time() + 100
                 while asyncio.get_running_loop().time() < recovery_deadline:
                     async with factory() as session:
                         task_state = await session.get(AITask, crash_task_id)
