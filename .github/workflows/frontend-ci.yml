@@ -1,0 +1,38 @@
+name: Frontend CI
+on:
+  push:
+    branches: [refactor/v2.0.0-architecture]
+    paths: ['frontend/**','.nvmrc','.npmrc','.github/workflows/frontend-ci.yml']
+  pull_request:
+    branches: [refactor/v2.0.0-architecture]
+    paths: ['frontend/**','.nvmrc','.npmrc','.github/workflows/frontend-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run: {working-directory: frontend}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 26}
+      # Bootstrap only: CI creates a genuine lockfile and exports it as an artifact.
+      # After committing that artifact, replace these two steps with npm ci.
+      - name: Generate bootstrap lockfile
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Frozen install against generated lock
+        run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run format
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-package-lock-bootstrap
+          path: frontend/package-lock.json
+          if-no-files-found: warn
+          retention-days: 7
