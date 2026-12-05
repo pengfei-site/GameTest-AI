@@ -296,10 +296,10 @@ async def list_generated_test_cases(
     return {"data": [_test_case(item) for item in items], "meta": _meta(request)}
 
 
-@router.get("/projects/{project_id}/test-cases/{case_id}")
+@router.get("/projects/{project_id}/test-cases/{test_case_id}")
 async def get_test_case(
     project_id: UUID,
-    case_id: UUID,
+    test_case_id: UUID,
     request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
@@ -311,10 +311,10 @@ async def get_test_case(
     return {"data": _test_case(item), "meta": _meta(request)}
 
 
-@router.get("/projects/{project_id}/test-cases/{case_id}/versions")
+@router.get("/projects/{project_id}/test-cases/{test_case_id}/versions")
 async def list_test_case_versions(
     project_id: UUID,
-    case_id: UUID,
+    test_case_id: UUID,
     request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
@@ -326,10 +326,10 @@ async def list_test_case_versions(
     return {"data": [_test_case_version(item) for item in items], "meta": _meta(request)}
 
 
-@router.patch("/projects/{project_id}/test-cases/{case_id}")
+@router.patch("/projects/{project_id}/test-cases/{test_case_id}")
 async def update_test_case(
     project_id: UUID,
-    case_id: UUID,
+    test_case_id: UUID,
     payload: TestCaseVersionedContentUpdate,
     request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
@@ -342,7 +342,7 @@ async def update_test_case(
         item = await TestCaseAssetService(session).update_case(
             organization_id=organization_id,
             project_id=project_id,
-            case_id=case_id,
+            case_id=test_case_id,
             actor_user_id=principal.user.id,
             expected_version_no=payload.expected_version_no,
             content=payload.content,
