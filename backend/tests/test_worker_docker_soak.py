@@ -42,7 +42,7 @@ from app.projects.models import Project
 from app.requirements.models import RequirementDocument, RequirementDocumentVersion
 from app.requirements.service import RequirementService
 
-from conftest import get_test_database_url
+from db_config import get_test_database_url
 
 def _percentile(values: list[float], percentile: float) -> float | None:
     if not values:
