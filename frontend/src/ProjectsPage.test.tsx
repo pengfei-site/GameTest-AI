@@ -273,12 +273,9 @@ describe("project management pages", () => {
     fireEvent.click(screen.getByRole("button", { name: "删除项目" }));
 
     expect(confirmMock).toHaveBeenCalledOnce();
-    expect(
-      await screen.findByText("当前组织还没有项目"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("当前组织还没有项目")).toBeInTheDocument();
     const deleteCall = fetchMock.mock.calls[1];
     expect(deleteCall?.[0]).toContain(`/projects/${projectId}`);
     expect(deleteCall?.[1]?.method).toBe("DELETE");
   });
-
 });
