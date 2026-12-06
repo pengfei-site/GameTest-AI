@@ -323,9 +323,7 @@ async def test_project_restore_requires_project_update_permission() -> None:
                 select(Permission).where(Permission.code == "project.read")
             )
             read_permission = read_permission_result.scalar_one()
-            session.add(
-                RolePermission(role_id=role_id, permission_id=read_permission.id)
-            )
+            session.add(RolePermission(role_id=role_id, permission_id=read_permission.id))
             session.add_all(
                 [
                     Membership(
