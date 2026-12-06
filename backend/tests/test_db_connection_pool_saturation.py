@@ -13,6 +13,7 @@ from app.infrastructure.db.session import create_engine
 
 from db_config import get_test_database_url
 
+
 @pytest.mark.asyncio
 async def test_postgres_connection_pool_saturation_times_out_and_recovers() -> None:
     """占满真实 SQLAlchemy/PostgreSQL 连接池，验证有界等待、超时和连接释放恢复。"""
