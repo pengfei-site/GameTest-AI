@@ -51,6 +51,8 @@ async def test_login_me_and_logout_revoke_session() -> None:
             ) as client:
                 anonymous = await client.get("/api/v1/me")
                 assert anonymous.status_code == 401
+                no_refresh = await client.post("/api/v1/auth/refresh")
+                assert no_refresh.status_code == 401
 
                 login = await client.post(
                     "/api/v1/auth/login",
@@ -68,6 +70,10 @@ async def test_login_me_and_logout_revoke_session() -> None:
                 assert refreshed.status_code == 200
                 refreshed_token = refreshed.json()["data"]["access_token"]
                 assert refreshed_token != token
+                expired_access = await client.get(
+                    "/api/v1/me", headers={"Authorization": f"Bearer {token}"}
+                )
+                assert expired_access.status_code == 401
                 headers = {"Authorization": f"Bearer {refreshed_token}"}
 
                 replay = await client.post(
@@ -81,6 +87,10 @@ async def test_login_me_and_logout_revoke_session() -> None:
 
                 logout = await client.post("/api/v1/auth/logout", headers=headers)
                 assert logout.status_code == 204
+                assert "gt_refresh=" in logout.headers.get("set-cookie", "")
+                assert "max-age=0" in logout.headers.get("set-cookie", "").lower()
+                after_logout_refresh = await client.post("/api/v1/auth/refresh")
+                assert after_logout_refresh.status_code == 401
                 revoked = await client.get("/api/v1/me", headers=headers)
                 assert revoked.status_code == 401
                 assert revoked.json()["error"]["code"] == "UNAUTHENTICATED"
