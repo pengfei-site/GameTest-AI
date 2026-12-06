@@ -39,12 +39,14 @@ class OutboxDispatcher:
         lease_seconds: int = 60,
         max_attempts: int = 12,
         result_writer: TaskResultWriter | None = None,
+        organization_id: UUID | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.publisher = publisher
         self.lease_seconds = lease_seconds
         self.max_attempts = max_attempts
         self.result_writer = result_writer
+        self.organization_id = organization_id
 
     async def dispatch_once(self, *, batch_size: int = 20) -> int:
         now = datetime.now(UTC)
@@ -54,6 +56,11 @@ class OutboxDispatcher:
                     select(OutboxEvent)
                     .where(
                         OutboxEvent.attempt_count >= self.max_attempts,
+                        *(
+                            [OutboxEvent.organization_id == self.organization_id]
+                            if self.organization_id is not None
+                            else []
+                        ),
                         or_(
                             (OutboxEvent.status == "pending")
                             & (OutboxEvent.next_attempt_at <= now),
@@ -106,6 +113,11 @@ class OutboxDispatcher:
                     select(OutboxEvent)
                     .where(
                         OutboxEvent.attempt_count < self.max_attempts,
+                        *(
+                            [OutboxEvent.organization_id == self.organization_id]
+                            if self.organization_id is not None
+                            else []
+                        ),
                         or_(
                             (OutboxEvent.status == "pending")
                             & (OutboxEvent.next_attempt_at <= now),
