@@ -371,7 +371,6 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
         await engine.dispose()
 
 
-
 @pytest.mark.asyncio
 async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope() -> None:
     """验证配置 API 会加密 Provider 凭据、不返回明文，并正确执行 RBAC 与组织租户隔离。"""
