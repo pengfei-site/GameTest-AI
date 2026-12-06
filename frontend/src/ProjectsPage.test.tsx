@@ -197,4 +197,88 @@ describe("project management pages", () => {
       status: "archived",
     });
   });
+
+  it("updates project metadata and clears an existing description", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: project(),
+            meta: { request_id: "req-1" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: project({ name: "新项目名称", description: null }),
+            meta: { request_id: "req-2" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    renderPage(`/projects/${projectId}`);
+    expect(
+      await screen.findByRole("heading", { name: "移动端重构" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "编辑项目" }));
+    fireEvent.change(screen.getByLabelText("项目名称"), {
+      target: { value: "新项目名称" },
+    });
+    fireEvent.change(screen.getByLabelText("项目描述"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+
+    await screen.findByRole("heading", { name: "新项目名称" });
+    const updateCall = fetchMock.mock.calls[1];
+    expect(updateCall?.[1]?.method).toBe("PATCH");
+    expect(JSON.parse(String(updateCall?.[1]?.body))).toEqual({
+      name: "新项目名称",
+      description: "",
+    });
+  });
+
+  it("confirms soft deletion and returns to the organization project list", async () => {
+    const confirmMock = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: project(),
+            meta: { request_id: "req-1" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [],
+            meta: { request_id: "req-3", page: 1, page_size: 20, total: 0 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    renderPage(`/projects/${projectId}`);
+    expect(
+      await screen.findByRole("heading", { name: "移动端重构" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "删除项目" }));
+
+    expect(confirmMock).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByText("当前组织还没有项目"),
+    ).toBeInTheDocument();
+    const deleteCall = fetchMock.mock.calls[1];
+    expect(deleteCall?.[0]).toContain(`/projects/${projectId}`);
+    expect(deleteCall?.[1]?.method).toBe("DELETE");
+  });
+
 });
