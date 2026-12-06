@@ -14,7 +14,11 @@ vi.mock("./api", async (importOriginal) => ({
 
 vi.mock("./identity", () => ({
   getCurrentUser: vi.fn().mockResolvedValue({
-    data: { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+    data: {
+      id: "user-1",
+      email: "tester@example.com",
+      display_name: "Tester",
+    },
   }),
   listMyOrganizations: vi.fn().mockResolvedValue({ data: [] }),
   logout: vi.fn(),
@@ -62,9 +66,10 @@ describe("application shell", () => {
   it("applies selected theme mode", async () => {
     window.history.pushState({}, "", "/");
     render(<App />);
-    fireEvent.change(await screen.findByRole("combobox", { name: "界面主题" }), {
-      target: { value: "dark" },
-    });
+    fireEvent.change(
+      await screen.findByRole("combobox", { name: "界面主题" }),
+      { target: { value: "dark" } },
+    );
     expect(document.documentElement).toHaveAttribute("data-theme", "dark");
   });
 });
