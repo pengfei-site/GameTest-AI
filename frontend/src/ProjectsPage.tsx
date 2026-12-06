@@ -249,7 +249,7 @@ export function ProjectsPage() {
               <article className="project-card" key={project.id}>
                 <div className="project-card-top">
                   <span className="project-key">{project.key}</span>
-                  <ProjectStatus status={project.status} />
+                  <ProjectStatus status={project.deleted_previous_status ?? project.status} />
                 </div>
                 <h2>{project.name}</h2>
                 <p>{project.description || "暂无项目描述"}</p>
