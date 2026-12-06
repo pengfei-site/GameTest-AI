@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select
@@ -14,14 +13,12 @@ from app.main import create_app
 
 from conftest import get_test_database_url
 
-
 def _settings() -> Settings:
     return Settings(
         app_env="test",
         database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
-
 
 async def _create_user(factory, email: str):
     user = User(
@@ -36,7 +33,6 @@ async def _create_user(factory, email: str):
         session.add(user)
         await session.commit()
     return user
-
 
 @pytest.mark.asyncio
 async def test_login_me_and_logout_revoke_session() -> None:
@@ -83,7 +79,6 @@ async def test_login_me_and_logout_revoke_session() -> None:
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
-
 
 @pytest.mark.asyncio
 async def test_organization_creation_assigns_owner_membership_and_is_scoped() -> None:
@@ -151,7 +146,6 @@ async def test_organization_creation_assigns_owner_membership_and_is_scoped() ->
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
-
 
 def test_password_hash_uses_argon2id_and_verifies_password() -> None:
     """验证密码使用 Argon2id 哈希，并能正确校验正确及错误密码。"""
