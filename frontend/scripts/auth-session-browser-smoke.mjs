@@ -1,3 +1,7 @@
+import process from "node:process";
+import { URL } from "node:url";
+import { console } from "node:console";
+
 import { chromium } from "playwright";
 
 const baseUrl = process.env.AUTH_BROWSER_BASE_URL ?? "http://127.0.0.1:4173";
