@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-
 import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
@@ -29,7 +28,6 @@ from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
 from app.projects.models import Project
 
-
 from conftest import get_test_database_url
 
 def _settings() -> Settings:
@@ -38,7 +36,6 @@ def _settings() -> Settings:
         database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
-
 
 async def _user(factory, email: str) -> User:
     user = User(
@@ -52,7 +49,6 @@ async def _user(factory, email: str) -> User:
         session.add(user)
         await session.commit()
     return user
-
 
 @pytest.mark.asyncio
 async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
@@ -283,7 +279,6 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
             await session.commit()
         await engine.dispose()
 
-
 @pytest.mark.asyncio
 async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path) -> None:
     """验证文件上传会记录内容哈希，并将文件正确关联到有权限访问的项目。"""
@@ -418,7 +413,6 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
-
 
 @pytest.mark.asyncio
 async def test_project_restore_requires_project_update_permission() -> None:
