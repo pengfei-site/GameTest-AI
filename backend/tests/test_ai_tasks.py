@@ -530,7 +530,7 @@ asyncio.run(main())
             await session.commit()
 
         recovery_worker = AITaskWorker(factory, worker_id="recovery-worker", max_attempts=2)
-        assert await recovery_worker.recover_expired_leases() == 1
+        assert await recovery_worker.recover_expired_leases(task_id=crash_task_id) == 1
         async with factory() as session:
             recovered_task = await session.get(AITask, crash_task_id)
             crashed_attempt = await session.get(AITaskAttempt, crashed_attempt_id)
