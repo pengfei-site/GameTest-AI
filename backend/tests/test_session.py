@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.infrastructure.db.session import create_engine, get_session
 from app.main import create_app
 
-from conftest import get_test_database_url
+from db_config import get_test_database_url
 
 TABLE_NAME = "pr01_session_rollback_probe"
 
