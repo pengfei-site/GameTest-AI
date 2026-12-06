@@ -63,6 +63,7 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
     owner = await _user(factory, f"pr03-owner-{uuid4().hex}@example.com")
     outsider = await _user(factory, f"pr03-outsider-{uuid4().hex}@example.com")
     organization_id = None
+    second_organization_id = None
     project_id = None
     archived_project_id = None
     try:
@@ -85,6 +86,31 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                 )
                 assert org_response.status_code == 201
                 organization_id = org_response.json()["data"]["id"]
+                second_organization_id = uuid4()
+                async with factory() as session:
+                    owner_role_result = await session.execute(
+                        select(Role).where(
+                            Role.code == "owner", Role.organization_id.is_(None)
+                        )
+                    )
+                    owner_role = owner_role_result.scalar_one()
+                    session.add(
+                        Organization(
+                            id=second_organization_id,
+                            name="PR03 Second Org",
+                            slug=f"pr03-second-{uuid4().hex[:12]}",
+                        )
+                    )
+                    session.add(
+                        Membership(
+                            organization_id=second_organization_id,
+                            user_id=outsider.id,
+                            role_id=owner_role.id,
+                            status="active",
+                            joined_at=datetime.now(UTC),
+                        )
+                    )
+                    await session.commit()
                 create = await client.post(
                     f"/api/v1/organizations/{organization_id}/projects",
                     headers=owner_headers,
@@ -114,6 +140,13 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                 outsider_headers = {
                     "Authorization": f"Bearer {outsider_login.json()['data']['access_token']}"
                 }
+                foreign_org_projects = await client.get(
+                    f"/api/v1/organizations/{second_organization_id}/projects",
+                    headers=outsider_headers,
+                )
+                assert foreign_org_projects.status_code == 200
+                assert foreign_org_projects.json()["data"] == []
+
                 hidden = await client.get(
                     f"/api/v1/projects/{project_id}", headers=outsider_headers
                 )
@@ -141,6 +174,13 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                 )
                 assert deleted_list.status_code == 200
                 assert [row["id"] for row in deleted_list.json()["data"]] == [project_id]
+
+                foreign_deleted_list = await client.get(
+                    f"/api/v1/organizations/{second_organization_id}/projects/deleted",
+                    headers=outsider_headers,
+                )
+                assert foreign_deleted_list.status_code == 200
+                assert foreign_deleted_list.json()["data"] == []
 
                 foreign_restore = await client.post(
                     f"/api/v1/projects/{project_id}/restore", headers=outsider_headers
@@ -225,10 +265,23 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                 await session.execute(delete(Project).where(Project.id == archived_project_id))
             if organization_id is not None:
                 await session.execute(
-                    delete(Membership).where(Membership.organization_id == organization_id)
+                    delete(Membership).where(
+                        Membership.organization_id == organization_id
+                    )
                 )
                 await session.execute(
                     delete(Organization).where(Organization.id == organization_id)
+                )
+            if second_organization_id is not None:
+                await session.execute(
+                    delete(Membership).where(
+                        Membership.organization_id == second_organization_id
+                    )
+                )
+                await session.execute(
+                    delete(Organization).where(
+                        Organization.id == second_organization_id
+                    )
                 )
             await session.execute(
                 delete(UserSession).where(UserSession.user_id.in_([owner.id, outsider.id]))
