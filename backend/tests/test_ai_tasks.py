@@ -478,7 +478,7 @@ async def main():
         lease_seconds=30,
         max_attempts=2,
     )
-    claimed = await worker.claim_one(task_type="test_point_generation")
+    claimed = await worker.claim_one(task_id=UUID("{crash_task_id}"))
     if claimed is None:
         raise RuntimeError("Expected the OS crash test task to be claimed")
     print(f"{{claimed[0]}}|{{claimed[1]}}", flush=True)
