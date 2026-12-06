@@ -193,10 +193,12 @@ async def logout(
     if refresh_token:
         await auth_service.logout_by_refresh_token(refresh_token)
     elif credentials is not None and credentials.scheme.lower() == "bearer":
+        user_id: UUID | None = None
+        session_id: UUID | None = None
         try:
             user_id, session_id = decode_access_token(settings, credentials.credentials)
         except (jwt.InvalidTokenError, ValueError, KeyError):
-            user_id = session_id = None
+            pass
         if user_id is not None and session_id is not None:
             user_session = await IdentityRepository(session).session_by_id(session_id)
             if (
