@@ -10,6 +10,7 @@ from sqlalchemy.exc import TimeoutError as SQLAlchemyPoolTimeout
 
 from app.core.config import Settings
 from app.infrastructure.db.session import create_engine
+from db_config import get_test_database_url
 
 
 @pytest.mark.asyncio
@@ -17,10 +18,7 @@ async def test_postgres_connection_pool_saturation_times_out_and_recovers() -> N
     """占满真实 SQLAlchemy/PostgreSQL 连接池，验证有界等待、超时和连接释放恢复。"""
     settings = Settings(
         app_env="test",
-        database_url=os.environ.get(
-            "DATABASE_URL",
-            "postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
-        ),
+        database_url=get_test_database_url(),
         auth_jwt_secret=os.environ.get(
             "AUTH_JWT_SECRET",
             "test-only-secret-do-not-use-outside-ci-0123456789abcdef",

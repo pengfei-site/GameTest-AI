@@ -16,6 +16,7 @@ async def rotate_provider_credentials(
     *,
     batch_size: int = 100,
     dry_run: bool = False,
+    organization_id: UUID | None = None,
 ) -> int:
     """Re-encrypt provider credential envelopes with the active key in bounded batches."""
     if batch_size < 1 or batch_size > 1000:
@@ -31,6 +32,8 @@ async def rotate_provider_credentials(
                 func.left(AIProviderConfig.credential_secret_ref, len(active_prefix))
                 != active_prefix
             )
+            if organization_id is not None:
+                statement = statement.where(AIProviderConfig.organization_id == organization_id)
             if last_id is not None:
                 statement = statement.where(AIProviderConfig.id > last_id)
             statement = statement.order_by(AIProviderConfig.id).limit(batch_size).with_for_update()

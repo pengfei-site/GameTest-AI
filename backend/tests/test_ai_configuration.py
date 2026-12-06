@@ -35,12 +35,13 @@ from app.identity.models import Membership, Organization, Permission, Role, Role
 from app.identity.service import OrganizationService, hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
+from db_config import get_test_database_url
 
 
 def _settings() -> Settings:
     return Settings(
         app_env="test",
-        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         ai_secret_encryption_key_version="test-v1",
@@ -141,10 +142,18 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
 
             old_key = base64.b64decode(settings.ai_secret_encryption_key.get_secret_value())
             rotation_store = AESGCMSecretStore(
-                keys={"test-v1": old_key, "test-v2": bytes(range(1, 33))},
+                keys={
+                    AESGCMSecretStore.key_version(provider.credential_secret_ref): old_key,
+                    "test-v2": bytes(range(1, 33)),
+                },
                 active_key_version="test-v2",
             )
-            rotated_count = await rotate_provider_credentials(factory, rotation_store, batch_size=1)
+            rotated_count = await rotate_provider_credentials(
+                factory,
+                rotation_store,
+                batch_size=1,
+                organization_id=organization_id,
+            )
             assert rotated_count >= 1
             secret_store = rotation_store
             service.secret_store = rotation_store

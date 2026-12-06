@@ -41,6 +41,7 @@ from app.infrastructure.db.session import create_engine, create_session_factory
 from app.projects.models import Project
 from app.requirements.models import RequirementDocument, RequirementDocumentVersion
 from app.requirements.service import RequirementService
+from db_config import get_test_database_url
 
 
 def _percentile(values: list[float], percentile: float) -> float | None:
@@ -54,10 +55,7 @@ def _percentile(values: list[float], percentile: float) -> float | None:
 def _settings() -> Settings:
     return Settings(
         app_env="test",
-        database_url=os.environ.get(
-            "DATABASE_URL",
-            "postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
-        ),
+        database_url=get_test_database_url(),
         auth_jwt_secret=os.environ.get(
             "AUTH_JWT_SECRET",
             "test-only-secret-do-not-use-outside-ci-0123456789abcdef",

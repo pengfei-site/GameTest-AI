@@ -43,6 +43,7 @@ jobs:
     env:
       APP_ENV: test
       DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai
+      TEST_DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_test
       AUTH_JWT_SECRET: test-only-secret-do-not-use-outside-ci-0123456789abcdef
     steps:
       - uses: actions/checkout@v4
@@ -106,15 +107,10 @@ jobs:
           uv run alembic upgrade head
           uv run alembic upgrade head
           uv run alembic check
-      - name: Unit and API smoke tests
-        run: uv run pytest
-      - name: DB-14 non-empty PostgreSQL migration matrix
-        run: uv run python scripts/verify_db14_migration_matrix.py
-      - name: Build backend image for Docker Worker recovery E2E
-        run: docker build --tag gametest-ai-worker-e2e:ci --file Dockerfile .
-      - name: Prepare isolated database for Docker Worker recovery E2E
+      - name: Prepare isolated PostgreSQL test database
         env:
-          DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_docker
+          DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_test
+          TEST_DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_test
         run: |
           uv run python - <<'PY'
           import asyncio
@@ -125,7 +121,36 @@ jobs:
                   "postgresql://gametest:gametest@localhost:5432/postgres"
               )
               try:
-                  await connection.execute("CREATE DATABASE gametest_ai_docker")
+                  await connection.execute("CREATE DATABASE gametest_ai_test")
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
+          uv run alembic upgrade head
+      - name: Unit and API smoke tests
+        run: uv run pytest
+      - name: DB-14 non-empty PostgreSQL migration matrix
+        env:
+          DB14_SOURCE_DATABASE: gametest_ai_test
+        run: uv run python scripts/verify_db14_migration_matrix.py
+      - name: Build backend image for Docker Worker recovery E2E
+        run: docker build --tag gametest-ai-worker-e2e:ci --file Dockerfile .
+      - name: Prepare isolated database for Docker Worker recovery E2E
+        env:
+          DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_docker_test
+          TEST_DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_docker_test
+        run: |
+          uv run python - <<'PY'
+          import asyncio
+          import asyncpg
+
+          async def main() -> None:
+              connection = await asyncpg.connect(
+                  "postgresql://gametest:gametest@localhost:5432/postgres"
+              )
+              try:
+                  await connection.execute("CREATE DATABASE gametest_ai_docker_test")
               finally:
                   await connection.close()
 
@@ -134,7 +159,8 @@ jobs:
           uv run alembic upgrade head
       - name: Docker Worker container restart recovery E2E
         env:
-          DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_docker
+          DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_docker_test
+          TEST_DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_docker_test
           AI_WORKER_DOCKER_E2E: "1"
           G7_WORKER_DOCKER_E2E: "1"
           AI_WORKER_DOCKER_TEST_IMAGE: gametest-ai-worker-e2e:ci

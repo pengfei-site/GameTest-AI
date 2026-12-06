@@ -4,16 +4,17 @@ Revision ID: 0014_test_cases
 Revises: 0013_test_points
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
 
+from alembic import op
+
 revision: str = "0014_test_cases"
-down_revision: Union[str, None] = "0013_test_points"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "0013_test_points"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def _preflight_legacy_source_chain(connection: sa.Connection) -> None:
@@ -34,9 +35,10 @@ def _preflight_legacy_source_chain(connection: sa.Connection) -> None:
         )
     ).scalar_one()
     if invalid_count:
-        sample_batch_ids = connection.execute(
-            sa.text(
-                """
+        sample_batch_ids = (
+            connection.execute(
+                sa.text(
+                    """
                 SELECT batch.id::text
                   FROM test_point_generation_batches AS batch
                   LEFT JOIN requirement_analyses AS analysis
@@ -49,8 +51,11 @@ def _preflight_legacy_source_chain(connection: sa.Connection) -> None:
                  ORDER BY batch.id
                  LIMIT 10
                 """
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         raise RuntimeError(
             "DB-14 preflight failed: "
             f"{invalid_count} legacy test_point_generation_batches violate "
@@ -735,9 +740,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute(
-        "DROP TRIGGER IF EXISTS trg_test_case_versions_append_only ON test_case_versions"
-    )
+    op.execute("DROP TRIGGER IF EXISTS trg_test_case_versions_append_only ON test_case_versions")
     op.execute("DROP FUNCTION IF EXISTS reject_test_case_version_mutation()")
     op.execute("DROP TRIGGER IF EXISTS trg_test_cases_identity_immutable ON test_cases")
     op.execute("DROP FUNCTION IF EXISTS protect_test_case_identity()")

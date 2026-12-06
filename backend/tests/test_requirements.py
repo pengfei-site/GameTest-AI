@@ -37,12 +37,13 @@ from app.requirements.models import (
     RequirementQuestion,
 )
 from app.requirements.service import RequirementService
+from db_config import get_test_database_url
 
 
 def _settings() -> Settings:
     return Settings(
         app_env="test",
-        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
 
@@ -305,7 +306,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert repeated_analysis.id == queued_analysis.id
             assert repeated_task.id == queued_task.id
 
-            concurrent_version = await service.create_version(
+            concurrent_version = await RequirementService(session).create_version(
                 organization_id,
                 project_id,
                 document_id,

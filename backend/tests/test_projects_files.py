@@ -13,17 +13,26 @@ from app.core.config import Settings
 from app.files.models import StoredFile
 from app.files.service import StoredFileService
 from app.files.storage import LocalFilesystemStorage
-from app.identity.models import Membership, Organization, Role, User, UserSession
+from app.identity.models import (
+    Membership,
+    Organization,
+    Permission,
+    Role,
+    RolePermission,
+    User,
+    UserSession,
+)
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
 from app.projects.models import Project
+from db_config import get_test_database_url
 
 
 def _settings() -> Settings:
     return Settings(
         app_env="test",
-        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
 
@@ -51,7 +60,9 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
     owner = await _user(factory, f"pr03-owner-{uuid4().hex}@example.com")
     outsider = await _user(factory, f"pr03-outsider-{uuid4().hex}@example.com")
     organization_id = None
+    second_organization_id = None
     project_id = None
+    archived_project_id = None
     try:
         app = create_app(settings)
         async with app.router.lifespan_context(app):
@@ -72,6 +83,30 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                 )
                 assert org_response.status_code == 201
                 organization_id = org_response.json()["data"]["id"]
+                second_organization_id = uuid4()
+                async with factory() as session:
+                    owner_role_result = await session.execute(
+                        select(Role).where(Role.code == "owner", Role.organization_id.is_(None))
+                    )
+                    owner_role = owner_role_result.scalar_one()
+                    session.add(
+                        Organization(
+                            id=second_organization_id,
+                            name="PR03 Second Org",
+                            slug=f"pr03-second-{uuid4().hex[:12]}",
+                        )
+                    )
+                    await session.flush()
+                    session.add(
+                        Membership(
+                            organization_id=second_organization_id,
+                            user_id=outsider.id,
+                            role_id=owner_role.id,
+                            status="active",
+                            joined_at=datetime.now(UTC),
+                        )
+                    )
+                    await session.commit()
                 create = await client.post(
                     f"/api/v1/organizations/{organization_id}/projects",
                     headers=owner_headers,
@@ -101,6 +136,13 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                 outsider_headers = {
                     "Authorization": f"Bearer {outsider_login.json()['data']['access_token']}"
                 }
+                foreign_org_projects = await client.get(
+                    f"/api/v1/organizations/{second_organization_id}/projects",
+                    headers=outsider_headers,
+                )
+                assert foreign_org_projects.status_code == 200
+                assert foreign_org_projects.json()["data"] == []
+
                 hidden = await client.get(
                     f"/api/v1/projects/{project_id}", headers=outsider_headers
                 )
@@ -121,16 +163,115 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                     f"/api/v1/projects/{project_id}", headers=owner_headers
                 )
                 assert hidden_after_delete.status_code == 404
+
+                deleted_list = await client.get(
+                    f"/api/v1/organizations/{organization_id}/projects/deleted",
+                    headers=owner_headers,
+                )
+                assert deleted_list.status_code == 200
+                assert [row["id"] for row in deleted_list.json()["data"]] == [project_id]
+
+                foreign_deleted_list = await client.get(
+                    f"/api/v1/organizations/{second_organization_id}/projects/deleted",
+                    headers=outsider_headers,
+                )
+                assert foreign_deleted_list.status_code == 200
+                assert foreign_deleted_list.json()["data"] == []
+
+                foreign_restore = await client.post(
+                    f"/api/v1/projects/{project_id}/restore", headers=outsider_headers
+                )
+                assert foreign_restore.status_code == 404
+
+                restored = await client.post(
+                    f"/api/v1/projects/{project_id}/restore", headers=owner_headers
+                )
+                assert restored.status_code == 200
+                assert restored.json()["data"]["id"] == project_id
+                assert restored.json()["data"]["status"] == "active"
+                assert restored.json()["data"]["deleted_at"] is None
+                assert restored.json()["data"]["deleted_previous_status"] is None
+
+                restored_list = await client.get(
+                    f"/api/v1/organizations/{organization_id}/projects",
+                    headers=owner_headers,
+                )
+                assert restored_list.status_code == 200
+                assert [row["id"] for row in restored_list.json()["data"]] == [project_id]
+
+                restored_detail = await client.get(
+                    f"/api/v1/projects/{project_id}", headers=owner_headers
+                )
+                assert restored_detail.status_code == 200
+                assert restored_detail.json()["data"]["status"] == "active"
+
+                duplicate_restore = await client.post(
+                    f"/api/v1/projects/{project_id}/restore", headers=owner_headers
+                )
+                assert duplicate_restore.status_code == 404
+
+                async with factory() as session:
+                    restored_record = await session.get(Project, project_id)
+                    assert restored_record is not None
+                    assert restored_record.deleted_at is None
+                    assert restored_record.status == "active"
+                    assert restored_record.deleted_previous_status is None
+
+                archived_create = await client.post(
+                    f"/api/v1/organizations/{organization_id}/projects",
+                    headers=owner_headers,
+                    json={"name": "Archived Lifecycle", "key": "ARCHIVED"},
+                )
+                assert archived_create.status_code == 201
+                archived_project_id = archived_create.json()["data"]["id"]
+
+                archived_update = await client.patch(
+                    f"/api/v1/projects/{archived_project_id}",
+                    headers=owner_headers,
+                    json={"status": "archived"},
+                )
+                assert archived_update.status_code == 200
+                assert archived_update.json()["data"]["status"] == "archived"
+
+                archived_delete = await client.delete(
+                    f"/api/v1/projects/{archived_project_id}", headers=owner_headers
+                )
+                assert archived_delete.status_code == 204
+
+                archived_restore = await client.post(
+                    f"/api/v1/projects/{archived_project_id}/restore",
+                    headers=owner_headers,
+                )
+                assert archived_restore.status_code == 200
+                assert archived_restore.json()["data"]["status"] == "archived"
+                assert archived_restore.json()["data"]["deleted_at"] is None
+                assert archived_restore.json()["data"]["deleted_previous_status"] is None
+
+                async with factory() as session:
+                    archived_record = await session.get(Project, archived_project_id)
+                    assert archived_record is not None
+                    assert archived_record.deleted_at is None
+                    assert archived_record.status == "archived"
+                    assert archived_record.deleted_previous_status is None
     finally:
         async with factory() as session:
             if project_id is not None:
                 await session.execute(delete(Project).where(Project.id == project_id))
+            if archived_project_id is not None:
+                await session.execute(delete(Project).where(Project.id == archived_project_id))
             if organization_id is not None:
                 await session.execute(
                     delete(Membership).where(Membership.organization_id == organization_id)
                 )
                 await session.execute(
                     delete(Organization).where(Organization.id == organization_id)
+                )
+            if second_organization_id is not None:
+                await session.execute(
+                    delete(Membership).where(Membership.organization_id == second_organization_id)
+                )
+                await session.execute(
+                    delete(Organization).where(Organization.id == second_organization_id)
                 )
             await session.execute(
                 delete(UserSession).where(UserSession.user_id.in_([owner.id, outsider.id]))
@@ -272,5 +413,132 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
                 )
             )
             await session.execute(delete(User).where(User.id == user.id))
+            await session.commit()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_project_restore_requires_project_update_permission() -> None:
+    """验证只有 project.read 权限的组织成员不能恢复已删除项目，且数据保持不变。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    owner = await _user(factory, f"pr08-restore-owner-{uuid4().hex}@example.com")
+    reader = await _user(factory, f"pr08-restore-reader-{uuid4().hex}@example.com")
+    organization_id = uuid4()
+    project_id = uuid4()
+    role_id = uuid4()
+    try:
+        async with factory() as session:
+            organization = Organization(
+                id=organization_id,
+                name="PR08 Restore Permission Org",
+                slug=f"pr08-restore-{uuid4().hex[:12]}",
+            )
+            session.add(organization)
+            await session.flush()
+
+            owner_role_result = await session.execute(
+                select(Role).where(Role.code == "owner", Role.organization_id.is_(None))
+            )
+            owner_role = owner_role_result.scalar_one()
+            read_role = Role(
+                id=role_id,
+                organization_id=organization_id,
+                code=f"project-reader-{uuid4().hex[:8]}",
+                name="Project Reader",
+                is_system=False,
+            )
+            session.add(read_role)
+            await session.flush()
+
+            read_permission_result = await session.execute(
+                select(Permission).where(Permission.code == "project.read")
+            )
+            read_permission = read_permission_result.scalar_one()
+            session.add(RolePermission(role_id=role_id, permission_id=read_permission.id))
+            session.add_all(
+                [
+                    Membership(
+                        organization_id=organization_id,
+                        user_id=owner.id,
+                        role_id=owner_role.id,
+                        status="active",
+                        joined_at=datetime.now(UTC),
+                    ),
+                    Membership(
+                        organization_id=organization_id,
+                        user_id=reader.id,
+                        role_id=role_id,
+                        status="active",
+                        joined_at=datetime.now(UTC),
+                    ),
+                    Project(
+                        id=project_id,
+                        organization_id=organization_id,
+                        name="Restore Permission",
+                        key="RESTOREPERMISSION",
+                        created_by=owner.id,
+                    ),
+                ]
+            )
+            await session.commit()
+
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                owner_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": owner.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert owner_login.status_code == 200
+                owner_headers = {
+                    "Authorization": f"Bearer {owner_login.json()['data']['access_token']}"
+                }
+                reader_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": reader.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert reader_login.status_code == 200
+                reader_headers = {
+                    "Authorization": f"Bearer {reader_login.json()['data']['access_token']}"
+                }
+
+                deleted = await client.delete(
+                    f"/api/v1/projects/{project_id}", headers=owner_headers
+                )
+                assert deleted.status_code == 204
+
+                forbidden_restore = await client.post(
+                    f"/api/v1/projects/{project_id}/restore", headers=reader_headers
+                )
+                assert forbidden_restore.status_code == 404
+
+        async with factory() as session:
+            project = await session.get(Project, project_id)
+            assert project is not None
+            assert project.deleted_at is not None
+            assert project.status == "archived"
+            assert project.deleted_previous_status == "active"
+    finally:
+        async with factory() as session:
+            await session.execute(delete(Project).where(Project.id == project_id))
+            await session.execute(
+                delete(UserSession).where(UserSession.user_id.in_([owner.id, reader.id]))
+            )
+            await session.execute(
+                delete(Membership).where(Membership.organization_id == organization_id)
+            )
+            await session.execute(delete(Role).where(Role.id == role_id))
+            await session.execute(delete(Organization).where(Organization.id == organization_id))
+            await session.execute(delete(User).where(User.id.in_([owner.id, reader.id])))
             await session.commit()
         await engine.dispose()
