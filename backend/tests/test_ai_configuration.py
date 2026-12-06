@@ -150,7 +150,12 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 },
                 active_key_version="test-v2",
             )
-            rotated_count = await rotate_provider_credentials(factory, rotation_store, batch_size=1)
+            rotated_count = await rotate_provider_credentials(
+                factory,
+                rotation_store,
+                batch_size=1,
+                organization_id=organization_id,
+            )
             assert rotated_count >= 1
             secret_store = rotation_store
             service.secret_store = rotation_store
