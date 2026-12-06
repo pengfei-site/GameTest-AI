@@ -409,6 +409,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 associated_data=provider_secret_aad(organization_id, provider_id),
             )
             g7_template_id, g7_prompt_version_id = uuid4(), uuid4()
+            g7_generation_profile = f"g7-test-case-{suffix[:16]}"
             session.add_all(
                 [
                     AIModelConfig(
@@ -431,7 +432,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         # System-level prompt codes are globally unique. Give this
                         # isolated integration-test template a per-run code rather
                         # than colliding with the seeded system "default" template.
-                        code=f"g7-test-case-{suffix[:16]}",
+                        code=g7_generation_profile,
                         name="G7 S7 TestCase Prompt",
                         business_type="test_case_generation",
                     ),
@@ -1709,7 +1710,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 source_test_point_batch_id=generated_batch_uuid,
                                 actor_user_id=user_id,
                                 idempotency_key=g7_idempotency_key,
-                                generation_profile="default",
+                                generation_profile=g7_generation_profile,
                                 options={},
                             )
                             g7_batch_id = created_g7_batch.id
@@ -1800,7 +1801,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 source_test_point_batch_id=generated_batch_uuid,
                                 actor_user_id=user_id,
                                 idempotency_key=g7_idempotency_key,
-                                generation_profile="default",
+                                generation_profile=g7_generation_profile,
                                 options={},
                             )
                             assert replay_batch.id == g7_batch_id
@@ -1817,7 +1818,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=g7_idempotency_key,
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={"different": True},
                                 )
                             assert idempotency_conflict.value.status_code == 409
@@ -1842,7 +1843,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=rollback_key,
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={"rollback": True},
                                 )
                                 rollback_batch_id = rollback_batch.id
@@ -1923,7 +1924,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=concurrent_key,
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={"concurrent": True},
                                 )
                                 concurrent_results.append((batch.id, task.id))
@@ -1942,7 +1943,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=concurrent_key,
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={"concurrent": True},
                                 )
                                 concurrent_results.append((batch.id, task.id))
@@ -1990,7 +1991,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=zero_eligible_key,
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={},
                                 )
                             assert no_eligible.value.status_code == 422
@@ -2482,7 +2483,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 source_test_point_batch_id=generated_batch_uuid,
                                 actor_user_id=user_id,
                                 idempotency_key=f"g7-10b-service-g7-first-{suffix}",
-                                generation_profile="default",
+                                generation_profile=g7_generation_profile,
                                 options={"g7_10b_race": "g7-first"},
                             )
                             service_race_a_batch_id = service_race_a_batch.id
@@ -2616,7 +2617,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=f"g7-10b-service-g6-first-{suffix}",
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={"g7_10b_race": "g6-first"},
                                 )
                                 return batch.id
