@@ -4,7 +4,6 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
-
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete
@@ -18,7 +17,6 @@ from app.main import create_app
 
 from conftest import get_test_database_url
 
-
 def _settings(*, metrics_token: str | None = None) -> Settings:
     return Settings(
         app_env="test",
@@ -26,7 +24,6 @@ def _settings(*, metrics_token: str | None = None) -> Settings:
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ai_metrics_token=metrics_token,
     )
-
 
 @pytest.mark.asyncio
 async def test_metrics_endpoint_requires_a_configured_scrape_token() -> None:
@@ -51,7 +48,6 @@ async def test_metrics_endpoint_requires_a_configured_scrape_token() -> None:
         )
         assert missing.status_code == 403
         assert invalid.status_code == 403
-
 
 @pytest.mark.asyncio
 async def test_worker_process_heartbeat_is_persisted_and_exported() -> None:
@@ -89,7 +85,6 @@ async def test_worker_process_heartbeat_is_persisted_and_exported() -> None:
         if not heartbeat_task.done():
             await heartbeat_task
         await engine.dispose()
-
 
 @pytest.mark.asyncio
 async def test_sigkill_leaves_worker_heartbeat_stale_and_exported_down() -> None:
