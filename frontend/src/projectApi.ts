@@ -20,6 +20,7 @@ export type Project = {
   created_by: string;
   created_at: string;
   updated_at: string;
+  deleted_at: string | null;
 };
 
 export type ProjectInput = {
@@ -46,6 +47,18 @@ export async function listProjects(
   return apiRequest<ApiEnvelope<Project[]>>(
     `/organizations/${organizationId}/projects?${query}`,
   );
+}
+
+export async function listDeletedProjects(organizationId: string) {
+  return apiRequest<ApiEnvelope<Project[]>>(
+    `/organizations/${organizationId}/projects/deleted`,
+  );
+}
+
+export async function restoreProject(projectId: string) {
+  return apiRequest<ApiEnvelope<Project>>(`/projects/${projectId}/restore`, {
+    method: "POST",
+  });
 }
 
 export async function createProject(
