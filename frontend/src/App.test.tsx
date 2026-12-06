@@ -1,9 +1,27 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { useAuthStore } from "./authStore";
+import { setAccessToken } from "./authToken";
+
+vi.mock("./api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api")>()),
+  restoreSession: vi.fn(async () => {
+    setAccessToken("test-access-token");
+    return true;
+  }),
+}));
+
+vi.mock("./identity", () => ({
+  getCurrentUser: vi.fn().mockResolvedValue({
+    data: { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+  }),
+  listMyOrganizations: vi.fn().mockResolvedValue({ data: [] }),
+  logout: vi.fn(),
+}));
 
 beforeEach(() => {
+  setAccessToken("test-access-token");
   useAuthStore.getState().setAccessToken("test-access-token");
   useAuthStore
     .getState()
@@ -16,6 +34,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useAuthStore.getState().clear();
+  setAccessToken(null);
   document.documentElement.removeAttribute("data-theme");
 });
 
