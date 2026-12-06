@@ -1,6 +1,5 @@
 from typing import Annotated
 
-from conftest import get_test_database_url
 
 import pytest
 from fastapi import Depends
@@ -14,6 +13,8 @@ from app.main import create_app
 
 TABLE_NAME = "pr01_session_rollback_probe"
 
+
+from conftest import get_test_database_url
 
 @pytest.mark.asyncio
 async def test_session_rolls_back_when_request_fails() -> None:
