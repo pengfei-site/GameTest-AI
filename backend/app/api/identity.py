@@ -60,7 +60,9 @@ def _organization(organization) -> dict[str, object]:
 
 
 def _cookie_secure(settings: Settings) -> bool:
-    return settings.app_env == "production"
+    if settings.auth_cookie_secure is not None:
+        return settings.auth_cookie_secure
+    return settings.app_env in {"staging", "production"}
 
 
 def _set_refresh_cookie(
