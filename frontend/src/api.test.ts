@@ -161,12 +161,12 @@ describe("API client", () => {
   it(
     "does not restore a session when the refresh cookie is rejected",
     async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(new Response("{}", { status: 401 })),
-    );
-    setAccessToken("stale-token");
-    expect(await restoreSession()).toBe(false);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response("{}", { status: 401 })),
+      );
+      setAccessToken("stale-token");
+      expect(await restoreSession()).toBe(false);
       expect(getAccessToken()).toBeNull();
     },
   );
