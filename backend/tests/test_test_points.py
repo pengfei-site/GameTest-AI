@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from conftest import get_test_database_url
+
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -23,7 +25,7 @@ from app.test_points.service import TestPointGenerationService as PointGeneratio
 def _settings() -> Settings:
     return Settings(
         app_env="test",
-        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
 
