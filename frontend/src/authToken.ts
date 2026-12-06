@@ -1,3 +1,4 @@
+// Access tokens are intentionally memory-only; do not persist them in browser storage.
 let accessToken: string | null = null;
 
 export function getAccessToken(): string | null {
