@@ -1306,6 +1306,61 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 assert cross_project_edit.status_code == 404
 
+                # Capture the real queue position before dispatch; do not mutate or drain the database.
+                async with factory() as session:
+                    target_outbox = await session.scalar(
+                        select(OutboxEvent).where(OutboxEvent.task_id == generated_task_uuid)
+                    )
+                    assert target_outbox is not None
+                    diagnostic_now = datetime.now(UTC)
+                    eligible_filter = (
+                        (OutboxEvent.attempt_count < dispatcher.max_attempts)
+                        & (
+                            (
+                                (OutboxEvent.status == "pending")
+                                & (OutboxEvent.next_attempt_at <= diagnostic_now)
+                            )
+                            | (
+                                (OutboxEvent.status == "dispatching")
+                                & (OutboxEvent.lease_until.is_not(None))
+                                & (OutboxEvent.lease_until <= diagnostic_now)
+                            )
+                        )
+                    )
+                    status_counts = (
+                        await session.execute(
+                            select(OutboxEvent.status, func.count()).group_by(OutboxEvent.status)
+                        )
+                    ).all()
+                    eligible_count = await session.scalar(
+                        select(func.count()).select_from(OutboxEvent).where(eligible_filter)
+                    )
+                    earlier_count = await session.scalar(
+                        select(func.count())
+                        .select_from(OutboxEvent)
+                        .where(
+                            eligible_filter,
+                            (
+                                (OutboxEvent.next_attempt_at < target_outbox.next_attempt_at)
+                                | (
+                                    (OutboxEvent.next_attempt_at == target_outbox.next_attempt_at)
+                                    & (OutboxEvent.created_at < target_outbox.created_at)
+                                )
+                            ),
+                        )
+                    )
+                    print("\\n========== OUTBOX DIAGNOSTICS ==========")
+                    print("target_task_id:", generated_task_uuid)
+                    print("target_event_id:", target_outbox.id)
+                    print("target_status:", target_outbox.status)
+                    print("target_attempt_count:", target_outbox.attempt_count)
+                    print("target_next_attempt_at:", target_outbox.next_attempt_at)
+                    print("target_created_at:", target_outbox.created_at)
+                    print("status_counts:", status_counts)
+                    print("eligible_event_count:", eligible_count)
+                    print("eligible_events_before_target:", earlier_count)
+                    print("========================================\\n")
+
                 # Exercise real Outbox, Dispatcher, Worker, Executor and ResultWriter.
                 result_writer = _TestPointTaskResultWriterRouter()
                 dispatcher = OutboxDispatcher(
