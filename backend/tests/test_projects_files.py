@@ -133,6 +133,52 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                     f"/api/v1/projects/{project_id}", headers=owner_headers
                 )
                 assert hidden_after_delete.status_code == 404
+
+                deleted_list = await client.get(
+                    f"/api/v1/organizations/{organization_id}/projects/deleted",
+                    headers=owner_headers,
+                )
+                assert deleted_list.status_code == 200
+                assert [row["id"] for row in deleted_list.json()["data"]] == [project_id]
+
+                foreign_restore = await client.post(
+                    f"/api/v1/projects/{project_id}/restore", headers=outsider_headers
+                )
+                assert foreign_restore.status_code == 404
+
+                restored = await client.post(
+                    f"/api/v1/projects/{project_id}/restore", headers=owner_headers
+                )
+                assert restored.status_code == 200
+                assert restored.json()["data"]["id"] == project_id
+                assert restored.json()["data"]["status"] == "active"
+                assert restored.json()["data"]["deleted_at"] is None
+                assert restored.json()["data"]["deleted_previous_status"] is None
+
+                restored_list = await client.get(
+                    f"/api/v1/organizations/{organization_id}/projects",
+                    headers=owner_headers,
+                )
+                assert restored_list.status_code == 200
+                assert [row["id"] for row in restored_list.json()["data"]] == [project_id]
+
+                restored_detail = await client.get(
+                    f"/api/v1/projects/{project_id}", headers=owner_headers
+                )
+                assert restored_detail.status_code == 200
+                assert restored_detail.json()["data"]["status"] == "active"
+
+                duplicate_restore = await client.post(
+                    f"/api/v1/projects/{project_id}/restore", headers=owner_headers
+                )
+                assert duplicate_restore.status_code == 404
+
+                async with factory() as session:
+                    restored_record = await session.get(Project, project_id)
+                    assert restored_record is not None
+                    assert restored_record.deleted_at is None
+                    assert restored_record.status == "active"
+                    assert restored_record.deleted_previous_status is None
     finally:
         async with factory() as session:
             if project_id is not None:
