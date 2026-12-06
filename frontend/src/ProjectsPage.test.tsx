@@ -25,6 +25,8 @@ function project(overrides: Record<string, unknown> = {}) {
     created_by: "user-1",
     created_at: "2026-12-01T00:00:00Z",
     updated_at: "2026-12-01T00:00:00Z",
+    deleted_at: null,
+    deleted_previous_status: null,
     ...overrides,
   };
 }
@@ -294,7 +296,7 @@ describe("project management pages", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            data: [project({ status: "archived", deleted_at: "2026-12-05T10:00:00Z" })],
+            data: [project({ status: "archived", deleted_at: "2026-12-05T10:00:00Z", deleted_previous_status: "active" })],
             meta: { request_id: "req-2" },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
