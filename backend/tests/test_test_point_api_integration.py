@@ -87,7 +87,7 @@ from app.test_points.result_writer import (
     TestPointTaskResultWriterRouter as _TestPointTaskResultWriterRouter,
 )
 
-from conftest import get_test_database_url
+from db_config import get_test_database_url
 
 def _settings() -> Settings:
     return Settings(
