@@ -39,6 +39,7 @@ def _project(project) -> dict[str, object]:
         "created_at": project.created_at,
         "updated_at": project.updated_at,
         "deleted_at": project.deleted_at,
+        "deleted_previous_status": project.deleted_previous_status,
     }
 
 
