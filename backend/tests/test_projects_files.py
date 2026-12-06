@@ -274,3 +274,133 @@ async def test_stored_file_upload_records_hash_and_scoped_project(tmp_path: Path
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_project_restore_requires_project_update_permission() -> None:
+    """验证只有 project.read 权限的组织成员不能恢复已删除项目，且数据保持不变。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    owner = await _user(factory, f"pr08-restore-owner-{uuid4().hex}@example.com")
+    reader = await _user(factory, f"pr08-restore-reader-{uuid4().hex}@example.com")
+    organization_id = uuid4()
+    project_id = uuid4()
+    role_id = uuid4()
+    try:
+        async with factory() as session:
+            organization = Organization(
+                id=organization_id,
+                name="PR08 Restore Permission Org",
+                slug=f"pr08-restore-{uuid4().hex[:12]}",
+            )
+            session.add(organization)
+            await session.flush()
+
+            owner_role_result = await session.execute(
+                select(Role).where(Role.code == "owner", Role.organization_id.is_(None))
+            )
+            owner_role = owner_role_result.scalar_one()
+            read_role = Role(
+                id=role_id,
+                organization_id=organization_id,
+                code=f"project-reader-{uuid4().hex[:8]}",
+                name="Project Reader",
+                is_system=False,
+            )
+            session.add(read_role)
+            await session.flush()
+
+            read_permission_result = await session.execute(
+                select(Permission).where(Permission.code == "project.read")
+            )
+            read_permission = read_permission_result.scalar_one()
+            session.add(
+                RolePermission(role_id=role_id, permission_id=read_permission.id)
+            )
+            session.add_all(
+                [
+                    Membership(
+                        organization_id=organization_id,
+                        user_id=owner.id,
+                        role_id=owner_role.id,
+                        status="active",
+                        joined_at=datetime.now(UTC),
+                    ),
+                    Membership(
+                        organization_id=organization_id,
+                        user_id=reader.id,
+                        role_id=role_id,
+                        status="active",
+                        joined_at=datetime.now(UTC),
+                    ),
+                    Project(
+                        id=project_id,
+                        organization_id=organization_id,
+                        name="Restore Permission",
+                        key="RESTOREPERMISSION",
+                        created_by=owner.id,
+                    ),
+                ]
+            )
+            await session.commit()
+
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                owner_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": owner.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert owner_login.status_code == 200
+                owner_headers = {
+                    "Authorization": f"Bearer {owner_login.json()['data']['access_token']}"
+                }
+                reader_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": reader.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert reader_login.status_code == 200
+                reader_headers = {
+                    "Authorization": f"Bearer {reader_login.json()['data']['access_token']}"
+                }
+
+                deleted = await client.delete(
+                    f"/api/v1/projects/{project_id}", headers=owner_headers
+                )
+                assert deleted.status_code == 204
+
+                forbidden_restore = await client.post(
+                    f"/api/v1/projects/{project_id}/restore", headers=reader_headers
+                )
+                assert forbidden_restore.status_code == 404
+                assert forbidden_restore.json()["error"]["code"] == "NOT_FOUND"
+
+        async with factory() as session:
+            project = await session.get(Project, project_id)
+            assert project is not None
+            assert project.deleted_at is not None
+            assert project.status == "archived"
+            assert project.deleted_previous_status == "active"
+    finally:
+        async with factory() as session:
+            await session.execute(delete(Project).where(Project.id == project_id))
+            await session.execute(
+                delete(UserSession).where(UserSession.user_id.in_([owner.id, reader.id]))
+            )
+            await session.execute(
+                delete(Membership).where(Membership.organization_id == organization_id)
+            )
+            await session.execute(delete(Role).where(Role.id == role_id))
+            await session.execute(delete(Organization).where(Organization.id == organization_id))
+            await session.execute(delete(User).where(User.id.in_([owner.id, reader.id])))
+            await session.commit()
+        await engine.dispose()
