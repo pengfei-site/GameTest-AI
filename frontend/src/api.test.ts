@@ -126,9 +126,7 @@ describe("API client", () => {
     ).toBe("Bearer restored-access-token");
   });
 
-  it(
-    "refreshes once after an expired access token and retries the API request",
-    async () => {
+  it("refreshes once after an expired access token and retries the API request", async () => {
       const fetchMock = vi
         .fn()
         .mockResolvedValueOnce(
@@ -158,9 +156,7 @@ describe("API client", () => {
     },
   );
 
-  it(
-    "does not restore a session when the refresh cookie is rejected",
-    async () => {
+  it("does not restore a session when the refresh cookie is rejected", async () => {
       vi.stubGlobal(
         "fetch",
         vi.fn().mockResolvedValue(new Response("{}", { status: 401 })),
@@ -168,6 +164,5 @@ describe("API client", () => {
       setAccessToken("stale-token");
       expect(await restoreSession()).toBe(false);
       expect(getAccessToken()).toBeNull();
-    },
-  );
+  });
 });
