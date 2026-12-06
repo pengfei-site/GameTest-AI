@@ -37,7 +37,6 @@ from app.requirements.models import (
     RequirementQuestion,
 )
 from app.requirements.service import RequirementService
-
 from db_config import get_test_database_url
 
 
