@@ -10,7 +10,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from conftest import get_test_database_url
 
 import pytest
 from fastapi import HTTPException
@@ -89,6 +88,8 @@ from app.test_points.result_writer import (
     TestPointTaskResultWriterRouter as _TestPointTaskResultWriterRouter,
 )
 
+
+from conftest import get_test_database_url
 
 def _settings() -> Settings:
     return Settings(
