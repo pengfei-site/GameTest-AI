@@ -39,11 +39,11 @@ afterEach(() => {
 });
 
 describe("application shell", () => {
-  it("renders workspace and navigation", () => {
+  it("renders workspace and navigation", async () => {
     window.history.pushState({}, "", "/");
     render(<App />);
     expect(
-      screen.getByRole("heading", { name: /让测试工作更清晰/ }),
+      await screen.findByRole("heading", { name: /让测试工作更清晰/ }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("navigation", { name: "工作区导航" }),
@@ -51,18 +51,18 @@ describe("application shell", () => {
     expect(screen.getByText("tester@example.com")).toBeInTheDocument();
   });
 
-  it("provides route fallback", () => {
+  it("provides route fallback", async () => {
     window.history.pushState({}, "", "/not-found");
     render(<App />);
     expect(
-      screen.getByRole("heading", { name: "没有找到这个页面" }),
+      await screen.findByRole("heading", { name: "没有找到这个页面" }),
     ).toBeInTheDocument();
   });
 
-  it("applies selected theme mode", () => {
+  it("applies selected theme mode", async () => {
     window.history.pushState({}, "", "/");
     render(<App />);
-    fireEvent.change(screen.getByRole("combobox", { name: "界面主题" }), {
+    fireEvent.change(await screen.findByRole("combobox", { name: "界面主题" }), {
       target: { value: "dark" },
     });
     expect(document.documentElement).toHaveAttribute("data-theme", "dark");
