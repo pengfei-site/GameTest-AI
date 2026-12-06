@@ -38,7 +38,7 @@ from app.requirements.models import (
 )
 from app.requirements.service import RequirementService
 
-from conftest import get_test_database_url
+from db_config import get_test_database_url
 
 def _settings() -> Settings:
     return Settings(
