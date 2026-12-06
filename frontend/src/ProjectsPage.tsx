@@ -68,8 +68,12 @@ export function ProjectsPage() {
     mutationFn: (projectId: string) => restoreProject(projectId),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["projects", organizationId] }),
-        queryClient.invalidateQueries({ queryKey: ["deleted-projects", organizationId] }),
+        queryClient.invalidateQueries({
+          queryKey: ["projects", organizationId],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["deleted-projects", organizationId],
+        }),
       ]);
     },
   });
@@ -233,7 +237,11 @@ export function ProjectsPage() {
       visibleProjects.length === 0 ? (
         <div className="project-panel empty-state">
           <h2>{showDeleted ? "没有已删除项目" : "当前组织还没有项目"}</h2>
-          <p>{showDeleted ? "软删除的项目会显示在这里，可恢复到删除前的状态。" : "创建第一个项目，开始组织需求与测试工作。"}</p>
+          <p>
+            {showDeleted
+              ? "软删除的项目会显示在这里，可恢复到删除前的状态。"
+              : "创建第一个项目，开始组织需求与测试工作。"}
+          </p>
           {!showDeleted ? (
             <button
               type="button"
@@ -257,7 +265,10 @@ export function ProjectsPage() {
                 <h2>{project.name}</h2>
                 <p>{project.description || "暂无项目描述"}</p>
                 <small>
-                  删除于 {project.deleted_at ? new Date(project.deleted_at).toLocaleString() : "时间未知"}
+                  删除于{" "}
+                  {project.deleted_at
+                    ? new Date(project.deleted_at).toLocaleString()
+                    : "时间未知"}
                 </small>
                 <button
                   type="button"
@@ -299,10 +310,20 @@ export function ProjectsPage() {
             共 {total} 个项目 · 第 {page} / {pageCount} 页
           </span>
           <div>
-            <button type="button" className="secondary-button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={page <= 1}
+              onClick={() => setPage((value) => value - 1)}
+            >
               上一页
             </button>
-            <button type="button" className="secondary-button" disabled={page >= pageCount} onClick={() => setPage((value) => value + 1)}>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={page >= pageCount}
+              onClick={() => setPage((value) => value + 1)}
+            >
               下一页
             </button>
           </div>
