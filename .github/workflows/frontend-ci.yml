@@ -27,6 +27,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test
+      - name: Print canonical API test formatting for review
+        run: npx prettier src/api.test.ts
       - run: npm run format
       - run: npm run build
       - name: Development server smoke test
