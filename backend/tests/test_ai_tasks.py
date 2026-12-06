@@ -373,8 +373,18 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
                 await self.release.wait()
 
         blocking_publisher = BlockingPublisher()
-        first_dispatcher = OutboxDispatcher(factory, blocking_publisher, lease_seconds=30)
-        second_dispatcher = OutboxDispatcher(factory, blocking_publisher, lease_seconds=30)
+        first_dispatcher = OutboxDispatcher(
+            factory,
+            blocking_publisher,
+            lease_seconds=30,
+            organization_id=organization_id,
+        )
+        second_dispatcher = OutboxDispatcher(
+            factory,
+            blocking_publisher,
+            lease_seconds=30,
+            organization_id=organization_id,
+        )
 
         async with factory() as lock_session:
             async with lock_session.begin():
