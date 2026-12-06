@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 import asyncio
 import os
 import time
@@ -11,7 +10,6 @@ from sqlalchemy.exc import TimeoutError as SQLAlchemyPoolTimeout
 
 from app.core.config import Settings
 from app.infrastructure.db.session import create_engine
-
 
 from conftest import get_test_database_url
 
