@@ -152,9 +152,7 @@ class AuthService:
         ):
             raise HTTPException(status_code=401, detail="Invalid email or password")
         session_id = uuid4()
-        access_token, access_expires_at, refresh_token = self._new_credentials(
-            user.id, session_id
-        )
+        access_token, access_expires_at, refresh_token = self._new_credentials(user.id, session_id)
         refresh_expires_at = datetime.now(UTC) + timedelta(
             days=self.settings.auth_refresh_token_ttl_days
         )
@@ -206,7 +204,6 @@ class AuthService:
             user_session.revoked_at = datetime.now(UTC)
             user_session.refresh_token_hash = None
             await self.session.commit()
-
 
 
 class OrganizationService:
