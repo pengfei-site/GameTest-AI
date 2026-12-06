@@ -2,12 +2,12 @@ import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
+import { setAccessToken as setApiAccessToken } from "./authToken";
 import { getCurrentUser, listMyOrganizations, login } from "./identity";
 
 export function LoginPage() {
   const navigate = useNavigate();
   const token = useAuthStore((state) => state.accessToken);
-  const setAccessToken = useAuthStore((state) => state.setAccessToken);
   const setIdentity = useAuthStore((state) => state.setIdentity);
   const clear = useAuthStore((state) => state.clear);
   const [email, setEmail] = useState("");
@@ -23,11 +23,12 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const result = await login(email.trim(), password);
-      setAccessToken(result.data.access_token);
+      setApiAccessToken(result.data.access_token);
       const [user, organizations] = await Promise.all([
         getCurrentUser(),
         listMyOrganizations(),
       ]);
+      useAuthStore.getState().setAccessToken(result.data.access_token);
       setIdentity(user.data, organizations.data);
       navigate("/", { replace: true });
     } catch (cause) {
