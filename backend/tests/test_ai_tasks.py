@@ -5,7 +5,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
-
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select, update
@@ -32,7 +31,6 @@ from app.main import create_app
 
 from conftest import get_test_database_url
 
-
 def _settings() -> Settings:
     return Settings(
         app_env="test",
@@ -40,12 +38,10 @@ def _settings() -> Settings:
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
 
-
 def test_canonical_request_hash_is_order_independent() -> None:
     """验证幂等请求哈希不受对象字段顺序影响，但会区分不同请求内容。"""
     assert canonical_request_hash({"a": 1, "b": 2}) == canonical_request_hash({"b": 2, "a": 1})
     assert canonical_request_hash({"a": 1}) != canonical_request_hash({"a": 2})
-
 
 @pytest.mark.asyncio
 async def test_task_creation_idempotency_and_append_only_event_sequence() -> None:
@@ -697,7 +693,6 @@ asyncio.run(main())
             assert duplicate_outbox.attempt_count == 2
     finally:
         await engine.dispose()
-
 
 def test_ai_task_api_routes_are_registered() -> None:
     """验证 AI Task 查询、取消及事件相关 API 路由均已注册。"""
