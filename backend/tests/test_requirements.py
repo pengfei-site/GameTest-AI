@@ -306,7 +306,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert repeated_analysis.id == queued_analysis.id
             assert repeated_task.id == queued_task.id
 
-            concurrent_version = await service.create_version(
+            concurrent_version = await RequirementService(session).create_version(
                 organization_id,
                 project_id,
                 document_id,
