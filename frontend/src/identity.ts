@@ -1,4 +1,4 @@
-import { apiRequest } from "./api";
+import { apiRequest, restoreSession } from "./api";
 
 export type ApiEnvelope<T> = { data: T; meta: { request_id: string } };
 export type AccessToken = {
@@ -35,5 +35,6 @@ export async function listMyOrganizations() {
 }
 
 export async function logout() {
+  if (!(await restoreSession())) return;
   return apiRequest<void>("/auth/logout", { method: "POST" });
 }
