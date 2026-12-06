@@ -1,4 +1,5 @@
 import hashlib
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -31,7 +32,10 @@ from app.projects.models import Project
 def _settings() -> Settings:
     return Settings(
         app_env="test",
-        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        database_url=os.environ.get(
+            "DATABASE_URL",
+            "postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        ),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
 
