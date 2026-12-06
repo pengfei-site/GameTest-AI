@@ -1,3 +1,4 @@
+import builtins
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -57,7 +58,7 @@ class ProjectService:
     async def list(self, organization_id: UUID) -> list[Project]:
         return await self.repository.list_for_organization(organization_id)
 
-    async def list_deleted(self, organization_id: UUID) -> list[Project]:
+    async def list_deleted(self, organization_id: UUID) -> builtins.list[Project]:
         return await self.repository.list_deleted_for_organization(organization_id)
 
     async def get_deleted(self, organization_id: UUID, project_id: UUID) -> Project:
