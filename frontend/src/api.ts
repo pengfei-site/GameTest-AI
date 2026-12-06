@@ -53,7 +53,7 @@ async function refreshRequest(): Promise<boolean> {
         useAuthStore.getState().setAccessToken(payload.data.access_token);
         return true;
       } catch {
-        setAccessToken(null);
+        useAuthStore.getState().clear();
         return false;
       }
     })().finally(() => {
