@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from conftest import get_test_database_url
 
 import pytest
 from fastapi import HTTPException
@@ -21,6 +20,8 @@ from app.requirements.models import (
 from app.test_points.models import TestPointGenerationBatch as PointGenerationBatch
 from app.test_points.service import TestPointGenerationService as PointGenerationService
 
+
+from conftest import get_test_database_url
 
 def _settings() -> Settings:
     return Settings(
