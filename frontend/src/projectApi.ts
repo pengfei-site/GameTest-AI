@@ -39,8 +39,12 @@ export async function listProjects(
   page = 1,
   pageSize = 20,
 ) {
+  const query = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
   return apiRequest<ApiEnvelope<Project[]>>(
-    `/organizations/${organizationId}/projects?page=${page}&page_size=${pageSize}`,
+    `/organizations/${organizationId}/projects?${query}`,
   );
 }
 
