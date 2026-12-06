@@ -197,7 +197,10 @@ export function App() {
               >
                 <Route index element={<Home />} />
                 <Route path="projects" element={<ProjectsPage />} />
-                <Route path="projects/:projectId" element={<ProjectDetailPage />} />
+                <Route
+                  path="projects/:projectId"
+                  element={<ProjectDetailPage />}
+                />
                 <Route path="*" element={<NotFound />} />
               </Route>
             </Routes>
