@@ -1310,8 +1310,27 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     PostgresNotifyPublisher(factory),
                     result_writer=result_writer,
                 )
-                dispatched = await dispatcher.dispatch_once(batch_size=50)
-                assert dispatched >= 1
+                # The dedicated local test database can retain pending Outbox rows
+                # from an earlier interrupted run. Drain bounded batches until this
+                # test's own event is confirmed dispatched instead of assuming it is
+                # among the first 50 rows selected by created_at.
+                dispatched = 0
+                current_outbox = None
+                for _ in range(10):
+                    dispatched += await dispatcher.dispatch_once(batch_size=50)
+                    async with factory() as session:
+                        current_outbox = await session.scalar(
+                            select(OutboxEvent).where(OutboxEvent.task_id == generated_task_uuid)
+                        )
+                    assert current_outbox is not None
+                    if current_outbox.status == "dispatched":
+                        break
+                assert current_outbox is not None and current_outbox.status == "dispatched", (
+                    f"outbox_status={current_outbox.status if current_outbox else None}, "
+                    f"attempt_count={current_outbox.attempt_count if current_outbox else None}, "
+                    f"last_error={current_outbox.last_error if current_outbox else None}, "
+                    f"dispatched_events={dispatched}"
+                )
                 worker = AITaskWorker(
                     factory,
                     worker_id=f"g6-s7-4-worker-{suffix[:12]}",
