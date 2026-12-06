@@ -16,8 +16,7 @@ import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
 import { useAuthStore } from "./authStore";
 import { restoreSession } from "./api";
 import { getAccessToken } from "./authToken";
-import { getCurrentUser, listMyOrganizations } from "./identity";
-import { logout } from "./identity";
+import { getCurrentUser, listMyOrganizations, logout } from "./identity";
 import { useTheme, useThemeStore } from "./theme";
 import type { ThemeMode } from "./theme";
 
