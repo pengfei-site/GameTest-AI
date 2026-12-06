@@ -374,6 +374,19 @@ paths:
               schema: {$ref: "#/components/schemas/SingleTaskEnvelope"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+  /organizations/{org_id}/projects/deleted:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+    get:
+      tags: [Projects]
+      operationId: listDeletedProjects
+      responses:
+        "200":
+          description: Soft-deleted projects in the organization
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProjectListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /organizations/{org_id}/projects:
     parameters:
       - {$ref: "#/components/parameters/OrgId"}
@@ -439,6 +452,19 @@ paths:
       operationId: deleteProject
       responses:
         "204": {description: Project soft-deleted}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/restore:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+    post:
+      tags: [Projects]
+      operationId: restoreProject
+      responses:
+        "200":
+          description: Restored project with its pre-delete active or archived status
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleProjectEnvelope"}
         "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/requirement-documents:
     parameters:
@@ -1267,6 +1293,7 @@ components:
         description: {type: [string, "null"]}
         status: {type: string, enum: [active, archived]}
         created_at: {$ref: "#/components/schemas/Timestamp"}
+        deleted_at: {type: [string, "null"], format: date-time}
     SingleProjectEnvelope:
       type: object
       required: [data, meta]
