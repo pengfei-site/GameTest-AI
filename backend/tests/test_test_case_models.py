@@ -8,7 +8,6 @@ from app.core.config import Settings
 from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.base import Base
 from app.infrastructure.db.session import create_engine
-
 from db_config import get_test_database_url
 
 
