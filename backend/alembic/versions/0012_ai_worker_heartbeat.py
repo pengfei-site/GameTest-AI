@@ -3,6 +3,7 @@
 Revision ID: 0012_ai_worker_heartbeat
 Revises: 0011_provider_cred_revoke
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa

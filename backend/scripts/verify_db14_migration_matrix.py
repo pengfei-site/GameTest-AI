@@ -85,9 +85,7 @@ async def _seed_legacy_deleted_project(database_name: str) -> UUID:
         await connection.close()
 
 
-async def _verify_legacy_deleted_project_default(
-    database_name: str, project_id: UUID
-) -> None:
+async def _verify_legacy_deleted_project_default(database_name: str, project_id: UUID) -> None:
     connection = await asyncpg.connect(
         f"postgresql://gametest:gametest@localhost:5432/{database_name}"
     )
@@ -243,13 +241,10 @@ async def main() -> None:
         await _verify_legacy_deleted_project_default(valid_database, legacy_project_id)
 
         await _seed_invalid_legacy_chain(invalid_database)
-        failure_output = _run_alembic(
-            invalid_database, "upgrade", "head", expect_success=False
-        )
+        failure_output = _run_alembic(invalid_database, "upgrade", "head", expect_success=False)
         if "DB-14 preflight failed" not in failure_output:
             raise AssertionError(
-                "Invalid historical upgrade failed for an unexpected reason:\\n"
-                + failure_output
+                "Invalid historical upgrade failed for an unexpected reason:\\n" + failure_output
             )
         await _verify_database_state(invalid_database, REVISION_0013)
         print(

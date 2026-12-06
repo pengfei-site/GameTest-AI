@@ -3,6 +3,7 @@
 Revision ID: 0011_provider_cred_revoke
 Revises: 0010_req_analysis_finalize
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa

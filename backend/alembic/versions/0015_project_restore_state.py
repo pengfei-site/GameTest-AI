@@ -31,21 +31,16 @@ def upgrade() -> None:
     # status is unknowable. Use active as the explicit compatibility default.
     op.execute(
         sa.text(
-            "UPDATE projects "
-            "SET deleted_previous_status = 'active' "
-            "WHERE deleted_at IS NOT NULL"
+            "UPDATE projects SET deleted_previous_status = 'active' WHERE deleted_at IS NOT NULL"
         )
     )
     op.create_check_constraint(
         "ck_projects_deleted_previous_status",
         "projects",
-        "deleted_previous_status IS NULL "
-        "OR deleted_previous_status IN ('active', 'archived')",
+        "deleted_previous_status IS NULL OR deleted_previous_status IN ('active', 'archived')",
     )
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "ck_projects_deleted_previous_status", "projects", type_="check"
-    )
+    op.drop_constraint("ck_projects_deleted_previous_status", "projects", type_="check")
     op.drop_column("projects", "deleted_previous_status")

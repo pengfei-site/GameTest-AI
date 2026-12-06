@@ -3,6 +3,7 @@
 Revision ID: 0009_ai_config_permissions
 Revises: 0008_ai_tasks
 """
+
 from collections.abc import Sequence
 
 from alembic import op
