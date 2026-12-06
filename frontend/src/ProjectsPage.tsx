@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "./api";
@@ -43,6 +43,13 @@ export function ProjectsPage() {
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [description, setDescription] = useState("");
+  useEffect(() => {
+    setPage(1);
+    setShowCreate(false);
+    setName("");
+    setKey("");
+    setDescription("");
+  }, [organizationId]);
   const projectsQuery = useQuery({
     queryKey: ["projects", organizationId, page],
     queryFn: () => listProjects(organizationId!, page, 20),
