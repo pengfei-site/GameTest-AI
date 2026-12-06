@@ -1321,18 +1321,15 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     )
                     assert target_outbox is not None
                     diagnostic_now = datetime.now(UTC)
-                    eligible_filter = (
-                        (OutboxEvent.attempt_count < dispatcher.max_attempts)
-                        & (
-                            (
-                                (OutboxEvent.status == "pending")
-                                & (OutboxEvent.next_attempt_at <= diagnostic_now)
-                            )
-                            | (
-                                (OutboxEvent.status == "dispatching")
-                                & (OutboxEvent.lease_until.is_not(None))
-                                & (OutboxEvent.lease_until <= diagnostic_now)
-                            )
+                    eligible_filter = (OutboxEvent.attempt_count < dispatcher.max_attempts) & (
+                        (
+                            (OutboxEvent.status == "pending")
+                            & (OutboxEvent.next_attempt_at <= diagnostic_now)
+                        )
+                        | (
+                            (OutboxEvent.status == "dispatching")
+                            & (OutboxEvent.lease_until.is_not(None))
+                            & (OutboxEvent.lease_until <= diagnostic_now)
                         )
                     )
                     status_counts = (
