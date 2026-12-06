@@ -8,6 +8,8 @@ import {
   deleteProject,
   getProject,
   listProjects,
+  listDeletedProjects,
+  restoreProject,
   updateProject,
   type Project,
 } from "./projectApi";
@@ -40,6 +42,7 @@ export function ProjectsPage() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [description, setDescription] = useState("");
@@ -55,6 +58,22 @@ export function ProjectsPage() {
     queryFn: () => listProjects(organizationId!, page, 20),
     enabled: Boolean(organizationId),
   });
+  const deletedProjectsQuery = useQuery({
+    queryKey: ["deleted-projects", organizationId],
+    queryFn: () => listDeletedProjects(organizationId!),
+    enabled: Boolean(organizationId && showDeleted),
+  });
+  const restoreMutation = useMutation({
+    mutationFn: (projectId: string) => restoreProject(projectId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["projects", organizationId] }),
+        queryClient.invalidateQueries({ queryKey: ["deleted-projects", organizationId] }),
+      ]);
+    },
+  });
+  const visibleQuery = showDeleted ? deletedProjectsQuery : projectsQuery;
+  const visibleProjects = visibleQuery.data?.data ?? [];
   const createMutation = useMutation({
     mutationFn: () =>
       createProject(organizationId!, {
@@ -91,14 +110,26 @@ export function ProjectsPage() {
           <h1>项目管理</h1>
           <p>管理当前组织下的项目及其生命周期。</p>
         </div>
-        <button
-          type="button"
-          className="primary-button"
-          disabled={!organizationId}
-          onClick={() => setShowCreate((value) => !value)}
-        >
-          {showCreate ? "取消创建" : "新建项目"}
-        </button>
+        <div className="form-actions">
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={!organizationId}
+            onClick={() => setShowDeleted((value) => !value)}
+          >
+            {showDeleted ? "返回项目列表" : "已删除项目"}
+          </button>
+          {!showDeleted ? (
+            <button
+              type="button"
+              className="primary-button"
+              disabled={!organizationId}
+              onClick={() => setShowCreate((value) => !value)}
+            >
+              {showCreate ? "取消创建" : "新建项目"}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {!organizationId ? (
@@ -108,7 +139,7 @@ export function ProjectsPage() {
         </div>
       ) : null}
 
-      {showCreate && organizationId ? (
+      {showCreate && organizationId && !showDeleted ? (
         <form className="project-panel project-form" onSubmit={submitCreate}>
           <h2>创建项目</h2>
           <label>
@@ -175,43 +206,65 @@ export function ProjectsPage() {
         </form>
       ) : null}
 
-      {organizationId && projectsQuery.isPending ? (
+      {organizationId && visibleQuery.isPending ? (
         <div className="project-panel" role="status">
           正在加载项目…
         </div>
       ) : null}
-      {organizationId && projectsQuery.isError ? (
+      {organizationId && visibleQuery.isError ? (
         <div className="project-panel error-state" role="alert">
           <h2>项目加载失败</h2>
-          <p>{errorMessage(projectsQuery.error)}</p>
+          <p>{errorMessage(visibleQuery.error)}</p>
           <button
             type="button"
             className="secondary-button"
-            onClick={() => void projectsQuery.refetch()}
+            onClick={() => void visibleQuery.refetch()}
           >
             重试
           </button>
         </div>
       ) : null}
       {organizationId &&
-      projectsQuery.isSuccess &&
-      projectsQuery.data.data.length === 0 ? (
+      visibleQuery.isSuccess &&
+      visibleProjects.length === 0 ? (
         <div className="project-panel empty-state">
-          <h2>当前组织还没有项目</h2>
-          <p>创建第一个项目，开始组织需求与测试工作。</p>
-          <button
-            type="button"
-            className="primary-button"
-            onClick={() => setShowCreate(true)}
-          >
-            创建第一个项目
-          </button>
+          <h2>{showDeleted ? "没有已删除项目" : "当前组织还没有项目"}</h2>
+          <p>{showDeleted ? "软删除的项目会显示在这里，可恢复到删除前的状态。" : "创建第一个项目，开始组织需求与测试工作。"}</p>
+          {!showDeleted ? (
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => setShowCreate(true)}
+            >
+              创建第一个项目
+            </button>
+          ) : null}
         </div>
       ) : null}
-      {organizationId && projectsQuery.data?.data.length ? (
-        <>
-          <div className="project-list">
-            {projectsQuery.data.data.map((project) => (
+      {organizationId && visibleProjects.length > 0 ? (
+        <div className="project-list">
+          {visibleProjects.map((project) =>
+            showDeleted ? (
+              <article className="project-card" key={project.id}>
+                <div className="project-card-top">
+                  <span className="project-key">{project.key}</span>
+                  <ProjectStatus status={project.status} />
+                </div>
+                <h2>{project.name}</h2>
+                <p>{project.description || "暂无项目描述"}</p>
+                <small>
+                  删除于 {project.deleted_at ? new Date(project.deleted_at).toLocaleString() : "时间未知"}
+                </small>
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={restoreMutation.isPending}
+                  onClick={() => restoreMutation.mutate(project.id)}
+                >
+                  恢复项目
+                </button>
+              </article>
+            ) : (
               <Link
                 className="project-card"
                 to={`/projects/${project.id}`}
@@ -227,32 +280,29 @@ export function ProjectsPage() {
                   创建于 {new Date(project.created_at).toLocaleDateString()}
                 </small>
               </Link>
-            ))}
+            ),
+          )}
+        </div>
+      ) : null}
+      {restoreMutation.isError ? (
+        <p className="form-error" role="alert">
+          {errorMessage(restoreMutation.error)}
+        </p>
+      ) : null}
+      {!showDeleted && organizationId && visibleProjects.length > 0 ? (
+        <div className="pagination">
+          <span>
+            共 {total} 个项目 · 第 {page} / {pageCount} 页
+          </span>
+          <div>
+            <button type="button" className="secondary-button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
+              上一页
+            </button>
+            <button type="button" className="secondary-button" disabled={page >= pageCount} onClick={() => setPage((value) => value + 1)}>
+              下一页
+            </button>
           </div>
-          <div className="pagination">
-            <span>
-              共 {total} 个项目 · 第 {page} / {pageCount} 页
-            </span>
-            <div>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={page <= 1}
-                onClick={() => setPage((value) => value - 1)}
-              >
-                上一页
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={page >= pageCount}
-                onClick={() => setPage((value) => value + 1)}
-              >
-                下一页
-              </button>
-            </div>
-          </div>
-        </>
+        </div>
       ) : null}
     </section>
   );
