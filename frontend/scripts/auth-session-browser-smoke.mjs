@@ -35,7 +35,10 @@ await page.route("**/api/v1/**", async (route) => {
   if (path === "/api/v1/auth/refresh" && request.method() === "POST") {
     const cookie = request.headers()["cookie"] ?? "";
     if (loggedOut || !cookie.includes(`gt_refresh=${refreshToken}`)) {
-      await route.fulfill({ status: 401, body: JSON.stringify({ detail: "invalid refresh" }) });
+      await route.fulfill({
+        status: 401,
+        body: JSON.stringify({ detail: "invalid refresh" }),
+      });
       return;
     }
     refreshCount += 1;
@@ -48,7 +51,11 @@ await page.route("**/api/v1/**", async (route) => {
         "set-cookie": `gt_refresh=${refreshToken}; Path=/api/v1/auth; HttpOnly; SameSite=Strict`,
       },
       body: JSON.stringify({
-        data: { access_token: accessToken, token_type: "bearer", expires_at: "2026-12-07T12:00:00Z" },
+        data: {
+          access_token: accessToken,
+          token_type: "bearer",
+          expires_at: "2026-12-07T12:00:00Z",
+        },
         meta: { request_id: "browser-refresh" },
       }),
     });
@@ -64,7 +71,8 @@ await page.route("**/api/v1/**", async (route) => {
     await route.fulfill({
       status: 204,
       headers: {
-        "set-cookie": "gt_refresh=; Path=/api/v1/auth; Max-Age=0; HttpOnly; SameSite=Strict",
+        "set-cookie":
+          "gt_refresh=; Path=/api/v1/auth; Max-Age=0; HttpOnly; SameSite=Strict",
       },
     });
     return;
@@ -72,14 +80,21 @@ await page.route("**/api/v1/**", async (route) => {
 
   if (path === "/api/v1/me" && request.method() === "GET") {
     if (authorization !== `Bearer ${accessToken}`) {
-      await route.fulfill({ status: 401, body: JSON.stringify({ detail: "expired" }) });
+      await route.fulfill({
+        status: 401,
+        body: JSON.stringify({ detail: "expired" }),
+      });
       return;
     }
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        data: { id: "browser-user", email: "browser@example.com", display_name: "Browser User" },
+        data: {
+          id: "browser-user",
+          email: "browser@example.com",
+          display_name: "Browser User",
+        },
         meta: { request_id: "browser-me" },
       }),
     });
@@ -91,28 +106,53 @@ await page.route("**/api/v1/**", async (route) => {
       status: authorization === `Bearer ${accessToken}` ? 200 : 401,
       contentType: "application/json",
       body: JSON.stringify({
-        data: [{ id: "org-browser", name: "Browser Org", slug: "browser-org", status: "active", created_at: "2026-12-07T00:00:00Z" }],
+        data: [
+          {
+            id: "org-browser",
+            name: "Browser Org",
+            slug: "browser-org",
+            status: "active",
+            created_at: "2026-12-07T00:00:00Z",
+          },
+        ],
         meta: { request_id: "browser-orgs" },
       }),
     });
     return;
   }
 
-  if (path === "/api/v1/organizations/org-browser/projects" && request.method() === "GET") {
+  if (
+    path === "/api/v1/organizations/org-browser/projects" &&
+    request.method() === "GET"
+  ) {
     if (expireProjectsOnce) {
       expireProjectsOnce = false;
-      await route.fulfill({ status: 401, body: JSON.stringify({ detail: "access token expired" }) });
+      await route.fulfill({
+        status: 401,
+        body: JSON.stringify({ detail: "access token expired" }),
+      });
       return;
     }
     await route.fulfill({
       status: authorization === `Bearer ${accessToken}` ? 200 : 401,
       contentType: "application/json",
-      body: JSON.stringify({ data: [], meta: { request_id: "browser-projects", page: 1, page_size: 20, total: 0 } }),
+      body: JSON.stringify({
+        data: [],
+        meta: {
+          request_id: "browser-projects",
+          page: 1,
+          page_size: 20,
+          total: 0,
+        },
+      }),
     });
     return;
   }
 
-  await route.fulfill({ status: 404, body: JSON.stringify({ detail: `Unhandled browser test API: ${path}` }) });
+  await route.fulfill({
+    status: 404,
+    body: JSON.stringify({ detail: `Unhandled browser test API: ${path}` }),
+  });
 });
 
 try {
@@ -140,13 +180,15 @@ try {
   await page.getByRole("heading", { name: "登录工作台" }).waitFor();
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "登录工作台" }).waitFor();
-  console.log(JSON.stringify({
-    result: "passed",
-    reload_session_restore: true,
-    expired_access_token_refresh: true,
-    logout_revokes_session: true,
-    refresh_exchanges: refreshCount,
-  }));
+  console.log(
+    JSON.stringify({
+      result: "passed",
+      reload_session_restore: true,
+      expired_access_token_refresh: true,
+      logout_revokes_session: true,
+      refresh_exchanges: refreshCount,
+    }),
+  );
 } finally {
   await browser.close();
 }
