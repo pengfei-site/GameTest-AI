@@ -100,7 +100,9 @@ describe("project management pages", () => {
     );
   });
 
-  it("creates a project and refreshes the organization project list", async () => {
+  it(
+    "creates a project and refreshes the organization project list",
+    async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(
@@ -156,7 +158,8 @@ describe("project management pages", () => {
       key: "MOBILE_V2",
       description: "移动端测试项目",
     });
-  });
+    },
+  );
 
   it("updates project status using the project detail endpoint", async () => {
     const fetchMock = vi
