@@ -38,6 +38,7 @@ from app.infrastructure.db.session import create_engine, create_session_factory
 
 from db_config import get_test_database_url
 
+
 def _settings() -> Settings:
     return Settings(
         app_env="test",
