@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     auth_jwt_audience: str = "gametest-ai-api"
     auth_access_token_ttl_minutes: int = Field(default=30, ge=1, le=1440)
     auth_refresh_token_ttl_days: int = Field(default=7, ge=1, le=90)
+    auth_cookie_secure: bool | None = None
     file_storage_local_root: Path = Path("./var/files")
     file_deleted_retention_days: int = Field(default=7, ge=1, le=3650)
     ai_secret_encryption_key: SecretStr | None = None
