@@ -670,7 +670,11 @@ asyncio.run(main())
 
         duplicate_publisher = PublishThenCrashOnce()
         duplicate_dispatcher = OutboxDispatcher(
-            factory, duplicate_publisher, lease_seconds=1, max_attempts=2
+            factory,
+            duplicate_publisher,
+            lease_seconds=1,
+            max_attempts=2,
+            organization_id=organization_id,
         )
         with pytest.raises(SystemExit):
             await duplicate_dispatcher.dispatch_once(batch_size=1)
