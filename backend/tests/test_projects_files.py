@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-from conftest import get_test_database_url
 
 import pytest
 from fastapi import HTTPException
@@ -30,6 +29,8 @@ from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
 from app.projects.models import Project
 
+
+from conftest import get_test_database_url
 
 def _settings() -> Settings:
     return Settings(
