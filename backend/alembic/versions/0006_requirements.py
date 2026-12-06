@@ -100,8 +100,10 @@ def upgrade() -> None:
             "parse_status IN ('pending', 'queued', 'running', 'succeeded', 'failed')",
             name="ck_requirement_document_versions_parse_status",
         ),
-        sa.CheckConstraint("length(content_sha256) = 64 AND content_sha256 !~ '[^0-9a-f]'",
-            name="ck_requirement_document_versions_content_sha256_format"),
+        sa.CheckConstraint(
+            "length(content_sha256) = 64 AND content_sha256 !~ '[^0-9a-f]'",
+            name="ck_requirement_document_versions_content_sha256_format",
+        ),
         sa.ForeignKeyConstraint(["created_by"],
             ["users.id"],
             name="fk_requirement_document_versions_created_by_users",
@@ -321,7 +323,8 @@ def upgrade() -> None:
     op.execute("""
     CREATE FUNCTION reject_requirement_history_mutation() RETURNS trigger
     LANGUAGE plpgsql AS 'BEGIN
-        RAISE EXCEPTION ''requirement history rows are immutable'' USING ERRCODE = ''55000'';
+        RAISE EXCEPTION ''requirement history rows are immutable''
+            USING ERRCODE = ''55000'';
     END;'
     """)
     op.execute("""
@@ -372,7 +375,8 @@ def upgrade() -> None:
             OLD.created_by,
             OLD.created_at
         ) THEN
-            RAISE EXCEPTION ''requirement analysis snapshot is immutable'' USING ERRCODE = ''55000'';
+            RAISE EXCEPTION ''requirement analysis snapshot is immutable''
+                USING ERRCODE = ''55000'';
         END IF;
         RETURN NEW;
     END;'
