@@ -222,9 +222,7 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
             if project_id is not None:
                 await session.execute(delete(Project).where(Project.id == project_id))
             if archived_project_id is not None:
-                await session.execute(
-                    delete(Project).where(Project.id == archived_project_id)
-                )
+                await session.execute(delete(Project).where(Project.id == archived_project_id))
             if organization_id is not None:
                 await session.execute(
                     delete(Membership).where(Membership.organization_id == organization_id)
