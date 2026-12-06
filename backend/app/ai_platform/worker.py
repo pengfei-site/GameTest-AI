@@ -424,7 +424,7 @@ class AITaskWorker:
                 )
                 return task.status
 
-    async def recover_expired_leases(self) -> int:
+    async def recover_expired_leases(self, *, task_id: UUID | None = None) -> int:
         now = datetime.now(UTC)
         recovered = 0
         async with self.session_factory() as session:
@@ -434,6 +434,7 @@ class AITaskWorker:
                     .join(AITaskAttempt, AITaskAttempt.task_id == AITask.id)
                     .where(
                         AITask.status.in_({"running", "cancel_requested"}),
+                        *( [AITask.id == task_id] if task_id is not None else [] ),
                         AITaskAttempt.status == "running",
                         AITaskAttempt.lease_until < now,
                     )
