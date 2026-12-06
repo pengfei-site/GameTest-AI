@@ -1,9 +1,10 @@
-"""Exercise DB-14 upgrade against non-empty legacy PostgreSQL databases.
+"""Exercise DB-14 and project-restore upgrades against non-empty PostgreSQL data.
 
 The source database is the fully migrated CI database after the integration
 suite has inserted valid G6 history. Two isolated clones are downgraded to
-0013: one must upgrade successfully; the other receives a valid-but-mismatched
-legacy document-version reference and must fail preflight transactionally.
+0013: one must upgrade through 0015, including the legacy deleted-project
+fallback; the other receives a mismatched legacy source reference and must
+fail the DB-14 preflight transactionally.
 """
 
 from __future__ import annotations
@@ -57,6 +58,49 @@ async def _drop_database(admin: asyncpg.Connection, database_name: str) -> None:
         database_name,
     )
     await admin.execute(f'DROP DATABASE IF EXISTS "{database_name}"')
+
+
+async def _seed_legacy_deleted_project(database_name: str):
+    connection = await asyncpg.connect(
+        f"postgresql://gametest:gametest@localhost:5432/{database_name}"
+    )
+    try:
+        project_id = await connection.fetchval(
+            "SELECT id FROM projects ORDER BY created_at, id LIMIT 1"
+        )
+        if project_id is None:
+            raise AssertionError("The non-empty migration fixture has no project")
+        # Simulate a pre-0015 soft delete: legacy code had already overwritten
+        # status to archived and did not preserve the former status.
+        await connection.execute(
+            """
+            UPDATE projects
+               SET status = 'archived', deleted_at = now()
+             WHERE id = $1
+            """,
+            project_id,
+        )
+        return project_id
+    finally:
+        await connection.close()
+
+
+async def _verify_legacy_deleted_project_default(database_name: str, project_id) -> None:
+    connection = await asyncpg.connect(
+        f"postgresql://gametest:gametest@localhost:5432/{database_name}"
+    )
+    try:
+        restored_status = await connection.fetchval(
+            "SELECT deleted_previous_status FROM projects WHERE id = $1",
+            project_id,
+        )
+        if restored_status != "active":
+            raise AssertionError(
+                "Legacy deleted project must receive active compatibility default; "
+                f"got {restored_status!r}"
+            )
+    finally:
+        await connection.close()
 
 
 async def _seed_invalid_legacy_chain(database_name: str) -> None:
@@ -175,6 +219,10 @@ async def main() -> None:
             _run_alembic(database_name, "downgrade", REVISION_0013)
             await _verify_database_state(database_name, REVISION_0013)
 
+        # Seed a legacy deleted project after downgrading so 0015 must backfill
+        # its compatibility status from the pre-restore schema.
+        legacy_project_id = await _seed_legacy_deleted_project(valid_database)
+
         # Existing G6 history is non-empty and source-consistent in this clone.
         valid_connection = await asyncpg.connect(
             f"postgresql://gametest:gametest@localhost:5432/{valid_database}"
@@ -189,7 +237,8 @@ async def main() -> None:
             await valid_connection.close()
 
         _run_alembic(valid_database, "upgrade", "head")
-        await _verify_database_state(valid_database, "0014_test_cases")
+        await _verify_database_state(valid_database, "0015_project_restore_state")
+        await _verify_legacy_deleted_project_default(valid_database, legacy_project_id)
 
         await _seed_invalid_legacy_chain(invalid_database)
         failure_output = _run_alembic(
