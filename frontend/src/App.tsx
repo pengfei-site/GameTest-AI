@@ -12,6 +12,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { LoginPage } from "./LoginPage";
+import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
 import { useAuthStore } from "./authStore";
 import { logout } from "./identity";
 import { useTheme, useThemeStore } from "./theme";
@@ -58,9 +59,7 @@ function Shell() {
           <NavLink to="/" end>
             ⌂ 工作台
           </NavLink>
-          <span>
-            ▤ 项目 <small>即将开放</small>
-          </span>
+          <NavLink to="/projects">▤ 项目</NavLink>
           <span>
             ◇ 需求 <small>即将开放</small>
           </span>
@@ -197,6 +196,8 @@ export function App() {
                 }
               >
                 <Route index element={<Home />} />
+                <Route path="projects" element={<ProjectsPage />} />
+                <Route path="projects/:projectId" element={<ProjectDetailPage />} />
                 <Route path="*" element={<NotFound />} />
               </Route>
             </Routes>
