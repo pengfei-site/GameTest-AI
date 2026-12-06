@@ -33,10 +33,16 @@ async def rotate_provider_credentials(
                 != active_prefix
             )
             if organization_id is not None:
-                statement = statement.where(AIProviderConfig.organization_id == organization_id)
+                statement = statement.where(
+                    AIProviderConfig.organization_id == organization_id
+                )
             if last_id is not None:
                 statement = statement.where(AIProviderConfig.id > last_id)
-            statement = statement.order_by(AIProviderConfig.id).limit(batch_size).with_for_update()
+            statement = (
+                statement.order_by(AIProviderConfig.id)
+                .limit(batch_size)
+                .with_for_update()
+            )
             rows = list((await session.scalars(statement)).all())
             if not rows:
                 await session.rollback()
