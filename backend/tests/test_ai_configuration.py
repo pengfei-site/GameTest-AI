@@ -38,6 +38,7 @@ from app.main import create_app
 
 from db_config import get_test_database_url
 
+
 def _settings() -> Settings:
     return Settings(
         app_env="test",
