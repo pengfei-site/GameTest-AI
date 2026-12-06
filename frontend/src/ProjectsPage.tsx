@@ -49,6 +49,7 @@ export function ProjectsPage() {
   useEffect(() => {
     setPage(1);
     setShowCreate(false);
+    setShowDeleted(false);
     setName("");
     setKey("");
     setDescription("");
