@@ -27,7 +27,7 @@ from app.identity.service import hash_password
 from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
 
-from conftest import get_test_database_url
+from db_config import get_test_database_url
 
 @pytest.mark.asyncio
 async def test_multi_worker_concurrent_claim_soak() -> None:
