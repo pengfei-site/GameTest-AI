@@ -15,6 +15,7 @@ import { LoginPage } from "./LoginPage";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
 import { useAuthStore } from "./authStore";
 import { restoreSession } from "./api";
+import { getAccessToken } from "./authToken";
 import { getCurrentUser, listMyOrganizations } from "./identity";
 import { logout } from "./identity";
 import { useTheme, useThemeStore } from "./theme";
@@ -38,6 +39,8 @@ function AuthBootstrap() {
     async function initialize() {
       try {
         if (await restoreSession()) {
+          const token = getAccessToken();
+          if (token) useAuthStore.getState().setAccessToken(token);
           const [user, organizations] = await Promise.all([
             getCurrentUser(),
             listMyOrganizations(),
