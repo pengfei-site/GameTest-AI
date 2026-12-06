@@ -2,7 +2,6 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
-
 import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
@@ -41,14 +40,12 @@ from app.requirements.service import RequirementService
 
 from conftest import get_test_database_url
 
-
 def _settings() -> Settings:
     return Settings(
         app_env="test",
         database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
-
 
 @pytest.mark.asyncio
 async def test_requirement_versions_analysis_isolation_and_append_only_clarification() -> None:
@@ -532,7 +529,6 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
-
 
 @pytest.mark.asyncio
 async def test_requirement_api_document_analysis_and_clarification_flow() -> None:
