@@ -384,7 +384,8 @@ def upgrade() -> None:
             OLD.created_by,
             OLD.created_at
         ) THEN
-            RAISE EXCEPTION ''requirement analysis snapshot is immutable'' USING ERRCODE = ''55000'';
+            RAISE EXCEPTION ''requirement analysis snapshot is immutable''
+                USING ERRCODE = ''55000'';
         END IF;
         RETURN NEW;
     END;'
@@ -441,13 +442,15 @@ def downgrade() -> None:
     )
     op.execute("DROP FUNCTION IF EXISTS protect_requirement_analysis_snapshot()")
     op.execute(
-        "DROP TRIGGER IF EXISTS trg_question_resolution_events_immutable ON question_resolution_events"
+        "DROP TRIGGER IF EXISTS trg_question_resolution_events_immutable "
+        "ON question_resolution_events"
     )
     op.execute(
         "DROP TRIGGER IF EXISTS trg_requirement_questions_immutable ON requirement_questions"
     )
     op.execute(
-        "DROP TRIGGER IF EXISTS trg_requirement_document_versions_immutable ON requirement_document_versions"
+        "DROP TRIGGER IF EXISTS trg_requirement_document_versions_immutable "
+        "ON requirement_document_versions"
     )
     op.execute("DROP FUNCTION IF EXISTS reject_requirement_history_mutation()")
     op.execute(
