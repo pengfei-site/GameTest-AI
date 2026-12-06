@@ -13,7 +13,7 @@ import asyncio
 import os
 import subprocess
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import asyncpg
 
@@ -60,7 +60,7 @@ async def _drop_database(admin: asyncpg.Connection, database_name: str) -> None:
     await admin.execute(f'DROP DATABASE IF EXISTS "{database_name}"')
 
 
-async def _seed_legacy_deleted_project(database_name: str):
+async def _seed_legacy_deleted_project(database_name: str) -> UUID:
     connection = await asyncpg.connect(
         f"postgresql://gametest:gametest@localhost:5432/{database_name}"
     )
@@ -85,7 +85,9 @@ async def _seed_legacy_deleted_project(database_name: str):
         await connection.close()
 
 
-async def _verify_legacy_deleted_project_default(database_name: str, project_id) -> None:
+async def _verify_legacy_deleted_project_default(
+    database_name: str, project_id: UUID
+) -> None:
     connection = await asyncpg.connect(
         f"postgresql://gametest:gametest@localhost:5432/{database_name}"
     )
