@@ -3,6 +3,8 @@ on:
   push:
     branches:
       - feat/g8-slice-03-project-management
+permissions:
+  contents: write
 jobs:
   format:
     runs-on: ubuntu-latest
@@ -17,13 +19,14 @@ jobs:
       - name: Format Slice 03 files
         working-directory: frontend
         run: npx prettier --write src/App.tsx src/projectApi.ts src/ProjectsPage.tsx src/ProjectsPage.test.tsx src/styles.css
-      - name: Upload formatted files
-        uses: actions/upload-artifact@v4
-        with:
-          name: slice03-prettier-output
-          path: |
-            frontend/src/App.tsx
-            frontend/src/projectApi.ts
-            frontend/src/ProjectsPage.tsx
-            frontend/src/ProjectsPage.test.tsx
-            frontend/src/styles.css
+      - name: Commit formatting changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/src/App.tsx frontend/src/projectApi.ts frontend/src/ProjectsPage.tsx frontend/src/ProjectsPage.test.tsx frontend/src/styles.css
+          if git diff --cached --quiet; then
+            echo "No formatting changes."
+            exit 0
+          fi
+          git commit -m "style(frontend): apply Prettier to Slice 03"
+          git push
