@@ -428,7 +428,10 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     PromptTemplate(
                         id=g7_template_id,
                         organization_id=None,
-                        code="default",
+                        # System-level prompt codes are globally unique. Give this
+                        # isolated integration-test template a per-run code rather
+                        # than colliding with the seeded system "default" template.
+                        code=f"g7-test-case-{suffix[:16]}",
                         name="G7 S7 TestCase Prompt",
                         business_type="test_case_generation",
                     ),
