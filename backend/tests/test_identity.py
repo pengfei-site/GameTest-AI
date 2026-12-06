@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from conftest import get_test_database_url
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -12,6 +11,8 @@ from app.identity.models import Membership, Organization, Role, User, UserSessio
 from app.identity.service import hash_password, verify_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
+
+from conftest import get_test_database_url
 
 
 def _settings() -> Settings:
