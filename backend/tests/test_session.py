@@ -14,6 +14,7 @@ from db_config import get_test_database_url
 
 TABLE_NAME = "pr01_session_rollback_probe"
 
+
 @pytest.mark.asyncio
 async def test_session_rolls_back_when_request_fails() -> None:
     """验证请求处理中发生异常时，数据库 Session 会回滚未提交的数据。"""
