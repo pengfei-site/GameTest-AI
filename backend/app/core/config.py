@@ -41,3 +41,8 @@ class Settings(BaseSettings):
     ai_worker_process_heartbeat_interval_seconds: float = Field(default=10.0, gt=1, le=60)
     ai_worker_process_heartbeat_stale_seconds: int = Field(default=45, ge=5, le=600)
     ai_metrics_token: SecretStr | None = Field(default=None, min_length=32)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]  # Values are supplied by the configured environment sources.
