@@ -10,7 +10,6 @@ from sqlalchemy.exc import TimeoutError as SQLAlchemyPoolTimeout
 
 from app.core.config import Settings
 from app.infrastructure.db.session import create_engine
-
 from db_config import get_test_database_url
 
 
