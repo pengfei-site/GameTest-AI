@@ -51,6 +51,7 @@ def _percentile(values: list[float], percentile: float) -> float | None:
     index = min(len(ordered) - 1, math.ceil(percentile * len(ordered)) - 1)
     return round(ordered[index], 3)
 
+
 def _settings() -> Settings:
     return Settings(
         app_env="test",
@@ -61,6 +62,7 @@ def _settings() -> Settings:
         ),
     )
 
+
 def _docker(*args: str, check: bool = True, timeout: int = 60) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["docker", *args],
@@ -70,13 +72,16 @@ def _docker(*args: str, check: bool = True, timeout: int = 60) -> subprocess.Com
         timeout=timeout,
     )
 
+
 def _container_running(container_name: str) -> bool:
     result = _docker("inspect", "--format", "{{.State.Running}}", container_name, check=False)
     return result.returncode == 0 and result.stdout.strip() == "true"
 
+
 def _container_logs(container_name: str) -> str:
     result = _docker("logs", "--tail", "100", container_name, check=False, timeout=20)
     return result.stdout + result.stderr
+
 
 def _worker_env(
     *,
@@ -101,6 +106,7 @@ def _worker_env(
         "AI_WORKER_MAX_ATTEMPTS": "3",
     }
     return [item for key, value in values.items() for item in ("--env", f"{key}={value}")]
+
 
 def _start_worker(
     *,
@@ -147,6 +153,7 @@ def _start_worker(
         "exec('while True: hashlib.sha256(buf[:4096]).digest()')"
     )
     _docker("exec", "-d", container_name, "python", "-c", pressure_code)
+
 
 @pytest.mark.asyncio
 async def test_multi_process_multi_container_worker_soak() -> None:

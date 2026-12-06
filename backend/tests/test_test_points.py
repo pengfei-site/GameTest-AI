@@ -28,6 +28,7 @@ def _settings() -> Settings:
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
 
+
 @pytest.mark.asyncio
 async def test_pending_question_rejects_test_point_generation_without_side_effects() -> None:
     """待确认问题必须由 Service 门禁阻断，且不创建批次、任务、Outbox 或幂等记录。"""

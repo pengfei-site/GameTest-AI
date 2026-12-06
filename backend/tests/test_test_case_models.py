@@ -18,6 +18,7 @@ def _settings() -> Settings:
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
 
+
 def test_g7_metadata_registers_all_five_p0_tables_and_composite_keys() -> None:
     """G7 五张 P0 表必须注册到 Alembic metadata，并声明冻结的复合约束。"""
     expected_tables = {
@@ -53,6 +54,7 @@ def test_g7_metadata_registers_all_five_p0_tables_and_composite_keys() -> None:
     version = Base.metadata.tables["test_case_versions"]
     version_constraints = {constraint.name: constraint for constraint in version.constraints}
     assert "uq_test_case_versions_scope" in version_constraints
+
 
 async def test_g7_postgresql_migration_installs_source_constraints_and_guards() -> None:
     """PostgreSQL 必须真实安装 G7 来源复合约束、延迟版本外键和不可变保护触发器。"""
@@ -120,6 +122,7 @@ async def test_g7_postgresql_migration_installs_source_constraints_and_guards() 
             assert set(trigger_names).issubset(installed_triggers)
     finally:
         await engine.dispose()
+
 
 async def test_db14_legacy_preflight_accepts_valid_rows_and_rejects_mismatched_history() -> None:
     """真实 PostgreSQL 验证 DB-14 历史来源链 preflight 的成功与拒绝分支。"""

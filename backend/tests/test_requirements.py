@@ -47,6 +47,7 @@ def _settings() -> Settings:
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
 
+
 @pytest.mark.asyncio
 async def test_requirement_versions_analysis_isolation_and_append_only_clarification() -> None:
     """验证需求文档版本隔离、分析结果绑定指定版本，以及澄清事件只追加不覆盖。"""
@@ -529,6 +530,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
+
 
 @pytest.mark.asyncio
 async def test_requirement_api_document_analysis_and_clarification_flow() -> None:

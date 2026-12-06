@@ -25,6 +25,7 @@ def _settings(*, metrics_token: str | None = None) -> Settings:
         ai_metrics_token=metrics_token,
     )
 
+
 @pytest.mark.asyncio
 async def test_metrics_endpoint_requires_a_configured_scrape_token() -> None:
     """验证内部 Prometheus 指标端点在未配置或 Token 不匹配时拒绝访问。"""
@@ -48,6 +49,7 @@ async def test_metrics_endpoint_requires_a_configured_scrape_token() -> None:
         )
         assert missing.status_code == 403
         assert invalid.status_code == 403
+
 
 @pytest.mark.asyncio
 async def test_worker_process_heartbeat_is_persisted_and_exported() -> None:
@@ -85,6 +87,7 @@ async def test_worker_process_heartbeat_is_persisted_and_exported() -> None:
         if not heartbeat_task.done():
             await heartbeat_task
         await engine.dispose()
+
 
 @pytest.mark.asyncio
 async def test_sigkill_leaves_worker_heartbeat_stale_and_exported_down() -> None:

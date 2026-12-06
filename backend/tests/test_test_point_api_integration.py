@@ -97,6 +97,7 @@ def _settings() -> Settings:
         ai_secret_encryption_key=base64.b64encode(bytes(range(32))).decode("ascii"),
     )
 
+
 @pytest.mark.asyncio
 async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow() -> None:
     """验证 PostgreSQL HTTP/G6 契约、G7 Validator 聚合与专属 Worker Runtime 全链路。"""

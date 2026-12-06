@@ -48,6 +48,7 @@ def _settings() -> Settings:
         ),
     )
 
+
 def _run_docker(*args: str, timeout: int = 60) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["docker", *args],
@@ -56,6 +57,7 @@ def _run_docker(*args: str, timeout: int = 60) -> subprocess.CompletedProcess[st
         text=True,
         timeout=timeout,
     )
+
 
 def _worker_env(
     *,
@@ -80,6 +82,7 @@ def _worker_env(
         "AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS": "2",
     }
     return [argument for key, value in values.items() for argument in ("--env", f"{key}={value}")]
+
 
 def _run_dispatcher_container(
     *,
@@ -139,6 +142,7 @@ def _run_dispatcher_container(
         timeout=30,
         check=False,
     )
+
 
 @pytest.mark.asyncio
 async def test_docker_worker_container_restart_recovers_expired_attempt() -> None:
