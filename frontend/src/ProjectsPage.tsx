@@ -166,18 +166,19 @@ export function ProjectDetailPage() {
   const { projectId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const activeOrganizationId = useAuthStore((state) => state.activeOrganizationId);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const projectQuery = useQuery({
-    queryKey: ["project", projectId],
+    queryKey: ["project", activeOrganizationId, projectId],
     queryFn: () => getProject(projectId),
-    enabled: Boolean(projectId),
+    enabled: Boolean(projectId && activeOrganizationId),
   });
   const updateMutation = useMutation({
     mutationFn: (input: { name?: string; description?: string | null; status?: "active" | "archived" }) => updateProject(projectId, input),
     onSuccess: async (response) => {
-      queryClient.setQueryData(["project", projectId], response);
+      queryClient.setQueryData(["project", activeOrganizationId, projectId], response);
       await queryClient.invalidateQueries({ queryKey: ["projects"] });
       setEditing(false);
     },
