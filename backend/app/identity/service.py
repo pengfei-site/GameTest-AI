@@ -46,6 +46,7 @@ def issue_access_token(settings: Settings, user_id: UUID, session_id: UUID) -> t
     claims = {
         "sub": str(user_id),
         "sid": str(session_id),
+        "jti": uuid4().hex,
         "iat": now,
         "exp": expires_at,
         "iss": settings.auth_jwt_issuer,
