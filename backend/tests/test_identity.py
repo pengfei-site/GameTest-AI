@@ -58,7 +58,23 @@ async def test_login_me_and_logout_revoke_session() -> None:
                 )
                 assert login.status_code == 200
                 token = login.json()["data"]["access_token"]
-                headers = {"Authorization": f"Bearer {token}"}
+                old_refresh = client.cookies.get("gt_refresh")
+                assert old_refresh
+                cookie_header = login.headers.get("set-cookie", "").lower()
+                assert "httponly" in cookie_header
+                assert "samesite=strict" in cookie_header
+
+                refreshed = await client.post("/api/v1/auth/refresh")
+                assert refreshed.status_code == 200
+                refreshed_token = refreshed.json()["data"]["access_token"]
+                assert refreshed_token != token
+                headers = {"Authorization": f"Bearer {refreshed_token}"}
+
+                replay = await client.post(
+                    "/api/v1/auth/refresh", cookies={"gt_refresh": old_refresh}
+                )
+                assert replay.status_code == 401
+
                 me = await client.get("/api/v1/me", headers=headers)
                 assert me.status_code == 200
                 assert me.json()["data"]["id"] == str(user.id)
