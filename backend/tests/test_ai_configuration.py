@@ -3,7 +3,6 @@ import base64
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-
 import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
@@ -39,7 +38,6 @@ from app.main import create_app
 
 from conftest import get_test_database_url
 
-
 def _settings() -> Settings:
     return Settings(
         app_env="test",
@@ -48,7 +46,6 @@ def _settings() -> Settings:
         ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         ai_secret_encryption_key_version="test-v1",
     )
-
 
 def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
     """验证 Provider endpoint 仅允许安全的 HTTP(S) 地址，并拒绝 URL 内嵌账号或密码。"""
@@ -67,7 +64,6 @@ def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> No
             credentials={"api_key": "secret"},
         )
 
-
 def test_ai_configuration_routes_are_registered() -> None:
     """验证 Provider、Model 和 Prompt Template 配置 API 路由均已注册。"""
     app = create_app(_settings())
@@ -82,7 +78,6 @@ def test_ai_configuration_routes_are_registered() -> None:
     assert "/api/v1/organizations/{org_id}/prompts" in paths
     assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}" in paths
     assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}/versions" in paths
-
 
 @pytest.mark.asyncio
 async def test_provider_model_and_prompt_configuration_service() -> None:
@@ -363,7 +358,6 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             )
     finally:
         await engine.dispose()
-
 
 @pytest.mark.asyncio
 async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope() -> None:
