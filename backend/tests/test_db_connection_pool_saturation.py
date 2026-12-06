@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from conftest import get_test_database_url
 
 import asyncio
 import os
@@ -13,6 +12,8 @@ from sqlalchemy.exc import TimeoutError as SQLAlchemyPoolTimeout
 from app.core.config import Settings
 from app.infrastructure.db.session import create_engine
 
+
+from conftest import get_test_database_url
 
 @pytest.mark.asyncio
 async def test_postgres_connection_pool_saturation_times_out_and_recovers() -> None:
