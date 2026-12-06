@@ -64,6 +64,7 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
     outsider = await _user(factory, f"pr03-outsider-{uuid4().hex}@example.com")
     organization_id = None
     project_id = None
+    archived_project_id = None
     try:
         app = create_app(settings)
         async with app.router.lifespan_context(app):
@@ -179,10 +180,51 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                     assert restored_record.deleted_at is None
                     assert restored_record.status == "active"
                     assert restored_record.deleted_previous_status is None
+
+                archived_create = await client.post(
+                    f"/api/v1/organizations/{organization_id}/projects",
+                    headers=owner_headers,
+                    json={"name": "Archived Lifecycle", "key": "ARCHIVED"},
+                )
+                assert archived_create.status_code == 201
+                archived_project_id = archived_create.json()["data"]["id"]
+
+                archived_update = await client.patch(
+                    f"/api/v1/projects/{archived_project_id}",
+                    headers=owner_headers,
+                    json={"status": "archived"},
+                )
+                assert archived_update.status_code == 200
+                assert archived_update.json()["data"]["status"] == "archived"
+
+                archived_delete = await client.delete(
+                    f"/api/v1/projects/{archived_project_id}", headers=owner_headers
+                )
+                assert archived_delete.status_code == 204
+
+                archived_restore = await client.post(
+                    f"/api/v1/projects/{archived_project_id}/restore",
+                    headers=owner_headers,
+                )
+                assert archived_restore.status_code == 200
+                assert archived_restore.json()["data"]["status"] == "archived"
+                assert archived_restore.json()["data"]["deleted_at"] is None
+                assert archived_restore.json()["data"]["deleted_previous_status"] is None
+
+                async with factory() as session:
+                    archived_record = await session.get(Project, archived_project_id)
+                    assert archived_record is not None
+                    assert archived_record.deleted_at is None
+                    assert archived_record.status == "archived"
+                    assert archived_record.deleted_previous_status is None
     finally:
         async with factory() as session:
             if project_id is not None:
                 await session.execute(delete(Project).where(Project.id == project_id))
+            if archived_project_id is not None:
+                await session.execute(
+                    delete(Project).where(Project.id == archived_project_id)
+                )
             if organization_id is not None:
                 await session.execute(
                     delete(Membership).where(Membership.organization_id == organization_id)
