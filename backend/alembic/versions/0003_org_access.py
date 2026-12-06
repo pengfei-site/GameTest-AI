@@ -3,16 +3,17 @@
 Revision ID: 0003_org_access
 Revises: 0002_identity
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 from uuid import uuid4
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0003_org_access"
-down_revision: Union[str, None] = "0002_identity"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "0002_identity"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 PERMISSIONS = [
     ("organization.read", "Read organization"), ("organization.update", "Update organization"),

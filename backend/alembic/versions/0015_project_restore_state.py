@@ -10,15 +10,16 @@ be reconstructed. Set their restore state to 'active' as the documented fallback
 New soft deletes record the exact pre-delete status.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0015_project_restore_state"
-down_revision: Union[str, None] = "0014_test_cases"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "0014_test_cases"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

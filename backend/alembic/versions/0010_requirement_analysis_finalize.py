@@ -4,14 +4,14 @@ Revision ID: 0010_req_analysis_finalize
 Revises: 0009_ai_config_permissions
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "0010_req_analysis_finalize"
-down_revision: Union[str, None] = "0009_ai_config_permissions"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, None] = None
+down_revision: str | None = "0009_ai_config_permissions"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | None = None
 
 
 def upgrade() -> None:
