@@ -129,29 +129,29 @@ describe("API client", () => {
   it(
     "refreshes once after an expired access token and retries the API request",
     async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ detail: "expired" }), { status: 401 }),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({ data: { access_token: "rotated-access-token" } }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ data: { id: "user-1" } }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
-    vi.stubGlobal("fetch", fetchMock);
-    setAccessToken("expired-access-token");
-    await expect(apiRequest("/me")).resolves.toMatchObject({
-      data: { id: "user-1" },
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ detail: "expired" }), { status: 401 }),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ data: { access_token: "rotated-access-token" } }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ data: { id: "user-1" } }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      vi.stubGlobal("fetch", fetchMock);
+      setAccessToken("expired-access-token");
+      await expect(apiRequest("/me")).resolves.toMatchObject({
+        data: { id: "user-1" },
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
       expect(
         new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get("Authorization"),
       ).toBe("Bearer rotated-access-token");
