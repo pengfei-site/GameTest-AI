@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiRequest } from "./api";
-import { setAccessToken } from "./authToken";
+import { ApiError, apiRequest, restoreSession } from "./api";
+import { getAccessToken, setAccessToken } from "./authToken";
 
 afterEach(() => {
   vi.unstubAllGlobals();
