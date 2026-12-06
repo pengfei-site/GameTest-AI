@@ -1,14 +1,16 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import { LoginPage } from "./LoginPage";
 import { useAuthStore } from "./authStore";
-import {
-  getCurrentUser,
-  listMyOrganizations,
-  login,
-} from "./identity";
+import { getCurrentUser, listMyOrganizations, login } from "./identity";
 
 vi.mock("./identity", () => ({
   login: vi.fn(),
@@ -107,7 +109,9 @@ describe("Identity login", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "登录" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("邮箱或密码错误");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "邮箱或密码错误",
+    );
     expect(useAuthStore.getState().accessToken).toBeNull();
   });
 
