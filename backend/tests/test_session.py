@@ -1,5 +1,7 @@
 from typing import Annotated
 
+from conftest import get_test_database_url
+
 import pytest
 from fastapi import Depends
 from httpx import ASGITransport, AsyncClient
@@ -18,7 +20,7 @@ async def test_session_rolls_back_when_request_fails() -> None:
     """验证请求处理中发生异常时，数据库 Session 会回滚未提交的数据。"""
     settings = Settings(
         app_env="test",
-        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
     engine = create_engine(settings)
