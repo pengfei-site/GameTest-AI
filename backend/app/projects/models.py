@@ -23,6 +23,10 @@ class Project(Base):
         UniqueConstraint("organization_id", "id", name="uq_projects_org_id"),
         UniqueConstraint("organization_id", "key", name="uq_projects_org_key"),
         CheckConstraint("status IN ('active', 'archived')", name="status"),
+        CheckConstraint(
+            "deleted_previous_status IS NULL OR deleted_previous_status IN ('active', 'archived')",
+            name="ck_projects_deleted_previous_status",
+        ),
         Index("ix_projects_org_status", "organization_id", "status"),
     )
 
