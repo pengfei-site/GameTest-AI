@@ -100,12 +100,20 @@ describe("API client", () => {
   });
 
   it("restores a session from the HttpOnly refresh cookie", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ data: { access_token: "restored-access-token" } }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: { access_token: "restored-access-token" } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { id: "user-1" } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
     vi.stubGlobal("fetch", fetchMock);
     expect(await restoreSession()).toBe(true);
     expect(fetchMock).toHaveBeenCalledWith(
