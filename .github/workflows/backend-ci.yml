@@ -131,6 +131,8 @@ jobs:
       - name: Unit and API smoke tests
         run: uv run pytest
       - name: DB-14 non-empty PostgreSQL migration matrix
+        env:
+          DB14_SOURCE_DATABASE: gametest_ai_test
         run: uv run python scripts/verify_db14_migration_matrix.py
       - name: Build backend image for Docker Worker recovery E2E
         run: docker build --tag gametest-ai-worker-e2e:ci --file Dockerfile .
