@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiRequest, restoreSession } from "./api";
 import { getAccessToken, setAccessToken } from "./authToken";
+import { useAuthStore } from "./authStore";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  useAuthStore.getState().clear();
   setAccessToken(null);
 });
 
