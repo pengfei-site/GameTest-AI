@@ -47,6 +47,7 @@ def _settings() -> Settings:
         ai_secret_encryption_key_version="test-v1",
     )
 
+
 def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
     """验证 Provider endpoint 仅允许安全的 HTTP(S) 地址，并拒绝 URL 内嵌账号或密码。"""
     with pytest.raises(ValidationError):
@@ -64,6 +65,7 @@ def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> No
             credentials={"api_key": "secret"},
         )
 
+
 def test_ai_configuration_routes_are_registered() -> None:
     """验证 Provider、Model 和 Prompt Template 配置 API 路由均已注册。"""
     app = create_app(_settings())
@@ -78,6 +80,7 @@ def test_ai_configuration_routes_are_registered() -> None:
     assert "/api/v1/organizations/{org_id}/prompts" in paths
     assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}" in paths
     assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}/versions" in paths
+
 
 @pytest.mark.asyncio
 async def test_provider_model_and_prompt_configuration_service() -> None:
@@ -138,14 +141,9 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 )
 
             old_key = base64.b64decode(settings.ai_secret_encryption_key.get_secret_value())
-            rotation_key_versions = {
-                "v1",
-                secret_store.active_key_version,
-                AESGCMSecretStore.key_version(provider.credential_secret_ref),
-            }
             rotation_store = AESGCMSecretStore(
                 keys={
-                    **{version: old_key for version in rotation_key_versions},
+                    AESGCMSecretStore.key_version(provider.credential_secret_ref): old_key,
                     "test-v2": bytes(range(1, 33)),
                 },
                 active_key_version="test-v2",
@@ -371,6 +369,8 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             )
     finally:
         await engine.dispose()
+
+
 
 @pytest.mark.asyncio
 async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope() -> None:
