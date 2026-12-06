@@ -89,9 +89,7 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                 second_organization_id = uuid4()
                 async with factory() as session:
                     owner_role_result = await session.execute(
-                        select(Role).where(
-                            Role.code == "owner", Role.organization_id.is_(None)
-                        )
+                        select(Role).where(Role.code == "owner", Role.organization_id.is_(None))
                     )
                     owner_role = owner_role_result.scalar_one()
                     session.add(
@@ -101,6 +99,7 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                             slug=f"pr03-second-{uuid4().hex[:12]}",
                         )
                     )
+                    await session.flush()
                     session.add(
                         Membership(
                             organization_id=second_organization_id,
@@ -265,23 +264,17 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                 await session.execute(delete(Project).where(Project.id == archived_project_id))
             if organization_id is not None:
                 await session.execute(
-                    delete(Membership).where(
-                        Membership.organization_id == organization_id
-                    )
+                    delete(Membership).where(Membership.organization_id == organization_id)
                 )
                 await session.execute(
                     delete(Organization).where(Organization.id == organization_id)
                 )
             if second_organization_id is not None:
                 await session.execute(
-                    delete(Membership).where(
-                        Membership.organization_id == second_organization_id
-                    )
+                    delete(Membership).where(Membership.organization_id == second_organization_id)
                 )
                 await session.execute(
-                    delete(Organization).where(
-                        Organization.id == second_organization_id
-                    )
+                    delete(Organization).where(Organization.id == second_organization_id)
                 )
             await session.execute(
                 delete(UserSession).where(UserSession.user_id.in_([owner.id, outsider.id]))
