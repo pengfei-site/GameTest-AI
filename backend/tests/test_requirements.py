@@ -2,7 +2,6 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from conftest import get_test_database_url
 
 import pytest
 from fastapi import HTTPException
@@ -39,6 +38,8 @@ from app.requirements.models import (
     RequirementQuestion,
 )
 from app.requirements.service import RequirementService
+
+from conftest import get_test_database_url
 
 
 def _settings() -> Settings:
