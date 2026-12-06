@@ -1,0 +1,68 @@
+import { apiRequest } from "./api";
+
+export type ApiEnvelope<T> = {
+  data: T;
+  meta: { request_id: string; page?: number; page_size?: number; total?: number };
+};
+
+export type Project = {
+  id: string;
+  organization_id: string;
+  name: string;
+  key: string;
+  description: string | null;
+  status: "active" | "archived";
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProjectInput = {
+  name: string;
+  key: string;
+  description?: string | null;
+};
+
+export type ProjectUpdate = {
+  name?: string;
+  description?: string | null;
+  status?: "active" | "archived";
+};
+
+export async function listProjects(
+  organizationId: string,
+  page = 1,
+  pageSize = 20,
+) {
+  return apiRequest<ApiEnvelope<Project[]>>(
+    `/organizations/${organizationId}/projects?page=${page}&page_size=${pageSize}`,
+  );
+}
+
+export async function createProject(
+  organizationId: string,
+  input: ProjectInput,
+) {
+  return apiRequest<ApiEnvelope<Project>>(
+    `/organizations/${organizationId}/projects`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
+export async function getProject(projectId: string) {
+  return apiRequest<ApiEnvelope<Project>>(`/projects/${projectId}`);
+}
+
+export async function updateProject(
+  projectId: string,
+  input: ProjectUpdate,
+) {
+  return apiRequest<ApiEnvelope<Project>>(`/projects/${projectId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteProject(projectId: string) {
+  return apiRequest<void>(`/projects/${projectId}`, { method: "DELETE" });
+}
