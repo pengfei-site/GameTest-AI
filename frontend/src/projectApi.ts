@@ -2,7 +2,12 @@ import { apiRequest } from "./api";
 
 export type ApiEnvelope<T> = {
   data: T;
-  meta: { request_id: string; page?: number; page_size?: number; total?: number };
+  meta: {
+    request_id: string;
+    page?: number;
+    page_size?: number;
+    total?: number;
+  };
 };
 
 export type Project = {
