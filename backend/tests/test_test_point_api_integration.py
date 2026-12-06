@@ -2039,8 +2039,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         json={},
                     )
                     assert g7_api_response.status_code == 202, (
-                        f"Expected 202, got {g7_api_response.status_code}: "
-                        f"{g7_api_response.text}"
+                        f"Expected 202, got {g7_api_response.status_code}: {g7_api_response.text}"
                     )
                     g7_api_data = g7_api_response.json()["data"]
                     assert g7_api_data["resource_type"] == "test_case_generation_batch"
