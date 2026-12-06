@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -112,6 +112,42 @@ async def test_login_me_and_logout_revoke_session() -> None:
         async with factory() as session:
             await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
             await session.execute(delete(Membership).where(Membership.user_id == user.id))
+            await session.execute(delete(User).where(User.id == user.id))
+            await session.commit()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_expired_refresh_session_cannot_be_restored() -> None:
+    """验证超过 Refresh Session 有效期后不能恢复登录。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    user = await _create_user(factory, f"pr02-expired-{uuid4().hex}@example.com")
+    try:
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={"email": user.email_normalized, "password": "Correct-Horse-Battery-12!"},
+                )
+                assert login.status_code == 200
+                async with factory() as session:
+                    user_session = await session.scalar(
+                        select(UserSession).where(UserSession.user_id == user.id)
+                    )
+                    assert user_session is not None
+                    user_session.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+                    await session.commit()
+
+                restored = await client.post("/api/v1/auth/refresh")
+                assert restored.status_code == 401
+    finally:
+        async with factory() as session:
+            await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
