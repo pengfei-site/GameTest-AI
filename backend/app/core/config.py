@@ -24,7 +24,8 @@ class Settings(BaseSettings):
     auth_jwt_secret: SecretStr
     auth_jwt_issuer: str = "gametest-ai"
     auth_jwt_audience: str = "gametest-ai-api"
-    auth_access_token_ttl_minutes: int = Field(default=30, ge=5, le=1440)
+    auth_access_token_ttl_minutes: int = Field(default=30, ge=1, le=1440)
+    auth_refresh_token_ttl_days: int = Field(default=7, ge=1, le=90)
     file_storage_local_root: Path = Path("./var/files")
     file_deleted_retention_days: int = Field(default=7, ge=1, le=3650)
     ai_secret_encryption_key: SecretStr | None = None
@@ -39,8 +40,3 @@ class Settings(BaseSettings):
     ai_worker_process_heartbeat_interval_seconds: float = Field(default=10.0, gt=1, le=60)
     ai_worker_process_heartbeat_stale_seconds: int = Field(default=45, ge=5, le=600)
     ai_metrics_token: SecretStr | None = Field(default=None, min_length=32)
-
-
-@lru_cache
-def get_settings() -> Settings:
-    return Settings()  # type: ignore[call-arg]  # Values are supplied by the configured environment sources.
