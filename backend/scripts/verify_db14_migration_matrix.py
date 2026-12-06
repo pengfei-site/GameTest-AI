@@ -19,7 +19,7 @@ import asyncpg
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ADMIN_DSN = "postgresql://gametest:gametest@localhost:5432/postgres"
-SOURCE_DATABASE = "gametest_ai"
+SOURCE_DATABASE = os.environ.get("DB14_SOURCE_DATABASE", "gametest_ai")
 REVISION_0013 = "0013_test_points"
 
 
