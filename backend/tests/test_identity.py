@@ -65,6 +65,11 @@ async def test_login_me_and_logout_revoke_session() -> None:
                 cookie_header = login.headers.get("set-cookie", "").lower()
                 assert "httponly" in cookie_header
                 assert "samesite=strict" in cookie_header
+                cross_origin = await client.post(
+                    "/api/v1/auth/refresh",
+                    headers={"Origin": "https://attacker.example"},
+                )
+                assert cross_origin.status_code == 403
 
                 refreshed = await client.post("/api/v1/auth/refresh")
                 assert refreshed.status_code == 200
@@ -85,7 +90,10 @@ async def test_login_me_and_logout_revoke_session() -> None:
                 assert me.status_code == 200
                 assert me.json()["data"]["id"] == str(user.id)
 
-                logout = await client.post("/api/v1/auth/logout", headers=headers)
+                logout = await client.post(
+                    "/api/v1/auth/logout",
+                    headers={"Authorization": f"Bearer {token}"},
+                )
                 assert logout.status_code == 204
                 assert "gt_refresh=" in logout.headers.get("set-cookie", "")
                 assert "max-age=0" in logout.headers.get("set-cookie", "").lower()
