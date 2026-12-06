@@ -130,6 +130,8 @@ describe("project management pages", () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
     const updateCall = fetchMock.mock.calls[1];
+    expect(updateCall).toBeDefined();
+    if (!updateCall) throw new Error("Expected project update request");
     expect(updateCall[0]).toContain(`/projects/${projectId}`);
     expect(updateCall[1]?.method).toBe("PATCH");
     expect(JSON.parse(String(updateCall[1]?.body))).toEqual({ status: "archived" });
