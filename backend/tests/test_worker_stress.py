@@ -29,6 +29,7 @@ from app.infrastructure.db.session import create_engine, create_session_factory
 
 from db_config import get_test_database_url
 
+
 @pytest.mark.asyncio
 async def test_multi_worker_concurrent_claim_soak() -> None:
     """验证 12 个独立 Worker 连续 120 轮并发领取与完成任务，且不丢失或重复创建 Attempt。"""
