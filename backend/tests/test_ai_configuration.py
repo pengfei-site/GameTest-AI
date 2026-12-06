@@ -138,8 +138,16 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 )
 
             old_key = base64.b64decode(settings.ai_secret_encryption_key.get_secret_value())
+            rotation_key_versions = {
+                "v1",
+                secret_store.active_key_version,
+                AESGCMSecretStore.key_version(provider.credential_secret_ref),
+            }
             rotation_store = AESGCMSecretStore(
-                keys={AESGCMSecretStore.key_version(provider.credential_secret_ref): old_key, "test-v2": bytes(range(1, 33))},
+                keys={
+                    **{version: old_key for version in rotation_key_versions},
+                    "test-v2": bytes(range(1, 33)),
+                },
                 active_key_version="test-v2",
             )
             rotated_count = await rotate_provider_credentials(factory, rotation_store, batch_size=1)
