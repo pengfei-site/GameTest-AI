@@ -65,6 +65,11 @@ def _cookie_secure(settings: Settings) -> bool:
     return settings.app_env in {"staging", "production"}
 
 
+def _set_auth_response_headers(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+
+
 def _set_refresh_cookie(
     response: Response, refresh_token: str, expires_at: datetime, settings: Settings
 ) -> None:
@@ -73,7 +78,7 @@ def _set_refresh_cookie(
         key=REFRESH_COOKIE,
         value=refresh_token,
         max_age=max_age,
-        expires=max_age,
+        expires=expires_at,
         path=REFRESH_COOKIE_PATH,
         secure=_cookie_secure(settings),
         httponly=True,
@@ -152,6 +157,7 @@ async def login(
         session, settings
     ).login(str(payload.email), payload.password)
     _set_refresh_cookie(response, refresh_token, refresh_expires_at, settings)
+    _set_auth_response_headers(response)
     return {
         "data": {"access_token": token, "token_type": "bearer", "expires_at": expires_at},
         "meta": _meta(request),
@@ -173,6 +179,7 @@ async def refresh(
         session, settings
     ).refresh(refresh_token)
     _set_refresh_cookie(response, new_refresh_token, refresh_expires_at, settings)
+    _set_auth_response_headers(response)
     return {
         "data": {"access_token": token, "token_type": "bearer", "expires_at": expires_at},
         "meta": _meta(request),
@@ -210,6 +217,7 @@ async def logout(
             ):
                 await auth_service.logout(session_id)
     _clear_refresh_cookie(response, settings)
+    _set_auth_response_headers(response)
 
 
 @router.get("/me")
