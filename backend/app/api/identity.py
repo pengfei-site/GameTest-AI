@@ -181,13 +181,34 @@ async def refresh(
 
 @router.post("/auth/logout", status_code=204)
 async def logout(
+    request: Request,
     response: Response,
-    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> None:
-    await AuthService(session, settings).logout(principal.session.id)
+    _require_same_origin(request)
+    refresh_token = request.cookies.get(REFRESH_COOKIE)
+    auth_service = AuthService(session, settings)
+    if refresh_token:
+        await auth_service.logout_by_refresh_token(refresh_token)
+    elif credentials is not None and credentials.scheme.lower() == "bearer":
+        try:
+            user_id, session_id = decode_access_token(settings, credentials.credentials)
+        except (jwt.InvalidTokenError, ValueError, KeyError):
+            user_id = session_id = None
+        if user_id is not None and session_id is not None:
+            user_session = await IdentityRepository(session).session_by_id(session_id)
+            if (
+                user_session is not None
+                and user_session.user_id == user_id
+                and user_session.revoked_at is None
+                and user_session.expires_at > datetime.now(UTC)
+                and user_session.token_hash == token_digest(credentials.credentials)
+            ):
+                await auth_service.logout(session_id)
     _clear_refresh_cookie(response, settings)
+
 
 
 @router.get("/me")
