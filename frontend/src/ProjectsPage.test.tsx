@@ -333,5 +333,6 @@ describe("project management pages", () => {
       expect(restoreCall).toBeDefined();
       expect(restoreCall?.[0]).toContain(`/projects/${projectId}/restore`);
     });
+    expect(await screen.findByText("没有已删除项目")).toBeInTheDocument();
   });
 });
