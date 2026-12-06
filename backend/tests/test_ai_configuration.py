@@ -36,7 +36,7 @@ from app.identity.service import OrganizationService, hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
 
-from conftest import get_test_database_url
+from db_config import get_test_database_url
 
 def _settings() -> Settings:
     return Settings(
