@@ -1306,6 +1306,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 assert cross_project_edit.status_code == 404
 
+                # Exercise real Outbox, Dispatcher, Worker, Executor and ResultWriter.
+                result_writer = _TestPointTaskResultWriterRouter()
+                dispatcher = OutboxDispatcher(
+                    factory,
+                    PostgresNotifyPublisher(factory),
+                    result_writer=result_writer,
+                )
                 # Capture the real queue position before dispatch; do not mutate or drain the database.
                 async with factory() as session:
                     target_outbox = await session.scalar(
@@ -1349,7 +1356,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             ),
                         )
                     )
-                    print("\\n========== OUTBOX DIAGNOSTICS ==========")
+                    print("\n========== OUTBOX DIAGNOSTICS ==========")
                     print("target_task_id:", generated_task_uuid)
                     print("target_event_id:", target_outbox.id)
                     print("target_status:", target_outbox.status)
@@ -1359,15 +1366,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     print("status_counts:", status_counts)
                     print("eligible_event_count:", eligible_count)
                     print("eligible_events_before_target:", earlier_count)
-                    print("========================================\\n")
+                    print("========================================\n")
 
-                # Exercise real Outbox, Dispatcher, Worker, Executor and ResultWriter.
-                result_writer = _TestPointTaskResultWriterRouter()
-                dispatcher = OutboxDispatcher(
-                    factory,
-                    PostgresNotifyPublisher(factory),
-                    result_writer=result_writer,
-                )
                 # The dedicated local test database can retain pending Outbox rows
                 # from an earlier interrupted run. Drain bounded batches until this
                 # test's own event is confirmed dispatched instead of assuming it is
