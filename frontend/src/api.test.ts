@@ -96,4 +96,63 @@ describe("API client", () => {
       message: "登录状态已失效",
     });
   });
+
+  it("restores a session from the HttpOnly refresh cookie", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ data: { access_token: "restored-access-token" } }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await restoreSession()).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/auth/refresh"),
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+    await apiRequest("/me");
+    expect(
+      new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("Authorization"),
+    ).toBe("Bearer restored-access-token");
+  });
+
+  it("refreshes once after an expired access token and retries the API request", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "expired" }), { status: 401 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: { access_token: "rotated-access-token" } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { id: "user-1" } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    setAccessToken("expired-access-token");
+    await expect(apiRequest("/me")).resolves.toMatchObject({
+      data: { id: "user-1" },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(
+      new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get("Authorization"),
+    ).toBe("Bearer rotated-access-token");
+  });
+
+  it("does not restore a session when the refresh cookie is rejected", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("{}", { status: 401 })),
+    );
+    setAccessToken("stale-token");
+    expect(await restoreSession()).toBe(false);
+    expect(getAccessToken()).toBeNull();
+  });
+
 });
