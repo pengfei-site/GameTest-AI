@@ -2232,7 +2232,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             **headers,
                             "Idempotency-Key": rollback_http_key,
                         },
-                        json={},
+                        json={"generation_profile": g7_generation_profile},
                     )
                     assert rollback_http_retry.status_code == 202
                     assert rollback_http_retry.json()["data"]["resource_id"] != str(
