@@ -9,7 +9,7 @@ from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.base import Base
 from app.infrastructure.db.session import create_engine
 
-from conftest import get_test_database_url
+from db_config import get_test_database_url
 
 def _settings() -> Settings:
     return Settings(
