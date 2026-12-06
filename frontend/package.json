@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty",
     "lint": "eslint .",
-    "format": "prettier --check --end-of-line crlf .",
+    "format": "prettier --check --end-of-line auto .",
     "test": "vitest run"
   },
   "dependencies": {
