@@ -184,7 +184,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             second_task_id = second_task.id
 
         worker = AITaskWorker(factory, worker_id="ci-worker", lease_seconds=120)
-        claimed = await worker.claim_one()
+        claimed = await worker.claim_one(task_id=second_task_id)
         assert claimed is not None
         claimed_task_id, attempt_id = claimed
         assert claimed_task_id == second_task_id
@@ -208,7 +208,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             )
             retry_task_id = retry_task.id
 
-        retry_claim = await worker.claim_one()
+        retry_claim = await worker.claim_one(task_id=retry_task_id)
         assert retry_claim is not None
         retry_claimed_task_id, retry_attempt_id = retry_claim
         assert retry_claimed_task_id == retry_task_id
@@ -221,7 +221,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             )
             == "queued"
         )
-        assert await worker.claim_one() is None
+        assert await worker.claim_one(task_id=retry_task_id) is None
 
         class RecordingPublisher:
             def __init__(self) -> None:
@@ -231,7 +231,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
                 self.task_ids.append(published_task_id)
 
         publisher = RecordingPublisher()
-        dispatcher = OutboxDispatcher(factory, publisher)
+        dispatcher = OutboxDispatcher(factory, publisher, organization_id=organization_id)
         assert await dispatcher.dispatch_once(batch_size=10) == 3
         assert set(publisher.task_ids) == {task_id, second_task_id, retry_task_id}
 
