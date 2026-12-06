@@ -1,0 +1,32 @@
+name: Slice 03 Formatter
+on:
+  push:
+    branches:
+      - feat/g8-slice-03-project-management
+permissions:
+  contents: write
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Format Slice 03 files
+        working-directory: frontend
+        run: npx prettier --write src/ProjectsPage.test.tsx
+      - name: Commit formatting changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/src/ProjectsPage.test.tsx
+          if git diff --cached --quiet; then
+            echo "No formatting changes."
+            exit 0
+          fi
+          git commit -m "style(test): format project lifecycle tests"
+          git push
