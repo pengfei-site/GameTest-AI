@@ -194,7 +194,13 @@ export function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
-              <Route element={<RequireAuth><Shell /></RequireAuth>}>
+              <Route
+                element={
+                  <RequireAuth>
+                    <Shell />
+                  </RequireAuth>
+                }
+              >
                 <Route index element={<Home />} />
                 <Route path="*" element={<NotFound />} />
               </Route>
