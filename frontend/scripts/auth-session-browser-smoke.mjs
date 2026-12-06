@@ -1,9 +1,10 @@
 import process from "node:process";
 import { URL } from "node:url";
-import { console } from "node:console";
+import { Console } from "node:console";
 
 import { chromium } from "playwright";
 
+const logger = new Console({ stdout: process.stdout, stderr: process.stderr });
 const baseUrl = process.env.AUTH_BROWSER_BASE_URL ?? "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext();
@@ -186,7 +187,7 @@ try {
   await page.getByRole("heading", { name: "登录工作台" }).waitFor();
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "登录工作台" }).waitFor();
-  console.log(
+  logger.log(
     JSON.stringify({
       result: "passed",
       reload_session_restore: true,
