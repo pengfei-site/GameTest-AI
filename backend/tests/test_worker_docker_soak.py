@@ -44,6 +44,7 @@ from app.requirements.service import RequirementService
 
 from db_config import get_test_database_url
 
+
 def _percentile(values: list[float], percentile: float) -> float | None:
     if not values:
         return None
