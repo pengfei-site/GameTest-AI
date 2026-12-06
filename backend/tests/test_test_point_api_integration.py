@@ -86,7 +86,6 @@ from app.test_points.models import (
 from app.test_points.result_writer import (
     TestPointTaskResultWriterRouter as _TestPointTaskResultWriterRouter,
 )
-
 from db_config import get_test_database_url
 
 
