@@ -212,7 +212,6 @@ async def logout(
     _clear_refresh_cookie(response, settings)
 
 
-
 @router.get("/me")
 async def get_me(
     request: Request,
