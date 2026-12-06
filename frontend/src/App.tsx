@@ -22,7 +22,14 @@ function Shell() {
   const selectOrganization = useAuthStore((s) => s.selectOrganization);
   const clearAuth = useAuthStore((s) => s.clear);
   async function handleLogout() {
-    try { await logout(); } finally { clearAuth(); navigate("/login", { replace: true }); }
+    try {
+      await logout();
+    } catch {
+      // Clear local credentials even when the remote session is already invalid.
+    } finally {
+      clearAuth();
+      navigate("/login", { replace: true });
+    }
   }
   return <div className="frame">
     <aside className="sidebar" aria-label="主导航">
