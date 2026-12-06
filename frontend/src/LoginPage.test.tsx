@@ -136,9 +136,7 @@ describe("Identity login", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "登录" }));
 
-    await waitFor(() =>
-      expect(useAuthStore.getState().accessToken).toBeNull(),
-    );
+    await waitFor(() => expect(useAuthStore.getState().accessToken).toBeNull());
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "登录状态已失效",
     );

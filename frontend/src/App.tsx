@@ -109,9 +109,7 @@ function Shell() {
               <select
                 aria-label="界面主题"
                 value={mode}
-                onChange={(event) =>
-                  setMode(event.target.value as ThemeMode)
-                }
+                onChange={(event) => setMode(event.target.value as ThemeMode)}
               >
                 <option value="system">跟随系统</option>
                 <option value="light">浅色</option>
@@ -153,10 +151,7 @@ function NotFound() {
   );
 }
 
-class Boundary extends Component<
-  { children: ReactNode },
-  { failed: boolean }
-> {
+class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {

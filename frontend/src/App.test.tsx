@@ -1,19 +1,16 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import { useAuthStore } from "./authStore";
 
 beforeEach(() => {
   useAuthStore.getState().setAccessToken("test-access-token");
-  useAuthStore.getState().setIdentity(
-    { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-    [],
-  );
+  useAuthStore
+    .getState()
+    .setIdentity(
+      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+      [],
+    );
 });
 
 afterEach(() => {
