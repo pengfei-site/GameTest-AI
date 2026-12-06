@@ -1314,7 +1314,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     PostgresNotifyPublisher(factory),
                     result_writer=result_writer,
                 )
-                # Capture the real queue position before dispatch; do not mutate or drain the database.
+                # Capture the real queue position before dispatch without mutating the database.
                 async with factory() as session:
                     target_outbox = await session.scalar(
                         select(OutboxEvent).where(OutboxEvent.task_id == generated_task_uuid)
