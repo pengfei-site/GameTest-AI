@@ -278,4 +278,58 @@ describe("project management pages", () => {
     expect(deleteCall?.[0]).toContain(`/projects/${projectId}`);
     expect(deleteCall?.[1]?.method).toBe("DELETE");
   });
+
+  it("lists deleted projects and restores them through the restore endpoint", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [],
+            meta: { request_id: "req-1", page: 1, page_size: 20, total: 0 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [project({ status: "archived", deleted_at: "2026-12-05T10:00:00Z" })],
+            meta: { request_id: "req-2" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: project({ status: "active", deleted_at: null }),
+            meta: { request_id: "req-3" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: [], meta: { request_id: "req-4" } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    renderPage("/projects");
+    await screen.findByText("当前组织还没有项目");
+    fireEvent.click(screen.getByRole("button", { name: "已删除项目" }));
+
+    expect(await screen.findByRole("heading", { name: "移动端重构" })).toBeInTheDocument();
+    expect(screen.getByText(/删除于/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "恢复项目" }));
+
+    await waitFor(() => {
+      const restoreCall = fetchMock.mock.calls.find(
+        (call) => call[1]?.method === "POST",
+      );
+      expect(restoreCall).toBeDefined();
+      expect(restoreCall?.[0]).toContain(`/projects/${projectId}/restore`);
+    });
+  });
 });
