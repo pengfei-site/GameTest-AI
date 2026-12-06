@@ -127,7 +127,7 @@ try {
 
   expireProjectsOnce = true;
   await page.getByRole("link", { name: /项目/ }).click();
-  await page.getByText(/项目/).first().waitFor();
+  await page.getByRole("heading", { name: "项目管理" }).waitFor();
   if (refreshCount < refreshCountBeforeReload + 2) {
     throw new Error("An expired access-token response did not trigger refresh and retry.");
   }
