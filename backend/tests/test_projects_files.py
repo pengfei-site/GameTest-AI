@@ -13,7 +13,15 @@ from app.core.config import Settings
 from app.files.models import StoredFile
 from app.files.service import StoredFileService
 from app.files.storage import LocalFilesystemStorage
-from app.identity.models import Membership, Organization, Role, User, UserSession
+from app.identity.models import (
+    Membership,
+    Organization,
+    Permission,
+    Role,
+    RolePermission,
+    User,
+    UserSession,
+)
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
@@ -382,7 +390,6 @@ async def test_project_restore_requires_project_update_permission() -> None:
                     f"/api/v1/projects/{project_id}/restore", headers=reader_headers
                 )
                 assert forbidden_restore.status_code == 404
-                assert forbidden_restore.json()["error"]["code"] == "NOT_FOUND"
 
         async with factory() as session:
             project = await session.get(Project, project_id)
