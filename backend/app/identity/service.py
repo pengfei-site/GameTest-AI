@@ -83,7 +83,9 @@ class IdentityRepository:
 
     async def session_by_refresh_hash(self, refresh_hash: str) -> UserSession | None:
         result = await self.session.execute(
-            select(UserSession).where(UserSession.refresh_token_hash == refresh_hash)
+            select(UserSession)
+            .where(UserSession.refresh_token_hash == refresh_hash)
+            .with_for_update()
         )
         return result.scalar_one_or_none()
 
