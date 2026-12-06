@@ -10,6 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
+from conftest import get_test_database_url
+
 import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
@@ -91,10 +93,7 @@ from app.test_points.result_writer import (
 def _settings() -> Settings:
     return Settings(
         app_env="test",
-        database_url=os.environ.get(
-            "DATABASE_URL",
-            "postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
-        ),
+        database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ai_secret_encryption_key=base64.b64encode(bytes(range(32))).decode("ascii"),
     )
