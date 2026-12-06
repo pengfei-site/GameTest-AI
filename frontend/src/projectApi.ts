@@ -62,10 +62,7 @@ export async function getProject(projectId: string) {
   return apiRequest<ApiEnvelope<Project>>(`/projects/${projectId}`);
 }
 
-export async function updateProject(
-  projectId: string,
-  input: ProjectUpdate,
-) {
+export async function updateProject(projectId: string, input: ProjectUpdate) {
   return apiRequest<ApiEnvelope<Project>>(`/projects/${projectId}`, {
     method: "PATCH",
     body: JSON.stringify(input),

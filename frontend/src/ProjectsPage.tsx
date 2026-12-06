@@ -127,7 +127,8 @@ export function ProjectsPage() {
               placeholder="例如：MOBILE_V2"
             />
             <small>
-              2–32 位，仅允许英文字母、数字、下划线和连字符；保存时统一转为大写。
+              2–32
+              位，仅允许英文字母、数字、下划线和连字符；保存时统一转为大写。
             </small>
           </label>
           <label>
@@ -466,14 +467,13 @@ export function ProjectDetailPage() {
             {errorMessage(deleteMutation.error)}
           </p>
         ) : null}
-        {deleteMutation.isPending ? (
-          <p role="status">正在删除项目…</p>
-        ) : null}
+        {deleteMutation.isPending ? <p role="status">正在删除项目…</p> : null}
       </div>
       <div className="project-panel upcoming-panel">
         <h2>项目工作区</h2>
         <p>
-          需求文档管理将在后续 Slice 中开放。当前切片仅交付项目基础信息与生命周期管理。
+          需求文档管理将在后续 Slice
+          中开放。当前切片仅交付项目基础信息与生命周期管理。
         </p>
       </div>
     </section>
