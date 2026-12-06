@@ -57,6 +57,7 @@ export function ProjectsPage() {
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["projects", organizationId] });
+      setPage(1);
       setName("");
       setKey("");
       setDescription("");
@@ -199,6 +200,7 @@ export function ProjectDetailPage() {
     setEditing(true);
   }
 
+  if (!activeOrganizationId) return <div className="project-panel empty-state"><h2>尚未选择组织</h2><p>请先选择组织，再查看项目详情。</p><Link to="/projects">返回项目列表</Link></div>;
   if (projectQuery.isPending) return <div className="project-panel" role="status">正在加载项目详情…</div>;
   if (projectQuery.isError) {
     return (
@@ -241,7 +243,7 @@ export function ProjectDetailPage() {
         {editing ? (
           <form className="project-form" onSubmit={(event) => {
             event.preventDefault();
-            updateMutation.mutate({ name: name.trim(), description: description.trim() || null });
+            updateMutation.mutate({ name: name.trim(), description: description.trim() });
           }}>
             <label>项目名称<input required minLength={1} maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label>
             <label>项目描述<textarea rows={4} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
