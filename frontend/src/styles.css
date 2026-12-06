@@ -324,7 +324,6 @@ header select {
   }
 }
 
-
 .primary-button,
 .secondary-button,
 .danger-button {
@@ -565,7 +564,9 @@ header select {
   font-size: 11px;
 }
 .upcoming-panel {
-  background: radial-gradient(circle at 100% 0%, var(--soft), transparent 45%), var(--surface);
+  background:
+    radial-gradient(circle at 100% 0%, var(--soft), transparent 45%),
+    var(--surface);
 }
 @media (max-width: 760px) {
   .page-heading,
