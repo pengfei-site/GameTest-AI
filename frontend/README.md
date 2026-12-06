@@ -17,7 +17,9 @@ cp .env.example .env.local
 npm run dev
 ```
 
-The app is served by Vite. Set `VITE_API_BASE_URL` in `.env.local` when the API is not exposed through the same-origin `/api/v1` reverse-proxy path. The default prefix `/api/v1` follows the frozen `docs/openapi-v2.yaml` server declaration.
+By default, Vite serves the app and proxies `/api/v1` requests to the local E2E API at `http://127.0.0.1:18000`. Override the proxy target with `VITE_API_PROXY_TARGET` in `.env.local` when the API listens elsewhere. This keeps browser requests same-origin during local development and avoids requiring permissive backend CORS configuration.
+
+Set `VITE_API_BASE_URL` only when the browser should call a different API path or origin directly. The default prefix `/api/v1` follows the frozen `docs/openapi-v2.yaml` server declaration.
 
 Vite `VITE_*` variables are public browser configuration. Never put Provider keys, SecretStore values, passwords, or other server-side secrets in them.
 
@@ -33,4 +35,4 @@ npm run build
 
 ## Current application boundary
 
-The initial slice provides the route/layout shell, accessible navigation placeholders, Light / Dark / System theme selection, a TanStack Query provider, a small Zustand store for UI theme state, and a typed fetch client with structured HTTP errors. Authentication flows, business pages, task/SSE handling, imports/exports, and deployment are intentionally deferred to later slices. Server-owned business data must remain in TanStack Query/API responses rather than being copied into Zustand.
+The initial slice provides the route/layout shell, accessible navigation placeholders, Light / Dark / System theme selection, a TanStack Query provider, a small Zustand store for UI theme state, and a typed fetch client with structured HTTP errors. Identity login and session UI are implemented; real-browser integration is being validated against the local E2E API. Business pages, task/SSE handling, imports/exports, and deployment are intentionally deferred to later slices. Server-owned business data must remain in TanStack Query/API responses rather than being copied into Zustand.
