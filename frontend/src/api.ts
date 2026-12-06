@@ -1,4 +1,5 @@
-import { getAccessToken, setAccessToken } from "./authToken";
+import { useAuthStore } from "./authStore";
+import { getAccessToken } from "./authToken";
 
 export type ApiErrorBody = {
   code?: string;
@@ -39,17 +40,17 @@ async function refreshRequest(): Promise<boolean> {
           credentials: "include",
         });
         if (!response.ok) {
-          setAccessToken(null);
+          useAuthStore.getState().clear();
           return false;
         }
         const payload = (await response.json()) as {
           data?: { access_token?: string };
         };
         if (!payload.data?.access_token) {
-          setAccessToken(null);
+          useAuthStore.getState().clear();
           return false;
         }
-        setAccessToken(payload.data.access_token);
+        useAuthStore.getState().setAccessToken(payload.data.access_token);
         return true;
       } catch {
         setAccessToken(null);
