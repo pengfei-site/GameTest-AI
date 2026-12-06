@@ -494,6 +494,17 @@
 - 同一 Soak 的 CPU quota 利用率峰值 96.01%、内存峰值 76.68%；数据库连接数峰值 25。DB connection peak 25 是观测值，不是连接池饱和证据。
 - 同时故障测试覆盖三容器并发强杀和 Attempt/Task/Outbox 恢复，但与连接池饱和测试为两个独立场景，尚未叠加验证“连接池耗尽期间多 Worker 同时故障”。
 
+### 2026-12-06 G8 功能分支触发的 Worker Docker Soak #22（G5 跨阶段回归证据）
+
+- **运行与代码身份**：Worker Docker Soak [#47672921186](https://github.com/pengfei-site/GameTest-AI/actions/runs/47672921186)，Run #22，event=`push`，结论 Success；分支 `feat/g8-slice-03-project-management`；触发提交 `cea4cedc1afac99466e513d07f0db41ce381cf2e`（仅将当前 G8 分支加入 Worker Docker Soak workflow 的 push 触发白名单，不包含 G8 业务代码变更）。Job #146155992828 全步骤通过：PostgreSQL 初始化、依赖安装、Alembic migration、Worker 镜像构建、持续多进程 / 多容器 Soak、指标 Artifact 上传。
+- **负载与任务结果**：6 个独立 Docker Worker，配置持续 300 秒，实际 elapsed 302.24 秒；创建 600 Task，600/600 最终成功，0 个最终失败，队列 / 运行中遗留均为 0；完成吞吐 1.99 tasks/s，端到端 P95 2.295 秒。
+- **延迟与资源指标**：Claim latency P50 / P95 / P99 = 0.089 / 0.634 / 2.269 秒；CPU 峰值 71.64%，CPU quota utilization 95.52%；内存峰值 77.28%（512 MiB 容器限制）；PostgreSQL 活跃连接观测峰值 37（仅观测值，不代表全局连接容量或连接池耗尽验收）。
+- **并发故障恢复**：测试同时强杀 3 个不同 Worker 容器；3 个在途 Attempt 因真实 lease expiry 失败并触发重试，lease-expired events=3；replacement Worker 成功启动，故障恢复耗时 36.699 秒。总 Attempt 603（600 succeeded、3 个 crash-injected failed attempts）；3 个失败 Attempt 均为预期故障注入结果，不是最终 Task 失败，重试后 600 个 Task 全部成功。故障窗口排除被恢复任务后仍完成 75 Task。
+- **Outbox 与 Worker 健康**：603/603 Outbox dispatched，failed=0、pending/dispatching=0；Worker heartbeat 6/6 active；provider requests=603；最终无 queued / running Task。
+- **Artifact**：`worker-docker-soak-47672921186`，Artifact ID `15997583650`，[下载入口](https://github.com/pengfei-site/GameTest-AI/actions/runs/47672921186/artifacts/15997583650)，包含 `worker-docker-soak.json` 与 Docker stats 资源采样。
+- **验收归属与未覆盖项**：本次是 G5 Worker Runtime / Attempt lease / Outbox retry-drain 的跨阶段回归证据，虽由 G8 功能分支 Push 触发，但不构成 PR-08 Slice 03 的前端、项目 API、浏览器或全套质量门禁验收；不改变 PR-05「建设冻结、验收未关闭」状态。该 Soak 未执行 PostgreSQL 全局 `max_connections` 耗尽，也未与全局连接耗尽组合注入；第 6.2 节全局连接容量组合 Soak 遗留继续保留。
+
+
 ## 6. G5 冻结清单：真实未完成项与后续补验计划
 
 本节是 PR-05 / G5 唯一遗留事项清单。第 4 节记录已交付实现，第 5 节记录已有 CI 与运行证据。G5 的基础业务能力和主要可靠性验证已完成当前建设范围，现**冻结 G5 新增功能建设**；本节只跟踪 PR-05 自身尚未完成的验证与生产化验收，不承担其他阶段或 PR 的实施计划。
@@ -519,7 +530,7 @@
 ### 6.2 后续生产化验收（PR-05 遗留）
 
 3. **PostgreSQL 全局连接容量与组合故障 Soak**
-   - 已完成：单个 SQLAlchemy Engine 的连接池耗尽、获取超时与释放恢复（pool_size=2、max_overflow=0、pool_timeout=1s；#47136147350、#47140339315）；6 Docker Worker 同时强杀 3 个容器的独立 Soak（#47137774879）。
+   - 已完成：单个 SQLAlchemy Engine 的连接池耗尽、获取超时与释放恢复（pool_size=2、max_overflow=0、pool_timeout=1s；#47136147350、#47140339315）；6 Docker Worker 同时强杀 3 个容器的独立 Soak（#47137774879）；Worker Docker Soak #22（#47672921186）再次验证 6 Worker 同时故障、lease expiry、retry 与 Outbox drain。
    - 尚未完成：没有验证 PostgreSQL 全局 max_connections 耗尽，也没有把全局连接耗尽与多 Worker 同时故障恢复组合在同一场景。
    - 后续补验：按 API / Worker 实例数、每实例连接池、LISTEN 独立连接及运维连接计算连接预算，再执行全局连接限制/耗尽与多 Worker 故障组合 Soak。
 
