@@ -159,21 +159,27 @@ try {
   await page.goto(baseUrl, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: /让测试工作更清晰/ }).waitFor();
   if (!(await page.getByText("browser@example.com").isVisible())) {
-    throw new Error("Refresh-cookie session was not restored on initial page load.");
+    throw new Error(
+      "Refresh-cookie session was not restored on initial page load.",
+    );
   }
 
   const refreshCountBeforeReload = refreshCount;
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("heading", { name: /让测试工作更清晰/ }).waitFor();
   if (refreshCount <= refreshCountBeforeReload) {
-    throw new Error("Reload did not exchange the refresh cookie for a new access token.");
+    throw new Error(
+      "Reload did not exchange the refresh cookie for a new access token.",
+    );
   }
 
   expireProjectsOnce = true;
   await page.getByRole("link", { name: /项目/ }).click();
   await page.getByRole("heading", { name: "项目管理" }).waitFor();
   if (refreshCount < refreshCountBeforeReload + 2) {
-    throw new Error("An expired access-token response did not trigger refresh and retry.");
+    throw new Error(
+      "An expired access-token response did not trigger refresh and retry.",
+    );
   }
 
   await page.getByRole("button", { name: "退出登录" }).click();
