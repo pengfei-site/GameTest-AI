@@ -15,7 +15,7 @@ from app.core.config import Settings
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
 
-from conftest import get_test_database_url
+from db_config import get_test_database_url
 
 def _settings(*, metrics_token: str | None = None) -> Settings:
     return Settings(
