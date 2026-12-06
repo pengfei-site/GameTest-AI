@@ -1,6 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { useAuthStore } from "./authStore";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
@@ -25,14 +38,20 @@ function project(overrides: Record<string, unknown> = {}) {
 
 function renderPage(path: string) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
   });
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/projects" element={<ProjectsPage />} />
-          <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+          <Route
+            path="/projects/:projectId"
+            element={<ProjectDetailPage />}
+          />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -43,13 +62,15 @@ beforeEach(() => {
   useAuthStore.getState().setAccessToken("project-test-token");
   useAuthStore.getState().setIdentity(
     { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-    [{
-      id: organizationId,
-      name: "测试组织",
-      slug: "test-org",
-      status: "active",
-      created_at: "2026-01-01T00:00:00Z",
-    }],
+    [
+      {
+        id: organizationId,
+        name: "测试组织",
+        slug: "test-org",
+        status: "active",
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    ],
   );
 });
 
@@ -62,17 +83,24 @@ afterEach(() => {
 describe("project management pages", () => {
   it("loads projects from the currently selected organization", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({
-        data: [project()],
-        meta: { request_id: "req-1", page: 1, page_size: 20, total: 1 },
-      }), { status: 200, headers: { "Content-Type": "application/json" } }),
+      new Response(
+        JSON.stringify({
+          data: [project()],
+          meta: { request_id: "req-1", page: 1, page_size: 20, total: 1 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
     );
 
     renderPage("/projects");
 
-    expect(await screen.findByRole("heading", { name: "移动端重构" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "移动端重构" }),
+    ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining(`/organizations/${organizationId}/projects?page=1&page_size=20`),
+      expect.stringContaining(
+        `/organizations/${organizationId}/projects?page=1&page_size=20`,
+      ),
       expect.objectContaining({
         headers: expect.any(Headers),
       }),
@@ -80,29 +108,55 @@ describe("project management pages", () => {
   });
 
   it("creates a project and refreshes the organization project list", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        data: [],
-        meta: { request_id: "req-1", page: 1, page_size: 20, total: 0 },
-      }), { status: 200, headers: { "Content-Type": "application/json" } }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        data: project(),
-        meta: { request_id: "req-2" },
-      }), { status: 201, headers: { "Content-Type": "application/json" } }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        data: [project()],
-        meta: { request_id: "req-3", page: 1, page_size: 20, total: 1 },
-      }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [],
+            meta: { request_id: "req-1", page: 1, page_size: 20, total: 0 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: project(),
+            meta: { request_id: "req-2" },
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [project()],
+            meta: { request_id: "req-3", page: 1, page_size: 20, total: 1 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
 
     renderPage("/projects");
-    fireEvent.click(await screen.findByRole("button", { name: "创建第一个项目" }));
-    fireEvent.change(screen.getByLabelText("项目名称"), { target: { value: "移动端重构" } });
-    fireEvent.change(screen.getByPlaceholderText("例如：MOBILE_V2"), { target: { value: "mobile_v2" } });
-    fireEvent.change(screen.getByLabelText("项目描述"), { target: { value: "移动端测试项目" } });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "创建第一个项目" }),
+    );
+    fireEvent.change(screen.getByLabelText("项目名称"), {
+      target: { value: "移动端重构" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("例如：MOBILE_V2"), {
+      target: { value: "mobile_v2" },
+    });
+    fireEvent.change(screen.getByLabelText("项目描述"), {
+      target: { value: "移动端测试项目" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
 
     await screen.findByRole("heading", { name: "移动端重构" });
-    const createCall = fetchMock.mock.calls.find((call) => call[1]?.method === "POST");
+    const createCall = fetchMock.mock.calls.find(
+      (call) => call[1]?.method === "POST",
+    );
     expect(createCall).toBeDefined();
     expect(JSON.parse(String(createCall?.[1]?.body))).toEqual({
       name: "移动端重构",
@@ -112,18 +166,31 @@ describe("project management pages", () => {
   });
 
   it("updates project status using the project detail endpoint", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        data: project(),
-        meta: { request_id: "req-1" },
-      }), { status: 200, headers: { "Content-Type": "application/json" } }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        data: project({ status: "archived" }),
-        meta: { request_id: "req-2" },
-      }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: project(),
+            meta: { request_id: "req-1" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: project({ status: "archived" }),
+            meta: { request_id: "req-2" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
 
     renderPage(`/projects/${projectId}`);
-    expect(await screen.findByRole("heading", { name: "移动端重构" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "移动端重构" }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "归档项目" }));
 
     await waitFor(() => {
@@ -134,6 +201,8 @@ describe("project management pages", () => {
     if (!updateCall) throw new Error("Expected project update request");
     expect(updateCall[0]).toContain(`/projects/${projectId}`);
     expect(updateCall[1]?.method).toBe("PATCH");
-    expect(JSON.parse(String(updateCall[1]?.body))).toEqual({ status: "archived" });
+    expect(JSON.parse(String(updateCall[1]?.body))).toEqual({
+      status: "archived",
+    });
   });
 });
