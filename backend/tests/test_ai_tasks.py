@@ -291,6 +291,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             CrashingPublisher(),
             lease_seconds=1,
             max_attempts=2,
+            organization_id=organization_id,
         )
         with pytest.raises(SystemExit):
             await interrupted_dispatcher.dispatch_once(batch_size=1)
