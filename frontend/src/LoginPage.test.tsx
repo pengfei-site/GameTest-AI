@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { LoginPage } from "./LoginPage";
@@ -32,7 +32,10 @@ beforeEach(() => {
   useAuthStore.getState().clear();
   vi.clearAllMocks();
 });
-afterEach(() => useAuthStore.getState().clear());
+afterEach(() => {
+  cleanup();
+  useAuthStore.getState().clear();
+});
 
 describe("Identity login", () => {
   it("logs in, loads current identity and organizations, then enters workspace", async () => {
