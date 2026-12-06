@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from conftest import get_test_database_url
 
 import asyncio
 import base64
@@ -44,6 +43,8 @@ from app.projects.models import Project
 from app.requirements.models import RequirementDocument, RequirementDocumentVersion
 from app.requirements.service import RequirementService
 
+
+from conftest import get_test_database_url
 
 def _percentile(values: list[float], percentile: float) -> float | None:
     if not values:
