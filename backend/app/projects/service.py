@@ -24,6 +24,17 @@ class ProjectRepository:
         )
         return list(result.scalars())
 
+    async def list_deleted_for_organization(self, organization_id: UUID) -> list[Project]:
+        result = await self.session.execute(
+            select(Project)
+            .where(
+                Project.organization_id == organization_id,
+                Project.deleted_at.is_not(None),
+            )
+            .order_by(Project.deleted_at.desc(), Project.name, Project.id)
+        )
+        return list(result.scalars())
+
     async def get_scoped(
         self, organization_id: UUID, project_id: UUID, *, include_archived: bool = True
     ) -> Project | None:
@@ -45,6 +56,24 @@ class ProjectService:
 
     async def list(self, organization_id: UUID) -> list[Project]:
         return await self.repository.list_for_organization(organization_id)
+
+    async def list_deleted(self, organization_id: UUID) -> list[Project]:
+        return await self.repository.list_deleted_for_organization(organization_id)
+
+    async def get_deleted(self, organization_id: UUID, project_id: UUID) -> Project:
+        result = await self.session.execute(
+            select(Project)
+            .where(
+                Project.organization_id == organization_id,
+                Project.id == project_id,
+                Project.deleted_at.is_not(None),
+            )
+            .with_for_update()
+        )
+        project = result.scalar_one_or_none()
+        if project is None:
+            raise HTTPException(status_code=404, detail="Deleted project not found")
+        return project
 
     async def get(self, organization_id: UUID, project_id: UUID) -> Project:
         project = await self.repository.get_scoped(organization_id, project_id)
@@ -100,7 +129,30 @@ class ProjectService:
         return project
 
     async def soft_delete(self, organization_id: UUID, project_id: UUID) -> None:
-        project = await self.get(organization_id, project_id)
+        result = await self.session.execute(
+            select(Project)
+            .where(
+                Project.organization_id == organization_id,
+                Project.id == project_id,
+                Project.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        project = result.scalar_one_or_none()
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        project.deleted_previous_status = project.status
         project.deleted_at = datetime.now(UTC)
         project.status = "archived"
         await self.session.commit()
+
+    async def restore(self, organization_id: UUID, project_id: UUID) -> Project:
+        project = await self.get_deleted(organization_id, project_id)
+        # Legacy rows were already soft-deleted before deleted_previous_status existed.
+        # Their pre-delete status cannot be reconstructed; the migration marks them active.
+        project.status = project.deleted_previous_status or "active"
+        project.deleted_previous_status = None
+        project.deleted_at = None
+        await self.session.commit()
+        await self.session.refresh(project)
+        return project
