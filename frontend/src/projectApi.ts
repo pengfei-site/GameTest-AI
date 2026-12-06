@@ -21,6 +21,7 @@ export type Project = {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+  deleted_previous_status: "active" | "archived" | null;
 };
 
 export type ProjectInput = {
