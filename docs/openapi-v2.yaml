@@ -1294,6 +1294,7 @@ components:
         status: {type: string, enum: [active, archived]}
         created_at: {$ref: "#/components/schemas/Timestamp"}
         deleted_at: {type: [string, "null"], format: date-time}
+        deleted_previous_status: {type: [string, "null"], enum: [active, archived, null]}
     SingleProjectEnvelope:
       type: object
       required: [data, meta]
