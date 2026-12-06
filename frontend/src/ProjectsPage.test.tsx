@@ -97,7 +97,7 @@ describe("project management pages", () => {
     renderPage("/projects");
     fireEvent.click(await screen.findByRole("button", { name: "创建第一个项目" }));
     fireEvent.change(screen.getByLabelText("项目名称"), { target: { value: "移动端重构" } });
-    fireEvent.change(screen.getByLabelText("项目 Key"), { target: { value: "mobile_v2" } });
+    fireEvent.change(screen.getByPlaceholderText("例如：MOBILE_V2"), { target: { value: "mobile_v2" } });
     fireEvent.change(screen.getByLabelText("项目描述"), { target: { value: "移动端测试项目" } });
     fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
 
