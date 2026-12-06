@@ -1,6 +1,5 @@
 from typing import Annotated
 
-
 import pytest
 from fastapi import Depends
 from httpx import ASGITransport, AsyncClient
@@ -11,10 +10,9 @@ from app.core.config import Settings
 from app.infrastructure.db.session import create_engine, get_session
 from app.main import create_app
 
-TABLE_NAME = "pr01_session_rollback_probe"
-
-
 from conftest import get_test_database_url
+
+TABLE_NAME = "pr01_session_rollback_probe"
 
 @pytest.mark.asyncio
 async def test_session_rolls_back_when_request_fails() -> None:
