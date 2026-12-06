@@ -2080,7 +2080,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         return await client.post(
                             g7_api_url,
                             headers={**headers, "Idempotency-Key": g7_api_concurrent_key},
-                            json={},
+                            json={"generation_profile": g7_generation_profile},
                         )
 
                     g7_concurrent_responses = await asyncio.gather(
