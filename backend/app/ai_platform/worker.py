@@ -434,7 +434,7 @@ class AITaskWorker:
                     .join(AITaskAttempt, AITaskAttempt.task_id == AITask.id)
                     .where(
                         AITask.status.in_({"running", "cancel_requested"}),
-                        *( [AITask.id == task_id] if task_id is not None else [] ),
+                        *([AITask.id == task_id] if task_id is not None else []),
                         AITaskAttempt.status == "running",
                         AITaskAttempt.lease_until < now,
                     )
