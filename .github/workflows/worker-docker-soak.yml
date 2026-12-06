@@ -14,7 +14,7 @@ on:
         default: "300"
         type: string
   push:
-    branches: [refactor/v2.0.0-architecture]
+    branches: [refactor/v2.0.0-architecture, feat/g8-slice-03-project-management]
     paths:
       - "backend/tests/test_worker_docker_soak.py"
       - ".github/workflows/worker-docker-soak.yml"
