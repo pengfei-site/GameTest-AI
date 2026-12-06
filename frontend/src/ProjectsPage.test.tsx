@@ -296,7 +296,13 @@ describe("project management pages", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            data: [project({ status: "archived", deleted_at: "2026-12-05T10:00:00Z", deleted_previous_status: "active" })],
+            data: [
+              project({
+                status: "archived",
+                deleted_at: "2026-12-05T10:00:00Z",
+                deleted_previous_status: "active",
+              }),
+            ],
             meta: { request_id: "req-2" },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
@@ -322,7 +328,9 @@ describe("project management pages", () => {
     await screen.findByText("当前组织还没有项目");
     fireEvent.click(screen.getByRole("button", { name: "已删除项目" }));
 
-    expect(await screen.findByRole("heading", { name: "移动端重构" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "移动端重构" }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/删除于/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "恢复项目" }));
 
