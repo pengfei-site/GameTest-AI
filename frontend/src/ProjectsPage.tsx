@@ -57,7 +57,7 @@ export function ProjectsPage() {
   const projectsQuery = useQuery({
     queryKey: ["projects", organizationId, page],
     queryFn: () => listProjects(organizationId!, page, 20),
-    enabled: Boolean(organizationId),
+    enabled: Boolean(organizationId && !showDeleted),
   });
   const deletedProjectsQuery = useQuery({
     queryKey: ["deleted-projects", organizationId],
@@ -116,7 +116,10 @@ export function ProjectsPage() {
             type="button"
             className="secondary-button"
             disabled={!organizationId}
-            onClick={() => setShowDeleted((value) => !value)}
+            onClick={() => {
+              setShowCreate(false);
+              setShowDeleted((value) => !value);
+            }}
           >
             {showDeleted ? "返回项目列表" : "已删除项目"}
           </button>
