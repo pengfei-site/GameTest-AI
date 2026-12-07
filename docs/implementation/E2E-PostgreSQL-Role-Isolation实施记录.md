@@ -1037,3 +1037,34 @@ Listener 的独立连接证明 Worker 已建立专用 PostgreSQL 会话；`idle`
 
 安全边界继续有效：不得删除两个恢复库、备份副本或 PostgreSQL named volume；不得使用 `docker compose down -v` 或 `docker volume prune`。
 
+
+
+## 2026-12-08 — Dev PostgreSQL 初始化脚本交付（静态审查）
+
+本步骤承接此前已完成的 Docker PostgreSQL 现状盘点，不重复执行盘点，也不对数据库执行写操作。
+
+### 已形成的 Dev 专属执行文件
+
+目录：`backend/scripts/postgres/dev/`
+
+- `01_preflight.sql`：连接维护库 `postgres`，只读确认管理员身份、PostgreSQL 16、E2E Owner、目标数据库 / 角色名称冲突。
+- `02_create_roles.sql`：创建 `gametest_dev_owner`、`gametest_dev_migrator`、`gametest_dev`，并仅授予 Migrator 显式 SET ROLE Owner 的成员关系。
+- `03_create_database.sql`：创建 `gametest_ai`，Owner 为 `gametest_dev_owner`。
+- `04_configure_owner_defaults.sql`：配置数据库 / Schema 权限、Schema Owner 和 Owner 的函数默认权限。
+- `05_apply_runtime_acl.sql`：在 Alembic 到达 `0016_auth_refresh_sessions` 后应用 33 张 ORM 业务表的逐表 Runtime ACL，并对 PUBLIC 函数执行权限收紧。
+- `06_verify_catalog.sql`：只读核对角色、成员关系、数据库 / Schema / 表 / 函数权限、Owner、外键、触发器和 Alembic revision。
+- `README.md`：记录执行顺序、密码交互设置方式、PowerShell 命令及失败保护边界。
+
+### 静态审查修正
+
+- 修正 `02_create_roles.sql` 中 PL/pgSQL `DO` 块的起始定界符，避免角色创建脚本在执行时发生语法错误。
+- 将 `01_preflight.sql` 的保留数据库清单更新为实际存在的 ACL 恢复库和 USB 恢复库名称，避免沿用过期的 restore drill 名称。
+- Dev SQL 全部使用明确目标库断言与 `ON_ERROR_STOP`；创建脚本拒绝覆盖已存在的数据库 / 角色，不包含 DROP、重建或清理逻辑。
+- Runtime ACL 使用 Dev 专属 allowlist，不复用 E2E 的 SQL 执行文件；Dev Runtime 不获得 Owner / Migrator 成员关系、DDL、TRUNCATE、REFERENCES、TRIGGER 或 Alembic 表权限。
+- 密码不写入 SQL、Git 或命令行参数，使用 psql `\\password` 交互设置。
+
+### 当前状态
+
+**文件已提交，数据库尚未执行创建。** 本次仅修改 GitHub 文件，没有连接 PostgreSQL、创建角色 / 数据库、设置密码、执行 Alembic 或修改任何 ACL。
+
+接下来的操作是由操作者按 `backend/scripts/postgres/dev/README.md` 执行 Dev 建库与角色配置流程。若任一步失败，保留现场并停止，不执行 DROP / 重建回滚。E2E 源库、两个恢复库及 Docker named volume 均保持原样。
