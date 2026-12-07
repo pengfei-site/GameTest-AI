@@ -12,7 +12,7 @@ WHERE d.dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
   AND d.refobjid IN ('gametest_e2e_owner'::regrole,'gametest_e2e_migrator'::regrole)
   AND d.deptype='o'
 ORDER BY 1,2,3;
-DO $
+DO $$
 DECLARE owner_oid oid := 'gametest_e2e_owner'::regrole;
 DECLARE migrator_oid oid := 'gametest_e2e_migrator'::regrole;
 BEGIN
@@ -35,6 +35,7 @@ BEGIN
     WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
       AND refclassid='pg_authid'::regclass
       AND refobjid IN (owner_oid,migrator_oid)
+      AND classid <> 'pg_default_acl'::regclass
       AND deptype='o'
   ) THEN
     RAISE EXCEPTION 'Owner/Migrator still own database objects; refusing DROP OWNED';
