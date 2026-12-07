@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+import asyncio
+import sys
+
+from sqlalchemy import text
+
+from app.core.config import get_settings
+from app.infrastructure.db.session import create_engine
+
+
+async def main() -> int:
+    settings = get_settings()
+    if settings.database_migration_role is not None:
+        print("DEV_DB_VERIFY_FAIL: Runtime config must not set DATABASE_MIGRATION_ROLE")
+        return 1
+
+    engine = create_engine(settings)
+    try:
+        async with engine.connect() as connection:
+            row = (
+                await connection.execute(
+                    text(
+                        """
+                        SELECT
+                            current_user,
+                            session_user,
+                            current_database(),
+                            pg_has_role(
+                                session_user,
+                                'gametest_dev_owner',
+                                'SET'
+                            ) AS can_set_owner
+                        """
+                    )
+                )
+            ).one()
+        current_user, session_user, database, can_set_owner = row
+        print(f"current_user={current_user}")
+        print(f"session_user={session_user}")
+        print(f"current_database={database}")
+        print(f"can_set_owner={can_set_owner}")
+        if (
+            current_user != "gametest_dev"
+            or session_user != "gametest_dev"
+            or database != "gametest_ai"
+            or can_set_owner
+        ):
+            print("DEV_DB_VERIFY_FAIL: Connected identity or effective role is unexpected")
+            return 1
+        print("DEV_DB_VERIFY_PASS")
+        return 0
+    except Exception as exc:
+        # Avoid printing connection URLs or driver exception details that may contain secrets.
+        print(f"DEV_DB_VERIFY_FAIL: {type(exc).__name__}")
+        return 1
+    finally:
+        await engine.dispose()
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

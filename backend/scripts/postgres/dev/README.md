@@ -142,6 +142,21 @@ Dev API 与 Worker 以 Windows 宿主机进程运行，连接既有 Docker Postg
 
 ### 7.3 启动 API 与 Worker
 
+先复制模板并在本机编辑私有配置文件：
+
+```powershell
+Copy-Item .env.dev.example .env.dev
+notepad .env.dev
+```
+
+填写后，先验证连接身份和 Runtime 权限，再启动 API：
+
+```powershell
+.\\verify-dev-db.ps1
+```
+
+预期输出 `DEV_DB_VERIFY_PASS`，且 `current_user` / `session_user` 均为 `gametest_dev`、数据库为 `gametest_ai`、`can_set_owner=false`。验证失败时不要启动 API / Worker。
+
 在两个独立 PowerShell 窗口中分别执行：
 
 ```powershell
@@ -163,6 +178,8 @@ Invoke-WebRequest -Uri "http://127.0.0.1:8000/health/live" -Method Get
 ```
 
 停止 API / Worker 时，在对应窗口按 `Ctrl+C`，等待进程正常退出。不要用 `docker compose down` 或任何 volume 操作来停止本机 Python 进程。
+
+数据库身份验证脚本位于 `backend/scripts/dev/verify_dev_db.py`，由 `backend/verify-dev-db.ps1` 使用 `.env.dev` 调用。该脚本只执行只读身份查询，不写业务数据，也不输出连接密码。
 
 ### 7.4 当前接入验收状态
 

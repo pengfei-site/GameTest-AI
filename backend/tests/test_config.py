@@ -79,6 +79,7 @@ def test_get_settings_loads_explicit_environment_file(
         encoding="utf-8",
     )
     monkeypatch.setenv("APP_SETTINGS_FILE", str(env_file))
+    monkeypatch.delenv("APP_ENV", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("AUTH_JWT_SECRET", raising=False)
     get_settings.cache_clear()
@@ -91,3 +92,4 @@ def test_get_settings_loads_explicit_environment_file(
         assert settings.auth_jwt_secret.get_secret_value() == "dev-only-jwt-secret"
     finally:
         get_settings.cache_clear()
+

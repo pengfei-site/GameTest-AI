@@ -918,7 +918,7 @@ Dev 应用进程在 Windows 宿主机运行，连接现有 Docker PostgreSQL：`
 
 ### 19.2 本机私有配置与启动脚本
 - `backend/.env.dev.example` 是模板；本机复制为 `backend/.env.dev` 后填入独立 Dev Runtime 数据库 URL、JWT Secret、AES-256 Base64 key 和 Worker 参数。
-- `backend/run-dev-api.ps1` 与 `backend/run-dev-worker.ps1` 分别启动 Uvicorn API 和 Worker 进程。两者仅在各自进程期间设置 `APP_SETTINGS_FILE=.env.dev`，不修改 E2E `.env.local-e2e`，不永久修改 PowerShell 环境变量。
+- `backend/verify-dev-db.ps1` 先用只读 SQL 验证真实 TCP 连接身份必须为 `gametest_dev` / `gametest_ai`，且 Runtime 不可 SET ROLE Owner；通过后再运行 `backend/run-dev-api.ps1` 与 `backend/run-dev-worker.ps1`。两者仅在各自进程期间设置 `APP_SETTINGS_FILE=.env.dev`，不修改 E2E `.env.local-e2e`，不永久修改 PowerShell 环境变量。
 - Dev 连接必须使用 `gametest_dev`；不得使用 Migrator / Owner 登录身份。应用配置中不设置 `DATABASE_MIGRATION_ROLE`。
 - API / Worker 必须使用同一稳定的 `AI_SECRET_ENCRYPTION_KEY`，否则一方创建的 Provider 密文可能无法由另一方解密。
 
