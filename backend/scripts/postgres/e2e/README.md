@@ -1,6 +1,6 @@
 # E2E PostgreSQL Role Isolation
 
-Status: **database ownership, object ownership, and the first ACL transition are applied locally; bootstrap-role replacement is scripted but not yet executed locally; replacement Runtime acceptance remains pending**.
+Status: **local bootstrap-role rename and replacement Runtime role/password provisioning are complete; the Alembic migration command completed successfully (exit code 0); the Compose `runtime-acl` acceptance has not yet passed and must still verify fresh Migrator/Runtime logins, lock Bootstrap, and verify the final catalog**.
 
 **Runbook authority:** the current role split and execution order near the top of this file are authoritative. Later dated execution records preserve historical names, commands, and next-gate statements from earlier phases; do not execute those historical next-gate instructions in place of the current sequence. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
 
@@ -56,43 +56,32 @@ The current local database has already completed Owner/Migrator provisioning, da
 
 ## Current local execution commands (Windows PowerShell)
 
-Before running these commands, update the private .env.local-e2e file (never commit or share it):
-- LOCAL_E2E_POSTGRES_BOOTSTRAP_USER=postgres
-- LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD: a local-only value; the existing named volume ignores it, but Compose requires it to be present
-- LOCAL_E2E_ADMIN_PASSWORD: the already-provisioned gametest_admin password
-- LOCAL_E2E_MIGRATOR_USER=gametest_e2e_migrator
-- LOCAL_E2E_MIGRATOR_PASSWORD: the already-provisioned Migrator password
-- LOCAL_E2E_POSTGRES_USER=gametest_e2e
-- LOCAL_E2E_POSTGRES_PASSWORD: the new Runtime password that will be entered interactively below
+The local bootstrap rename, replacement Runtime creation, and interactive Runtime password setup have already completed. The operator also ran the Alembic migration service and confirmed `$LASTEXITCODE=0`. **Do not repeat the rename, Runtime-creation, or ownership-transfer scripts.**
 
-The Admin and Migrator values must match the credentials already configured in PostgreSQL. Generate a new URL-safe Runtime password locally, place it in the private env file, and enter that same value only at the interactive psql password prompts. Never paste passwords into commands or chat.
+Before running the remaining command, ensure the private `.env.local-e2e` file contains the already-provisioned credentials (never commit or share it):
+- `LOCAL_E2E_POSTGRES_BOOTSTRAP_USER=postgres`
+- `LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD`: local-only value; the existing named volume ignores it, but Compose requires it to be present
+- `LOCAL_E2E_ADMIN_PASSWORD`: the already-provisioned `gametest_admin` password
+- `LOCAL_E2E_MIGRATOR_USER=gametest_e2e_migrator`
+- `LOCAL_E2E_MIGRATOR_PASSWORD`: the already-provisioned Migrator password
+- `LOCAL_E2E_POSTGRES_USER=gametest_e2e`
+- `LOCAL_E2E_POSTGRES_PASSWORD`: the password already set interactively for the replacement Runtime
 
 From the repository root:
 
 ```powershell
 git pull --ff-only origin feat/g8-slice-03-project-management
 
-# 1. Rename the original bootstrap role. This command must succeed before proceeding.
-docker cp .\backend\scripts\postgres\e2e\00_rename_bootstrap_role.sql gametest-ai-local-e2e-postgres-1:/tmp/00_rename_bootstrap_role.sql
-docker exec -it gametest-ai-local-e2e-postgres-1 psql -X -h 127.0.0.1 -U gametest_admin -d postgres -W -v ON_ERROR_STOP=1 -f /tmp/00_rename_bootstrap_role.sql
+# Confirm runtime-acl command is rendered as one complete string, not a YAML argument list.
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml config runtime-acl
 
-# 2. Create the replacement Runtime login.
-docker cp .\backend\scripts\postgres\e2e\00_create_runtime_role.sql gametest-ai-local-e2e-postgres-1:/tmp/00_create_runtime_role.sql
-docker exec -it gametest-ai-local-e2e-postgres-1 psql -X -h 127.0.0.1 -U gametest_admin -d postgres -W -v ON_ERROR_STOP=1 -f /tmp/00_create_runtime_role.sql
-
-# 3. Set the new Runtime password interactively.
-docker exec -it gametest-ai-local-e2e-postgres-1 psql -X -h 127.0.0.1 -U gametest_admin -d postgres -W
-# At the psql prompt, enter:
-# \password gametest_e2e
-# Then enter \q to exit.
-
-# 4. Apply the exact ACLs, test fresh Migrator and Runtime logins,
-#    lock bootstrap postgres to NOLOGIN, and run the final catalog verifier.
-docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml run --rm --no-deps --build migrate
+# Run the remaining ACL/login/bootstrap/catalog acceptance sequence.
 docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml run --rm --no-deps runtime-acl
 ```
 
-The two Compose run commands are one-shot services only; they do not start API or Worker. The migrate service executes Alembic as Migrator with SET ROLE Owner. The runtime-acl service runs 04_apply_runtime_acl.sql, verify_migrator_set_role.sql, verify_runtime_login.sql, 06_demote_legacy_runtime.sql (bootstrap NOLOGIN only), and 05_verify_catalog.sql in that order. Successful verifier markers are MIGRATOR_SET_ROLE_PASS, RUNTIME_LOGIN_PASS, and RUNTIME_ACL_CATALOG_PASS. If any command fails, stop immediately, preserve the complete output, and do not start API/Worker. Do not rerun the rename or role-creation scripts after they succeed.
+In `docker-compose.local-e2e.yml`, `runtime-acl.entrypoint` is `["/bin/sh", "-ec"]` and `runtime-acl.command` must use YAML folded-scalar syntax (`command: >-`) containing the complete shell sequence. Do not express this command as a YAML list: Docker would pass the first list item (`psql`) as the shell script argument, causing psql to fall back to its local Unix socket instead of receiving the remaining `-h postgres` arguments.
+
+The five commands execute in this fixed order: `04_apply_runtime_acl.sql`; `verify_migrator_set_role.sql`; `verify_runtime_login.sql`; `06_lock_bootstrap_role.sql` (mounted from `06_demote_legacy_runtime.sql`); and `05_verify_catalog.sql`. The shell `-e` option stops on the first failure, so Bootstrap is not locked unless both fresh-login checks pass. Successful verifier markers are `MIGRATOR_SET_ROLE_PASS`, `RUNTIME_LOGIN_PASS`, and `RUNTIME_ACL_CATALOG_PASS`. If any command fails, stop immediately, preserve the complete output, and do not start API/Worker. Never rerun the completed bootstrap rename or Runtime-creation scripts.
 
 For baseline capture, run from the repository root in PowerShell after creating a protected local evidence directory:
 
@@ -273,6 +262,15 @@ The local Compose runtime-acl one-shot now performs the fresh Migrator login/SET
 - Workflow run: [47790749779](https://github.com/pengfei-site/GameTest-AI/actions/runs/47790749779)
 - Tested commit: e642818111b840a367b4693e79da8d7d83f8e593
 - Result: **success**. PostgreSQL 16.16 exercised the full rename, replacement Runtime, Owner/Migrator, 33-table ACL, fresh login checks, Alembic smoke, Bootstrap NOLOGIN, final catalog verification, and rollback. Compose validation also passed.
+
+### Compose shell-command invocation correction — PASS (2026-12-07)
+
+The branch Compose file defines `runtime-acl.command` as a YAML folded scalar (`>-`) paired with `entrypoint: ["/bin/sh", "-ec"]`. This is required because the one-shot service must execute all five psql steps in one shell, in safety order. A YAML list is not equivalent: with this shell entrypoint, Docker supplies only the first list item as the shell command text, so psql receives no `-h postgres` option and attempts a local Unix socket connection.
+
+- Workflow run: [47793474343](https://github.com/pengfei-site/GameTest-AI/actions/runs/47793474343)
+- Tested commit: `c9d951bab41e6e3850e36a5f420c51ad1d5e5dbb`
+- Result: **success**. The PostgreSQL 16.16 forward/rollback role-isolation drill and Compose validation passed.
+- Repository source: `docker-compose.local-e2e.yml`; the corrected folded-scalar command was already present in this tested branch commit. The operator's local `docker compose config` output still rendered the old list form, indicating the local checkout had not yet incorporated that branch version.
 
 ## Operator backup capture and restore gate
 
