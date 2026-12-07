@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.ai_platform.models import (
     AIModelConfig,
@@ -20,7 +20,7 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
-from app.ai_platform.worker import AITaskRuntime, AITaskWorker, OutboxDispatcher
+from app.ai_platform.worker import (\n    AITaskRuntime,\n    AITaskWorker,\n    OutboxDispatcher,\n    PostgresNotifyListener,\n    PostgresNotifyPublisher,\n)
 from app.core.config import Settings
 from app.identity.models import Organization, User
 from app.identity.service import hash_password
@@ -45,14 +45,6 @@ def _settings() -> Settings:
             "test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ),
     )
-
-
-class _RecordingPublisher:
-    def __init__(self) -> None:
-        self.task_ids: list[str] = []
-
-    async def publish(self, task_id) -> None:
-        self.task_ids.append(str(task_id))
 
 
 class _TaskTypeExecutor:
@@ -183,12 +175,127 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
                 task_ids[task_type] = task.id
             await session.commit()
 
-        publisher = _RecordingPublisher()
-        dispatcher = OutboxDispatcher(factory, publisher)
-        dispatched_count = await dispatcher.dispatch_once(batch_size=len(TASK_TYPES))
-        assert dispatched_count == len(TASK_TYPES)
-        assert len(publisher.task_ids) == len(TASK_TYPES)
-        assert set(publisher.task_ids) == {str(task_id) for task_id in task_ids.values()}
+        listener_application_name = f"gametest-ai-listener-test-{suffix}"
+        wake_event = asyncio.Event()
+        stop_event = asyncio.Event()
+        listener = PostgresNotifyListener(
+            settings.database_url.get_secret_value(),
+            application_name=listener_application_name,
+        )
+        listener_task = asyncio.create_task(listener.run(stop_event, wake_event))
+        runtime_tasks: list[asyncio.Task[None]] = []
+
+        try:
+            listener_ready = False
+            for _ in range(100):
+                async with factory() as session:
+                    listener_ready = bool(
+                        await session.scalar(
+                            text(
+                                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
+                                "WHERE datname = current_database() "
+                                "AND usename = current_user "
+                                "AND application_name = :application_name)"
+                            ),
+                            {"application_name": listener_application_name},
+                        )
+                    )
+                if listener_ready:
+                    break
+                await asyncio.sleep(0.1)
+            assert listener_ready, "PostgreSQL LISTEN session did not become visible"
+
+            dispatcher = OutboxDispatcher(
+                factory,
+                PostgresNotifyPublisher(factory),
+            )
+            dispatched_count = await dispatcher.dispatch_once(batch_size=len(TASK_TYPES))
+            assert dispatched_count == len(TASK_TYPES)
+            await asyncio.wait_for(wake_event.wait(), timeout=10)
+
+            worker = AITaskWorker(
+                factory,
+                worker_id=worker_id,
+                lease_seconds=30,
+                max_attempts=2,
+            )
+            completion_events = {
+                task_type: asyncio.Event() for task_type in TASK_TYPES
+            }
+            executors = {
+                task_type: _TaskTypeExecutor(task_type, completion_events[task_type])
+                for task_type in TASK_TYPES
+            }
+            runtimes = [
+                AITaskRuntime(
+                    worker,
+                    executors[task_type],
+                    factory,
+                    poll_interval_seconds=0.05,
+                    heartbeat_interval_seconds=1,
+                    task_type=task_type,
+                )
+                for task_type in TASK_TYPES
+            ]
+            runtime_tasks = [
+                asyncio.create_task(runtime.run(stop_event, wake_event))
+                for runtime in runtimes
+            ]
+
+            await asyncio.wait_for(
+                asyncio.gather(*(event.wait() for event in completion_events.values())),
+                timeout=15,
+            )
+            async with factory() as session:
+                for task_type, task_id in task_ids.items():
+                    task = await session.get(AITask, task_id)
+                    assert task is not None
+                    assert task.status == "succeeded"
+
+                    attempts = list(
+                        (
+                            await session.scalars(
+                                select(AITaskAttempt).where(
+                                    AITaskAttempt.task_id == task_id
+                                )
+                            )
+                        ).all()
+                    )
+                    assert len(attempts) == 1
+                    assert attempts[0].status == "succeeded"
+                    assert attempts[0].worker_id == worker_id
+
+                    events = list(
+                        (
+                            await session.scalars(
+                                select(AITaskEvent)
+                                .where(AITaskEvent.task_id == task_id)
+                                .order_by(AITaskEvent.sequence_no)
+                            )
+                        ).all()
+                    )
+                    assert [event.event_type for event in events] == [
+                        "task.queued",
+                        "task.started",
+                        "task.succeeded",
+                    ]
+                    assert executors[task_type].executed_task_ids == [str(task_id)]
+
+                outbox_rows = list(
+                    (
+                        await session.scalars(
+                            select(OutboxEvent).where(
+                                OutboxEvent.task_id.in_(list(task_ids.values()))
+                            )
+                        )
+                    ).all()
+                )
+                assert len(outbox_rows) == len(TASK_TYPES)
+                assert all(row.status == "dispatched" for row in outbox_rows)
+        finally:
+            stop_event.set()
+            await asyncio.gather(*runtime_tasks, return_exceptions=True)
+            await asyncio.gather(listener_task, return_exceptions=True)
 
         worker = AITaskWorker(
             factory,
