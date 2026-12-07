@@ -63,3 +63,31 @@ def test_ai_secret_encryption_configuration_is_optional_until_ai_secrets_are_ena
     )
     assert settings.ai_secret_encryption_key is None
     assert settings.ai_secret_encryption_key_version == "v1"
+
+
+def test_get_settings_loads_explicit_environment_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """验证 API / Worker 可显式选择私有环境文件，且不污染默认 .env。"""
+    from app.core.config import get_settings
+
+    env_file = tmp_path / "dev.env"
+    env_file.write_text(
+        "APP_ENV=development\n"
+        "DATABASE_URL=postgresql+asyncpg://gametest_dev:encoded@127.0.0.1:55432/gametest_ai\n"
+        "AUTH_JWT_SECRET=dev-only-jwt-secret\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("APP_SETTINGS_FILE", str(env_file))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("AUTH_JWT_SECRET", raising=False)
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.app_env == "development"
+        assert settings.database_url.get_secret_value().endswith(
+            "@127.0.0.1:55432/gametest_ai"
+        )
+        assert settings.auth_jwt_secret.get_secret_value() == "dev-only-jwt-secret"
+    finally:
+        get_settings.cache_clear()

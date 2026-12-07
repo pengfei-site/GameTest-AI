@@ -12,6 +12,7 @@ venv/
 # 环境变量及密钥
 .env
 .env.*
+!backend/.env.dev.example
 
 # Streamlit 缓存
 .streamlit/secrets.toml

@@ -905,3 +905,32 @@ Dev 数据库已在现有 Docker PostgreSQL 16.16 实例中完成创建和初始
 | API / Worker 使用 Dev 数据库启动验收 | 尚未执行，属于后续独立阶段 |
 
 **结论：Dev PostgreSQL 数据库及角色隔离初始化 Gate 已通过。** 不要将本次数据库验收等同于 API / Worker Dev 运行态验收。E2E 数据库、恢复库及 Docker named volume 均保持原状；严禁使用卷清理命令处理后续问题。
+
+## 19. Dev API / Worker 应用配置接入（2026-12-08）
+
+Dev 应用进程在 Windows 宿主机运行，连接现有 Docker PostgreSQL：`127.0.0.1:55432/gametest_ai`，登录身份仅为 `gametest_dev`。应用配置与 E2E Compose 完全分离。
+
+### 19.1 代码配置入口
+- `backend/app/core/config.py` 的 `get_settings()` 支持通过 `APP_SETTINGS_FILE` 显式选择环境文件；未设置时仍默认读取 `.env`，保持原有行为。
+- 操作系统进程环境变量优先于所选文件中的值。
+- API 和 Worker 都调用同一个 `get_settings()` 与 `create_engine()`，因此使用一致的配置加载规则。
+- `.gitignore` 保持忽略私有 `.env.dev`，仅放行模板 `backend/.env.dev.example`。
+
+### 19.2 本机私有配置与启动脚本
+- `backend/.env.dev.example` 是模板；本机复制为 `backend/.env.dev` 后填入独立 Dev Runtime 数据库 URL、JWT Secret、AES-256 Base64 key 和 Worker 参数。
+- `backend/run-dev-api.ps1` 与 `backend/run-dev-worker.ps1` 分别启动 Uvicorn API 和 Worker 进程。两者仅在各自进程期间设置 `APP_SETTINGS_FILE=.env.dev`，不修改 E2E `.env.local-e2e`，不永久修改 PowerShell 环境变量。
+- Dev 连接必须使用 `gametest_dev`；不得使用 Migrator / Owner 登录身份。应用配置中不设置 `DATABASE_MIGRATION_ROLE`。
+- API / Worker 必须使用同一稳定的 `AI_SECRET_ENCRYPTION_KEY`，否则一方创建的 Provider 密文可能无法由另一方解密。
+
+### 19.3 当前状态
+
+| Gate | 状态 |
+|---|---|
+| 显式环境文件选择代码与单元测试 | 已提交，待 CI / 本机 pytest |
+| Dev 环境模板与忽略规则 | 已提交 |
+| API / Worker 启动脚本 | 已提交 |
+| 本机 `.env.dev` 私有配置 | 待操作者创建 |
+| API health / 实际数据库连接 | 待本机验收 |
+| Worker 连接 / 心跳 | 待本机验收 |
+
+**边界：**本次仅交付应用配置接入代码和本机启动入口，不代表服务已启动或已连接数据库。现有 `docker-compose.local-e2e.yml`、`.env.local-e2e`、E2E 数据库及恢复库均未修改；没有创建新 PostgreSQL 容器，也没有执行任何数据卷操作。

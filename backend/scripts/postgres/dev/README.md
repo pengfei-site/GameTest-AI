@@ -2,7 +2,7 @@
 
 本目录用于在现有本地 Docker PostgreSQL 16 实例中建立 Dev 数据库 `gametest_ai`，不负责创建或修改 E2E / Test 数据库。
 
-> **当前状态：脚本仅完成编写和静态审查，尚未在任何数据库执行。** 创建角色、数据库、设置密码、调整 ACL、执行 Alembic 均属于数据库写操作；必须先完成备份 / 恢复证据核查并取得明确执行授权。
+> **数据库初始化状态：已于 2026-12-08 在本机 PostgreSQL 16.16 实际执行并验收通过。** 详见仓库 `docs/implementation/E2E-PostgreSQL-Role-Isolation实施记录.md` 与部署指南。
 
 ## 1. 固定目标
 
@@ -112,3 +112,66 @@ if ($LASTEXITCODE -ne 0) { throw "Catalog verification failed; stop." }
 - 如果迁移已开始，不通过删除 Dev 数据库“回滚”；先评估数据库备份恢复方案及迁移状态。
 - `gametest_admin` 是超级用户。ACL 验收 SQL 只能验证目录中的显式 ACL；Runtime 最终权限必须用非超级用户的新鲜 TCP 会话实测。
 - Dev / Test / E2E 共享 PostgreSQL 实例和 named volume，逻辑隔离不等于独立集群的资源隔离。
+
+## 7. Dev API / Worker 本机配置接入
+
+Dev API 与 Worker 以 Windows 宿主机进程运行，连接既有 Docker PostgreSQL 的宿主机映射端口 `127.0.0.1:55432`。本方案不修改 `docker-compose.local-e2e.yml`，不复用 E2E 环境文件，不创建第二个 PostgreSQL 容器。
+
+### 7.1 独立私有配置文件
+
+将 `backend/.env.dev.example` 复制为 `backend/.env.dev`，只在本机填写：
+- `DATABASE_URL` 使用数据库 `gametest_ai` 和 Runtime 登录角色 `gametest_dev`；密码若含 URL 保留字符，必须用 URL percent-encoding。
+- `AUTH_JWT_SECRET` 使用独立随机值，不复用 E2E 密钥。
+- `AI_SECRET_ENCRYPTION_KEY` 使用 Base64 编码的 32 字节随机密钥；API 与 Worker 必须使用同一稳定密钥，后续不得随意更换，否则既有 Provider 凭据可能无法解密。
+- 不设置 `DATABASE_MIGRATION_ROLE`；应用 Runtime 不得 SET ROLE 为 Owner。
+- 不复制或引用根目录 `.env.local-e2e` 的任何凭据。
+
+生成本机密钥的示例（只在本机终端运行，勿将输出贴入聊天或提交 Git）：
+
+```powershell
+# JWT signing secret
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+
+# Base64-encoded AES-256 key (exactly 32 random bytes)
+.\.venv\Scripts\python.exe -c "import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
+```
+
+### 7.2 显式环境文件选择
+
+`APP_SETTINGS_FILE` 指定 Settings 使用的环境文件。进程环境变量仍优先于文件内容；未设置时保持原有默认 `.env` 行为。Dev 启动脚本仅在自身进程生命周期内设置 `APP_SETTINGS_FILE=.env.dev`，退出后恢复原值，不改写当前 PowerShell 的持久配置。
+
+### 7.3 启动 API 与 Worker
+
+在两个独立 PowerShell 窗口中分别执行：
+
+```powershell
+Set-Location D:\MyProject\GameTest-AI\backend
+.\run-dev-api.ps1
+```
+
+```powershell
+Set-Location D:\MyProject\GameTest-AI\backend
+.\run-dev-worker.ps1
+```
+
+API 监听 `127.0.0.1:8000`；Worker 以 `gametest_dev` 连接同一 Dev 数据库。启动前应确认 E2E 的 API / Worker 仍保持停止，避免将两套环境的进程状态混淆。首次接入阶段先启动 API 并验证健康端点及数据库身份，再单独启动 Worker。
+
+健康检查：
+
+```powershell
+Invoke-WebRequest -Uri "http://127.0.0.1:8000/health/live" -Method Get
+```
+
+停止 API / Worker 时，在对应窗口按 `Ctrl+C`，等待进程正常退出。不要用 `docker compose down` 或任何 volume 操作来停止本机 Python 进程。
+
+### 7.4 当前接入验收状态
+
+| Gate | 状态 |
+|---|---|
+| Settings 支持显式选择私有 env 文件 | 代码变更已提交，待本机测试 |
+| Dev 私有配置模板 | 已提交；本机 `.env.dev` 待创建 |
+| API / Worker 独立启动脚本 | 已提交；待本机运行 |
+| API 健康端点与数据库身份 | 待本机验收 |
+| Worker Dev 连接与心跳 | 待本机验收 |
+
+本节只定义 Dev 应用配置入口和启动方式。代码提交不代表本机密钥已配置，也不代表 API / Worker 已成功启动。E2E Compose 文件及 `.env.local-e2e` 保持独立且不作修改。
