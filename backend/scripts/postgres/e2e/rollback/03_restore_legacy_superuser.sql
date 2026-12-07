@@ -7,10 +7,10 @@ BEGIN
   END IF;
 END $$;
 
--- Restores attributes confirmed in the pre-migration catalog audit.
--- BYPASSRLS is intentionally untouched because its original value was not captured.
+-- Restores the elevated attributes confirmed in baseline-20261207-140311.txt.
+-- The baseline recorded rolbypassrls=true, so BYPASSRLS must be restored as well.
 ALTER ROLE gametest_e2e
-  SUPERUSER CREATEDB CREATEROLE LOGIN INHERIT REPLICATION;
+  SUPERUSER CREATEDB CREATEROLE LOGIN INHERIT REPLICATION BYPASSRLS;
 
 SELECT rolname,rolsuper,rolcreatedb,rolcreaterole,rolcanlogin,rolinherit,rolreplication,rolbypassrls
 FROM pg_roles WHERE rolname='gametest_e2e';
