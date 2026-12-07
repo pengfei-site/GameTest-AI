@@ -30,7 +30,18 @@ Status: **drafted, not executed**. These files are an operational package for th
 6. `06_demote_legacy_runtime.sql` — last security transition; removes SUPERUSER/CREATEDB/CREATEROLE/REPLICATION from the legacy login. Run only after separate admin and Migrator access are proven.
 7. `05_verify_catalog.sql` — run only after demotion, using the separately authenticated `gametest_admin` connection. It checks effective non-superuser Runtime privileges and catalog invariants.
 8. Perform real connection and application smoke tests as `gametest_e2e` and `gametest_e2e_migrator`. A catalog report alone is not runtime acceptance.
-9. `rollback/` — recovery scripts. They are not a single automatic inverse; inspect each file's preconditions and restore the verified baseline deliberately.
+
+## Rollback order
+
+Rollback is a controlled sequence, not an atomic inverse. Stop all writers and use the separately authenticated cluster administrator.
+
+1. `rollback/04_restore_pre_migration_public_acl.sql` — remove explicit Runtime/Migrator grants and restore the observed PUBLIC database/schema/function grants and schema ACL entry.
+2. `rollback/01_restore_object_owners.sql` — restore all ordinary-table and function owners to `gametest_e2e`, then restore `public` Schema owner to `pg_database_owner`.
+3. `rollback/02_restore_database_owner.sql` — connect to maintenance database `postgres`; restore database owner to `gametest_e2e`.
+4. `rollback/03_restore_legacy_superuser.sql` — only if the original elevated role attributes must be restored for emergency recovery. This reintroduces SUPERUSER and is not a normal rollback step.
+5. Re-check the catalog and compare it with the recorded pre-migration inventory. Do not drop the Owner/Migrator roles until no object, membership, or default-privilege entry depends on them.
+
+The rollback files restore the recorded ACL and ownership posture but do not replace a verified backup. The baseline catalog snapshot did not capture every possible role attribute or every ACL grantor, so if any inventory differs, stop and restore from backup rather than improvising.
 
 ## Running from PowerShell
 
