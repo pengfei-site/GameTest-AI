@@ -65,6 +65,8 @@ It stops on the first failure and preserves the output collected for the failed 
 
 The current repository pass checks every forward and rollback script for dollar-quoted PL/pgSQL block delimiter balance, transaction boundaries, connection-database guards, and the documented execution order. This review found malformed dollar-quote terminators in the baseline capture, ACL verification, and database-owner rollback scripts; those delimiters have been corrected and re-fetched from the branch.
 
+A live PostgreSQL 16 read-only run on 2026-12-07 passed `00_preflight.sql` but exposed a query error in section 21 of `00_capture_baseline.sql`: PostgreSQL does not accept a SELECT alias when it is wrapped in an expression in `ORDER BY` (`dependent_catalog::text`). The query now orders by the underlying expression, `sd.classid::regclass::text`. This correction is source-reviewed and committed, but it is **not yet runtime-verified**; rerun the read-only runner and retain both output files before treating baseline capture as complete.
+
 This is a source-level review only. It is **not** a PostgreSQL parser run and does not establish runtime validity, role authentication, catalog compatibility, backup recoverability, or migration success. Before any write phase, execute the read-only preflight and baseline capture against the intended PostgreSQL 16 instance, preserve their outputs, and independently verify the backup restore path. Do not treat a clean delimiter scan as migration approval.
 
 ## Rollback order
