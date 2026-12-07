@@ -196,4 +196,75 @@ BEGIN
   ) THEN RAISE EXCEPTION 'PUBLIC function EXECUTE remains'; END IF;
 END $$;
 
+
+-- Fail closed on explicit grants to principals outside the intended ACL
+-- allowlists. This prevents legacy direct grants from silently surviving.
+DO $
+DECLARE
+  owner_oid oid := 'gametest_e2e_owner'::regrole;
+  runtime_oid oid := 'gametest_e2e'::regrole;
+  migrator_oid oid := 'gametest_e2e_migrator'::regrole;
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_database d
+    CROSS JOIN LATERAL aclexplode(d.datacl) a
+    WHERE d.datname=current_database()
+      AND NOT (
+        a.grantee=owner_oid OR
+        (a.grantee IN (runtime_oid,migrator_oid)
+         AND a.privilege_type='CONNECT')
+      )
+  ) THEN
+    RAISE EXCEPTION 'Unexpected database ACL principal or privilege remains';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_namespace n
+    CROSS JOIN LATERAL aclexplode(n.nspacl) a
+    WHERE n.nspname='public'
+      AND NOT (
+        a.grantee IN (n.nspowner,'pg_database_owner'::regrole) OR
+        (a.grantee IN (runtime_oid,migrator_oid)
+         AND a.privilege_type='USAGE')
+      )
+  ) THEN
+    RAISE EXCEPTION 'Unexpected public schema ACL principal or privilege remains';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid=c.relnamespace
+    CROSS JOIN LATERAL aclexplode(c.relacl) a
+    WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')
+      AND a.grantee NOT IN (c.relowner,runtime_oid)
+  ) THEN
+    RAISE EXCEPTION 'Unexpected table/view ACL principal remains in public';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid=c.relnamespace
+    CROSS JOIN LATERAL aclexplode(c.relacl) a
+    WHERE n.nspname='public' AND c.relkind='S'
+      AND a.grantee<>c.relowner
+  ) THEN
+    RAISE EXCEPTION 'Unexpected sequence ACL principal remains in public';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid=p.pronamespace
+    CROSS JOIN LATERAL aclexplode(p.proacl) a
+    WHERE n.nspname='public'
+      AND a.grantee<>p.proowner
+  ) THEN
+    RAISE EXCEPTION 'Unexpected function ACL principal remains in public';
+  END IF;
+END $;
+
 COMMIT;
