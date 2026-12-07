@@ -271,3 +271,27 @@ RECOVERY_ADMIN_LOGIN_PASS | gametest_admin | gametest_admin | postgres | 16.16
 The verifier confirmed `session_user = current_user = gametest_admin`, `rolsuper=true`, `rolcanlogin=true`, and `rolinherit=false`. This is the independent recovery-administrator authentication gate. The password was not recorded in command arguments, SQL files, or Git.
 
 **Scope:** this was a local role/authentication change only. It did not modify `gametest_ai_e2e` tables or application data, transfer database/schema/object ownership, change Runtime ACLs, or demote `gametest_e2e`. The isolated restore database remains retained. Owner/Migrator provisioning and interactive Migrator password setup have since been completed; see the observed bootstrap state and current verifier correction above. The corrected fresh Migrator authentication/SET ROLE test has now passed. The next local write is the separately scoped database-owner transfer in `02_transfer_database_owner.sql`, using the independently authenticated `gametest_admin` connection while all E2E writers are stopped. Object ownership transfer, Runtime ACL changes, and legacy Runtime demotion remain separate later phases and are not included in this database-owner step.
+
+
+### Local database-owner transfer — PASS (2026-12-07)
+
+The operator copied 02_transfer_database_owner.sql into the running PostgreSQL container and executed it through a fresh TCP/password-authenticated gametest_admin session connected to the maintenance database postgres.
+
+The complete command result was:
+
+```text
+DO
+SET
+RESET
+ALTER DATABASE
+     datname     |   database_owner
+-----------------+--------------------
+ gametest_ai_e2e | gametest_e2e_owner
+(1 row)
+```
+
+**Result: PASS.** The database owner is now gametest_e2e_owner. The script preconditions passed, including the controlled superuser session, expected prior database owner, and Owner role membership/SET ROLE check.
+
+**Exact scope:** this step changed only the database owner. It did not transfer the public schema, the 34 ordinary tables, or the 11 public functions; did not change Runtime ACLs; did not demote gametest_e2e; and did not run Alembic or alter application rows. Keep API, Worker, migration jobs, and all other writers stopped through the remaining ownership/ACL transition steps.
+
+**Next gate:** review and execute 03_transfer_object_ownership.sql against gametest_ai_e2e using a fresh TCP/password-authenticated gametest_admin connection. That script is one transaction and transfers the public schema, all 34 ordinary tables (including alembic_version), and all 11 public functions to gametest_e2e_owner. It checks table/column/index/constraint fingerprints, function definitions/security/volatility, trigger definitions/states, foreign-key definitions/validation, Alembic revision, and final table/function ownership before commit. If any assertion fails, ON_ERROR_STOP must stop execution and the transaction must roll back. Do not proceed to the Runtime ACL script or legacy-role demotion until the operator returns the full successful output and this result is recorded.
