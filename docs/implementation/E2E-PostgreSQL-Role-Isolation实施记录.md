@@ -923,9 +923,9 @@ ACL 验收：恢复库实际 Manifest 与源备份 Manifest 完全一致。源�
 .\backend\scripts\postgres\e2e\inspect_restore_runtime.ps1
 ~~~
 
-### 当前阶段状态
+### 初始状态（核查前）
 
-**进行中，尚未取得本机只读核查输出，不标记 PASS。**
+当时尚未取得本机只读核查输出；后续结果见本节追加的“2026-12-08 本机恢复后只读运行态核查 — PASS”。
 
 预期 Gate：
 
