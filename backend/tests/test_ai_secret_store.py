@@ -107,12 +107,17 @@ def test_secret_store_factory_loads_json_keyring() -> None:
     assert store.decrypt(rotated, associated_data=b"scope") == "legacy-secret"
 
 
-def test_secret_store_factory_fails_closed_when_key_is_missing() -> None:
+def test_secret_store_factory_fails_closed_when_key_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """验证缺少凭据加密密钥时，Secret Store 工厂采取 fail-closed 策略。"""
+    monkeypatch.delenv("AI_SECRET_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("AI_SECRET_ENCRYPTION_KEYRING", raising=False)
     from app.ai_platform.secrets import SecretStoreError, create_secret_store
     from app.core.config import Settings
 
     settings = Settings(
+        _env_file=None,
         app_env="test",
         database_url="postgresql+asyncpg://test:test@localhost/test_db",
         auth_jwt_secret="test-secret",
