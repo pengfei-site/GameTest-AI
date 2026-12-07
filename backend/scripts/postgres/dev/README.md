@@ -115,6 +115,8 @@ if ($LASTEXITCODE -ne 0) { throw "Catalog verification failed; stop." }
 
 ## 7. Dev API / Worker 本机配置接入
 
+环境变量文件的统一命名、Dev / Test / E2E 边界和旧文件迁移规则见 [环境变量文件规范](../../../../docs/deployment/environment-files.md)。本机只保留 `backend/.env.dev` 作为 Dev API / Worker 私有配置；不要再使用通用 `backend/.env` 或旧的 `backend/.env.example`。
+
 Dev API 与 Worker 以 Windows 宿主机进程运行，连接既有 Docker PostgreSQL 的宿主机映射端口 `127.0.0.1:55432`。本方案不修改 `docker-compose.local-e2e.yml`，不复用 E2E 环境文件，不创建第二个 PostgreSQL 容器。
 
 ### 7.1 独立私有配置文件
@@ -138,7 +140,7 @@ Dev API 与 Worker 以 Windows 宿主机进程运行，连接既有 Docker Postg
 
 ### 7.2 显式环境文件选择
 
-`APP_SETTINGS_FILE` 指定 Settings 使用的环境文件。进程环境变量仍优先于文件内容；未设置时保持原有默认 `.env` 行为。Dev 启动脚本仅在自身进程生命周期内设置 `APP_SETTINGS_FILE=.env.dev`，退出后恢复原值，不改写当前 PowerShell 的持久配置。
+`APP_SETTINGS_FILE` 指定 Settings 使用的环境文件。进程环境变量仍优先于文件内容；未设置时 Settings 不会隐式读取 `.env`，只使用进程环境变量和代码默认值。Dev 启动脚本仅在自身进程生命周期内设置 `APP_SETTINGS_FILE=.env.dev`，退出后恢复原值，不改写当前 PowerShell 的持久配置。
 
 ### 7.3 启动 API 与 Worker
 
