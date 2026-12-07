@@ -1,6 +1,6 @@
 # E2E PostgreSQL Role Isolation
 
-Status: **drafted, not executed**. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
+Status: **local PostgreSQL 16.16 role/ownership/Runtime ACL migration partially executed; legacy Runtime demotion and post-demotion verification remain pending**. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
 
 ## Safety boundary
 
@@ -18,7 +18,7 @@ Status: **drafted, not executed**. These files are an operational package for th
 - `gametest_e2e_migrator`: LOGIN migration identity; may SET ROLE to Owner.
 - `gametest_e2e`: existing login, intended Runtime identity only after it is demoted from SUPERUSER and verified.
 
-**Observed bootstrap state (baseline captured 2026-12-07):** the baseline evidence confirms that `gametest_e2e` initially had SUPERUSER, CREATEDB, CREATEROLE, LOGIN, REPLICATION, and BYPASSRLS; it owns the database, all 34 ordinary tables, and all 11 public functions. `public` is owned by `pg_database_owner`. The only captured role memberships are the three built-in `pg_monitor` memberships granted to `pg_monitor` by `gametest_e2e`. At baseline capture time, recovery-admin, Owner, and Migrator roles did not exist. The read-only runner itself created no roles. **Subsequent operator actions:** `gametest_admin` was created as `NOLOGIN SUPERUSER NOINHERIT`, given a password interactively, and enabled for LOGIN only after the password verifier was confirmed; fresh TCP/password authentication passed. `gametest_e2e_owner` and `gametest_e2e_migrator` were subsequently created with the attributes defined in `01_create_roles.sql`; Migrator was granted exactly one membership in Owner with `INHERIT FALSE, SET TRUE, ADMIN FALSE`, and its password was set interactively. The first fresh Migrator verification connected successfully and passed the membership/pre-SET ROLE checks; `SET ROLE gametest_e2e_owner` also succeeded. It exposed a stage-order defect: the original verifier incorrectly required Owner to have `public.CREATE` before database ownership transfer. The verifier was corrected to test authentication, membership options, `SET ROLE`, and `RESET ROLE` at the pre-transfer stage. The operator then reran the corrected verifier over a fresh TCP/password connection; all five expected statements completed (`DO`, `SET`, `DO`, `RESET`, `DO`) with no error. The Migrator identity-switch gate is therefore PASS. No database ownership, object ownership, Runtime ACL, or legacy Runtime attributes have yet been changed.
+**Observed bootstrap state (baseline captured 2026-12-07):** the baseline evidence confirms that `gametest_e2e` initially had SUPERUSER, CREATEDB, CREATEROLE, LOGIN, REPLICATION, and BYPASSRLS; it owns the database, all 34 ordinary tables, and all 11 public functions. `public` is owned by `pg_database_owner`. The only captured role memberships are the three built-in `pg_monitor` memberships granted to `pg_monitor` by `gametest_e2e`. At baseline capture time, recovery-admin, Owner, and Migrator roles did not exist. The read-only runner itself created no roles. **Subsequent operator actions:** `gametest_admin` was created as `NOLOGIN SUPERUSER NOINHERIT`, given a password interactively, and enabled for LOGIN only after the password verifier was confirmed; fresh TCP/password authentication passed. `gametest_e2e_owner` and `gametest_e2e_migrator` were subsequently created with the attributes defined in `01_create_roles.sql`; Migrator was granted exactly one membership in Owner with `INHERIT FALSE, SET TRUE, ADMIN FALSE`, and its password was set interactively. The first fresh Migrator verification connected successfully and passed the membership/pre-SET ROLE checks; `SET ROLE gametest_e2e_owner` also succeeded. It exposed a stage-order defect: the original verifier incorrectly required Owner to have `public.CREATE` before database ownership transfer. The verifier was corrected to test authentication, membership options, `SET ROLE`, and `RESET ROLE` at the pre-transfer stage. The operator then reran the corrected verifier over a fresh TCP/password connection; all five expected statements completed (`DO`, `SET`, `DO`, `RESET`, `DO`) with no error. The Migrator identity-switch gate is therefore PASS. At that point in the operator sequence, database ownership, object ownership, Runtime ACLs, and legacy Runtime attributes had not yet been changed; subsequent successful local phases are recorded below.
 
 ## Files and execution order
 
@@ -322,3 +322,42 @@ COMMIT
 **Exact scope:** this phase changed schema/table/function ownership and granted the Owner its required schema DDL privileges. It did not apply the Runtime ACL matrix, revoke PUBLIC function EXECUTE, demote `gametest_e2e`, run Alembic, or intentionally alter application rows. Keep API, Worker, migration jobs, and other writers stopped until the ACL and verification gates are complete.
 
 **Next gate:** review and execute `04_apply_runtime_acl.sql` in `gametest_ai_e2e` using the independently authenticated `gametest_admin` connection. This is a separate transactional security change: it revokes PUBLIC database/schema/table/function privileges, removes direct Runtime/Migrator grants before applying the exact 33-table Runtime matrix, revokes Owner's future PUBLIC function EXECUTE default, and asserts the resulting ACL allowlists. Do not run `06_demote_legacy_runtime.sql` until the ACL transaction succeeds and the post-demotion verification plan is ready. The ACL change and legacy role demotion are separate phases.
+
+
+### Local Runtime ACL migration — PASS (2026-12-07)
+
+The operator executed `04_apply_runtime_acl.sql` against the local Docker PostgreSQL 16.16 database `gametest_ai_e2e` through a fresh TCP/password-authenticated `gametest_admin` connection. The SQL file was copied into the existing container and run with `psql -X -h 127.0.0.1 -U gametest_admin -d gametest_ai_e2e -W -v ON_ERROR_STOP=1`. The complete operator output was:
+
+```text
+BEGIN
+DO
+REVOKE
+REVOKE
+GRANT
+REVOKE
+REVOKE
+GRANT
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+GRANT
+GRANT
+GRANT
+GRANT
+ALTER DEFAULT PRIVILEGES
+DO
+DO
+DO
+COMMIT
+```
+
+**Result: PASS.** The transaction reached `COMMIT` with no SQL error. The preconditions, Owner post-transfer privilege checks, exact 33-business-table Runtime ACL matrix assertions, absence of unintended Runtime direct table grants, PUBLIC table/function ACL checks, and final ACL-principal allowlist assertions all completed successfully.
+
+**Applied scope:** PUBLIC database/schema/table/function access was revoked as defined by the script; direct Runtime and Migrator grants were cleared; Runtime received only the specified table privileges across the 33 ORM business tables. `alembic_version` was not granted to Runtime, no sequence privileges were granted, and Owner's future function default EXECUTE for PUBLIC was revoked. The script ran as one transaction and committed.
+
+**Not yet done:** this step did not demote the legacy `gametest_e2e` role, did not run `05_verify_catalog.sql`, did not perform fresh Runtime non-superuser/application acceptance, did not run Alembic migration smoke tests, and did not resume API/Worker/writers. Keep all E2E writers stopped. Do not infer final Runtime readiness from the ACL transaction alone.
+
+**Next gate:** before `06_demote_legacy_runtime.sql`, re-review the exact current script and verification SQL on this branch, confirm the independent `gametest_admin` TCP/password login and Migrator `SET ROLE` gate remain valid, and verify the demotion script's preconditions and scope. The demotion remains a separate, explicitly sequenced security transition. After it succeeds, update this record, then run the catalog verifier as the recovery administrator and conduct real Runtime and Migrator acceptance using fresh connections.
