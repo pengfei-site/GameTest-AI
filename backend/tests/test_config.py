@@ -86,9 +86,7 @@ def test_get_settings_loads_explicit_environment_file(
     try:
         settings = get_settings()
         assert settings.app_env == "development"
-        assert settings.database_url.get_secret_value().endswith(
-            "@127.0.0.1:55432/gametest_ai"
-        )
+        assert settings.database_url.get_secret_value().endswith("@127.0.0.1:55432/gametest_ai")
         assert settings.auth_jwt_secret.get_secret_value() == "dev-only-jwt-secret"
     finally:
         get_settings.cache_clear()
@@ -109,9 +107,7 @@ def test_get_settings_does_not_implicitly_load_dotenv(
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("APP_SETTINGS_FILE", raising=False)
     monkeypatch.setenv("APP_ENV", "test")
-    monkeypatch.setenv(
-        "DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test_db"
-    )
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test_db")
     monkeypatch.setenv("AUTH_JWT_SECRET", "process-environment-secret")
     get_settings.cache_clear()
     try:

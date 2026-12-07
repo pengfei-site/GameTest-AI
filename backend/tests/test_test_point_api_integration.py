@@ -3003,18 +3003,12 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             )
             assert g7_outbox_before_dispatch is not None
             g7_now = datetime.now(UTC)
-            g7_eligible_filter = (
-                (OutboxEvent.attempt_count < g7_dispatcher.max_attempts)
-                & (
-                    (
-                        (OutboxEvent.status == "pending")
-                        & (OutboxEvent.next_attempt_at <= g7_now)
-                    )
-                    | (
-                        (OutboxEvent.status == "dispatching")
-                        & (OutboxEvent.lease_until.is_not(None))
-                        & (OutboxEvent.lease_until <= g7_now)
-                    )
+            g7_eligible_filter = (OutboxEvent.attempt_count < g7_dispatcher.max_attempts) & (
+                ((OutboxEvent.status == "pending") & (OutboxEvent.next_attempt_at <= g7_now))
+                | (
+                    (OutboxEvent.status == "dispatching")
+                    & (OutboxEvent.lease_until.is_not(None))
+                    & (OutboxEvent.lease_until <= g7_now)
                 )
             )
             g7_earlier_count = await session.scalar(
@@ -3024,19 +3018,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     OutboxEvent.organization_id == organization_id,
                     g7_eligible_filter,
                     (
-                        (
-                            OutboxEvent.next_attempt_at
-                            < g7_outbox_before_dispatch.next_attempt_at
-                        )
+                        (OutboxEvent.next_attempt_at < g7_outbox_before_dispatch.next_attempt_at)
                         | (
                             (
                                 OutboxEvent.next_attempt_at
                                 == g7_outbox_before_dispatch.next_attempt_at
                             )
-                            & (
-                                OutboxEvent.created_at
-                                < g7_outbox_before_dispatch.created_at
-                            )
+                            & (OutboxEvent.created_at < g7_outbox_before_dispatch.created_at)
                         )
                     ),
                 )
@@ -3044,11 +3032,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
         g7_batch_size = 100
         g7_max_dispatch_rounds = max(
             1,
-            (
-                (int(g7_earlier_count or 0) + 1 + g7_batch_size - 1)
-                // g7_batch_size
-            )
-            + 2,
+            ((int(g7_earlier_count or 0) + 1 + g7_batch_size - 1) // g7_batch_size) + 2,
         )
         for _ in range(g7_max_dispatch_rounds):
             await g7_dispatcher.dispatch_once(batch_size=g7_batch_size)
@@ -3063,8 +3047,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
         g7_outbox_attempt_count = getattr(g7_outbox_after_dispatch, "attempt_count", None)
         g7_outbox_last_error = getattr(g7_outbox_after_dispatch, "last_error", None)
         assert (
-            g7_outbox_after_dispatch is not None
-            and g7_outbox_after_dispatch.status == "dispatched"
+            g7_outbox_after_dispatch is not None and g7_outbox_after_dispatch.status == "dispatched"
         ), (
             f"G7 outbox dispatch failed: "
             f"status={g7_outbox_status}, "
@@ -3705,17 +3688,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             assert revoked_outbox_before_dispatch is not None
             revoked_now = datetime.now(UTC)
             revoked_eligible_filter = (
-                (OutboxEvent.attempt_count < revoked_dispatcher.max_attempts)
-                & (
-                    (
-                        (OutboxEvent.status == "pending")
-                        & (OutboxEvent.next_attempt_at <= revoked_now)
-                    )
-                    | (
-                        (OutboxEvent.status == "dispatching")
-                        & (OutboxEvent.lease_until.is_not(None))
-                        & (OutboxEvent.lease_until <= revoked_now)
-                    )
+                OutboxEvent.attempt_count < revoked_dispatcher.max_attempts
+            ) & (
+                ((OutboxEvent.status == "pending") & (OutboxEvent.next_attempt_at <= revoked_now))
+                | (
+                    (OutboxEvent.status == "dispatching")
+                    & (OutboxEvent.lease_until.is_not(None))
+                    & (OutboxEvent.lease_until <= revoked_now)
                 )
             )
             revoked_earlier_count = await session.scalar(
@@ -3734,10 +3713,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 OutboxEvent.next_attempt_at
                                 == revoked_outbox_before_dispatch.next_attempt_at
                             )
-                            & (
-                                OutboxEvent.created_at
-                                < revoked_outbox_before_dispatch.created_at
-                            )
+                            & (OutboxEvent.created_at < revoked_outbox_before_dispatch.created_at)
                         )
                     ),
                 )
@@ -3745,10 +3721,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
         revoked_batch_size = 100
         revoked_max_dispatch_rounds = max(
             1,
-            (
-                (int(revoked_earlier_count or 0) + 1 + revoked_batch_size - 1)
-                // revoked_batch_size
-            )
+            ((int(revoked_earlier_count or 0) + 1 + revoked_batch_size - 1) // revoked_batch_size)
             + 2,
         )
         revoked_outbox_after_dispatch = None
@@ -3762,12 +3735,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             if revoked_outbox_after_dispatch.status == "dispatched":
                 break
         revoked_outbox_status = getattr(revoked_outbox_after_dispatch, "status", None)
-        revoked_outbox_attempt_count = getattr(
-            revoked_outbox_after_dispatch, "attempt_count", None
-        )
-        revoked_outbox_last_error = getattr(
-            revoked_outbox_after_dispatch, "last_error", None
-        )
+        revoked_outbox_attempt_count = getattr(revoked_outbox_after_dispatch, "attempt_count", None)
+        revoked_outbox_last_error = getattr(revoked_outbox_after_dispatch, "last_error", None)
         assert (
             revoked_outbox_after_dispatch is not None
             and revoked_outbox_after_dispatch.status == "dispatched"
