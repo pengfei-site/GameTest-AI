@@ -40,6 +40,12 @@ BEGIN
   -- This verifier runs after ownership transfer. Migrator must not have
   -- schema CREATE before SET ROLE; Owner must have database/schema DDL rights
   -- after SET ROLE so Alembic can create and alter migration objects.
+  IF NOT has_schema_privilege(current_user,'public','CREATE') THEN
+    RAISE EXCEPTION 'Owner lacks public CREATE after ownership transfer';
+  END IF;
+  IF NOT has_database_privilege(current_user,current_database(),'CREATE') THEN
+    RAISE EXCEPTION 'Owner lacks database CREATE after ownership transfer';
+  END IF;
 END $$;
 
 RESET ROLE;
