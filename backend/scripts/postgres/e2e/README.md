@@ -151,3 +151,23 @@ The live drill exposed and corrected three rollback/verification defects before 
 The successful run verifies the complete forward path (Owner/Migrator creation, database/schema/table/function ownership transfer, Runtime ACL matrix, fresh Migrator login and `SET ROLE`, Runtime demotion and non-superuser smoke test) and the complete rollback path (ACL restoration, object/type/schema ownership restoration, database ownership restoration, role dependency cleanup and role deletion, PUBLIC function EXECUTE restoration, legacy role attribute restoration, and final baseline catalog assertions).
 
 **Scope:** this result is from a disposable PostgreSQL 16.16 GitHub Actions service container only. It does not change or authorize changes to the operator's local `gametest_ai_e2e` database. Production-like E2E execution still requires the separately documented recovery-admin, backup, writer-stop, and maintenance-window safeguards.
+
+
+## Operator backup capture and restore gate
+
+Because the operator confirmed that no backup currently exists, the first local action is backup capture only. The helper `create_verified_backup.ps1`:
+
+- Runs `pg_dump -Fc` against the existing `gametest_ai_e2e` database using the configured `gametest_e2e` login.
+- Writes the archive under `artifacts/postgres-e2e/backups` on the operator workstation; temporary copies use the container's `/tmp`, not the PostgreSQL data volume.
+- Runs `pg_restore --list` against the copied archive and records the table-of-contents output and SHA-256 checksum.
+- Does not create/drop databases, alter roles, change ACLs/ownership, run Alembic, or modify application rows.
+
+Run from the repository root in Windows PowerShell:
+
+```powershell
+.\\backend\\scripts\\postgres\\e2e\\create_verified_backup.ps1
+```
+
+The archive-list check proves that PostgreSQL client tools can parse the backup; it is **not** a restore test. Before any forward migration write, the operator must separately approve and perform a restore into a uniquely named isolated verification database on the same local PostgreSQL instance (or another isolated PostgreSQL 16.16 instance), then verify the restored database inventory and Alembic revision. Do not restore over `gametest_ai_e2e`. Do not run `01_create_roles.sql` or any ownership/ACL/demotion script until that restore test and the separate recovery-admin login test have passed.
+
+Backup artifacts may contain application data and must remain access-controlled, outside Git, and retained according to the operator's recovery policy. Never upload them to the repository or a public artifact store.
