@@ -8,9 +8,9 @@
 |---|---|---|---|---|
 | Dev API / Worker | `backend/.env.dev.example` | `backend/.env.dev` | 启动脚本显式设置 `APP_SETTINGS_FILE=.env.dev` | `gametest_ai` / `gametest_dev` |
 | Local Provider E2E | `.env.local-e2e.example` | 根目录 `.env.local-e2e` | Compose `--env-file`；宿主机 E2E 脚本读取 | `gametest_ai_e2e` / `gametest_e2e` |
-| Test / pytest | 无模板、无私有 env 文件 | 当前 PowerShell 进程变量 / CI 注入 | 显式设置 `TEST_DATABASE_URL` | 专用 `*_test` 数据库 |
+| Frontend / Vite | `frontend/.env.example` | `frontend/.env.local`（可选） | Vite 自动加载 | 仅浏览器公开变量，例如 `VITE_API_BASE_URL`、`VITE_API_PROXY_TARGET`；禁止放密钥 |\n| Legacy V1（归档） | `legacy-v1/.env.example` | 默认不创建；仅在明确运行旧版时使用 `legacy-v1/.env` | 旧版 `legacy-v1/config/settings.py` 显式加载 | 旧版 DeepSeek 配置；与 V2 Dev / E2E 完全无关 |\n| Test / pytest | 无模板、无私有 env 文件 | 当前 PowerShell 进程变量 / CI 注入 | 显式设置 `TEST_DATABASE_URL` | 专用 `*_test` 数据库 |
 
-**不再保留通用 `backend/.env.example`。** 旧模板使用历史账号和 localhost:5432，容易被误认为当前 Dev 配置，现已从仓库删除。
+**不再保留通用 `backend/.env.example`。** 旧模板使用历史账号和 localhost:5432，容易被误认为当前 Dev 配置，现已从仓库删除。`frontend/.env.example` 和 `legacy-v1/.env.example` 分别属于浏览器公开配置和归档 V1 工程，不是 V2 后端配置。
 
 ## 2. Dev：唯一入口是 backend/.env.dev
 
@@ -84,7 +84,7 @@ $env:AUTH_JWT_SECRET = "local-test-only-random-secret"
 
 ## 6. 安全与旧文件迁移
 
-Git 忽略规则默认忽略所有 `.env` 和 `.env.*` 文件，仅放行两份模板：
+Git 忽略规则默认忽略所有 `.env` 和 `.env.*` 文件，仅放行以下四份已登记模板：
 - `backend/.env.dev.example`
 - `.env.local-e2e.example`
 
@@ -111,7 +111,7 @@ Get-ChildItem -Force -File -Path . , .\backend -Filter ".env*" |
 
 - [x] Dev 私有配置模板与启动脚本使用显式选择器。
 - [x] E2E Compose 使用根目录私有文件和显式 `--env-file`。
-- [x] Test 使用独立 `TEST_DATABASE_URL`，不创建额外 env 文件。
+- [x] Frontend 只使用 Vite 公开变量，不承载服务端密钥。\n- [x] Legacy V1 环境模板明确标记为归档用途，不与 V2 配置混用。\n- [x] Test 使用独立 `TEST_DATABASE_URL`，不创建额外 env 文件。
 - [x] 移除过时的通用 `backend/.env.example`。
 - [x] 默认 Settings 不再隐式读取遗留 `.env`。
 - [ ] 开发机本地旧文件归并：需在本机列出文件并逐个确认；仓库提交不会自动修改开发机文件。
