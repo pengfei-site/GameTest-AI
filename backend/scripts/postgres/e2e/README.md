@@ -44,6 +44,12 @@ Get-Content -Raw .\backend\scripts\postgres\e2e\00_capture_baseline.sql |
 
 The capture script starts a READ ONLY transaction and rolls it back. It inventories database/schema/object ACLs with grantors, role attributes and memberships, role/database settings, default privileges, object ownership, relation/function definitions, triggers, constraints, indexes, and the Alembic revision. It intentionally excludes password hashes and secrets. Keep the evidence file access-controlled and do not commit it to Git.
 
+## Static SQL audit gate
+
+The current repository pass checks every forward and rollback script for dollar-quoted PL/pgSQL block delimiter balance, transaction boundaries, connection-database guards, and the documented execution order. This review found malformed dollar-quote terminators in the baseline capture, ACL verification, and database-owner rollback scripts; those delimiters have been corrected and re-fetched from the branch.
+
+This is a source-level review only. It is **not** a PostgreSQL parser run and does not establish runtime validity, role authentication, catalog compatibility, backup recoverability, or migration success. Before any write phase, execute the read-only preflight and baseline capture against the intended PostgreSQL 16 instance, preserve their outputs, and independently verify the backup restore path. Do not treat a clean delimiter scan as migration approval.
+
 ## Rollback order
 
 Rollback is a controlled sequence, not an atomic inverse. Stop all writers and use the separately authenticated cluster administrator.
