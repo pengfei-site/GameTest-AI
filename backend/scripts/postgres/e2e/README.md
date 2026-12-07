@@ -69,7 +69,7 @@ A live PostgreSQL 16.16 read-only run completed on 2026-12-07 at 14:03:11. The P
 
 The captured baseline reports: database `gametest_ai_e2e` owned by `gametest_e2e`; `public` owned by `pg_database_owner` with PUBLIC USAGE but no PUBLIC CREATE; 34 ordinary tables and 11 functions owned by `gametest_e2e`; 128 indexes; 228 constraints; 75/75 validated FKs; 13/13 enabled user triggers; no sequences; and Alembic revision `0016_auth_refresh_sessions`. The relation and function ACL fields are NULL, meaning there are no explicit per-object ACL entries. In particular, NULL function ACL must not be mistaken for absence of effective PUBLIC EXECUTE: PostgreSQL's built-in default grants EXECUTE on newly-created functions to PUBLIC. The ACL migration must explicitly revoke that default exposure and verify the resulting effective privileges. The capture found no database-level ACL entries, no table-level ACL entries, no default-privilege rows, no role/database settings, and no `pg_shdepend` dependencies for the not-yet-created migration roles.
 
-This completes only the **read-only preflight and baseline capture**. It does not establish role authentication, backup recoverability, forward migration success, rollback success, or non-superuser Runtime behavior. No database role, owner, ACL, schema, or application data was changed. Before any write phase, independently provision and login-test the recovery administrator and Migrator, and verify the backup restore path. Do not treat successful read-only capture as migration approval.
+This completes the **read-only preflight and baseline capture** only; it does not establish role authentication, forward migration success, rollback success, or non-superuser Runtime behavior. Backup recoverability was subsequently verified by the isolated restore drill recorded below. No role, owner, ACL, or source-database application data was changed by the read-only capture or restore drill.
 
 ## Rollback order
 
@@ -192,3 +192,20 @@ The restore helper:
 - Retains the restored database for inspection. It does not automatically drop it, including after a partial failure.
 
 This restore drill creates a separate database in the local PostgreSQL cluster, so it is a deliberate, bounded write to the cluster. It does not modify source database objects or rows. Do not proceed to role creation, ownership transfer, ACL changes, or Runtime demotion unless this restore drill passes and a separate recovery administrator can be independently authenticated. If it fails, preserve the output and the isolated target for diagnosis; do not improvise cleanup.
+
+
+### Local PostgreSQL 16.16 backup restore drill — PASS (2026-12-07)
+
+The operator executed `verify_backup_restore.ps1` against the local Docker PostgreSQL cluster using the archive created by `create_verified_backup.ps1`.
+
+- Backup: `gametest_ai_e2e-20261207-151138.dump`
+- Size: 166,642 bytes
+- SHA256: `06334708DC81000C1F53768D25D05C0B18A44CDE5B93D4D29DC8F45FE99D8182`
+- Isolated restore database: `gametest_ai_e2e_restore_drill_20261207`
+- Restore command: `pg_restore --exit-on-error`
+- Result: `RESTORE_DRILL_PASS`
+- Verified: 34 ordinary tables, 11 public functions, 75/75 validated FKs, 13 enabled user triggers, Alembic revision `0016_auth_refresh_sessions`.
+
+The operator output reported `BACKUP RESTORE DRILL PASSED`. The original `gametest_ai_e2e` database was not used as the restore target. The isolated restore database is intentionally retained for inspection; no cleanup was performed. This proves that this captured archive can be restored and that its structural/Alembic inventory matches the recorded baseline. It does not prove application-level data correctness, independent administrator authentication, or permission-migration/rollback behavior.
+
+**Next gate:** independently provision and login-test the recovery administrator and Migrator before any ownership/ACL/role-demotion write phase. Do not infer administrator readiness from the successful restore.
