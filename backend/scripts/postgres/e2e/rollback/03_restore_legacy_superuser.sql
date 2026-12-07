@@ -9,7 +9,7 @@ BEGIN
     SELECT 1 FROM pg_authid
     WHERE rolname='postgres' AND rolpassword IS NOT NULL
   ) THEN
-    RAISE EXCEPTION 'Bootstrap password verifier is missing; set it interactively with psql \\password postgres before restoring LOGIN';
+    RAISE EXCEPTION 'Bootstrap password verifier is missing; set it interactively with psql \password postgres before restoring LOGIN';
   END IF;
 END $;
 
