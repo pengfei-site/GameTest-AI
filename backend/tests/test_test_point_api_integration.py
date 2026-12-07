@@ -3690,8 +3690,84 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             factory,
             PostgresNotifyPublisher(factory),
             result_writer=g7_writer,
+            organization_id=organization_id,
         )
-        assert await revoked_dispatcher.dispatch_once(batch_size=100) >= 1
+        # This credential-revocation scenario has its own Outbox event. Keep
+        # dispatch tenant-scoped and account for eligible events ordered ahead
+        # of the target event in the persistent integration-test database.
+        async with factory() as session:
+            revoked_outbox_before_dispatch = await session.scalar(
+                select(OutboxEvent).where(OutboxEvent.task_id == revoked_task_id)
+            )
+            assert revoked_outbox_before_dispatch is not None
+            revoked_now = datetime.now(UTC)
+            revoked_eligible_filter = (
+                (OutboxEvent.attempt_count < revoked_dispatcher.max_attempts)
+                & (
+                    (
+                        (OutboxEvent.status == "pending")
+                        & (OutboxEvent.next_attempt_at <= revoked_now)
+                    )
+                    | (
+                        (OutboxEvent.status == "dispatching")
+                        & (OutboxEvent.lease_until.is_not(None))
+                        & (OutboxEvent.lease_until <= revoked_now)
+                    )
+                )
+            )
+            revoked_earlier_count = await session.scalar(
+                select(func.count())
+                .select_from(OutboxEvent)
+                .where(
+                    OutboxEvent.organization_id == organization_id,
+                    revoked_eligible_filter,
+                    (
+                        (
+                            OutboxEvent.next_attempt_at
+                            < revoked_outbox_before_dispatch.next_attempt_at
+                        )
+                        | (
+                            (
+                                OutboxEvent.next_attempt_at
+                                == revoked_outbox_before_dispatch.next_attempt_at
+                            )
+                            & (
+                                OutboxEvent.created_at
+                                < revoked_outbox_before_dispatch.created_at
+                            )
+                        )
+                    ),
+                )
+            )
+        revoked_batch_size = 100
+        revoked_max_dispatch_rounds = max(
+            1,
+            (
+                (int(revoked_earlier_count or 0) + 1 + revoked_batch_size - 1)
+                // revoked_batch_size
+            )
+            + 2,
+        )
+        revoked_outbox_after_dispatch = None
+        for _ in range(revoked_max_dispatch_rounds):
+            await revoked_dispatcher.dispatch_once(batch_size=revoked_batch_size)
+            async with factory() as session:
+                revoked_outbox_after_dispatch = await session.scalar(
+                    select(OutboxEvent).where(OutboxEvent.task_id == revoked_task_id)
+                )
+            assert revoked_outbox_after_dispatch is not None
+            if revoked_outbox_after_dispatch.status == "dispatched":
+                break
+        assert (
+            revoked_outbox_after_dispatch is not None
+            and revoked_outbox_after_dispatch.status == "dispatched"
+        ), (
+            f"G7 revoked-credentials outbox dispatch failed: "
+            f"status={revoked_outbox_after_dispatch.status if revoked_outbox_after_dispatch else None}, "
+            f"attempt_count={revoked_outbox_after_dispatch.attempt_count if revoked_outbox_after_dispatch else None}, "
+            f"last_error={revoked_outbox_after_dispatch.last_error if revoked_outbox_after_dispatch else None}, "
+            f"earlier_eligible_events={revoked_earlier_count}"
+        )
         revoked_worker = AITaskWorker(
             factory,
             worker_id=f"g7-revoked-{suffix[:12]}",
