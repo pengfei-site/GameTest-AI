@@ -92,7 +92,7 @@ docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml run --r
 docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml run --rm --no-deps runtime-acl
 ```
 
-The two Compose run commands are one-shot services only; they do not start API or Worker. The migrate service executes Alembic as Migrator with SET ROLE Owner. The runtime-acl service runs 04_apply_runtime_acl.sql, verify_migrator_set_role.sql, verify_runtime_login.sql, 06_demote_legacy_runtime.sql (bootstrap NOLOGIN only), and 05_verify_catalog.sql in that order. If any command fails, stop immediately, preserve the complete output, and do not start API/Worker. Do not rerun the rename or role-creation scripts after they succeed.
+The two Compose run commands are one-shot services only; they do not start API or Worker. The migrate service executes Alembic as Migrator with SET ROLE Owner. The runtime-acl service runs 04_apply_runtime_acl.sql, verify_migrator_set_role.sql, verify_runtime_login.sql, 06_demote_legacy_runtime.sql (bootstrap NOLOGIN only), and 05_verify_catalog.sql in that order. Successful verifier markers are MIGRATOR_SET_ROLE_PASS, RUNTIME_LOGIN_PASS, and RUNTIME_ACL_CATALOG_PASS. If any command fails, stop immediately, preserve the complete output, and do not start API/Worker. Do not rerun the rename or role-creation scripts after they succeed.
 
 For baseline capture, run from the repository root in PowerShell after creating a protected local evidence directory:
 
