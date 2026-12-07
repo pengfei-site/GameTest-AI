@@ -3,7 +3,7 @@ param(
     [string]$Container = "gametest-ai-local-e2e-postgres-1",
     [string]$Database = "gametest_ai_e2e",
     [string]$PreflightUser = "gametest_e2e",
-    [string]$AdminUser = "gametest_admin",
+    [string]$BaselineUser = "gametest_e2e",
     [string]$EvidenceDirectory = ".\artifacts\postgres-e2e"
 )
 
@@ -29,7 +29,7 @@ try {
     $sqlRoot = Join-Path (Get-Location).Path "backend\scripts\postgres\e2e"
     $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
     Invoke-ReadOnlySql -SqlPath (Join-Path $sqlRoot "00_preflight.sql") -DbUser $PreflightUser -OutputPath (Join-Path $EvidenceDirectory "preflight-$stamp.txt")
-    Invoke-ReadOnlySql -SqlPath (Join-Path $sqlRoot "00_capture_baseline.sql") -DbUser $AdminUser -OutputPath (Join-Path $EvidenceDirectory "baseline-$stamp.txt")
+    Invoke-ReadOnlySql -SqlPath (Join-Path $sqlRoot "00_capture_baseline.sql") -DbUser $BaselineUser -OutputPath (Join-Path $EvidenceDirectory "baseline-$stamp.txt")
     Write-Host "READ-ONLY PRECHECK COMPLETE. Evidence: $((Resolve-Path $EvidenceDirectory).Path)"
     Write-Host "No role, ACL, ownership, schema, or data changes were requested by this runner."
 } catch {
