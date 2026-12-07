@@ -192,3 +192,4 @@ Invoke-WebRequest -Uri "http://127.0.0.1:8000/health/live" -Method Get
 | Worker Dev 连接与心跳 | 待本机验收 |
 
 本节只定义 Dev 应用配置入口和启动方式。代码提交不代表本机密钥已配置，也不代表 API / Worker 已成功启动。E2E Compose 文件及 `.env.local-e2e` 保持独立且不作修改。
+
