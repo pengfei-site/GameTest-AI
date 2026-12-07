@@ -2,7 +2,7 @@
 -- WRITE: create Dev-only roles atomically. Connect to postgres as gametest_admin.
 BEGIN;
 
-DO $
+DO $$
 DECLARE
   admin_is_super boolean;
 BEGIN
