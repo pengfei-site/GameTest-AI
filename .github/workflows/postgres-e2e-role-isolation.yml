@@ -1,0 +1,237 @@
+name: PostgreSQL 16.16 E2E Role Isolation Drill
+
+on:
+  push:
+    branches: [feat/g8-slice-03-project-management]
+    paths:
+      - ".github/workflows/postgres-e2e-role-isolation.yml"
+      - "backend/alembic/**"
+      - "backend/scripts/postgres/e2e/**"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres-e2e-role-isolation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  role-isolation-forward-and-rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16.16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres-ci-only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGSSLMODE: disable
+      ADMIN_PASSWORD: admin-ci-only
+      RUNTIME_PASSWORD: runtime-ci-only
+      MIGRATOR_PASSWORD: migrator-ci-only
+      APP_ENV: test
+      AUTH_JWT_SECRET: ci-only-jwt-secret-0123456789abcdef
+      DATABASE_URL: postgresql+asyncpg://gametest_e2e:runtime-ci-only@127.0.0.1:5432/gametest_ai_e2e
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/pyproject.toml
+
+      - name: Verify exact PostgreSQL patch version
+        env:
+          PGPASSWORD: postgres-ci-only
+        run: |
+          version_num="$(psql -X -w -U postgres -d postgres -Atc 'SHOW server_version_num')"
+          psql -X -w -U postgres -d postgres -c 'SHOW server_version'
+          test "$version_num" = "160016"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --locked --all-extras
+
+      - name: Create isolated baseline identities and database
+        env:
+          PGPASSWORD: postgres-ci-only
+        run: |
+          psql -X -w -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
+          CREATE ROLE gametest_admin LOGIN SUPERUSER PASSWORD 'admin-ci-only';
+          CREATE ROLE gametest_e2e LOGIN SUPERUSER CREATEDB CREATEROLE INHERIT
+            REPLICATION BYPASSRLS PASSWORD 'runtime-ci-only';
+          CREATE DATABASE gametest_ai_e2e OWNER gametest_e2e;
+          SQL
+
+      - name: Rebuild captured Alembic baseline
+        working-directory: backend
+        run: |
+          uv run alembic heads
+          uv run alembic upgrade head
+          uv run alembic upgrade head
+          uv run alembic current
+
+      - name: Assert baseline object inventory and revision
+        env:
+          PGPASSWORD: admin-ci-only
+        run: |
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e <<'SQL'
+          DO $$
+          BEGIN
+            IF current_setting('server_version_num')::integer <> 160016 THEN RAISE EXCEPTION 'Expected PostgreSQL 16.16'; END IF;
+            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r') <> 34 THEN RAISE EXCEPTION 'Expected 34 ordinary tables'; END IF;
+            IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f') <> 11 THEN RAISE EXCEPTION 'Expected 11 functions'; END IF;
+            IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) <> 13 THEN RAISE EXCEPTION 'Expected 13 user triggers'; END IF;
+            IF (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 75 THEN RAISE EXCEPTION 'Expected 75 validated FKs'; END IF;
+            IF (SELECT version_num FROM public.alembic_version) <> '0016_auth_refresh_sessions' THEN RAISE EXCEPTION 'Unexpected Alembic revision'; END IF;
+            IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) <> 'gametest_e2e' THEN RAISE EXCEPTION 'Unexpected database owner'; END IF;
+            IF (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public') <> 'pg_database_owner' THEN RAISE EXCEPTION 'Unexpected public schema owner'; END IF;
+          END $$;
+          SQL
+
+      - name: Capture disposable baseline evidence
+        env:
+          PGPASSWORD: admin-ci-only
+        run: |
+          mkdir -p artifacts/postgres-e2e-drill
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/00_preflight.sql | tee artifacts/postgres-e2e-drill/00_preflight.txt
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/00_capture_baseline.sql | tee artifacts/postgres-e2e-drill/00_baseline.txt
+
+      - name: Forward 01 - create Owner and Migrator
+        env:
+          PGPASSWORD: admin-ci-only
+        run: |
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -f backend/scripts/postgres/e2e/01_create_roles.sql
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -c "ALTER ROLE gametest_e2e_migrator PASSWORD 'migrator-ci-only'"
+
+      - name: Forward 02 - transfer database owner
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -f backend/scripts/postgres/e2e/02_transfer_database_owner.sql
+
+      - name: Forward 03 - transfer schema, tables and functions
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/03_transfer_object_ownership.sql
+
+      - name: Forward 04 - apply exact Runtime ACL matrix
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/04_apply_runtime_acl.sql
+
+      - name: Verify fresh Migrator login and SET ROLE
+        env:
+          PGPASSWORD: migrator-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e_migrator -d gametest_ai_e2e -f backend/scripts/postgres/e2e/verify_migrator_set_role.sql
+
+      - name: Forward 06 - demote legacy Runtime
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -f backend/scripts/postgres/e2e/06_demote_legacy_runtime.sql
+
+      - name: Forward 05 - verify catalog after demotion
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/05_verify_catalog.sql
+
+      - name: Runtime login smoke test as non-superuser
+        env:
+          PGPASSWORD: runtime-ci-only
+        run: |
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e -d gametest_ai_e2e <<'SQL'
+          DO $$
+          BEGIN
+            IF session_user <> 'gametest_e2e' OR current_user <> 'gametest_e2e' THEN RAISE EXCEPTION 'Unexpected Runtime identity'; END IF;
+            IF (SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls FROM pg_roles WHERE rolname=current_user) THEN RAISE EXCEPTION 'Runtime retained elevated attributes'; END IF;
+            IF NOT has_table_privilege(current_user,'public.users','SELECT') THEN RAISE EXCEPTION 'Runtime cannot SELECT users'; END IF;
+            IF has_table_privilege(current_user,'public.alembic_version','SELECT') THEN RAISE EXCEPTION 'Runtime can access alembic_version'; END IF;
+          END $$;
+          SELECT count(*) AS runtime_select_smoke FROM public.users;
+          SQL
+
+      - name: Rollback 04 - restore pre-migration ACL
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/rollback/04_restore_pre_migration_public_acl.sql
+
+      - name: Rollback 01 - restore object and schema ownership
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/rollback/01_restore_object_owners.sql
+
+      - name: Rollback 02 - restore database ownership
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -f backend/scripts/postgres/e2e/rollback/02_restore_database_owner.sql
+
+      - name: Rollback 05 - clean role dependencies
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/rollback/05_cleanup_role_dependencies.sql
+
+      - name: Rollback 06 - drop migration roles
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -f backend/scripts/postgres/e2e/rollback/06_drop_migration_roles.sql
+
+      - name: Rollback 03 - restore legacy role attributes
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -f backend/scripts/postgres/e2e/rollback/03_restore_legacy_superuser.sql
+
+      - name: Assert rollback restored the security baseline
+        env:
+          PGPASSWORD: admin-ci-only
+        run: |
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e <<'SQL'
+          DO $$
+          BEGIN
+            IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) <> 'gametest_e2e' THEN RAISE EXCEPTION 'Database owner not restored'; END IF;
+            IF (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public') <> 'pg_database_owner' THEN RAISE EXCEPTION 'Schema owner not restored'; END IF;
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('gametest_e2e_owner','gametest_e2e_migrator')) THEN RAISE EXCEPTION 'Migration roles remain'; END IF;
+            IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relowner <> 'gametest_e2e'::regrole) THEN RAISE EXCEPTION 'Table owner not restored'; END IF;
+            IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f' AND p.proowner <> 'gametest_e2e'::regrole) THEN RAISE EXCEPTION 'Function owner not restored'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gametest_e2e' AND rolsuper AND rolcreatedb AND rolcreaterole AND rolcanlogin AND rolinherit AND rolreplication AND rolbypassrls) THEN RAISE EXCEPTION 'Legacy role attributes not restored'; END IF;
+            IF (SELECT version_num FROM public.alembic_version) <> '0016_auth_refresh_sessions' THEN RAISE EXCEPTION 'Alembic revision changed'; END IF;
+            IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl) a WHERE n.nspname='public' AND c.relkind='r') THEN RAISE EXCEPTION 'Explicit table ACL remains'; END IF;
+            IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(p.proacl) a WHERE n.nspname='public' AND a.grantee=0 AND a.privilege_type='EXECUTE') THEN RAISE EXCEPTION 'PUBLIC EXECUTE not restored'; END IF;
+          END $$;
+          SQL
+
+      - name: Capture rollback evidence
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/00_capture_baseline.sql | tee artifacts/postgres-e2e-drill/99_rollback_baseline.txt
+
+      - name: Upload isolated drill evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgres-16.16-e2e-role-isolation-${{ github.run_id }}
+          path: artifacts/postgres-e2e-drill/
+          if-no-files-found: warn
+          retention-days: 14
