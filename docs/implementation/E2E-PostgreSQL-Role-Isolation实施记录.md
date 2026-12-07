@@ -777,7 +777,7 @@ Manifest 对比不包含数据库名称，以允许恢复到唯一的新隔离�
 
 ### 当前执行状态
 
-**仅完成脚本与文档建设；本机新备份 / 新恢复尚未执行。**
+**仅完成脚本与文档建设；本机新备份 / 新恢复尚未执行。** PostgreSQL 16.16 的 GitHub Actions role-isolation workflow 已加入真实 custom archive + ACL Manifest 隔离恢复 round-trip 步骤，并将目标架构分支纳入 push trigger；等待该 commit 的 CI 结果。
 
 - 未停止 API / Worker。
 - 未创建数据库或角色。
