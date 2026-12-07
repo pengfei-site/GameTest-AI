@@ -29,7 +29,8 @@ Status: **drafted, not executed**. These files are an operational package for th
 5. `04_apply_runtime_acl.sql` — apply PUBLIC revocations and the 33-table Runtime matrix in one transaction.
 6. `06_demote_legacy_runtime.sql` — last security transition; removes SUPERUSER/CREATEDB/CREATEROLE/REPLICATION from the legacy login. Run only after separate admin and Migrator access are proven.
 7. `05_verify_catalog.sql` — run only after demotion, using the separately authenticated `gametest_admin` connection. It checks effective non-superuser Runtime privileges and catalog invariants.
-8. Perform real connection and application smoke tests as `gametest_e2e` and `gametest_e2e_migrator`. A catalog report alone is not runtime acceptance.
+8. Run `verify_migrator_set_role.sql` using a fresh `gametest_e2e_migrator` login; verify `session_user`, `current_user`, `SET ROLE`, and `RESET ROLE`.
+9. Perform real application smoke tests as `gametest_e2e` and migration smoke tests as `gametest_e2e_migrator`. A catalog report alone is not runtime acceptance.
 
 ## Rollback order
 
@@ -38,8 +39,10 @@ Rollback is a controlled sequence, not an atomic inverse. Stop all writers and u
 1. `rollback/04_restore_pre_migration_public_acl.sql` — remove explicit Runtime/Migrator grants and restore the observed PUBLIC database/schema/function grants and schema ACL entry.
 2. `rollback/01_restore_object_owners.sql` — restore all ordinary-table and function owners to `gametest_e2e`, then restore `public` Schema owner to `pg_database_owner`.
 3. `rollback/02_restore_database_owner.sql` — connect to maintenance database `postgres`; restore database owner to `gametest_e2e`.
-4. `rollback/03_restore_legacy_superuser.sql` — only if the original elevated role attributes must be restored for emergency recovery. This reintroduces SUPERUSER and is not a normal rollback step.
-5. Re-check the catalog and compare it with the recorded pre-migration inventory. Do not drop the Owner/Migrator roles until no object, membership, or default-privilege entry depends on them.
+4. `rollback/05_cleanup_role_dependencies.sql` — connect to `gametest_ai_e2e`; after verifying ownership has been restored, remove Owner/Migrator grants and default-privilege dependencies in this database.
+5. `rollback/06_drop_migration_roles.sql` — connect to `postgres`; revoke the Owner membership from Migrator and drop both roles. PostgreSQL will reject the operation if another database still references either role.
+6. `rollback/03_restore_legacy_superuser.sql` — only if the original elevated role attributes must be restored for emergency recovery. This reintroduces SUPERUSER and is not a normal rollback step.
+7. Re-check the catalog and compare it with the recorded pre-migration inventory.
 
 The rollback files restore the recorded ACL and ownership posture but do not replace a verified backup. The baseline catalog snapshot did not capture every possible role attribute or every ACL grantor, so if any inventory differs, stop and restore from backup rather than improvising.
 
@@ -60,7 +63,8 @@ For scripts that connect to `postgres`, use `-d postgres` and the approved admin
 - The 34 ordinary-table count includes `alembic_version`; only the 33 ORM business tables receive Runtime grants.
 - Trigger functions are not SECURITY DEFINER. Runtime does not need direct EXECUTE to cause a table trigger to fire. PUBLIC EXECUTE is revoked.
 - PostgreSQL ownership confers inherent object privileges; ACL catalog output must be interpreted alongside ownership and role membership.
-- Migrator's role membership must permit SET ROLE without automatic privilege inheritance. Verify actual `session_user` and `current_user`.
+- Migrator's role membership must permit SET ROLE without automatic privilege inheritance. `verify_migrator_set_role.sql` tests this using a fresh Migrator connection; a catalog-only membership check is insufficient.
+- Role cleanup is deliberately split across the target database and the maintenance database. `DROP OWNED` is permitted only after object ownership has been restored; `DROP ROLE` is last and must fail closed if any other database still depends on either role.
 - The current table permission matrix includes DELETE only on `idempotency_records`; physical deletion of `stored_files` remains a separate maintenance operation.
 - Future tables need an explicit Runtime grant decision in their migration. Default privileges deliberately do not grant blanket access to Runtime.
 - Owner's future function default EXECUTE is revoked globally, not per-schema: PostgreSQL per-schema default ACLs cannot subtract global defaults. Rollback restores the effective PUBLIC EXECUTE default for the newly-created Owner role; this is behaviorally equivalent but not catalog-identical to the original absence of a `pg_default_acl` row.
