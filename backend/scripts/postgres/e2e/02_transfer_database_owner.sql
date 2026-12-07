@@ -16,7 +16,7 @@ BEGIN
   END IF;
 END $$;
 
-ALTER DATABASE gametest_ai_e2e OWNER TO gametest_e2e_owner;
+-- PostgreSQL requires the new owner to have CREATE on the database before transfer.\nGRANT CREATE ON DATABASE gametest_ai_e2e TO gametest_e2e_owner;\nALTER DATABASE gametest_ai_e2e OWNER TO gametest_e2e_owner;
 
 SELECT datname, pg_get_userbyid(datdba) AS database_owner
 FROM pg_database WHERE datname='gametest_ai_e2e';
