@@ -14,7 +14,7 @@
 
 ## PostgreSQL 登录角色与运行时权限边界
 
-> 状态：目标架构与现有 E2E 权限只读审计已完成；数据库角色、ACL 和连接配置尚未实施。
+> 状态：E2E PostgreSQL 16.16 的 Owner/Migrator、数据库/对象所有权及首轮 Runtime ACL 已在本地部分实施；bootstrap 角色替换尚待本地执行。替换身份的前向/回滚和 Alembic SET ROLE 冒烟测试已通过 PostgreSQL 16.16 CI。
 
 ### 1. 角色职责
 
@@ -23,7 +23,7 @@
 - **Runtime（LOGIN）**：API 与 Worker 共用该环境身份，只获得业务 SQL 实际需要的最小权限；不得拥有对象，不得创建 Schema / 表 / 函数、数据库或角色。
 - **Admin**：独立集群管理身份，用于角色、数据库和授权管理；不得作为 API、Worker 或 Alembic 常规连接身份。
 
-角色按 Dev / Test / E2E 分开：`gametest_dev_owner` / `gametest_dev_migrator` / `gametest_dev`、`gametest_test_owner` / `gametest_test_migrator` / `gametest_test`、`gametest_e2e_owner` / `gametest_e2e_migrator` / `gametest_e2e`。API 与 Worker 在同一环境共用 Runtime 角色。E2E 当前 `gametest_e2e` 仍为旧 SUPERUSER，只有完成对象迁移、ACL 验收和独立管理员登录验证后才允许降权。
+角色按 Dev / Test / E2E 分开：`gametest_dev_owner` / `gametest_dev_migrator` / `gametest_dev`、`gametest_test_owner` / `gametest_test_migrator` / `gametest_test`、`gametest_e2e_owner` / `gametest_e2e_migrator` / `gametest_e2e`。API 与 Worker 在同一环境共用 Runtime 角色。E2E 原始 `gametest_e2e` 是受 PostgreSQL 保护的 Bootstrap Superuser，不能移除其 SUPERUSER 属性；批准方案是将原角色改名为 `postgres` 并在替代 Runtime 验收后设置 NOLOGIN，再创建新的非超级用户 `gametest_e2e` 承担 Runtime。
 
 ### 2. Runtime 表权限矩阵
 
@@ -61,8 +61,8 @@
 
 ### 4. 连接配置约束
 
-API / Worker 的 `DATABASE_URL` 使用 Runtime 登录身份；Alembic 使用 Migrator 登录身份，并在迁移连接/事务内受控 `SET ROLE` 到 Owner。Admin 凭据不得进入 API / Worker / 普通开发运行环境。连接池按进程生命周期创建和释放，保持本文既有 Session / Unit of Work 事务边界规范。
+API / Worker 的 `DATABASE_URL` 使用 Runtime 登录身份；Alembic 使用 Migrator 登录身份，并通过可选配置 `DATABASE_MIGRATION_ROLE` 在同一连接上执行 `SET ROLE` 到 Owner，迁移结束后 `RESET ROLE`。本地 E2E 设置 `DATABASE_MIGRATION_ROLE=gametest_e2e_owner`；常规开发环境不设置该项时保持原连接行为。Admin 凭据不得进入 API / Worker / 普通开发运行环境。连接池按进程生命周期创建和释放，保持本文既有 Session / Unit of Work 事务边界规范。
 
 ### 5. E2E 当前审计事实
 
-Docker E2E 数据库 `gametest_ai_e2e` 当前 34 张业务表 + 1 张 `alembic_version`，revision `0016_auth_refresh_sessions`；11 个函数 ACL 当前均对 PUBLIC 开放 EXECUTE；数据库 PUBLIC 有 CONNECT/TEMPORARY；Schema PUBLIC 有 USAGE；表无 PUBLIC 表级权限。现有账号 `gametest_e2e` 是 SUPERUSER。以上是只读审计结果，不是目标配置。
+Docker E2E 数据库 `gametest_ai_e2e` 的原始基线为 34 张普通表（33 张业务表 + `alembic_version`）、revision `0016_auth_refresh_sessions`、11 个函数；原始 `gametest_e2e` 是 Bootstrap SUPERUSER。当前本地已将数据库、public Schema、34 张表和 11 个函数转给 `gametest_e2e_owner`，并已应用首轮 ACL（PUBLIC 数据库/Schema/表/函数权限撤销，33 表 Runtime 矩阵授予旧 Bootstrap 对应的角色 OID）。由于角色改名尚未本地执行，当前 `gametest_e2e` 名称仍指向旧 Bootstrap SUPERUSER；后续将其改名为 `postgres`，创建新 Runtime `gametest_e2e` 并重新应用 ACL。
