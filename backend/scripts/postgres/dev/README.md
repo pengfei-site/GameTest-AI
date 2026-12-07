@@ -152,7 +152,7 @@ notepad .env.dev
 填写后，先验证连接身份和 Runtime 权限，再启动 API：
 
 ```powershell
-.\\verify-dev-db.ps1
+.\verify-dev-db.ps1
 ```
 
 预期输出 `DEV_DB_VERIFY_PASS`，且 `current_user` / `session_user` 均为 `gametest_dev`、数据库为 `gametest_ai`、`can_set_owner=false`。验证失败时不要启动 API / Worker。
