@@ -9,8 +9,8 @@ BEGIN
     RAISE EXCEPTION 'Run as controlled superuser for this initial migration';
   END IF;
   IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-      WHERE n.nspname='public' AND c.relkind='r') <> 35 THEN
-    RAISE EXCEPTION 'Expected 35 ordinary tables (34 business + alembic_version)';
+      WHERE n.nspname='public' AND c.relkind='r') <> 34 THEN
+    RAISE EXCEPTION 'Expected 34 ordinary tables (33 ORM business + alembic_version)';
   END IF;
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
       WHERE n.nspname='public' AND p.prokind='f') <> 11 THEN
@@ -35,12 +35,22 @@ END $$;
 
 CREATE TEMP TABLE _before_tables ON COMMIT DROP AS
 SELECT c.oid, c.relname,
-       md5(coalesce((SELECT string_agg(
-         format('%s|%s|%s|%s|%s|%s|%s',a.attnum,a.attname,
-                format_type(a.atttypid,a.atttypmod),a.attnotnull,
-                a.attidentity,a.attgenerated,a.atttypid),
-         E'\n' ORDER BY a.attnum)
-         FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped),'')) AS fingerprint
+       md5(
+         coalesce((SELECT string_agg(
+           format('COL|%s|%s|%s|%s|%s|%s|%s',a.attnum,a.attname,
+                  format_type(a.atttypid,a.atttypmod),a.attnotnull,
+                  a.attidentity,a.attgenerated,a.atttypid),
+           E'\n' ORDER BY a.attnum)
+           FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped),'')
+         || E'\n' ||
+         coalesce((SELECT string_agg('IDX|'||pg_get_indexdef(i.indexrelid),E'\n' ORDER BY i.indexrelid)
+           FROM pg_index i WHERE i.indrelid=c.oid),'')
+         || E'\n' ||
+         coalesce((SELECT string_agg('CON|'||con.contype||'|'||con.conname||'|'||
+                    pg_get_constraintdef(con.oid,true),E'\n' ORDER BY con.conname)
+           FROM pg_constraint con WHERE con.conrelid=c.oid),'')
+         || E'\n' || coalesce(array_to_string(c.reloptions,','),'')
+       ) AS fingerprint
 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
 WHERE n.nspname='public' AND c.relkind='r';
 
@@ -87,12 +97,22 @@ DO $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM _before_tables b FULL JOIN (
-      SELECT c.oid, md5(coalesce((SELECT string_agg(
-        format('%s|%s|%s|%s|%s|%s|%s',a.attnum,a.attname,
-               format_type(a.atttypid,a.atttypmod),a.attnotnull,
-               a.attidentity,a.attgenerated,a.atttypid),
-        E'\n' ORDER BY a.attnum)
-        FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped),'')) AS fingerprint
+      SELECT c.oid, md5(
+        coalesce((SELECT string_agg(
+          format('COL|%s|%s|%s|%s|%s|%s|%s',a.attnum,a.attname,
+                 format_type(a.atttypid,a.atttypmod),a.attnotnull,
+                 a.attidentity,a.attgenerated,a.atttypid),
+          E'\n' ORDER BY a.attnum)
+          FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped),'')
+        || E'\n' ||
+        coalesce((SELECT string_agg('IDX|'||pg_get_indexdef(i.indexrelid),E'\n' ORDER BY i.indexrelid)
+          FROM pg_index i WHERE i.indrelid=c.oid),'')
+        || E'\n' ||
+        coalesce((SELECT string_agg('CON|'||con.contype||'|'||con.conname||'|'||
+                   pg_get_constraintdef(con.oid,true),E'\n' ORDER BY con.conname)
+          FROM pg_constraint con WHERE con.conrelid=c.oid),'')
+        || E'\n' || coalesce(array_to_string(c.reloptions,','),'')
+      ) AS fingerprint
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relkind='r'
     ) a USING(oid) WHERE b.oid IS NULL OR a.oid IS NULL OR b.fingerprint<>a.fingerprint
