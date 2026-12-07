@@ -19,7 +19,7 @@ FROM pg_database d WHERE d.datname = current_database();
 SELECT r.rolname, r.rolsuper, r.rolcreatedb, r.rolcreaterole,
        r.rolcanlogin, r.rolinherit, r.rolreplication, r.rolbypassrls
 FROM pg_roles r
-WHERE r.rolname IN ('gametest_e2e','gametest_admin',
+WHERE r.rolname IN ('postgres','gametest_e2e','gametest_admin',
                     'gametest_e2e_owner','gametest_e2e_migrator')
 ORDER BY r.rolname;
 
