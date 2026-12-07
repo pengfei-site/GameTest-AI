@@ -649,3 +649,62 @@ Migrator 在连接后通过 `DATABASE_MIGRATION_ROLE=gametest_dev_owner` 显式 
 - [ ] 完成 Dev API / Worker smoke 后再确认最终权限矩阵。
 
 **当前 Gate：脚本文件已提交，但数据库执行 Gate 仍关闭。** 在备份 / 恢复安全核查完成并取得明确授权之前，不执行 `02_create_roles.sql`、`03_create_database.sql`、`04_configure_owner_defaults.sql`、Alembic 或任何 ACL 写入。
+
+
+## 18. E2E 备份时间点与权限恢复核查（2026-12-07）
+
+> **结论：本次恢复演练的 ACL 差异由备份时间点早于 Runtime ACL 收紧造成，不应据此认定 pg_restore 丢失了归档中已有的权限。** 该历史归档不能代表当前 E2E 数据库的权限安全状态。
+
+### 18.1 历史备份证据
+
+- 归档：`artifacts/postgres-e2e/backups/gametest_ai_e2e-20261207-151138.dump`
+- 备份时间：2026-12-07 15:11:38 UTC。
+- 大小：166,642 bytes。
+- SHA256：`06334708DC81000C1F53768D25D05C0B18A44CDE5B93D4D29DC8F45FE99D8182`。
+- TOC：299 entries，PostgreSQL 16.16 / pg_dump 16.16，Custom format。
+- 操作者确认：这份备份生成时使用的对象 Owner 名称为 `gametest_e2e`；备份生成之后，源库对象 Owner 名称才改为 `postgres`。因此归档中的 `OWNER TO gametest_e2e` 与当前源库 Owner 不同是时间点差异，不是恢复损坏证据。
+
+### 18.2 ACL 差异及根因
+
+备份之后，原始 `gametest_ai_e2e` 才完成 Runtime ACL 收紧：撤销 PUBLIC Database / Schema / Function 权限，并按 33 张业务表的矩阵授权 Runtime。故该历史备份早于上述安全变更。
+
+对归档执行 `pg_restore --schema-only` 后，输出包含对象 Owner 语句，但未检出 `GRANT`、`REVOKE` 或 `ALTER DEFAULT PRIVILEGES` 语句；TOC 清单也未显示独立 ACL / DEFAULT ACL 项目。该证据与“备份生成时 ACL 收紧尚未实施”的时间线一致。不能把这次差异归咎于 pg_restore 未应用归档中已有的 ACL。
+
+恢复演练库的只读 ACL 查询结果：
+
+- public Schema ACL 展开显示 PUBLIC USAGE；`pg_database_owner` 有 CREATE / USAGE。
+- 34 张普通表均只显示对象 Owner `postgres` 的默认所有者权限；没有 `gametest_e2e` 的 Runtime DML 授权。
+- 无 Sequence。
+- 11 个 public functions 均显示 PUBLIC EXECUTE 和 Owner EXECUTE。
+
+与当前源库此前的 ACL 核查相比，恢复库不具备当前 Runtime 逐表 DML allowlist，且 Schema PUBLIC USAGE / Function PUBLIC EXECUTE 未按当前策略撤销。
+
+### 18.3 本次恢复演练的正确解释
+
+本次历史备份恢复通过了归档可读性、34 张普通表、11 个 public functions、75/75 validated FKs、13 个启用的业务 Trigger 和 Alembic revision `0016_auth_refresh_sessions` 检查。这些结果只证明该历史快照的结构 / 数据可恢复，不证明它包含备份之后实施的 ACL 安全状态。
+
+因此：
+- 历史结果保留为 **结构与数据恢复演练 PASS**。
+- **当前权限模型恢复验收 NOT PASS / NOT REPRESENTATIVE**，因为备份早于 ACL 收紧。
+- 不得将该历史恢复演练描述为当前 ACL 的恢复验证，也不得据此断言 pg_restore 有 ACL 回归缺陷。
+- 原始 E2E 数据库和现有恢复演练库在本次核查中均未被修改。
+
+### 18.4 后续备份 / 恢复要求
+
+下一份代表当前安全状态的备份，必须在源库 ACL 收紧完成之后生成，并同时保留可审查的权限基线证据。恢复验收应分开检查：
+
+1. 数据库级 Owner 与连接权限。
+2. public Schema Owner / ACL。
+3. 34 张表（含 `alembic_version`）Owner 与逐表 ACL，明确 33 张业务表 Runtime allowlist、Alembic 表无 Runtime 权限。
+4. Sequence 数量及 ACL（当前基线为 0）。
+5. 11 个函数 Owner、PUBLIC EXECUTE 撤销和 Owner 的默认函数 ACL。
+6. 角色属性、成员关系及 Runtime / Migrator 跨库 CONNECT 隔离。
+
+备份脚本应在备份后生成并保存只读 ACL manifest；恢复脚本应将结构 / 数据检查与 ACL 检查分别报告，缺少 manifest 或 ACL 对比不通过时不得输出“完整恢复 PASS”。不要通过在旧恢复库上临时补 GRANT 来伪造历史备份曾包含当前 ACL 的证据。
+
+### 18.5 安全边界与未完成项
+
+- 当前历史 dump 与 TOC 位于工作站；Docker named volume 和工作站备份仍处于同一主机故障域，独立存储副本尚无证据。
+- API / Worker 在此前现场核查时仍运行；单次 `pg_stat_activity` 无活动事务不等于持续停写。
+- 本节记录的是只读调查结论；没有重新生成备份、重新执行恢复、修改源库或恢复库 ACL、删除数据库 / volume，亦未更改应用配置。
+- Dev 数据库初始化 Gate 仍关闭；后续任何数据库写操作须另行确认备份、停写状态和明确授权。
