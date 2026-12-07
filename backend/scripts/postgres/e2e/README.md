@@ -295,3 +295,30 @@ ALTER DATABASE
 **Exact scope:** this step changed only the database owner. It did not transfer the public schema, the 34 ordinary tables, or the 11 public functions; did not change Runtime ACLs; did not demote gametest_e2e; and did not run Alembic or alter application rows. Keep API, Worker, migration jobs, and all other writers stopped through the remaining ownership/ACL transition steps.
 
 **Next gate:** review and execute 03_transfer_object_ownership.sql against gametest_ai_e2e using a fresh TCP/password-authenticated gametest_admin connection. That script is one transaction and transfers the public schema, all 34 ordinary tables (including alembic_version), and all 11 public functions to gametest_e2e_owner. It checks table/column/index/constraint fingerprints, function definitions/security/volatility, trigger definitions/states, foreign-key definitions/validation, Alembic revision, and final table/function ownership before commit. If any assertion fails, ON_ERROR_STOP must stop execution and the transaction must roll back. Do not proceed to the Runtime ACL script or legacy-role demotion until the operator returns the full successful output and this result is recorded.
+
+
+### Local schema/table/function ownership transfer — PASS (2026-12-07)
+
+The operator executed `03_transfer_object_ownership.sql` against the local `gametest_ai_e2e` database through a fresh TCP/password-authenticated `gametest_admin` connection. The script completed its single transaction and committed successfully. The complete output was:
+
+```text
+BEGIN
+DO
+SELECT 34
+SELECT 11
+SELECT 13
+SELECT 75
+SELECT 1
+GRANT
+ALTER SCHEMA
+GRANT
+DO
+DO
+COMMIT
+```
+
+**Result: PASS.** The script's preconditions and pre-migration inventory checks passed (34 ordinary tables, 11 public functions, 13 user triggers, 75 foreign keys, and one Alembic revision row). It transferred `public` schema ownership, all 34 ordinary tables (including `alembic_version`), and all 11 public functions to `gametest_e2e_owner`. Its post-transfer fingerprint and ownership assertions completed, and the transaction committed.
+
+**Exact scope:** this phase changed schema/table/function ownership and granted the Owner its required schema DDL privileges. It did not apply the Runtime ACL matrix, revoke PUBLIC function EXECUTE, demote `gametest_e2e`, run Alembic, or intentionally alter application rows. Keep API, Worker, migration jobs, and other writers stopped until the ACL and verification gates are complete.
+
+**Next gate:** review and execute `04_apply_runtime_acl.sql` in `gametest_ai_e2e` using the independently authenticated `gametest_admin` connection. This is a separate transactional security change: it revokes PUBLIC database/schema/table/function privileges, removes direct Runtime/Migrator grants before applying the exact 33-table Runtime matrix, revokes Owner's future PUBLIC function EXECUTE default, and asserts the resulting ACL allowlists. Do not run `06_demote_legacy_runtime.sql` until the ACL transaction succeeds and the post-demotion verification plan is ready. The ACL change and legacy role demotion are separate phases.
