@@ -2,7 +2,7 @@ name: PostgreSQL 16.16 E2E Role Isolation Drill
 
 on:
   push:
-    branches: [feat/g8-slice-03-project-management]
+    branches: [feat/g8-slice-03-project-management, refactor/v2.0.0-architecture]
     paths:
       - ".github/workflows/postgres-e2e-role-isolation.yml"
       - "backend/alembic/**"
