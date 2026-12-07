@@ -3059,14 +3059,17 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             assert g7_outbox_after_dispatch is not None
             if g7_outbox_after_dispatch.status == "dispatched":
                 break
+        g7_outbox_status = getattr(g7_outbox_after_dispatch, "status", None)
+        g7_outbox_attempt_count = getattr(g7_outbox_after_dispatch, "attempt_count", None)
+        g7_outbox_last_error = getattr(g7_outbox_after_dispatch, "last_error", None)
         assert (
             g7_outbox_after_dispatch is not None
             and g7_outbox_after_dispatch.status == "dispatched"
         ), (
             f"G7 outbox dispatch failed: "
-            f"status={g7_outbox_after_dispatch.status if g7_outbox_after_dispatch else None}, "
-            f"attempt_count={g7_outbox_after_dispatch.attempt_count if g7_outbox_after_dispatch else None}, "
-            f"last_error={g7_outbox_after_dispatch.last_error if g7_outbox_after_dispatch else None}, "
+            f"status={g7_outbox_status}, "
+            f"attempt_count={g7_outbox_attempt_count}, "
+            f"last_error={g7_outbox_last_error}, "
             f"earlier_eligible_events={g7_earlier_count}"
         )
         g7_worker = AITaskWorker(
@@ -3758,14 +3761,21 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             assert revoked_outbox_after_dispatch is not None
             if revoked_outbox_after_dispatch.status == "dispatched":
                 break
+        revoked_outbox_status = getattr(revoked_outbox_after_dispatch, "status", None)
+        revoked_outbox_attempt_count = getattr(
+            revoked_outbox_after_dispatch, "attempt_count", None
+        )
+        revoked_outbox_last_error = getattr(
+            revoked_outbox_after_dispatch, "last_error", None
+        )
         assert (
             revoked_outbox_after_dispatch is not None
             and revoked_outbox_after_dispatch.status == "dispatched"
         ), (
             f"G7 revoked-credentials outbox dispatch failed: "
-            f"status={revoked_outbox_after_dispatch.status if revoked_outbox_after_dispatch else None}, "
-            f"attempt_count={revoked_outbox_after_dispatch.attempt_count if revoked_outbox_after_dispatch else None}, "
-            f"last_error={revoked_outbox_after_dispatch.last_error if revoked_outbox_after_dispatch else None}, "
+            f"status={revoked_outbox_status}, "
+            f"attempt_count={revoked_outbox_attempt_count}, "
+            f"last_error={revoked_outbox_last_error}, "
             f"earlier_eligible_events={revoked_earlier_count}"
         )
         revoked_worker = AITaskWorker(
