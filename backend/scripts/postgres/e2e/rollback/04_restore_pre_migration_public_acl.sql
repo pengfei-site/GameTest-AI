@@ -33,7 +33,6 @@ REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM gametest_e2e_owner;
 -- Restore the baseline PUBLIC grants observed before migration.
 GRANT CONNECT, TEMPORARY ON DATABASE gametest_ai_e2e TO PUBLIC;
 GRANT USAGE ON SCHEMA public TO PUBLIC;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO PUBLIC;
 
 -- Restore the original public-schema owner ACL entry observed in the audit.
 GRANT USAGE, CREATE ON SCHEMA public TO pg_database_owner;
@@ -44,11 +43,7 @@ REVOKE CONNECT, TEMPORARY, CREATE ON DATABASE gametest_ai_e2e FROM gametest_e2e_
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM gametest_e2e;
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM gametest_e2e_migrator;
 
--- Restore the effective pre-migration default: newly created functions
--- receive PUBLIC EXECUTE by default. This creates an explicit default-ACL
--- entry for the new Owner role; it is behaviorally equivalent to PostgreSQL's
--- built-in default, though not catalog-identical to having no pg_default_acl row.
-ALTER DEFAULT PRIVILEGES FOR ROLE gametest_e2e_owner
-  GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
+-- PUBLIC function EXECUTE is restored after migration-role cleanup
+-- by rollback/07_restore_public_function_execute.sql.
 
 COMMIT;
