@@ -259,12 +259,12 @@ This is the current PostgreSQL role-isolation acceptance reference. Local execut
 
 ### Latest branch-head rerun — PASS (2026-12-07)
 
-The current branch-head run includes the final PowerShell operator commands and safety-order correction:
+The current branch-head PostgreSQL drill includes explicit success markers in the Migrator and catalog verifier scripts:
 
-- Workflow run: [47787221277](https://github.com/pengfei-site/GameTest-AI/actions/runs/47787221277)
-- Tested commit: ece5c5e04bb915031ec35627e9e20d1483d0c03a
-- Result: **success**; actual bootstrap rename, replacement Runtime creation, Migrator/Owner SET ROLE, Alembic smoke, fresh Runtime login before bootstrap NOLOGIN, final catalog verification, full rollback, and Compose/init-script validation all passed.
-- Evidence artifact: postgres-16.16-e2e-role-isolation-47787221277 (artifact ID 16045161603; 33,689 bytes; SHA-256 909c31aeac45ace96580bdb64482eb8b427b1b8bdefe6923e3abd0ca1f6eb306; retained through 2026-12-21).
+- Workflow run: [47787914731](https://github.com/pengfei-site/GameTest-AI/actions/runs/47787914731)
+- Tested commit: 517f4e53490a01717ec5629c9eb11b7705d68fba
+- Result: **success**; actual bootstrap rename, replacement Runtime creation, Migrator/Owner SET ROLE, Alembic smoke, fresh Runtime login, bootstrap NOLOGIN, final catalog verifier, full rollback, and Compose/init-script validation all passed.
+- Evidence artifact: postgres-16.16-e2e-role-isolation-47787914731 (artifact ID 16046210280; 33,689 bytes; SHA-256 1621e5b5f37105774ee8e08826e1cc639e3746ce418a9094fedd9a48bdc06746; retained through 2026-12-21).
 
 ## Operator backup capture and restore gate
 
