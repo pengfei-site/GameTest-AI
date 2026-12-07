@@ -21,6 +21,10 @@ BEGIN
   IF NOT FOUND OR m.inherit_option OR NOT m.set_option OR m.admin_option THEN
     RAISE EXCEPTION 'Owner membership must be INHERIT FALSE, SET TRUE, ADMIN FALSE';
   END IF;
+  IF (SELECT count(*) FROM pg_auth_members
+      WHERE member='gametest_e2e_migrator'::regrole) <> 1 THEN
+    RAISE EXCEPTION 'Migrator must have exactly one role membership (Owner)';
+  END IF;
   IF has_schema_privilege(current_user,'public','CREATE') THEN
     RAISE EXCEPTION 'Migrator unexpectedly has schema CREATE before SET ROLE';
   END IF;
