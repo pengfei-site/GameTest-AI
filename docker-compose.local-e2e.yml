@@ -16,7 +16,7 @@ services:
       - local_e2e_pgdata:/var/lib/postgresql/data
       - ./backend/scripts/postgres/e2e/init/01_provision_local_roles.sh:/docker-entrypoint-initdb.d/01_provision_local_roles.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}"]
+      test: ["CMD-SHELL", "pg_isready -U ${LOCAL_E2E_POSTGRES_USER:-gametest_e2e} -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}"]
       interval: 3s
       timeout: 3s
       retries: 30
