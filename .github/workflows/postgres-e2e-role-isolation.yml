@@ -155,6 +155,16 @@ jobs:
           PGPASSWORD: migrator-ci-only
         run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e_migrator -d gametest_ai_e2e -f backend/scripts/postgres/e2e/verify_migrator_set_role.sql
 
+      - name: Alembic migration smoke test using Migrator and Owner
+        working-directory: backend
+        env:
+          PGPASSWORD: migrator-ci-only
+          DATABASE_URL: postgresql+asyncpg://gametest_e2e_migrator:migrator-ci-only@127.0.0.1:5432/gametest_ai_e2e
+          DATABASE_MIGRATION_ROLE: gametest_e2e_owner
+        run: |
+          uv run alembic upgrade head
+          uv run alembic current
+
       - name: Forward 06 - lock bootstrap superuser login
         env:
           PGPASSWORD: admin-ci-only
