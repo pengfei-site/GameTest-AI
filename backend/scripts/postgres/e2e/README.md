@@ -193,6 +193,29 @@ A source audit was performed before submitting another task to the running local
 
 **Acceptance decision:** do not rerun `scripts/local_provider_e2e.py` without explicitly authorizing another paid DeepSeek call. The existing succeeded requirement-analysis row is not evidence that the other two runtimes have processed tasks. The next meaningful proof should use a controlled mock provider and task fixtures for each supported task type, with assertions against the actual Worker process, Attempt, TaskEvent, and Outbox rows. The existing Docker recovery test is useful prior coverage but should not be misrepresented as that three-type smoke test. No task or production-like data was created by this source audit.
 
+#### Three task-type PostgreSQL notification and runtime-routing test (2026-12-07)
+
+Added executable test: `backend/tests/test_worker_task_type_routing.py`.
+
+The test provisions uniquely suffixed organization/provider/model/prompt/task fixtures in the configured test database, then exercises:
+
+- A real asyncpg `LISTEN gametest_ai_task_ready` session and verifies its application name is visible in `pg_stat_activity`.
+- The production `OutboxDispatcher` with the production `PostgresNotifyPublisher`; all three queued task Outbox rows must become `dispatched`.
+- Delivery of PostgreSQL NOTIFY to the real `PostgresNotifyListener` and its shared wake event.
+- Three concurrent production `AITaskRuntime` instances, each configured for exactly one task type: `requirement_analysis`, `test_point_generation`, and `test_case_generation`.
+- Real PostgreSQL `AITaskWorker.claim_one/finish_attempt` persistence: exactly one succeeded Attempt per task, the expected worker ID, and ordered `task.queued -> task.started -> task.succeeded` events.
+- Per-type executor assertions that no runtime receives another task type.
+
+The executor is a deterministic test double. This test **does not** call an external model provider and does not validate the three production business executors or their ResultWriter outputs. Those remain separate follow-up coverage; do not describe this test as full three-type business E2E acceptance.
+
+Run from `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_worker_task_type_routing.py -q
+```
+
+The test uses `db_config.get_test_database_url()` and the test database schema/catalog expected by the backend test suite. It creates uniquely suffixed fixture and append-only audit records; it intentionally does not delete TaskEvent or PromptVersion history.
+
 ## Current local execution commands (Windows PowerShell)
 
 The Compose `runtime-acl` acceptance has run. The operator stopped API and Worker, then ran:
