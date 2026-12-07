@@ -9,7 +9,7 @@ Status: **drafted, not executed**. These files are an operational package for th
 - Stop API, Worker, migration jobs, and all other E2E writers before ownership/ACL changes.
 - Do not use the legacy `gametest_e2e` login as the final Runtime until its SUPERUSER attributes have been removed and real non-superuser tests pass.
 - Keep a separately authenticated cluster administrator session. Do not put passwords in these files, shell history, or Git.
-- The current E2E baseline is 33 ORM business tables plus `alembic_version` (34 ordinary tables total), 11 public trigger functions, 13 enabled triggers, 75 validated foreign keys, revision `0016_auth_refresh_sessions`.
+- The observed 2026-12-07 E2E baseline is PostgreSQL 16.16; 33 ORM business tables plus `alembic_version` (34 ordinary tables), 128 indexes, 228 constraints, 75 validated foreign keys, 11 public functions, 13 enabled user triggers, no sequences, and revision `0016_auth_refresh_sessions`. All 34 tables and 11 functions are currently owned by `gametest_e2e`.
 
 ## Intended identities
 
@@ -18,7 +18,7 @@ Status: **drafted, not executed**. These files are an operational package for th
 - `gametest_e2e_migrator`: LOGIN migration identity; may SET ROLE to Owner.
 - `gametest_e2e`: existing login, intended Runtime identity only after it is demoted from SUPERUSER and verified.
 
-**Observed bootstrap state (2026-12-07):** a read-only role query confirmed that the existing `gametest_e2e` login currently has SUPERUSER, CREATEDB, CREATEROLE, and LOGIN. The `gametest_admin` role does not exist. For the read-only baseline capture only, the runner therefore uses the existing privileged `gametest_e2e` login. This is a temporary observation path, not approval to retain it as the long-term administrator or to demote it before a separate recovery administrator has been securely provisioned and independently login-tested. No role is created by this adjustment.
+**Observed bootstrap state (2026-12-07):** the baseline evidence confirms that `gametest_e2e` currently has SUPERUSER, CREATEDB, CREATEROLE, LOGIN, REPLICATION, and BYPASSRLS; it owns the database, all 34 ordinary tables, and all 11 public functions. `public` is owned by `pg_database_owner`. The only captured role memberships are the three built-in `pg_monitor` memberships granted to `pg_monitor` by `gametest_e2e`. `gametest_admin` does not exist (confirmed by the preceding role check); Owner and Migrator roles have not been provisioned. For read-only baseline capture only, the runner uses the existing privileged `gametest_e2e` login. This is not approval to retain it as the long-term administrator or demote it before a separate recovery administrator has been securely provisioned and independently login-tested. No role is created by the read-only runner.
 
 ## Files and execution order
 
@@ -65,9 +65,11 @@ It stops on the first failure and preserves the output collected for the failed 
 
 The current repository pass checks every forward and rollback script for dollar-quoted PL/pgSQL block delimiter balance, transaction boundaries, connection-database guards, and the documented execution order. This review found malformed dollar-quote terminators in the baseline capture, ACL verification, and database-owner rollback scripts; those delimiters have been corrected and re-fetched from the branch.
 
-A live PostgreSQL 16 read-only run on 2026-12-07 passed `00_preflight.sql` but exposed a query error in section 21 of `00_capture_baseline.sql`: PostgreSQL does not accept a SELECT alias when it is wrapped in an expression in `ORDER BY` (`dependent_catalog::text`). The query now orders by the underlying expression, `sd.classid::regclass::text`. This correction is source-reviewed and committed, but it is **not yet runtime-verified**; rerun the read-only runner and retain both output files before treating baseline capture as complete.
+A live PostgreSQL 16.16 read-only run completed on 2026-12-07 at 14:03:11. The PowerShell runner reported PASS for both `00_preflight.sql` and `00_capture_baseline.sql`; the section 21 `ORDER BY` alias defect was therefore corrected and runtime-verified. Evidence files are `artifacts/postgres-e2e/preflight-20261207-140311.txt` and `artifacts/postgres-e2e/baseline-20261207-140311.txt` (local, intentionally not committed).
 
-This is a source-level review only. It is **not** a PostgreSQL parser run and does not establish runtime validity, role authentication, catalog compatibility, backup recoverability, or migration success. Before any write phase, execute the read-only preflight and baseline capture against the intended PostgreSQL 16 instance, preserve their outputs, and independently verify the backup restore path. Do not treat a clean delimiter scan as migration approval.
+The captured baseline reports: database `gametest_ai_e2e` owned by `gametest_e2e`; `public` owned by `pg_database_owner` with PUBLIC USAGE but no PUBLIC CREATE; 34 ordinary tables and 11 functions owned by `gametest_e2e`; 128 indexes; 228 constraints; 75/75 validated FKs; 13/13 enabled user triggers; no sequences; and Alembic revision `0016_auth_refresh_sessions`. The relation and function ACL fields are NULL, meaning there are no explicit per-object ACL entries. In particular, NULL function ACL must not be mistaken for absence of effective PUBLIC EXECUTE: PostgreSQL's built-in default grants EXECUTE on newly-created functions to PUBLIC. The ACL migration must explicitly revoke that default exposure and verify the resulting effective privileges. The capture found no database-level ACL entries, no table-level ACL entries, no default-privilege rows, no role/database settings, and no `pg_shdepend` dependencies for the not-yet-created migration roles.
+
+This completes only the **read-only preflight and baseline capture**. It does not establish role authentication, backup recoverability, forward migration success, rollback success, or non-superuser Runtime behavior. No database role, owner, ACL, schema, or application data was changed. Before any write phase, independently provision and login-test the recovery administrator and Migrator, and verify the backup restore path. Do not treat successful read-only capture as migration approval.
 
 ## Rollback order
 
