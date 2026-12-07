@@ -6,12 +6,13 @@
 
 ## 1. 部署目标与环境边界
 
-本地开发环境包含两套相互独立的 PostgreSQL：
+本地开发统一使用 **Docker PostgreSQL 16**，在同一个 PostgreSQL 实例 / named volume 中维护相互隔离的 Dev、Test、E2E 数据库。Windows 本机安装的 PostgreSQL 是历史环境，不再作为 GameTest AI V2.0.0 的 Dev 数据库连接目标，也不纳入本次 Docker 数据库建设。
 
-1. **Windows 本机 PostgreSQL**：用于本地开发和手动调试。
-2. **Docker Compose PostgreSQL**：用于 PR-05 Local Provider E2E，使用独立数据库、用户和 Docker named volume。
+1. **Dev**：日常手动开发、API / Worker 联调和开发数据。
+2. **Test**：pytest 自动化测试专用数据库，独立于 Dev 和 E2E。
+3. **E2E**：PR-05 / Local Provider E2E 专用数据库，保留现有严格 Runtime / Migrator / Owner 角色隔离。
 
-两套数据库不得混用。E2E 测试不应连接本机开发数据库，更不能连接共享或生产数据库。
+三者是同一 PostgreSQL 实例内的三个独立 Database，不是三个 PostgreSQL 容器。任何环境都不得跨库复用连接身份或数据。
 
 ## 2. 本次环境基线
 
@@ -60,20 +61,11 @@ Get-Service postgresql-x64-16
 
 确认服务状态为 `Running`。
 
-### 3.2 本机开发数据库
+### 3.2 历史本机 PostgreSQL 的处理
 
-本次本机开发数据库配置：
+Windows 服务 postgresql-x64-16、本机端口 5432 和历史数据库 gametest_ai 曾用于早期开发。它们不再是 V2.0.0 当前 Dev 数据库的连接目标。
 
-| 配置项 | 值 |
-|---|---|
-| Host | `127.0.0.1` |
-| Port | `5432` |
-| Database | `gametest_ai` |
-| User | `f` |
-
-开发用户 `f` 不是 PostgreSQL 超级用户。已验证该用户对开发数据库具备 CONNECT、CREATE 权限，并且是该数据库的 owner。
-
-不要将 E2E 专用用户或 E2E 数据库配置复用到本机开发数据库。
+**当前 Dev 数据库应连接 Docker PostgreSQL：**Windows 宿主机使用 127.0.0.1:55432，数据库 gametest_ai，Runtime 身份 gametest_dev。历史 Windows PostgreSQL 服务和数据目录保持原样，不自动迁移、删除或覆盖；不得因切换连接目标而对其执行清理操作。
 
 ## 4. Docker Desktop 与 WSL 2
 
@@ -103,17 +95,15 @@ PR-05 使用仓库中的：
 - `.env.local-e2e.example`
 - 本机私有配置 `.env.local-e2e`
 
-E2E 数据库与本机 PostgreSQL 的连接参数不同：
+本地 Docker PostgreSQL 的数据库连接矩阵：
 
-| 项目 | Windows 本机开发库 | Docker E2E 数据库 |
-|---|---|---|
-| PostgreSQL | Windows 服务 | Docker 容器 |
-| 宿主机地址 | `127.0.0.1` | `127.0.0.1` |
-| 宿主机端口 | `5432` | `55432` |
-| 容器内部端口 | 不适用 | `5432` |
-| Database | `gametest_ai` | `gametest_ai_e2e` |
-| User | `f` | `gametest_e2e`（应用 Runtime） |
-| 数据存储 | 本机 PostgreSQL 数据目录 | Docker named volume `gametest-ai-local-e2e-pgdata` |
+| 环境 | Database | Windows 宿主机连接 | Compose 网络连接 | 应用身份 |
+|---|---|---|---|---|
+| Dev | gametest_ai | 127.0.0.1:55432 | postgres:5432 | gametest_dev |
+| Test | gametest_ai_test | 127.0.0.1:55432 | postgres:5432 | 测试专用身份（权限模型待专项核验） |
+| E2E | gametest_ai_e2e | 127.0.0.1:55432 | postgres:5432 | gametest_e2e |
+
+三库共享 Docker PostgreSQL 实例和 named volume，但数据库、角色、Schema 对象、数据及连接变量彼此隔离。
 
 连接地址要根据执行位置区分：
 
@@ -297,12 +287,14 @@ PR-05 Compose 环境的停止命令和清理边界以 E2E 文档为准。
 
 ## 12. 环境隔离原则
 
-1. 本机开发数据库 `gametest_ai` 与 Docker E2E 数据库 `gametest_ai_e2e` 始终隔离。
-2. 不将 E2E 的 `DATABASE_URL` 指向正式、共享或本机开发数据库。
-3. 不提交 `.env.local-e2e` 或任何真实密钥。
-4. 容器内部通过 Compose 服务名访问 PostgreSQL，不使用宿主机映射端口。
-5. 不随意删除 Docker named volume。
-6. 环境启动失败时先检查服务状态、日志和网络依赖，不通过删除数据卷或绕过迁移来解决问题。
+1. Dev、Test、E2E 分别使用 gametest_ai、gametest_ai_test、gametest_ai_e2e 三个独立 Database；均位于同一个本地 Docker PostgreSQL 实例。
+2. Windows 宿主机访问 Docker PostgreSQL 使用 127.0.0.1:55432；Compose 容器间使用 postgres:5432。
+3. Dev / Test / E2E 使用各自的连接变量和角色，不得把 DATABASE_URL 与 TEST_DATABASE_URL 指向同一数据库。
+4. E2E 的 Runtime / Migrator / Owner 身份不得用于 Dev 或 Test；Dev 角色不得访问 E2E 数据库。
+5. Windows 本机 PostgreSQL 是历史遗留实例，不是当前 Dev/Test/E2E 的连接目标；保留其数据，不在本次范围内迁移或清理。
+6. 不提交 .env、.env.local-e2e 或任何真实密钥。
+7. 不随意删除 Docker named volume；不得执行 docker compose down -v、docker volume prune 或删除 gametest-ai-local-e2e-pgdata。
+8. 环境启动失败时先检查服务状态、日志和网络依赖，不通过删除数据卷或绕过迁移来解决问题。
 
 
 ## 13. Docker PostgreSQL 角色隔离设计（E2E 迁移准备）
@@ -332,7 +324,7 @@ PR-05 Compose 环境的停止命令和清理边界以 E2E 文档为准。
 
 ### 13.3 数据库隔离
 
-目标为三个独立数据库：`gametest_ai`（Dev）、`gametest_ai_test`（Test）、`gametest_ai_e2e`（现有 E2E）。`gametest_ai_docker_test` 属于 CI Docker Worker 测试用途，不自动纳入本机三库计划。Windows 本机 PostgreSQL 保持独立，不在本次迁移范围内。
+目标为同一 Docker PostgreSQL 实例中的三个独立数据库：gametest_ai（Dev）、gametest_ai_test（Test）、gametest_ai_e2e（现有 E2E）。gametest_ai_docker_test 属于 GitHub Actions CI Docker Worker recovery 专用数据库，不纳入本机三库。Windows 本机 PostgreSQL 仅作为历史遗留实例保留，不承担当前 Dev 连接。
 
 ### 13.4 E2E 迁移顺序与保护
 
@@ -359,7 +351,7 @@ PR-05 Compose 环境的停止命令和清理边界以 E2E 文档为准。
 
 | 环境 / 工作流 | 执行进程所在位置 | Host | Port | Database | 说明 |
 |---|---|---|---:|---|---|
-| Windows 本机开发 PostgreSQL | Windows 宿主机 | 127.0.0.1 | 5432 | gametest_ai | 本机 PostgreSQL Windows 服务 |
+| 本地 Docker Dev（Windows 宿主机） | Windows 宿主机 | 127.0.0.1 | 55432 | gametest_ai | 当前本地开发数据库 |
 | 本地 Docker E2E（宿主机访问） | Windows 宿主机 | 127.0.0.1 | 55432 | gametest_ai_e2e | Compose 映射 55432:5432 |
 | 本地 Docker E2E（API / Worker / Migrator 容器） | Compose 网络 | postgres | 5432 | gametest_ai_e2e | 容器间使用服务名和容器端口 |
 | GitHub Backend CI | GitHub Actions Runner | localhost | 5432 | gametest_ai | 空库 Alembic upgrade / check |
@@ -383,9 +375,9 @@ PR-05 Compose 环境的停止命令和清理边界以 E2E 文档为准。
 
 ### 14.3 必须保持的数据库隔离边界
 
-1. Windows 本机开发库 gametest_ai、pytest 测试库 gametest_ai_test、Docker E2E 库 gametest_ai_e2e 和 Docker Worker recovery 库 gametest_ai_docker_test 是不同用途，不应互相替代。
+1. 本地 Docker Dev gametest_ai、Test gametest_ai_test、E2E gametest_ai_e2e 是不同用途的独立数据库；CI 专用 gametest_ai_docker_test 不属于本机三库。
 2. **不要将 TEST_DATABASE_URL 指向 gametest_ai_e2e。** 该数据库名不满足 get_test_database_url() 的 _test 校验；E2E 数据库也承载独立角色 / ACL 和真实 Provider 验收数据。
-3. 从 Windows 宿主机运行 pytest 时，连接本机 PostgreSQL 使用本机端口，连接 Docker PostgreSQL 使用映射端口 55432；从 Compose 网络中的容器运行时，使用 postgres:5432。不可把 postgres:5432 当作 Windows 宿主机地址，也不可在容器间使用宿主机映射端口 55432。
+3. 从 Windows 宿主机运行 Dev API、Alembic 或 pytest 时，访问本地 Docker PostgreSQL 使用 127.0.0.1:55432；从 Compose 网络中的容器运行时使用 postgres:5432。不可把 postgres:5432 当作 Windows 宿主机地址，也不可在容器间使用宿主机映射端口 55432。
 4. Alembic 执行目标由当前进程的 DATABASE_URL 决定。执行迁移前应确认目标数据库名、Host、Port 和迁移角色，不能仅凭当前工作目录或 alembic.ini 判断目标。
 5. 不要为消除端口数字差异而修改 CI Service 映射、Compose 映射、数据库名或角色。端口一致并不能替代数据库隔离。
 
@@ -417,8 +409,8 @@ for name, value in (
 
 核对结果时：
 - TEST_DATABASE_URL 必须显示 postgresql+asyncpg，数据库名以 _test 结尾。
-- 如果连接本机 Windows PostgreSQL，Host / Port 应匹配本机实例（当前部署基线为 127.0.0.1:5432）。
-- 如果连接本地 Docker PostgreSQL，Windows 宿主机侧应使用 127.0.0.1:55432；并且目标数据库仍须是专用 _test 数据库，不能使用 gametest_ai_e2e。
+- 当前本地 Dev、Test、E2E 均应连接 Docker PostgreSQL，Windows 宿主机侧使用 127.0.0.1:55432；按用途选择对应 Database。
+- TEST_DATABASE_URL 必须指向专用 _test 数据库 gametest_ai_test，不能使用 Dev 或 E2E。
 - 不要把完整 URL、密码或 .env 内容粘贴到聊天、CI 日志或提交记录。
 
 ### 14.5 审计结论与未覆盖范围
@@ -430,3 +422,87 @@ for name, value in (
 - **真实连接与迁移：本次未执行**。本次没有连接、修改或迁移任何数据库，没有更改端口、凭据、角色、ACL 或数据卷；本记录属于 GitHub 配置静态审计，不是 PostgreSQL 连通性 / Migration 执行证据。
 
 **最终判断：无需统一 GitHub CI 与本地 Docker 的端口。下一项实际操作应是在用户本机运行 14.4 的无密码自检，确认当前 pytest 的 TEST_DATABASE_URL 确实指向专用 _test 数据库；在这项检查完成前，不要执行新的本地迁移或数据库写操作。**
+
+
+## 15. 本地 Docker PostgreSQL Dev / Test / E2E 三库设计（2026-12-07）
+
+> **设计状态：已明确目标架构；尚未创建 Dev / Test 数据库、角色或权限，也未修改 Compose、.env 或任何数据库。** 本节是当前本地数据库拓扑的权威设计，若与本文早期历史部署记录存在冲突，以本节为准。历史 Windows PostgreSQL 不做数据迁移或清理。
+
+### 15.1 总体拓扑
+
+本地只运行一个 PostgreSQL 16 Docker 实例，复用现有 gametest-ai-local-e2e-pgdata named volume 和宿主机端口映射 127.0.0.1:55432 -> postgres:5432。在该实例中建立三个逻辑隔离数据库：
+
+| 环境 | Database | 目的 | 当前状态 |
+|---|---|---|---|
+| Dev | gametest_ai | 日常开发、手动调试、API / Worker 联调 | 设计已确定，待创建 / 配置 |
+| Test | gametest_ai_test | pytest 集成测试和迁移测试 | 命名及用途已确定；本机 Docker 实例是否存在、角色权限未核实 |
+| E2E | gametest_ai_e2e | PR-05 / Local Provider E2E，严格角色隔离 | 已存在；E2E 专属角色隔离已实施 |
+
+gametest_ai_docker_test 仅供 GitHub Actions Docker Worker recovery workflow 使用，不纳入本机三库；CI 自身的 PostgreSQL Service 是临时独立实例，不连接开发者本机 Docker。
+
+三库共享 PostgreSQL Server 进程和 named volume，但分别拥有独立 Database ACL、Schema、对象、迁移版本和角色授权。该方案提供数据库级逻辑隔离，不等价于独立 PostgreSQL Server 的资源隔离，也不能抵御集群管理员或超级用户的跨库操作。
+
+### 15.2 Dev 数据库身份模型
+
+Dev 使用与 E2E 一致的 Owner / Migrator / Runtime 分层原则，但采用完全独立的角色名：
+
+| 角色 | 类型 | 职责 |
+|---|---|---|
+| gametest_dev_owner | NOLOGIN | Dev Database、public Schema、迁移对象和函数的所有者 |
+| gametest_dev_migrator | LOGIN / NOINHERIT | 执行 Alembic；仅通过显式成员关系获得 SET ROLE gametest_dev_owner 能力 |
+| gametest_dev | LOGIN / NOINHERIT | 本地 API / Worker 日常运行身份 |
+
+约束：
+
+- Dev Runtime 不得是 SUPERUSER、CREATEDB、CREATEROLE，不得拥有 Schema / 表 / 函数，不得拥有 Owner 或 Migrator 的成员关系。
+- Dev Migrator 不得自动继承 Owner 权限；只允许在执行迁移时显式 SET ROLE。
+- Owner 不允许 LOGIN。集群维护操作由现有独立恢复管理员 gametest_admin 执行。
+- Dev Runtime 只获得应用运行所需的 CONNECT、Schema USAGE、逐表 DML、必要 Sequence 权限及明确列入 allowlist 的函数 EXECUTE；不得获得 CREATE、TRUNCATE、REFERENCES、TRIGGER、对象所有权或 Alembic 表写权限。最终表 / 函数 allowlist 必须根据当前 ORM 模型、业务 SQL 和触发器依赖生成并验证，不凭空复制 E2E 的表清单。
+- Dev 与 E2E 角色绝不共享；Dev Runtime / Migrator 对 gametest_ai_e2e 不授予 CONNECT。
+
+### 15.3 连接变量与迁移运行规则
+
+| 场景 | URL 中的数据库身份 | 环境变量 |
+|---|---|---|
+| 本地 API / Worker | gametest_dev Runtime | DATABASE_URL |
+| Dev Alembic migration | gametest_dev_migrator | 临时覆盖 DATABASE_URL，并设置 DATABASE_MIGRATION_ROLE=gametest_dev_owner |
+| pytest | 独立 Test 身份，目标 gametest_ai_test | TEST_DATABASE_URL |
+| E2E Compose API / Worker | gametest_e2e Runtime | E2E Compose 内部的 DATABASE_URL |
+| E2E Compose migration | gametest_e2e_migrator + gametest_e2e_owner | E2E Compose 内部的 DATABASE_URL + DATABASE_MIGRATION_ROLE |
+
+现有应用配置和 Alembic 都从 Settings 的 DATABASE_URL 读取连接；DATABASE_MIGRATION_ROLE 仅在迁移时执行 SET ROLE。因此本地开发进程的默认 DATABASE_URL 应始终是 Dev Runtime；执行迁移时必须在独立 PowerShell 进程 / 命令作用域中临时切换为 Dev Migrator URL，迁移结束后恢复 Runtime 配置。禁止把 Migrator URL 长期留在 API / Worker 的 .env 中。
+
+建议的目标格式（仅示意，不含真实密码）：
+
+- Dev Runtime：postgresql+asyncpg://gametest_dev:<secret>@127.0.0.1:55432/gametest_ai
+- Dev Migrator：postgresql+asyncpg://gametest_dev_migrator:<secret>@127.0.0.1:55432/gametest_ai
+- Test：postgresql+asyncpg://<test-role>:<secret>@127.0.0.1:55432/gametest_ai_test
+
+### 15.4 Test 数据库边界（待单独核验）
+
+Test 数据库必须满足现有 backend/tests/db_config.py 的强制约束：TEST_DATABASE_URL 必须使用 postgresql+asyncpg，且数据库名以 _test 结尾。目标名称固定为 gametest_ai_test。
+
+CI 当前在临时 PostgreSQL Service 中使用测试专用数据库，并在测试前执行 Alembic upgrade；CI 的超级用户连接不能直接作为本机 Test 角色设计的依据。实施本机 Test 角色前，必须审查 pytest 对建表、迁移、TRUNCATE、Sequence、函数和测试夹具的真实权限需求，再决定 Test Owner / Migrator / Runner 的最小权限模型。不得直接将 Dev Runtime 或 E2E Runtime 用作 Test 账号，也不得把 Test URL 指向 E2E。
+
+### 15.5 创建和启用顺序（本节不授权直接执行）
+
+1. 只读盘点现有 Docker PostgreSQL 实例、数据库、角色、数据库 Owner、ACL、Alembic revision；确认当前 E2E 数据库及其命名卷不受影响。
+2. 确认最近一次 E2E 备份和隔离恢复验证证据仍有效；任何写入前先评估备份增量和恢复风险。
+3. 先审查并形成 Dev 专属、可重复执行且带断言的数据库 / 角色 / Owner / ACL SQL；不得复用或重跑 E2E 的角色迁移脚本。
+4. 由 gametest_admin 创建 gametest_ai 和 Dev 专属角色；设置数据库 Owner、Schema / 对象 Owner、Migrator 成员关系和 Runtime ACL。
+5. 使用新鲜 TCP 登录分别验证 Runtime 与 Migrator；验证 Migrator SET ROLE，并验证 Runtime 对 DDL、Alembic 表、E2E 数据库的拒绝权限。
+6. 用 Dev Migrator 执行 Alembic upgrade / check；再以 Dev Runtime 启动 API / Worker，确认 SQLAlchemy 身份为 session_user=current_user=gametest_dev 且 current_database()=gametest_ai。
+7. 单独完成 Test 权限模型和数据库初始化；最后更新 .env / 本地运行文档并进行 Dev、Test、E2E 三环境连接冒烟。
+
+### 15.6 明确禁止事项
+
+- 不创建第二个 PostgreSQL Docker 容器，不新建 gametest_ai_dev 或第三套命名体系；Dev 数据库名称沿用现有计划中的 gametest_ai。
+- 不修改、重建、清空或恢复覆盖 gametest_ai_e2e；不删除现有 Docker named volume。
+- 不执行 docker compose down -v、docker volume prune 或删除 PostgreSQL 数据目录。
+- 不把 gametest_ai_test、gametest_ai_e2e 当作 Dev；不把 Dev 当作 pytest 测试库。
+- 不在 Dev 建库设计阶段顺带执行角色创建、数据库创建、迁移或 ACL 写入。
+- 不把真实密码写入 Git、文档或聊天记录。
+
+### 15.7 本阶段结论
+
+Dev 数据库正式定义为现有 Docker PostgreSQL 实例中的 gametest_ai，宿主机入口为 127.0.0.1:55432，运行角色为 gametest_dev，迁移角色为 gametest_dev_migrator，对象 Owner 为 gametest_dev_owner。本次只完成设计与文档同步；尚未创建数据库、角色、SQL 脚本或修改连接配置。下一阶段先做 Dev/Test 现状只读盘点和权限需求审查，再编写可审计的 Dev 初始化 / ACL 脚本。
