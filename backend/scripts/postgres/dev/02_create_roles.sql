@@ -2,7 +2,8 @@
 -- WRITE: create Dev-only roles atomically. Connect to postgres as gametest_admin.
 BEGIN;
 
-DO $$DECLARE
+DO $
+DECLARE
   admin_is_super boolean;
 BEGIN
   IF current_database() <> 'postgres' THEN
