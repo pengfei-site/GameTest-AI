@@ -64,3 +64,24 @@
 
 
 CI 的 `postgres-e2e-role-isolation.yml` 现在也会在隔离 PostgreSQL 16.16 实例中执行 custom archive + ACL Manifest 的备份恢复 round-trip，并逐字节比较规范化 JSON Manifest。该 workflow 已纳入 `refactor/v2.0.0-architecture` push trigger；本地实际备份仍须等待停写 Gate。
+
+
+## E2E 恢复后运行态验收（2026-12-08）
+
+新增只读脚本：`inspect_restore_runtime.ps1`。
+
+执行：
+
+~~~powershell
+.\backend\scripts\postgres\e2e\inspect_restore_runtime.ps1
+~~~
+
+脚本只读取 Compose 服务状态、解析生效配置中的 API / Worker 数据库目标（密码不输出）、检查 PostgreSQL 容器状态，并查询源库与两个已验证恢复库的 Owner、Runtime / Migrator 数据库权限能力及活动连接。它不会启动或停止服务，不会修改数据库、角色、ACL、卷或备份。
+
+判定边界：
+
+- API / Worker 必须保持停止；脚本不会替操作者启动服务。
+- 源库和两个恢复库必须存在；两个恢复库 Owner 应为 `gametest_e2e_owner`，且无 client sessions。
+- API / Worker 的生效 `DATABASE_URL` 必须只指向 `gametest_ai_e2e`，不得指向任一恢复库。
+- 恢复库保留与源库相同的 Runtime / Migrator CONNECT ACL 是 Manifest 精确恢复的预期结果；不能把“无 CONNECT”当作隔离要求。隔离验证重点是应用配置目标与实际连接归属。
+- 本脚本完成只读盘点，不等同于应用运行态验收 PASS。只有审阅输出并确认所有 Gate 后，才讨论是否恢复 API / Worker。
