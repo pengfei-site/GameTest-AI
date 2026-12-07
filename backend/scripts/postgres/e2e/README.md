@@ -172,6 +172,21 @@ The successful run verifies the complete forward path (Owner/Migrator creation, 
 **Scope:** this result is from a disposable PostgreSQL 16.16 GitHub Actions service container only. It does not change or authorize changes to the operator's local `gametest_ai_e2e` database. Production-like E2E execution still requires the separately documented recovery-admin, backup, writer-stop, and maintenance-window safeguards.
 
 
+## Replacement Runtime architecture CI result (2026-12-07)
+
+The revised branch-scoped PostgreSQL 16.16 workflow completed successfully after replacing the impossible bootstrap-superuser demotion with a bootstrap rename/NOLOGIN lock and a distinct Runtime role.
+
+- Workflow run: [47782399383](https://github.com/pengfei-site/GameTest-AI/actions/runs/47782399383)
+- Tested commit: 34c3457186019e28dca00fbcca81a6dab28da0f7
+- Result: **success**; every step passed, including Runtime creation, Owner/Migrator provisioning, database/schema/table/function ownership transfer, exact Runtime ACL application, fresh Migrator authentication and SET ROLE, bootstrap NOLOGIN lock, catalog verification, non-superuser Runtime login, Alembic no-op migration through Migrator with DATABASE_MIGRATION_ROLE=gametest_e2e_owner, complete rollback, and baseline security assertions.
+- Evidence artifact: postgres-16.16-e2e-role-isolation-47782399383 (artifact ID 16043660693; 33,692 bytes; SHA-256 4ee8d68b4c9818cf9f992f1fae37a4a540a9ae2d8761680dd918e9bc01f7e578; retained through 2026-12-21).
+
+The immediately preceding run 47782018705 reached the end of rollback but failed because rollback/07_restore_public_function_execute.sql still expected the old owner name gametest_e2e. The owner assertion was corrected to postgres. The next complete run passed, including the previously failing rollback stage.
+
+The Alembic smoke test additionally verifies the new configuration path: the migration connection authenticates as gametest_e2e_migrator, executes SET ROLE gametest_e2e_owner for the migration transaction, and resets the role afterward. The local Compose configuration now separates bootstrap, recovery administrator, Migrator, and Runtime credentials; its migration service uses the Migrator connection, while API and Worker use Runtime.
+
+**Scope:** this is disposable PostgreSQL 16.16 CI evidence only. It does not rename or create roles in the operator's local PostgreSQL cluster. The local bootstrap rename and new Runtime creation are still pending operator execution. Do not resume local API/Worker writers until the local sequence and fresh-connection acceptance tests pass.
+
 ## Operator backup capture and restore gate
 
 Because the operator confirmed that no backup currently exists, the first local action is backup capture only. The helper `create_verified_backup.ps1`:
