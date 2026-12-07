@@ -23,14 +23,26 @@ Status: **drafted, not executed**. These files are an operational package for th
 ## Files and execution order
 
 1. `00_preflight.sql` — read-only checks; run first using the current privileged E2E login.
-2. `01_create_roles.sql` — creates Owner and Migrator roles and their membership. This is a database write; inspect and approve before running. It does not create or alter passwords.
-3. `02_transfer_database_owner.sql` — connect to maintenance database `postgres`; transfer database ownership.
-4. `03_transfer_object_ownership.sql` — connect to `gametest_ai_e2e`; transfer Schema, 34 ordinary tables, and 11 functions in one transaction, with invariants.
-5. `04_apply_runtime_acl.sql` — apply PUBLIC revocations and the 33-table Runtime matrix in one transaction.
-6. `06_demote_legacy_runtime.sql` — last security transition; removes SUPERUSER/CREATEDB/CREATEROLE/REPLICATION from the legacy login. Run only after separate admin and Migrator access are proven.
-7. `05_verify_catalog.sql` — run only after demotion, using the separately authenticated `gametest_admin` connection. It checks effective non-superuser Runtime privileges and catalog invariants.
-8. Run `verify_migrator_set_role.sql` using a fresh `gametest_e2e_migrator` login; verify `session_user`, `current_user`, `SET ROLE`, and `RESET ROLE`.
-9. Perform real application smoke tests as `gametest_e2e` and migration smoke tests as `gametest_e2e_migrator`. A catalog report alone is not runtime acceptance.
+2. `00_capture_baseline.sql` — read-only PostgreSQL 16 catalog inventory. Run as the separately authenticated `gametest_admin` and save the complete client output outside Git; this is the comparison artifact for rollback and post-migration review.
+3. `01_create_roles.sql` — creates Owner and Migrator roles and their membership. This is a database write; inspect and approve before running. It does not create or alter passwords.
+4. `02_transfer_database_owner.sql` — connect to maintenance database `postgres`; transfer database ownership.
+5. `03_transfer_object_ownership.sql` — connect to `gametest_ai_e2e`; transfer Schema, 34 ordinary tables, and 11 functions in one transaction, with invariants.
+6. `04_apply_runtime_acl.sql` — apply PUBLIC revocations and the 33-table Runtime matrix in one transaction.
+7. `06_demote_legacy_runtime.sql` — last security transition; removes SUPERUSER/CREATEDB/CREATEROLE/REPLICATION from the legacy login. Run only after separate admin and Migrator access are proven.
+8. `05_verify_catalog.sql` — run only after demotion, using the separately authenticated `gametest_admin` connection. It checks effective non-superuser Runtime privileges and catalog invariants.
+9. Run `verify_migrator_set_role.sql` using a fresh `gametest_e2e_migrator` login; verify `session_user`, `current_user`, `SET ROLE`, and `RESET ROLE`.
+10. Perform real application smoke tests as `gametest_e2e` and migration smoke tests as `gametest_e2e_migrator`. A catalog report alone is not runtime acceptance.
+
+For baseline capture, run from the repository root in PowerShell after creating a protected local evidence directory:
+
+```powershell
+New-Item -ItemType Directory -Force .\artifacts\postgres-e2e | Out-Null
+Get-Content -Raw .\backend\scripts\postgres\e2e\00_capture_baseline.sql |
+  docker exec -i gametest-ai-local-e2e-postgres-1 psql -X -U gametest_admin -d gametest_ai_e2e -v ON_ERROR_STOP=1 |
+  Tee-Object -FilePath .\artifacts\postgres-e2e\baseline-before-migration.txt
+```
+
+The capture script starts a READ ONLY transaction and rolls it back. It inventories database/schema/object ACLs with grantors, role attributes and memberships, role/database settings, default privileges, object ownership, relation/function definitions, triggers, constraints, indexes, and the Alembic revision. It intentionally excludes password hashes and secrets. Keep the evidence file access-controlled and do not commit it to Git.
 
 ## Rollback order
 
