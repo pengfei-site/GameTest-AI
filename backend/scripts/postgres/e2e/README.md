@@ -378,3 +378,28 @@ After the Runtime ACL transaction committed, the operator performed a read-only 
 The reviewed `06_demote_legacy_runtime.sql` remains narrowly scoped: it connects to maintenance database `postgres` as the separately provisioned `gametest_admin`, checks Owner is NOLOGIN, Migrator is LOGIN, and `gametest_ai_e2e` is owned by `gametest_e2e_owner`, then removes the legacy Runtime role's elevated attributes. It does not alter ACLs or object ownership.
 
 **Next operator gate:** execute the reviewed 06 script only after confirming the recovery-admin TCP/password login is still available and the API/Worker/writers remain stopped. Then run `05_verify_catalog.sql` as `gametest_admin` on `gametest_ai_e2e` and capture its full output. Do not resume application writers until catalog verification and fresh Runtime/Migrator acceptance have passed.
+
+### Local legacy Runtime demotion attempt — BLOCKED (2026-12-07)
+
+The operator executed the then-current `06_demote_legacy_runtime.sql` through a fresh TCP/password-authenticated `gametest_admin` connection to the maintenance database `postgres`. Its precondition `DO` block passed, but the following statement failed:
+
+```text
+DO
+psql:/tmp/06_demote_legacy_runtime.sql:18: ERROR:  permission denied to alter role
+DETAIL:  The bootstrap user must have the SUPERUSER attribute.
+```
+
+A subsequent read-only catalog query confirmed:
+
+- `session_user = current_user = gametest_admin`
+- `gametest_admin.rolsuper = true`
+- `gametest_e2e` still has SUPERUSER, CREATEDB, CREATEROLE, LOGIN, REPLICATION, and BYPASSRLS
+- `gametest_e2e_owner` remains NOLOGIN and non-superuser
+- `gametest_e2e_migrator` remains LOGIN and non-superuser
+- `gametest_ai_e2e` remains owned by `gametest_e2e_owner`
+
+**Result: BLOCKED, not PASS.** The error is PostgreSQL 16's explicit protection against removing SUPERUSER from the cluster's bootstrap superuser (the role identified internally by `BOOTSTRAP_SUPERUSERID`). It is not evidence that the authenticated `gametest_admin` connection lacks SUPERUSER; the operator's catalog query proves that connection is a superuser. The failed `ALTER ROLE` made no role-attribute change. The legacy role remains elevated.
+
+**Safety state:** do not rerun the existing 06 script; do not run `05_verify_catalog.sql`; do not resume API, Worker, migration jobs, or other writers. The prior database/schema/table/function ownership transfers and Runtime ACL transaction remain applied.
+
+**Required design correction:** the original plan incorrectly assumed that the bootstrap role could be demoted. PostgreSQL does not permit this. A replacement non-bootstrap Runtime login must be introduced and receive the exact intended Runtime ACL matrix, while the bootstrap superuser is retained as a protected administrative identity (preferably NOLOGIN after the replacement path is validated). The replacement identity and credential handoff, existing ACL transfer, verifier changes, CI forward/rollback coverage, and application connection configuration must be reviewed and scripted before any further local write. No replacement role has been created and no bootstrap-role attributes have been changed as part of this blocked attempt.
