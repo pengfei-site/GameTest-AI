@@ -56,3 +56,6 @@ BEGIN
     RAISE EXCEPTION 'RESET ROLE did not restore Migrator identity';
   END IF;
 END $$;
+
+SELECT 'MIGRATOR_SET_ROLE_PASS' AS result,
+       session_user,current_user,current_database();
