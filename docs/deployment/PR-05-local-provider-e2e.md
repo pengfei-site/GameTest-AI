@@ -47,7 +47,7 @@ docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml up -d -
 docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml ps
 ```
 
-Compose 会按顺序等待 PostgreSQL 健康检查，由 `gametest_e2e_migrator` 登录并通过 `DATABASE_MIGRATION_ROLE=gametest_e2e_owner` 执行 `alembic upgrade head`，随后由独立 `runtime-acl` 一次性服务应用 33 表 Runtime ACL、锁定 Bootstrap `postgres` 的 LOGIN 并执行目录验证，全部通过后才启动 API 和 Worker。API / Worker 使用非超级用户 `gametest_e2e`；Admin 和 Bootstrap 凭据不会进入 API / Worker 容器。全新数据卷的角色初始化脚本只在 PostgreSQL 数据目录第一次初始化时执行，不会改动已存在的 named volume。API 只绑定到本机回环地址，默认地址为 `http://127.0.0.1:18000`；PostgreSQL 默认映射到 `127.0.0.1:55432`。
+Compose 会按顺序等待 PostgreSQL 健康检查，由 `gametest_e2e_migrator` 登录并通过 `DATABASE_MIGRATION_ROLE=gametest_e2e_owner` 执行 `alembic upgrade head`，随后由独立 `runtime-acl` 一次性服务应用 33 表 Runtime ACL、验证 Migrator/Runtime 的新连接、锁定 Bootstrap `postgres` 的 LOGIN 并执行目录验证，全部通过后才启动 API 和 Worker。API / Worker 使用非超级用户 `gametest_e2e`；Admin 和 Bootstrap 凭据不会进入 API / Worker 容器。全新数据卷的角色初始化脚本只在 PostgreSQL 数据目录第一次初始化时执行，不会改动已存在的 named volume。API 只绑定到本机回环地址，默认地址为 `http://127.0.0.1:18000`；PostgreSQL 默认映射到 `127.0.0.1:55432`。
 
 检查 API：
 
