@@ -2,8 +2,8 @@
 param(
     [string]$Container = "gametest-ai-local-e2e-postgres-1",
     [string]$Database = "gametest_ai_e2e",
-    [string]$PreflightUser = "gametest_e2e",
-    [string]$BaselineUser = "gametest_e2e",
+    [string]$PreflightUser = "gametest_admin",
+    [string]$BaselineUser = "gametest_admin",
     [string]$EvidenceDirectory = ".\artifacts\postgres-e2e"
 )
 
