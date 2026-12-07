@@ -15,7 +15,7 @@ BEGIN
                  WHERE rolname='gametest_e2e' AND rolcanlogin) THEN
     RAISE EXCEPTION 'Original database owner role is missing or cannot login';
   END IF;
-END $;
+END $$;
 
 -- The forward demotion removes CREATEDB. Restore this baseline attribute
 -- before transferring database ownership back. The legacy baseline had
