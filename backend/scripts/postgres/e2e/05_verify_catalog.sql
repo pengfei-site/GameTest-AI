@@ -127,6 +127,44 @@ BEGIN
       AND has_function_privilege('gametest_e2e',p.oid,'EXECUTE')
   ) THEN RAISE EXCEPTION 'Runtime has direct function EXECUTE privilege'; END IF;
 
+  -- Verify that the hardened ACL state is present before any new backup.
+  IF EXISTS (
+    SELECT 1 FROM pg_database d
+    CROSS JOIN LATERAL aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) a
+    WHERE d.datname=current_database() AND a.grantee=0
+  ) THEN RAISE EXCEPTION 'PUBLIC database privileges remain'; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_namespace n
+    CROSS JOIN LATERAL aclexplode(COALESCE(n.nspacl,acldefault('n',n.nspowner))) a
+    WHERE n.nspname='public' AND a.grantee=0
+  ) THEN RAISE EXCEPTION 'PUBLIC schema privileges remain'; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl,acldefault('r',c.relowner))) a
+    WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f') AND a.grantee=0
+  ) THEN RAISE EXCEPTION 'PUBLIC relation privileges remain'; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
+    WHERE n.nspname='public' AND a.grantee=0 AND a.privilege_type='EXECUTE'
+  ) THEN RAISE EXCEPTION 'PUBLIC function EXECUTE remains'; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    CROSS JOIN LATERAL aclexplode(c.relacl) a
+    WHERE n.nspname='public' AND c.relkind IN ('r','p')
+      AND a.grantee='gametest_e2e_migrator'::regrole
+  ) THEN RAISE EXCEPTION 'Migrator has direct table ACL'; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_default_acl d
+    CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+    WHERE d.defaclobjtype='f' AND a.grantee=0 AND a.privilege_type='EXECUTE'
+  ) THEN RAISE EXCEPTION 'PUBLIC function EXECUTE remains in default privileges'; END IF;
+
   IF (SELECT count(*) FROM pg_constraint
       WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated)<>75
   THEN RAISE EXCEPTION 'Validated FK inventory changed'; END IF;
