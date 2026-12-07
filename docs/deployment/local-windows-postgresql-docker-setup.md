@@ -631,6 +631,9 @@ Migrator 在连接后通过 `DATABASE_MIGRATION_ROLE=gametest_dev_owner` 显式 
 - **函数默认 PUBLIC EXECUTE 必须在迁移前撤销。** 该操作位于 `04_configure_owner_defaults.sql`，而现有函数 ACL 的 PUBLIC 撤销位于迁移后的 `05_apply_runtime_acl.sql`。
 - **Runtime ACL 采用 fail-closed。** 只授权经审查的 33 张业务表；Alembic 表无 Runtime 权限；出现额外普通表、Sequence、PUBLIC relation / function ACL 或权限漂移时，脚本报错。
 - **Migrator 仅显式 SET ROLE。** 角色为 NOINHERIT，成员关系使用 PostgreSQL 16 的 `INHERIT FALSE, SET TRUE, ADMIN FALSE` 选项；Runtime 不加入任何角色。
+- **角色创建具备事务原子性。** `02_create_roles.sql` 将三个角色和成员关系放在同一事务中；`01_preflight.sql` 明确限制 PostgreSQL 16，避免在不支持成员关系选项的版本上执行。
+- **目录验收覆盖跨库隔离和 Migrator 未切换状态。** `06_verify_catalog.sql` 检查 Dev Runtime / Migrator 均不能 CONNECT E2E、Migrator 未 SET ROLE 前无业务表 DML / 函数 EXECUTE，并检查 Owner / Migrator 成员关系没有额外扩张。
+- **授权矩阵一致性已做静态比对。** `05_apply_runtime_acl.sql` 与 `06_verify_catalog.sql` 均包含相同的 33 张业务表及相同 SELECT / INSERT / UPDATE / DELETE 组合；脚本未通过本机 PostgreSQL 实际执行。
 - **脚本不提供自动 DROP / 重建回滚。** 任一步骤失败必须停止并保留现场，禁止通过删库、重建或删除 named volume 处理。
 
 ### 17.4 尚未验证的内容与执行 Gate
