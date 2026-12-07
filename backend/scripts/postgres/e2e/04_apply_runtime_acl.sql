@@ -17,7 +17,7 @@ END $$;
 
 REVOKE ALL PRIVILEGES ON DATABASE gametest_ai_e2e FROM PUBLIC;
 REVOKE ALL PRIVILEGES ON DATABASE gametest_ai_e2e
-  FROM gametest_e2e, gametest_e2e_migrator;
+  FROM postgres, gametest_e2e, gametest_e2e_migrator;
 GRANT CONNECT ON DATABASE gametest_ai_e2e TO gametest_e2e, gametest_e2e_migrator;
 
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM PUBLIC;
@@ -29,7 +29,7 @@ REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
 
--- Normalize any pre-existing direct grants for both application identities
+-- Remove ACL entries inherited by the renamed bootstrap identity, then normalize Runtime/Migrator grants.
 -- before applying the exact Runtime matrix. This prevents stale grants from
 -- surviving a rerun or an imperfect baseline.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public
@@ -73,7 +73,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE gametest_e2e_owner
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
 -- Assertions use explicit ACL entries, not has_table_privilege().
--- The legacy login is still SUPERUSER at this stage, so has_table_privilege()
+-- The bootstrap login is still SUPERUSER at this stage, so has_table_privilege()
 -- would report privileges via superuser bypass and is not a valid ACL test here.
 DO $$
 DECLARE r record;
