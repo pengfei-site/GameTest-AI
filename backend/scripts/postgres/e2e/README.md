@@ -13,23 +13,23 @@ Status: **drafted, not executed**. These files are an operational package for th
 
 ## Intended identities
 
-- `gametest_admin`: separately provisioned cluster administrator, used only for bootstrap/operations.
+- `gametest_admin`: intended separately provisioned cluster administrator for the final operational design; it does not currently exist in the observed E2E cluster.
 - `gametest_e2e_owner`: NOLOGIN owner of the E2E database objects.
 - `gametest_e2e_migrator`: LOGIN migration identity; may SET ROLE to Owner.
 - `gametest_e2e`: existing login, intended Runtime identity only after it is demoted from SUPERUSER and verified.
 
-**Bootstrap prerequisite:** this package assumes `gametest_admin` already exists as an independently authenticated SUPERUSER. No script in this directory creates that cluster-wide administrator. Provision it through an approved secure administrative process, set its password interactively, and prove a fresh login before proceeding. Do not repurpose the legacy Runtime login as the only recovery administrator.
+**Observed bootstrap state (2026-12-07):** a read-only role query confirmed that the existing `gametest_e2e` login currently has SUPERUSER, CREATEDB, CREATEROLE, and LOGIN. The `gametest_admin` role does not exist. For the read-only baseline capture only, the runner therefore uses the existing privileged `gametest_e2e` login. This is a temporary observation path, not approval to retain it as the long-term administrator or to demote it before a separate recovery administrator has been securely provisioned and independently login-tested. No role is created by this adjustment.
 
 ## Files and execution order
 
 1. `00_preflight.sql` — read-only checks; run first using the current privileged E2E login.
-2. `00_capture_baseline.sql` — read-only PostgreSQL 16 catalog inventory. Run as the separately authenticated `gametest_admin` and save the complete client output outside Git; this is the comparison artifact for rollback and post-migration review.
+2. `00_capture_baseline.sql` — read-only PostgreSQL 16 catalog inventory. Run using the existing `gametest_e2e` login while it remains SUPERUSER, and save the complete client output outside Git; this is the comparison artifact for rollback and post-migration review.
 3. `01_create_roles.sql` — creates Owner and Migrator roles and their membership. This is a database write; inspect and approve before running. It does not create or alter passwords.
 4. `02_transfer_database_owner.sql` — connect to maintenance database `postgres`; transfer database ownership.
 5. `03_transfer_object_ownership.sql` — connect to `gametest_ai_e2e`; transfer Schema, 34 ordinary tables, and 11 functions in one transaction, with invariants.
 6. `04_apply_runtime_acl.sql` — apply PUBLIC revocations and the 33-table Runtime matrix in one transaction.
 7. `06_demote_legacy_runtime.sql` — last security transition; removes SUPERUSER/CREATEDB/CREATEROLE/REPLICATION from the legacy login. Run only after separate admin and Migrator access are proven.
-8. `05_verify_catalog.sql` — run only after demotion, using the separately authenticated `gametest_admin` connection. It checks effective non-superuser Runtime privileges and catalog invariants.
+8. `05_verify_catalog.sql` — run only after demotion, using the separately authenticated cluster administrator connection. It checks effective non-superuser Runtime privileges and catalog invariants.
 9. Run `verify_migrator_set_role.sql` using a fresh `gametest_e2e_migrator` login; verify `session_user`, `current_user`, `SET ROLE`, and `RESET ROLE`.
 10. Perform real application smoke tests as `gametest_e2e` and migration smoke tests as `gametest_e2e_migrator`. A catalog report alone is not runtime acceptance.
 
@@ -38,7 +38,7 @@ For baseline capture, run from the repository root in PowerShell after creating 
 ```powershell
 New-Item -ItemType Directory -Force .\artifacts\postgres-e2e | Out-Null
 Get-Content -Raw .\backend\scripts\postgres\e2e\00_capture_baseline.sql |
-  docker exec -i gametest-ai-local-e2e-postgres-1 psql -X -U gametest_admin -d gametest_ai_e2e -v ON_ERROR_STOP=1 |
+  docker exec -i gametest-ai-local-e2e-postgres-1 psql -X -w -U gametest_e2e -d gametest_ai_e2e -v ON_ERROR_STOP=1 |
   Tee-Object -FilePath .\artifacts\postgres-e2e\baseline-before-migration.txt
 ```
 
@@ -46,7 +46,7 @@ The capture script starts a READ ONLY transaction and rolls it back. It inventor
 
 ## One-command read-only preflight (Windows PowerShell)
 
-From the repository root, first ensure Docker reports the existing E2E PostgreSQL container as running and that non-interactive psql -w authentication is already configured inside the container for both logins. The runner deliberately uses -w: it fails instead of prompting or hanging, and it never accepts a password on the command line.
+From the repository root, first ensure Docker reports the existing E2E PostgreSQL container as running and that non-interactive psql -w authentication is already configured inside the container for the configured login. The runner deliberately uses -w: it fails instead of prompting or hanging, and it never accepts a password on the command line.
 
 ```powershell
 .\backend\scripts\postgres\e2e\run_readonly_preflight.ps1
@@ -56,7 +56,7 @@ The runner performs only these steps:
 
 1. Confirms the named container exists and is running.
 2. Runs 00_preflight.sql using the configured preflight login.
-3. Runs 00_capture_baseline.sql using gametest_admin.
+3. Runs 00_capture_baseline.sql using the existing privileged gametest_e2e login.
 4. Saves separate timestamped output files under artifacts/postgres-e2e.
 
 It stops on the first failure and preserves the output collected for the failed step. It does not create roles, change passwords, alter ACLs/ownership, run Alembic, or write application data. Do not commit the evidence directory; it may contain sensitive schema and infrastructure metadata. If the runner fails because psql -w cannot authenticate, stop and configure the approved local authentication mechanism before retrying; do not weaken PostgreSQL authentication or place secrets in this repository.
