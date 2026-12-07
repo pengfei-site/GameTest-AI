@@ -198,6 +198,11 @@ jobs:
           PGPASSWORD: admin-ci-only
         run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -f backend/scripts/postgres/e2e/rollback/06_drop_migration_roles.sql
 
+      - name: Rollback 07 - restore PUBLIC function EXECUTE after role cleanup
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/rollback/07_restore_public_function_execute.sql
+
       - name: Rollback 03 - restore legacy role attributes
         env:
           PGPASSWORD: admin-ci-only
