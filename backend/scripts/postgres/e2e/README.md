@@ -171,3 +171,24 @@ Run from the repository root in Windows PowerShell:
 The archive-list check proves that PostgreSQL client tools can parse the backup; it is **not** a restore test. Before any forward migration write, the operator must separately approve and perform a restore into a uniquely named isolated verification database on the same local PostgreSQL instance (or another isolated PostgreSQL 16.16 instance), then verify the restored database inventory and Alembic revision. Do not restore over `gametest_ai_e2e`. Do not run `01_create_roles.sql` or any ownership/ACL/demotion script until that restore test and the separate recovery-admin login test have passed.
 
 Backup artifacts may contain application data and must remain access-controlled, outside Git, and retained according to the operator's recovery policy. Never upload them to the repository or a public artifact store.
+
+
+### Isolated restore verification (next operator step)
+
+After the backup helper reports archive integrity success, perform an actual restore test using the generated archive. This creates one new, isolated database named `gametest_ai_e2e_restore_drill_20261207`; it does not connect to or restore over `gametest_ai_e2e`.
+
+From the repository root in PowerShell, use the exact archive path printed by the backup command:
+
+```powershell
+.\\backend\\scripts\\postgres\\e2e\\verify_backup_restore.ps1 -BackupFile ".\\artifacts\\postgres-e2e\\backups\\gametest_ai_e2e-20261207-151138.dump"
+```
+
+The restore helper:
+
+- Refuses to run if the isolated target database already exists; it never drops or overwrites a database.
+- Creates the isolated target from `template0`, owned by the existing `gametest_e2e` login.
+- Restores with `pg_restore --exit-on-error`.
+- Checks 34 ordinary tables, 11 public functions, 75/75 validated foreign keys, 13 enabled user triggers, and Alembic revision `0016_auth_refresh_sessions`.
+- Retains the restored database for inspection. It does not automatically drop it, including after a partial failure.
+
+This restore drill creates a separate database in the local PostgreSQL cluster, so it is a deliberate, bounded write to the cluster. It does not modify source database objects or rows. Do not proceed to role creation, ownership transfer, ACL changes, or Runtime demotion unless this restore drill passes and a separate recovery administrator can be independently authenticated. If it fails, preserve the output and the isolated target for diagnosis; do not improvise cleanup.
