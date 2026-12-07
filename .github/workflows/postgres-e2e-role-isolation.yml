@@ -315,3 +315,30 @@ jobs:
           path: artifacts/postgres-e2e-drill/
           if-no-files-found: warn
           retention-days: 14
+
+  powershell-restore-script-parse:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse E2E PostgreSQL PowerShell scripts
+        shell: pwsh
+        run: |
+          $files = @(
+            "backend/scripts/postgres/e2e/create_verified_backup.ps1",
+            "backend/scripts/postgres/e2e/verify_backup_restore.ps1"
+          )
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $file),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | Format-List | Out-String | Write-Error
+              throw "PowerShell parse failed: $file"
+            }
+            Write-Host "POWERSHELL_PARSE_PASS $file"
+          }
