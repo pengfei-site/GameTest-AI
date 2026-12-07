@@ -626,3 +626,12 @@
 - **结果**：该文件本轮 7 项测试全部通过；它们包含在用户本地执行的五文件联合命令中，联合结果为 `41 passed, 3 warnings in 1.08s`。本记录仅归档 Provider Adapter 对应的 7 项结果，不将联合总数归为 PR-05 测试数量。
 - **验收边界**：这是本地自动化单元测试结果，不是外部真实 Provider 的生产连通性、真实限流 / 网络故障或供应商侧密钥撤销验收；PR-05 第 6 节所列生产环境 Provider 故障矩阵等遗留项不因此关闭，PR-05 状态不变。
 - **变更范围**：本次只执行测试，没有代码或 CI 提交；未修改 Provider Adapter、SecretStore、ADR 或 OpenAPI。
+
+
+### 2026-12-07 AI SecretStore 配置测试环境隔离修正（待本地复验）
+
+- **全量回归发现**：用户本地 Backend 全量 pytest 仅报告两个失败：`test_secret_store_factory_fails_closed_when_key_is_missing` 未抛出 `SecretStoreError`；`test_ai_secret_encryption_configuration_is_optional_until_ai_secrets_are_enabled` 实际读取到 `SecretStr` 而非 `None`。
+- **根因判断**：`Settings` 的 Pydantic Settings 配置默认加载当前工作目录下的 `.env`。上述测试意图验证“未配置密钥”的默认行为，却未隔离 dotenv 文件和同名操作系统环境变量；本地部署密钥因此污染了测试输入。生产配置加载行为本身不应因此关闭或改变。
+- **修正**：仅调整这两个测试：通过 `monkeypatch.delenv` 清除 `AI_SECRET_ENCRYPTION_KEY` / `AI_SECRET_ENCRYPTION_KEYRING`，并在构造测试用 `Settings` 时显式传入 `_env_file=None`。不修改 SecretStore 工厂、密钥 fail-closed 逻辑或生产 Settings 的 dotenv 行为。
+- **验证状态**：代码已推送，尚未取得用户本地定向测试和 Backend 全量回归结果；不得将本项标记为通过。后续先运行两个失败用例，再运行 Backend 全量 pytest。
+- **验收边界**：这属于 PR-05 SecretStore 测试隔离修正，不代表 PR-05 的生产密钥轮换 / 灾备遗留项完成，也不改变 PR-05 当前建设冻结、验收未关闭状态。
