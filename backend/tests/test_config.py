@@ -49,9 +49,14 @@ def test_deleted_file_retention_must_be_positive() -> None:
         )
 
 
-def test_ai_secret_encryption_configuration_is_optional_until_ai_secrets_are_enabled() -> None:
+def test_ai_secret_encryption_configuration_is_optional_until_ai_secrets_are_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """验证启用 AI 凭据功能前，加密密钥配置可以保持可选。"""
+    monkeypatch.delenv("AI_SECRET_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("AI_SECRET_ENCRYPTION_KEYRING", raising=False)
     settings = Settings(
+        _env_file=None,
         app_env="test",
         database_url="postgresql+asyncpg://test:test@localhost/test_db",
         auth_jwt_secret="test-secret",
