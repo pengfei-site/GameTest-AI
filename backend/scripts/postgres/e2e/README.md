@@ -214,7 +214,7 @@ Run from `backend/`:
 .\.venv\Scripts\python.exe -m pytest tests/test_worker_task_type_routing.py -q
 ```
 
-The test uses `db_config.get_test_database_url()` and the test database schema/catalog expected by the backend test suite. It creates uniquely suffixed fixture and append-only audit records; it intentionally does not delete TaskEvent or PromptVersion history.
+The test uses `db_config.get_test_database_url()`, which requires `TEST_DATABASE_URL` to use the `postgresql+asyncpg` driver and a dedicated database name ending in `_test`. Do **not** point it at the running local E2E database (`gametest_ai_e2e`). It expects the test database schema/catalog used by the backend test suite. It creates uniquely suffixed fixture and append-only audit records; it intentionally does not delete TaskEvent or PromptVersion history.
 
 ## Current local execution commands (Windows PowerShell)
 
