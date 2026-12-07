@@ -37,11 +37,9 @@ BEGIN
      OR current_user<>'gametest_e2e_owner' THEN
     RAISE EXCEPTION 'SET ROLE did not establish the expected identity';
   END IF;
-  -- This verifier runs before database ownership transfer. At this point
-  -- public is still owned by pg_database_owner and the legacy database
-  -- owner is gametest_e2e, so Owner is not expected to have CREATE yet.
-  -- Verify SET ROLE identity here; validate Owner DDL privileges after
-  -- the database/schema ownership migration has been applied.
+  -- This verifier runs after ownership transfer. Migrator must not have
+  -- schema CREATE before SET ROLE; Owner must have database/schema DDL rights
+  -- after SET ROLE so Alembic can create and alter migration objects.
 END $$;
 
 RESET ROLE;
