@@ -35,13 +35,13 @@ jobs:
       postgres:
         image: postgres:16.16
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres-ci-only
+          POSTGRES_USER: gametest_e2e
+          POSTGRES_PASSWORD: bootstrap-ci-only
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-cmd "pg_isready -d postgres"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -53,6 +53,7 @@ jobs:
       PGHOST: 127.0.0.1
       PGPORT: "5432"
       PGSSLMODE: disable
+      BOOTSTRAP_PASSWORD: bootstrap-ci-only
       ADMIN_PASSWORD: admin-ci-only
       RUNTIME_PASSWORD: runtime-ci-only
       MIGRATOR_PASSWORD: migrator-ci-only
@@ -81,10 +82,10 @@ jobs:
 
       - name: Verify exact PostgreSQL patch version
         env:
-          PGPASSWORD: postgres-ci-only
+          PGPASSWORD: bootstrap-ci-only
         run: |
-          version_num="$(psql -X -w -U postgres -d postgres -Atc 'SHOW server_version_num')"
-          psql -X -w -U postgres -d postgres -c 'SHOW server_version'
+          version_num="$(psql -X -w -U gametest_e2e -d postgres -Atc 'SHOW server_version_num')"
+          psql -X -w -U gametest_e2e -d postgres -c 'SHOW server_version'
           test "$version_num" = "160016"
 
       - name: Install backend dependencies
@@ -93,17 +94,17 @@ jobs:
 
       - name: Create isolated baseline identities and database
         env:
-          PGPASSWORD: postgres-ci-only
+          PGPASSWORD: bootstrap-ci-only
         run: |
-          psql -X -w -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
-          CREATE ROLE gametest_admin LOGIN SUPERUSER PASSWORD 'admin-ci-only';
-          CREATE DATABASE gametest_ai_e2e OWNER postgres;
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e -d postgres <<'SQL'
+          CREATE ROLE gametest_admin LOGIN SUPERUSER NOINHERIT PASSWORD 'admin-ci-only';
+          CREATE DATABASE gametest_ai_e2e OWNER gametest_e2e;
           SQL
 
       - name: Rebuild captured Alembic baseline as bootstrap postgres
         working-directory: backend
         env:
-          DATABASE_URL: postgresql+asyncpg://postgres:postgres-ci-only@127.0.0.1:5432/gametest_ai_e2e
+          DATABASE_URL: postgresql+asyncpg://gametest_e2e:bootstrap-ci-only@127.0.0.1:5432/gametest_ai_e2e
         run: |
           uv run alembic heads
           uv run alembic upgrade head
@@ -123,7 +124,7 @@ jobs:
             IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) <> 13 THEN RAISE EXCEPTION 'Expected 13 user triggers'; END IF;
             IF (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 75 THEN RAISE EXCEPTION 'Expected 75 validated FKs'; END IF;
             IF (SELECT version_num FROM public.alembic_version) <> '0016_auth_refresh_sessions' THEN RAISE EXCEPTION 'Unexpected Alembic revision'; END IF;
-            IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database() ) <> 'postgres' THEN RAISE EXCEPTION 'Unexpected database owner'; END IF;
+            IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()  ) <> 'gametest_e2e' THEN RAISE EXCEPTION 'Unexpected database owner'; END IF;
             IF (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public') <> 'pg_database_owner' THEN RAISE EXCEPTION 'Unexpected public schema owner'; END IF;
           END $$;
           SQL
@@ -135,6 +136,11 @@ jobs:
           mkdir -p artifacts/postgres-e2e-drill
           psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/00_preflight.sql | tee artifacts/postgres-e2e-drill/00_preflight.txt
           psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/00_capture_baseline.sql | tee artifacts/postgres-e2e-drill/00_baseline.txt
+
+      - name: Forward 00 - rename existing bootstrap role to postgres
+        env:
+          PGPASSWORD: admin-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -f backend/scripts/postgres/e2e/00_rename_bootstrap_role.sql
 
       - name: Forward 00 - create replacement non-superuser Runtime
         env:
