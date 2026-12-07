@@ -29,7 +29,7 @@ BEGIN
     SELECT 1 FROM pg_roles
     WHERE rolname='gametest_dev' AND rolcanlogin
       AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
-      AND NOT rolinherit
+      AND NOT rolinherit AND NOT rolreplication AND NOT rolbypassrls
   ) THEN
     RAISE EXCEPTION 'Dev role attributes do not match expected provisioning state';
   END IF;
