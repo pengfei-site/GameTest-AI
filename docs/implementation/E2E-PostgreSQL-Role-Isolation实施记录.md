@@ -938,3 +938,32 @@ ACL 验收：恢复库实际 Manifest 与源备份 Manifest 完全一致。源�
 重要 ACL 解释：两个恢复库通过了完整 ACL Manifest 精确比对，因此它们保留与源库相同的 Runtime / Migrator CONNECT 权限是预期状态。不能通过撤销恢复库 CONNECT 来制造隔离，否则会破坏 Manifest 等价性。运行态隔离应通过确认应用连接配置仅指向源库、恢复库无活动连接来证明。
 
 本阶段目前没有启动 API / Worker，没有修改数据库、角色、ACL、恢复库或卷，也没有删除任何备份。上述脚本只读，不构成服务恢复授权。只有本机输出经审阅并通过 Gate 后，才进入 API / Worker 恢复决策。
+
+
+### 2026-12-08 本机恢复后只读运行态核查 — PASS
+
+操作者执行 `backend/scripts/postgres/e2e/inspect_restore_runtime.ps1`，完整输出确认：
+
+| 检查项 | 实际结果 | 判定 |
+|---|---|---|
+| PostgreSQL 容器 | `running; health=healthy` | PASS |
+| API | `Exited (0)` | PASS（保持停止） |
+| Worker | `Exited (0)` | PASS（保持停止） |
+| Migrate / Runtime ACL 一次性服务 | 均 `Exited (0)` | PASS（已完成的一次性任务） |
+| API DATABASE_URL | 用户 `gametest_e2e`，目标 `postgres:5432/gametest_ai_e2e` | PASS |
+| Worker DATABASE_URL | 用户 `gametest_e2e`，目标 `postgres:5432/gametest_ai_e2e` | PASS |
+| 源库 Owner | `gametest_e2e_owner` | PASS |
+| 本机恢复库 Owner | `gametest_e2e_owner` | PASS |
+| USB 恢复库 Owner | `gametest_e2e_owner` | PASS |
+| 三库 Runtime 权限 | CONNECT=true，CREATE=false，TEMP=false | 与 ACL 基线一致 |
+| 三库 Migrator CONNECT | true | 与 ACL Manifest 精确恢复结果一致 |
+| E2E client sessions | 无 | PASS |
+| Runtime / Migrator 应用角色会话 | 三库均为 0 | PASS |
+
+数据库连接目标只输出了协议、用户名、主机、端口和数据库名；密码未输出。两个恢复库虽然保留 Runtime / Migrator CONNECT 权限，但 API / Worker 的有效配置均明确指向源库，且三个 E2E 数据库当前均无 client backend 会话。
+
+**本阶段只读运行态隔离 Gate：PASS。** 源库与两个恢复库的所有权、应用配置目标及当前连接状态均符合预期。
+
+### 后续服务恢复边界
+
+本次核查没有启动 API / Worker。只读 Gate 通过不等于 API / Worker 启动后的健康检查、数据库读写路径、Worker 空闲轮询及任务处理验收通过。启动服务属于新的运行态写入行为，须经操作者明确授权后单独执行；在授权前继续保持 API / Worker 停止，不触碰两个恢复库。
