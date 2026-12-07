@@ -1,6 +1,6 @@
 # E2E PostgreSQL Role Isolation
 
-Status: **local PostgreSQL 16.16 role isolation and Compose `runtime-acl` acceptance markers passed on 2026-12-07: the 33-table Runtime ACL transaction committed; fresh Migrator `SET ROLE` and Runtime login checks passed; Bootstrap `postgres` was set to NOLOGIN; and `RUNTIME_ACL_CATALOG_PASS` was emitted. the Compose process exit code is confirmed as 0; API liveness and a real SQLAlchemy Runtime database query have now passed. Worker startup is currently blocked by invalid Base64 in the configured AI secret encryption key; API acceptance has passed.**
+Status: **2026-12-07 acceptance snapshot:** PostgreSQL Runtime role isolation and catalog verification passed; API Runtime database identity passed; Worker process startup, Worker Runtime database identity, active heartbeat refresh, notification database session, one dispatched Outbox event, and one succeeded `requirement_analysis` task were observed locally. Full per-task-type polling and a fresh Outbox dispatch smoke test remain open. The initial Worker startup failure caused by malformed Base64 secret configuration is historical and was superseded by the later successful startup observations. Backend CI #47809686425 passed on the architecture branch, including lint/type checks, Alembic empty/non-empty migration checks, the full pytest suite, and Docker Worker restart-recovery E2E. The corrected three-task-type routing test also passed locally (1 passed, 2.32s).
 
 **Runbook authority:** the current role split and execution order near the top of this file are authoritative. Later dated execution records preserve historical names, commands, and next-gate statements from earlier phases; do not execute those historical next-gate instructions in place of the current sequence. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
 
@@ -224,7 +224,13 @@ Root cause: the test double set its asyncio completion event inside `execute()`,
 
 Correction committed on the architecture branch: `3871183c54075eb4a9331f0947508529ecbdc0c8`. The test now polls the isolated test database until all three tasks are durably `succeeded` (bounded by a 15-second deadline) before checking Attempt and TaskEvent records. The corrected test still uses the real PostgreSQL LISTEN/NOTIFY, Outbox Dispatcher, Worker and three task-type Runtime loops, with deterministic executors and no external provider calls.
 
-**Status:** correction committed; rerun Backend CI and the local isolated test before marking this test PASS. The initial Backend CI failure remains recorded and must not be retroactively described as a pass.
+**Initial status (superseded by the verification below):** correction committed; rerun Backend CI and the local isolated test were pending at the time this entry was first written. The initial Backend CI failure remains recorded as historical evidence and is not retroactively described as a pass.
+
+**Final verification — PASS (2026-12-07):** Backend CI run [#47809686425](https://github.com/pengfei-site/GameTest-AI/actions/runs/47809686425) completed successfully on `refactor/v2.0.0-architecture`. Its `backend` job passed all steps, including the full `uv run pytest` suite, Ruff format/lint, Mypy, Alembic empty-database upgrade/check, DB-14 non-empty PostgreSQL migration matrix, and Docker Worker container restart-recovery E2E. The CI run's branch-push formatting step committed the resulting source formatting as `d543c15e2d26321e653a95c254715a0c65b30885`; the branch HEAD is now that commit.
+
+The operator then synchronized the local branch (`git pull --ff-only`: Already up to date; `git status --short`: clean) and ran `pytest tests/test_worker_task_type_routing.py -q` on local HEAD `d543c15e`. Result: **1 passed in 2.32s**. This closes the previously pending targeted-test verification. The deterministic executor remains intentionally a test double; this test validates PostgreSQL claim/Attempt/event transitions and routing for all three task types, not external provider calls or business ResultWriter behavior.
+
+The cancelled intermediate Backend CI run and the initial failing run remain historical records; the successful rerun is the authoritative result.
 
 ## Current local execution commands (Windows PowerShell)
 
