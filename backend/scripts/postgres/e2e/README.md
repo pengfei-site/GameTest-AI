@@ -28,7 +28,7 @@
 ### 执行前置条件
 
 1. 先查看当前 Compose 服务：`docker compose -f docker-compose.local-e2e.yml ps`。
-2. 有序停止所有连接 E2E 数据库的 API、Worker、Dispatcher、测试进程及其他写入方；保留 PostgreSQL 容器运行。不要使用 `down -v`。
+2. 本地 Compose 的 API / Worker 是持续连接方。执行 `docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml stop api worker` 有序停止二者；保留 `postgres` 容器运行。另行停止任何手动测试进程 / 外部写入方。不要停止 PostgreSQL，不要使用 `down -v`。
 3. 确认没有其他 E2E 客户端连接。备份脚本会通过 `pg_stat_activity` 强制检查；任何 idle client session 也会阻止备份。
 4. 仅在已完成停写后执行：
 
