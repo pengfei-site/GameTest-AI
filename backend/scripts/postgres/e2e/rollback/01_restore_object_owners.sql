@@ -28,5 +28,7 @@ BEGIN
     EXECUTE format('ALTER FUNCTION %s OWNER TO gametest_e2e',r.sig);
   END LOOP;
 END $$;
-ALTER SCHEMA public OWNER TO gametest_e2e;
+
+-- Baseline inventory recorded before migration: public was owned by pg_database_owner.
+ALTER SCHEMA public OWNER TO pg_database_owner;
 COMMIT;
