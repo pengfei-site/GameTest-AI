@@ -5,14 +5,18 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}
-      POSTGRES_USER: ${LOCAL_E2E_POSTGRES_USER:-gametest_e2e}
-      POSTGRES_PASSWORD: ${LOCAL_E2E_POSTGRES_PASSWORD:?Set LOCAL_E2E_POSTGRES_PASSWORD in .env.local-e2e}
+      POSTGRES_USER: ${LOCAL_E2E_POSTGRES_BOOTSTRAP_USER:-postgres}
+      POSTGRES_PASSWORD: ${LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD:?Set LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD in .env.local-e2e}
+      LOCAL_E2E_ADMIN_PASSWORD: ${LOCAL_E2E_ADMIN_PASSWORD:?Set LOCAL_E2E_ADMIN_PASSWORD in .env.local-e2e}
+      LOCAL_E2E_RUNTIME_PASSWORD: ${LOCAL_E2E_POSTGRES_PASSWORD:?Set LOCAL_E2E_POSTGRES_PASSWORD in .env.local-e2e}
+      LOCAL_E2E_MIGRATOR_PASSWORD: ${LOCAL_E2E_MIGRATOR_PASSWORD:?Set LOCAL_E2E_MIGRATOR_PASSWORD in .env.local-e2e}
     ports:
       - "127.0.0.1:${LOCAL_E2E_POSTGRES_PORT:-55432}:5432"
     volumes:
       - local_e2e_pgdata:/var/lib/postgresql/data
+      - ./backend/scripts/postgres/e2e/init/01_provision_local_roles.sh:/docker-entrypoint-initdb.d/01_provision_local_roles.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${LOCAL_E2E_POSTGRES_USER:-gametest_e2e} -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}"]
+      test: ["CMD-SHELL", "pg_isready -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}"]
       interval: 3s
       timeout: 3s
       retries: 30
@@ -23,13 +27,33 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     environment:
-      DATABASE_URL: postgresql+asyncpg://${LOCAL_E2E_POSTGRES_USER:-gametest_e2e}:${LOCAL_E2E_POSTGRES_PASSWORD}@postgres:5432/${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}
+      DATABASE_URL: postgresql+asyncpg://${LOCAL_E2E_MIGRATOR_USER:-gametest_e2e_migrator}:${LOCAL_E2E_MIGRATOR_PASSWORD}@postgres:5432/${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}
+      DATABASE_MIGRATION_ROLE: gametest_e2e_owner
       APP_ENV: test
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env.local-e2e}
     command: ["alembic", "upgrade", "head"]
     depends_on:
       postgres:
         condition: service_healthy
+    restart: "no"
+
+  runtime-acl:
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: ${LOCAL_E2E_ADMIN_PASSWORD:?Set LOCAL_E2E_ADMIN_PASSWORD in .env.local-e2e}
+    volumes:
+      - ./backend/scripts/postgres/e2e/04_apply_runtime_acl.sql:/scripts/04_apply_runtime_acl.sql:ro
+      - ./backend/scripts/postgres/e2e/06_demote_legacy_runtime.sql:/scripts/06_lock_bootstrap_role.sql:ro
+      - ./backend/scripts/postgres/e2e/05_verify_catalog.sql:/scripts/05_verify_catalog.sql:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command: >-
+      until pg_isready -h postgres -U gametest_admin -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}; do sleep 1; done;
+      psql -X -h postgres -U gametest_admin -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e} -v ON_ERROR_STOP=1 -f /scripts/04_apply_runtime_acl.sql;
+      psql -X -h postgres -U gametest_admin -d postgres -v ON_ERROR_STOP=1 -f /scripts/06_lock_bootstrap_role.sql;
+      psql -X -h postgres -U gametest_admin -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e} -v ON_ERROR_STOP=1 -f /scripts/05_verify_catalog.sql
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     restart: "no"
 
   api:
@@ -53,7 +77,7 @@ services:
     volumes:
       - local_e2e_files:/app/var/files
     depends_on:
-      migrate:
+      runtime-acl:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"]
@@ -86,7 +110,7 @@ services:
     volumes:
       - local_e2e_files:/app/var/files
     depends_on:
-      migrate:
+      runtime-acl:
         condition: service_completed_successfully
     restart: unless-stopped
 
