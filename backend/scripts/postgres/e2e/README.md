@@ -71,18 +71,6 @@ The captured baseline reports: database `gametest_ai_e2e` owned by `gametest_e2e
 
 This completes only the **read-only preflight and baseline capture**. It does not establish role authentication, backup recoverability, forward migration success, rollback success, or non-superuser Runtime behavior. No database role, owner, ACL, schema, or application data was changed. Before any write phase, independently provision and login-test the recovery administrator and Migrator, and verify the backup restore path. Do not treat successful read-only capture as migration approval.
 
-## Isolated PostgreSQL 16.16 migration drill (manual only)
-
-The dedicated entry point is [`.github/workflows/postgres-e2e-migration-drill.yml`](../../../../.github/workflows/postgres-e2e-migration-drill.yml). It is triggered only by `workflow_dispatch`; it does not run on every push and does not invoke the repository-wide workflow suite.
-
-The entry point calls the reusable implementation in `.github/workflows/postgres-e2e-role-isolation.yml`. That reusable workflow is not independently push-triggered. From GitHub Actions, select **PostgreSQL 16.16 E2E Migration Drill** and choose **Run workflow** on the intended branch. This runs only the isolated drill job. GitHub requires a `workflow_dispatch` definition on the repository's default branch (`master`) before the manual trigger is available; this feature-branch change must be merged to `master` first. After that, select the feature branch as the run ref.
-
-Each run provisions a fresh PostgreSQL `16.16` service container, reconstructs the `0016_auth_refresh_sessions` Alembic baseline, executes the forward role/ownership/ACL migration, verifies Migrator `SET ROLE` and the demoted Runtime login, then executes the ordered rollback and verifies the restored baseline. Evidence is uploaded as a run artifact for 14 days. The service container is ephemeral and is unrelated to any developer/local Docker database.
-
-A failed command stops the job because every `psql` invocation uses `ON_ERROR_STOP=1`; the artifact upload uses `if: always()` so logs collected before failure remain available. Re-running the workflow creates a new service container and database; it does not reuse a prior run's state.
-
-This CI drill uses disposable CI-only credentials declared in the workflow environment. They are not production credentials and must never be copied to a real database. The workflow does not run application-wide tests or other repository workflows.
-
 ## Rollback order
 
 Rollback is a controlled sequence, not an atomic inverse. Stop all writers and use the separately authenticated cluster administrator.
