@@ -46,7 +46,7 @@ SELECT c.oid, c.relname,
          coalesce((SELECT string_agg('IDX|'||pg_get_indexdef(i.indexrelid),E'\n' ORDER BY i.indexrelid)
            FROM pg_index i WHERE i.indrelid=c.oid),'')
          || E'\n' ||
-         coalesce((SELECT string_agg('CON|'||con.contype||'|'||con.conname||'|'||
+         coalesce((SELECT string_agg('CON|'||con.contype::text||'|'||con.conname||'|'||
                     pg_get_constraintdef(con.oid,true),E'\n' ORDER BY con.conname)
            FROM pg_constraint con WHERE con.conrelid=c.oid),'')
          || E'\n' || coalesce(array_to_string(c.reloptions,','),'')
@@ -112,7 +112,7 @@ BEGIN
         coalesce((SELECT string_agg('IDX|'||pg_get_indexdef(i.indexrelid),E'\n' ORDER BY i.indexrelid)
           FROM pg_index i WHERE i.indrelid=c.oid),'')
         || E'\n' ||
-        coalesce((SELECT string_agg('CON|'||con.contype||'|'||con.conname||'|'||
+        coalesce((SELECT string_agg('CON|'||con.contype::text||'|'||con.conname||'|'||
                    pg_get_constraintdef(con.oid,true),E'\n' ORDER BY con.conname)
           FROM pg_constraint con WHERE con.conrelid=c.oid),'')
         || E'\n' || coalesce(array_to_string(c.reloptions,','),'')
