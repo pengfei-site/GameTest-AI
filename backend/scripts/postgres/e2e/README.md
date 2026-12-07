@@ -100,6 +100,26 @@ The operator then executed a SQLAlchemy probe inside the running API container, 
 
 **Next gate:** start only the Worker service, inspect its startup logs and process health, then run the available Worker-specific heartbeat/dispatcher/runtime checks. Keep the successful API service running.
 
+### Worker process startup — observed (2026-12-07)
+
+The operator started the Worker service while keeping API running:
+
+```powershell
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml up -d worker
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml ps
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml logs --tail 200 worker
+```
+
+Compose reported PostgreSQL healthy, API healthy, and Worker up. The Worker log contained:
+
+```text
+INFO:__main__:AI worker process started
+```
+
+**Status: process startup observed; Worker Runtime acceptance is not yet complete.** This log confirms the process reached its startup log statement, but does not independently prove the Worker's actual database identity/permissions, heartbeat persistence, Outbox Dispatcher operation, PostgreSQL notification listening, or task-runtime polling/execution.
+
+The API Runtime acceptance remains PASS as recorded above. The next gate is a real SQLAlchemy connection probe executed inside the Worker container using the Worker's own settings, followed by evidence-based heartbeat/dispatcher/listener/runtime checks. Do not mark Worker acceptance PASS based on container state or this single log line.
+
 ## Current local execution commands (Windows PowerShell)
 
 The Compose `runtime-acl` acceptance has run. The operator stopped API and Worker, then ran:
