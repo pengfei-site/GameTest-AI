@@ -23,6 +23,13 @@ REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM gametest_e2e_migrat
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM gametest_e2e;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM gametest_e2e_migrator;
 
+-- Remove redundant explicit owner ACL entries introduced when grants were applied.
+-- Ownership itself continues to confer the owner's inherent rights; this restores
+-- the baseline NULL table/sequence ACL posture rather than retaining owner ACL rows.
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM gametest_e2e_owner;
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM gametest_e2e_owner;
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM gametest_e2e_owner;
+
 -- Restore the baseline PUBLIC grants observed before migration.
 GRANT CONNECT, TEMPORARY ON DATABASE gametest_ai_e2e TO PUBLIC;
 GRANT USAGE ON SCHEMA public TO PUBLIC;
