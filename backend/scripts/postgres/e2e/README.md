@@ -6,7 +6,7 @@
 
 实施背景、身份与权限设计、迁移过程、实际执行证据、CI/本地验收结果及未完成事项统一维护在：
 
-- [E2E PostgreSQL Role Isolation 实施记录](../../../docs/implementation/E2E-PostgreSQL-Role-Isolation实施记录.md)
+- [E2E PostgreSQL Role Isolation 实施记录](../../../../docs/implementation/E2E-PostgreSQL-Role-Isolation实施记录.md)
 
 ## 执行约束
 
