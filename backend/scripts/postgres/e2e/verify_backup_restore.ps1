@@ -3,8 +3,9 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$BackupFile,
     [string]$Container = "gametest-ai-local-e2e-postgres-1",
-    [string]$DbUser = "gametest_e2e",
-    [string]$RestoreDatabase = "gametest_ai_e2e_restore_drill_20261207"
+    [string]$DbUser = "gametest_admin",
+    [string]$RestoreDatabase = "gametest_ai_e2e_restore_drill_20261207",
+    [string]$RestoreOwner = "gametest_e2e_owner"
 )
 
 $ErrorActionPreference = "Stop"
@@ -56,7 +57,7 @@ try {
     Write-Host "Creating isolated restore database '$RestoreDatabase' (source '$SourceDatabase' remains untouched)..."
     $null = Invoke-DockerChecked -DockerArgs @(
         "exec", "-i", $Container, "createdb", "-w", "-U", $DbUser,
-        "-T", "template0", "-O", $DbUser, $RestoreDatabase
+        "-T", "template0", "-O", $RestoreOwner, $RestoreDatabase
     ) -Operation "Create isolated restore database"
     $databaseCreated = $true
 
