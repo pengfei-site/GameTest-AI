@@ -12,9 +12,11 @@ venv/
 # 本机环境变量、连接串和密钥：默认全部忽略
 .env
 .env.*
-# 仅允许提交当前仍在使用的两份环境模板
+# 仅允许提交明确登记的环境模板（其他 .env* 一律视为本机私有文件）
 !/.env.local-e2e.example
 !/backend/.env.dev.example
+!/frontend/.env.example
+!/legacy-v1/.env.example
 
 # Streamlit 缓存
 .streamlit/secrets.toml
