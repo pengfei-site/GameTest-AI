@@ -1,6 +1,6 @@
 # E2E PostgreSQL Role Isolation
 
-Status: **local PostgreSQL 16.16 role isolation and Compose `runtime-acl` acceptance markers passed on 2026-12-07: the 33-table Runtime ACL transaction committed; fresh Migrator `SET ROLE` and Runtime login checks passed; Bootstrap `postgres` was set to NOLOGIN; and `RUNTIME_ACL_CATALOG_PASS` was emitted. the Compose process exit code is confirmed as 0. the Compose process exit code is confirmed as 0. API/Worker remain stopped pending application-level Runtime acceptance.**
+Status: **local PostgreSQL 16.16 role isolation and Compose `runtime-acl` acceptance markers passed on 2026-12-07: the 33-table Runtime ACL transaction committed; fresh Migrator `SET ROLE` and Runtime login checks passed; Bootstrap `postgres` was set to NOLOGIN; and `RUNTIME_ACL_CATALOG_PASS` was emitted. the Compose process exit code is confirmed as 0; API liveness and a real SQLAlchemy Runtime database query have now passed. Worker acceptance remains pending.**
 
 **Runbook authority:** the current role split and execution order near the top of this file are authoritative. Later dated execution records preserve historical names, commands, and next-gate statements from earlier phases; do not execute those historical next-gate instructions in place of the current sequence. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
 
@@ -52,6 +52,36 @@ The historical numbered sequence below describes how the role-isolation migratio
 5. `verify_migrator_set_role.sql` and `verify_runtime_login.sql` — both fresh-login checks passed in the Compose acceptance run.
 6. `06_demote_legacy_runtime.sql` — historical filename; the corrected script locks the renamed bootstrap `postgres` role with NOLOGIN after the replacement Runtime checks pass. Completed.
 7. `05_verify_catalog.sql` — emitted `RUNTIME_ACL_CATALOG_PASS` in the Compose acceptance run; the operator then confirmed `RUNTIME_ACL_EXIT_CODE=0`.
+## Application Runtime acceptance — API PASS (2026-12-07)
+
+After the Runtime ACL Compose gate completed with exit code 0, the operator started only the API service:
+
+```powershell
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml up -d api
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml ps
+Invoke-RestMethod http://localhost:18000/health/live
+```
+
+Compose reported PostgreSQL healthy, the one-shot `migrate` and `runtime-acl` dependencies exited successfully, and the API container started. The liveness endpoint returned:
+
+```text
+status
+------
+ok
+```
+
+The operator then executed a SQLAlchemy probe inside the running API container, using the application's actual `get_settings()` and `create_engine()` configuration, and queried the database identity plus `public.users`:
+
+```text
+{'session_user': 'gametest_e2e', 'current_user': 'gametest_e2e', 'current_database': 'gametest_ai_e2e', 'users_count': 1}
+```
+
+**Result: API Runtime acceptance PASS.** This proves that the API's configured database engine establishes a real connection as the replacement non-superuser Runtime identity `gametest_e2e` and can perform the granted SELECT against `public.users`. The liveness response alone is only a process check; the SQLAlchemy probe is the database-authentication/authorization evidence.
+
+**Current service state:** API is running; PostgreSQL is healthy; the one-shot migration and Runtime ACL containers exited successfully. Worker has not yet been started and remains pending its own Runtime acceptance. Do not treat API acceptance as Worker acceptance.
+
+**Next gate:** start only the Worker service, inspect its startup logs and process health, then run the available Worker-specific heartbeat/dispatcher/runtime checks. Keep the successful API service running.
+
 ## Current local execution commands (Windows PowerShell)
 
 The Compose `runtime-acl` acceptance has run. The operator stopped API and Worker, then ran:
