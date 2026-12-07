@@ -349,3 +349,80 @@ PR-05 Compose 环境的停止命令和清理边界以 E2E 文档为准。
 ### 13.5 当前状态
 
 本次只读 ACL 盘点已完成；函数 ACL 查询确认 11 个函数均有 PUBLIC EXECUTE。角色初始化 SQL、E2E 迁移/回滚 SQL 仍处于待审查设计阶段。未创建角色、未更改 ACL、未迁移对象 Owner、未修改 Compose 凭据。后续实施每完成一个阶段，应立即更新本节状态和对应验收证据。
+
+
+## 14. 数据库连接端点审计（2026-12-07）
+
+本节核对当前主线的 Docker Compose、GitHub Actions、应用配置、pytest 数据库校验和 Alembic 连接方式。结论：**本地 Docker 宿主机端口 55432 与 GitHub Actions Runner 端口 5432 不一致是预期设计，不需要为了统一数字而修改端口。**
+
+### 14.1 端口与执行位置矩阵
+
+| 环境 / 工作流 | 执行进程所在位置 | Host | Port | Database | 说明 |
+|---|---|---|---:|---|---|
+| Windows 本机开发 PostgreSQL | Windows 宿主机 | 127.0.0.1 | 5432 | gametest_ai | 本机 PostgreSQL Windows 服务 |
+| 本地 Docker E2E（宿主机访问） | Windows 宿主机 | 127.0.0.1 | 55432 | gametest_ai_e2e | Compose 映射 55432:5432 |
+| 本地 Docker E2E（API / Worker / Migrator 容器） | Compose 网络 | postgres | 5432 | gametest_ai_e2e | 容器间使用服务名和容器端口 |
+| GitHub Backend CI | GitHub Actions Runner | localhost | 5432 | gametest_ai | 空库 Alembic upgrade / check |
+| GitHub Backend CI pytest | GitHub Actions Runner | localhost | 5432 | gametest_ai_test | TEST_DATABASE_URL 专用测试库 |
+| GitHub Backend CI Docker Worker recovery | GitHub Actions Runner / Docker host network | localhost | 5432 | gametest_ai_docker_test | 独立 Docker Worker 恢复验收库 |
+| GitHub Worker Docker Soak | GitHub Actions Runner / Docker host network | localhost | 5432 | gametest_ai_test | 独立 Workflow 的专用 PostgreSQL Service |
+| GitHub PostgreSQL Role Isolation Drill | GitHub Actions Runner | 127.0.0.1 | 5432 | gametest_ai_e2e | 专项创建数据库并执行角色 / ACL 前向与回滚演练 |
+
+**解释：**GitHub Actions 的 PostgreSQL Service 运行在独立 Runner 环境中，端口映射到 Runner 的 5432；它不会连接开发者 Windows 的 PostgreSQL，也不会占用开发者本机的 5432 或 55432。Docker Compose 的 55432:5432 左侧是宿主机映射端口，右侧是容器监听端口；容器内部始终连接 postgres:5432。两套端口数字无需相同。
+
+### 14.2 配置来源核对
+
+- docker-compose.local-e2e.yml：通过 LOCAL_E2E_POSTGRES_PORT 控制宿主机映射端口，默认 55432；PostgreSQL 容器内部固定 5432；API / Worker / Migrator 的连接地址使用 postgres:5432。
+- .env.local-e2e.example：默认 LOCAL_E2E_POSTGRES_PORT=55432、LOCAL_E2E_POSTGRES_DB=gametest_ai_e2e。真实密码和密钥只存在本机未跟踪的 .env.local-e2e，本次审计没有读取或记录该私有文件。
+- .github/workflows/backend-ci.yml：PostgreSQL Service 映射 5432；分别使用 gametest_ai（空库迁移）、gametest_ai_test（pytest）和 gametest_ai_docker_test（Docker Worker recovery）隔离目标。
+- .github/workflows/worker-docker-soak.yml：独立 PostgreSQL Service 映射 5432，连接 gametest_ai_test。
+- .github/workflows/postgres-e2e-role-isolation.yml：独立 PostgreSQL 16.16 Service 映射 5432，专项创建 gametest_ai_e2e 并验证 Alembic 0016、Runtime / Migrator 权限及回滚。
+- backend/app/core/config.py：应用连接从 DATABASE_URL 读取；backend/app/infrastructure/db/session.py 使用该 URL 创建 SQLAlchemy AsyncEngine。
+- backend/alembic/env.py：Alembic 同样从 Settings 的 DATABASE_URL 读取连接，并可应用 DATABASE_MIGRATION_ROLE；backend/alembic.ini 中的 localhost/unused 是占位 URL，不是运行时连接目标。
+- backend/tests/db_config.py：pytest 集成测试必须显式提供 TEST_DATABASE_URL，驱动必须是 postgresql+asyncpg，数据库名必须以 _test 结尾。
+
+### 14.3 必须保持的数据库隔离边界
+
+1. Windows 本机开发库 gametest_ai、pytest 测试库 gametest_ai_test、Docker E2E 库 gametest_ai_e2e 和 Docker Worker recovery 库 gametest_ai_docker_test 是不同用途，不应互相替代。
+2. **不要将 TEST_DATABASE_URL 指向 gametest_ai_e2e。** 该数据库名不满足 get_test_database_url() 的 _test 校验；E2E 数据库也承载独立角色 / ACL 和真实 Provider 验收数据。
+3. 从 Windows 宿主机运行 pytest 时，连接本机 PostgreSQL 使用本机端口，连接 Docker PostgreSQL 使用映射端口 55432；从 Compose 网络中的容器运行时，使用 postgres:5432。不可把 postgres:5432 当作 Windows 宿主机地址，也不可在容器间使用宿主机映射端口 55432。
+4. Alembic 执行目标由当前进程的 DATABASE_URL 决定。执行迁移前应确认目标数据库名、Host、Port 和迁移角色，不能仅凭当前工作目录或 alembic.ini 判断目标。
+5. 不要为消除端口数字差异而修改 CI Service 映射、Compose 映射、数据库名或角色。端口一致并不能替代数据库隔离。
+
+### 14.4 本机运行前的无密码连接目标自检
+
+在 Windows PowerShell 的 backend 目录中，可用以下命令只输出连接目标，不打印用户名或密码：
+
+~~~powershell
+@'
+import os
+from sqlalchemy.engine import make_url
+
+for name in ("DATABASE_URL", "TEST_DATABASE_URL"):
+    value = os.environ.get(name)
+    if not value:
+        print(f"{name}: NOT SET")
+        continue
+    url = make_url(value)
+    print(
+        f"{name}: driver={url.drivername}, host={url.host}, "
+        f"port={url.port}, database={url.database}"
+    )
+'@ | .\.venv\Scripts\python.exe -
+~~~
+
+核对结果时：
+- TEST_DATABASE_URL 必须显示 postgresql+asyncpg，数据库名以 _test 结尾。
+- 如果连接本机 Windows PostgreSQL，Host / Port 应匹配本机实例（当前部署基线为 127.0.0.1:5432）。
+- 如果连接本地 Docker PostgreSQL，Windows 宿主机侧应使用 127.0.0.1:55432；并且目标数据库仍须是专用 _test 数据库，不能使用 gametest_ai_e2e。
+- 不要把完整 URL、密码或 .env 内容粘贴到聊天、CI 日志或提交记录。
+
+### 14.5 审计结论与未覆盖范围
+
+- **端口映射：PASS（静态配置审计）**。本机 Docker 55432 → 容器 5432；GitHub Actions Runner 5432 → PostgreSQL Service 5432；Compose 内部服务统一连接 postgres:5432，配置相互一致。
+- **应用与迁移连接来源：PASS（静态代码审计）**。应用和 Alembic 均从 Settings / DATABASE_URL 取连接；Alembic INI 的占位 URL 不会覆盖运行时配置。
+- **pytest 测试库保护：PASS（静态代码审计）**。get_test_database_url() 强制要求 TEST_DATABASE_URL、postgresql+asyncpg 和 _test 数据库后缀。
+- **本机私有环境变量：未验证**。仓库不跟踪的 .env、.env.local-e2e 及当前 PowerShell 会话变量无法从 GitHub 读取；需要在本机运行 14.4 的只输出目标信息自检，才能确认当前实际连接目标。
+- **真实连接与迁移：本次未执行**。本次没有连接、修改或迁移任何数据库，没有更改端口、凭据、角色、ACL 或数据卷；本记录属于 GitHub 配置静态审计，不是 PostgreSQL 连通性 / Migration 执行证据。
+
+**最终判断：无需统一 GitHub CI 与本地 Docker 的端口。下一项实际操作应是在用户本机运行 14.4 的无密码自检，确认当前 pytest 的 TEST_DATABASE_URL 确实指向专用 _test 数据库；在这项检查完成前，不要执行新的本地迁移或数据库写操作。**
