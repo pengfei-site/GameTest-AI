@@ -748,7 +748,7 @@ Migrator 在连接后通过 `DATABASE_MIGRATION_ROLE=gametest_dev_owner` 显式 
 | Gate | 状态 |
 |---|---|
 | Manifest SQL / PowerShell 脚本已提交 | PASS（GitHub 文件提交） |
-| PostgreSQL 16.16 CI 归档 / Manifest round-trip 步骤已加入 | PASS（workflow 已更新；运行结果待 GitHub Actions） |
+| PostgreSQL 16.16 CI 归档 / Manifest round-trip 步骤已加入 | 首轮失败已定位为 Runner PG18 client 与 PG16 server 不兼容；已改用 PG16.16 service-container client，复跑待结果 |
 | 备份前源库安全基线检查 | 待本机执行 |
 | API / Worker 等写入方有序停机 | 待用户现场执行 |
 | E2E client backend = 0 | 待脚本现场验证 |
