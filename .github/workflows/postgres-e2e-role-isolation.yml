@@ -101,7 +101,7 @@ jobs:
           CREATE DATABASE gametest_ai_e2e OWNER gametest_e2e;
           SQL
 
-      - name: Rebuild captured Alembic baseline as bootstrap postgres
+      - name: Rebuild captured Alembic baseline as original bootstrap gametest_e2e
         working-directory: backend
         env:
           DATABASE_URL: postgresql+asyncpg://gametest_e2e:bootstrap-ci-only@127.0.0.1:5432/gametest_ai_e2e
