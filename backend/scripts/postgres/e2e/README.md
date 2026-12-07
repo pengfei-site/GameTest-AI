@@ -209,3 +209,50 @@ The operator executed `verify_backup_restore.ps1` against the local Docker Postg
 The operator output reported `BACKUP RESTORE DRILL PASSED`. The original `gametest_ai_e2e` database was not used as the restore target. The isolated restore database is intentionally retained for inspection; no cleanup was performed. This proves that this captured archive can be restored and that its structural/Alembic inventory matches the recorded baseline. It does not prove application-level data correctness, independent administrator authentication, or permission-migration/rollback behavior.
 
 **Next gate:** independently provision and login-test the recovery administrator and Migrator before any ownership/ACL/role-demotion write phase. Do not infer administrator readiness from the successful restore.
+
+
+## Recovery administrator provisioning — operator-authorized next action
+
+The operator has authorized preparation and progression of the independent recovery administrator. The source database backup has passed an isolated restore drill, but **no role has yet been created in the local cluster**. The observed bootstrap inventory remains the baseline snapshot, not a claim about any later operator action.
+
+The recovery administrator must be independently authenticated before any ownership/ACL migration or demotion of `gametest_e2e`. It is intentionally a cluster SUPERUSER because the existing forward/rollback scripts explicitly require a superuser session. It is created as `NOLOGIN` first, so a login cannot be used until an interactive password has been configured.
+
+From the repository root in Windows PowerShell:
+
+1. Create the role as `NOLOGIN` using the existing bootstrap login:
+
+```powershell
+Get-Content -Raw .\backend\scripts\postgres\e2e\00_provision_recovery_admin.sql |
+  docker exec -i gametest-ai-local-e2e-postgres-1 psql -X -w -U gametest_e2e -d postgres -v ON_ERROR_STOP=1
+```
+
+2. Open an interactive psql session and set its password. The password is entered at hidden prompts and is not part of command arguments, shell history, or repository files:
+
+```powershell
+docker exec -it gametest-ai-local-e2e-postgres-1 psql -X -U gametest_e2e -d postgres
+```
+
+At the `postgres=#` prompt, run:
+
+```text
+\password gametest_admin
+\q
+```
+
+3. Enable LOGIN only after the password verifier has been set:
+
+```powershell
+Get-Content -Raw .\backend\scripts\postgres\e2e\00_enable_recovery_admin_login.sql |
+  docker exec -i gametest-ai-local-e2e-postgres-1 psql -X -w -U gametest_e2e -d postgres -v ON_ERROR_STOP=1
+```
+
+4. Verify a **fresh TCP/password-authenticated connection**, not the existing local socket session:
+
+```powershell
+docker cp .\backend\scripts\postgres\e2e\verify_recovery_admin_login.sql gametest-ai-local-e2e-postgres-1:/tmp/verify_recovery_admin_login.sql
+docker exec -it gametest-ai-local-e2e-postgres-1 psql -X -h 127.0.0.1 -U gametest_admin -d postgres -W -f /tmp/verify_recovery_admin_login.sql
+```
+
+Enter the password at the prompt. The required final output is `RECOVERY_ADMIN_LOGIN_PASS`, with both `session_user` and `current_user` equal to `gametest_admin`. This validates an independent login through TCP password authentication.
+
+The role creation, password assignment, and LOGIN activation are local PostgreSQL cluster writes and must be run by the operator. The provisioning SQL refuses to overwrite an existing role; if any step fails or the role already exists, stop and inspect rather than rerunning or dropping it. Do not proceed to Owner/Migrator creation or database ownership changes yet. First return the complete command output from the independent login test for review.
