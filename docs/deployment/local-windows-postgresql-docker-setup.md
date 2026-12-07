@@ -397,9 +397,13 @@ PR-05 Compose 环境的停止命令和清理边界以 E2E 文档为准。
 @'
 import os
 from sqlalchemy.engine import make_url
+from app.core.config import get_settings
 
-for name in ("DATABASE_URL", "TEST_DATABASE_URL"):
-    value = os.environ.get(name)
+database_url = get_settings().database_url.get_secret_value()
+for name, value in (
+    ("DATABASE_URL (effective Settings/.env)", database_url),
+    ("TEST_DATABASE_URL (process environment)", os.environ.get("TEST_DATABASE_URL")),
+):
     if not value:
         print(f"{name}: NOT SET")
         continue
