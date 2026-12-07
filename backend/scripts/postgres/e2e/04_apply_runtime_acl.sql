@@ -59,9 +59,15 @@ ALTER DEFAULT PRIVILEGES FOR ROLE gametest_e2e_owner IN SCHEMA public
 ALTER DEFAULT PRIVILEGES FOR ROLE gametest_e2e_owner IN SCHEMA public
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
--- Assertions: exact runtime privilege booleans for every relation.
+-- Assertions use explicit ACL entries, not has_table_privilege().
+-- The legacy login is still SUPERUSER at this stage, so has_table_privilege()
+-- would report privileges via superuser bypass and is not a valid ACL test here.
 DO $$
 DECLARE r record;
+DECLARE runtime_oid oid := 'gametest_e2e'::regrole;
+DECLARE relation_oid oid;
+DECLARE expected_count integer := 0;
+DECLARE actual_count integer;
 BEGIN
   FOR r IN
     SELECT * FROM (VALUES
@@ -100,22 +106,67 @@ BEGIN
       ('test_case_versions',true,true,false,false)
     ) AS x(table_name,sel,ins,upd,del)
   LOOP
-    IF NOT has_table_privilege('gametest_e2e',format('public.%I',r.table_name),'SELECT') IS NOT r.sel
-       OR NOT has_table_privilege('gametest_e2e',format('public.%I',r.table_name),'INSERT') IS NOT r.ins
-       OR NOT has_table_privilege('gametest_e2e',format('public.%I',r.table_name),'UPDATE') IS NOT r.upd
-       OR NOT has_table_privilege('gametest_e2e',format('public.%I',r.table_name),'DELETE') IS NOT r.del
-    THEN RAISE EXCEPTION 'Runtime privilege matrix mismatch for %',r.table_name; END IF;
+    expected_count := expected_count + 1;
+    SELECT c.oid INTO relation_oid
+    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname=r.table_name AND c.relkind='r';
+    IF relation_oid IS NULL THEN
+      RAISE EXCEPTION 'Expected table public.% is missing',r.table_name;
+    END IF;
+
+    SELECT count(*) INTO actual_count
+    FROM aclexplode((SELECT c.relacl FROM pg_class c WHERE c.oid=relation_oid)) a
+    WHERE a.grantee=runtime_oid
+      AND (
+        (a.privilege_type='SELECT' AND r.sel) OR
+        (a.privilege_type='INSERT' AND r.ins) OR
+        (a.privilege_type='UPDATE' AND r.upd) OR
+        (a.privilege_type='DELETE' AND r.del)
+      );
+
+    IF actual_count <> (r.sel::int+r.ins::int+r.upd::int+r.del::int) THEN
+      RAISE EXCEPTION 'Runtime ACL mismatch for public.%',r.table_name;
+    END IF;
+
+    IF EXISTS (
+      SELECT 1
+      FROM aclexplode((SELECT c.relacl FROM pg_class c WHERE c.oid=relation_oid)) a
+      WHERE a.grantee=runtime_oid
+        AND a.privilege_type IN ('TRUNCATE','REFERENCES','TRIGGER')
+    ) THEN
+      RAISE EXCEPTION 'Runtime has forbidden table privilege on public.%',r.table_name;
+    END IF;
   END LOOP;
+
+  IF expected_count <> 33 THEN
+    RAISE EXCEPTION 'Permission matrix row count changed: %',expected_count;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    CROSS JOIN LATERAL aclexplode(c.relacl) a
+    WHERE n.nspname='public' AND c.relkind='r'
+      AND a.grantee=runtime_oid AND c.relname='alembic_version'
+  ) THEN
+    RAISE EXCEPTION 'Runtime has explicit alembic_version ACL';
+  END IF;
 END $$;
 
--- Alembic table must not be accessible to Runtime.
+-- Verify there are no PUBLIC table/function grants after revocation.
 DO $$
 BEGIN
-  IF has_table_privilege('gametest_e2e','public.alembic_version','SELECT')
-     OR has_table_privilege('gametest_e2e','public.alembic_version','INSERT')
-     OR has_table_privilege('gametest_e2e','public.alembic_version','UPDATE')
-     OR has_table_privilege('gametest_e2e','public.alembic_version','DELETE')
-  THEN RAISE EXCEPTION 'Runtime has unexpected alembic_version access'; END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    CROSS JOIN LATERAL aclexplode(c.relacl) a
+    WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')
+      AND a.grantee=0
+  ) THEN RAISE EXCEPTION 'PUBLIC table ACL remains'; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    CROSS JOIN LATERAL aclexplode(p.proacl) a
+    WHERE n.nspname='public' AND a.grantee=0 AND a.privilege_type='EXECUTE'
+  ) THEN RAISE EXCEPTION 'PUBLIC function EXECUTE remains'; END IF;
 END $$;
 
 COMMIT;
