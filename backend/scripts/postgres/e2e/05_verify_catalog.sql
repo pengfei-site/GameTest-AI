@@ -137,7 +137,7 @@ BEGIN
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
       WHERE n.nspname='public' AND p.prokind='f')<>11
   THEN RAISE EXCEPTION 'Public function inventory changed'; END IF;
-END $;
+END $$;
 
 SELECT 'RUNTIME_ACL_CATALOG_PASS' AS result,
        session_user,current_database(),
