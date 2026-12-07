@@ -793,3 +793,52 @@ Manifest 对比不包含数据库名称，以允许恢复到唯一的新隔离�
 4. 等待 Windows PowerShell Parser CI 通过；再选择一个不存在的新 `gametest_ai_e2e_*` 数据库名，运行 `verify_backup_restore.ps1`。
 5. 只有结构 / 数据和 Manifest 两个 Gate 都 PASS，才关闭当前备份恢复验收。
 6. 将 dump、Manifest 和 hash 证据复制到独立故障域存储并在目标端重新校验；本机 volume + 本机 artifacts 仍不是独立灾难恢复方案。
+
+
+## 2026-12-08 — 当前状态备份与本机隔离恢复验收 — PASS
+
+### 备份证据
+
+- 源数据库：`gametest_ai_e2e`；执行备份前已停止 Compose `api` / `worker`，PostgreSQL 容器保持运行。
+- Dump：`gametest_ai_e2e-20261208-001531.dump`，180,127 bytes。
+- Dump SHA256：`0C1BDCF3684C100240B2E7CBEF784C0DD7256031142302328A5281F3CA1C998C`。
+- ACL Manifest：`gametest_ai_e2e-20261208-001531.acl.json`。
+- Manifest SHA256：`197AEF1A7700447561DA4238FACEE8F55006B569FB857161BAA6C81CCC2A736A`。
+- 操作者读取 Manifest 确认 Database Owner 为 `gametest_e2e_owner`。Database ACL 精确记录 Owner 的 CONNECT / CREATE / TEMPORARY、Migrator 与 Runtime 各自 CONNECT；无 PUBLIC 数据库授权。
+
+### CI 与恢复脚本修正
+
+GitHub Actions Run #199（[47864715824](https://github.com/pengfei-site/GameTest-AI/actions/runs/47864715824)）Success：
+- Windows PowerShell 7 Parser job 对 `create_verified_backup.ps1` 与 `verify_backup_restore.ps1` 解析通过。
+- PostgreSQL role-isolation 前向 / 回滚以及 Manifest 往返检查通过。
+
+本机执行前审查发现，恢复脚本由 `gametest_admin` 直接 GRANT CONNECT 会导致 ACL grantor 不匹配源 Manifest。已在恢复脚本中修正为管理员先清理目标数据库 ACL，再 `SET ROLE gametest_e2e_owner` 执行 Runtime / Migrator CONNECT 授权，最后 RESET ROLE。修正提交：`d2c1634bc6660654b07ea74510da6e4579d54465`。
+
+### 本机真实隔离恢复 — PASS
+
+操作者在本机 PostgreSQL 16.16 执行恢复脚本，目标数据库：`gametest_ai_e2e_restore_acl_20261208`。完整输出中的验收标记：
+
+```text
+RESTORE_STRUCTURE_DATA_PASS
+RESTORE_ACL_MANIFEST_PASS
+```
+
+结构 / 数据验收细节：
+- 34 张普通表（含 Alembic 表）。
+- 11 个 public functions。
+- 75/75 validated foreign keys。
+- 13 个 enabled user triggers。
+- Alembic revision：`0016_auth_refresh_sessions`。
+
+ACL 验收：恢复库实际 Manifest 与源备份 Manifest 完全一致。源数据库 `gametest_ai_e2e` 未被作为恢复目标。
+
+恢复库保留用于检查；实际恢复 Manifest 文件：
+`artifacts/postgres-e2e/backups/gametest_ai_e2e_restore_acl_20261208.actual-acl.json`。
+
+### 当前安全状态与剩余事项
+
+- 本机 E2E 备份与隔离恢复的结构 / 数据 Gate、ACL Manifest Gate 均 PASS。
+- 未覆盖或删除历史备份、旧恢复演练库、当前源库或 PostgreSQL named volume。
+- API / Worker 在备份前已停止；恢复后未记录重新启动。保持当前停机状态，直到后续工作明确要求恢复服务。
+- Dump、Manifest 和校验文件仍在本机 artifacts；尚无独立故障域存储副本。必须另行复制到独立存储并在目标端校验 SHA256。**本机恢复成功不等于灾难恢复副本已完成。**
+- 该结果不开放 Dev 数据库初始化 Gate，也不授权任何 Dev 数据库写操作。
