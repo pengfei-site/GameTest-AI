@@ -2,7 +2,17 @@
 -- Run only after rollback/01 and rollback/02 restored legacy ownership.
 -- Connect to gametest_ai_e2e as the separately authenticated cluster administrator.
 BEGIN;
-DO $$
+-- Emit the exact residual ownership dependencies before the fail-closed guard.
+SELECT pg_get_userbyid(d.refobjid) AS owner_role,
+       d.classid::regclass AS catalog,
+       pg_describe_object(d.classid,d.objid,d.objsubid) AS owned_object
+FROM pg_shdepend d
+WHERE d.dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
+  AND d.refclassid='pg_authid'::regclass
+  AND d.refobjid IN ('gametest_e2e_owner'::regrole,'gametest_e2e_migrator'::regrole)
+  AND d.deptype='o'
+ORDER BY 1,2,3;
+DO $
 DECLARE owner_oid oid := 'gametest_e2e_owner'::regrole;
 DECLARE migrator_oid oid := 'gametest_e2e_migrator'::regrole;
 BEGIN
