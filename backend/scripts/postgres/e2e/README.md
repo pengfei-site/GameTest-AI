@@ -1,6 +1,6 @@
 # E2E PostgreSQL Role Isolation
 
-Status: **local PostgreSQL 16.16 role isolation and Compose `runtime-acl` acceptance markers passed on 2026-12-07: the 33-table Runtime ACL transaction committed; fresh Migrator `SET ROLE` and Runtime login checks passed; Bootstrap `postgres` was set to NOLOGIN; and `RUNTIME_ACL_CATALOG_PASS` was emitted. the Compose process exit code is confirmed as 0; API liveness and a real SQLAlchemy Runtime database query have now passed. Worker acceptance remains pending.**
+Status: **local PostgreSQL 16.16 role isolation and Compose `runtime-acl` acceptance markers passed on 2026-12-07: the 33-table Runtime ACL transaction committed; fresh Migrator `SET ROLE` and Runtime login checks passed; Bootstrap `postgres` was set to NOLOGIN; and `RUNTIME_ACL_CATALOG_PASS` was emitted. the Compose process exit code is confirmed as 0; API liveness and a real SQLAlchemy Runtime database query have now passed. Worker startup is currently blocked by invalid Base64 in the configured AI secret encryption key; API acceptance has passed.**
 
 **Runbook authority:** the current role split and execution order near the top of this file are authoritative. Later dated execution records preserve historical names, commands, and next-gate statements from earlier phases; do not execute those historical next-gate instructions in place of the current sequence. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
 
@@ -52,6 +52,24 @@ The historical numbered sequence below describes how the role-isolation migratio
 5. `verify_migrator_set_role.sql` and `verify_runtime_login.sql` — both fresh-login checks passed in the Compose acceptance run.
 6. `06_demote_legacy_runtime.sql` — historical filename; the corrected script locks the renamed bootstrap `postgres` role with NOLOGIN after the replacement Runtime checks pass. Completed.
 7. `05_verify_catalog.sql` — emitted `RUNTIME_ACL_CATALOG_PASS` in the Compose acceptance run; the operator then confirmed `RUNTIME_ACL_EXIT_CODE=0`.
+## Worker startup attempt — BLOCKED by local secret configuration (2026-12-07)
+
+The operator started the Worker after API Runtime acceptance. Compose reported the Worker container as `Restarting (1)`; the API remained healthy and PostgreSQL remained healthy.
+
+The Worker traceback terminates during `run_worker_process()` initialization while calling `create_secret_store(settings)`:
+
+```text
+binascii.Error: Only base64 data is allowed
+ValueError: AI secret encryption key must be valid base64
+SecretStoreError: AI secret encryption configuration is invalid
+```
+
+Repository inspection confirms that `docker-compose.local-e2e.yml` passes the same `AI_SECRET_ENCRYPTION_KEY` environment variable to both API and Worker. `backend/app/ai_platform/secrets.py` decodes it with strict Base64 validation and then requires exactly 32 decoded bytes for AES-256-GCM. The value must therefore be a Base64 encoding of 32 random bytes (44 Base64 characters including padding in the normal canonical representation). Do not paste the key into chat, logs, documentation, or Git.
+
+**Result: Worker acceptance BLOCKED before database connection / Worker runtime startup.** This traceback is a configuration-validation failure; it does not indicate a PostgreSQL ACL regression. Heartbeat, Outbox Dispatcher, Notification Listener, and task runtimes have not yet been accepted.
+
+**Safe recovery procedure:** stop the restarting Worker; validate the effective Compose-injected key without printing it (presence, strict Base64 validity, and decoded byte length only). If the existing key is a placeholder or malformed, replace it locally with a securely generated Base64 32-byte key. Before replacing an existing key, establish whether any AI provider credentials have already been encrypted in this local database: replacing the key makes prior ciphertext undecryptable unless the old key is retained in the configured keyring. Use the same effective key for API and Worker. Recreate the Worker after validation and inspect startup logs. Never rotate a key merely to silence the startup error without checking encrypted data and key-version requirements.
+
 ## Application Runtime acceptance — API PASS (2026-12-07)
 
 After the Runtime ACL Compose gate completed with exit code 0, the operator started only the API service:
