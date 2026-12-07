@@ -1,0 +1,48 @@
+\set ON_ERROR_STOP on
+-- WRITE: connect to newly created gametest_ai as gametest_admin.
+BEGIN;
+
+DO $$
+DECLARE
+  admin_is_super boolean;
+BEGIN
+  IF current_database() <> 'gametest_ai' THEN
+    RAISE EXCEPTION 'Connect to gametest_ai';
+  END IF;
+  SELECT rolsuper INTO admin_is_super FROM pg_roles WHERE rolname=session_user;
+  IF session_user <> 'gametest_admin' OR admin_is_super IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Expected gametest_admin superuser session';
+  END IF;
+  IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database())
+       <> 'gametest_dev_owner' THEN
+    RAISE EXCEPTION 'Database owner mismatch';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S')
+  ) THEN
+    RAISE EXCEPTION 'Fresh Dev database is not empty; refusing owner/default setup';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_namespace
+    WHERE nspname='public' AND nspowner='gametest_dev_owner'::regrole
+  ) THEN
+    RAISE EXCEPTION 'public schema owner is not gametest_dev_owner';
+  END IF;
+END $$;
+
+REVOKE ALL PRIVILEGES ON DATABASE gametest_ai FROM PUBLIC;
+GRANT CONNECT ON DATABASE gametest_ai
+  TO gametest_dev_migrator, gametest_dev;
+
+REVOKE ALL PRIVILEGES ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public
+  TO gametest_dev_migrator, gametest_dev;
+
+-- The PostgreSQL default is EXECUTE for PUBLIC on newly-created functions.
+-- This global per-owner default must be revoked BEFORE Alembic creates functions.
+SET ROLE gametest_dev_owner;
+ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+RESET ROLE;
+
+COMMIT;
