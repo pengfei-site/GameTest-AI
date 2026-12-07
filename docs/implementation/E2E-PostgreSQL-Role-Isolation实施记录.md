@@ -777,20 +777,19 @@ Manifest 对比不包含数据库名称，以允许恢复到唯一的新隔离�
 
 ### 当前执行状态
 
-**仅完成脚本与文档建设；本机新备份 / 新恢复尚未执行。** PostgreSQL 16.16 的 GitHub Actions role-isolation workflow 已加入真实 custom archive + ACL Manifest 隔离恢复 round-trip 步骤，并将目标架构分支纳入 push trigger。首轮 CI 已证明 Manifest SQL / JSON 解析通过；Runner 默认 PG18 `pg_restore` 对 PG16.16 server 发出不兼容的 `transaction_timeout` 设置，已修正为在 PostgreSQL 16.16 service container 内运行 `pg_dump` / `pg_restore`。修正后 GitHub Actions Run #197（`47863523284`）Success：Manifest JSON 解析、custom archive restore、完整 Manifest diff、Role Isolation rollback 均通过。
+**本机当前状态备份与 ACL Manifest 已生成；隔离恢复尚未执行。** 2026-12-08 本机已先停止 Compose `api` / `worker`，保留 PostgreSQL 容器；`create_verified_backup.ps1 -ConfirmQuiesced` 成功，备份前后 Manifest 稳定，归档 TOC 可读。Dump：`gametest_ai_e2e-20261208-001531.dump`，180127 bytes，SHA256 `0C1BDCF3684C100240B2E7CBEF784C0DD7256031142302328A5281F3CA1C998C`；Manifest SHA256 `197AEF1A7700447561DA4238FACEE8F55006B569FB857161BAA6C81CCC2A736A`。复核发现 `verify_backup_restore.ps1` 曾被错误更新拼接破坏，已完整重建并复核扩展名 / hash / 新库保护 / 恢复后 Manifest 比对逻辑；新增 Windows PowerShell Parser CI job，等待 CI 结果。**在 Parser CI 通过前，不运行本机恢复脚本。** PostgreSQL 16.16 的 GitHub Actions role-isolation workflow 已加入真实 custom archive + ACL Manifest 隔离恢复 round-trip 步骤，并将目标架构分支纳入 push trigger。首轮 CI 已证明 Manifest SQL / JSON 解析通过；Runner 默认 PG18 `pg_restore` 对 PG16.16 server 发出不兼容的 `transaction_timeout` 设置，已修正为在 PostgreSQL 16.16 service container 内运行 `pg_dump` / `pg_restore`。修正后 GitHub Actions Run #197（`47863523284`）Success：Manifest JSON 解析、custom archive restore、完整 Manifest diff、Role Isolation rollback 均通过。
 
-- 未停止 API / Worker。
-- 未创建数据库或角色。
-- 未修改源库或历史恢复库 ACL。
-- 未生成新的 dump / Manifest。
+- 本机 Compose API / Worker 已停止；PostgreSQL 容器保持运行。
+- 备份过程只读源库；未创建数据库或角色，未修改源库或历史恢复库 ACL。
+- 新 dump / Manifest / TOC / SHA256 / ACL SQL 证据已生成。
 - 未覆盖或删除历史备份、恢复演练库或 PostgreSQL named volume。
-- 旧备份仍仅代表 ACL 收紧之前的状态，不能用作当前 ACL 恢复验收证据。
+- 新备份代表 2026-12-08 当前 ACL 状态；尚未通过隔离恢复证明可恢复性。
 
 ### 本机下一步 Gate
 
 1. 本地 Compose 持续连接方为 `api` / `worker`：执行 `docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml stop api worker`；停止其他手动测试进程 / 外部写入方，PostgreSQL 容器保持运行。
 2. 运行 `create_verified_backup.ps1 -ConfirmQuiesced`；若 session check 不为 0，立即停止，不绕过检查。
 3. 检查输出文件与 SHA256，确认 archive 包含 ACL SQL，Manifest 前后稳定。
-4. 选择一个不存在的新 `gametest_ai_e2e_*` 数据库名，运行 `verify_backup_restore.ps1`。
+4. 等待 Windows PowerShell Parser CI 通过；再选择一个不存在的新 `gametest_ai_e2e_*` 数据库名，运行 `verify_backup_restore.ps1`。
 5. 只有结构 / 数据和 Manifest 两个 Gate 都 PASS，才关闭当前备份恢复验收。
 6. 将 dump、Manifest 和 hash 证据复制到独立故障域存储并在目标端重新校验；本机 volume + 本机 artifacts 仍不是独立灾难恢复方案。
