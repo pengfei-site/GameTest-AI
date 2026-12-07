@@ -53,8 +53,8 @@ services:
     command: >-
       until pg_isready -h postgres -U gametest_admin -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}; do sleep 1; done;
       psql -X -h postgres -U gametest_admin -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e} -v ON_ERROR_STOP=1 -f /scripts/04_apply_runtime_acl.sql;
-      PGPASSWORD=$MIGRATOR_PASSWORD psql -X -h postgres -U gametest_e2e_migrator -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e} -v ON_ERROR_STOP=1 -f /scripts/verify_migrator_set_role.sql;
-      PGPASSWORD=$RUNTIME_PASSWORD psql -X -h postgres -U gametest_e2e -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e} -v ON_ERROR_STOP=1 -f /scripts/verify_runtime_login.sql;
+      PGPASSWORD=$$MIGRATOR_PASSWORD psql -X -h postgres -U gametest_e2e_migrator -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e} -v ON_ERROR_STOP=1 -f /scripts/verify_migrator_set_role.sql;
+      PGPASSWORD=$$RUNTIME_PASSWORD psql -X -h postgres -U gametest_e2e -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e} -v ON_ERROR_STOP=1 -f /scripts/verify_runtime_login.sql;
       psql -X -h postgres -U gametest_admin -d postgres -v ON_ERROR_STOP=1 -f /scripts/06_lock_bootstrap_role.sql;
       psql -X -h postgres -U gametest_admin -d ${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e} -v ON_ERROR_STOP=1 -f /scripts/05_verify_catalog.sql
     depends_on:
