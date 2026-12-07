@@ -50,7 +50,7 @@ The current local database has already completed Owner/Migrator provisioning, da
 5. verify_migrator_set_role.sql — run over a fresh TCP/password login as gametest_e2e_migrator; verify its single Owner membership, SET ROLE, and RESET ROLE.
 6. 06_demote_legacy_runtime.sql — historical filename; it no longer attempts demotion. It checks the new Runtime, then sets the bootstrap postgres role to NOLOGIN while retaining SUPERUSER.
 7. 05_verify_catalog.sql — run as gametest_admin; verifies bootstrap postgres is SUPERUSER/NOLOGIN and the new Runtime is non-superuser with the least-privilege ACL matrix.
-8. Run fresh Runtime login/application smoke tests as gametest_e2e and Alembic migration smoke tests as gametest_e2e_migrator with DATABASE_MIGRATION_ROLE=gametest_e2e_owner. API/Worker may resume only after both pass.
+8. Run verify_runtime_login.sql over a fresh TCP/password login as gametest_e2e; run the Alembic migration smoke test as gametest_e2e_migrator with DATABASE_MIGRATION_ROLE=gametest_e2e_owner. API/Worker may resume only after both pass.
 
 For baseline capture, run from the repository root in PowerShell after creating a protected local evidence directory:
 
@@ -183,7 +183,7 @@ The revised branch-scoped PostgreSQL 16.16 workflow completed successfully after
 
 The immediately preceding run 47782018705 reached the end of rollback but failed because rollback/07_restore_public_function_execute.sql still expected the old owner name gametest_e2e. The owner assertion was corrected to postgres. The next complete run passed, including the previously failing rollback stage.
 
-The Alembic smoke test additionally verifies the new configuration path: the migration connection authenticates as gametest_e2e_migrator, executes SET ROLE gametest_e2e_owner for the migration transaction, and resets the role afterward. The local Compose configuration now separates bootstrap, recovery administrator, Migrator, and Runtime credentials; its migration service uses the Migrator connection, while API and Worker use Runtime.
+The Runtime login acceptance is packaged as verify_runtime_login.sql and is executed by both CI and the operator after the local role replacement. The Migrator verifier additionally checks Owner database/schema DDL privileges after SET ROLE. The Alembic smoke test verifies the new configuration path: the migration connection authenticates as gametest_e2e_migrator, executes SET ROLE gametest_e2e_owner for the migration transaction, and resets the role afterward. The local Compose configuration now separates bootstrap, recovery administrator, Migrator, and Runtime credentials; its migration service uses the Migrator connection, while API and Worker use Runtime.
 
 **Scope:** this is disposable PostgreSQL 16.16 CI evidence only. It does not rename or create roles in the operator's local PostgreSQL cluster. The local bootstrap rename and new Runtime creation are still pending operator execution. Do not resume local API/Worker writers until the local sequence and fresh-connection acceptance tests pass.
 
