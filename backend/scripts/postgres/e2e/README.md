@@ -1,6 +1,6 @@
 # E2E PostgreSQL Role Isolation
 
-Status: **local bootstrap-role rename and replacement Runtime role/password provisioning are complete; the Alembic migration command completed successfully (exit code 0); the Compose `runtime-acl` acceptance has not yet passed and must still verify fresh Migrator/Runtime logins, lock Bootstrap, and verify the final catalog**.
+Status: **local PostgreSQL 16.16 role isolation and Compose `runtime-acl` acceptance markers passed on 2026-12-07: the 33-table Runtime ACL transaction committed; fresh Migrator `SET ROLE` and Runtime login checks passed; Bootstrap `postgres` was set to NOLOGIN; and `RUNTIME_ACL_CATALOG_PASS` was emitted. API/Worker remain stopped pending confirmation of the Compose process exit code and subsequent application-level acceptance.**
 
 **Runbook authority:** the current role split and execution order near the top of this file are authoritative. Later dated execution records preserve historical names, commands, and next-gate statements from earlier phases; do not execute those historical next-gate instructions in place of the current sequence. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
 
@@ -27,7 +27,7 @@ The failed legacy-role demotion exposed a PostgreSQL bootstrap-superuser restric
 
 The PostgreSQL role rename preserves the original role object/OID, so ownership and ACL references follow the renamed bootstrap identity. PostgreSQL clears an MD5-encrypted password verifier when a role is renamed; the bootstrap account is intended to become NOLOGIN, but if emergency rollback must restore LOGIN, first set a new password interactively with psql \\password postgres. The rollback script fails closed if no password verifier exists. 04_apply_runtime_acl.sql therefore explicitly revokes the inherited old Runtime grants from postgres before granting the same 33-table matrix to the newly created gametest_e2e role. The bootstrap identity is not demoted; 06_demote_legacy_runtime.sql is retained as the historical filename but now only sets postgres NOLOGIN after checking the replacement Runtime and database ownership.
 
-**Local state:** the recovery administrator and Migrator are already independently authenticated; database ownership, 34-table/11-function ownership, and the original ACL transaction are already applied. The local role rename and replacement Runtime creation have completed. The Alembic migration service also completed with exit code 0; the remaining gate is the corrected Compose `runtime-acl` service and its three acceptance markers. Do not rerun 01_create_roles.sql, 02_transfer_database_owner.sql, or 03_transfer_object_ownership.sql on the current local database. The next local write sequence is: run 00_rename_bootstrap_role.sql as a fresh gametest_admin login; run 00_create_runtime_role.sql; set the new Runtime password interactively with psql \password gametest_e2e; rerun the updated 04_apply_runtime_acl.sql as gametest_admin; run the Alembic/Migrator smoke and fresh Migrator and Runtime login tests; only after both logins pass, run 06_demote_legacy_runtime.sql; then run 05_verify_catalog.sql. All API/Worker/writers must remain stopped until acceptance passes.
+**Local state (updated 2026-12-07):** recovery administrator and Migrator are independently authenticated; database ownership, 34-table/11-function ownership, bootstrap rename, replacement Runtime creation, and Alembic migration smoke (exit code 0) are complete. The corrected Compose `runtime-acl` service has now emitted all three acceptance markers: `MIGRATOR_SET_ROLE_PASS`, `RUNTIME_LOGIN_PASS`, and `RUNTIME_ACL_CATALOG_PASS`. Its output also shows the Runtime role has no elevated attributes and `postgres` is `SUPERUSER`/`NOLOGIN`. Do not rerun 00_rename_bootstrap_role.sql, 00_create_runtime_role.sql, 01_create_roles.sql, 02_transfer_database_owner.sql, 03_transfer_object_ownership.sql, or the ownership/ACL transition scripts as a setup sequence. The remaining immediate confirmation is the PowerShell native process exit code; API/Worker are still stopped. After exit code 0 is confirmed, proceed to application-level Runtime acceptance before resuming services.
 
 For a brand-new local Compose volume, init/01_provision_local_roles.sh provisions separate bootstrap, recovery-admin, Runtime, Owner, and Migrator identities. The Compose migration service connects as Migrator and sets DATABASE_MIGRATION_ROLE=gametest_e2e_owner; the API and Worker connect as Runtime. The one-shot runtime-acl service applies the exact ACL matrix, verifies fresh Migrator/Runtime logins, locks the bootstrap login, and verifies the catalog before API/Worker start. The init script only runs on first initialization of an empty PostgreSQL data directory; it does not modify an existing volume.
 
@@ -43,56 +43,44 @@ For a brand-new local Compose volume, init/01_provision_local_roles.sh provision
 
 ## Files and execution order
 
-The current local database has already completed Owner/Migrator provisioning, database ownership transfer, object ownership transfer, and the first ACL transaction. Continue only with the remaining replacement-identity transition; do not repeat earlier write scripts.
+The historical numbered sequence below describes how the role-isolation migration was built. **It has already been executed on the current local database. Do not replay it as a runbook.** The current operational state and next gate are recorded in "Current local execution commands" and the dated acceptance record below.
 
-1. 00_preflight.sql and 00_capture_baseline.sql — read-only; run as gametest_admin and retain the evidence outside Git.
-2. 00_rename_bootstrap_role.sql — local existing-cluster transition only. As a fresh gametest_admin session on maintenance database postgres, rename the original bootstrap role from gametest_e2e to postgres. The script refuses to run if a role named postgres already exists. The PostgreSQL CI drill also starts with the original bootstrap role named gametest_e2e and executes this same rename script.
-3. 00_create_runtime_role.sql — create a new gametest_e2e LOGIN role with NOINHERIT and no elevated attributes. Set its password interactively with psql \password gametest_e2e; never put credentials in command arguments or Git.
-4. 04_apply_runtime_acl.sql — rerun as gametest_admin against gametest_ai_e2e. This removes database/schema/table/sequence/function ACLs that followed the renamed bootstrap role and grants the existing exact 33-table matrix to the new Runtime.
-5. verify_migrator_set_role.sql — run over a fresh TCP/password login as gametest_e2e_migrator; verify its single Owner membership, no inherited CREATE before SET ROLE, and database/schema CREATE after SET ROLE.
-6. Run the Alembic no-op migration smoke as Migrator with DATABASE_MIGRATION_ROLE=gametest_e2e_owner, then run verify_runtime_login.sql over a fresh TCP/password login as the new gametest_e2e Runtime. Both identities must pass before locking Bootstrap.
-7. 06_demote_legacy_runtime.sql — historical filename; it no longer attempts demotion. It checks the new Runtime, then sets the bootstrap postgres role to NOLOGIN while retaining SUPERUSER.
-8. 05_verify_catalog.sql — run as gametest_admin; verifies bootstrap postgres is SUPERUSER/NOLOGIN and the new Runtime has the least-privilege ACL matrix. API/Worker may resume only after all preceding checks pass.
-
+1. `00_preflight.sql` and `00_capture_baseline.sql` — read-only baseline capture.
+2. `00_rename_bootstrap_role.sql` and `00_create_runtime_role.sql` — completed; the original bootstrap role is now `postgres` and a new `gametest_e2e` Runtime login exists.
+3. `02_transfer_database_owner.sql` and `03_transfer_object_ownership.sql` — completed; database, schema, 34 ordinary tables, and 11 public functions are owned by `gametest_e2e_owner`.
+4. `04_apply_runtime_acl.sql` — completed in the Compose acceptance transaction; Runtime has the exact 33-business-table permission matrix and no `alembic_version`, sequence, schema CREATE, or function EXECUTE grants.
+5. `verify_migrator_set_role.sql` and `verify_runtime_login.sql` — both fresh-login checks passed in the Compose acceptance run.
+6. `06_demote_legacy_runtime.sql` — historical filename; the corrected script locks the renamed bootstrap `postgres` role with NOLOGIN after the replacement Runtime checks pass. Completed.
+7. `05_verify_catalog.sql` — emitted `RUNTIME_ACL_CATALOG_PASS` in the Compose acceptance run. Confirm the one-shot Compose process exit code is 0 before proceeding.
 ## Current local execution commands (Windows PowerShell)
 
-The local bootstrap rename, replacement Runtime creation, and interactive Runtime password setup have already completed. The operator also ran the Alembic migration service and confirmed `$LASTEXITCODE=0`. **Do not repeat the rename, Runtime-creation, or ownership-transfer scripts.**
-
-Before running the remaining command, ensure the private `.env.local-e2e` file contains the already-provisioned credentials (never commit or share it):
-- `LOCAL_E2E_POSTGRES_BOOTSTRAP_USER=postgres`
-- `LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD`: local-only value; the existing named volume ignores it, but Compose requires it to be present
-- `LOCAL_E2E_ADMIN_PASSWORD`: the already-provisioned `gametest_admin` password
-- `LOCAL_E2E_MIGRATOR_USER=gametest_e2e_migrator`
-- `LOCAL_E2E_MIGRATOR_PASSWORD`: the already-provisioned Migrator password
-- `LOCAL_E2E_POSTGRES_USER=gametest_e2e`
-- `LOCAL_E2E_POSTGRES_PASSWORD`: the password already set interactively for the replacement Runtime
-
-From the repository root:
+The Compose `runtime-acl` acceptance has run. The operator stopped API and Worker, then ran:
 
 ```powershell
-git pull --ff-only origin feat/g8-slice-03-project-management
-
-# Confirm runtime-acl command is rendered as exactly two arguments: -ec and the complete shell script.
-docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml config runtime-acl
-
-# Run the remaining ACL/login/bootstrap/catalog acceptance sequence.
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml stop api worker
 docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml run --rm --no-deps runtime-acl
 ```
 
-In `docker-compose.local-e2e.yml`, `runtime-acl.entrypoint` must be `["/bin/sh"]`. `runtime-acl.command` must be a two-item YAML list: the first item is `"-ec"`; the second item is a folded scalar (`>-`) containing the entire semicolon-separated shell script. This is intentional: Compose tokenizes a scalar `command` into argv entries, so combining `entrypoint: ["/bin/sh", "-ec"]` with a scalar command causes `psql` to become the shell's script argument while its remaining flags become shell positional arguments. The corrected form invokes `/bin/sh -ec <complete-script>` explicitly, ensuring `psql` receives `-h postgres`.
+The supplied output contains all required markers:
+- `MIGRATOR_SET_ROLE_PASS`
+- `RUNTIME_LOGIN_PASS`
+- `RUNTIME_ACL_CATALOG_PASS`
 
-The five commands execute in this fixed order: `04_apply_runtime_acl.sql`; `verify_migrator_set_role.sql`; `verify_runtime_login.sql`; `06_lock_bootstrap_role.sql` (mounted from `06_demote_legacy_runtime.sql`); and `05_verify_catalog.sql`. The shell `-e` option stops on the first failure, so Bootstrap is not locked unless both fresh-login checks pass. Successful verifier markers are `MIGRATOR_SET_ROLE_PASS`, `RUNTIME_LOGIN_PASS`, and `RUNTIME_ACL_CATALOG_PASS`. If any command fails, stop immediately, preserve the complete output, and do not start API/Worker. Never rerun the completed bootstrap rename or Runtime-creation scripts.
+It also shows the Runtime role with `rolsuper=false`, `rolcreatedb=false`, `rolcreaterole=false`, `rolcanlogin=true`, `rolinherit=false`, `rolreplication=false`, and `rolbypassrls=false`. The renamed bootstrap role `postgres` remains SUPERUSER but has `rolcanlogin=false`. Runtime can connect and use the schema, cannot create in the database/schema, and cannot read `alembic_version`. The catalog marker was emitted by `05_verify_catalog.sql`.
 
-For baseline capture, run from the repository root in PowerShell after creating a protected local evidence directory:
+**Immediate operator confirmation:** in the same PowerShell session, capture `$LASTEXITCODE` from the preceding Compose command:
 
 ```powershell
-New-Item -ItemType Directory -Force .\artifacts\postgres-e2e | Out-Null
-Get-Content -Raw .\backend\scripts\postgres\e2e\00_capture_baseline.sql |
-  docker exec -i gametest-ai-local-e2e-postgres-1 psql -X -w -U gametest_admin -d gametest_ai_e2e -v ON_ERROR_STOP=1 |
-  Tee-Object -FilePath .\artifacts\postgres-e2e\baseline-before-migration.txt
+Write-Output "RUNTIME_ACL_EXIT_CODE=$LASTEXITCODE"
 ```
 
-The capture script starts a READ ONLY transaction and rolls it back. It inventories database/schema/object ACLs with grantors, role attributes and memberships, role/database settings, default privileges, object ownership, relation/function definitions, triggers, constraints, indexes, and the Alembic revision. It intentionally excludes password hashes and secrets. Keep the evidence file access-controlled and do not commit it to Git.
+Expected: `RUNTIME_ACL_EXIT_CODE=0`. If it is nonzero, preserve the complete remaining output and stop; do not start API/Worker.
+
+After exit code 0, continue with application-level Runtime acceptance using the real API/Worker configuration. Keep API/Worker stopped until that acceptance plan is reviewed and executed. Never rerun the completed bootstrap rename, Runtime creation, database-owner transfer, object-owner transfer, or one-time local provisioning scripts.
+
+### Compose invocation shape
+
+`docker-compose.local-e2e.yml` now uses `runtime-acl.entrypoint: ["/bin/sh"]` and a two-item `runtime-acl.command` list: `"-ec"` followed by one folded scalar containing all five shell commands. The doubled dollar signs in `$$MIGRATOR_PASSWORD` and `$$RUNTIME_PASSWORD` defer variable expansion to the container shell. This exact structure was confirmed by the operator's `docker compose config runtime-acl` output before the successful acceptance run.
 
 ## One-command read-only preflight (Windows PowerShell)
 
@@ -263,15 +251,39 @@ The local Compose runtime-acl one-shot now performs the fresh Migrator login/SET
 - Tested commit: e642818111b840a367b4693e79da8d7d83f8e593
 - Result: **success**. PostgreSQL 16.16 exercised the full rename, replacement Runtime, Owner/Migrator, 33-table ACL, fresh login checks, Alembic smoke, Bootstrap NOLOGIN, final catalog verification, and rollback. Compose validation also passed.
 
-### Compose shell-command invocation correction — follow-up fix (2026-12-07)
+### Compose shell-command invocation correction — PASS (2026-12-07)
 
-The branch Compose file defines `runtime-acl.command` as a YAML folded scalar (`>-`) paired with `entrypoint: ["/bin/sh", "-ec"]`. This is required because the one-shot service must execute all five psql steps in one shell, in safety order. A YAML list is not equivalent: with this shell entrypoint, Docker supplies only the first list item as the shell command text, so psql receives no `-h postgres` option and attempts a local Unix socket connection.
+The initial scalar-command configuration paired `command: >-` with `entrypoint: ["/bin/sh", "-ec"]`. The operator's rendered `docker compose config runtime-acl` output proved that Compose split the command into argv entries, leaving `psql` in the shell script position and its flags as shell positional parameters. The service consequently attempted a local Unix socket instead of TCP to `postgres`.
 
-- Workflow run: [47793474343](https://github.com/pengfei-site/GameTest-AI/actions/runs/47793474343)
-- Tested commit: `c9d951bab41e6e3850e36a5f420c51ad1d5e5dbb`
-- Result: the prior CI run passed the PostgreSQL 16.16 forward/rollback role-isolation drill, but it did not catch the Compose runtime argument-shape issue observed in the operator's local `docker compose config` output.
-- Follow-up correction: `runtime-acl.entrypoint` is now `["/bin/sh"]`; `runtime-acl.command` is a two-item list (`"-ec"`, then one folded scalar containing the full script). This guarantees the shell receives the script as the `-c` operand rather than treating `psql` as its script and the remaining psql flags as shell positional arguments.
-- Follow-up commit: `ee7eb856185a83dd59e87252644f62157d62632d`. Local `docker compose config` and runtime acceptance are still pending operator verification.
+The corrected configuration is `entrypoint: ["/bin/sh"]` plus a two-item `command` list: `"-ec"` and one folded scalar containing the full shell script. Password variables are escaped as `$MIGRATOR_PASSWORD` and `$RUNTIME_PASSWORD` so Compose passes literal dollar signs to the container shell.
+
+- Earlier PostgreSQL role-isolation workflow: [47793474343](https://github.com/pengfei-site/GameTest-AI/actions/runs/47793474343), success for the PG16 forward/rollback drill; it did not catch the local Compose argv shape.
+- Compose correction was committed on the project branch; the operator confirmed the corrected two-argument shape with `docker compose config runtime-acl`.
+- Local execution result: all three acceptance markers were emitted; details are recorded in "Local Compose runtime ACL acceptance — PASS" below. The PowerShell process exit code is being captured separately before application services resume.
+
+### Local Compose runtime ACL acceptance — PASS (2026-12-07)
+
+The operator first stopped both local E2E application services:
+
+```powershell
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml stop api worker
+```
+
+Then executed the one-shot service:
+
+```powershell
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml run --rm --no-deps runtime-acl
+```
+
+The supplied PostgreSQL 16.16 output confirms:
+
+- `04_apply_runtime_acl.sql` completed its transaction and printed `COMMIT`.
+- Fresh Migrator login and `SET ROLE` verification emitted `MIGRATOR_SET_ROLE_PASS` for `session_user=current_user=gametest_e2e_migrator`.
+- Fresh Runtime login verification emitted `RUNTIME_LOGIN_PASS` for `session_user=current_user=gametest_e2e`; the verifier reported `users_select=t` and `alembic_select=f`, followed by a successful Runtime SELECT smoke.
+- The bootstrap lock step executed `ALTER ROLE`. The resulting role inventory showed the new `gametest_e2e` Runtime has no SUPERUSER/CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS attributes and has LOGIN/NOINHERIT; the original `postgres` bootstrap role remains SUPERUSER but has `rolcanlogin=false`.
+- `05_verify_catalog.sql` emitted `RUNTIME_ACL_CATALOG_PASS` as `gametest_admin` on `gametest_ai_e2e`. Its displayed database and schema checks showed Owner ownership, Runtime CONNECT/USAGE, and no Runtime CREATE.
+
+**Result:** all three required acceptance markers were present in the operator-provided output. This resolves the Compose command invocation failure and completes the local Runtime ACL/bootstrap isolation gate. The operator's pasted output did not include an explicit PowerShell `$LASTEXITCODE` line; capture it immediately after the Compose invocation and require exit code 0 before starting API/Worker. The API and Worker were stopped for this run and remain stopped pending application-level Runtime acceptance.
 
 ## Operator backup capture and restore gate
 
