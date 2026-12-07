@@ -9,8 +9,8 @@ END $$;
 
 -- Restores the elevated attributes confirmed in baseline-20261207-140311.txt.
 -- The baseline recorded rolbypassrls=true, so BYPASSRLS must be restored as well.
-ALTER ROLE gametest_e2e
+ALTER ROLE postgres
   SUPERUSER CREATEDB CREATEROLE LOGIN INHERIT REPLICATION BYPASSRLS;
 
 SELECT rolname,rolsuper,rolcreatedb,rolcreaterole,rolcanlogin,rolinherit,rolreplication,rolbypassrls
-FROM pg_roles WHERE rolname='gametest_e2e';
+FROM pg_roles WHERE rolname='postgres';
