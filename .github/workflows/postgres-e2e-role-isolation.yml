@@ -41,7 +41,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -d postgres"
+          --health-cmd "pg_isready -U gametest_e2e -d gametest_ai_e2e"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
