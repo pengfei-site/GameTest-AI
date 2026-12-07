@@ -16,11 +16,11 @@ BEGIN
 END $$;
 
 -- Remove explicit Runtime/Migrator grants introduced by the forward ACL step.
-REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM gametest_e2e;
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM gametest_e2e, postgres;
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM gametest_e2e_migrator;
-REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM gametest_e2e;
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM gametest_e2e, postgres;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM gametest_e2e_migrator;
-REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM gametest_e2e;
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM gametest_e2e, postgres;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM gametest_e2e_migrator;
 
 -- Remove redundant explicit owner ACL entries introduced when grants were applied.
@@ -38,7 +38,7 @@ GRANT USAGE ON SCHEMA public TO PUBLIC;
 GRANT USAGE, CREATE ON SCHEMA public TO pg_database_owner;
 
 -- Runtime and Migrator had no explicit database/schema grants in the baseline.
-REVOKE CONNECT, TEMPORARY, CREATE ON DATABASE gametest_ai_e2e FROM gametest_e2e;
+REVOKE CONNECT, TEMPORARY, CREATE ON DATABASE gametest_ai_e2e FROM gametest_e2e, postgres;
 REVOKE CONNECT, TEMPORARY, CREATE ON DATABASE gametest_ai_e2e FROM gametest_e2e_migrator;
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM gametest_e2e;
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM gametest_e2e_migrator;
