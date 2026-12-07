@@ -182,6 +182,17 @@ The negative second observation age is an artifact of PostgreSQL's `now()` seman
 
 Combined with the prior active heartbeat row and listener session observation, this closes the periodic process-heartbeat check. It does not by itself close per-task-type runtime polling or a newly executed Outbox dispatch smoke test.
 
+#### Worker task-execution acceptance entry-point audit (2026-12-07)
+
+A source audit was performed before submitting another task to the running local E2E stack.
+
+1. `scripts/local_provider_e2e.py` is an executable API-driven real-provider E2E path. It provisions disposable organization/project/provider/model/prompt/requirement fixtures, submits one `requirement_analysis` task with an idempotency key, waits for a terminal state, and checks the persisted analysis hashes, monotonic TaskEvents, exactly one succeeded Attempt, dispatched Outbox rows, and one IdempotencyRecord. It requires `DEEPSEEK_API_KEY` and performs one external model call. It covers requirement analysis only.
+2. `backend/tests/test_ai_tasks.py` covers task creation/idempotency, transitions, Attempt behavior, and Outbox dispatch/lease/concurrency using the test database and a recording publisher. It is not an end-to-end test of the running Compose Worker process or PostgreSQL LISTEN delivery.
+3. `backend/tests/test_worker_docker_recovery.py::test_docker_worker_container_restart_recovers_expired_attempt` uses a local blocking mock OpenAI-compatible HTTP provider and real Docker Worker containers. It verifies listener reconnect after backend termination, dispatcher publish-before-mark crash/replay, duplicate notification idempotency, Worker process kill, expired Attempt lease recovery, retry Outbox creation, and graceful stopped heartbeat. It is gated by `AI_WORKER_DOCKER_E2E=1` and requires `AI_WORKER_DOCKER_TEST_IMAGE` plus the test database URL. It is a recovery scenario, not a normal three-task-type acceptance against the already-running Compose Worker.
+4. `backend/app/ai_platform/worker_process.py` constructs three independent `AITaskRuntime` instances for `requirement_analysis`, `test_point_generation`, and `test_case_generation`; all three are selected unless `AI_WORKER_TASK_TYPE` narrows the process. Each runtime claims only its configured task type. The Outbox dispatcher and notification listener are separate concurrent components.
+
+**Acceptance decision:** do not rerun `scripts/local_provider_e2e.py` without explicitly authorizing another paid DeepSeek call. The existing succeeded requirement-analysis row is not evidence that the other two runtimes have processed tasks. The next meaningful proof should use a controlled mock provider and task fixtures for each supported task type, with assertions against the actual Worker process, Attempt, TaskEvent, and Outbox rows. The existing Docker recovery test is useful prior coverage but should not be misrepresented as that three-type smoke test. No task or production-like data was created by this source audit.
+
 ## Current local execution commands (Windows PowerShell)
 
 The Compose `runtime-acl` acceptance has run. The operator stopped API and Worker, then ran:
