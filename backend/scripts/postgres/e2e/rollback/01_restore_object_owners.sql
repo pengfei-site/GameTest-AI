@@ -11,6 +11,9 @@ BEGIN
     RAISE EXCEPTION 'Legacy role unavailable';
   END IF;
 END $$;
+
+-- PostgreSQL requires the prospective owner to have CREATE on the schema.
+GRANT CREATE ON SCHEMA public TO gametest_e2e;
 DO $$
 DECLARE r record;
 BEGIN
@@ -29,6 +32,7 @@ BEGIN
   END LOOP;
 END $$;
 
+REVOKE CREATE ON SCHEMA public FROM gametest_e2e;
 -- Baseline inventory recorded before migration: public was owned by pg_database_owner.
 ALTER SCHEMA public OWNER TO pg_database_owner;
 COMMIT;
