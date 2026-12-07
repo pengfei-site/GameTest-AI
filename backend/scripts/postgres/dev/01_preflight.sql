@@ -11,6 +11,12 @@ BEGIN
     RAISE EXCEPTION 'Connect to maintenance database postgres';
   END IF;
 
+  IF current_setting('server_version_num')::integer < 160000
+     OR current_setting('server_version_num')::integer >= 170000 THEN
+    RAISE EXCEPTION 'Dev role membership syntax requires PostgreSQL 16; found %',
+      current_setting('server_version');
+  END IF;
+
   SELECT rolsuper INTO admin_is_super
   FROM pg_roles WHERE rolname = session_user;
   IF session_user <> 'gametest_admin' OR admin_is_super IS DISTINCT FROM true THEN
