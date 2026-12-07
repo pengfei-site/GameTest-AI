@@ -224,7 +224,7 @@ SELECT c.relname AS table_name,con.conname,con.contype,
        pg_get_constraintdef(con.oid,true) AS definition
 FROM pg_constraint con
 JOIN pg_class c ON c.oid=con.conrelid
-JOIN pg_namespace n ON n.oid=n.oid AND n.oid=c.relnamespace
+JOIN pg_namespace n ON n.oid=c.relnamespace
 WHERE n.nspname='public'
 ORDER BY c.relname,con.conname;
 
