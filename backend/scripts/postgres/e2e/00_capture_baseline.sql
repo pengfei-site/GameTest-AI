@@ -142,7 +142,6 @@ ORDER BY c.relname,grantee,a.privilege_type,grantor;
 SELECT c.relname AS sequence_name,
        pg_get_userbyid(c.relowner) AS sequence_owner,
        c.relacl::text AS sequence_acl_raw,
-       pg_get_serial_sequence(format('%I.%I',tn.nspname,t.relname),a.attname) AS associated_sequence,
        tn.nspname AS table_schema,t.relname AS table_name,a.attname AS column_name
 FROM pg_class c
 JOIN pg_namespace sn ON sn.oid=c.relnamespace
@@ -164,7 +163,7 @@ SELECT p.oid::regprocedure AS function_signature,
        md5(pg_get_functiondef(p.oid)) AS definition_md5
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid=p.pronamespace
-WHERE n.nspname='public'
+WHERE n.nspname='public' AND p.prokind IN ('f','p')
 ORDER BY p.oid::regprocedure::text;
 
 \echo
@@ -177,7 +176,7 @@ SELECT p.oid::regprocedure AS function_signature,
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid=p.pronamespace
 CROSS JOIN LATERAL aclexplode(p.proacl) a
-WHERE n.nspname='public'
+WHERE n.nspname='public' AND p.prokind IN ('f','p')
 ORDER BY function_signature,grantee,a.privilege_type,grantor;
 
 \echo
