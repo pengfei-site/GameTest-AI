@@ -1,0 +1,32 @@
+\set ON_ERROR_STOP on
+-- Stop all E2E writers first. Connect to gametest_ai_e2e as controlled superuser.
+BEGIN;
+DO $$
+BEGIN
+  IF current_database()<>'gametest_ai_e2e' THEN RAISE EXCEPTION 'Wrong database'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=session_user AND rolsuper) THEN
+    RAISE EXCEPTION 'Controlled superuser required';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gametest_e2e' AND rolcanlogin) THEN
+    RAISE EXCEPTION 'Legacy role unavailable';
+  END IF;
+END $$;
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+           WHERE n.nspname='public' AND c.relkind='r'
+             AND c.relowner='gametest_e2e_owner'::regrole
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I OWNER TO gametest_e2e',r.relname);
+  END LOOP;
+  FOR r IN SELECT p.oid::regprocedure AS sig FROM pg_proc p
+           JOIN pg_namespace n ON n.oid=p.pronamespace
+           WHERE n.nspname='public' AND p.prokind='f'
+             AND p.proowner='gametest_e2e_owner'::regrole
+  LOOP
+    EXECUTE format('ALTER FUNCTION %s OWNER TO gametest_e2e',r.sig);
+  END LOOP;
+END $$;
+ALTER SCHEMA public OWNER TO gametest_e2e;
+COMMIT;
