@@ -34,7 +34,6 @@ from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
 from db_config import get_test_database_url
 
-
 TASK_TYPES = (
     "requirement_analysis",
     "test_point_generation",
@@ -105,9 +104,7 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
             await session.flush()
 
             catalog = await session.scalar(
-                select(AIProviderCatalog).where(
-                    AIProviderCatalog.code == "openai_compatible"
-                )
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
             )
             assert catalog is not None
 
@@ -226,9 +223,7 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
                 lease_seconds=30,
                 max_attempts=2,
             )
-            completion_events = {
-                task_type: asyncio.Event() for task_type in TASK_TYPES
-            }
+            completion_events = {task_type: asyncio.Event() for task_type in TASK_TYPES}
             executors = {
                 task_type: _TaskTypeExecutor(task_type, completion_events[task_type])
                 for task_type in TASK_TYPES
@@ -245,8 +240,7 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
                 for task_type in TASK_TYPES
             ]
             runtime_tasks = [
-                asyncio.create_task(runtime.run(stop_event, wake_event))
-                for runtime in runtimes
+                asyncio.create_task(runtime.run(stop_event, wake_event)) for runtime in runtimes
             ]
 
             await asyncio.wait_for(
@@ -262,9 +256,7 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
                     attempts = list(
                         (
                             await session.scalars(
-                                select(AITaskAttempt).where(
-                                    AITaskAttempt.task_id == task_id
-                                )
+                                select(AITaskAttempt).where(AITaskAttempt.task_id == task_id)
                             )
                         ).all()
                     )
