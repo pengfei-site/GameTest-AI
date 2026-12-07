@@ -717,3 +717,43 @@ A subsequent read-only catalog query confirmed:
 **Safety state:** do not rerun the existing 06 script; do not run `05_verify_catalog.sql`; do not resume API, Worker, migration jobs, or other writers. The prior database/schema/table/function ownership transfers and Runtime ACL transaction remain applied.
 
 **Required design correction:** the original plan incorrectly assumed that the bootstrap role could be demoted. PostgreSQL does not permit this. A replacement non-bootstrap Runtime login must be introduced and receive the exact intended Runtime ACL matrix, while the bootstrap superuser is retained as a protected administrative identity (preferably NOLOGIN after the replacement path is validated). The replacement identity and credential handoff, existing ACL transfer, verifier changes, CI forward/rollback coverage, and application connection configuration must be reviewed and scripted before any further local write. No replacement role has been created and no bootstrap-role attributes have been changed as part of this blocked attempt.
+
+
+## 2026-12-07 — 历史备份时间点与 ACL 恢复差异复核
+
+### 现场证据
+
+- 历史归档：`gametest_ai_e2e-20261207-151138.dump`，166,642 bytes。
+- SHA256：`06334708DC81000C1F53768D25D05C0B18A44CDE5B93D4D29DC8F45FE99D8182`。
+- 创建时间：2026-12-07 15:11:38 UTC；TOC 显示 299 entries，Custom format，pg_dump 16.16。
+- 操作者确认：备份时对象 Owner 名称为 `gametest_e2e`；之后才将对象 Owner 改为 `postgres`。归档 TOC 和 schema-only SQL 中的 `OWNER TO gametest_e2e` 因而符合备份时间点，不代表对象 Owner 恢复错误。
+- 对 schema-only SQL 检索 `GRANT|REVOKE|DEFAULT PRIVILEGES|OWNER TO`，只命中 Owner 语句，未命中 ACL 语句；TOC 检索亦未发现独立 ACL / DEFAULT ACL 项目。
+- 操作者确认，Runtime ACL 收紧（33 张业务表逐表授权、撤销 PUBLIC Schema 权限和 PUBLIC 函数 EXECUTE）发生在该备份生成之后。
+
+### 恢复库 ACL 只读核查
+
+恢复演练库 `gametest_ai_e2e_restore_drill_20261207` 的查询结果：
+
+- Schema：PUBLIC USAGE；`pg_database_owner` CREATE / USAGE。
+- 34 张普通表：权限汇总仅显示 `postgres` Owner 默认权限；未显示 Runtime 的业务 DML 授权。
+- Sequence：0。
+- Functions：11 个函数均有 PUBLIC EXECUTE 和 Owner EXECUTE。
+
+此前原始 E2E 源库当前 ACL 查询确认：Runtime 在 33 张业务表上具有细粒度 DML；Schema 无 PUBLIC grant；11 个函数仅 Owner 有直接 EXECUTE；无 Sequence。
+
+### 结论与纠正
+
+本次 ACL 差异由**备份生成早于 ACL 收紧**造成。历史归档不包含之后实施的 ACL 状态，因此恢复库呈现较早权限状态不能证明 `pg_restore` 丢失了归档中已有 ACL。此前将其初步归因于恢复流程未应用 ACL 的判断予以修正。
+
+历史恢复演练仍保留为结构 / 数据恢复 PASS：34 ordinary tables、11 public functions、75/75 validated FKs、13 enabled user triggers、Alembic revision `0016_auth_refresh_sessions`。但它**不构成当前权限模型恢复 PASS**，也不能代表当前 E2E 安全状态。
+
+### 后续要求
+
+1. 在当前 ACL 收紧状态之后重新生成一份代表当前状态的备份；新备份与旧备份均保留，不覆盖旧文件。
+2. 备份时生成独立 ACL manifest，覆盖 Database / Schema / Tables / Sequences / Functions / default ACL / role membership。
+3. 恢复脚本增加 ACL manifest 对比和逐项断言；结构 / 数据 PASS 与权限 PASS 分开输出。
+4. 对 33 张业务表逐表比较 Runtime 权限；确保 `alembic_version` 无 Runtime DML、无 PUBLIC Schema USAGE、无 PUBLIC Function EXECUTE。
+5. 记录数据库 Owner 与对象 Owner 为独立属性，避免将备份时 Owner 名称与之后变更混淆。
+6. 当前工作站备份与 Docker named volume 仍属同一故障域，独立存储副本尚待完成。
+
+**本次只读核查没有修改源库或恢复库，没有重新生成备份或重跑恢复脚本，也没有清理任何数据库 / volume。** API / Worker 曾处于运行状态；后续数据库写操作前仍须确认有序停写、备份和明确授权。
