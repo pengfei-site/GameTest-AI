@@ -44,7 +44,7 @@ For a brand-new local Compose volume, init/01_provision_local_roles.sh provision
 The current local database has already completed Owner/Migrator provisioning, database ownership transfer, object ownership transfer, and the first ACL transaction. Continue only with the remaining replacement-identity transition; do not repeat earlier write scripts.
 
 1. 00_preflight.sql and 00_capture_baseline.sql — read-only; run as gametest_admin and retain the evidence outside Git.
-2. 00_rename_bootstrap_role.sql — local existing-cluster transition only. As a fresh gametest_admin session on maintenance database postgres, rename the original bootstrap role from gametest_e2e to postgres. The script refuses to run if a role named postgres already exists. CI already starts with its bootstrap role named postgres and does not run this file.
+2. 00_rename_bootstrap_role.sql — local existing-cluster transition only. As a fresh gametest_admin session on maintenance database postgres, rename the original bootstrap role from gametest_e2e to postgres. The script refuses to run if a role named postgres already exists. The PostgreSQL CI drill also starts with the original bootstrap role named gametest_e2e and executes this same rename script.
 3. 00_create_runtime_role.sql — create a new gametest_e2e LOGIN role with NOINHERIT and no elevated attributes. Set its password interactively with psql \password gametest_e2e; never put credentials in command arguments or Git.
 4. 04_apply_runtime_acl.sql — rerun as gametest_admin against gametest_ai_e2e. This removes database/schema/table/sequence/function ACLs that followed the renamed bootstrap role and grants the existing exact 33-table matrix to the new Runtime.
 5. verify_migrator_set_role.sql — run over a fresh TCP/password login as gametest_e2e_migrator; verify its single Owner membership, SET ROLE, and RESET ROLE.
@@ -174,7 +174,7 @@ The successful run verifies the complete forward path (Owner/Migrator creation, 
 
 ## Replacement Runtime architecture CI result (2026-12-07)
 
-The revised branch-scoped PostgreSQL 16.16 workflow completed successfully after replacing the impossible bootstrap-superuser demotion with a bootstrap rename/NOLOGIN lock and a distinct Runtime role.
+The revised branch-scoped PostgreSQL 16.16 workflow completed successfully after replacing the impossible bootstrap-superuser demotion with an actual bootstrap role rename to postgres, a NOLOGIN lock, and a distinct Runtime role.
 
 - Workflow run: [47782399383](https://github.com/pengfei-site/GameTest-AI/actions/runs/47782399383)
 - Tested commit: 34c3457186019e28dca00fbcca81a6dab28da0f7
