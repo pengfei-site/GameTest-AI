@@ -216,6 +216,16 @@ Run from `backend/`:
 
 The test uses `db_config.get_test_database_url()`, which requires `TEST_DATABASE_URL` to use the `postgresql+asyncpg` driver and a dedicated database name ending in `_test`. Do **not** point it at the running local E2E database (`gametest_ai_e2e`). It expects the test database schema/catalog used by the backend test suite. It creates uniquely suffixed fixture and append-only audit records; it intentionally does not delete TaskEvent or PromptVersion history.
 
+#### Post-merge CI finding: task-routing test completion race (2026-12-07)
+
+The first CI run after merging G8 Slice 03 into `refactor/v2.0.0-architecture` reported **146 passed, 1 failed, 2 skipped** in Backend CI. The only failure was `tests/test_worker_task_type_routing.py::test_worker_runtimes_claim_only_their_configured_task_type`: the assertion observed an `AITask` still in `running` immediately after the test executor's completion event had fired.
+
+Root cause: the test double set its asyncio completion event inside `execute()`, before `AITaskRuntime._process()` called `AITaskWorker.finish_attempt()` and committed the terminal task/Attempt/Event state. The test therefore synchronized on executor return, not on persisted completion. This was a test synchronization race; it did not establish a Worker production failure.
+
+Correction committed on the architecture branch: `3871183c54075eb4a9331f0947508529ecbdc0c8`. The test now polls the isolated test database until all three tasks are durably `succeeded` (bounded by a 15-second deadline) before checking Attempt and TaskEvent records. The corrected test still uses the real PostgreSQL LISTEN/NOTIFY, Outbox Dispatcher, Worker and three task-type Runtime loops, with deterministic executors and no external provider calls.
+
+**Status:** correction committed; rerun Backend CI and the local isolated test before marking this test PASS. The initial Backend CI failure remains recorded and must not be retroactively described as a pass.
+
 ## Current local execution commands (Windows PowerShell)
 
 The Compose `runtime-acl` acceptance has run. The operator stopped API and Worker, then ran:
