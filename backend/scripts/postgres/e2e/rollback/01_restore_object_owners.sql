@@ -7,7 +7,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=session_user AND rolsuper) THEN
     RAISE EXCEPTION 'Controlled superuser required';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='postgres' AND rolcanlogin) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='postgres' AND rolsuper) THEN
     RAISE EXCEPTION 'Legacy role unavailable';
   END IF;
 END $$;
