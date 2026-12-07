@@ -74,6 +74,11 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/pyproject.toml
 
+      - name: Validate local E2E Compose and bootstrap script
+        run: |
+          sh -n backend/scripts/postgres/e2e/init/01_provision_local_roles.sh
+          docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --quiet
+
       - name: Verify exact PostgreSQL patch version
         env:
           PGPASSWORD: postgres-ci-only
