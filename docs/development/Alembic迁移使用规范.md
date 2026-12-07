@@ -15,7 +15,7 @@
 
 ## Migrator / Owner 角色执行规范（已实现）
 
-> 状态：`alembic/env.py` 已支持可选 `DATABASE_MIGRATION_ROLE`；设置后在迁移连接上执行 `SET ROLE`，迁移完成/失败清理时执行 `RESET ROLE`。PostgreSQL 16.16 CI 已通过 Migrator 登录 + Owner 切换的 Alembic no-op migration 冒烟测试。离线 SQL 输出路径仍需独立验证。
+> 状态：`alembic/env.py` 已支持可选 `DATABASE_MIGRATION_ROLE`；设置后在迁移连接上执行 `SET ROLE`，迁移完成/失败清理时执行 `RESET ROLE`。PostgreSQL 16.16 CI 已通过真实 bootstrap rename、Migrator 登录 + Owner 切换的 Alembic no-op migration 冒烟测试（[run 47785174751](https://github.com/pengfei-site/GameTest-AI/actions/runs/47785174751)）。离线 SQL 输出路径仍需独立验证。
 
 ### 1. 身份边界
 
