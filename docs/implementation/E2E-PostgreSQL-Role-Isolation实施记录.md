@@ -873,3 +873,29 @@ ACL 验收：恢复库实际 Manifest 与源备份 Manifest 完全一致。源�
 - 原始备份、E: 副本、恢复数据库 `gametest_ai_e2e_restore_acl_20261208` 和 Docker named volume 均保留，未覆盖或删除。
 - API / Worker 继续保持停止；本记录不授权启动应用或执行其他数据库写操作。
 - E: 与源数据位于不同物理设备，但仍在同一地点。**异地、离线、不可变 / 防勒索备份仍未完成**；不得将本次结果描述为完整异地灾备。
+
+
+## 2026-12-08 — USB 独立备份副本真实恢复 — PASS
+
+操作者直接将 E: USB 备份副本作为恢复输入，执行：
+
+- Dump：`E:\GameTest-AI-Backups\PostgreSQL-E2E\2026-12-08\gametest_ai_e2e-20261208-001531.dump`
+- ACL Manifest：`E:\GameTest-AI-Backups\PostgreSQL-E2E\2026-12-08\gametest_ai_e2e-20261208-001531.acl.json`
+- Restore DB：`gametest_ai_e2e_restore_usb_20261208`
+
+实际终端输出同时出现 `RESTORE_STRUCTURE_DATA_PASS` 与 `RESTORE_ACL_MANIFEST_PASS`，并确认源库 `gametest_ai_e2e` 未被作为恢复目标。
+
+恢复结构 / 数据核对：34 张表、11 个 public functions、75/75 validated FKs、13 个 enabled user triggers，Alembic revision `0016_auth_refresh_sessions`。恢复库 ACL Manifest 与源备份 Manifest 精确一致。恢复库已保留；实际 Manifest 文件位于 E: 备份目录：`gametest_ai_e2e_restore_usb_20261208.actual-acl.json`。
+
+**结果：PASS。** USB 副本不仅完成六份证据文件的 6 / 6 SHA256 匹配，而且直接从 USB 读取并完成 PostgreSQL 隔离恢复，证明该副本具备已验证的可恢复性。
+
+### 当前完整验收链
+
+1. 当前状态 E2E custom dump 生成与 SHA256 / ACL Manifest 证据生成：PASS。
+2. 工作站本机隔离恢复，结构 / 数据与 ACL Manifest：PASS。
+3. USB 独立物理磁盘副本，六份文件 SHA256 逐项匹配：PASS。
+4. 直接从 USB 副本执行隔离恢复，结构 / 数据与 ACL Manifest：PASS。
+
+仍未完成的范围：异地存储、离线保管策略、不可变 / 防勒索存储及定期恢复演练。USB 与工作站处于同一地点，不能称为异地灾备。
+
+安全状态：源数据库、工作站原始备份、USB 副本、恢复数据库 `gametest_ai_e2e_restore_acl_20261208` 与 `gametest_ai_e2e_restore_usb_20261208`、Docker named volume 均保留；没有执行删除或卷清理。API / Worker 继续保持停止。本次恢复不授权 Dev 数据库初始化或任何额外数据库写操作。
