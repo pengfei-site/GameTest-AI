@@ -14,3 +14,50 @@
 - 不要按历史记录中的旧命令或旧阶段提示重复执行已完成的角色/所有权/ACL迁移。
 - 不要提交本地备份、环境变量文件、密码、密钥或包含敏感数据的验收产物。
 - 不得删除 PostgreSQL 数据卷；不得使用 `docker compose down -v` 或 `docker volume prune`。
+
+
+## 当前状态备份与 ACL Manifest（2026-12-07）
+
+### 文件
+
+- `00_capture_acl_manifest.sql`：只读采集 Database Owner/ACL、相关角色属性与成员关系、public Schema、关系对象（表/索引/Sequence 等）、函数和 default privileges。
+- `05_verify_catalog.sql`：备份前的只读安全基线验收；必须通过后才允许生成当前状态备份。
+- `create_verified_backup.ps1`：要求显式传入 `-ConfirmQuiesced`，检查 E2E 没有任何 client backend 连接；备份前后各采集一次 ACL Manifest，要求完全一致；验证 custom archive 可读且 schema-only SQL 中存在 ACL 语句；生成 dump、TOC、SHA256、ACL Manifest、Manifest SHA256 和 ACL SQL 证据。
+- `verify_backup_restore.ps1`：要求同时提供 dump 和 ACL Manifest；只恢复到一个不存在的 `gametest_ai_e2e_*` 数据库；补齐 custom archive 不包含的数据库级 CONNECT ACL；分别验收结构/数据和完整 ACL Manifest。失败时保留新建的部分恢复库，不自动删除。
+
+### 执行前置条件
+
+1. 先查看当前 Compose 服务：`docker compose -f docker-compose.local-e2e.yml ps`。
+2. 有序停止所有连接 E2E 数据库的 API、Worker、Dispatcher、测试进程及其他写入方；保留 PostgreSQL 容器运行。不要使用 `down -v`。
+3. 确认没有其他 E2E 客户端连接。备份脚本会通过 `pg_stat_activity` 强制检查；任何 idle client session 也会阻止备份。
+4. 仅在已完成停写后执行：
+
+~~~powershell
+.\backend\scripts\postgres\e2e\create_verified_backup.ps1 -ConfirmQuiesced
+~~~
+
+### 输出与恢复验收
+
+每次生成一组全新时间戳文件，拒绝覆盖已有文件：
+
+- `gametest_ai_e2e-<timestamp>.dump`
+- `gametest_ai_e2e-<timestamp>.toc.txt`
+- `gametest_ai_e2e-<timestamp>.sha256.txt`
+- `gametest_ai_e2e-<timestamp>.acl.json`
+- `gametest_ai_e2e-<timestamp>.acl.sha256.txt`
+- `gametest_ai_e2e-<timestamp>.acl-statements.txt`
+
+使用新且不存在的隔离数据库名称进行恢复；不要使用已存在的历史恢复库：
+
+~~~powershell
+.\backend\scripts\postgres\e2e\verify_backup_restore.ps1 -BackupFile ".\artifacts\postgres-e2e\backups\gametest_ai_e2e-<timestamp>.dump" -AclManifestFile ".\artifacts\postgres-e2e\backups\gametest_ai_e2e-<timestamp>.acl.json" -RestoreDatabase "gametest_ai_e2e_restore_acl_<unique_suffix>"
+~~~
+
+恢复脚本会验证 Manifest SHA256，并比较恢复库与源库 Manifest 的完整 JSON（数据库名称不进入 Manifest；数据库 Owner / ACL 仍会比较）。数据库级 ACL 由恢复脚本按 E2E CONNECT allowlist 显式重建，因为 per-database `pg_dump -Fc` 不备份数据库本身的 Owner / ACL。
+
+### 安全边界
+
+- 以上脚本不会自动停止 API/Worker，不会删除旧备份，不会覆盖数据库，也不会删除部分恢复库。
+- 新备份与 ACL Manifest 是本机文件；不要提交 dump、manifest、TOC 或任何包含项目数据的本地证据文件。
+- 备份完成后应将 dump、manifest、两个 SHA256 文件复制到独立故障域的受控存储，并在目标位置重新校验 SHA256。当前本机 Docker volume 与工作站磁盘仍不构成独立灾难恢复副本。
+- `-ConfirmQuiesced` 是操作者对停写状态的确认；脚本还会检查数据库 client sessions。它不会替代对外部写入方的运维确认。
