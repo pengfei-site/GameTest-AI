@@ -199,7 +199,7 @@ END $$;
 
 -- Fail closed on explicit grants to principals outside the intended ACL
 -- allowlists. This prevents legacy direct grants from silently surviving.
-DO $
+DO $$
 DECLARE
   owner_oid oid := 'gametest_e2e_owner'::regrole;
   runtime_oid oid := 'gametest_e2e'::regrole;
@@ -265,6 +265,6 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Unexpected function ACL principal remains in public';
   END IF;
-END $;
+END $$;
 
 COMMIT;
