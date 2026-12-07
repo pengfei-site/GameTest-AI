@@ -20,7 +20,13 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
-from app.ai_platform.worker import (\n    AITaskRuntime,\n    AITaskWorker,\n    OutboxDispatcher,\n    PostgresNotifyListener,\n    PostgresNotifyPublisher,\n)
+from app.ai_platform.worker import (
+    AITaskRuntime,
+    AITaskWorker,
+    OutboxDispatcher,
+    PostgresNotifyListener,
+    PostgresNotifyPublisher,
+)
 from app.core.config import Settings
 from app.identity.models import Organization, User
 from app.identity.service import hash_password
