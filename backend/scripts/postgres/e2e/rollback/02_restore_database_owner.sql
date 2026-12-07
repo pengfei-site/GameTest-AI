@@ -12,7 +12,7 @@ BEGIN
     RAISE EXCEPTION 'Expected current database owner gametest_e2e_owner';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles
-                 WHERE rolname='postgres' AND rolcanlogin) THEN
+                 WHERE rolname='postgres' AND rolsuper) THEN
     RAISE EXCEPTION 'Original database owner role is missing or cannot login';
   END IF;
 END $$;
