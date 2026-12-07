@@ -17,13 +17,14 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_roles
-    WHERE rolname='gametest_dev_owner' AND NOT rolcanlogin
+    WHERE rolname='gametest_dev_owner' AND NOT rolcanlogin AND NOT rolinherit
       AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
+      AND NOT rolreplication AND NOT rolbypassrls
   ) OR NOT EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname='gametest_dev_migrator' AND rolcanlogin
       AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
-      AND NOT rolinherit
+      AND NOT rolinherit AND NOT rolreplication AND NOT rolbypassrls
   ) OR NOT EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname='gametest_dev' AND rolcanlogin
