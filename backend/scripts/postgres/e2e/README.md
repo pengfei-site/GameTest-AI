@@ -1,6 +1,6 @@
 # E2E PostgreSQL Role Isolation
 
-Status: **local PostgreSQL 16.16 role isolation and Compose `runtime-acl` acceptance markers passed on 2026-12-07: the 33-table Runtime ACL transaction committed; fresh Migrator `SET ROLE` and Runtime login checks passed; Bootstrap `postgres` was set to NOLOGIN; and `RUNTIME_ACL_CATALOG_PASS` was emitted. API/Worker remain stopped pending confirmation of the Compose process exit code and subsequent application-level acceptance.**
+Status: **local PostgreSQL 16.16 role isolation and Compose `runtime-acl` acceptance markers passed on 2026-12-07: the 33-table Runtime ACL transaction committed; fresh Migrator `SET ROLE` and Runtime login checks passed; Bootstrap `postgres` was set to NOLOGIN; and `RUNTIME_ACL_CATALOG_PASS` was emitted. the Compose process exit code is confirmed as 0. API/Worker remain stopped pending application-level Runtime acceptance.**
 
 **Runbook authority:** the current role split and execution order near the top of this file are authoritative. Later dated execution records preserve historical names, commands, and next-gate statements from earlier phases; do not execute those historical next-gate instructions in place of the current sequence. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
 
@@ -27,7 +27,7 @@ The failed legacy-role demotion exposed a PostgreSQL bootstrap-superuser restric
 
 The PostgreSQL role rename preserves the original role object/OID, so ownership and ACL references follow the renamed bootstrap identity. PostgreSQL clears an MD5-encrypted password verifier when a role is renamed; the bootstrap account is intended to become NOLOGIN, but if emergency rollback must restore LOGIN, first set a new password interactively with psql \\password postgres. The rollback script fails closed if no password verifier exists. 04_apply_runtime_acl.sql therefore explicitly revokes the inherited old Runtime grants from postgres before granting the same 33-table matrix to the newly created gametest_e2e role. The bootstrap identity is not demoted; 06_demote_legacy_runtime.sql is retained as the historical filename but now only sets postgres NOLOGIN after checking the replacement Runtime and database ownership.
 
-**Local state (updated 2026-12-07):** recovery administrator and Migrator are independently authenticated; database ownership, 34-table/11-function ownership, bootstrap rename, replacement Runtime creation, and Alembic migration smoke (exit code 0) are complete. The corrected Compose `runtime-acl` service has now emitted all three acceptance markers: `MIGRATOR_SET_ROLE_PASS`, `RUNTIME_LOGIN_PASS`, and `RUNTIME_ACL_CATALOG_PASS`. Its output also shows the Runtime role has no elevated attributes and `postgres` is `SUPERUSER`/`NOLOGIN`. Do not rerun 00_rename_bootstrap_role.sql, 00_create_runtime_role.sql, 01_create_roles.sql, 02_transfer_database_owner.sql, 03_transfer_object_ownership.sql, or the ownership/ACL transition scripts as a setup sequence. The remaining immediate confirmation is the PowerShell native process exit code; API/Worker are still stopped. After exit code 0 is confirmed, proceed to application-level Runtime acceptance before resuming services.
+**Local state (updated 2026-12-07):** recovery administrator and Migrator are independently authenticated; database ownership, 34-table/11-function ownership, bootstrap rename, replacement Runtime creation, and Alembic migration smoke (exit code 0) are complete. The corrected Compose `runtime-acl` service has now emitted all three acceptance markers: `MIGRATOR_SET_ROLE_PASS`, `RUNTIME_LOGIN_PASS`, and `RUNTIME_ACL_CATALOG_PASS`. Its output also shows the Runtime role has no elevated attributes and `postgres` is `SUPERUSER`/`NOLOGIN`. Do not rerun 00_rename_bootstrap_role.sql, 00_create_runtime_role.sql, 01_create_roles.sql, 02_transfer_database_owner.sql, 03_transfer_object_ownership.sql, or the ownership/ACL transition scripts as a setup sequence. The PowerShell native process exit code was subsequently confirmed as `RUNTIME_ACL_EXIT_CODE=0`. API/Worker remain stopped. Proceed to application-level Runtime acceptance before resuming both services.
 
 For a brand-new local Compose volume, init/01_provision_local_roles.sh provisions separate bootstrap, recovery-admin, Runtime, Owner, and Migrator identities. The Compose migration service connects as Migrator and sets DATABASE_MIGRATION_ROLE=gametest_e2e_owner; the API and Worker connect as Runtime. The one-shot runtime-acl service applies the exact ACL matrix, verifies fresh Migrator/Runtime logins, locks the bootstrap login, and verifies the catalog before API/Worker start. The init script only runs on first initialization of an empty PostgreSQL data directory; it does not modify an existing volume.
 
@@ -51,7 +51,7 @@ The historical numbered sequence below describes how the role-isolation migratio
 4. `04_apply_runtime_acl.sql` — completed in the Compose acceptance transaction; Runtime has the exact 33-business-table permission matrix and no `alembic_version`, sequence, schema CREATE, or function EXECUTE grants.
 5. `verify_migrator_set_role.sql` and `verify_runtime_login.sql` — both fresh-login checks passed in the Compose acceptance run.
 6. `06_demote_legacy_runtime.sql` — historical filename; the corrected script locks the renamed bootstrap `postgres` role with NOLOGIN after the replacement Runtime checks pass. Completed.
-7. `05_verify_catalog.sql` — emitted `RUNTIME_ACL_CATALOG_PASS` in the Compose acceptance run. Confirm the one-shot Compose process exit code is 0 before proceeding.
+7. `05_verify_catalog.sql` — emitted `RUNTIME_ACL_CATALOG_PASS` in the Compose acceptance run; the operator then confirmed `RUNTIME_ACL_EXIT_CODE=0`.
 ## Current local execution commands (Windows PowerShell)
 
 The Compose `runtime-acl` acceptance has run. The operator stopped API and Worker, then ran:
@@ -74,7 +74,7 @@ It also shows the Runtime role with `rolsuper=false`, `rolcreatedb=false`, `rolc
 Write-Output "RUNTIME_ACL_EXIT_CODE=$LASTEXITCODE"
 ```
 
-Expected: `RUNTIME_ACL_EXIT_CODE=0`. If it is nonzero, preserve the complete remaining output and stop; do not start API/Worker.
+**Confirmed by operator:** `RUNTIME_ACL_EXIT_CODE=0`. The one-shot Compose command completed successfully; this is not, by itself, application-level API/Worker acceptance.
 
 After exit code 0, continue with application-level Runtime acceptance using the real API/Worker configuration. Keep API/Worker stopped until that acceptance plan is reviewed and executed. Never rerun the completed bootstrap rename, Runtime creation, database-owner transfer, object-owner transfer, or one-time local provisioning scripts.
 
@@ -283,7 +283,7 @@ The supplied PostgreSQL 16.16 output confirms:
 - The bootstrap lock step executed `ALTER ROLE`. The resulting role inventory showed the new `gametest_e2e` Runtime has no SUPERUSER/CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS attributes and has LOGIN/NOINHERIT; the original `postgres` bootstrap role remains SUPERUSER but has `rolcanlogin=false`.
 - `05_verify_catalog.sql` emitted `RUNTIME_ACL_CATALOG_PASS` as `gametest_admin` on `gametest_ai_e2e`. Its displayed database and schema checks showed Owner ownership, Runtime CONNECT/USAGE, and no Runtime CREATE.
 
-**Result:** all three required acceptance markers were present in the operator-provided output. This resolves the Compose command invocation failure and completes the local Runtime ACL/bootstrap isolation gate. The operator's pasted output did not include an explicit PowerShell `$LASTEXITCODE` line; capture it immediately after the Compose invocation and require exit code 0 before starting API/Worker. The API and Worker were stopped for this run and remain stopped pending application-level Runtime acceptance.
+**Result:** all three required acceptance markers were present in the operator-provided output. This resolves the Compose command invocation failure and completes the local Runtime ACL/bootstrap isolation gate. The operator subsequently captured `RUNTIME_ACL_EXIT_CODE=0` in the same PowerShell session. The API and Worker were stopped for this run and remain stopped pending application-level Runtime acceptance.
 
 ## Operator backup capture and restore gate
 
