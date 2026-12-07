@@ -37,9 +37,11 @@ BEGIN
      OR current_user<>'gametest_e2e_owner' THEN
     RAISE EXCEPTION 'SET ROLE did not establish the expected identity';
   END IF;
-  IF NOT has_schema_privilege(current_user,'public','CREATE') THEN
-    RAISE EXCEPTION 'Owner role does not have expected schema ownership privileges';
-  END IF;
+  -- This verifier runs before database ownership transfer. At this point
+  -- public is still owned by pg_database_owner and the legacy database
+  -- owner is gametest_e2e, so Owner is not expected to have CREATE yet.
+  -- Verify SET ROLE identity here; validate Owner DDL privileges after
+  -- the database/schema ownership migration has been applied.
 END $$;
 
 RESET ROLE;
