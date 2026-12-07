@@ -165,7 +165,7 @@ Because the operator confirmed that no backup currently exists, the first local 
 Run from the repository root in Windows PowerShell:
 
 ```powershell
-.\\backend\\scripts\\postgres\\e2e\\create_verified_backup.ps1
+.\backend\scripts\postgres\e2e\create_verified_backup.ps1
 ```
 
 The archive-list check proves that PostgreSQL client tools can parse the backup; it is **not** a restore test. Before any forward migration write, the operator must separately approve and perform a restore into a uniquely named isolated verification database on the same local PostgreSQL instance (or another isolated PostgreSQL 16.16 instance), then verify the restored database inventory and Alembic revision. Do not restore over `gametest_ai_e2e`. Do not run `01_create_roles.sql` or any ownership/ACL/demotion script until that restore test and the separate recovery-admin login test have passed.
