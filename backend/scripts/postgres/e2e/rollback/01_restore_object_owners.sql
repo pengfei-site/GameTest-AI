@@ -55,7 +55,7 @@ BEGIN
   END LOOP;
 END $$;
 
-REVOKE CREATE ON SCHEMA public FROM gametest_e2e;
+REVOKE CREATE ON SCHEMA public FROM postgres, gametest_e2e;
 -- Baseline inventory recorded before migration: public was owned by pg_database_owner.
 ALTER SCHEMA public OWNER TO pg_database_owner;
 COMMIT;
