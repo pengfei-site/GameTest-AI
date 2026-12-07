@@ -21,11 +21,12 @@ from app.ai_platform.models import (
 )
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.ai_platform.worker import AITaskWorker
-from app.core.config import get_settings
+from app.core.config import Settings
 from app.identity.models import Organization, User
 from app.identity.service import hash_password
 from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
+from db_config import get_test_database_url
 
 
 @pytest.mark.asyncio
@@ -35,7 +36,13 @@ async def test_multi_worker_concurrent_claim_soak() -> None:
     rounds = 120
     task_count = worker_count * rounds
     suffix = uuid4().hex[:12]
-    engine = create_engine(get_settings())
+    engine = create_engine(
+        Settings(
+            app_env="test",
+            database_url=get_test_database_url(),
+            auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+        )
+    )
     factory = create_session_factory(engine)
 
     try:

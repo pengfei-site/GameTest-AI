@@ -43,3 +43,22 @@ jobs:
           done
           cat /tmp/frontend-vite.log
           exit 1
+
+      - name: Install Chromium for browser session tests
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Real Chromium authentication lifecycle smoke
+        run: |
+          npx vite --host 127.0.0.1 --port 4173 --strictPort > /tmp/frontend-auth-vite.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              node scripts/auth-session-browser-smoke.mjs
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/frontend-auth-vite.log
+          exit 1

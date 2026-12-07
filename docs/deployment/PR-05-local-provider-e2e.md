@@ -21,7 +21,10 @@ cp .env.local-e2e.example .env.local-e2e
 
 编辑 `.env.local-e2e`，至少设置：
 
-- `LOCAL_E2E_POSTGRES_PASSWORD`：本地隔离数据库密码（建议使用 URL-safe 随机值）
+- `LOCAL_E2E_POSTGRES_PASSWORD`：应用 Runtime 密码（建议使用 URL-safe 随机值）
+- `LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD`：仅用于全新 Docker 数据卷初始化的 Bootstrap 密码
+- `LOCAL_E2E_ADMIN_PASSWORD`：独立恢复/维护管理员密码
+- `LOCAL_E2E_MIGRATOR_PASSWORD`：Alembic Migrator 密码
 - `AUTH_JWT_SECRET`：独立 JWT 签名密钥
 - `AI_SECRET_ENCRYPTION_KEY`：Base64 编码且解码后恰好 32 字节的 AES-256 密钥
 - `E2E_EMAIL` / `E2E_PASSWORD`：本地临时 E2E 身份；脚本会在隔离数据库中自动创建该身份（若不存在）
@@ -44,7 +47,7 @@ docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml up -d -
 docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml ps
 ```
 
-Compose 会按顺序等待 PostgreSQL 健康检查、执行 `alembic upgrade head`，然后启动 API 和 Worker。API 只绑定到本机回环地址，默认地址为 `http://127.0.0.1:18000`；PostgreSQL 默认映射到 `127.0.0.1:55432`。
+Compose 会按顺序等待 PostgreSQL 健康检查，由 `gametest_e2e_migrator` 登录并通过 `DATABASE_MIGRATION_ROLE=gametest_e2e_owner` 执行 `alembic upgrade head`，随后由独立 `runtime-acl` 一次性服务应用 33 表 Runtime ACL、验证 Migrator/Runtime 的新连接、锁定 Bootstrap `postgres` 的 LOGIN 并执行目录验证，全部通过后才启动 API 和 Worker。API / Worker 使用非超级用户 `gametest_e2e`；Admin 和 Bootstrap 凭据不会进入 API / Worker 容器。全新数据卷的角色初始化脚本只在 PostgreSQL 数据目录第一次初始化时执行，不会改动已存在的 named volume。API 只绑定到本机回环地址，默认地址为 `http://127.0.0.1:18000`；PostgreSQL 默认映射到 `127.0.0.1:55432`。
 
 检查 API：
 
@@ -102,6 +105,7 @@ docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml down -v
 ## 安全边界与限制
 
 - 不要把 `DATABASE_URL` 指向正式或共享数据库。
+- API / Worker 只使用 Runtime 凭据；Alembic 只使用 Migrator 凭据并切换到 Owner；Admin / Bootstrap 凭据不得作为应用连接身份。
 - 不要提交 `.env.local-e2e`；该文件由仓库忽略规则排除。
 - DeepSeek 凭据仅由宿主机脚本读取，并通过本机 API 写入加密 Provider Secret；Worker 执行时解密。Compose 不会把 `DEEPSEEK_API_KEY`、`E2E_EMAIL` 或 `E2E_PASSWORD` 注入 API / Worker 容器；本地测试身份初始化通过标准输入向隔离 API 容器执行。
 - 本阶段只做真实 Provider 成功路径验收。超时、断连、Worker 强制退出、租约过期和重复投递等故障注入属于后续阶段。

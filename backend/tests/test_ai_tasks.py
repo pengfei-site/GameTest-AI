@@ -28,12 +28,13 @@ from app.identity.models import Organization, User
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
+from db_config import get_test_database_url
 
 
 def _settings() -> Settings:
     return Settings(
         app_env="test",
-        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
 
@@ -183,7 +184,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             second_task_id = second_task.id
 
         worker = AITaskWorker(factory, worker_id="ci-worker", lease_seconds=120)
-        claimed = await worker.claim_one()
+        claimed = await worker.claim_one(task_id=second_task_id)
         assert claimed is not None
         claimed_task_id, attempt_id = claimed
         assert claimed_task_id == second_task_id
@@ -207,7 +208,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             )
             retry_task_id = retry_task.id
 
-        retry_claim = await worker.claim_one()
+        retry_claim = await worker.claim_one(task_id=retry_task_id)
         assert retry_claim is not None
         retry_claimed_task_id, retry_attempt_id = retry_claim
         assert retry_claimed_task_id == retry_task_id
@@ -220,7 +221,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             )
             == "queued"
         )
-        assert await worker.claim_one() is None
+        assert await worker.claim_one(task_id=retry_task_id) is None
 
         class RecordingPublisher:
             def __init__(self) -> None:
@@ -230,7 +231,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
                 self.task_ids.append(published_task_id)
 
         publisher = RecordingPublisher()
-        dispatcher = OutboxDispatcher(factory, publisher)
+        dispatcher = OutboxDispatcher(factory, publisher, organization_id=organization_id)
         assert await dispatcher.dispatch_once(batch_size=10) == 3
         assert set(publisher.task_ids) == {task_id, second_task_id, retry_task_id}
 
@@ -290,6 +291,7 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
             CrashingPublisher(),
             lease_seconds=1,
             max_attempts=2,
+            organization_id=organization_id,
         )
         with pytest.raises(SystemExit):
             await interrupted_dispatcher.dispatch_once(batch_size=1)
@@ -371,8 +373,18 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
                 await self.release.wait()
 
         blocking_publisher = BlockingPublisher()
-        first_dispatcher = OutboxDispatcher(factory, blocking_publisher, lease_seconds=30)
-        second_dispatcher = OutboxDispatcher(factory, blocking_publisher, lease_seconds=30)
+        first_dispatcher = OutboxDispatcher(
+            factory,
+            blocking_publisher,
+            lease_seconds=30,
+            organization_id=organization_id,
+        )
+        second_dispatcher = OutboxDispatcher(
+            factory,
+            blocking_publisher,
+            lease_seconds=30,
+            organization_id=organization_id,
+        )
 
         async with factory() as lock_session:
             async with lock_session.begin():
@@ -466,7 +478,7 @@ async def main():
         lease_seconds=30,
         max_attempts=2,
     )
-    claimed = await worker.claim_one(task_type="test_point_generation")
+    claimed = await worker.claim_one(task_id=UUID("{crash_task_id}"))
     if claimed is None:
         raise RuntimeError("Expected the OS crash test task to be claimed")
     print(f"{{claimed[0]}}|{{claimed[1]}}", flush=True)
@@ -518,7 +530,7 @@ asyncio.run(main())
             await session.commit()
 
         recovery_worker = AITaskWorker(factory, worker_id="recovery-worker", max_attempts=2)
-        assert await recovery_worker.recover_expired_leases() == 1
+        assert await recovery_worker.recover_expired_leases(task_id=crash_task_id) == 1
         async with factory() as session:
             recovered_task = await session.get(AITask, crash_task_id)
             crashed_attempt = await session.get(AITaskAttempt, crashed_attempt_id)
@@ -658,7 +670,11 @@ asyncio.run(main())
 
         duplicate_publisher = PublishThenCrashOnce()
         duplicate_dispatcher = OutboxDispatcher(
-            factory, duplicate_publisher, lease_seconds=1, max_attempts=2
+            factory,
+            duplicate_publisher,
+            lease_seconds=1,
+            max_attempts=2,
+            organization_id=organization_id,
         )
         with pytest.raises(SystemExit):
             await duplicate_dispatcher.dispatch_once(batch_size=1)

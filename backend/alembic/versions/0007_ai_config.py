@@ -3,17 +3,19 @@
 Revision ID: 0007_ai_config
 Revises: 0006_requirements
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 from uuid import uuid4
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
 
+from alembic import op
+
 revision: str = "0007_ai_config"
-down_revision: Union[str, None] = "0006_requirements"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, None] = None
+down_revision: str | None = "0006_requirements"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | None = None
 
 
 def upgrade() -> None:
@@ -23,11 +25,20 @@ def upgrade() -> None:
         sa.Column("code", sa.String(60), nullable=False),
         sa.Column("display_name", sa.String(120), nullable=False),
         sa.Column("adapter_key", sa.String(80), nullable=False),
-        sa.Column("capabilities", postgresql.JSONB(), server_default=sa.text("'{}'::jsonb"), nullable=False),
+        sa.Column(
+            "capabilities",
+            postgresql.JSONB(),
+            server_default=sa.text("'{}'::jsonb"),
+            nullable=False,
+        ),
         sa.Column("is_enabled", sa.Boolean(), server_default=sa.text("true"), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.CheckConstraint("length(code) > 0", name="ck_ai_provider_catalog_code_nonempty"),
-        sa.CheckConstraint("length(adapter_key) > 0", name="ck_ai_provider_catalog_adapter_key_nonempty"),
+        sa.CheckConstraint(
+            "length(adapter_key) > 0", name="ck_ai_provider_catalog_adapter_key_nonempty"
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_ai_provider_catalog"),
         sa.UniqueConstraint("code", name="uq_ai_provider_catalog_code"),
     )
@@ -63,17 +74,43 @@ def upgrade() -> None:
         sa.Column("credential_secret_ref", sa.Text(), nullable=False),
         sa.Column("status", sa.String(20), server_default="active", nullable=False),
         sa.Column("created_by", sa.Uuid(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.CheckConstraint("status IN ('active', 'disabled', 'error')", name="ck_ai_provider_configs_status"),
-        sa.CheckConstraint("btrim(credential_secret_ref) <> ''", name="ck_ai_provider_configs_credential_secret_ref_nonempty"),
-        sa.ForeignKeyConstraint(["created_by"], ["users.id"], name="fk_ai_provider_configs_created_by", ondelete="RESTRICT"),
-        sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], name="fk_ai_provider_configs_organization", ondelete="RESTRICT"),
-        sa.ForeignKeyConstraint(["provider_catalog_id"], ["ai_provider_catalog.id"], name="fk_ai_provider_configs_catalog", ondelete="RESTRICT"),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.CheckConstraint(
+            "status IN ('active', 'disabled', 'error')", name="ck_ai_provider_configs_status"
+        ),
+        sa.CheckConstraint(
+            "btrim(credential_secret_ref) <> ''",
+            name="ck_ai_provider_configs_credential_secret_ref_nonempty",
+        ),
+        sa.ForeignKeyConstraint(
+            ["created_by"],
+            ["users.id"],
+            name="fk_ai_provider_configs_created_by",
+            ondelete="RESTRICT",
+        ),
+        sa.ForeignKeyConstraint(
+            ["organization_id"],
+            ["organizations.id"],
+            name="fk_ai_provider_configs_organization",
+            ondelete="RESTRICT",
+        ),
+        sa.ForeignKeyConstraint(
+            ["provider_catalog_id"],
+            ["ai_provider_catalog.id"],
+            name="fk_ai_provider_configs_catalog",
+            ondelete="RESTRICT",
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_ai_provider_configs"),
         sa.UniqueConstraint("id", "organization_id", name="uq_ai_provider_configs_scope"),
     )
-    op.create_index("ix_ai_provider_configs_org_status", "ai_provider_configs", ["organization_id", "status"])
+    op.create_index(
+        "ix_ai_provider_configs_org_status", "ai_provider_configs", ["organization_id", "status"]
+    )
 
     op.create_table(
         "ai_model_configs",
@@ -82,18 +119,42 @@ def upgrade() -> None:
         sa.Column("provider_config_id", sa.Uuid(), nullable=False),
         sa.Column("model_code", sa.String(160), nullable=False),
         sa.Column("display_name", sa.String(120), nullable=False),
-        sa.Column("parameters", postgresql.JSONB(), server_default=sa.text("'{}'::jsonb"), nullable=False),
-        sa.Column("capabilities", postgresql.JSONB(), server_default=sa.text("'{}'::jsonb"), nullable=False),
+        sa.Column(
+            "parameters", postgresql.JSONB(), server_default=sa.text("'{}'::jsonb"), nullable=False
+        ),
+        sa.Column(
+            "capabilities",
+            postgresql.JSONB(),
+            server_default=sa.text("'{}'::jsonb"),
+            nullable=False,
+        ),
         sa.Column("is_enabled", sa.Boolean(), server_default=sa.text("true"), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.CheckConstraint("btrim(model_code) <> ''", name="ck_ai_model_configs_model_code_nonempty"),
-        sa.CheckConstraint("btrim(display_name) <> ''", name="ck_ai_model_configs_display_name_nonempty"),
-        sa.ForeignKeyConstraint(["provider_config_id", "organization_id"], ["ai_provider_configs.id", "ai_provider_configs.organization_id"], name="fk_ai_model_configs_provider_scope", ondelete="RESTRICT"),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.CheckConstraint(
+            "btrim(model_code) <> ''", name="ck_ai_model_configs_model_code_nonempty"
+        ),
+        sa.CheckConstraint(
+            "btrim(display_name) <> ''", name="ck_ai_model_configs_display_name_nonempty"
+        ),
+        sa.ForeignKeyConstraint(
+            ["provider_config_id", "organization_id"],
+            ["ai_provider_configs.id", "ai_provider_configs.organization_id"],
+            name="fk_ai_model_configs_provider_scope",
+            ondelete="RESTRICT",
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_ai_model_configs"),
         sa.UniqueConstraint("id", "organization_id", name="uq_ai_model_configs_scope"),
     )
-    op.create_index("ix_ai_model_configs_org_provider", "ai_model_configs", ["organization_id", "provider_config_id"])
+    op.create_index(
+        "ix_ai_model_configs_org_provider",
+        "ai_model_configs",
+        ["organization_id", "provider_config_id"],
+    )
 
     op.create_table(
         "prompt_templates",
@@ -104,16 +165,41 @@ def upgrade() -> None:
         sa.Column("description", sa.Text()),
         sa.Column("business_type", sa.String(60), nullable=False),
         sa.Column("is_enabled", sa.Boolean(), server_default=sa.text("true"), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.CheckConstraint("btrim(code) <> ''", name="ck_prompt_templates_code_nonempty"),
-        sa.CheckConstraint("business_type IN ('requirement_analysis', 'test_point_generation', 'test_case_generation', 'validation')", name="ck_prompt_templates_business_type"),
-        sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], name="fk_prompt_templates_organization_id_organizations", ondelete="RESTRICT"),
+        sa.CheckConstraint(
+            "business_type IN ('requirement_analysis', 'test_point_generation', "
+            "'test_case_generation', 'validation')",
+            name="ck_prompt_templates_business_type",
+        ),
+        sa.ForeignKeyConstraint(
+            ["organization_id"],
+            ["organizations.id"],
+            name="fk_prompt_templates_organization_id_organizations",
+            ondelete="RESTRICT",
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_prompt_templates"),
         sa.UniqueConstraint("id", "organization_id", name="uq_prompt_templates_scope"),
     )
-    op.create_index("uq_prompt_templates_system_code", "prompt_templates", ["code"], unique=True, postgresql_where=sa.text("organization_id IS NULL"))
-    op.create_index("uq_prompt_templates_org_code", "prompt_templates", ["organization_id", "code"], unique=True, postgresql_where=sa.text("organization_id IS NOT NULL"))
+    op.create_index(
+        "uq_prompt_templates_system_code",
+        "prompt_templates",
+        ["code"],
+        unique=True,
+        postgresql_where=sa.text("organization_id IS NULL"),
+    )
+    op.create_index(
+        "uq_prompt_templates_org_code",
+        "prompt_templates",
+        ["organization_id", "code"],
+        unique=True,
+        postgresql_where=sa.text("organization_id IS NOT NULL"),
+    )
 
     op.create_table(
         "prompt_versions",
@@ -122,21 +208,53 @@ def upgrade() -> None:
         sa.Column("prompt_template_id", sa.Uuid(), nullable=False),
         sa.Column("version_no", sa.Integer(), nullable=False),
         sa.Column("template_text", sa.Text(), nullable=False),
-        sa.Column("variables_schema", postgresql.JSONB(), server_default=sa.text("'{}'::jsonb"), nullable=False),
-        sa.Column("output_schema", postgresql.JSONB(), server_default=sa.text("'{}'::jsonb"), nullable=False),
+        sa.Column(
+            "variables_schema",
+            postgresql.JSONB(),
+            server_default=sa.text("'{}'::jsonb"),
+            nullable=False,
+        ),
+        sa.Column(
+            "output_schema",
+            postgresql.JSONB(),
+            server_default=sa.text("'{}'::jsonb"),
+            nullable=False,
+        ),
         sa.Column("change_summary", sa.Text()),
         sa.Column("created_by", sa.Uuid()),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.CheckConstraint("version_no >= 1", name="ck_prompt_versions_version_positive"),
-        sa.CheckConstraint("btrim(template_text) <> ''", name="ck_prompt_versions_template_text_nonempty"),
-        sa.ForeignKeyConstraint(["created_by"], ["users.id"], name="fk_prompt_versions_created_by", ondelete="RESTRICT"),
-        sa.ForeignKeyConstraint(["prompt_template_id"], ["prompt_templates.id"], name="fk_prompt_versions_template", ondelete="RESTRICT"),
-        sa.ForeignKeyConstraint(["prompt_template_id", "organization_id"], ["prompt_templates.id", "prompt_templates.organization_id"], name="fk_prompt_versions_template_scope", ondelete="RESTRICT"),
+        sa.CheckConstraint(
+            "btrim(template_text) <> ''", name="ck_prompt_versions_template_text_nonempty"
+        ),
+        sa.ForeignKeyConstraint(
+            ["created_by"], ["users.id"], name="fk_prompt_versions_created_by", ondelete="RESTRICT"
+        ),
+        sa.ForeignKeyConstraint(
+            ["prompt_template_id"],
+            ["prompt_templates.id"],
+            name="fk_prompt_versions_template",
+            ondelete="RESTRICT",
+        ),
+        sa.ForeignKeyConstraint(
+            ["prompt_template_id", "organization_id"],
+            ["prompt_templates.id", "prompt_templates.organization_id"],
+            name="fk_prompt_versions_template_scope",
+            ondelete="RESTRICT",
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_prompt_versions"),
-        sa.UniqueConstraint("prompt_template_id", "version_no", name="uq_prompt_versions_template_version"),
+        sa.UniqueConstraint(
+            "prompt_template_id", "version_no", name="uq_prompt_versions_template_version"
+        ),
         sa.UniqueConstraint("id", "organization_id", name="uq_prompt_versions_scope"),
     )
-    op.create_index("ix_prompt_versions_template_created", "prompt_versions", ["prompt_template_id", "version_no"])
+    op.create_index(
+        "ix_prompt_versions_template_created",
+        "prompt_versions",
+        ["prompt_template_id", "version_no"],
+    )
 
     op.execute("""
     CREATE FUNCTION reject_ai_prompt_version_mutation() RETURNS trigger

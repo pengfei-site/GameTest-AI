@@ -36,6 +36,7 @@ async def test_http_errors_use_common_envelope() -> None:
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
     )
     app = create_app(settings)
     async with app.router.lifespan_context(app):
@@ -58,6 +59,7 @@ async def test_request_validation_uses_common_error_envelope() -> None:
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
     )
     app = create_app(settings)
 

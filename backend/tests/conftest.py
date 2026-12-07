@@ -20,4 +20,4 @@ def _test_point(item: pytest.Item) -> str:
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item: pytest.Item) -> None:
     """Print the test point before fixtures and the test body are executed."""
-    print(f"\n[测试点] {_test_point(item)} | {item.nodeid}", flush=True)
+    print(f"\\n[测试点] {_test_point(item)} | {item.nodeid}", flush=True)

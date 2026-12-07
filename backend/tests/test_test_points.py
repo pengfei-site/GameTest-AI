@@ -18,12 +18,13 @@ from app.requirements.models import (
 )
 from app.test_points.models import TestPointGenerationBatch as PointGenerationBatch
 from app.test_points.service import TestPointGenerationService as PointGenerationService
+from db_config import get_test_database_url
 
 
 def _settings() -> Settings:
     return Settings(
         app_env="test",
-        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
 

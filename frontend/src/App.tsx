@@ -1,4 +1,4 @@
-import { Component } from "react";
+import { Component, useEffect, useState } from "react";
 import type { ErrorInfo, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -12,8 +12,11 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { LoginPage } from "./LoginPage";
+import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
 import { useAuthStore } from "./authStore";
-import { logout } from "./identity";
+import { restoreSession } from "./api";
+import { getAccessToken } from "./authToken";
+import { getCurrentUser, listMyOrganizations, logout } from "./identity";
 import { useTheme, useThemeStore } from "./theme";
 import type { ThemeMode } from "./theme";
 
@@ -25,6 +28,65 @@ function ThemeRoot({ children }: { children: ReactNode }) {
 function RequireAuth({ children }: { children: ReactNode }) {
   const token = useAuthStore((state) => state.accessToken);
   return token ? children : <Navigate to="/login" replace />;
+}
+
+function AuthBootstrap() {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function initialize() {
+      try {
+        if (await restoreSession()) {
+          const token = getAccessToken();
+          if (token) useAuthStore.getState().setAccessToken(token);
+          const [user, organizations] = await Promise.all([
+            getCurrentUser(),
+            listMyOrganizations(),
+          ]);
+          if (active) {
+            useAuthStore.getState().setIdentity(user.data, organizations.data);
+          }
+        } else {
+          useAuthStore.getState().clear();
+        }
+      } catch {
+        useAuthStore.getState().clear();
+      } finally {
+        if (active) setReady(true);
+      }
+    }
+    void initialize();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!ready) {
+    return (
+      <main className="empty" aria-live="polite">
+        <p>正在恢复登录状态…</p>
+      </main>
+    );
+  }
+
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        element={
+          <RequireAuth>
+            <Shell />
+          </RequireAuth>
+        }
+      >
+        <Route index element={<Home />} />
+        <Route path="projects" element={<ProjectsPage />} />
+        <Route path="projects/:projectId" element={<ProjectDetailPage />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  );
 }
 
 function Shell() {
@@ -58,9 +120,7 @@ function Shell() {
           <NavLink to="/" end>
             ⌂ 工作台
           </NavLink>
-          <span>
-            ▤ 项目 <small>即将开放</small>
-          </span>
+          <NavLink to="/projects">▤ 项目</NavLink>
           <span>
             ◇ 需求 <small>即将开放</small>
           </span>
@@ -187,19 +247,7 @@ export function App() {
       <QueryClientProvider client={queryClient}>
         <ThemeRoot>
           <BrowserRouter>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route
-                element={
-                  <RequireAuth>
-                    <Shell />
-                  </RequireAuth>
-                }
-              >
-                <Route index element={<Home />} />
-                <Route path="*" element={<NotFound />} />
-              </Route>
-            </Routes>
+            <AuthBootstrap />
           </BrowserRouter>
         </ThemeRoot>
       </QueryClientProvider>

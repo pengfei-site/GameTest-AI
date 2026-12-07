@@ -86,15 +86,13 @@ from app.test_points.models import (
 from app.test_points.result_writer import (
     TestPointTaskResultWriterRouter as _TestPointTaskResultWriterRouter,
 )
+from db_config import get_test_database_url
 
 
 def _settings() -> Settings:
     return Settings(
         app_env="test",
-        database_url=os.environ.get(
-            "DATABASE_URL",
-            "postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
-        ),
+        database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ai_secret_encryption_key=base64.b64encode(bytes(range(32))).decode("ascii"),
     )
@@ -409,6 +407,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 associated_data=provider_secret_aad(organization_id, provider_id),
             )
             g7_template_id, g7_prompt_version_id = uuid4(), uuid4()
+            g7_generation_profile = f"g7-test-case-{suffix[:16]}"
             session.add_all(
                 [
                     AIModelConfig(
@@ -428,7 +427,10 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     PromptTemplate(
                         id=g7_template_id,
                         organization_id=None,
-                        code="default",
+                        # System-level prompt codes are globally unique. Give this
+                        # isolated integration-test template a per-run code rather
+                        # than colliding with the seeded system "default" template.
+                        code=g7_generation_profile,
                         name="G7 S7 TestCase Prompt",
                         business_type="test_case_generation",
                     ),
@@ -1310,8 +1312,79 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     PostgresNotifyPublisher(factory),
                     result_writer=result_writer,
                 )
-                dispatched = await dispatcher.dispatch_once(batch_size=50)
-                assert dispatched >= 1
+                # Capture the real queue position before dispatch without mutating the database.
+                async with factory() as session:
+                    target_outbox = await session.scalar(
+                        select(OutboxEvent).where(OutboxEvent.task_id == generated_task_uuid)
+                    )
+                    assert target_outbox is not None
+                    diagnostic_now = datetime.now(UTC)
+                    eligible_filter = (OutboxEvent.attempt_count < dispatcher.max_attempts) & (
+                        (
+                            (OutboxEvent.status == "pending")
+                            & (OutboxEvent.next_attempt_at <= diagnostic_now)
+                        )
+                        | (
+                            (OutboxEvent.status == "dispatching")
+                            & (OutboxEvent.lease_until.is_not(None))
+                            & (OutboxEvent.lease_until <= diagnostic_now)
+                        )
+                    )
+                    status_counts = (
+                        await session.execute(
+                            select(OutboxEvent.status, func.count()).group_by(OutboxEvent.status)
+                        )
+                    ).all()
+                    eligible_count = await session.scalar(
+                        select(func.count()).select_from(OutboxEvent).where(eligible_filter)
+                    )
+                    earlier_count = await session.scalar(
+                        select(func.count())
+                        .select_from(OutboxEvent)
+                        .where(
+                            eligible_filter,
+                            (
+                                (OutboxEvent.next_attempt_at < target_outbox.next_attempt_at)
+                                | (
+                                    (OutboxEvent.next_attempt_at == target_outbox.next_attempt_at)
+                                    & (OutboxEvent.created_at < target_outbox.created_at)
+                                )
+                            ),
+                        )
+                    )
+                    print("\n========== OUTBOX DIAGNOSTICS ==========")
+                    print("target_task_id:", generated_task_uuid)
+                    print("target_event_id:", target_outbox.id)
+                    print("target_status:", target_outbox.status)
+                    print("target_attempt_count:", target_outbox.attempt_count)
+                    print("target_next_attempt_at:", target_outbox.next_attempt_at)
+                    print("target_created_at:", target_outbox.created_at)
+                    print("status_counts:", status_counts)
+                    print("eligible_event_count:", eligible_count)
+                    print("eligible_events_before_target:", earlier_count)
+                    print("========================================\n")
+
+                # The dedicated local test database can retain pending Outbox rows
+                # from an earlier interrupted run. Drain bounded batches until this
+                # test's own event is confirmed dispatched instead of assuming it is
+                # among the first 50 rows selected by created_at.
+                dispatched = 0
+                current_outbox = None
+                for _ in range(10):
+                    dispatched += await dispatcher.dispatch_once(batch_size=50)
+                    async with factory() as session:
+                        current_outbox = await session.scalar(
+                            select(OutboxEvent).where(OutboxEvent.task_id == generated_task_uuid)
+                        )
+                    assert current_outbox is not None
+                    if current_outbox.status == "dispatched":
+                        break
+                assert current_outbox is not None and current_outbox.status == "dispatched", (
+                    f"outbox_status={current_outbox.status if current_outbox else None}, "
+                    f"attempt_count={current_outbox.attempt_count if current_outbox else None}, "
+                    f"last_error={current_outbox.last_error if current_outbox else None}, "
+                    f"dispatched_events={dispatched}"
+                )
                 worker = AITaskWorker(
                     factory,
                     worker_id=f"g6-s7-4-worker-{suffix[:12]}",
@@ -1632,7 +1705,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 source_test_point_batch_id=generated_batch_uuid,
                                 actor_user_id=user_id,
                                 idempotency_key=g7_idempotency_key,
-                                generation_profile="default",
+                                generation_profile=g7_generation_profile,
                                 options={},
                             )
                             g7_batch_id = created_g7_batch.id
@@ -1723,7 +1796,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 source_test_point_batch_id=generated_batch_uuid,
                                 actor_user_id=user_id,
                                 idempotency_key=g7_idempotency_key,
-                                generation_profile="default",
+                                generation_profile=g7_generation_profile,
                                 options={},
                             )
                             assert replay_batch.id == g7_batch_id
@@ -1740,7 +1813,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=g7_idempotency_key,
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={"different": True},
                                 )
                             assert idempotency_conflict.value.status_code == 409
@@ -1765,7 +1838,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=rollback_key,
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={"rollback": True},
                                 )
                                 rollback_batch_id = rollback_batch.id
@@ -1846,7 +1919,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=concurrent_key,
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={"concurrent": True},
                                 )
                                 concurrent_results.append((batch.id, task.id))
@@ -1865,7 +1938,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=concurrent_key,
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={"concurrent": True},
                                 )
                                 concurrent_results.append((batch.id, task.id))
@@ -1913,7 +1986,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=zero_eligible_key,
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={},
                                 )
                             assert no_eligible.value.status_code == 422
@@ -1963,16 +2036,18 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     g7_api_response = await client.post(
                         g7_api_url,
                         headers={**headers, "Idempotency-Key": g7_api_key},
-                        json={},
+                        json={"generation_profile": g7_generation_profile},
                     )
-                    assert g7_api_response.status_code == 202
+                    assert g7_api_response.status_code == 202, (
+                        f"Expected 202, got {g7_api_response.status_code}: {g7_api_response.text}"
+                    )
                     g7_api_data = g7_api_response.json()["data"]
                     assert g7_api_data["resource_type"] == "test_case_generation_batch"
                     assert g7_api_data["status"] == "queued"
                     g7_api_replay = await client.post(
                         g7_api_url,
                         headers={**headers, "Idempotency-Key": g7_api_key},
-                        json={},
+                        json={"generation_profile": g7_generation_profile},
                     )
                     assert g7_api_replay.status_code == 202
                     assert (
@@ -2005,7 +2080,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         return await client.post(
                             g7_api_url,
                             headers={**headers, "Idempotency-Key": g7_api_concurrent_key},
-                            json={},
+                            json={"generation_profile": g7_generation_profile},
                         )
 
                     g7_concurrent_responses = await asyncio.gather(
@@ -2086,7 +2161,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 **headers,
                                 "Idempotency-Key": rollback_http_key,
                             },
-                            json={},
+                            json={"generation_profile": g7_generation_profile},
                         )
                     assert rollback_http_response.status_code == 500
                     rollback_http_batch_id = rollback_http_ids["batch_id"]
@@ -2157,7 +2232,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             **headers,
                             "Idempotency-Key": rollback_http_key,
                         },
-                        json={},
+                        json={"generation_profile": g7_generation_profile},
                     )
                     assert rollback_http_retry.status_code == 202
                     assert rollback_http_retry.json()["data"]["resource_id"] != str(
@@ -2405,7 +2480,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                 source_test_point_batch_id=generated_batch_uuid,
                                 actor_user_id=user_id,
                                 idempotency_key=f"g7-10b-service-g7-first-{suffix}",
-                                generation_profile="default",
+                                generation_profile=g7_generation_profile,
                                 options={"g7_10b_race": "g7-first"},
                             )
                             service_race_a_batch_id = service_race_a_batch.id
@@ -2539,7 +2614,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                                     source_test_point_batch_id=generated_batch_uuid,
                                     actor_user_id=user_id,
                                     idempotency_key=f"g7-10b-service-g6-first-{suffix}",
-                                    generation_profile="default",
+                                    generation_profile=g7_generation_profile,
                                     options={"g7_10b_race": "g6-first"},
                                 )
                                 return batch.id

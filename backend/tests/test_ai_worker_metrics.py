@@ -14,12 +14,13 @@ from app.ai_platform.worker_heartbeat import run_worker_heartbeat
 from app.core.config import Settings
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
+from db_config import get_test_database_url
 
 
 def _settings(*, metrics_token: str | None = None) -> Settings:
     return Settings(
         app_env="test",
-        database_url="postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai",
+        database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ai_metrics_token=metrics_token,
     )

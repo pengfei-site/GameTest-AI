@@ -1,3 +1,4 @@
+import { useAuthStore } from "./authStore";
 import { getAccessToken } from "./authToken";
 
 export type ApiErrorBody = {
@@ -27,49 +28,97 @@ const base = (import.meta.env.VITE_API_BASE_URL ?? "/api/v1").replace(
   /\/$/,
   "",
 );
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function refreshRequest(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const response = await fetch(`${base}/auth/refresh`, {
+          method: "POST",
+          headers: { Accept: "application/json" },
+          credentials: "include",
+        });
+        if (!response.ok) {
+          useAuthStore.getState().clear();
+          return false;
+        }
+        const payload = (await response.json()) as {
+          data?: { access_token?: string };
+        };
+        if (!payload.data?.access_token) {
+          useAuthStore.getState().clear();
+          return false;
+        }
+        useAuthStore.getState().setAccessToken(payload.data.access_token);
+        return true;
+      } catch {
+        useAuthStore.getState().clear();
+        return false;
+      }
+    })().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+export async function restoreSession(): Promise<boolean> {
+  return refreshRequest();
+}
+
+async function parseError(response: Response): Promise<ApiError> {
+  let body: ApiErrorBody | undefined;
+  try {
+    body = (await response.json()) as ApiErrorBody;
+  } catch {
+    /* Keep HTTP status for non-JSON errors. */
+  }
+  return new ApiError(
+    body?.error?.message ??
+      body?.message ??
+      body?.detail ??
+      response.statusText ??
+      "请求失败",
+    response.status,
+    body?.error?.code ?? body?.code,
+    body,
+  );
+}
 
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const headers = new Headers(init.headers);
-  headers.set("Accept", "application/json");
+  const request = async () => {
+    const headers = new Headers(init.headers);
+    headers.set("Accept", "application/json");
 
-  const token = getAccessToken();
-  if (token && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-
-  if (init.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  const response = await fetch(`${base}/${path.replace(/^\//, "")}`, {
-    ...init,
-    headers,
-    credentials: init.credentials ?? "include",
-  });
-
-  if (!response.ok) {
-    let body: ApiErrorBody | undefined;
-    try {
-      body = (await response.json()) as ApiErrorBody;
-    } catch {
-      /* Keep HTTP status for non-JSON errors. */
+    const token = getAccessToken();
+    if (token && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
     }
 
-    throw new ApiError(
-      body?.error?.message ??
-        body?.message ??
-        body?.detail ??
-        response.statusText ??
-        "请求失败",
-      response.status,
-      body?.error?.code ?? body?.code,
-      body,
-    );
+    if (init.body && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+
+    return fetch(`${base}/${path.replace(/^\//, "")}`, {
+      ...init,
+      headers,
+      credentials: init.credentials ?? "include",
+    });
+  };
+
+  let response = await request();
+  const isAuthEndpoint = /^auth\/(login|refresh|logout)$/.test(
+    path.replace(/^\//, ""),
+  );
+  if (response.status === 401 && !isAuthEndpoint && (await refreshRequest())) {
+    response = await request();
   }
 
+  if (!response.ok) throw await parseError(response);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }

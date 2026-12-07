@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "staging", "production"] = "development"
     app_name: str = "GameTest AI API"
     database_url: SecretStr
+    database_migration_role: str | None = Field(
+        default=None, min_length=1, max_length=63, pattern=r"^[a-z_][a-z0-9_]*$"
+    )
     db_pool_size: int = Field(default=5, ge=1, le=50)
     db_max_overflow: int = Field(default=10, ge=0, le=100)
     db_pool_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
@@ -24,7 +27,9 @@ class Settings(BaseSettings):
     auth_jwt_secret: SecretStr
     auth_jwt_issuer: str = "gametest-ai"
     auth_jwt_audience: str = "gametest-ai-api"
-    auth_access_token_ttl_minutes: int = Field(default=30, ge=5, le=1440)
+    auth_access_token_ttl_minutes: int = Field(default=30, ge=1, le=1440)
+    auth_refresh_token_ttl_days: int = Field(default=7, ge=1, le=90)
+    auth_cookie_secure: bool | None = None
     file_storage_local_root: Path = Path("./var/files")
     file_deleted_retention_days: int = Field(default=7, ge=1, le=3650)
     ai_secret_encryption_key: SecretStr | None = None
