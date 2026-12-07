@@ -421,12 +421,12 @@ for name, value in (
 - **本机私有环境变量：未验证**。仓库不跟踪的 .env、.env.local-e2e 及当前 PowerShell 会话变量无法从 GitHub 读取；需要在本机运行 14.4 的只输出目标信息自检，才能确认当前实际连接目标。
 - **真实连接与迁移：本次未执行**。本次没有连接、修改或迁移任何数据库，没有更改端口、凭据、角色、ACL 或数据卷；本记录属于 GitHub 配置静态审计，不是 PostgreSQL 连通性 / Migration 执行证据。
 
-**最终判断：无需统一 GitHub CI 与本地 Docker 的端口。下一项实际操作应是在用户本机运行 14.4 的无密码自检，确认当前 pytest 的 TEST_DATABASE_URL 确实指向专用 _test 数据库；在这项检查完成前，不要执行新的本地迁移或数据库写操作。**
+**最终判断：无需统一 GitHub CI 与本地 Docker 的端口。该历史章节的 14.4 自检已由后续 Dev / Test / E2E 三库设计与实施步骤承接；当前 Dev 数据库实施以第 15 节和 `backend/scripts/postgres/dev/README.md` 为准。**
 
 
 ## 15. 本地 Docker PostgreSQL Dev / Test / E2E 三库设计（2026-12-07）
 
-> **设计状态：已明确目标架构；尚未创建 Dev / Test 数据库、角色或权限，也未修改 Compose、.env 或任何数据库。** 本节是当前本地数据库拓扑的权威设计，若与本文早期历史部署记录存在冲突，以本节为准。历史 Windows PostgreSQL 不做数据迁移或清理。
+> **设计与脚本状态：目标架构已明确；Dev 专属建库 / 角色 / Owner / Runtime ACL SQL 已提交至 `backend/scripts/postgres/dev/` 并完成静态审查，但尚未在数据库执行。Dev / Test 数据库、角色和权限的实际状态以本机执行结果为准；本阶段未修改 Compose、.env 或任何数据库。** 本节是当前本地数据库拓扑的权威设计，若与本文早期历史部署记录存在冲突，以本节为准。历史 Windows PostgreSQL 不做数据迁移或清理。
 
 ### 15.1 总体拓扑
 
