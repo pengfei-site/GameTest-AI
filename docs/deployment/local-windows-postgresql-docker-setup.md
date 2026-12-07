@@ -799,3 +799,41 @@ Migrator 在连接后通过 `DATABASE_MIGRATION_ROLE=gametest_dev_owner` 显式 
 - API / Worker 在备份前已停止；本次恢复结束后没有记录到重新启动它们的操作。重新启动前仍应确认后续 E2E 工作安排。
 - Dump / Manifest 目前仍在工作站 artifacts，和 Docker named volume 处于同一主机故障域。**独立故障域副本尚未完成**；需复制到独立存储并在目标端重新校验 SHA256，不能把本机恢复 PASS 等同于灾难恢复副本已建立。
 - 本次验收只证明该 E2E 快照的结构、数据对象和 Manifest 权限状态可恢复；不代表 Dev 数据库初始化 Gate 已开放，也不构成 Dev 建库授权。
+
+
+## 21. E2E 备份独立物理磁盘副本验收（2026-12-08）
+
+### 21.1 故障域核对
+
+本机通过 Windows 物理磁盘与分区映射核对 Docker Desktop WSL 数据盘和备份目标：
+
+| 盘符 / 路径 | 物理设备 | 用途 |
+|---|---|---|
+| C: | Disk 0 — YMTC YMSS2CB08D25MC（NVMe） | Windows 与 Docker Desktop WSL 数据 |
+| D: | Disk 0 — YMTC YMSS2CB08D25MC（NVMe） | 项目工作目录 / 数据 |
+| E: | Disk 1 — WD Elements SE SSD（USB） | E2E 独立备份副本 |
+
+Docker Desktop WSL 数据文件位于 `C:\Users\55169\AppData\Local\Docker\wsl\disk\docker_data.vhdx`；其所在 C: 分区与 E: 分属不同物理磁盘。因此 E: 副本跨越了当前 Docker 数据所在物理设备的故障域。
+
+该副本属于**独立物理设备副本**，但 USB 设备仍位于同一地点；它不是异地 / 离线 / 不可变备份，也不覆盖火灾、盗窃、勒索软件或同地点灾害风险。
+
+### 21.2 副本与 SHA256 验收
+
+- 源目录：`artifacts/postgres-e2e/backups`
+- 目标设备：`WD Elements SE SSD（USB，Disk 1）`
+- 目标目录：`E:\GameTest-AI-Backups\PostgreSQL-E2E\2026-12-08`
+- 备份批次：`gametest_ai_e2e-20261208-001531`
+- 复制内容：custom dump、dump SHA256 sidecar、ACL Manifest、Manifest SHA256 sidecar、TOC、ACL SQL evidence，共 6 个文件。
+- 操作者执行源盘 / 目标盘逐文件 SHA256 比较，6 / 6 全部匹配。
+- 目标端校验收据：`COPY-SHA256-VERIFICATION.txt`。
+- 终端验收标记：`BACKUP_COPY_SHA256_PASS`。
+
+**结果：PASS。** 本机隔离恢复与独立物理磁盘副本校验均已完成。原始 artifacts、USB 副本、恢复数据库和 PostgreSQL named volume 均保留；没有执行覆盖、删除或卷清理操作。
+
+### 21.3 当前保护边界
+
+- API / Worker 仍保持停止；除非后续明确安排，不要擅自启动。
+- 不删除源备份、USB 副本、恢复数据库或 Docker named volume。
+- 不执行 `docker compose down -v`、`docker volume prune`。
+- USB 盘应安全弹出并妥善保管；再次使用副本前重新校验 SHA256。
+- 后续可补充真正异地或云端独立账户 / 不可变存储副本；在完成前不得宣称异地灾备已完成。
