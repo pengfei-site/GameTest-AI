@@ -2,7 +2,7 @@
 param(
     [string]$Container = "gametest-ai-local-e2e-postgres-1",
     [string]$Database = "gametest_ai_e2e",
-    [string]$DbUser = "gametest_e2e",
+    [string]$DbUser = "gametest_admin",
     [string]$OutputDirectory = ".\artifacts\postgres-e2e\backups"
 )
 
