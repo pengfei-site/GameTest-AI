@@ -285,18 +285,20 @@ SELECT version_num FROM public.alembic_version;
 \echo
 \echo '=== 21 OBJECT OWNERSHIP DEPENDENCIES FOR MIGRATION ROLES ==='
 SELECT pg_get_userbyid(sd.refobjid) AS referenced_role,
+       CASE WHEN sd.dbid=0 THEN '<SHARED>'
+            ELSE COALESCE(d.datname,'<UNKNOWN DATABASE>') END AS dependency_database,
        sd.classid::regclass AS dependent_catalog,
        sd.objid,
        sd.objsubid,
        sd.deptype,
        sd.dbid
 FROM pg_shdepend sd
-WHERE sd.dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
-  AND sd.refclassid='pg_authid'::regclass
+LEFT JOIN pg_database d ON d.oid=sd.dbid
+WHERE sd.refclassid='pg_authid'::regclass
   AND sd.refobjid IN (
     SELECT oid FROM pg_roles
     WHERE rolname IN ('gametest_e2e','gametest_e2e_owner','gametest_e2e_migrator')
   )
-ORDER BY referenced_role,dependent_catalog::text,sd.objid,sd.objsubid;
+ORDER BY referenced_role,dependency_database,dependent_catalog::text,sd.objid,sd.objsubid;
 
 ROLLBACK;
