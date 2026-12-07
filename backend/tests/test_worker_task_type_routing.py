@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import select
 
 from app.ai_platform.models import (
     AIModelConfig,
@@ -15,7 +15,6 @@ from app.ai_platform.models import (
     AITask,
     AITaskAttempt,
     AITaskEvent,
-    IdempotencyRecord,
     OutboxEvent,
     PromptTemplate,
     PromptVersion,
