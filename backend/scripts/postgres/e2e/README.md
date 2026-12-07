@@ -120,6 +120,19 @@ INFO:__main__:AI worker process started
 
 The API Runtime acceptance remains PASS as recorded above. The next gate is a real SQLAlchemy connection probe executed inside the Worker container using the Worker's own settings, followed by evidence-based heartbeat/dispatcher/listener/runtime checks. Do not mark Worker acceptance PASS based on container state or this single log line.
 
+#### Worker Runtime database identity — PASS (2026-12-07)
+
+The operator executed the same SQLAlchemy probe inside the Worker container, using `get_settings()` and the application's `create_engine()`. The result was:
+
+```text
+WORKER_RUNTIME_DB_IDENTITY: {'session_user': 'gametest_e2e', 'current_user': 'gametest_e2e', 'current_database': 'gametest_ai_e2e', 'users_count': 1}
+WORKER_RELATED_TABLES: ['ai_task_attempts', 'ai_task_events', 'ai_tasks', 'ai_worker_heartbeats', 'outbox_events']
+```
+
+**Result: Worker Runtime database identity PASS.** The Worker's configured SQLAlchemy connection authenticates as the replacement Runtime role `gametest_e2e` and can query `public.users`. The related-table inventory confirms the expected heartbeat, task, attempt, event, and outbox tables are visible in the schema.
+
+A subsequent `docker compose ... logs --since 2m worker` returned only `INFO:__main__:AI worker process started`. This is not a failure by itself: the process code starts its long-running components without emitting a success log for each component. It also does not prove that heartbeat persistence, the dedicated PostgreSQL LISTEN connection, or dispatcher polling is healthy. Those require direct database observations.
+
 ## Current local execution commands (Windows PowerShell)
 
 The Compose `runtime-acl` acceptance has run. The operator stopped API and Worker, then ran:
