@@ -156,6 +156,32 @@ Evidence interpretation:
 
 **Status: Worker heartbeat and notification database session observed; end-to-end Worker runtime acceptance remains partially open.** A second heartbeat observation is required to establish that `last_seen_at` advances while the process remains running. The listener's active PostgreSQL session is present, but channel registration and per-runtime polling still need stronger evidence. Do not label all Worker components fully accepted from these aggregate counts alone.
 
+#### Worker heartbeat periodic-refresh verification (2026-12-07)
+
+The operator queried the same Worker heartbeat twice on one SQLAlchemy connection, with a 15-second PostgreSQL sleep between observations:
+
+```text
+HEARTBEAT_OBSERVATION_1:
+worker_id=local-provider-e2e-worker
+status=active
+last_seen_at=2026-12-07T10:37:17.183072+00:00
+stopped_at=NULL
+seconds_since_last_seen=8
+
+HEARTBEAT_OBSERVATION_2:
+worker_id=local-provider-e2e-worker
+status=active
+last_seen_at=2026-12-07T10:37:37.199272+00:00
+stopped_at=NULL
+seconds_since_last_seen=-12
+```
+
+The persisted `last_seen_at` advanced by approximately 20.016 seconds while the Worker remained `active` and `stopped_at` remained NULL. **Periodic heartbeat refresh: PASS.**
+
+The negative second observation age is an artifact of PostgreSQL's `now()` semantics: `now()` is fixed at the start of the current transaction. Both observations were made in the same transaction around a 15-second sleep, while the Worker independently updated `last_seen_at`; therefore the second timestamp can be later than that transaction's fixed `now()`. This is not a future-dated heartbeat or a Worker clock error. For a live age measurement after a delay within the same transaction, use `clock_timestamp()` (or start a new transaction) rather than `now()`.
+
+Combined with the prior active heartbeat row and listener session observation, this closes the periodic process-heartbeat check. It does not by itself close per-task-type runtime polling or a newly executed Outbox dispatch smoke test.
+
 ## Current local execution commands (Windows PowerShell)
 
 The Compose `runtime-acl` acceptance has run. The operator stopped API and Worker, then ran:
