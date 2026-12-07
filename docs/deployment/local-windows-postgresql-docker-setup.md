@@ -112,7 +112,7 @@ E2E 数据库与本机 PostgreSQL 的连接参数不同：
 | 宿主机端口 | `5432` | `55432` |
 | 容器内部端口 | 不适用 | `5432` |
 | Database | `gametest_ai` | `gametest_ai_e2e` |
-| User | `f` | `gametest_e2e` |
+| User | `f` | `gametest_e2e`（应用 Runtime） |
 | 数据存储 | 本机 PostgreSQL 数据目录 | Docker named volume `gametest-ai-local-e2e-pgdata` |
 
 连接地址要根据执行位置区分：
@@ -122,7 +122,7 @@ E2E 数据库与本机 PostgreSQL 的连接参数不同：
 
 容器内不能把宿主机映射端口 `55432` 当作 PostgreSQL 服务端口使用，也不要在容器内部用 `127.0.0.1` 连接另一个容器。
 
-E2E Compose 服务依赖 PostgreSQL 健康检查和迁移完成后再启动 API / Worker。具体依赖配置以仓库中的 Compose 文件为准。
+E2E 使用独立身份：Bootstrap `postgres`（仅初始化/受控管理，完成隔离后 NOLOGIN）、`gametest_admin`（恢复与维护）、`gametest_e2e_owner`（NOLOGIN 对象 Owner）、`gametest_e2e_migrator`（Alembic 登录，SET ROLE 到 Owner）和 `gametest_e2e`（API / Worker Runtime）。E2E Compose 服务按 PostgreSQL → Migrator 执行 Alembic → Runtime ACL / Bootstrap NOLOGIN 锁定与目录验证 → API / Worker 的顺序启动。现有命名卷不会重新执行 init 脚本；不要为应用角色调整删除或重建现有卷。具体配置以仓库 Compose 文件和 E2E README 为准。
 
 ## 6. E2E 环境变量与敏感信息
 
