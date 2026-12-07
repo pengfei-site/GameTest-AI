@@ -22,22 +22,21 @@ GRANT CONNECT ON DATABASE gametest_ai_e2e TO gametest_e2e, gametest_e2e_migrator
 
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM PUBLIC;
 REVOKE ALL PRIVILEGES ON SCHEMA public
-  FROM gametest_e2e, gametest_e2e_migrator;
+  FROM postgres, gametest_e2e, gametest_e2e_migrator;
 GRANT USAGE ON SCHEMA public TO gametest_e2e, gametest_e2e_migrator;
 
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
 
--- Remove ACL entries inherited by the renamed bootstrap identity, then normalize Runtime/Migrator grants.
--- before applying the exact Runtime matrix. This prevents stale grants from
--- surviving a rerun or an imperfect baseline.
+-- Remove ACL entries inherited by the renamed bootstrap identity, then
+-- normalize Runtime/Migrator grants before applying the exact Runtime matrix.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public
-  FROM gametest_e2e, gametest_e2e_migrator;
+  FROM postgres, gametest_e2e, gametest_e2e_migrator;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public
-  FROM gametest_e2e, gametest_e2e_migrator;
+  FROM postgres, gametest_e2e, gametest_e2e_migrator;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public
-  FROM gametest_e2e, gametest_e2e_migrator;
+  FROM postgres, gametest_e2e, gametest_e2e_migrator;
 
 GRANT SELECT ON TABLE
   public.users, public.roles, public.permissions, public.role_permissions,
