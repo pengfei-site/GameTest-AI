@@ -298,6 +298,6 @@ WHERE sd.refclassid='pg_authid'::regclass
     SELECT oid FROM pg_roles
     WHERE rolname IN ('gametest_e2e','gametest_e2e_owner','gametest_e2e_migrator')
   )
-ORDER BY referenced_role,dependency_database,dependent_catalog::text,sd.objid,sd.objsubid;
+ORDER BY referenced_role,dependency_database,sd.classid::regclass::text,sd.objid,sd.objsubid;
 
 ROLLBACK;
