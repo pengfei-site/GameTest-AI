@@ -16,9 +16,13 @@ BEGIN
 END $$;
 
 REVOKE ALL PRIVILEGES ON DATABASE gametest_ai_e2e FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON DATABASE gametest_ai_e2e
+  FROM gametest_e2e, gametest_e2e_migrator;
 GRANT CONNECT ON DATABASE gametest_ai_e2e TO gametest_e2e, gametest_e2e_migrator;
 
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON SCHEMA public
+  FROM gametest_e2e, gametest_e2e_migrator;
 GRANT USAGE ON SCHEMA public TO gametest_e2e, gametest_e2e_migrator;
 
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC;
