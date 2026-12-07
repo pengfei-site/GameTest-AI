@@ -12,9 +12,9 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_roles
-    WHERE rolname='postgres' AND rolsuper AND rolcanlogin
+    WHERE rolname='postgres' AND rolsuper
   ) THEN
-    RAISE EXCEPTION 'Expected bootstrap superuser postgres with LOGIN before lock';
+    RAISE EXCEPTION 'Expected protected bootstrap superuser postgres';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_roles
@@ -33,6 +33,7 @@ BEGIN
   END IF;
 END $$;
 
+-- Idempotent: repeated local Compose starts may encounter an already-locked bootstrap role.
 ALTER ROLE postgres NOLOGIN;
 
 SELECT rolname,rolsuper,rolcreatedb,rolcreaterole,rolcanlogin,
