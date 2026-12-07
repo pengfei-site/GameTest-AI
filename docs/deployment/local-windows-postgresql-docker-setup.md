@@ -575,7 +575,7 @@ Migrator 在连接后通过 `DATABASE_MIGRATION_ROLE=gametest_dev_owner` 显式 
 
 当前 E2E 采用显式逐表授权和目录断言。Dev 应保持同样的 fail-closed 原则：
 
-1. 首次 fresh migration 完成后，再应用 Dev Runtime 逐表 ACL。
+1. 在首次 fresh migration **之前**，先为 `gametest_dev_owner` 配置函数默认权限（撤销 PUBLIC EXECUTE），避免迁移新建函数时短暂留下 PUBLIC 执行权；随后由 Migrator 执行 fresh migration。迁移完成后，再撤销现存函数的 PUBLIC EXECUTE 并应用 Dev Runtime 逐表 ACL。
 2. 不给未来所有新表设置宽泛的默认 DML 授权；新增表默认不向 Runtime 开放。
 3. 每次引入新表或改变表访问方式时，必须审查 API / Worker 使用点，更新 ACL allowlist、验证断言和本节文档。
 4. 每次迁移后运行 ACL drift 检查；新表未纳入 allowlist 时，Runtime 应默认无权限，验证应明确报告待审查对象。
