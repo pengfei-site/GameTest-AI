@@ -266,9 +266,7 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
                     ):
                         return
                     if asyncio.get_running_loop().time() >= deadline:
-                        raise AssertionError(
-                            f"Worker tasks did not reach succeeded: {statuses}"
-                        )
+                        raise AssertionError(f"Worker tasks did not reach succeeded: {statuses}")
                     await asyncio.sleep(0.05)
 
             # The executor completion signal is set before _process() persists
