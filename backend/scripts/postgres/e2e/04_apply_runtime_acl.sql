@@ -51,12 +51,11 @@ TO gametest_e2e;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.idempotency_records TO gametest_e2e;
 
--- Future objects created as Owner must not grant default access to PUBLIC.
-ALTER DEFAULT PRIVILEGES FOR ROLE gametest_e2e_owner IN SCHEMA public
-  REVOKE ALL ON TABLES FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES FOR ROLE gametest_e2e_owner IN SCHEMA public
-  REVOKE ALL ON SEQUENCES FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES FOR ROLE gametest_e2e_owner IN SCHEMA public
+-- PostgreSQL's default function EXECUTE is global. A per-schema REVOKE
+-- cannot subtract a global default privilege, so revoke it globally for Owner.
+-- Tables and sequences have no PUBLIC privileges by PostgreSQL default;
+-- avoid creating redundant per-schema default-ACL entries for them.
+ALTER DEFAULT PRIVILEGES FOR ROLE gametest_e2e_owner
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
 -- Assertions use explicit ACL entries, not has_table_privilege().
