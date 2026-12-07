@@ -44,6 +44,23 @@ Get-Content -Raw .\backend\scripts\postgres\e2e\00_capture_baseline.sql |
 
 The capture script starts a READ ONLY transaction and rolls it back. It inventories database/schema/object ACLs with grantors, role attributes and memberships, role/database settings, default privileges, object ownership, relation/function definitions, triggers, constraints, indexes, and the Alembic revision. It intentionally excludes password hashes and secrets. Keep the evidence file access-controlled and do not commit it to Git.
 
+## One-command read-only preflight (Windows PowerShell)
+
+From the repository root, first ensure Docker reports the existing E2E PostgreSQL container as running and that non-interactive psql -w authentication is already configured inside the container for both logins. The runner deliberately uses -w: it fails instead of prompting or hanging, and it never accepts a password on the command line.
+
+```powershell
+.\backend\scripts\postgres\e2e\run_readonly_preflight.ps1
+```
+
+The runner performs only these steps:
+
+1. Confirms the named container exists and is running.
+2. Runs 00_preflight.sql using the configured preflight login.
+3. Runs 00_capture_baseline.sql using gametest_admin.
+4. Saves separate timestamped output files under artifacts/postgres-e2e.
+
+It stops on the first failure and preserves the output collected for the failed step. It does not create roles, change passwords, alter ACLs/ownership, run Alembic, or write application data. Do not commit the evidence directory; it may contain sensitive schema and infrastructure metadata. If the runner fails because psql -w cannot authenticate, stop and configure the approved local authentication mechanism before retrying; do not weaken PostgreSQL authentication or place secrets in this repository.
+
 ## Static SQL audit gate
 
 The current repository pass checks every forward and rollback script for dollar-quoted PL/pgSQL block delimiter balance, transaction boundaries, connection-database guards, and the documented execution order. This review found malformed dollar-quote terminators in the baseline capture, ACL verification, and database-owner rollback scripts; those delimiters have been corrected and re-fetched from the branch.
