@@ -113,7 +113,10 @@ try {
     # if this differs from the source database's recorded ACL state.
     $databaseAclSql = @'
 REVOKE ALL PRIVILEGES ON DATABASE "__RESTORE_DB__" FROM PUBLIC, postgres, gametest_e2e, gametest_e2e_migrator;
+-- Match the source ACL grantor: database owner, not the cluster superuser.
+SET ROLE gametest_e2e_owner;
 GRANT CONNECT ON DATABASE "__RESTORE_DB__" TO gametest_e2e, gametest_e2e_migrator;
+RESET ROLE;
 '@
     $databaseAclSql = $databaseAclSql.Replace("__RESTORE_DB__",$RestoreDatabase)
     $databaseAclSql | & docker exec -i $Container psql -X -w -U $DbUser -d postgres -v ON_ERROR_STOP=1
