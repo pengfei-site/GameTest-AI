@@ -1311,6 +1311,10 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     factory,
                     PostgresNotifyPublisher(factory),
                     result_writer=result_writer,
+                    # Keep this integration test's real dispatcher exercise inside
+                    # its own tenant; unrelated tenants' historical Outbox backlog
+                    # must not consume this test's dispatch budget.
+                    organization_id=organization_id,
                 )
                 # Capture the real queue position before dispatch without mutating the database.
                 async with factory() as session:
@@ -1330,18 +1334,24 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             & (OutboxEvent.lease_until <= diagnostic_now)
                         )
                     )
+                    tenant_filter = OutboxEvent.organization_id == organization_id
                     status_counts = (
                         await session.execute(
-                            select(OutboxEvent.status, func.count()).group_by(OutboxEvent.status)
+                            select(OutboxEvent.status, func.count())
+                            .where(tenant_filter)
+                            .group_by(OutboxEvent.status)
                         )
                     ).all()
                     eligible_count = await session.scalar(
-                        select(func.count()).select_from(OutboxEvent).where(eligible_filter)
+                        select(func.count())
+                        .select_from(OutboxEvent)
+                        .where(tenant_filter, eligible_filter)
                     )
                     earlier_count = await session.scalar(
                         select(func.count())
                         .select_from(OutboxEvent)
                         .where(
+                            tenant_filter,
                             eligible_filter,
                             (
                                 (OutboxEvent.next_attempt_at < target_outbox.next_attempt_at)
@@ -1364,14 +1374,19 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     print("eligible_events_before_target:", earlier_count)
                     print("========================================\n")
 
-                # The dedicated local test database can retain pending Outbox rows
-                # from an earlier interrupted run. Drain bounded batches until this
-                # test's own event is confirmed dispatched instead of assuming it is
-                # among the first 50 rows selected by created_at.
+                # Dispatch only this tenant's events. Size the bounded drain from
+                # the number of eligible tenant events ordered before the target event,
+                # rather than using a fixed number of rounds that can be exhausted by
+                # unrelated historical backlog.
+                batch_size = 50
+                max_dispatch_rounds = max(
+                    1,
+                    ((int(earlier_count or 0) + 1 + batch_size - 1) // batch_size) + 2,
+                )
                 dispatched = 0
                 current_outbox = None
-                for _ in range(10):
-                    dispatched += await dispatcher.dispatch_once(batch_size=50)
+                for _ in range(max_dispatch_rounds):
+                    dispatched += await dispatcher.dispatch_once(batch_size=batch_size)
                     async with factory() as session:
                         current_outbox = await session.scalar(
                             select(OutboxEvent).where(OutboxEvent.task_id == generated_task_uuid)
