@@ -30,7 +30,7 @@ BEGIN
   LOOP
     EXECUTE format('ALTER FUNCTION %s OWNER TO gametest_e2e',r.sig);
   END LOOP;
-END $;
+END $$;
 
 -- Enum/range/multirange and domain types are independent schema objects;
 -- ALTER TABLE does not restore their owners. Return any such types still
@@ -53,7 +53,7 @@ BEGIN
       EXECUTE format('ALTER TYPE public.%I OWNER TO gametest_e2e',r.typname);
     END IF;
   END LOOP;
-END $;
+END $$;
 
 REVOKE CREATE ON SCHEMA public FROM gametest_e2e;
 -- Baseline inventory recorded before migration: public was owned by pg_database_owner.
