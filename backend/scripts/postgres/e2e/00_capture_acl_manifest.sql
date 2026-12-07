@@ -1,4 +1,5 @@
 \set ON_ERROR_STOP on
+\set QUIET on
 \pset pager off
 \pset format unaligned
 \pset tuples_only on
@@ -111,7 +112,7 @@ SELECT jsonb_pretty(jsonb_build_object(
         ) ORDER BY a.grantee, a.privilege_type, a.grantor, a.is_grantable)
         FROM aclexplode(COALESCE(
           c.relacl,
-          acldefault(CASE WHEN c.relkind='S' THEN 'S' ELSE 'r' END, c.relowner)
+          acldefault((CASE WHEN c.relkind='S' THEN 'S' ELSE 'r' END)::"char", c.relowner)
         )) a
       ), '[]'::jsonb) END
     ) ORDER BY c.relkind, c.relname)
