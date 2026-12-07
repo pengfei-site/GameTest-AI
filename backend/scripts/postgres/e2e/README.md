@@ -209,6 +209,17 @@ The CI fixture now starts with the same identity shape as the existing local clu
 
 This run directly exercises the same old-name-to-postgres rename that the local operator will perform; it is stronger evidence than the earlier CI fixture that began with a role already named postgres. A prior attempt failed only because the new rollback password-verifier guard had a malformed dollar-quote terminator; the delimiter was corrected, and this complete run passed.
 
+### Final forward-order CI acceptance — PASS (2026-12-07)
+
+The final run verifies both independent login paths **before** locking the bootstrap login, then verifies the final NOLOGIN catalog state:
+
+- Workflow run: [47785800670](https://github.com/pengfei-site/GameTest-AI/actions/runs/47785800670)
+- Tested commit: ecc1f5eeed7e7a9124dce792ba08d625c6d2fd26
+- Result: **success**. Actual gametest_e2e → postgres bootstrap rename, replacement Runtime creation, Migrator Owner membership, ACL application, Migrator SET ROLE and Alembic smoke, fresh Runtime login, bootstrap NOLOGIN lock, final catalog assertions, full rollback, and Compose/init-script validation all passed.
+- Evidence artifact: postgres-16.16-e2e-role-isolation-47785800670 (artifact ID 16043468695; 33,689 bytes; SHA-256 4f1df30fc2ebe492968f9e2d52a9107d453124091b9656244ca09f58ec2df5fc; retained through 2026-12-21).
+
+This is the current PostgreSQL role-isolation acceptance reference. Local execution remains a separate operator-controlled action; CI does not modify the local Docker volume.
+
 ## Operator backup capture and restore gate
 
 Because the operator confirmed that no backup currently exists, the first local action is backup capture only. The helper `create_verified_backup.ps1`:
