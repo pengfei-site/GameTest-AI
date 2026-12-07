@@ -61,3 +61,6 @@
 - 新备份与 ACL Manifest 是本机文件；不要提交 dump、manifest、TOC 或任何包含项目数据的本地证据文件。
 - 备份完成后应将 dump、manifest、两个 SHA256 文件复制到独立故障域的受控存储，并在目标位置重新校验 SHA256。当前本机 Docker volume 与工作站磁盘仍不构成独立灾难恢复副本。
 - `-ConfirmQuiesced` 是操作者对停写状态的确认；脚本还会检查数据库 client sessions。它不会替代对外部写入方的运维确认。
+
+
+CI 的 `postgres-e2e-role-isolation.yml` 现在也会在隔离 PostgreSQL 16.16 实例中执行 custom archive + ACL Manifest 的备份恢复 round-trip，并逐字节比较规范化 JSON Manifest。该 workflow 已纳入 `refactor/v2.0.0-architecture` push trigger；本地实际备份仍须等待停写 Gate。
