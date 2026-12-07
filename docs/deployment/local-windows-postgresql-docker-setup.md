@@ -303,3 +303,49 @@ PR-05 Compose 环境的停止命令和清理边界以 E2E 文档为准。
 4. 容器内部通过 Compose 服务名访问 PostgreSQL，不使用宿主机映射端口。
 5. 不随意删除 Docker named volume。
 6. 环境启动失败时先检查服务状态、日志和网络依赖，不通过删除数据卷或绕过迁移来解决问题。
+
+
+## 13. Docker PostgreSQL 角色隔离设计（E2E 迁移准备）
+
+> 状态：设计与只读盘点已完成；角色创建、对象所有权迁移、ACL 变更和应用连接切换均**尚未执行**。本节不得作为已完成部署记录。
+
+### 13.1 当前 E2E 数据库基线
+
+- Docker PostgreSQL：`gametest-ai-local-e2e-postgres-1`，PostgreSQL 16.16。
+- 数据库：`gametest_ai_e2e`；现有登录角色：`gametest_e2e`。
+- 数据库包含 34 张业务表和 `alembic_version`，当前 revision 为 `0016_auth_refresh_sessions`。
+- 已盘点 11 个 public trigger functions、13 个启用的业务 Trigger、75 条已验证外键；无 Sequence。
+- 旧 `gametest_e2e` 当前是 SUPERUSER / CREATEDB / CREATEROLE / LOGIN。迁移前不得直接降权或删除。
+- 现有有效 ACL：数据库 PUBLIC 有 CONNECT、TEMPORARY；public Schema 的 PUBLIC 有 USAGE；表没有 PUBLIC 表级权限；11 个函数均对 PUBLIC 开放 EXECUTE。
+
+### 13.2 目标角色分层
+
+每个数据库使用独立角色组：
+
+| 环境 | NOLOGIN Owner | LOGIN Migrator | LOGIN Runtime |
+|---|---|---|---|
+| Dev | `gametest_dev_owner` | `gametest_dev_migrator` | `gametest_dev` |
+| Test | `gametest_test_owner` | `gametest_test_migrator` | `gametest_test` |
+| E2E | `gametest_e2e_owner` | `gametest_e2e_migrator` | `gametest_e2e`（现有账号，待安全迁移后降权） |
+
+`gametest_admin` 是集群管理身份；Owner 不允许 LOGIN。Migrator 通过显式成员关系获得 `SET ROLE` 能力，不继承 Owner 权限；Runtime 不得拥有数据库、Schema、表或函数对象，也不得创建角色或数据库。API 与 Worker 共用该环境 Runtime 身份。
+
+### 13.3 数据库隔离
+
+目标为三个独立数据库：`gametest_ai`（Dev）、`gametest_ai_test`（Test）、`gametest_ai_e2e`（现有 E2E）。`gametest_ai_docker_test` 属于 CI Docker Worker 测试用途，不自动纳入本机三库计划。Windows 本机 PostgreSQL 保持独立，不在本次迁移范围内。
+
+### 13.4 E2E 迁移顺序与保护
+
+1. 先备份并验证备份可读；停止所有 E2E 写入客户端；确认管理员可独立登录。
+2. 创建并校验 Owner、Migrator 角色及受控成员关系。
+3. 在维护数据库单独转移 E2E Database Owner；再在 E2E 数据库事务中迁移 public Schema、35 张表（含 Alembic 表）和 11 个函数的 Owner。
+4. 对比表结构、函数定义、Trigger 定义/启用状态、外键和 Alembic revision。
+5. 收紧 PUBLIC Database / Schema / Table / Function ACL，并按逐表矩阵授予 Runtime。
+6. 以非超级用户验证 Migrator `SET ROLE`、Runtime 正反向权限；最后才降级旧 `gametest_e2e` 超级用户属性。
+7. API / Worker 改用 Runtime 凭据，完成启动和 E2E 验收后再记录实施完成。
+
+**数据保护：**不得执行 `docker compose down -v`、`docker volume prune` 或任何删除 E2E named volume 的操作。不得重建或清空 `gametest_ai_e2e`，不得改写现有 Alembic 历史。
+
+### 13.5 当前状态
+
+本次只读 ACL 盘点已完成；函数 ACL 查询确认 11 个函数均有 PUBLIC EXECUTE。角色初始化 SQL、E2E 迁移/回滚 SQL 仍处于待审查设计阶段。未创建角色、未更改 ACL、未迁移对象 Owner、未修改 Compose 凭据。后续实施每完成一个阶段，应立即更新本节状态和对应验收证据。
