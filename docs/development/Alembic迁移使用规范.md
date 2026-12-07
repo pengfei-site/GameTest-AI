@@ -13,9 +13,9 @@
 当前仅包含空 foundation revision，不包含业务表 migration。
 
 
-## Migrator / Owner 角色执行规范（待实施）
+## Migrator / Owner 角色执行规范（已实现）
 
-> 状态：规范设计已形成；`alembic/env.py` 尚未实现受控 `SET ROLE`，当前数据库也尚未完成角色初始化。
+> 状态：`alembic/env.py` 已支持可选 `DATABASE_MIGRATION_ROLE`；设置后在迁移连接上执行 `SET ROLE`，迁移完成/失败清理时执行 `RESET ROLE`。PostgreSQL 16.16 CI 已通过 Migrator 登录 + Owner 切换的 Alembic no-op migration 冒烟测试。离线 SQL 输出路径仍需独立验证。
 
 ### 1. 身份边界
 
@@ -26,7 +26,7 @@
 
 ### 2. 迁移实现要求
 
-后续修改 `backend/alembic/env.py` 前必须分别验证 async online、offline SQL 生成、transactional DDL 与失败回滚路径。`SET ROLE` 必须在 migration DDL 执行前、同一数据库连接和事务上下文中生效；连接结束或迁移完成后恢复角色上下文。不得在 API lifespan 自动执行 `alembic upgrade head`。
+现有实现通过 `DATABASE_MIGRATION_ROLE` 配置 Owner 角色名（例如 E2E 的 `gametest_e2e_owner`），角色名由 Settings 限制为安全的 PostgreSQL 标识符。Online 模式先执行并提交 `SET ROLE`，再由 Alembic 管理迁移事务，结束后 `RESET ROLE`；失败时先回滚未完成事务再清理角色上下文。Offline 模式会将 `SET ROLE` 写入生成的 SQL，但仍需独立验证生成结果。不得在 API lifespan 自动执行 `alembic upgrade head`。
 
 迁移需覆盖初始数据 DML：现有 Migration 除 DDL 外还包含 RBAC 等初始化/调整数据的 INSERT / UPDATE / DELETE，因此 Owner 权限不能只按 DDL 设计。Migration 中创建的 Trigger Function 必须在 Owner 身份下创建，避免函数 Owner 留在 Migrator。
 
@@ -40,4 +40,4 @@
 
 ### 4. 当前 E2E 基线
 
-现有 Docker E2E 数据库 revision 为 `0016_auth_refresh_sessions`。迁移前必须备份并验证备份，停止 E2E 写入客户端，先迁移 Database / Schema / 表 / 函数 Owner，再调整 ACL。不得重写已应用的 0001–0016 Migration；权限隔离应采用独立运维 SQL 或后续明确的部署迁移策略，并保留回滚路径。
+现有 Docker E2E 数据库 revision 为 `0016_auth_refresh_sessions`。迁移前必须备份并验证备份，停止 E2E 写入客户端，先迁移 Database / Schema / 表 / 函数 Owner，再调整 ACL。E2E Bootstrap Superuser 不能被降权，目标是将原角色改名为 `postgres` 并在替代 Runtime 验收后设置 NOLOGIN，再创建新的 `gametest_e2e` Runtime。不得重写已应用的 0001–0016 Migration；权限隔离采用独立运维 SQL，并保留回滚路径。
