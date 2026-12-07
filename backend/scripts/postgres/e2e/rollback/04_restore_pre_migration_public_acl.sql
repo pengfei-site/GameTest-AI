@@ -37,8 +37,11 @@ REVOKE CONNECT, TEMPORARY, CREATE ON DATABASE gametest_ai_e2e FROM gametest_e2e_
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM gametest_e2e;
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM gametest_e2e_migrator;
 
--- Restore default function execution to PostgreSQL's pre-migration default.
-ALTER DEFAULT PRIVILEGES FOR ROLE gametest_e2e_owner IN SCHEMA public
+-- Restore the effective pre-migration default: newly created functions
+-- receive PUBLIC EXECUTE by default. This creates an explicit default-ACL
+-- entry for the new Owner role; it is behaviorally equivalent to PostgreSQL's
+-- built-in default, though not catalog-identical to having no pg_default_acl row.
+ALTER DEFAULT PRIVILEGES FOR ROLE gametest_e2e_owner
   GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
 
 COMMIT;
