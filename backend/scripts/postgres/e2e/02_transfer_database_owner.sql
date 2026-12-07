@@ -11,8 +11,8 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gametest_e2e_owner' AND NOT rolcanlogin AND NOT rolsuper) THEN
     RAISE EXCEPTION 'gametest_e2e_owner missing or unsafe';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_database WHERE datname='gametest_ai_e2e' AND pg_get_userbyid(datdba)='gametest_e2e') THEN
-    RAISE EXCEPTION 'Unexpected current database owner; refusing transfer';
+  IF NOT EXISTS (SELECT 1 FROM pg_database WHERE datname='gametest_ai_e2e' AND pg_get_userbyid(datdba)='postgres') THEN
+    RAISE EXCEPTION 'Expected bootstrap database owner postgres; refusing transfer';
   END IF;
 END $$;
 
