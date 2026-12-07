@@ -208,6 +208,7 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
             dispatcher = OutboxDispatcher(
                 factory,
                 PostgresNotifyPublisher(factory),
+                organization_id=organization_id,
             )
             dispatched_count = await dispatcher.dispatch_once(batch_size=len(TASK_TYPES))
             assert dispatched_count == len(TASK_TYPES)
