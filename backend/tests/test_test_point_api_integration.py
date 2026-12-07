@@ -2992,8 +2992,83 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             factory,
             PostgresNotifyPublisher(factory),
             result_writer=g7_writer,
+            organization_id=organization_id,
         )
-        assert await g7_dispatcher.dispatch_once(batch_size=100) >= 1
+        # The G7 task shares this integration test's persistent PostgreSQL
+        # database. Restrict dispatch to this tenant and drain a bounded number
+        # of batches based on eligible events ordered before this task's Outbox row.
+        async with factory() as session:
+            g7_outbox_before_dispatch = await session.scalar(
+                select(OutboxEvent).where(OutboxEvent.task_id == g7_task_id)
+            )
+            assert g7_outbox_before_dispatch is not None
+            g7_now = datetime.now(UTC)
+            g7_eligible_filter = (
+                (OutboxEvent.attempt_count < g7_dispatcher.max_attempts)
+                & (
+                    (
+                        (OutboxEvent.status == "pending")
+                        & (OutboxEvent.next_attempt_at <= g7_now)
+                    )
+                    | (
+                        (OutboxEvent.status == "dispatching")
+                        & (OutboxEvent.lease_until.is_not(None))
+                        & (OutboxEvent.lease_until <= g7_now)
+                    )
+                )
+            )
+            g7_earlier_count = await session.scalar(
+                select(func.count())
+                .select_from(OutboxEvent)
+                .where(
+                    OutboxEvent.organization_id == organization_id,
+                    g7_eligible_filter,
+                    (
+                        (
+                            OutboxEvent.next_attempt_at
+                            < g7_outbox_before_dispatch.next_attempt_at
+                        )
+                        | (
+                            (
+                                OutboxEvent.next_attempt_at
+                                == g7_outbox_before_dispatch.next_attempt_at
+                            )
+                            & (
+                                OutboxEvent.created_at
+                                < g7_outbox_before_dispatch.created_at
+                            )
+                        )
+                    ),
+                )
+            )
+        g7_batch_size = 100
+        g7_max_dispatch_rounds = max(
+            1,
+            (
+                (int(g7_earlier_count or 0) + 1 + g7_batch_size - 1)
+                // g7_batch_size
+            )
+            + 2,
+        )
+        for _ in range(g7_max_dispatch_rounds):
+            await g7_dispatcher.dispatch_once(batch_size=g7_batch_size)
+            async with factory() as session:
+                g7_outbox_after_dispatch = await session.scalar(
+                    select(OutboxEvent).where(OutboxEvent.task_id == g7_task_id)
+                )
+            assert g7_outbox_after_dispatch is not None
+            if g7_outbox_after_dispatch.status == "dispatched":
+                break
+        assert (
+            g7_outbox_after_dispatch is not None
+            and g7_outbox_after_dispatch.status == "dispatched"
+        ), (
+            f"G7 outbox dispatch failed: "
+            f"status={g7_outbox_after_dispatch.status if g7_outbox_after_dispatch else None}, "
+            f"attempt_count={g7_outbox_after_dispatch.attempt_count if g7_outbox_after_dispatch else None}, "
+            f"last_error={g7_outbox_after_dispatch.last_error if g7_outbox_after_dispatch else None}, "
+            f"earlier_eligible_events={g7_earlier_count}"
+        )
         g7_worker = AITaskWorker(
             factory,
             worker_id=f"g7-runtime-{suffix[:12]}",
