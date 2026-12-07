@@ -62,7 +62,7 @@ SELECT r.rolname,r.rolsuper,r.rolinherit,r.rolcreaterole,r.rolcreatedb,
        r.rolcanlogin,r.rolreplication,r.rolbypassrls,
        r.rolconnlimit,r.rolvaliduntil
 FROM pg_roles r
-WHERE r.rolname IN ('gametest_e2e','gametest_admin',
+WHERE r.rolname IN ('postgres','gametest_e2e','gametest_admin',
                     'gametest_e2e_owner','gametest_e2e_migrator')
 ORDER BY r.rolname;
 
@@ -89,7 +89,7 @@ FROM pg_db_role_setting s
 LEFT JOIN pg_roles r ON r.oid=s.setrole
 LEFT JOIN pg_database d ON d.oid=s.setdatabase
 WHERE s.setrole=0 OR r.rolname IN
-  ('gametest_e2e','gametest_admin','gametest_e2e_owner','gametest_e2e_migrator')
+  ('postgres','gametest_e2e','gametest_admin','gametest_e2e_owner','gametest_e2e_migrator')
 ORDER BY role_name,database_name;
 
 \echo
@@ -296,7 +296,7 @@ LEFT JOIN pg_database d ON d.oid=sd.dbid
 WHERE sd.refclassid='pg_authid'::regclass
   AND sd.refobjid IN (
     SELECT oid FROM pg_roles
-    WHERE rolname IN ('gametest_e2e','gametest_e2e_owner','gametest_e2e_migrator')
+    WHERE rolname IN ('postgres','gametest_e2e','gametest_e2e_owner','gametest_e2e_migrator')
   )
 ORDER BY referenced_role,dependency_database,sd.classid::regclass::text,sd.objid,sd.objsubid;
 
