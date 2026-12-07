@@ -68,7 +68,7 @@ def test_ai_secret_encryption_configuration_is_optional_until_ai_secrets_are_ena
 def test_get_settings_loads_explicit_environment_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
-    """验证 API / Worker 可显式选择私有环境文件，且不污染默认 .env。"""
+    """验证 API / Worker 可显式选择私有环境文件。"""
     from app.core.config import get_settings
 
     env_file = tmp_path / "dev.env"
@@ -93,3 +93,31 @@ def test_get_settings_loads_explicit_environment_file(
     finally:
         get_settings.cache_clear()
 
+
+def test_get_settings_does_not_implicitly_load_dotenv(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """验证未指定 APP_SETTINGS_FILE 时，不会误读遗留 .env。"""
+    from app.core.config import get_settings
+
+    (tmp_path / ".env").write_text(
+        "APP_ENV=production\n"
+        "DATABASE_URL=postgresql+asyncpg://legacy:legacy@localhost/legacy_db\n"
+        "AUTH_JWT_SECRET=legacy-dotenv-secret\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("APP_SETTINGS_FILE", raising=False)
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv(
+        "DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test_db"
+    )
+    monkeypatch.setenv("AUTH_JWT_SECRET", "process-environment-secret")
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.app_env == "test"
+        assert settings.database_url.get_secret_value().endswith("/test_db")
+        assert settings.auth_jwt_secret.get_secret_value() == "process-environment-secret"
+    finally:
+        get_settings.cache_clear()
