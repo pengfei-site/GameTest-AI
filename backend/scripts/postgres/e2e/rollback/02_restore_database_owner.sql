@@ -12,14 +12,19 @@ BEGIN
     RAISE EXCEPTION 'Expected current database owner gametest_e2e_owner';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles
-                 WHERE rolname='gametest_e2e' AND rolcanlogin AND rolcreatedb) THEN
-    RAISE EXCEPTION 'Original database owner role is missing or lacks CREATEDB';
+                 WHERE rolname='gametest_e2e' AND rolcanlogin) THEN
+    RAISE EXCEPTION 'Original database owner role is missing or cannot login';
   END IF;
-END $$;
+END $;
 
--- PostgreSQL 16 ownership transfer requires CREATEDB and SET ROLE capability
--- for the prospective owner. The controlled superuser satisfies the latter;
--- no temporary GRANT CREATE ON DATABASE is required.
+-- The forward demotion removes CREATEDB. Restore this baseline attribute
+-- before transferring database ownership back. The legacy baseline had
+-- CREATEDB=true; this is an intentional rollback restoration, not a grant
+-- to the Runtime role during normal operation.
+ALTER ROLE gametest_e2e CREATEDB;
+
+-- PostgreSQL 16 ownership transfer requires the executing role to have
+-- CREATEDB and be able to SET ROLE to the prospective owner.
 SET ROLE gametest_e2e;
 RESET ROLE;
 ALTER DATABASE gametest_ai_e2e OWNER TO gametest_e2e;
