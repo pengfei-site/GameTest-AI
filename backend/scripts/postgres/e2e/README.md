@@ -80,8 +80,9 @@ Rollback is a controlled sequence, not an atomic inverse. Stop all writers and u
 3. `rollback/02_restore_database_owner.sql` — connect to maintenance database `postgres`; restore database owner to `gametest_e2e`.
 4. `rollback/05_cleanup_role_dependencies.sql` — connect to `gametest_ai_e2e`; after verifying ownership has been restored, remove Owner/Migrator grants and default-privilege dependencies in this database.
 5. `rollback/06_drop_migration_roles.sql` — connect to `postgres`; revoke the Owner membership from Migrator and drop both roles. PostgreSQL will reject the operation if another database still references either role.
-6. `rollback/03_restore_legacy_superuser.sql` — only if the original elevated role attributes must be restored for emergency recovery. This reintroduces SUPERUSER and is not a normal rollback step.
-7. Re-check the catalog and compare it with the recorded pre-migration inventory.
+6. `rollback/07_restore_public_function_execute.sql` — reconnect to `gametest_ai_e2e` after the migration roles are dropped; restore the baseline effective PUBLIC EXECUTE behavior on existing functions.
+7. `rollback/03_restore_legacy_superuser.sql` — only if the original elevated role attributes must be restored for emergency recovery. This reintroduces SUPERUSER and is not a normal rollback step.
+8. Re-check the catalog and compare it with the recorded pre-migration inventory.
 
 The rollback files restore the recorded ACL and ownership posture but do not replace a verified backup. The baseline catalog snapshot did not capture every possible role attribute or every ACL grantor, so if any inventory differs, stop and restore from backup rather than improvising.
 
@@ -110,6 +111,8 @@ For scripts that connect to `postgres`, use `-d postgres` and the approved admin
 - Do not run rollback scripts blindly after application traffic resumes. Stop writers, inspect current ownership/ACL state, and restore from the verified backup if rollback cannot be proven safe.
 
 ## Forward/rollback script review (2026-12-07)
+
+The live execution review found that Owner needs explicit `USAGE, CREATE` on `public` for Migrator's `SET ROLE` DDL path; schema ownership alone did not satisfy the `has_schema_privilege(..., 'CREATE')` assertion. The forward ownership script now retains those grants. Rollback removes the temporary Owner ACL entries, then restores PUBLIC function EXECUTE only after `DROP OWNED` and role cleanup, because cleanup can revoke grants associated with the migration Owner.
 
 The forward scripts `01_create_roles.sql` through `06_demote_legacy_runtime.sql`, plus `verify_migrator_set_role.sql`, were reviewed against the captured PostgreSQL 16.16 baseline. The 33-table Runtime matrix and the verifier's no-membership assertion are consistent with the observed catalog: the three `pg_auth_members` rows have `pg_monitor` as the member role, not `gametest_e2e`. No forward SQL was executed as part of this review.
 
