@@ -21,7 +21,7 @@ END $$;
 -- before transferring database ownership back. The legacy baseline had
 -- CREATEDB=true; this is an intentional rollback restoration, not a grant
 -- to the Runtime role during normal operation.
-ALTER ROLE gametest_e2e CREATEDB;
+ALTER ROLE postgres CREATEDB;
 
 -- PostgreSQL 16 ownership transfer requires the executing role to have
 -- CREATEDB and be able to SET ROLE to the prospective owner.
