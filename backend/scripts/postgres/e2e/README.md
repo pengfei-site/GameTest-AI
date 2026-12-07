@@ -111,7 +111,7 @@ Run from the repository root. PowerShell does not support the `< file.sql` synta
 
 ```powershell
 Get-Content -Raw .\backend\scripts\postgres\e2e\00_preflight.sql |
-  docker exec -i gametest-ai-local-e2e-postgres-1 psql -X -U gametest_e2e -d gametest_ai_e2e -v ON_ERROR_STOP=1
+  docker exec -i gametest-ai-local-e2e-postgres-1 psql -X -U gametest_admin -d gametest_ai_e2e -v ON_ERROR_STOP=1
 ```
 
 For scripts that connect to `postgres`, use `-d postgres` and the approved administrator identity. Do not put passwords in command arguments or repository files; use the configured secure interactive authentication path.
@@ -129,28 +129,23 @@ For scripts that connect to `postgres`, use `-d postgres` and the approved admin
 - Owner's future function default EXECUTE is revoked globally, not per-schema: PostgreSQL per-schema default ACLs cannot subtract global defaults. Rollback restores the effective PUBLIC EXECUTE default for the newly-created Owner role; this is behaviorally equivalent but not catalog-identical to the original absence of a `pg_default_acl` row.
 - Do not run rollback scripts blindly after application traffic resumes. Stop writers, inspect current ownership/ACL state, and restore from the verified backup if rollback cannot be proven safe.
 
-## Forward/rollback script review (2026-12-07)
+## Forward/rollback script review and live acceptance (2026-12-07)
 
-The live execution review found that Owner needs explicit `USAGE, CREATE` on `public` for Migrator's post-transfer DDL path; the forward ownership script retains those grants. The pre-transfer `verify_migrator_set_role.sql` must not assert this privilege: before `02_transfer_database_owner.sql`, `public` is owned by `pg_database_owner` while the database owner is still `gametest_e2e`, so Owner is not expected to have the implicit CREATE privilege. The verifier now checks only authentication, membership options, `SET ROLE`, and `RESET ROLE`; Owner DDL privileges are a separate post-transfer gate. Rollback removes the temporary Owner ACL entries, then restores PUBLIC function EXECUTE only after `DROP OWNED` and role cleanup, because cleanup can revoke grants associated with the migration Owner.
+The current Migrator verifier is a post-ownership-transfer gate. Before SET ROLE, Migrator must not have schema CREATE; after SET ROLE, Owner must have both database CREATE and public Schema CREATE so Alembic can run DDL and migration initialization DML. The forward ownership script retains Owner's explicit public Schema privileges. The PostgreSQL 16.16 CI drill executes this verifier after ownership transfer and passes it.
 
-The forward scripts `01_create_roles.sql` through `06_demote_legacy_runtime.sql`, plus `verify_migrator_set_role.sql`, were reviewed against the captured PostgreSQL 16.16 baseline. The 33-table Runtime matrix and the verifier's no-membership assertion are consistent with the observed catalog: the three `pg_auth_members` rows have `pg_monitor` as the member role, not `gametest_e2e`. No forward SQL was executed as part of this review.
+The 33-table Runtime matrix is checked against the observed catalog and by both catalog-level and fresh-login acceptance. The original bootstrap role is renamed to postgres; the new gametest_e2e Runtime is a separate role object with no membership. CI exercises the same rename script, exact ACL transfer, Migrator/Owner SET ROLE, Alembic no-op migration, Runtime fresh login, bootstrap NOLOGIN lock, and full rollback.
 
-The review found and corrected two operational-documentation/rollback defects:
+The rollback guard restores the captured BYPASSRLS attribute and refuses to restore bootstrap LOGIN if the role has no password verifier. PostgreSQL clears an MD5 password verifier on role rename; in that case an operator must set a new password interactively before emergency rollback enables LOGIN.
 
-- `rollback/03_restore_legacy_superuser.sql` now restores `BYPASSRLS`, because the captured pre-migration role had `rolbypassrls=true` and the forward demotion explicitly sets NOBYPASSRLS.
-- The documented sequence now runs `verify_migrator_set_role.sql` before `06_demote_legacy_runtime.sql`, matching the demotion script's requirement that Migrator access be proven before the legacy Runtime loses superuser privileges.
-
-This remains a source review only. It is not a live execution test of the forward scripts or rollback scripts, and it does not authorize any database changes.
-
-This package is a reviewed starting point, not evidence of a successful migration. Record command output and update the deployment/database documents after each completed phase.
+This section records the current reviewed implementation. CI evidence is recorded below; it does not replace the pending local operator execution.
 
 ## Isolated PostgreSQL 16.16 CI drill
 
-The branch-scoped GitHub Actions workflow `.github/workflows/postgres-e2e-role-isolation.yml` executes the complete forward-and-rollback drill against a disposable PostgreSQL 16.16 service container. It rebuilds the Alembic baseline, asserts the captured object inventory, runs the forward role/ownership/ACL scripts, verifies a fresh Migrator login and `SET ROLE`, locks bootstrap login and smoke-tests the replacement Runtime, then executes the rollback scripts and asserts restoration of the baseline security posture.
+The branch-scoped GitHub Actions workflow `.github/workflows/postgres-e2e-role-isolation.yml` executes the complete forward-and-rollback drill against a disposable PostgreSQL 16.16 service container. It starts with the original bootstrap login named gametest_e2e, executes the real rename to postgres, creates the replacement Runtime, applies the role/ownership/ACL scripts, verifies fresh Migrator and Runtime logins, runs Alembic as Migrator/Owner, locks bootstrap login, and executes the rollback scripts to assert restoration of the baseline security posture.
 
-The workflow is restricted to pushes on `feat/g8-slice-03-project-management` and changes under this E2E package, Alembic, backend dependency metadata, or the workflow itself. It does not connect to the operator's local Docker PostgreSQL instance or the observed `gametest_ai_e2e` database. CI evidence is uploaded as a run artifact for 14 days.
+The workflow runs for pushes to and pull requests targeting `refactor/v2.0.0-architecture` from `feat/g8-slice-03-project-management`, when this E2E package, Alembic, backend configuration/dependency metadata, Compose configuration, or the workflow itself changes. It does not connect to the operator's local Docker PostgreSQL instance or the observed `gametest_ai_e2e` database. CI evidence is uploaded as a run artifact for 14 days.
 
-A successful workflow run is the live disposable-database execution evidence for the scripts. Until that run completes successfully, the forward migration and rollback remain unverified by CI. The operator's real E2E database still requires a separately approved maintenance window, verified recovery administrator, and tested backup/restore path; this CI drill is not authorization to modify it.
+The successful runs recorded below are live disposable-database execution evidence for the scripts. The operator's real E2E database still requires a separately approved maintenance window and fresh local acceptance; this CI drill is not authorization to modify it.
 
 ## Live PostgreSQL 16.16 CI drill result (2026-12-07)
 
@@ -231,9 +226,9 @@ The final README and operator-order synchronization was followed by another comp
 
 ## Operator backup capture and restore gate
 
-Because the operator confirmed that no backup currently exists, the first local action is backup capture only. The helper `create_verified_backup.ps1`:
+The original backup and isolated restore drill were completed locally on 2026-12-07 before ownership/ACL writes. This section preserves the exact tooling and historical evidence; the current next local action is the bootstrap rename and replacement Runtime provisioning described at the top. The helper `create_verified_backup.ps1`:
 
-- Runs `pg_dump -Fc` against the existing `gametest_ai_e2e` database using the configured `gametest_e2e` login.
+- Runs `pg_dump -Fc` against the existing `gametest_ai_e2e` database using the separately authenticated `gametest_admin` login.
 - Writes the archive under `artifacts/postgres-e2e/backups` on the operator workstation; temporary copies use the container's `/tmp`, not the PostgreSQL data volume.
 - Runs `pg_restore --list` against the copied archive and records the table-of-contents output and SHA-256 checksum.
 - Does not create/drop databases, alter roles, change ACLs/ownership, run Alembic, or modify application rows.
@@ -249,7 +244,7 @@ The archive-list check proves that PostgreSQL client tools can parse the backup;
 Backup artifacts may contain application data and must remain access-controlled, outside Git, and retained according to the operator's recovery policy. Never upload them to the repository or a public artifact store.
 
 
-### Isolated restore verification (next operator step)
+### Isolated restore verification (completed 2026-12-07)
 
 After the backup helper reports archive integrity success, perform an actual restore test using the generated archive. This creates one new, isolated database named `gametest_ai_e2e_restore_drill_20261207`; it does not connect to or restore over `gametest_ai_e2e`.
 
@@ -262,12 +257,12 @@ From the repository root in PowerShell, use the exact archive path printed by th
 The restore helper:
 
 - Refuses to run if the isolated target database already exists; it never drops or overwrites a database.
-- Creates the isolated target from `template0`, owned by the existing `gametest_e2e` login.
+- Creates the isolated target from `template0`, owned by `gametest_e2e_owner`.
 - Restores with `pg_restore --exit-on-error`.
 - Checks 34 ordinary tables, 11 public functions, 75/75 validated foreign keys, 13 enabled user triggers, and Alembic revision `0016_auth_refresh_sessions`.
 - Retains the restored database for inspection. It does not automatically drop it, including after a partial failure.
 
-This restore drill creates a separate database in the local PostgreSQL cluster, so it is a deliberate, bounded write to the cluster. It does not modify source database objects or rows. Do not proceed to role creation, ownership transfer, ACL changes, or Runtime demotion unless this restore drill passes and a separate recovery administrator can be independently authenticated. If it fails, preserve the output and the isolated target for diagnosis; do not improvise cleanup.
+This restore drill created a separate database in the local PostgreSQL cluster and did not modify source database objects or rows. It passed and the isolated target remains retained. The role rename/replacement Runtime transition remains a separate pending local action.
 
 
 ### Local PostgreSQL 16.16 backup restore drill — PASS (2026-12-07)
@@ -291,7 +286,7 @@ The operator output reported `BACKUP RESTORE DRILL PASSED`. The original `gamete
 
 The operator authorized preparation and progression of the independent recovery administrator. The source database backup passed an isolated restore drill. The local recovery administrator has now been provisioned and independently authenticated as documented below. The observed bootstrap inventory remains the original baseline snapshot, not a claim that the baseline is still the live catalog state.
 
-The recovery administrator is independently authenticated before any ownership/ACL migration or demotion of `gametest_e2e`. It is intentionally a cluster SUPERUSER because the existing forward/rollback scripts explicitly require a superuser session. It was created as `NOLOGIN` first, then enabled for LOGIN only after an interactive password had been configured.
+The recovery administrator was independently authenticated before the ownership/ACL migration. It is intentionally a cluster SUPERUSER because the forward/rollback scripts explicitly require a superuser session. The original plan to demote gametest_e2e was superseded after PostgreSQL identified it as the protected bootstrap superuser. It was created as `NOLOGIN` first, then enabled for LOGIN only after an interactive password had been configured.
 
 From the repository root in Windows PowerShell:
 
