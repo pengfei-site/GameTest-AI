@@ -724,7 +724,7 @@ Migrator 在连接后通过 `DATABASE_MIGRATION_ROLE=gametest_dev_owner` 显式 
 
 ### 19.2 本机执行顺序
 
-1. 检查 Compose 服务，识别所有 E2E 写入方；有序停止 API、Worker、Dispatcher、测试进程及其他客户端，保留 PostgreSQL 容器运行。
+1. 检查 Compose 服务；本地 Compose 的持续连接方为 `api` / `worker`。执行 `docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml stop api worker`，并停止其他手动测试进程 / 外部写入方；保留 `postgres` 容器运行。
 2. 通过 `pg_stat_activity` 确认 E2E 不存在任何 client backend。脚本会再次强制检查，idle 连接也会阻止备份。
 3. 在仓库根目录执行：
 
