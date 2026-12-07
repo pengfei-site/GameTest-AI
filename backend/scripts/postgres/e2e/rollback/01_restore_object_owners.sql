@@ -7,13 +7,13 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=session_user AND rolsuper) THEN
     RAISE EXCEPTION 'Controlled superuser required';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gametest_e2e' AND rolcanlogin) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='postgres' AND rolcanlogin) THEN
     RAISE EXCEPTION 'Legacy role unavailable';
   END IF;
 END $$;
 
 -- PostgreSQL requires the prospective owner to have CREATE on the schema.
-GRANT CREATE ON SCHEMA public TO gametest_e2e;
+GRANT CREATE ON SCHEMA public TO postgres;
 DO $$
 DECLARE r record;
 BEGIN
@@ -21,20 +21,20 @@ BEGIN
            WHERE n.nspname='public' AND c.relkind='r'
              AND c.relowner='gametest_e2e_owner'::regrole
   LOOP
-    EXECUTE format('ALTER TABLE public.%I OWNER TO gametest_e2e',r.relname);
+    EXECUTE format('ALTER TABLE public.%I OWNER TO postgres',r.relname);
   END LOOP;
   FOR r IN SELECT p.oid::regprocedure AS sig FROM pg_proc p
            JOIN pg_namespace n ON n.oid=p.pronamespace
            WHERE n.nspname='public' AND p.prokind='f'
              AND p.proowner='gametest_e2e_owner'::regrole
   LOOP
-    EXECUTE format('ALTER FUNCTION %s OWNER TO gametest_e2e',r.sig);
+    EXECUTE format('ALTER FUNCTION %s OWNER TO postgres',r.sig);
   END LOOP;
 END $$;
 
 -- Enum/range/multirange and domain types are independent schema objects;
 -- ALTER TABLE does not restore their owners. Return any such types still
--- owned by the migration Owner to the legacy baseline role before DROP OWNED.
+-- owned by the migration Owner to the bootstrap baseline role before DROP OWNED.
 DO $$
 DECLARE r record;
 BEGIN
@@ -48,9 +48,9 @@ BEGIN
     ORDER BY t.typname
   LOOP
     IF r.typtype='d' THEN
-      EXECUTE format('ALTER DOMAIN public.%I OWNER TO gametest_e2e',r.typname);
+      EXECUTE format('ALTER DOMAIN public.%I OWNER TO postgres',r.typname);
     ELSE
-      EXECUTE format('ALTER TYPE public.%I OWNER TO gametest_e2e',r.typname);
+      EXECUTE format('ALTER TYPE public.%I OWNER TO postgres',r.typname);
     END IF;
   END LOOP;
 END $$;
