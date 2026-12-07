@@ -1,6 +1,8 @@
 # E2E PostgreSQL Role Isolation
 
-Status: **database ownership, object ownership, and the first ACL transition are applied locally; bootstrap-role replacement is scripted but not yet executed locally; replacement Runtime acceptance remains pending**. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
+Status: **database ownership, object ownership, and the first ACL transition are applied locally; bootstrap-role replacement is scripted but not yet executed locally; replacement Runtime acceptance remains pending**.
+
+**Runbook authority:** the current role split and execution order near the top of this file are authoritative. Later dated execution records preserve historical names, commands, and next-gate statements from earlier phases; do not execute those historical next-gate instructions in place of the current sequence. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
 
 ## Safety boundary
 
@@ -162,7 +164,7 @@ The live drill exposed and corrected three rollback/verification defects before 
 2. The cleanup guard treated the Owner role's `pg_default_acl` ownership dependency as an application object still owned by that role. The guard now excludes default-privilege catalog rows from the object-ownership refusal check; `DROP OWNED` then removes those database-local default ACL dependencies.
 3. The final CI assertion for PUBLIC function EXECUTE was inverted. It now verifies that every public function retains effective PUBLIC EXECUTE after the rollback grant.
 
-The successful run verifies the complete forward path (Owner/Migrator creation, database/schema/table/function ownership transfer, Runtime ACL matrix, fresh Migrator login and `SET ROLE`, Runtime demotion and non-superuser smoke test) and the complete rollback path (ACL restoration, object/type/schema ownership restoration, database ownership restoration, role dependency cleanup and role deletion, PUBLIC function EXECUTE restoration, legacy role attribute restoration, and final baseline catalog assertions).
+That historical run verified the then-planned forward path (Owner/Migrator creation, ownership transfer, Runtime ACL matrix, Migrator login/SET ROLE, and legacy Runtime demotion). The demotion design was later corrected after the local bootstrap protection error. and the complete rollback path (ACL restoration, object/type/schema ownership restoration, database ownership restoration, role dependency cleanup and role deletion, PUBLIC function EXECUTE restoration, legacy role attribute restoration, and final baseline catalog assertions).
 
 **Scope:** this result is from a disposable PostgreSQL 16.16 GitHub Actions service container only. It does not change or authorize changes to the operator's local `gametest_ai_e2e` database. Production-like E2E execution still requires the separately documented recovery-admin, backup, writer-stop, and maintenance-window safeguards.
 
@@ -279,7 +281,7 @@ The operator executed `verify_backup_restore.ps1` against the local Docker Postg
 
 The operator output reported `BACKUP RESTORE DRILL PASSED`. The original `gametest_ai_e2e` database was not used as the restore target. The isolated restore database is intentionally retained for inspection; no cleanup was performed. This proves that this captured archive can be restored and that its structural/Alembic inventory matches the recorded baseline. It does not prove application-level data correctness, independent administrator authentication, or permission-migration/rollback behavior.
 
-**Next gate:** independently provision and login-test the recovery administrator and Migrator before any ownership/ACL/role-demotion write phase. Do not infer administrator readiness from the successful restore.
+**Historical next gate (completed later):** independently provision and login-test the recovery administrator and Migrator. Both were subsequently completed and recorded in the sections below.
 
 
 ## Recovery administrator provisioning — operator-authorized next action
@@ -341,7 +343,7 @@ RECOVERY_ADMIN_LOGIN_PASS | gametest_admin | gametest_admin | postgres | 16.16
 
 The verifier confirmed `session_user = current_user = gametest_admin`, `rolsuper=true`, `rolcanlogin=true`, and `rolinherit=false`. This is the independent recovery-administrator authentication gate. The password was not recorded in command arguments, SQL files, or Git.
 
-**Scope:** this was a local role/authentication change only. It did not modify `gametest_ai_e2e` tables or application data, transfer database/schema/object ownership, change Runtime ACLs, or demote `gametest_e2e`. The isolated restore database remains retained. Owner/Migrator provisioning and interactive Migrator password setup have since been completed; see the observed bootstrap state and current verifier correction above. The corrected fresh Migrator authentication/SET ROLE test has now passed. The next local write is the separately scoped database-owner transfer in `02_transfer_database_owner.sql`, using the independently authenticated `gametest_admin` connection while all E2E writers are stopped. Object ownership transfer, Runtime ACL changes, and legacy Runtime demotion remain separate later phases and are not included in this database-owner step.
+**Scope:** this was a local role/authentication change only. It did not modify `gametest_ai_e2e` tables or application data, transfer database/schema/object ownership, change Runtime ACLs, or demote `gametest_e2e`. The isolated restore database remains retained. Owner/Migrator provisioning and interactive Migrator password setup have since been completed; see the observed bootstrap state and current verifier correction above. The corrected fresh Migrator authentication/SET ROLE test subsequently passed. The database-owner, object-owner, and first ACL phases were then completed locally. The next local write is now the bootstrap rename and replacement Runtime sequence described at the top of this file.
 
 
 ### Local database-owner transfer — PASS (2026-12-07)
@@ -446,7 +448,7 @@ After the Runtime ACL transaction committed, the operator performed a read-only 
 
 **Result: PASS.** The legacy Runtime role has no role memberships. This satisfies the no-membership precondition in `05_verify_catalog.sql`; the earlier concern about a `pg_monitor` membership does not apply to the observed local database state. The query was read-only and made no database changes.
 
-The reviewed `06_demote_legacy_runtime.sql` remains narrowly scoped: it connects to maintenance database `postgres` as the separately provisioned `gametest_admin`, checks Owner is NOLOGIN, Migrator is LOGIN, and `gametest_ai_e2e` is owned by `gametest_e2e_owner`, then removes the legacy Runtime role's elevated attributes. It does not alter ACLs or object ownership.
+Historical review of the original `06_demote_legacy_runtime.sql` expected it to remove the legacy Runtime role's elevated attributes. That implementation was blocked by PostgreSQL's bootstrap-superuser protection and has been replaced. The current file only sets the renamed bootstrap role postgres to NOLOGIN after replacement Runtime preconditions pass.
 
 **Next operator gate:** execute the reviewed 06 script only after confirming the recovery-admin TCP/password login is still available and the API/Worker/writers remain stopped. Then run `05_verify_catalog.sql` as `gametest_admin` on `gametest_ai_e2e` and capture its full output. Do not resume application writers until catalog verification and fresh Runtime/Migrator acceptance have passed.
 
