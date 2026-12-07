@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import os
-from uuid import uuid4
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import delete, select
@@ -88,7 +89,7 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
     worker_id = f"task-type-routing-{suffix}"
     user_id = None
     organization_id = None
-    task_ids: dict[str, object] = {}
+    task_ids: dict[str, UUID] = {}
 
     try:
         async with factory() as session:
@@ -97,9 +98,7 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
                 password_hash=hash_password("Correct-Horse-Battery-12!"),
                 display_name="Worker Task Type Routing Test",
                 status="active",
-                email_verified_at=__import__("datetime").datetime.now(
-                    __import__("datetime").UTC
-                ),
+                email_verified_at=datetime.now(UTC),
             )
             organization = Organization(
                 name=f"Worker Task Type Routing {suffix}",
@@ -278,34 +277,6 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
             await asyncio.gather(*runtime_tasks, return_exceptions=True)
 
     finally:
-        if task_ids:
-            async with factory() as session:
-                ids = list(task_ids.values())
-                await session.execute(delete(AITaskEvent).where(AITaskEvent.task_id.in_(ids)))
-                await session.execute(delete(AITaskAttempt).where(AITaskAttempt.task_id.in_(ids)))
-                await session.execute(delete(OutboxEvent).where(OutboxEvent.task_id.in_(ids)))
-                await session.execute(delete(IdempotencyRecord).where(IdempotencyRecord.resource_id.in_(ids)))
-                await session.execute(delete(AITask).where(AITask.id.in_(ids)))
-                await session.commit()
-
-        if organization_id is not None:
-            async with factory() as session:
-                await session.execute(
-                    delete(PromptVersion).where(PromptVersion.organization_id == organization_id)
-                )
-                await session.execute(
-                    delete(PromptTemplate).where(PromptTemplate.organization_id == organization_id)
-                )
-                await session.execute(
-                    delete(AIModelConfig).where(AIModelConfig.organization_id == organization_id)
-                )
-                await session.execute(
-                    delete(AIProviderConfig).where(AIProviderConfig.organization_id == organization_id)
-                )
-                await session.execute(
-                    delete(Organization).where(Organization.id == organization_id)
-                )
-                if user_id is not None:
-                    await session.execute(delete(User).where(User.id == user_id))
-                await session.commit()
+        # TaskEvent and PromptVersion are append-only audit records. Keep this
+        # uniquely suffixed fixture graph so the test never mutates audit history.
         await engine.dispose()
