@@ -42,6 +42,23 @@ BEGIN
     RAISE EXCEPTION 'Migrator role attributes / SET ROLE membership mismatch';
   END IF;
 
+  IF (
+    SELECT count(*) FROM pg_auth_members
+    WHERE member='gametest_dev_migrator'::regrole
+  ) <> 1 OR NOT EXISTS (
+    SELECT 1 FROM pg_auth_members
+    WHERE member='gametest_dev_migrator'::regrole
+      AND roleid='gametest_dev_owner'::regrole
+      AND NOT admin_option
+  ) THEN
+    RAISE EXCEPTION 'Migrator must have exactly one membership: SET ROLE Owner only';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members
+    WHERE member='gametest_dev_owner'::regrole
+  ) THEN RAISE EXCEPTION 'Owner must not inherit other roles'; END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM pg_roles WHERE rolname='gametest_dev'
       AND rolcanlogin AND NOT rolsuper AND NOT rolcreatedb
@@ -65,6 +82,11 @@ BEGIN
     CROSS JOIN LATERAL aclexplode(d.datacl) a
     WHERE d.datname='gametest_ai' AND a.grantee=0
   ) THEN RAISE EXCEPTION 'PUBLIC database ACL remains'; END IF;
+
+  IF has_database_privilege('gametest_dev','gametest_ai_e2e','CONNECT')
+     OR has_database_privilege('gametest_dev_migrator','gametest_ai_e2e','CONNECT') THEN
+    RAISE EXCEPTION 'Dev roles must not CONNECT to E2E database';
+  END IF;
 
   IF NOT has_schema_privilege('gametest_dev','public','USAGE')
      OR has_schema_privilege('gametest_dev','public','CREATE')
@@ -142,8 +164,15 @@ BEGIN
        OR has_table_privilege('gametest_dev',rel,'DELETE') IS DISTINCT FROM r.del
        OR has_table_privilege('gametest_dev',rel,'TRUNCATE')
        OR has_table_privilege('gametest_dev',rel,'REFERENCES')
-       OR has_table_privilege('gametest_dev',rel,'TRIGGER') THEN
-      RAISE EXCEPTION 'Runtime effective ACL mismatch on public.%',r.table_name;
+       OR has_table_privilege('gametest_dev',rel,'TRIGGER')
+       OR has_table_privilege('gametest_dev_migrator',rel,'SELECT')
+       OR has_table_privilege('gametest_dev_migrator',rel,'INSERT')
+       OR has_table_privilege('gametest_dev_migrator',rel,'UPDATE')
+       OR has_table_privilege('gametest_dev_migrator',rel,'DELETE')
+       OR has_table_privilege('gametest_dev_migrator',rel,'TRUNCATE')
+       OR has_table_privilege('gametest_dev_migrator',rel,'REFERENCES')
+       OR has_table_privilege('gametest_dev_migrator',rel,'TRIGGER') THEN
+      RAISE EXCEPTION 'Runtime or pre-SET ROLE Migrator effective ACL mismatch on public.%',r.table_name;
     END IF;
   END LOOP;
 
