@@ -967,3 +967,73 @@ ACL 验收：恢复库实际 Manifest 与源备份 Manifest 完全一致。源�
 ### 后续服务恢复边界
 
 本次核查没有启动 API / Worker。只读 Gate 通过不等于 API / Worker 启动后的健康检查、数据库读写路径、Worker 空闲轮询及任务处理验收通过。启动服务属于新的运行态写入行为，须经操作者明确授权后单独执行；在授权前继续保持 API / Worker 停止，不触碰两个恢复库。
+
+## 2026-12-08 — API / Worker 受控恢复与运行态隔离复核 — PASS
+
+### 恢复前置检查
+
+操作者在启动 Worker 前，对源库的 Outbox、Task、Attempt 做了只读盘点：
+
+- Outbox：1 条 `dispatched`，无活动 lease。
+- AI Task：1 条 `succeeded`（`requirement_analysis`），没有 queued / running 等待执行记录。
+- Attempt：1 条 `succeeded`，无活动 lease；其历史 `lease_until` 已过期，但 Attempt 已成功结束，不构成待恢复执行。
+- 唯一 Outbox 记录的 `attempt_count=26`，状态仍为 `dispatched`。Dispatcher 仅领取 `pending` 及租约过期的 `dispatching` 记录，不会因 `next_attempt_at` 已到期而重新领取 `dispatched` 记录。该历史重试次数仍应作为独立调查项，不将其误判为待派发任务。
+
+### API 受控恢复
+
+操作者执行 `docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml up -d api`。API 日志报告 Application startup complete，`GET /health/live` 返回 HTTP 200 / `{"status":"ok"}`。随后 Compose 状态显示 API `healthy`，PostgreSQL `healthy`。一次性 `migrate` / `runtime-acl` 依赖任务正常 Exited。
+
+**结果：API 进程与 liveness Gate PASS。** 结合此前 API SQLAlchemy Runtime 身份探测结果（`session_user=current_user=gametest_e2e`、数据库 `gametest_ai_e2e`），Runtime 身份验收有独立连接证据；本次 health endpoint 本身不替代数据库身份证明。
+
+### Worker 受控恢复
+
+操作者执行 `docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml up -d worker`。Compose 报告 Worker Started，之后状态为 `Up`；Worker 日志出现：
+
+```text
+INFO:__main__:AI worker process started
+```
+
+该日志仅作为进程启动证据，不单独视为轮询或任务执行成功。
+
+### Worker 心跳与数据库连接隔离复核
+
+Worker 启动后等待约 30 秒，操作者在源库执行只读查询，结果：
+
+```text
+worker_id=local-provider-e2e-worker
+status=active
+process_id=1
+started_at=2026-12-07 17:01:40.575365+00
+last_seen_at=2026-12-07 17:02:30.672965+00
+heartbeat_age=00:00:09.590566
+stopped_at=NULL
+```
+
+同一时点 `pg_stat_activity` 汇总只显示源数据库 `gametest_ai_e2e` 的 client backend：
+
+- `gametest_e2e`：5 个连接，`application_name` 为空。
+- `gametest_e2e`：1 个独立 listener 连接，`application_name=gametest-ai-listener-cebad64ec36ddc52`。
+- 管理员当前只读核验连接：`gametest_admin`，`application_name=psql`。
+- 所有应用 Runtime 会话均连接源库，用户为 `gametest_e2e`。
+- 本机恢复库 `gametest_ai_e2e_restore_acl_20261208` 与 USB 恢复库 `gametest_ai_e2e_restore_usb_20261208` 均未出现在活动连接结果中，即本次查询时无 client backend 连接。
+
+Listener 的独立连接证明 Worker 已建立专用 PostgreSQL 会话；`idle` 状态与监听连接等待通知相符。进程心跳 `active` 且更新时间约 9.6 秒，符合配置的 10 秒心跳周期。
+
+连接池中五个空 `application_name` 会话仅凭本次聚合查询不能逐一归属 API 或 Worker；因此不将其做超出证据的服务级归属断言。此前 API / Worker 各自的 SQLAlchemy Runtime 探测已分别证明其有效数据库身份均为 `gametest_e2e`，数据库目标均为 `gametest_ai_e2e`。
+
+### 任务与 Outbox 未发生异常变化
+
+恢复后复查：
+
+- `ai_tasks`：仍为 1 条 `succeeded`。
+- `outbox_events`：仍为 1 条 `dispatched`。
+- 未创建新任务；没有证据显示 Worker 重放或重新派发该历史 Outbox 事件。
+
+### 本阶段结论与边界
+
+**API liveness / Compose health：PASS。Worker process startup / active persisted heartbeat：PASS。Runtime 数据库角色与源库目标：PASS。两个恢复库无活动连接：PASS。**
+
+本次验收证明服务已受控恢复、Worker 心跳持久化更新、专用 Listener 会话存在，且运行态连接没有进入两个恢复库。它不等同于重新执行真实 Provider 端到端任务，也不宣称三个 task-type polling loop 都已通过独立任务执行验收；新任务执行与 fresh Outbox dispatch smoke test 仍保留为后续独立 Gate。
+
+安全边界继续有效：不得删除两个恢复库、备份副本或 PostgreSQL named volume；不得使用 `docker compose down -v` 或 `docker volume prune`。
+
