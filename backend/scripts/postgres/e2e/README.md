@@ -75,7 +75,7 @@ This completes only the **read-only preflight and baseline capture**. It does no
 
 The dedicated entry point is [`.github/workflows/postgres-e2e-migration-drill.yml`](../../../../.github/workflows/postgres-e2e-migration-drill.yml). It is triggered only by `workflow_dispatch`; it does not run on every push and does not invoke the repository-wide workflow suite.
 
-The entry point calls the reusable implementation in `.github/workflows/postgres-e2e-role-isolation.yml`. That reusable workflow is not independently push-triggered. From GitHub Actions, select **PostgreSQL 16.16 E2E Migration Drill** and choose **Run workflow** on the intended branch. This runs only the isolated drill job.
+The entry point calls the reusable implementation in `.github/workflows/postgres-e2e-role-isolation.yml`. That reusable workflow is not independently push-triggered. From GitHub Actions, select **PostgreSQL 16.16 E2E Migration Drill** and choose **Run workflow** on the intended branch. This runs only the isolated drill job. GitHub requires a `workflow_dispatch` definition on the repository's default branch (`master`) before the manual trigger is available; this feature-branch change must be merged to `master` first. After that, select the feature branch as the run ref.
 
 Each run provisions a fresh PostgreSQL `16.16` service container, reconstructs the `0016_auth_refresh_sessions` Alembic baseline, executes the forward role/ownership/ACL migration, verifies Migrator `SET ROLE` and the demoted Runtime login, then executes the ordered rollback and verifies the restored baseline. Evidence is uploaded as a run artifact for 14 days. The service container is ephemeral and is unrelated to any developer/local Docker database.
 
