@@ -899,3 +899,42 @@ ACL 验收：恢复库实际 Manifest 与源备份 Manifest 完全一致。源�
 仍未完成的范围：异地存储、离线保管策略、不可变 / 防勒索存储及定期恢复演练。USB 与工作站处于同一地点，不能称为异地灾备。
 
 安全状态：源数据库、工作站原始备份、USB 副本、恢复数据库 `gametest_ai_e2e_restore_acl_20261208` 与 `gametest_ai_e2e_restore_usb_20261208`、Docker named volume 均保留；没有执行删除或卷清理。API / Worker 继续保持停止。本次恢复不授权 Dev 数据库初始化或任何额外数据库写操作。
+
+
+## 2026-12-08 — E2E 数据库恢复后运行态验收启动
+
+### 本阶段目标与安全边界
+
+备份、工作站隔离恢复、USB 独立物理磁盘副本及 USB 直接恢复已完成。本阶段转向恢复后的运行态隔离核查，确认源库与两个恢复库、API / Worker 服务状态、生效数据库连接目标及各库活动连接之间的边界。
+
+新增只读脚本：
+
+- `backend/scripts/postgres/e2e/inspect_restore_runtime.ps1`
+
+脚本检查 Compose 全部服务状态、解析 API / Worker 生效配置中的数据库连接目标（仅输出协议 / 用户 / 主机 / 端口 / 数据库名，不输出密码）、PostgreSQL 容器状态，并查询以下数据库的 Owner、Runtime / Migrator CONNECT / CREATE / TEMP 能力及活动连接：
+
+- `gametest_ai_e2e`
+- `gametest_ai_e2e_restore_acl_20261208`
+- `gametest_ai_e2e_restore_usb_20261208`
+
+执行命令：
+
+~~~powershell
+.\backend\scripts\postgres\e2e\inspect_restore_runtime.ps1
+~~~
+
+### 当前阶段状态
+
+**进行中，尚未取得本机只读核查输出，不标记 PASS。**
+
+预期 Gate：
+
+1. API / Worker 保持停止；PostgreSQL 容器保持运行且健康。
+2. 源库及两个恢复库均存在，两个恢复库 Owner 为 `gametest_e2e_owner`。
+3. 两个恢复库没有任何 client backend 连接。
+4. API / Worker 的生效 `DATABASE_URL` 均只指向源库 `gametest_ai_e2e`，绝不指向恢复库。
+5. 核对所有 `gametest_ai_e2e%` 数据库的活动连接归属；无未知写入方或意外应用连接。
+
+重要 ACL 解释：两个恢复库通过了完整 ACL Manifest 精确比对，因此它们保留与源库相同的 Runtime / Migrator CONNECT 权限是预期状态。不能通过撤销恢复库 CONNECT 来制造隔离，否则会破坏 Manifest 等价性。运行态隔离应通过确认应用连接配置仅指向源库、恢复库无活动连接来证明。
+
+本阶段目前没有启动 API / Worker，没有修改数据库、角色、ACL、恢复库或卷，也没有删除任何备份。上述脚本只读，不构成服务恢复授权。只有本机输出经审阅并通过 Gate 后，才进入 API / Worker 恢复决策。
