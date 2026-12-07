@@ -132,3 +132,22 @@ The branch-scoped GitHub Actions workflow `.github/workflows/postgres-e2e-role-i
 The workflow is restricted to pushes on `feat/g8-slice-03-project-management` and changes under this E2E package, Alembic, backend dependency metadata, or the workflow itself. It does not connect to the operator's local Docker PostgreSQL instance or the observed `gametest_ai_e2e` database. CI evidence is uploaded as a run artifact for 14 days.
 
 A successful workflow run is the live disposable-database execution evidence for the scripts. Until that run completes successfully, the forward migration and rollback remain unverified by CI. The operator's real E2E database still requires a separately approved maintenance window, verified recovery administrator, and tested backup/restore path; this CI drill is not authorization to modify it.
+
+## Live PostgreSQL 16.16 CI drill result (2026-12-07)
+
+The branch-scoped workflow completed successfully on `feat/g8-slice-03-project-management`:
+
+- Workflow run: [47767784958](https://github.com/pengfei-site/GameTest-AI/actions/runs/47767784958)
+- Tested commit: `b087acebe104e258ebeb21d072378c55d4469d15`
+- Result: **success**; every workflow step passed, including all forward migration, Runtime, rollback, catalog restoration, and evidence-upload steps.
+- Evidence artifact: `postgres-16.16-e2e-role-isolation-47767784958` (artifact ID `16037112805`, 34,256 bytes; GitHub retention through 2026-12-21).
+
+The live drill exposed and corrected three rollback/verification defects before the successful run:
+
+1. The rollback object-owner restoration omitted independent enum/range/multirange/domain type owners. The rollback now returns those types to `gametest_e2e` before role cleanup.
+2. The cleanup guard treated the Owner role's `pg_default_acl` ownership dependency as an application object still owned by that role. The guard now excludes default-privilege catalog rows from the object-ownership refusal check; `DROP OWNED` then removes those database-local default ACL dependencies.
+3. The final CI assertion for PUBLIC function EXECUTE was inverted. It now verifies that every public function retains effective PUBLIC EXECUTE after the rollback grant.
+
+The successful run verifies the complete forward path (Owner/Migrator creation, database/schema/table/function ownership transfer, Runtime ACL matrix, fresh Migrator login and `SET ROLE`, Runtime demotion and non-superuser smoke test) and the complete rollback path (ACL restoration, object/type/schema ownership restoration, database ownership restoration, role dependency cleanup and role deletion, PUBLIC function EXECUTE restoration, legacy role attribute restoration, and final baseline catalog assertions).
+
+**Scope:** this result is from a disposable PostgreSQL 16.16 GitHub Actions service container only. It does not change or authorize changes to the operator's local `gametest_ai_e2e` database. Production-like E2E execution still requires the separately documented recovery-admin, backup, writer-stop, and maintenance-window safeguards.
