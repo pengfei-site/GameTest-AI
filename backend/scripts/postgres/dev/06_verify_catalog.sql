@@ -60,12 +60,24 @@ BEGIN
     RAISE EXCEPTION 'Database ACL mismatch';
   END IF;
 
+  IF EXISTS (
+    SELECT 1 FROM pg_database d
+    CROSS JOIN LATERAL aclexplode(d.datacl) a
+    WHERE d.datname='gametest_ai' AND a.grantee=0
+  ) THEN RAISE EXCEPTION 'PUBLIC database ACL remains'; END IF;
+
   IF NOT has_schema_privilege('gametest_dev','public','USAGE')
      OR has_schema_privilege('gametest_dev','public','CREATE')
      OR NOT has_schema_privilege('gametest_dev_migrator','public','USAGE')
      OR has_schema_privilege('gametest_dev_migrator','public','CREATE') THEN
     RAISE EXCEPTION 'Schema ACL mismatch';
   END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_namespace n
+    CROSS JOIN LATERAL aclexplode(n.nspacl) a
+    WHERE n.nspname='public' AND a.grantee=0
+  ) THEN RAISE EXCEPTION 'PUBLIC schema ACL remains'; END IF;
 
   IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relkind='r') <> 34 THEN
@@ -152,6 +164,26 @@ BEGIN
     WHERE n.nspname='public' AND p.prokind='f'
       AND has_function_privilege('gametest_dev',p.oid,'EXECUTE')
   ) THEN RAISE EXCEPTION 'Runtime has function EXECUTE'; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='public' AND p.prokind='f'
+      AND pg_get_userbyid(p.proowner)<>'gametest_dev_owner'
+  ) THEN RAISE EXCEPTION 'Function owner mismatch'; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='public' AND p.prokind='f'
+      AND has_function_privilege('gametest_dev_migrator',p.oid,'EXECUTE')
+  ) THEN RAISE EXCEPTION 'Migrator has direct function EXECUTE outside SET ROLE'; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_default_acl d
+    CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+    WHERE d.defaclrole='gametest_dev_owner'::regrole
+      AND d.defaclnamespace=0 AND d.defaclobjtype='f' AND a.grantee=0
+        AND a.privilege_type='EXECUTE'
+  ) THEN RAISE EXCEPTION 'Owner default privileges still grant function EXECUTE to PUBLIC'; END IF;
 
   IF EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
