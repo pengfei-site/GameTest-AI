@@ -6,6 +6,8 @@
 
 ## 前置条件
 
+本地 Dev / Test / E2E 环境变量文件的唯一命名与加载规则见 [环境变量文件规范](./environment-files.md)。本文中的 E2E 配置固定使用仓库根目录 `.env.local-e2e`，必须通过 Compose `--env-file` 显式加载。
+
 - Docker Engine 与 Docker Compose v2
 - 可访问 Docker Hub / GHCR 和 PyPI
 - 一个 DeepSeek API Key
