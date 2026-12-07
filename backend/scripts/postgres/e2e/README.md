@@ -13,12 +13,12 @@ Status: **drafted, not executed**. These files are an operational package for th
 
 ## Intended identities
 
-- `gametest_admin`: intended separately provisioned cluster administrator for the final operational design; it does not currently exist in the observed E2E cluster.
+- `gametest_admin`: separately authenticated cluster recovery administrator; local PostgreSQL 16.16 provisioning and fresh TCP/password login verification passed on 2026-12-07. It is SUPERUSER, LOGIN, NOINHERIT.
 - `gametest_e2e_owner`: NOLOGIN owner of the E2E database objects.
 - `gametest_e2e_migrator`: LOGIN migration identity; may SET ROLE to Owner.
 - `gametest_e2e`: existing login, intended Runtime identity only after it is demoted from SUPERUSER and verified.
 
-**Observed bootstrap state (2026-12-07):** the baseline evidence confirms that `gametest_e2e` currently has SUPERUSER, CREATEDB, CREATEROLE, LOGIN, REPLICATION, and BYPASSRLS; it owns the database, all 34 ordinary tables, and all 11 public functions. `public` is owned by `pg_database_owner`. The only captured role memberships are the three built-in `pg_monitor` memberships granted to `pg_monitor` by `gametest_e2e`. `gametest_admin` does not exist (confirmed by the preceding role check); Owner and Migrator roles have not been provisioned. For read-only baseline capture only, the runner uses the existing privileged `gametest_e2e` login. This is not approval to retain it as the long-term administrator or demote it before a separate recovery administrator has been securely provisioned and independently login-tested. No role is created by the read-only runner.
+**Observed bootstrap state (baseline captured 2026-12-07):** the baseline evidence confirms that `gametest_e2e` initially had SUPERUSER, CREATEDB, CREATEROLE, LOGIN, REPLICATION, and BYPASSRLS; it owns the database, all 34 ordinary tables, and all 11 public functions. `public` is owned by `pg_database_owner`. The only captured role memberships are the three built-in `pg_monitor` memberships granted to `pg_monitor` by `gametest_e2e`. At baseline capture time, recovery-admin, Owner, and Migrator roles did not exist. The read-only runner itself created no roles. **Subsequent operator action:** `gametest_admin` has now been created as `NOLOGIN SUPERUSER NOINHERIT`, given a password interactively, and enabled for LOGIN only after the password verifier was confirmed. A fresh TCP/password-authenticated connection to maintenance database `postgres` passed `verify_recovery_admin_login.sql` with `session_user = current_user = gametest_admin`, `rolsuper=true`, `rolcanlogin=true`, and `rolinherit=false` (`RECOVERY_ADMIN_LOGIN_PASS`, PostgreSQL 16.16). Owner/Migrator have not yet been provisioned, and no database ownership, object ownership, ACL, or legacy Runtime attributes have been changed.
 
 ## Files and execution order
 
@@ -213,9 +213,9 @@ The operator output reported `BACKUP RESTORE DRILL PASSED`. The original `gamete
 
 ## Recovery administrator provisioning — operator-authorized next action
 
-The operator has authorized preparation and progression of the independent recovery administrator. The source database backup has passed an isolated restore drill, but **no role has yet been created in the local cluster**. The observed bootstrap inventory remains the baseline snapshot, not a claim about any later operator action.
+The operator authorized preparation and progression of the independent recovery administrator. The source database backup passed an isolated restore drill. The local recovery administrator has now been provisioned and independently authenticated as documented below. The observed bootstrap inventory remains the original baseline snapshot, not a claim that the baseline is still the live catalog state.
 
-The recovery administrator must be independently authenticated before any ownership/ACL migration or demotion of `gametest_e2e`. It is intentionally a cluster SUPERUSER because the existing forward/rollback scripts explicitly require a superuser session. It is created as `NOLOGIN` first, so a login cannot be used until an interactive password has been configured.
+The recovery administrator is independently authenticated before any ownership/ACL migration or demotion of `gametest_e2e`. It is intentionally a cluster SUPERUSER because the existing forward/rollback scripts explicitly require a superuser session. It was created as `NOLOGIN` first, then enabled for LOGIN only after an interactive password had been configured.
 
 From the repository root in Windows PowerShell:
 
@@ -256,3 +256,18 @@ docker exec -it gametest-ai-local-e2e-postgres-1 psql -X -h 127.0.0.1 -U gametes
 Enter the password at the prompt. The required final output is `RECOVERY_ADMIN_LOGIN_PASS`, with both `session_user` and `current_user` equal to `gametest_admin`. This validates an independent login through TCP password authentication.
 
 The role creation, password assignment, and LOGIN activation are local PostgreSQL cluster writes and must be run by the operator. The provisioning SQL refuses to overwrite an existing role; if any step fails or the role already exists, stop and inspect rather than rerunning or dropping it. Do not proceed to Owner/Migrator creation or database ownership changes yet. First return the complete command output from the independent login test for review.
+
+
+### Local recovery administrator login verification — PASS (2026-12-07)
+
+The operator executed the recovery-admin provisioning sequence against the local Docker PostgreSQL 16.16 cluster. The first step created `gametest_admin` as `NOLOGIN SUPERUSER NOINHERIT`; the password was then set interactively with psql `\\password`, and `00_enable_recovery_admin_login.sql` enabled LOGIN after confirming a password verifier existed.
+
+The operator copied `verify_recovery_admin_login.sql` into the PostgreSQL container and ran it over a fresh TCP connection to `127.0.0.1` using password authentication. The output was:
+
+```text
+RECOVERY_ADMIN_LOGIN_PASS | gametest_admin | gametest_admin | postgres | 16.16
+```
+
+The verifier confirmed `session_user = current_user = gametest_admin`, `rolsuper=true`, `rolcanlogin=true`, and `rolinherit=false`. This is the independent recovery-administrator authentication gate. The password was not recorded in command arguments, SQL files, or Git.
+
+**Scope:** this was a local role/authentication change only. It did not modify `gametest_ai_e2e` tables or application data, transfer database/schema/object ownership, change Runtime ACLs, create Owner/Migrator, or demote `gametest_e2e`. The isolated restore database remains retained. The next operator write phase is Owner/Migrator role creation, followed by secure Migrator password provisioning and a fresh Migrator `SET ROLE` test; ownership/ACL transfer and legacy Runtime demotion remain gated on that test and a controlled maintenance window.
