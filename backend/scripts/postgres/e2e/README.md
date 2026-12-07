@@ -187,6 +187,17 @@ The Runtime login acceptance is packaged as verify_runtime_login.sql and is exec
 
 **Scope:** this is disposable PostgreSQL 16.16 CI evidence only. It does not rename or create roles in the operator's local PostgreSQL cluster. The local bootstrap rename and new Runtime creation are still pending operator execution. Do not resume local API/Worker writers until the local sequence and fresh-connection acceptance tests pass.
 
+### Reusable acceptance scripts and Compose validation — PASS (2026-12-07)
+
+A follow-up full drill validated the reusable local acceptance scripts and Compose configuration:
+
+- Workflow run: [47783865338](https://github.com/pengfei-site/GameTest-AI/actions/runs/47783865338)
+- Tested commit: 2fd51b1750c5a62d2125e3f9045b7162d9f5b8a4
+- Result: **success**. The run passed `docker compose config --quiet` and `sh -n` for the local bootstrap script, the complete PostgreSQL 16.16 forward/rollback drill, Migrator SET ROLE and DDL privilege checks, Alembic migration smoke, and the new `verify_runtime_login.sql` fresh Runtime acceptance.
+- Evidence artifact: postgres-16.16-e2e-role-isolation-47783865338 (artifact ID 16043927356; 33,692 bytes; SHA-256 ade84655298990b02c4173744561e2a88edc14fd6dde7e606d1aff47b2127e3f; retained through 2026-12-21).
+
+The Runtime verifier is now a committed SQL file used by both CI and the operator. The Migrator verifier now checks that the Migrator has no schema CREATE before SET ROLE and that Owner has the required database/schema CREATE after SET ROLE. These are disposable CI results; the operator's local role rename and replacement Runtime provisioning are still pending.
+
 ## Operator backup capture and restore gate
 
 Because the operator confirmed that no backup currently exists, the first local action is backup capture only. The helper `create_verified_backup.ps1`:
