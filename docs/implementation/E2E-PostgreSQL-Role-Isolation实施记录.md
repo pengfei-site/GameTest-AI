@@ -788,7 +788,7 @@ Manifest 对比不包含数据库名称，以允许恢复到唯一的新隔离�
 
 ### 本机下一步 Gate
 
-1. 用户确认并有序停止所有 E2E 写入方，PostgreSQL 容器保持运行。
+1. 本地 Compose 持续连接方为 `api` / `worker`：执行 `docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml stop api worker`；停止其他手动测试进程 / 外部写入方，PostgreSQL 容器保持运行。
 2. 运行 `create_verified_backup.ps1 -ConfirmQuiesced`；若 session check 不为 0，立即停止，不绕过检查。
 3. 检查输出文件与 SHA256，确认 archive 包含 ACL SQL，Manifest 前后稳定。
 4. 选择一个不存在的新 `gametest_ai_e2e_*` 数据库名，运行 `verify_backup_restore.ps1`。
