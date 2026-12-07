@@ -48,11 +48,18 @@ Preflight 必须报告 `DEV_PREFLIGHT_PASS`。若数据库或角色已存在、E
 
 ## 4. 角色和密码准备
 
-角色创建脚本只创建 LOGIN 属性，不写入密码。角色创建完成后，在交互式 psql 会话中分别执行：
+角色创建脚本只创建 LOGIN 属性，不写入密码。角色创建完成后，打开交互式 psql 会话：
+
+```powershell
+docker exec -it gametest-ai-local-e2e-postgres-1 psql -X -U gametest_admin -d postgres
+```
+
+在 psql 提示符中分别执行：
 
 ```sql
-\password gametest_dev_migrator
-\password gametest_dev
+\\password gametest_dev_migrator
+\\password gametest_dev
+\\q
 ```
 
 密码只通过 psql 的交互提示设置，不得放入命令行参数、SQL 文件、聊天记录或 Git。Owner 必须保持 NOLOGIN。设置密码是数据库写操作，应与角色创建阶段一并获得授权。
