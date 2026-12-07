@@ -180,7 +180,7 @@ After the backup helper reports archive integrity success, perform an actual res
 From the repository root in PowerShell, use the exact archive path printed by the backup command:
 
 ```powershell
-.\\backend\\scripts\\postgres\\e2e\\verify_backup_restore.ps1 -BackupFile ".\\artifacts\\postgres-e2e\\backups\\gametest_ai_e2e-20261207-151138.dump"
+.\backend\scripts\postgres\e2e\verify_backup_restore.ps1 -BackupFile ".\artifacts\postgres-e2e\backups\gametest_ai_e2e-20261207-151138.dump"
 ```
 
 The restore helper:
