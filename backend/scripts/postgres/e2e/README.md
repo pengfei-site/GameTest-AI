@@ -1,6 +1,6 @@
 # E2E PostgreSQL Role Isolation
 
-Status: **local PostgreSQL 16.16 role isolation and Compose `runtime-acl` acceptance markers passed on 2026-12-07: the 33-table Runtime ACL transaction committed; fresh Migrator `SET ROLE` and Runtime login checks passed; Bootstrap `postgres` was set to NOLOGIN; and `RUNTIME_ACL_CATALOG_PASS` was emitted. the Compose process exit code is confirmed as 0. API/Worker remain stopped pending application-level Runtime acceptance.**
+Status: **local PostgreSQL 16.16 role isolation and Compose `runtime-acl` acceptance markers passed on 2026-12-07: the 33-table Runtime ACL transaction committed; fresh Migrator `SET ROLE` and Runtime login checks passed; Bootstrap `postgres` was set to NOLOGIN; and `RUNTIME_ACL_CATALOG_PASS` was emitted. the Compose process exit code is confirmed as 0. the Compose process exit code is confirmed as 0. API/Worker remain stopped pending application-level Runtime acceptance.**
 
 **Runbook authority:** the current role split and execution order near the top of this file are authoritative. Later dated execution records preserve historical names, commands, and next-gate statements from earlier phases; do not execute those historical next-gate instructions in place of the current sequence. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
 
