@@ -393,7 +393,7 @@ from app.core.config import get_settings
 
 database_url = get_settings().database_url.get_secret_value()
 for name, value in (
-    ("DATABASE_URL (effective Settings/.env)", database_url),
+    ("DATABASE_URL (effective Settings: process env or APP_SETTINGS_FILE)", database_url),
     ("TEST_DATABASE_URL (process environment)", os.environ.get("TEST_DATABASE_URL")),
 ):
     if not value:
@@ -470,7 +470,7 @@ Dev 使用与 E2E 一致的 Owner / Migrator / Runtime 分层原则，但采用�
 | E2E Compose API / Worker | gametest_e2e Runtime | E2E Compose 内部的 DATABASE_URL |
 | E2E Compose migration | gametest_e2e_migrator + gametest_e2e_owner | E2E Compose 内部的 DATABASE_URL + DATABASE_MIGRATION_ROLE |
 
-现有应用配置和 Alembic 都从 Settings 的 DATABASE_URL 读取连接；DATABASE_MIGRATION_ROLE 仅在迁移时执行 SET ROLE。因此本地开发进程的默认 DATABASE_URL 应始终是 Dev Runtime；执行迁移时必须在独立 PowerShell 进程 / 命令作用域中临时切换为 Dev Migrator URL，迁移结束后恢复 Runtime 配置。禁止把 Migrator URL 长期留在 API / Worker 的 .env 中。
+现有应用配置和 Alembic 都从 Settings 的 DATABASE_URL 读取连接；DATABASE_MIGRATION_ROLE 仅在迁移时执行 SET ROLE。Dev API / Worker 通过启动脚本显式加载 backend/.env.dev，数据库身份必须是 Dev Runtime；执行迁移时必须在独立 PowerShell 进程 / 命令作用域中临时切换为 Dev Migrator URL，迁移结束后恢复 Runtime 配置。禁止把 Migrator URL 长期留在 API / Worker 配置文件中。
 
 建议的目标格式（仅示意，不含真实密码）：
 
@@ -908,13 +908,13 @@ Dev 数据库已在现有 Docker PostgreSQL 16.16 实例中完成创建和初始
 
 ## 19. Dev API / Worker 应用配置接入（2026-12-08）
 
-Dev 应用进程在 Windows 宿主机运行，连接现有 Docker PostgreSQL：`127.0.0.1:55432/gametest_ai`，登录身份仅为 `gametest_dev`。应用配置与 E2E Compose 完全分离。
+Dev 应用进程在 Windows 宿主机运行，连接现有 Docker PostgreSQL：`127.0.0.1:55432/gametest_ai`，登录身份仅为 `gametest_dev`。应用配置与 E2E Compose 完全分离。环境变量文件统一规范见 [环境变量文件规范](./environment-files.md)。
 
 ### 19.1 代码配置入口
-- `backend/app/core/config.py` 的 `get_settings()` 支持通过 `APP_SETTINGS_FILE` 显式选择环境文件；未设置时仍默认读取 `.env`，保持原有行为。
+- `backend/app/core/config.py` 的 `get_settings()` 通过 `APP_SETTINGS_FILE` 显式选择环境文件；未设置时不读取任何 `.env` 文件，只使用进程环境变量和代码默认值。
 - 操作系统进程环境变量优先于所选文件中的值。
 - API 和 Worker 都调用同一个 `get_settings()` 与 `create_engine()`，因此使用一致的配置加载规则。
-- `.gitignore` 保持忽略私有 `.env.dev`，仅放行模板 `backend/.env.dev.example`。
+- `.gitignore` 默认忽略所有 `.env` / `.env.*` 私有文件，仅放行 `backend/.env.dev.example` 和根目录 `.env.local-e2e.example`。
 
 ### 19.2 本机私有配置与启动脚本
 - `backend/.env.dev.example` 是模板；本机复制为 `backend/.env.dev` 后填入独立 Dev Runtime 数据库 URL、JWT Secret、AES-256 Base64 key 和 Worker 参数。
