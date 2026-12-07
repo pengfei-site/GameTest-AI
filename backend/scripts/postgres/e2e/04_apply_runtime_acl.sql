@@ -25,6 +25,16 @@ REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
 
+-- Normalize any pre-existing direct grants for both application identities
+-- before applying the exact Runtime matrix. This prevents stale grants from
+-- surviving a rerun or an imperfect baseline.
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public
+  FROM gametest_e2e, gametest_e2e_migrator;
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public
+  FROM gametest_e2e, gametest_e2e_migrator;
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public
+  FROM gametest_e2e, gametest_e2e_migrator;
+
 GRANT SELECT ON TABLE
   public.users, public.roles, public.permissions, public.role_permissions,
   public.ai_provider_catalog
@@ -131,9 +141,14 @@ BEGIN
       SELECT 1
       FROM aclexplode((SELECT c.relacl FROM pg_class c WHERE c.oid=relation_oid)) a
       WHERE a.grantee=runtime_oid
-        AND a.privilege_type IN ('TRUNCATE','REFERENCES','TRIGGER')
+        AND NOT (
+          (a.privilege_type='SELECT' AND r.sel) OR
+          (a.privilege_type='INSERT' AND r.ins) OR
+          (a.privilege_type='UPDATE' AND r.upd) OR
+          (a.privilege_type='DELETE' AND r.del)
+        )
     ) THEN
-      RAISE EXCEPTION 'Runtime has forbidden table privilege on public.%',r.table_name;
+      RAISE EXCEPTION 'Runtime has unexpected direct table privilege on public.%',r.table_name;
     END IF;
   END LOOP;
 
@@ -148,6 +163,15 @@ BEGIN
       AND a.grantee=runtime_oid AND c.relname='alembic_version'
   ) THEN
     RAISE EXCEPTION 'Runtime has explicit alembic_version ACL';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    CROSS JOIN LATERAL aclexplode(c.relacl) a
+    WHERE n.nspname='public' AND c.relkind='S'
+      AND a.grantee IN (runtime_oid,'gametest_e2e_migrator'::regrole)
+  ) THEN
+    RAISE EXCEPTION 'Runtime or Migrator has direct sequence ACL';
   END IF;
 END $$;
 
