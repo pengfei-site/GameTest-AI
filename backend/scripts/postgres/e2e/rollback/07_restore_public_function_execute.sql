@@ -16,7 +16,7 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
              WHERE n.nspname='public' AND p.prokind='f'
-               AND p.proowner<>'gametest_e2e'::regrole) THEN
+               AND p.proowner<>'postgres'::regrole) THEN
     RAISE EXCEPTION 'Function ownership must be restored before PUBLIC grants';
   END IF;
 END $$;
