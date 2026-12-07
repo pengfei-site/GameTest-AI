@@ -30,7 +30,8 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_roles WHERE rolname='gametest_dev_owner'
       AND NOT rolcanlogin AND NOT rolsuper AND NOT rolcreatedb
-      AND NOT rolcreaterole AND NOT rolreplication AND NOT rolbypassrls
+      AND NOT rolcreaterole AND NOT rolinherit AND NOT rolreplication
+      AND NOT rolbypassrls
   ) THEN RAISE EXCEPTION 'Owner role attributes mismatch'; END IF;
 
   IF NOT EXISTS (
@@ -193,6 +194,12 @@ BEGIN
     WHERE n.nspname='public' AND p.prokind='f'
       AND has_function_privilege('gametest_dev',p.oid,'EXECUTE')
   ) THEN RAISE EXCEPTION 'Runtime has function EXECUTE'; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='public' AND p.prokind='f'
+      AND has_function_privilege('gametest_dev_migrator',p.oid,'EXECUTE')
+  ) THEN RAISE EXCEPTION 'Migrator has function EXECUTE outside SET ROLE'; END IF;
 
   IF EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
