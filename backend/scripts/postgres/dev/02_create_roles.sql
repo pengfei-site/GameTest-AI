@@ -1,6 +1,8 @@
 \set ON_ERROR_STOP on
--- WRITE: create Dev-only roles. Connect to postgres as gametest_admin.
-DO $$
+-- WRITE: create Dev-only roles atomically. Connect to postgres as gametest_admin.
+BEGIN;
+
+DO $
 DECLARE
   admin_is_super boolean;
 BEGIN
@@ -46,3 +48,5 @@ GRANT gametest_dev_owner TO gametest_dev_migrator
   WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 
 -- Passwords are intentionally not embedded. Set them interactively with psql \password.
+
+COMMIT;
