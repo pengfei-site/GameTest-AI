@@ -27,7 +27,7 @@ The failed legacy-role demotion exposed a PostgreSQL bootstrap-superuser restric
 
 The PostgreSQL role rename preserves the original role object/OID, so ownership and ACL references follow the renamed bootstrap identity. PostgreSQL clears an MD5-encrypted password verifier when a role is renamed; the bootstrap account is intended to become NOLOGIN, but if emergency rollback must restore LOGIN, first set a new password interactively with psql \\password postgres. The rollback script fails closed if no password verifier exists. 04_apply_runtime_acl.sql therefore explicitly revokes the inherited old Runtime grants from postgres before granting the same 33-table matrix to the newly created gametest_e2e role. The bootstrap identity is not demoted; 06_demote_legacy_runtime.sql is retained as the historical filename but now only sets postgres NOLOGIN after checking the replacement Runtime and database ownership.
 
-**Local state:** the recovery administrator and Migrator are already independently authenticated; database ownership, 34-table/11-function ownership, and the original ACL transaction are already applied. The local role rename and replacement Runtime creation have NOT yet been executed. Do not rerun 01_create_roles.sql, 02_transfer_database_owner.sql, or 03_transfer_object_ownership.sql on the current local database. The next local write sequence is: run 00_rename_bootstrap_role.sql as a fresh gametest_admin login; run 00_create_runtime_role.sql; set the new Runtime password interactively with psql \password gametest_e2e; rerun the updated 04_apply_runtime_acl.sql as gametest_admin; run the Alembic/Migrator smoke and fresh Migrator and Runtime login tests; only after both logins pass, run 06_demote_legacy_runtime.sql; then run 05_verify_catalog.sql. All API/Worker/writers must remain stopped until acceptance passes.
+**Local state:** the recovery administrator and Migrator are already independently authenticated; database ownership, 34-table/11-function ownership, and the original ACL transaction are already applied. The local role rename and replacement Runtime creation have completed. The Alembic migration service also completed with exit code 0; the remaining gate is the corrected Compose `runtime-acl` service and its three acceptance markers. Do not rerun 01_create_roles.sql, 02_transfer_database_owner.sql, or 03_transfer_object_ownership.sql on the current local database. The next local write sequence is: run 00_rename_bootstrap_role.sql as a fresh gametest_admin login; run 00_create_runtime_role.sql; set the new Runtime password interactively with psql \password gametest_e2e; rerun the updated 04_apply_runtime_acl.sql as gametest_admin; run the Alembic/Migrator smoke and fresh Migrator and Runtime login tests; only after both logins pass, run 06_demote_legacy_runtime.sql; then run 05_verify_catalog.sql. All API/Worker/writers must remain stopped until acceptance passes.
 
 For a brand-new local Compose volume, init/01_provision_local_roles.sh provisions separate bootstrap, recovery-admin, Runtime, Owner, and Migrator identities. The Compose migration service connects as Migrator and sets DATABASE_MIGRATION_ROLE=gametest_e2e_owner; the API and Worker connect as Runtime. The one-shot runtime-acl service applies the exact ACL matrix, verifies fresh Migrator/Runtime logins, locks the bootstrap login, and verifies the catalog before API/Worker start. The init script only runs on first initialization of an empty PostgreSQL data directory; it does not modify an existing volume.
 
@@ -72,14 +72,14 @@ From the repository root:
 ```powershell
 git pull --ff-only origin feat/g8-slice-03-project-management
 
-# Confirm runtime-acl command is rendered as one complete string, not a YAML argument list.
+# Confirm runtime-acl command is rendered as exactly two arguments: -ec and the complete shell script.
 docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml config runtime-acl
 
 # Run the remaining ACL/login/bootstrap/catalog acceptance sequence.
 docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml run --rm --no-deps runtime-acl
 ```
 
-In `docker-compose.local-e2e.yml`, `runtime-acl.entrypoint` is `["/bin/sh", "-ec"]` and `runtime-acl.command` must use YAML folded-scalar syntax (`command: >-`) containing the complete shell sequence. Do not express this command as a YAML list: Docker would pass the first list item (`psql`) as the shell script argument, causing psql to fall back to its local Unix socket instead of receiving the remaining `-h postgres` arguments.
+In `docker-compose.local-e2e.yml`, `runtime-acl.entrypoint` must be `["/bin/sh"]`. `runtime-acl.command` must be a two-item YAML list: the first item is `"-ec"`; the second item is a folded scalar (`>-`) containing the entire semicolon-separated shell script. This is intentional: Compose tokenizes a scalar `command` into argv entries, so combining `entrypoint: ["/bin/sh", "-ec"]` with a scalar command causes `psql` to become the shell's script argument while its remaining flags become shell positional arguments. The corrected form invokes `/bin/sh -ec <complete-script>` explicitly, ensuring `psql` receives `-h postgres`.
 
 The five commands execute in this fixed order: `04_apply_runtime_acl.sql`; `verify_migrator_set_role.sql`; `verify_runtime_login.sql`; `06_lock_bootstrap_role.sql` (mounted from `06_demote_legacy_runtime.sql`); and `05_verify_catalog.sql`. The shell `-e` option stops on the first failure, so Bootstrap is not locked unless both fresh-login checks pass. Successful verifier markers are `MIGRATOR_SET_ROLE_PASS`, `RUNTIME_LOGIN_PASS`, and `RUNTIME_ACL_CATALOG_PASS`. If any command fails, stop immediately, preserve the complete output, and do not start API/Worker. Never rerun the completed bootstrap rename or Runtime-creation scripts.
 
@@ -263,14 +263,15 @@ The local Compose runtime-acl one-shot now performs the fresh Migrator login/SET
 - Tested commit: e642818111b840a367b4693e79da8d7d83f8e593
 - Result: **success**. PostgreSQL 16.16 exercised the full rename, replacement Runtime, Owner/Migrator, 33-table ACL, fresh login checks, Alembic smoke, Bootstrap NOLOGIN, final catalog verification, and rollback. Compose validation also passed.
 
-### Compose shell-command invocation correction — PASS (2026-12-07)
+### Compose shell-command invocation correction — follow-up fix (2026-12-07)
 
 The branch Compose file defines `runtime-acl.command` as a YAML folded scalar (`>-`) paired with `entrypoint: ["/bin/sh", "-ec"]`. This is required because the one-shot service must execute all five psql steps in one shell, in safety order. A YAML list is not equivalent: with this shell entrypoint, Docker supplies only the first list item as the shell command text, so psql receives no `-h postgres` option and attempts a local Unix socket connection.
 
 - Workflow run: [47793474343](https://github.com/pengfei-site/GameTest-AI/actions/runs/47793474343)
 - Tested commit: `c9d951bab41e6e3850e36a5f420c51ad1d5e5dbb`
-- Result: **success**. The PostgreSQL 16.16 forward/rollback role-isolation drill and Compose validation passed.
-- Repository source: `docker-compose.local-e2e.yml`; the corrected folded-scalar command was already present in this tested branch commit. The operator's local `docker compose config` output still rendered the old list form, indicating the local checkout had not yet incorporated that branch version.
+- Result: the prior CI run passed the PostgreSQL 16.16 forward/rollback role-isolation drill, but it did not catch the Compose runtime argument-shape issue observed in the operator's local `docker compose config` output.
+- Follow-up correction: `runtime-acl.entrypoint` is now `["/bin/sh"]`; `runtime-acl.command` is a two-item list (`"-ec"`, then one folded scalar containing the full script). This guarantees the shell receives the script as the `-c` operand rather than treating `psql` as its script and the remaining psql flags as shell positional arguments.
+- Follow-up commit: `ee7eb856185a83dd59e87252644f62157d62632d`. Local `docker compose config` and runtime acceptance are still pending operator verification.
 
 ## Operator backup capture and restore gate
 
