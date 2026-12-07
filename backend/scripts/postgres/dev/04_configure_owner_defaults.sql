@@ -25,11 +25,16 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_namespace
-    WHERE nspname='public' AND nspowner='gametest_dev_owner'::regrole
+    WHERE nspname='public'
+      AND nspowner IN ('pg_database_owner'::regrole,'gametest_dev_owner'::regrole)
   ) THEN
-    RAISE EXCEPTION 'public schema owner is not gametest_dev_owner';
+    RAISE EXCEPTION 'Fresh public schema has an unexpected owner';
   END IF;
 END $$;
+
+-- Fresh PostgreSQL 16 databases commonly assign public to pg_database_owner.
+-- Transfer ownership explicitly so migrations create every object as Dev Owner.
+ALTER SCHEMA public OWNER TO gametest_dev_owner;
 
 REVOKE ALL PRIVILEGES ON DATABASE gametest_ai FROM PUBLIC;
 GRANT CONNECT ON DATABASE gametest_ai
