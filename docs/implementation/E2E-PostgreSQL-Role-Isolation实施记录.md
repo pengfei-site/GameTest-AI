@@ -842,3 +842,34 @@ ACL 验收：恢复库实际 Manifest 与源备份 Manifest 完全一致。源�
 - API / Worker 在备份前已停止；恢复后未记录重新启动。保持当前停机状态，直到后续工作明确要求恢复服务。
 - Dump、Manifest 和校验文件仍在本机 artifacts；尚无独立故障域存储副本。必须另行复制到独立存储并在目标端校验 SHA256。**本机恢复成功不等于灾难恢复副本已完成。**
 - 该结果不开放 Dev 数据库初始化 Gate，也不授权任何 Dev 数据库写操作。
+
+
+## 2026-12-08 — E2E 备份独立物理磁盘副本验收 — PASS
+
+### 物理故障域证据
+
+操作者通过 `Get-Disk`、`Get-Partition` 和 Docker Desktop WSL VHDX 路径核对：
+
+- Disk 0：YMTC YMSS2CB08D25MC，NVMe，953.87 GB；C: 与 D: 均位于该物理设备。
+- Docker Desktop 数据文件：`C:\Users\55169\AppData\Local\Docker\wsl\disk\docker_data.vhdx`（约 3.97 GB），位于 Disk 0。
+- Disk 1：WD Elements SE SSD，USB，931.51 GB；E: 分区位于该独立物理设备。
+- 因此 E: 备份副本与 Docker Desktop 数据所在物理设备不同，满足本次独立物理磁盘故障域副本要求。
+
+### 复制与目标端校验
+
+- 源目录：`artifacts/postgres-e2e/backups`。
+- 目标目录：`E:\GameTest-AI-Backups\PostgreSQL-E2E\2026-12-08`。
+- 备份批次：`gametest_ai_e2e-20261208-001531`。
+- 六份文件均已复制：`.dump`、`.sha256.txt`、`.acl.json`、`.acl.sha256.txt`、`.toc.txt`、`.acl-statements.txt`。
+- 操作者逐文件比较源盘与 E: 目标副本 SHA256，六项全部匹配（6 / 6）。
+- 目标端校验收据：`COPY-SHA256-VERIFICATION.txt`。
+- 完整终端验收标记：`BACKUP_COPY_SHA256_PASS`。
+
+**结果：PASS。** 该验收基于操作者提供的完整终端输出；文档记录的是实际完成的复制与哈希比较，不将其扩大解释为一次新的恢复演练。
+
+### 最终安全状态
+
+- 当前 E2E 快照：备份生成 PASS；本机隔离恢复结构 / 数据 PASS；ACL Manifest 精确比对 PASS；独立物理磁盘副本 SHA256 PASS。
+- 原始备份、E: 副本、恢复数据库 `gametest_ai_e2e_restore_acl_20261208` 和 Docker named volume 均保留，未覆盖或删除。
+- API / Worker 继续保持停止；本记录不授权启动应用或执行其他数据库写操作。
+- E: 与源数据位于不同物理设备，但仍在同一地点。**异地、离线、不可变 / 防勒索备份仍未完成**；不得将本次结果描述为完整异地灾备。
