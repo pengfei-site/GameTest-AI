@@ -759,3 +759,43 @@ Migrator 在连接后通过 `DATABASE_MIGRATION_ROLE=gametest_dev_owner` 显式 
 | 独立存储副本 | 待完成 |
 
 **安全声明：**本次只提交和审查脚本 / 文档，没有连接或修改任何数据库，没有停止或重启容器，没有创建恢复库，没有生成新备份，也没有删除旧备份、恢复库或 PostgreSQL volume。
+
+
+## 20. 当前 E2E 备份的本机隔离恢复验收（2026-12-08）
+
+> **结果：本机真实 PostgreSQL 16.16 隔离恢复 PASS；结构 / 数据与完整 ACL Manifest 两项均通过。** 本节是对第 19 节“尚未执行”状态的后续更新，以本节记录为准。
+
+### 20.1 本机备份证据
+
+- 源数据库：`gametest_ai_e2e`；备份前已停止 Compose `api` / `worker`，保留 PostgreSQL 容器运行。
+- Dump：`artifacts/postgres-e2e/backups/gametest_ai_e2e-20261208-001531.dump`，180,127 bytes。
+- Dump SHA256：`0C1BDCF3684C100240B2E7CBEF784C0DD7256031142302328A5281F3CA1C998C`。
+- ACL Manifest：`gametest_ai_e2e-20261208-001531.acl.json`。
+- Manifest SHA256：`197AEF1A7700447561DA4238FACEE8F55006B569FB857161BAA6C81CCC2A736A`。
+- Manifest 中 Database Owner 为 `gametest_e2e_owner`；数据库级 ACL 为 Owner 的 CONNECT / CREATE / TEMPORARY，以及 Migrator / Runtime 各自仅 CONNECT；未记录 PUBLIC 数据库授权。
+- Manifest 与 dump 均通过各自 SHA256 sidecar 校验；备份前后 ACL Manifest 稳定，归档可读。
+
+### 20.2 恢复脚本修正与 CI
+
+- GitHub Actions Run #199（[47864715824](https://github.com/pengfei-site/GameTest-AI/actions/runs/47864715824)）Success：Windows PowerShell 7 Parser job 对备份与恢复脚本解析通过；PostgreSQL 角色隔离前向 / 回滚与 Manifest 往返检查通过。
+- 在本机恢复前，复核发现恢复脚本若由集群管理员直接 GRANT CONNECT，会使 ACL grantor 与源 Manifest 的 `gametest_e2e_owner` 不同。已修正为管理员先清理目标库授权，再 `SET ROLE gametest_e2e_owner` 执行 CONNECT GRANT 并 RESET ROLE。
+- 修正提交：`d2c1634bc6660654b07ea74510da6e4579d54465`（`fix(e2e): preserve database ACL grantor during restore`）。
+
+### 20.3 本机隔离恢复结果
+
+执行 `verify_backup_restore.ps1`，目标为全新数据库 `gametest_ai_e2e_restore_acl_20261208`。脚本先验证 dump / Manifest SHA256，确认目标数据库不存在后创建；没有覆盖源库或既有恢复库。
+
+实际终端输出确认：
+
+- `RESTORE_STRUCTURE_DATA_PASS`：34 张表、11 个 public functions、75/75 validated FKs、13 个启用的用户 Trigger，Alembic revision `0016_auth_refresh_sessions`。
+- `RESTORE_ACL_MANIFEST_PASS`：恢复库 ACL Manifest 与源 Manifest 完全一致。
+- 源数据库 `gametest_ai_e2e` 未被作为恢复目标。
+- 恢复库保留用于检查；实际 Manifest 证据：`artifacts/postgres-e2e/backups/gametest_ai_e2e_restore_acl_20261208.actual-acl.json`。
+
+### 20.4 当前安全边界与后续工作
+
+- 本机隔离恢复验收已通过；旧历史备份与旧恢复演练库仍保留，未删除。
+- 本次没有执行 `docker compose down -v`、volume prune 或 named volume 删除。
+- API / Worker 在备份前已停止；本次恢复结束后没有记录到重新启动它们的操作。重新启动前仍应确认后续 E2E 工作安排。
+- Dump / Manifest 目前仍在工作站 artifacts，和 Docker named volume 处于同一主机故障域。**独立故障域副本尚未完成**；需复制到独立存储并在目标端重新校验 SHA256，不能把本机恢复 PASS 等同于灾难恢复副本已建立。
+- 本次验收只证明该 E2E 快照的结构、数据对象和 Manifest 权限状态可恢复；不代表 Dev 数据库初始化 Gate 已开放，也不构成 Dev 建库授权。
