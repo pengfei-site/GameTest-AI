@@ -208,7 +208,15 @@ jobs:
           PGPASSWORD: admin-ci-only
         run: |
           psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e <<'SQL'
-          DO $$
+          SELECT c.relname, c.relacl::text AS table_acl
+          FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+          WHERE n.nspname='public' AND c.relkind='r' AND c.relacl IS NOT NULL
+          ORDER BY c.relname;
+          SELECT p.oid::regprocedure AS function_name, p.proacl::text AS function_acl
+          FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+          WHERE n.nspname='public' AND p.proacl IS NOT NULL
+          ORDER BY 1;
+          DO $
           BEGIN
             IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) <> 'gametest_e2e' THEN RAISE EXCEPTION 'Database owner not restored'; END IF;
             IF (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public') <> 'pg_database_owner' THEN RAISE EXCEPTION 'Schema owner not restored'; END IF;
