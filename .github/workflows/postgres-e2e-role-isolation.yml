@@ -188,17 +188,7 @@ jobs:
       - name: Runtime login smoke test as non-superuser
         env:
           PGPASSWORD: runtime-ci-only
-        run: |
-          psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e -d gametest_ai_e2e <<'SQL'
-          DO $$
-          BEGIN
-            IF session_user <> 'gametest_e2e' OR current_user <> 'gametest_e2e' THEN RAISE EXCEPTION 'Unexpected Runtime identity'; END IF;
-            IF (SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls FROM pg_roles WHERE rolname=current_user) THEN RAISE EXCEPTION 'Runtime retained elevated attributes'; END IF;
-            IF NOT has_table_privilege(current_user,'public.users','SELECT') THEN RAISE EXCEPTION 'Runtime cannot SELECT users'; END IF;
-            IF has_table_privilege(current_user,'public.alembic_version','SELECT') THEN RAISE EXCEPTION 'Runtime can access alembic_version'; END IF;
-          END $$;
-          SELECT count(*) AS runtime_select_smoke FROM public.users;
-          SQL
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e -d gametest_ai_e2e -f backend/scripts/postgres/e2e/verify_runtime_login.sql
 
       - name: Rollback 04 - restore pre-migration ACL
         env:
