@@ -17,7 +17,10 @@ BEGIN
     RAISE EXCEPTION 'Expected PostgreSQL major version 16; found %',
       current_setting('server_version');
   END IF;
-END $$;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=session_user AND rolsuper) THEN
+    RAISE EXCEPTION 'Run baseline capture using the separately authenticated cluster administrator';
+  END IF;
+END $;
 
 \echo
 \echo '=== 00 SESSION AND SERVER ==='
