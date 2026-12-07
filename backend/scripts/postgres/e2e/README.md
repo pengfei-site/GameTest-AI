@@ -133,6 +133,29 @@ WORKER_RELATED_TABLES: ['ai_task_attempts', 'ai_task_events', 'ai_tasks', 'ai_wo
 
 A subsequent `docker compose ... logs --since 2m worker` returned only `INFO:__main__:AI worker process started`. This is not a failure by itself: the process code starts its long-running components without emitting a success log for each component. It also does not prove that heartbeat persistence, the dedicated PostgreSQL LISTEN connection, or dispatcher polling is healthy. Those require direct database observations.
 
+#### Worker heartbeat, notification session, and persisted workload observations (2026-12-07)
+
+The operator queried the Worker database while the Worker remained running. Results:
+
+```text
+WORKER_HEARTBEATS:
+{'worker_id': 'local-provider-e2e-worker', 'status': 'active', 'process_id': 1, 'started_at': '2026-12-07T10:32:06.840681+00:00', 'last_seen_at': '2026-12-07T10:36:07.113199+00:00', 'stopped_at': None, 'seconds_since_last_seen': 9}
+WORKER_NOTIFICATION_LISTENERS:
+{'pid': 867, 'usename': 'gametest_e2e', 'application_name': 'gametest-ai-listener-cebad64ec36ddc52', 'state': 'idle', 'wait_event_type': 'Client', 'wait_event': 'ClientRead'}
+OUTBOX_STATUS_COUNTS:
+{'status': 'dispatched', 'event_count': 1}
+AI_TASK_STATUS_COUNTS:
+{'business_type': 'requirement_analysis', 'status': 'succeeded', 'task_count': 1}
+```
+
+Evidence interpretation:
+- **Process heartbeat observed active:** the configured Worker ID has an active row, PID 1, a non-null start/last-seen timestamp, no stop timestamp, and the observed last-seen age was 9 seconds at query time.
+- **Dedicated notification connection observed:** PostgreSQL reports a separate session authenticated as `gametest_e2e`, with the expected Worker listener application name. `idle / ClientRead` is consistent with an async listener connection waiting for client activity; `pg_stat_activity` alone does not independently expose the registered LISTEN channel.
+- **Outbox persisted state observed:** one event is `dispatched`. This is evidence of a dispatched event in the database, not by itself proof that a fresh dispatch cycle occurred during this observation.
+- **Task persisted state observed:** one `requirement_analysis` task is `succeeded`. This confirms a successful persisted task record, but does not independently prove that each of the three task-type runtime loops has polled or executed a task during this session.
+
+**Status: Worker heartbeat and notification database session observed; end-to-end Worker runtime acceptance remains partially open.** A second heartbeat observation is required to establish that `last_seen_at` advances while the process remains running. The listener's active PostgreSQL session is present, but channel registration and per-runtime polling still need stronger evidence. Do not label all Worker components fully accepted from these aggregate counts alone.
+
 ## Current local execution commands (Windows PowerShell)
 
 The Compose `runtime-acl` acceptance has run. The operator stopped API and Worker, then ran:
