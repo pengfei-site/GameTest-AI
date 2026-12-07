@@ -4,6 +4,13 @@ Status: **database ownership, object ownership, and the first ACL transition are
 
 ## Safety boundary
 
+- Never run `docker compose down -v`, `docker volume prune`, or delete the PostgreSQL named volume.
+- Take and verify a PostgreSQL backup before any write phase.
+- Stop API, Worker, migration jobs, and all other E2E writers before ownership/ACL changes.
+- The original gametest_e2e identity is the PostgreSQL cluster bootstrap superuser. Do not attempt to remove its SUPERUSER attribute; it will be renamed to postgres and locked with NOLOGIN. A new, ordinary gametest_e2e login is the application Runtime.
+- Keep a separately authenticated cluster administrator session. Do not put passwords in these files, shell history, or Git.
+- The observed 2026-12-07 E2E baseline is PostgreSQL 16.16; 33 ORM business tables plus `alembic_version` (34 ordinary tables), 128 indexes, 228 constraints, 75 validated foreign keys, 11 public functions, 13 enabled user triggers, no sequences, and revision `0016_auth_refresh_sessions`. At the original baseline, all 34 tables and 11 functions were owned by gametest_e2e; the local ownership-transfer phase has since moved them to gametest_e2e_owner.
+
 ## Bootstrap identity split and replacement Runtime (2026-12-07)
 
 The failed legacy-role demotion exposed a PostgreSQL bootstrap-superuser restriction. The old gametest_e2e role cannot have SUPERUSER removed. The approved correction is a rename-and-replace transition:
@@ -21,14 +28,6 @@ The PostgreSQL role rename preserves the original role object/OID, so ownership 
 **Local state:** the recovery administrator and Migrator are already independently authenticated; database ownership, 34-table/11-function ownership, and the original ACL transaction are already applied. The local role rename and replacement Runtime creation have NOT yet been executed. Do not rerun 01_create_roles.sql, 02_transfer_database_owner.sql, or 03_transfer_object_ownership.sql on the current local database. The next local write sequence is: run 00_rename_bootstrap_role.sql as a fresh gametest_admin login; run 00_create_runtime_role.sql; set the new Runtime password interactively with psql \password gametest_e2e; rerun the updated 04_apply_runtime_acl.sql as gametest_admin; re-run the Migrator login/SET ROLE test; run 06_demote_legacy_runtime.sql; then run 05_verify_catalog.sql and a fresh Runtime login smoke test. All API/Worker/writers must remain stopped until acceptance passes.
 
 For a brand-new local Compose volume, init/01_provision_local_roles.sh provisions separate bootstrap, recovery-admin, Runtime, Owner, and Migrator identities. The Compose migration service connects as Migrator and sets DATABASE_MIGRATION_ROLE=gametest_e2e_owner; the API and Worker connect as Runtime. The one-shot runtime-acl service applies the exact ACL matrix, locks the bootstrap login, and verifies the catalog before API/Worker start. The init script only runs on first initialization of an empty PostgreSQL data directory; it does not modify an existing volume.
-
-
-- Never run `docker compose down -v`, `docker volume prune`, or delete the PostgreSQL named volume.
-- Take and verify a PostgreSQL backup before any write phase.
-- Stop API, Worker, migration jobs, and all other E2E writers before ownership/ACL changes.
-- The original gametest_e2e identity is the PostgreSQL cluster bootstrap superuser. Do not attempt to remove its SUPERUSER attribute; it will be renamed to postgres and locked with NOLOGIN. A new, ordinary gametest_e2e login is the application Runtime.
-- Keep a separately authenticated cluster administrator session. Do not put passwords in these files, shell history, or Git.
-- The observed 2026-12-07 E2E baseline is PostgreSQL 16.16; 33 ORM business tables plus `alembic_version` (34 ordinary tables), 128 indexes, 228 constraints, 75 validated foreign keys, 11 public functions, 13 enabled user triggers, no sequences, and revision `0016_auth_refresh_sessions`. At the original baseline, all 34 tables and 11 functions were owned by gametest_e2e; the local ownership-transfer phase has since moved them to gametest_e2e_owner.
 
 ## Intended identities
 
@@ -58,7 +57,7 @@ For baseline capture, run from the repository root in PowerShell after creating 
 ```powershell
 New-Item -ItemType Directory -Force .\artifacts\postgres-e2e | Out-Null
 Get-Content -Raw .\backend\scripts\postgres\e2e\00_capture_baseline.sql |
-  docker exec -i gametest-ai-local-e2e-postgres-1 psql -X -w -U gametest_e2e -d gametest_ai_e2e -v ON_ERROR_STOP=1 |
+  docker exec -i gametest-ai-local-e2e-postgres-1 psql -X -w -U gametest_admin -d gametest_ai_e2e -v ON_ERROR_STOP=1 |
   Tee-Object -FilePath .\artifacts\postgres-e2e\baseline-before-migration.txt
 ```
 
