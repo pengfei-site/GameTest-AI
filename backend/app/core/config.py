@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=None,
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
@@ -49,6 +49,7 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    # Keep local runtime environments in separate private env files.
-    env_file = os.environ.get("APP_SETTINGS_FILE", ".env")
+    # No implicit .env fallback: callers must select a private file explicitly.
+    # Dev scripts set APP_SETTINGS_FILE=.env.dev; Compose injects E2E variables.
+    env_file = os.environ.get("APP_SETTINGS_FILE") or None
     return Settings(_env_file=env_file)  # type: ignore[call-arg]  # Values are supplied by configured environment sources.
