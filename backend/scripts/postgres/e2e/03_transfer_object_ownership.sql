@@ -75,7 +75,7 @@ WHERE n.nspname='public' AND con.contype='f';
 CREATE TEMP TABLE _before_revision ON COMMIT DROP AS
 SELECT version_num FROM public.alembic_version;
 
-ALTER SCHEMA public OWNER TO gametest_e2e_owner;
+-- PostgreSQL requires the new schema owner to hold CREATE on the schema.\nGRANT CREATE ON SCHEMA public TO gametest_e2e_owner;\nALTER SCHEMA public OWNER TO gametest_e2e_owner;
 
 DO $$
 DECLARE r record;
