@@ -592,3 +592,57 @@ Migrator 在连接后通过 `DATABASE_MIGRATION_ROLE=gametest_dev_owner` 显式 
 - **运行时完整覆盖：待验证**。本次静态审查不能替代 Dev API / Worker 的真实连接和业务操作验证；未来新增模块、脚本或后台任务若直接访问数据库，必须纳入权限审查。
 
 **结论：Dev Runtime 的初始最小权限矩阵已明确，可进入 Dev 初始化 SQL 编写阶段。下一步先形成带前置断言、Owner/Migrator/Runtime 分离、33 表逐表授权、PUBLIC 函数默认权限撤销和 ACL 目录验证的独立脚本；在备份与恢复证据核查、用户授权之前，不执行数据库写操作。**
+
+## 17. Dev 数据库初始化 SQL 与可执行性审查（2026-12-07）
+
+> **状态：脚本已形成并完成静态审查；未在本机 Docker PostgreSQL 执行。** 当前 `gametest_ai` 和三个 Dev 角色仍不存在。本节不构成数据库写入授权。
+
+### 17.1 已形成的脚本文件
+
+新增目录 `backend/scripts/postgres/dev/`：
+
+| 文件 | 用途 | 是否写数据库 |
+|---|---|---|
+| `README.md` | 前置条件、执行顺序、密码设置和停止规则 | 否 |
+| `01_preflight.sql` | 只读检查管理员身份、E2E Owner、目标 DB / 角色冲突 | 否 |
+| `02_create_roles.sql` | 创建 Owner / Migrator / Runtime，授予显式 SET ROLE 成员关系 | 是 |
+| `03_create_database.sql` | 创建 `gametest_ai` 并指定 Owner | 是 |
+| `04_configure_owner_defaults.sql` | public Schema Owner、DB / Schema ACL、撤销函数 PUBLIC 默认 EXECUTE | 是 |
+| `05_apply_runtime_acl.sql` | Alembic 完成后应用 33 张表逐表 Runtime ACL | 是 |
+| `06_verify_catalog.sql` | 只读验证角色、DB / Schema / 表 / 函数 ACL、Owner、FK、Trigger 和 revision | 否 |
+
+所有文件已提交到 `refactor/v2.0.0-architecture`。脚本使用 `psql -X -v ON_ERROR_STOP=1`，并在关键步骤加入目标数据库、执行身份、Owner、角色属性和对象目录断言。写入脚本不包含密码；Migrator / Runtime 密码通过交互式 `psql \\password` 单独设置。
+
+### 17.2 执行顺序与迁移身份
+
+1. 以 `gametest_admin` 连接维护库 `postgres`，执行只读 `01_preflight.sql`，必须看到 `DEV_PREFLIGHT_PASS`。
+2. 获得明确执行授权并确认备份 / 恢复证据有效后，执行 `02_create_roles.sql`。
+3. 交互式设置 `gametest_dev_migrator` 和 `gametest_dev` 密码；Owner 保持 NOLOGIN。
+4. 执行 `03_create_database.sql`。
+5. 以管理员连接 `gametest_ai` 执行 `04_configure_owner_defaults.sql`。该脚本将 fresh PostgreSQL 16 的 `public` Schema Owner 显式转为 `gametest_dev_owner`，并在 Alembic 创建函数前撤销 Owner 的函数 PUBLIC 默认 EXECUTE。
+6. 以 Migrator 连接执行 Alembic，设置 `DATABASE_MIGRATION_ROLE=gametest_dev_owner`；迁移创建的对象和 `alembic_version` 必须属于 Owner。
+7. 迁移到 `0016_auth_refresh_sessions` 后，以管理员执行 `05_apply_runtime_acl.sql` 和只读 `06_verify_catalog.sql`。
+8. 最后使用独立、新鲜的 TCP 连接分别验证 Runtime 与 Migrator；超级用户目录检查不能替代真实 Runtime 验收。
+
+### 17.3 静态可执行性审查发现与修正
+
+- **CREATE DATABASE 不能在事务块中执行。** 已单独放入 `03_create_database.sql`，前置 DO 断言结束后再执行 CREATE DATABASE。
+- **fresh PostgreSQL 16 的 public Schema Owner 不能假定已是应用 Owner。** `04_configure_owner_defaults.sql` 先接受预期的 `pg_database_owner` / `gametest_dev_owner` 初始状态，再显式 ALTER SCHEMA OWNER；随后才运行默认权限配置。
+- **函数默认 PUBLIC EXECUTE 必须在迁移前撤销。** 该操作位于 `04_configure_owner_defaults.sql`，而现有函数 ACL 的 PUBLIC 撤销位于迁移后的 `05_apply_runtime_acl.sql`。
+- **Runtime ACL 采用 fail-closed。** 只授权经审查的 33 张业务表；Alembic 表无 Runtime 权限；出现额外普通表、Sequence、PUBLIC relation / function ACL 或权限漂移时，脚本报错。
+- **Migrator 仅显式 SET ROLE。** 角色为 NOINHERIT，成员关系使用 PostgreSQL 16 的 `INHERIT FALSE, SET TRUE, ADMIN FALSE` 选项；Runtime 不加入任何角色。
+- **脚本不提供自动 DROP / 重建回滚。** 任一步骤失败必须停止并保留现场，禁止通过删库、重建或删除 named volume 处理。
+
+### 17.4 尚未验证的内容与执行 Gate
+
+本轮只有 GitHub 文件静态审查，无法从 GitHub 执行或证明用户 Windows Docker PostgreSQL 上的实际 SQL 语义和认证行为。以下事项仍未完成：
+
+- [ ] 在与目标 PostgreSQL 16.16 相同的隔离验证环境中执行 SQL 语法 / 顺序演练。
+- [ ] 确认 `gametest_admin` 的交互式 psql 密码设置流程可用；不输出或记录密码。
+- [ ] 确认 Alembic 使用 Migrator 登录后能 SET ROLE Owner，且全部对象 Owner 正确。
+- [ ] 确认 33 表权限矩阵与 API / Worker 真实 SQL 路径一致。
+- [ ] 使用 Runtime TCP 登录验证允许的 DML 成功、DDL / TRUNCATE / Alembic 表 / Function EXECUTE / Sequence / E2E CONNECT 均被拒绝。
+- [ ] 使用 Migrator TCP 登录验证未 SET ROLE 前不具备业务对象 DML / DDL 权限，SET ROLE 后迁移成功。
+- [ ] 完成 Dev API / Worker smoke 后再确认最终权限矩阵。
+
+**当前 Gate：脚本文件已提交，但数据库执行 Gate 仍关闭。** 在备份 / 恢复安全核查完成并取得明确授权之前，不执行 `02_create_roles.sql`、`03_create_database.sql`、`04_configure_owner_defaults.sql`、Alembic 或任何 ACL 写入。
