@@ -28,9 +28,9 @@ Status: **drafted, not executed**. These files are an operational package for th
 4. `02_transfer_database_owner.sql` — connect to maintenance database `postgres`; transfer database ownership.
 5. `03_transfer_object_ownership.sql` — connect to `gametest_ai_e2e`; transfer Schema, 34 ordinary tables, and 11 functions in one transaction, with invariants.
 6. `04_apply_runtime_acl.sql` — apply PUBLIC revocations and the 33-table Runtime matrix in one transaction.
-7. `06_demote_legacy_runtime.sql` — last security transition; removes SUPERUSER/CREATEDB/CREATEROLE/REPLICATION from the legacy login. Run only after separate admin and Migrator access are proven.
-8. `05_verify_catalog.sql` — run only after demotion, using the separately authenticated cluster administrator connection. It checks effective non-superuser Runtime privileges and catalog invariants.
-9. Run `verify_migrator_set_role.sql` using a fresh `gametest_e2e_migrator` login; verify `session_user`, `current_user`, `SET ROLE`, and `RESET ROLE`.
+7. Run `verify_migrator_set_role.sql` using a fresh `gametest_e2e_migrator` login. This must pass before demotion; it proves Migrator authentication, non-inherited Owner privileges, `SET ROLE`, and `RESET ROLE`.
+8. `06_demote_legacy_runtime.sql` — last security transition; removes SUPERUSER/CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS from the legacy login. Run only after the separate admin login and the Migrator test above are proven.
+9. `05_verify_catalog.sql` — run only after demotion, using the separately authenticated cluster administrator connection. It checks effective non-superuser Runtime privileges and catalog invariants.
 10. Perform real application smoke tests as `gametest_e2e` and migration smoke tests as `gametest_e2e_migrator`. A catalog report alone is not runtime acceptance.
 
 For baseline capture, run from the repository root in PowerShell after creating a protected local evidence directory:
@@ -108,5 +108,16 @@ For scripts that connect to `postgres`, use `-d postgres` and the approved admin
 - Future tables need an explicit Runtime grant decision in their migration. Default privileges deliberately do not grant blanket access to Runtime.
 - Owner's future function default EXECUTE is revoked globally, not per-schema: PostgreSQL per-schema default ACLs cannot subtract global defaults. Rollback restores the effective PUBLIC EXECUTE default for the newly-created Owner role; this is behaviorally equivalent but not catalog-identical to the original absence of a `pg_default_acl` row.
 - Do not run rollback scripts blindly after application traffic resumes. Stop writers, inspect current ownership/ACL state, and restore from the verified backup if rollback cannot be proven safe.
+
+## Forward/rollback script review (2026-12-07)
+
+The forward scripts `01_create_roles.sql` through `06_demote_legacy_runtime.sql`, plus `verify_migrator_set_role.sql`, were reviewed against the captured PostgreSQL 16.16 baseline. The 33-table Runtime matrix and the verifier's no-membership assertion are consistent with the observed catalog: the three `pg_auth_members` rows have `pg_monitor` as the member role, not `gametest_e2e`. No forward SQL was executed as part of this review.
+
+The review found and corrected two operational-documentation/rollback defects:
+
+- `rollback/03_restore_legacy_superuser.sql` now restores `BYPASSRLS`, because the captured pre-migration role had `rolbypassrls=true` and the forward demotion explicitly sets NOBYPASSRLS.
+- The documented sequence now runs `verify_migrator_set_role.sql` before `06_demote_legacy_runtime.sql`, matching the demotion script's requirement that Migrator access be proven before the legacy Runtime loses superuser privileges.
+
+This remains a source review only. It is not a live execution test of the forward scripts or rollback scripts, and it does not authorize any database changes.
 
 This package is a reviewed starting point, not evidence of a successful migration. Record command output and update the deployment/database documents after each completed phase.
