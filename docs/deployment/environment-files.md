@@ -64,6 +64,7 @@ pytest 数据库连接必须通过 `TEST_DATABASE_URL` 显式提供，且必须�
 示例（仅在已创建并准备好本机测试数据库和测试账号后使用；替换为实际测试连接身份）：
 
 ```powershell
+Set-Location .\backend
 $env:APP_ENV = "test"
 $env:DATABASE_URL = "postgresql+asyncpg://<test-user>:<encoded-password>@127.0.0.1:55432/gametest_ai_test"
 $env:TEST_DATABASE_URL = $env:DATABASE_URL
