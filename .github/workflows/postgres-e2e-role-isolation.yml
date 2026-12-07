@@ -231,7 +231,17 @@ jobs:
             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gametest_e2e' AND rolsuper AND rolcreatedb AND rolcreaterole AND rolcanlogin AND rolinherit AND rolreplication AND rolbypassrls) THEN RAISE EXCEPTION 'Legacy role attributes not restored'; END IF;
             IF (SELECT version_num FROM public.alembic_version) <> '0016_auth_refresh_sessions' THEN RAISE EXCEPTION 'Alembic revision changed'; END IF;
             IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl) a WHERE n.nspname='public' AND c.relkind='r') THEN RAISE EXCEPTION 'Explicit table ACL remains'; END IF;
-            IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(p.proacl) a WHERE n.nspname='public' AND a.grantee=0 AND a.privilege_type='EXECUTE') THEN RAISE EXCEPTION 'PUBLIC EXECUTE not restored'; END IF;
+            IF EXISTS (
+              SELECT 1
+              FROM pg_proc p
+              JOIN pg_namespace n ON n.oid=p.pronamespace
+              WHERE n.nspname='public' AND p.prokind='f'
+                AND NOT EXISTS (
+                  SELECT 1
+                  FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                  WHERE a.grantee=0 AND a.privilege_type='EXECUTE'
+                )
+            ) THEN RAISE EXCEPTION 'PUBLIC EXECUTE missing on one or more functions'; END IF;
           END $$;
           SQL
 
