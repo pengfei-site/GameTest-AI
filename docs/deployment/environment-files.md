@@ -1,0 +1,116 @@
+# 环境变量文件规范（V2.0.0）
+
+本文是 GameTest AI V2.0.0 本地环境变量文件的唯一索引。Dev、Test、E2E 配置入口明确隔离，避免多个通用 .env 文件被误读或交叉覆盖。
+
+## 1. 最终保留的文件
+
+| 用途 | 仓库模板 | 本机私有文件 | 加载方式 | 数据库 / 身份 |
+|---|---|---|---|---|
+| Dev API / Worker | `backend/.env.dev.example` | `backend/.env.dev` | 启动脚本显式设置 `APP_SETTINGS_FILE=.env.dev` | `gametest_ai` / `gametest_dev` |
+| Local Provider E2E | `.env.local-e2e.example` | 根目录 `.env.local-e2e` | Compose `--env-file`；宿主机 E2E 脚本读取 | `gametest_ai_e2e` / `gametest_e2e` |
+| Test / pytest | 无模板、无私有 env 文件 | 当前 PowerShell 进程变量 / CI 注入 | 显式设置 `TEST_DATABASE_URL` | 专用 `*_test` 数据库 |
+
+**不再保留通用 `backend/.env.example`。** 旧模板使用历史账号和 localhost:5432，容易被误认为当前 Dev 配置，现已从仓库删除。
+
+## 2. Dev：唯一入口是 backend/.env.dev
+
+首次创建：
+
+```powershell
+Set-Location D:\MyProject\GameTest-AI\backend
+Copy-Item .env.dev.example .env.dev
+notepad .env.dev
+```
+
+两个独立 PowerShell 窗口分别运行：
+
+```powershell
+.\run-dev-api.ps1
+```
+
+```powershell
+.\run-dev-worker.ps1
+```
+
+两个脚本都会将 `APP_SETTINGS_FILE` 临时设置为 `.env.dev`，进程退出后恢复调用前的值。Dev 的 `DATABASE_URL` 必须使用 `gametest_dev` 连接 `gametest_ai`；不得使用 Migrator、Owner 或 E2E 凭据，不要设置 `DATABASE_MIGRATION_ROLE`。
+
+API 与 Worker 必须共享同一个稳定的 `AI_SECRET_ENCRYPTION_KEY`。不要每次启动重新生成，也不要与 E2E 环境共用。
+
+## 3. E2E：唯一入口是仓库根目录 .env.local-e2e
+
+首次创建：
+
+```powershell
+Set-Location D:\MyProject\GameTest-AI
+Copy-Item .env.local-e2e.example .env.local-e2e
+notepad .env.local-e2e
+```
+
+所有 Compose 命令必须显式指定环境文件：
+
+```powershell
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml up -d --build
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml ps
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml logs --tail=200 api worker
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml down
+```
+
+宿主机运行 E2E 验收脚本时也从仓库根目录执行；脚本读取根目录 `.env.local-e2e`。不要把该文件复制到 backend，也不要让 Dev 启动脚本读取它。
+
+## 4. Test：不创建 .env.test
+
+pytest 数据库连接必须通过 `TEST_DATABASE_URL` 显式提供，且必须指向专用测试库（数据库名以 `_test` 结尾）。本机测试时，在当前 PowerShell 窗口设置变量；关闭窗口即可清除，不要把测试连接串写进 Dev 或 E2E 文件。
+
+示例（仅在已创建并准备好本机测试数据库和测试账号后使用；替换为实际测试连接身份）：
+
+```powershell
+$env:APP_ENV = "test"
+$env:DATABASE_URL = "postgresql+asyncpg://<test-user>:<encoded-password>@127.0.0.1:55432/gametest_ai_test"
+$env:TEST_DATABASE_URL = $env:DATABASE_URL
+$env:AUTH_JWT_SECRET = "local-test-only-random-secret"
+.\.venv\Scripts\python.exe -m pytest
+```
+
+不要把 `TEST_DATABASE_URL` 指向 `gametest_ai` 或 `gametest_ai_e2e`。CI 变量由 `.github/workflows/backend-ci.yml` 注入，不需要本机 env 文件。
+
+## 5. 加载规则与优先级
+
+- `APP_SETTINGS_FILE` 是应用 Settings 环境文件的显式选择器。
+- 未设置 `APP_SETTINGS_FILE` 时，Settings 不再自动读取任何名为 `.env` 的文件；只读取当前进程环境变量和代码默认值。
+- 显式指定 env 文件时，操作系统进程环境变量优先级高于文件值。当前 PowerShell 中遗留的同名变量可能覆盖 `.env.dev`。
+- Docker Compose 不会自动猜测 `.env.local-e2e`；必须始终使用 `--env-file .env.local-e2e`。
+- 不要设置全局、永久的 `APP_SETTINGS_FILE`。只由 Dev 启动脚本在进程内临时设置。
+
+## 6. 安全与旧文件迁移
+
+Git 忽略规则默认忽略所有 `.env` 和 `.env.*` 文件，仅放行两份模板：
+- `backend/.env.dev.example`
+- `.env.local-e2e.example`
+
+在仓库根目录检查私有文件是否被 Git 忽略：
+
+```powershell
+git check-ignore -v backend/.env.dev
+git check-ignore -v .env.local-e2e
+git status --short
+```
+
+整理旧配置时，不要直接批量删除或覆盖本机现有 `.env*` 文件。先只列出文件名、大小和修改时间，不打印内容：
+
+```powershell
+Get-ChildItem -Force -File -Path . , .\backend -Filter ".env*" |
+  Select-Object FullName, Length, LastWriteTime
+```
+
+确认用途后再迁移：Dev 配置归并到 `backend/.env.dev`；E2E 配置归并到根目录 `.env.local-e2e`；Test 变量只在测试 PowerShell 会话或 CI 中设置。旧文件确认不再被任何脚本、IDE 或终端使用后，才由开发者自行归档或删除。
+
+不要将任何真实 env 文件上传 GitHub、粘贴到聊天或写入文档。若曾提交真实密钥，应按泄漏处理并轮换，而不是仅删除文件。
+
+## 7. 当前规范
+
+- [x] Dev 私有配置模板与启动脚本使用显式选择器。
+- [x] E2E Compose 使用根目录私有文件和显式 `--env-file`。
+- [x] Test 使用独立 `TEST_DATABASE_URL`，不创建额外 env 文件。
+- [x] 移除过时的通用 `backend/.env.example`。
+- [x] 默认 Settings 不再隐式读取遗留 `.env`。
+- [ ] 开发机本地旧文件归并：需在本机列出文件并逐个确认；仓库提交不会自动修改开发机文件。
