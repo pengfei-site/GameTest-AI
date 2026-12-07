@@ -247,6 +247,35 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
                 asyncio.gather(*(event.wait() for event in completion_events.values())),
                 timeout=15,
             )
+
+            async def wait_for_terminal_tasks() -> None:
+                deadline = asyncio.get_running_loop().time() + 15
+                while True:
+                    async with factory() as session:
+                        statuses = list(
+                            (
+                                await session.scalars(
+                                    select(AITask.status).where(
+                                        AITask.id.in_(list(task_ids.values()))
+                                    )
+                                )
+                            ).all()
+                        )
+                    if len(statuses) == len(TASK_TYPES) and all(
+                        status == "succeeded" for status in statuses
+                    ):
+                        return
+                    if asyncio.get_running_loop().time() >= deadline:
+                        raise AssertionError(
+                            f"Worker tasks did not reach succeeded: {statuses}"
+                        )
+                    await asyncio.sleep(0.05)
+
+            # The executor completion signal is set before _process() persists
+            # finish_attempt(). Wait for the database terminal state, not merely
+            # for the executor coroutine to return.
+            await wait_for_terminal_tasks()
+
             async with factory() as session:
                 for task_type, task_id in task_ids.items():
                     task = await session.get(AITask, task_id)
