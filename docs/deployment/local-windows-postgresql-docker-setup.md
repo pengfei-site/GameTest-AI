@@ -708,3 +708,53 @@ Migrator 在连接后通过 `DATABASE_MIGRATION_ROLE=gametest_dev_owner` 显式 
 - API / Worker 在此前现场核查时仍运行；单次 `pg_stat_activity` 无活动事务不等于持续停写。
 - 本节记录的是只读调查结论；没有重新生成备份、重新执行恢复、修改源库或恢复库 ACL、删除数据库 / volume，亦未更改应用配置。
 - Dev 数据库初始化 Gate 仍关闭；后续任何数据库写操作须另行确认备份、停写状态和明确授权。
+
+
+## 19. 当前 E2E 状态备份与 ACL Manifest 机制（2026-12-07）
+
+> **实现状态：脚本和只读 Manifest 已提交；尚未在本机执行新备份或新恢复。** 不得把脚本已提交误记为备份验收已通过。
+
+### 19.1 本次新增的可执行资产
+
+- `backend/scripts/postgres/e2e/00_capture_acl_manifest.sql`：只读采集数据库 Owner / ACL、相关角色属性与成员关系、public Schema Owner / ACL、public 关系对象 Owner / ACL（包括表和索引清单）、函数 Owner / ACL、Sequence 和 default privileges。Manifest 不包含数据库名称，以便与不同名称的隔离恢复库比较；数据库 Owner 与 ACL 仍参与比较。
+- `create_verified_backup.ps1`：增加显式 `-ConfirmQuiesced` 门槛；要求使用 `gametest_admin`；检查 E2E 没有任何 client backend 连接；先执行只读 `05_verify_catalog.sql`；备份前后采集 Manifest 并要求完全一致；检查 custom archive 可读、schema-only SQL 含 ACL 语句；生成 dump、TOC、SHA256、ACL Manifest、Manifest SHA256 和 ACL SQL 证据。
+- `05_verify_catalog.sql`：补充检查 PUBLIC Database / Schema / Relation / Function 权限以及 Migrator 直接表 ACL、PUBLIC 默认函数 EXECUTE。
+- `verify_backup_restore.ps1`：要求 dump 与 ACL Manifest 同时提供；拒绝使用已有数据库；只允许新的 `gametest_ai_e2e_*` 隔离库；根据源 Manifest 校验 RestoreOwner；显式重建 per-database dump 不包含的 Database CONNECT ACL；结构 / 数据验收与完整 Manifest 比对分开报告；失败保留恢复库，不自动清理。
+- `backend/scripts/postgres/e2e/README.md`：补充停写前置条件、命令、产物和安全边界。
+
+### 19.2 本机执行顺序
+
+1. 检查 Compose 服务，识别所有 E2E 写入方；有序停止 API、Worker、Dispatcher、测试进程及其他客户端，保留 PostgreSQL 容器运行。
+2. 通过 `pg_stat_activity` 确认 E2E 不存在任何 client backend。脚本会再次强制检查，idle 连接也会阻止备份。
+3. 在仓库根目录执行：
+
+~~~powershell
+.\backend\scripts\postgres\e2e\create_verified_backup.ps1 -ConfirmQuiesced
+~~~
+
+4. 核对新生成的 dump、TOC、ACL SQL、ACL Manifest 及两份 SHA256。
+5. 选择一个此前不存在的 `gametest_ai_e2e_*` 数据库名进行恢复，执行 README 中的 `verify_backup_restore.ps1` 命令。
+6. 只有同时得到 `RESTORE_STRUCTURE_DATA_PASS` 和 `RESTORE_ACL_MANIFEST_PASS`，才可认定该快照的结构 / 数据 / ACL 恢复验收通过。
+
+### 19.3 关键技术边界
+
+- per-database `pg_dump -Fc` 不包含数据库本身的 Owner / ACL；恢复脚本按 E2E Database CONNECT allowlist 显式重建，再由 Manifest 对比验证。
+- Manifest 包含 Database Owner / ACL、角色属性和相关角色成员关系、Schema、关系对象、函数及 default ACL；不采集密码哈希或应用数据行。
+- Manifest 在 dump 前后各采集一次并要求完全一致，且前后检查无 E2E client backend。该机制建立在受控停写窗口上，不替代停止所有外部写入方的运维确认。
+- 归档、Manifest 和 ACL SQL 证据只保存在本机 artifacts；不得提交 Git。应另行复制到独立故障域存储并重新校验 SHA256。
+
+### 19.4 当前 Gate 状态
+
+| Gate | 状态 |
+|---|---|
+| Manifest SQL / PowerShell 脚本已提交 | PASS（GitHub 文件提交） |
+| 备份前源库安全基线检查 | 待本机执行 |
+| API / Worker 等写入方有序停机 | 待用户现场执行 |
+| E2E client backend = 0 | 待脚本现场验证 |
+| 新 dump 与 ACL Manifest 生成 | 未执行 |
+| 新 dump 归档可读性与 ACL SQL 检查 | 未执行 |
+| 新隔离库结构 / 数据恢复 | 未执行 |
+| 新隔离库 ACL Manifest 全量比较 | 未执行 |
+| 独立存储副本 | 待完成 |
+
+**安全声明：**本次只提交和审查脚本 / 文档，没有连接或修改任何数据库，没有停止或重启容器，没有创建恢复库，没有生成新备份，也没有删除旧备份、恢复库或 PostgreSQL volume。
