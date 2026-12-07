@@ -30,7 +30,30 @@ BEGIN
   LOOP
     EXECUTE format('ALTER FUNCTION %s OWNER TO gametest_e2e',r.sig);
   END LOOP;
-END $$;
+END $;
+
+-- Enum/range/multirange and domain types are independent schema objects;
+-- ALTER TABLE does not restore their owners. Return any such types still
+-- owned by the migration Owner to the legacy baseline role before DROP OWNED.
+DO $
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT t.typname, t.typtype
+    FROM pg_type t
+    JOIN pg_namespace n ON n.oid=t.typnamespace
+    WHERE n.nspname='public'
+      AND t.typowner='gametest_e2e_owner'::regrole
+      AND t.typtype IN ('e','r','m','d')
+    ORDER BY t.typname
+  LOOP
+    IF r.typtype='d' THEN
+      EXECUTE format('ALTER DOMAIN public.%I OWNER TO gametest_e2e',r.typname);
+    ELSE
+      EXECUTE format('ALTER TYPE public.%I OWNER TO gametest_e2e',r.typname);
+    END IF;
+  END LOOP;
+END $;
 
 REVOKE CREATE ON SCHEMA public FROM gametest_e2e;
 -- Baseline inventory recorded before migration: public was owned by pg_database_owner.
