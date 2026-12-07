@@ -64,7 +64,8 @@ SELECT 'DEV_PREFLIGHT_PASS' AS result,
 SELECT datname, pg_get_userbyid(datdba) AS owner
 FROM pg_database
 WHERE datname IN ('gametest_ai','gametest_ai_test','gametest_ai_e2e',
-                  'gametest_ai_e2e_restore_drill_20261207')
+                  'gametest_ai_e2e_restore_acl_20261208',
+                  'gametest_ai_e2e_restore_usb_20261208')
 ORDER BY datname;
 
 ROLLBACK;
