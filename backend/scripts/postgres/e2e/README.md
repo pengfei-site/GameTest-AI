@@ -198,6 +198,17 @@ A follow-up full drill validated the reusable local acceptance scripts and Compo
 
 The Runtime verifier is now a committed SQL file used by both CI and the operator. The Migrator verifier now checks that the Migrator has no schema CREATE before SET ROLE and that Owner has the required database/schema CREATE after SET ROLE. These are disposable CI results; the operator's local role rename and replacement Runtime provisioning are still pending.
 
+### Real bootstrap rename CI acceptance — PASS (2026-12-07)
+
+The CI fixture now starts with the same identity shape as the existing local cluster: the original cluster bootstrap superuser is named gametest_e2e and no postgres role exists. The drill executes 00_rename_bootstrap_role.sql as gametest_admin and renames that original role to postgres before creating the replacement Runtime.
+
+- Workflow run: [47785174751](https://github.com/pengfei-site/GameTest-AI/actions/runs/47785174751)
+- Tested commit: ab26180fff1967ef125c8f63f12cff06a49583b1
+- Result: **success**. Actual bootstrap rename, Runtime role recreation, Owner/Migrator grants, database/schema/object ownership, 33-table ACL, Migrator login/SET ROLE, Alembic migration smoke, bootstrap NOLOGIN, fresh Runtime login, and the full rollback all passed.
+- Evidence artifact: postgres-16.16-e2e-role-isolation-47785174751 (artifact ID 16044626646; 33,689 bytes; SHA-256 c18d49d4b2429cda8bee0ca780f42c08c88649a1b71beeef6899a79785418f90; retained through 2026-12-21).
+
+This run directly exercises the same old-name-to-postgres rename that the local operator will perform; it is stronger evidence than the earlier CI fixture that began with a role already named postgres. A prior attempt failed only because the new rollback password-verifier guard had a malformed dollar-quote terminator; the delimiter was corrected, and this complete run passed.
+
 ## Operator backup capture and restore gate
 
 Because the operator confirmed that no backup currently exists, the first local action is backup capture only. The helper `create_verified_backup.ps1`:
