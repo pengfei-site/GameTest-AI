@@ -14,7 +14,7 @@
 
 ## PostgreSQL 登录角色与运行时权限边界
 
-> 状态：E2E PostgreSQL 16.16 的 Owner/Migrator、数据库/对象所有权及首轮 Runtime ACL 已在本地部分实施；bootstrap 角色替换尚待本地执行。替换身份的前向/回滚和 Alembic SET ROLE 冒烟测试已通过 PostgreSQL 16.16 CI。
+> 状态：E2E PostgreSQL 16.16 的 Owner/Migrator、数据库/对象所有权及首轮 Runtime ACL 已在本地部分实施；bootstrap 角色替换尚待本地执行。替换身份的前向/回滚、真实 bootstrap gametest_e2e → postgres 改名、Alembic SET ROLE 和 Runtime 独立登录冒烟测试已通过 PostgreSQL 16.16 CI（[run 47785174751](https://github.com/pengfei-site/GameTest-AI/actions/runs/47785174751)）。
 
 ### 1. 角色职责
 
