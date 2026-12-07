@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
 
-: "\${POSTGRES_USER:?PostgreSQL bootstrap user is required}"
-: "\${POSTGRES_DB:?PostgreSQL database is required}"
-: "\${LOCAL_E2E_ADMIN_PASSWORD:?Set LOCAL_E2E_ADMIN_PASSWORD}"
-: "\${LOCAL_E2E_RUNTIME_PASSWORD:?Set LOCAL_E2E_RUNTIME_PASSWORD}"
-: "\${LOCAL_E2E_MIGRATOR_PASSWORD:?Set LOCAL_E2E_MIGRATOR_PASSWORD}"
+: "${POSTGRES_USER:?PostgreSQL bootstrap user is required}"
+: "${POSTGRES_DB:?PostgreSQL database is required}"
+: "${LOCAL_E2E_ADMIN_PASSWORD:?Set LOCAL_E2E_ADMIN_PASSWORD}"
+: "${LOCAL_E2E_RUNTIME_PASSWORD:?Set LOCAL_E2E_RUNTIME_PASSWORD}"
+: "${LOCAL_E2E_MIGRATOR_PASSWORD:?Set LOCAL_E2E_MIGRATOR_PASSWORD}"
 
 # This entrypoint runs only when the PostgreSQL data directory is initialized
 # for the first time. It never runs against an existing named volume.
