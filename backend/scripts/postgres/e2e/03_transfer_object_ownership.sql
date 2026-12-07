@@ -78,8 +78,9 @@ SELECT version_num FROM public.alembic_version;
 -- PostgreSQL requires the new schema owner to hold CREATE on the schema.
 GRANT CREATE ON SCHEMA public TO gametest_e2e_owner;
 ALTER SCHEMA public OWNER TO gametest_e2e_owner;
--- The new owner has inherent schema privileges; remove the temporary ACL entry.
-REVOKE CREATE ON SCHEMA public FROM gametest_e2e_owner;
+-- Retain explicit DDL privileges for Alembic after ownership transfer.
+-- Schema ownership alone does not make has_schema_privilege(CREATE) true.
+GRANT USAGE, CREATE ON SCHEMA public TO gametest_e2e_owner;
 
 DO $$
 DECLARE r record;
