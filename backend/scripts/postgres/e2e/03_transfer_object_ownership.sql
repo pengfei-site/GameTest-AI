@@ -23,12 +23,12 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
              WHERE n.nspname='public' AND c.relkind='r'
-             AND c.relowner <> 'gametest_e2e'::regrole) THEN
+             AND c.relowner <> 'postgres'::regrole) THEN
     RAISE EXCEPTION 'Unexpected table owner in baseline';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
              WHERE n.nspname='public' AND p.prokind='f'
-             AND p.proowner <> 'gametest_e2e'::regrole) THEN
+             AND p.proowner <> 'postgres'::regrole) THEN
     RAISE EXCEPTION 'Unexpected function owner in baseline';
   END IF;
 END $$;
