@@ -361,3 +361,20 @@ COMMIT
 **Not yet done:** this step did not demote the legacy `gametest_e2e` role, did not run `05_verify_catalog.sql`, did not perform fresh Runtime non-superuser/application acceptance, did not run Alembic migration smoke tests, and did not resume API/Worker/writers. Keep all E2E writers stopped. Do not infer final Runtime readiness from the ACL transaction alone.
 
 **Next gate:** before `06_demote_legacy_runtime.sql`, re-review the exact current script and verification SQL on this branch, confirm the independent `gametest_admin` TCP/password login and Migrator `SET ROLE` gate remain valid, and verify the demotion script's preconditions and scope. The demotion remains a separate, explicitly sequenced security transition. After it succeeds, update this record, then run the catalog verifier as the recovery administrator and conduct real Runtime and Migrator acceptance using fresh connections.
+
+
+### Legacy Runtime role-membership pre-demotion check — PASS (2026-12-07)
+
+After the Runtime ACL transaction committed, the operator performed a read-only cluster catalog query as a fresh TCP/password-authenticated `gametest_admin` connection against maintenance database `postgres`, filtering `pg_auth_members` for rows where the member role is `gametest_e2e`. The query returned:
+
+```text
+ granted_role | member_role | grantor_role | admin_option | inherit_option | set_option
+--------------+-------------+--------------+--------------+----------------+------------
+(0 rows)
+```
+
+**Result: PASS.** The legacy Runtime role has no role memberships. This satisfies the no-membership precondition in `05_verify_catalog.sql`; the earlier concern about a `pg_monitor` membership does not apply to the observed local database state. The query was read-only and made no database changes.
+
+The reviewed `06_demote_legacy_runtime.sql` remains narrowly scoped: it connects to maintenance database `postgres` as the separately provisioned `gametest_admin`, checks Owner is NOLOGIN, Migrator is LOGIN, and `gametest_ai_e2e` is owned by `gametest_e2e_owner`, then removes the legacy Runtime role's elevated attributes. It does not alter ACLs or object ownership.
+
+**Next operator gate:** execute the reviewed 06 script only after confirming the recovery-admin TCP/password login is still available and the API/Worker/writers remain stopped. Then run `05_verify_catalog.sql` as `gametest_admin` on `gametest_ai_e2e` and capture its full output. Do not resume application writers until catalog verification and fresh Runtime/Migrator acceptance have passed.
