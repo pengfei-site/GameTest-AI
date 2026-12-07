@@ -7,6 +7,9 @@ BEGIN
   IF current_database()<>'postgres' THEN
     RAISE EXCEPTION 'Connect to maintenance database postgres';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gametest_admin' AND rolsuper AND rolcanlogin) THEN
+    RAISE EXCEPTION 'gametest_admin must be an independently authenticated superuser';
+  END IF;
   IF session_user<>'gametest_admin' OR current_user<>'gametest_admin' THEN
     RAISE EXCEPTION 'Fresh gametest_admin session required; do not rename the current session role';
   END IF;
