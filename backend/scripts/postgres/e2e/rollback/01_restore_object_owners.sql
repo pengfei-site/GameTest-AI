@@ -35,7 +35,7 @@ END $$;
 -- Enum/range/multirange and domain types are independent schema objects;
 -- ALTER TABLE does not restore their owners. Return any such types still
 -- owned by the migration Owner to the legacy baseline role before DROP OWNED.
-DO $
+DO $$
 DECLARE r record;
 BEGIN
   FOR r IN
