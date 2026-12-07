@@ -757,3 +757,40 @@ A subsequent read-only catalog query confirmed:
 6. 当前工作站备份与 Docker named volume 仍属同一故障域，独立存储副本尚待完成。
 
 **本次只读核查没有修改源库或恢复库，没有重新生成备份或重跑恢复脚本，也没有清理任何数据库 / volume。** API / Worker 曾处于运行状态；后续数据库写操作前仍须确认有序停写、备份和明确授权。
+
+
+## 2026-12-07 — 当前 E2E 备份与 ACL Manifest 机制建设
+
+### 已提交资产
+
+- `backend/scripts/postgres/e2e/00_capture_acl_manifest.sql`：只读生成 JSON ACL / Owner manifest，覆盖 Database、相关角色属性 / 成员关系、public Schema、关系对象（含索引 Owner）、函数、Sequence 和 default ACL。
+- `backend/scripts/postgres/e2e/create_verified_backup.ps1`：增加 `-ConfirmQuiesced`、独立管理员身份检查、E2E 零 client-session 检查、备份前后 Manifest 一致性检查、archive readability、ACL SQL 存在性检查及多文件 SHA256。
+- `backend/scripts/postgres/e2e/05_verify_catalog.sql`：增加 PUBLIC Database / Schema / Relation / Function ACL、Migrator 直接表 ACL 和 default function ACL 的 fail-closed 检查。
+- `backend/scripts/postgres/e2e/verify_backup_restore.ps1`：要求 dump + Manifest + Manifest SHA256；新建隔离数据库前拒绝重名；显式重建 per-database dump 未包含的数据库级 CONNECT ACL；分开报告结构 / 数据 PASS 和 Manifest PASS；失败保留恢复库。
+- `backend/scripts/postgres/e2e/README.md`：补充操作步骤和边界。
+
+### 实现设计
+
+Manifest 对比不包含数据库名称，以允许恢复到唯一的新隔离库；但数据库 Owner 和数据库 ACL 仍然参与比较。Manifest 不采集密码哈希和业务数据。数据库级 ACL 不由单库 custom archive 负责恢复，因此恢复脚本按 E2E CONNECT allowlist 重建，并要求最终 Manifest 完全一致。
+
+备份脚本先要求操作者确认停写，再检查目标数据库无任何 client backend（包括 idle session），执行源库 catalog / Runtime ACL 验收；随后在 pg_dump 前后各捕获一次 Manifest，并要求完全一致。此检查可发现备份窗口内 ACL / Owner / role metadata 发生变化，但不代替外部写入方停机确认。
+
+### 当前执行状态
+
+**仅完成脚本与文档建设；本机新备份 / 新恢复尚未执行。**
+
+- 未停止 API / Worker。
+- 未创建数据库或角色。
+- 未修改源库或历史恢复库 ACL。
+- 未生成新的 dump / Manifest。
+- 未覆盖或删除历史备份、恢复演练库或 PostgreSQL named volume。
+- 旧备份仍仅代表 ACL 收紧之前的状态，不能用作当前 ACL 恢复验收证据。
+
+### 本机下一步 Gate
+
+1. 用户确认并有序停止所有 E2E 写入方，PostgreSQL 容器保持运行。
+2. 运行 `create_verified_backup.ps1 -ConfirmQuiesced`；若 session check 不为 0，立即停止，不绕过检查。
+3. 检查输出文件与 SHA256，确认 archive 包含 ACL SQL，Manifest 前后稳定。
+4. 选择一个不存在的新 `gametest_ai_e2e_*` 数据库名，运行 `verify_backup_restore.ps1`。
+5. 只有结构 / 数据和 Manifest 两个 Gate 都 PASS，才关闭当前备份恢复验收。
+6. 将 dump、Manifest 和 hash 证据复制到独立故障域存储并在目标端重新校验；本机 volume + 本机 artifacts 仍不是独立灾难恢复方案。
