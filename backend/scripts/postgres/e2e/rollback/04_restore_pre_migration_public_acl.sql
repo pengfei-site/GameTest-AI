@@ -40,7 +40,7 @@ GRANT USAGE, CREATE ON SCHEMA public TO pg_database_owner;
 -- Runtime and Migrator had no explicit database/schema grants in the baseline.
 REVOKE CONNECT, TEMPORARY, CREATE ON DATABASE gametest_ai_e2e FROM gametest_e2e, postgres;
 REVOKE CONNECT, TEMPORARY, CREATE ON DATABASE gametest_ai_e2e FROM gametest_e2e_migrator;
-REVOKE ALL PRIVILEGES ON SCHEMA public FROM gametest_e2e;
+REVOKE ALL PRIVILEGES ON SCHEMA public FROM gametest_e2e, postgres;
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM gametest_e2e_migrator;
 
 -- PUBLIC function EXECUTE is restored after migration-role cleanup
