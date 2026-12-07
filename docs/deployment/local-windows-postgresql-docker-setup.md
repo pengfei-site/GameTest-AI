@@ -862,3 +862,46 @@ Source database was not targeted: gametest_ai_e2e
 **结果：PASS。** 本次证明 USB 独立物理设备上的副本可以直接被 PostgreSQL 读取并成功恢复。该结果与前述 6 / 6 SHA256 副本校验共同构成独立设备副本的完整性及可恢复性证据。
 
 安全边界不变：不删除原始备份、USB 副本、两个恢复数据库或 Docker named volume；API / Worker 继续保持停止。USB 设备仍在同一地点，本结果不代表异地、离线或不可变备份已完成。
+
+
+## 18. Dev PostgreSQL 初始化与最小权限验收结果（2026-12-08）
+
+### 18.1 目标与实际状态
+
+Dev 数据库已在现有 Docker PostgreSQL 16.16 实例中完成创建和初始化：
+
+| 项目 | 实际状态 |
+|---|---|
+| Database | `gametest_ai` |
+| Object Owner | `gametest_dev_owner`（NOLOGIN） |
+| Migration login | `gametest_dev_migrator` |
+| Application Runtime login | `gametest_dev` |
+| Alembic revision | `0016_auth_refresh_sessions` |
+| Ordinary tables | 34，全部由 Owner 持有 |
+| Public protection functions | 11，全部由 Owner 持有 |
+| Runtime 对 Alembic 元数据表 | 无表级 DML 权限 |
+| Runtime 函数 EXECUTE | 无授权 |
+
+### 18.2 实际执行与验收
+
+- `04_configure_owner_defaults.sql` 成功提交。
+- Migrator 通过 PostgreSQL TCP / SCRAM 密码认证，并成功验证可显式 SET ROLE 为 Owner。
+- Alembic 通过 Migrator 登录并设置 `DATABASE_MIGRATION_ROLE=gametest_dev_owner`，从空库升级至 head：`0016_auth_refresh_sessions`。
+- `05_apply_runtime_acl.sql` 成功提交。
+- `06_verify_catalog.sql` 返回 `DEV_CATALOG_VERIFY_PASS`；34 张表 Owner、逐表 Runtime ACL、11 个函数 Owner / EXECUTE 权限均通过检查。
+- Runtime 使用新鲜 TCP 密码连接成功。实测 `gametest_dev` 可使用 public Schema、可 SELECT users、可 UPDATE outbox_events；不能 INSERT users、不能 SET ROLE Owner、不能读取 alembic_version。
+
+### 18.3 Gate 状态
+
+| Gate | 状态 |
+|---|---|
+| Dev 角色 / 数据库创建 | PASS |
+| Owner / Schema / 默认权限配置 | PASS |
+| Migrator TCP 认证与 SET ROLE | PASS |
+| Alembic upgrade head | PASS |
+| Runtime ACL 写入 | PASS |
+| Catalog 只读验收 | PASS |
+| Runtime 新鲜 TCP 登录与权限实测 | PASS |
+| API / Worker 使用 Dev 数据库启动验收 | 尚未执行，属于后续独立阶段 |
+
+**结论：Dev PostgreSQL 数据库及角色隔离初始化 Gate 已通过。** 不要将本次数据库验收等同于 API / Worker Dev 运行态验收。E2E 数据库、恢复库及 Docker named volume 均保持原状；严禁使用卷清理命令处理后续问题。

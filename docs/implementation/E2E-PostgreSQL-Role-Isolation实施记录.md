@@ -1068,3 +1068,48 @@ Listener 的独立连接证明 Worker 已建立专用 PostgreSQL 会话；`idle`
 **文件已提交，数据库尚未执行创建。** 本次仅修改 GitHub 文件，没有连接 PostgreSQL、创建角色 / 数据库、设置密码、执行 Alembic 或修改任何 ACL。
 
 接下来的操作是由操作者按 `backend/scripts/postgres/dev/README.md` 执行 Dev 建库与角色配置流程。若任一步失败，保留现场并停止，不执行 DROP / 重建回滚。E2E 源库、两个恢复库及 Docker named volume 均保持原样。
+
+
+## 2026-12-08 — Dev PostgreSQL 初始化与角色隔离真实执行验收 — PASS
+
+> **结果：Dev 数据库 `gametest_ai` 已在现有 PostgreSQL 16.16 Docker 实例中完成初始化；Alembic、Catalog、Runtime TCP 认证及最小权限实测全部通过。** 本节更新并取代前文“Dev 数据库尚未执行创建”的阶段性状态。E2E 源库及两个 E2E 恢复库未作为本次操作目标。
+
+### 实际执行顺序与结果
+
+1. 使用 `gametest_admin` 完成 Dev 角色和数据库创建；分别通过 psql 交互式 `\\password` 设置 `gametest_dev_migrator` 与 `gametest_dev` 密码。密码未写入脚本、Git 或文档。
+2. 执行 `04_configure_owner_defaults.sql`，事务正常提交，完成 `gametest_ai` 的 Schema Owner、权限及 Owner 默认权限配置。
+3. 通过容器 TCP 地址 `172.18.0.2` 使用 `gametest_dev_migrator` 登录成功；`current_database()=gametest_ai`，且 `pg_has_role(session_user, 'gametest_dev_owner', 'SET')=true`。
+4. 使用临时 Python 脚本启动 Alembic，避免 PowerShell 将多行 Python 代码传给 `python -c` 时发生引号解析错误。脚本通过 `getpass()` 交互读取 Migrator 密码，在子进程环境中设置 `DATABASE_URL` 与 `DATABASE_MIGRATION_ROLE=gametest_dev_owner`，没有修改 `.env`。Alembic 从空库连续执行至 `0016_auth_refresh_sessions`，命令正常退出。
+5. 执行 `05_apply_runtime_acl.sql`，事务以 `COMMIT` 正常结束。
+6. 执行只读 `06_verify_catalog.sql`，返回 `DEV_CATALOG_VERIFY_PASS`，数据库为 `gametest_ai`，PostgreSQL 为 16.16，revision 为 `0016_auth_refresh_sessions`。
+
+### Catalog 验收证据
+
+- 34 张普通表（33 张业务表及 `alembic_version`）全部由 `gametest_dev_owner` 持有。
+- `alembic_version` 对 Runtime 的 SELECT / INSERT / UPDATE / DELETE 权限均为 false。
+- 11 个 public 保护函数全部由 `gametest_dev_owner` 持有；Runtime 的函数 EXECUTE 权限全部为 false，函数均非 SECURITY DEFINER。
+- 业务表逐表权限与 Dev Runtime allowlist 一致；无额外的 TRUNCATE / REFERENCES / TRIGGER 权限。
+- Catalog 验收脚本以 `ROLLBACK` 结束，这是只读验证事务的预期行为，不是失败或回滚初始化结果。
+
+### Runtime 新鲜 TCP 登录与有效权限实测
+
+操作者使用容器 TCP 地址 `172.18.0.2`，以 `gametest_dev` 通过密码认证建立独立 psql 会话。查询结果：
+
+| 检查 | 实际结果 |
+|---|---|
+| `current_user / session_user` | `gametest_dev / gametest_dev` |
+| `current_database()` | `gametest_ai` |
+| 可 SET ROLE 为 `gametest_dev_owner` | false |
+| public Schema USAGE | true |
+| SELECT `public.users` | true |
+| INSERT `public.users` | false |
+| UPDATE `public.outbox_events` | true |
+| SELECT `public.alembic_version` | false |
+
+Migrator 的独立 TCP 密码认证及 SET ROLE Owner 能力此前已单独通过。以上 Runtime 探测是真实登录后的权限函数查询，不是管理员会话下的模拟授权检查。
+
+### 最终结论与安全边界
+
+**Dev PostgreSQL 初始化与数据库角色隔离：PASS。** 角色创建、数据库创建、Owner 默认权限、Alembic head、Runtime ACL、Catalog 断言及 Runtime TCP 有效权限均已完成。
+
+本次只针对 `gametest_ai` 及 `gametest_dev_owner` / `gametest_dev_migrator` / `gametest_dev` 角色体系。没有删除或重建任何数据库，没有修改 E2E 源库及两个恢复库，没有删除 PostgreSQL named volume，也没有执行 `docker compose down -v` 或 `docker volume prune`。本次验收不代表 API / Worker 已使用 Dev 配置启动；应用接入与运行态验收属于后续独立步骤。
