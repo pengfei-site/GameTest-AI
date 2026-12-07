@@ -16,6 +16,12 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Run catalog verification as separately authenticated cluster administrator';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members
+    WHERE member='gametest_e2e'::regrole
+  ) THEN
+    RAISE EXCEPTION 'Runtime must not inherit privileges through role memberships';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname='gametest_e2e' AND rolcanlogin
