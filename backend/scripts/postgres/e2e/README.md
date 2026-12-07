@@ -85,3 +85,31 @@ CI 的 `postgres-e2e-role-isolation.yml` 现在也会在隔离 PostgreSQL 16.16 
 - API / Worker 的生效 `DATABASE_URL` 必须只指向 `gametest_ai_e2e`，不得指向任一恢复库。
 - 恢复库保留与源库相同的 Runtime / Migrator CONNECT ACL 是 Manifest 精确恢复的预期结果；不能把“无 CONNECT”当作隔离要求。隔离验证重点是应用配置目标与实际连接归属。
 - 本脚本完成只读盘点，不等同于应用运行态验收 PASS。只有审阅输出并确认所有 Gate 后，才讨论是否恢复 API / Worker。
+
+## API / Worker 受控恢复后的运行态复核（2026-12-08）
+
+恢复服务前先只读检查 Outbox / Task / Attempt，确认没有待消费 Task 或活动 lease。历史 `dispatched` Outbox 即使 `next_attempt_at` 已到期，也不属于 Dispatcher 的领取集合；不要手工改写该记录。
+
+受控恢复顺序：
+
+~~~powershell
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml up -d api
+# 确认 /health/live HTTP 200 且 Compose API healthy 后，再启动 Worker
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml up -d worker
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml ps
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml logs --since=2m worker
+~~~
+
+Worker 的 `AI worker process started` 仅证明进程到达启动日志；还需在源库检查 `ai_worker_heartbeats` 中配置的 Worker ID 是否为 `active`、`last_seen_at` 是否持续刷新，并检查 `pg_stat_activity` 中 Runtime 会话的数据库与用户。
+
+2026-12-08 本机实际复核结果：
+
+- API Compose `healthy`，`/health/live` 返回 HTTP 200 / `{"status":"ok"}`。
+- Worker Compose `Up`，启动日志出现 `AI worker process started`。
+- `ai_worker_heartbeats`：`local-provider-e2e-worker` 为 `active`，PID 1，查询时心跳年龄约 9.6 秒，`stopped_at IS NULL`。
+- 源库 `gametest_ai_e2e` 的 Runtime 连接用户为 `gametest_e2e`；专用 listener 会话的 application name 为 `gametest-ai-listener-cebad64ec36ddc52`。
+- 两个恢复库 `gametest_ai_e2e_restore_acl_20261208`、`gametest_ai_e2e_restore_usb_20261208` 在本次 `pg_stat_activity` 查询中均无 client backend 连接。
+- Task 仍为 1 条 `succeeded`；Outbox 仍为 1 条 `dispatched`，没有观察到任务重放或重新派发。
+
+以上为进程、心跳、Runtime 连接目标和恢复库隔离证据；不替代真实 Provider 新任务执行、三个 task-type polling loop 分别验收或 fresh Outbox dispatch smoke test。连接池中未设置 `application_name` 的会话不得仅凭本次汇总查询强行归属到 API 或 Worker。
+
