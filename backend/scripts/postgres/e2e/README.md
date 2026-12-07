@@ -124,3 +124,11 @@ The review found and corrected two operational-documentation/rollback defects:
 This remains a source review only. It is not a live execution test of the forward scripts or rollback scripts, and it does not authorize any database changes.
 
 This package is a reviewed starting point, not evidence of a successful migration. Record command output and update the deployment/database documents after each completed phase.
+
+## Isolated PostgreSQL 16.16 CI drill
+
+The branch-scoped GitHub Actions workflow `.github/workflows/postgres-e2e-role-isolation.yml` executes the complete forward-and-rollback drill against a disposable PostgreSQL 16.16 service container. It rebuilds the Alembic baseline, asserts the captured object inventory, runs the forward role/ownership/ACL scripts, verifies a fresh Migrator login and `SET ROLE`, demotes and smoke-tests Runtime, then executes the rollback scripts and asserts restoration of the baseline security posture.
+
+The workflow is restricted to pushes on `feat/g8-slice-03-project-management` and changes under this E2E package, Alembic, backend dependency metadata, or the workflow itself. It does not connect to the operator's local Docker PostgreSQL instance or the observed `gametest_ai_e2e` database. CI evidence is uploaded as a run artifact for 14 days.
+
+A successful workflow run is the live disposable-database execution evidence for the scripts. Until that run completes successfully, the forward migration and rollback remain unverified by CI. The operator's real E2E database still requires a separately approved maintenance window, verified recovery administrator, and tested backup/restore path; this CI drill is not authorization to modify it.
