@@ -220,6 +220,15 @@ The final run verifies both independent login paths **before** locking the boots
 
 This is the current PostgreSQL role-isolation acceptance reference. Local execution remains a separate operator-controlled action; CI does not modify the local Docker volume.
 
+### Latest branch-head rerun — PASS (2026-12-07)
+
+The final README and operator-order synchronization was followed by another complete PostgreSQL drill:
+
+- Workflow run: [47786089603](https://github.com/pengfei-site/GameTest-AI/actions/runs/47786089603)
+- Tested commit: 050b307fde5d20a56b2044847ff50fc8e026010a
+- Result: **success**; actual bootstrap rename, Runtime/Migrator login acceptance before bootstrap NOLOGIN, Alembic migration smoke, exact ACL verification, rollback, and Compose/init-script validation all passed.
+- Evidence artifact: postgres-16.16-e2e-role-isolation-47786089603 (artifact ID 16044711720; 33,689 bytes; SHA-256 bb7abb390e6fed6835a6642a5486e77ab263021beaa43c8601bfbbcbc6b20bfa; retained through 2026-12-21).
+
 ## Operator backup capture and restore gate
 
 Because the operator confirmed that no backup currently exists, the first local action is backup capture only. The helper `create_verified_backup.ps1`:
