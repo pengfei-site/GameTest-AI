@@ -266,6 +266,14 @@ The current branch-head PostgreSQL drill includes explicit success markers in th
 - Result: **success**; actual bootstrap rename, replacement Runtime creation, Migrator/Owner SET ROLE, Alembic smoke, fresh Runtime login, bootstrap NOLOGIN, final catalog verifier, full rollback, and Compose/init-script validation all passed.
 - Evidence artifact: postgres-16.16-e2e-role-isolation-47787914731 (artifact ID 16046210280; 33,689 bytes; SHA-256 1621e5b5f37105774ee8e08826e1cc639e3746ce418a9094fedd9a48bdc06746; retained through 2026-12-21).
 
+### Compose safety-order correction — PASS (2026-12-07)
+
+The local Compose runtime-acl one-shot now performs the fresh Migrator login/SET ROLE test and fresh Runtime password-login test **before** locking the bootstrap postgres role to NOLOGIN. The final catalog verifier runs only after the lock.
+
+- Workflow run: [47790749779](https://github.com/pengfei-site/GameTest-AI/actions/runs/47790749779)
+- Tested commit: e642818111b840a367b4693e79da8d7d83f8e593
+- Result: **success**. PostgreSQL 16.16 exercised the full rename, replacement Runtime, Owner/Migrator, 33-table ACL, fresh login checks, Alembic smoke, Bootstrap NOLOGIN, final catalog verification, and rollback. Compose validation also passed.
+
 ## Operator backup capture and restore gate
 
 The original backup and isolated restore drill were completed locally on 2026-12-07 before ownership/ACL writes. This section preserves the exact tooling and historical evidence; the current next local action is the bootstrap rename and replacement Runtime provisioning described at the top. The helper `create_verified_backup.ps1`:
