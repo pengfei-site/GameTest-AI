@@ -1,37 +1,57 @@
 # E2E PostgreSQL Role Isolation
 
-Status: **local PostgreSQL 16.16 role/ownership/Runtime ACL migration partially executed; legacy Runtime demotion and post-demotion verification remain pending**. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
+Status: **database ownership, object ownership, and the first ACL transition are applied locally; bootstrap-role replacement is scripted but not yet executed locally; replacement Runtime acceptance remains pending**. These files are an operational package for the existing Docker PostgreSQL database `gametest_ai_e2e`. They do not create, migrate, or modify any database until an operator explicitly runs them.
 
 ## Safety boundary
+
+## Bootstrap identity split and replacement Runtime (2026-12-07)
+
+The failed legacy-role demotion exposed a PostgreSQL bootstrap-superuser restriction. The old gametest_e2e role cannot have SUPERUSER removed. The approved correction is a rename-and-replace transition:
+
+| Identity | Final name | Final purpose |
+|---|---|---|
+| Existing bootstrap superuser | postgres | Protected cluster bootstrap identity; remains SUPERUSER, becomes NOLOGIN |
+| Recovery administrator | gametest_admin | Separate LOGIN SUPERUSER NOINHERIT recovery/maintenance identity; unchanged |
+| Object owner | gametest_e2e_owner | NOLOGIN owner of database/schema/business objects; unchanged |
+| Migrator | gametest_e2e_migrator | LOGIN migration identity; SET ROLE to Owner, no automatic inheritance; unchanged |
+| New application role | gametest_e2e | LOGIN Runtime; NOINHERIT, no elevated attributes, exact 33-table ACL |
+
+The PostgreSQL role rename preserves the original role object/OID, so ownership and ACL references follow the renamed bootstrap identity. 04_apply_runtime_acl.sql therefore explicitly revokes the inherited old Runtime grants from postgres before granting the same 33-table matrix to the newly created gametest_e2e role. The bootstrap identity is not demoted; 06_demote_legacy_runtime.sql is retained as the historical filename but now only sets postgres NOLOGIN after checking the replacement Runtime and database ownership.
+
+**Local state:** the recovery administrator and Migrator are already independently authenticated; database ownership, 34-table/11-function ownership, and the original ACL transaction are already applied. The local role rename and replacement Runtime creation have NOT yet been executed. Do not rerun 01_create_roles.sql, 02_transfer_database_owner.sql, or 03_transfer_object_ownership.sql on the current local database. The next local write sequence is: run 00_rename_bootstrap_role.sql as a fresh gametest_admin login; run 00_create_runtime_role.sql; set the new Runtime password interactively with psql \password gametest_e2e; rerun the updated 04_apply_runtime_acl.sql as gametest_admin; re-run the Migrator login/SET ROLE test; run 06_demote_legacy_runtime.sql; then run 05_verify_catalog.sql and a fresh Runtime login smoke test. All API/Worker/writers must remain stopped until acceptance passes.
+
+For a brand-new local Compose volume, init/01_provision_local_roles.sh provisions separate bootstrap, recovery-admin, Runtime, Owner, and Migrator identities. The Compose migration service connects as Migrator and sets DATABASE_MIGRATION_ROLE=gametest_e2e_owner; the API and Worker connect as Runtime. The one-shot runtime-acl service applies the exact ACL matrix, locks the bootstrap login, and verifies the catalog before API/Worker start. The init script only runs on first initialization of an empty PostgreSQL data directory; it does not modify an existing volume.
+
 
 - Never run `docker compose down -v`, `docker volume prune`, or delete the PostgreSQL named volume.
 - Take and verify a PostgreSQL backup before any write phase.
 - Stop API, Worker, migration jobs, and all other E2E writers before ownership/ACL changes.
-- Do not use the legacy `gametest_e2e` login as the final Runtime until its SUPERUSER attributes have been removed and real non-superuser tests pass.
+- The original gametest_e2e identity is the PostgreSQL cluster bootstrap superuser. Do not attempt to remove its SUPERUSER attribute; it will be renamed to postgres and locked with NOLOGIN. A new, ordinary gametest_e2e login is the application Runtime.
 - Keep a separately authenticated cluster administrator session. Do not put passwords in these files, shell history, or Git.
-- The observed 2026-12-07 E2E baseline is PostgreSQL 16.16; 33 ORM business tables plus `alembic_version` (34 ordinary tables), 128 indexes, 228 constraints, 75 validated foreign keys, 11 public functions, 13 enabled user triggers, no sequences, and revision `0016_auth_refresh_sessions`. All 34 tables and 11 functions are currently owned by `gametest_e2e`.
+- The observed 2026-12-07 E2E baseline is PostgreSQL 16.16; 33 ORM business tables plus `alembic_version` (34 ordinary tables), 128 indexes, 228 constraints, 75 validated foreign keys, 11 public functions, 13 enabled user triggers, no sequences, and revision `0016_auth_refresh_sessions`. At the original baseline, all 34 tables and 11 functions were owned by gametest_e2e; the local ownership-transfer phase has since moved them to gametest_e2e_owner.
 
 ## Intended identities
 
-- `gametest_admin`: separately authenticated cluster recovery administrator; local PostgreSQL 16.16 provisioning and fresh TCP/password login verification passed on 2026-12-07. It is SUPERUSER, LOGIN, NOINHERIT.
-- `gametest_e2e_owner`: NOLOGIN owner of the E2E database objects.
-- `gametest_e2e_migrator`: LOGIN migration identity; may SET ROLE to Owner.
-- `gametest_e2e`: existing login, intended Runtime identity only after it is demoted from SUPERUSER and verified.
+- postgres: original cluster bootstrap superuser after rename; remains SUPERUSER and is set to NOLOGIN after the replacement Runtime is ready. PostgreSQL prevents removing its SUPERUSER attribute.
+- gametest_admin: separately authenticated recovery administrator; local fresh TCP/password login passed on 2026-12-07. SUPERUSER, LOGIN, NOINHERIT.
+- gametest_e2e_owner: NOLOGIN owner of the database, public schema, and migrated business objects.
+- gametest_e2e_migrator: LOGIN migration identity; may SET ROLE to Owner but does not inherit Owner privileges automatically.
+- gametest_e2e: newly created non-superuser Runtime login. It receives only the explicit 33-table permission matrix; it has no membership, no schema CREATE, no sequence privileges, and no access to alembic_version.
 
-**Observed bootstrap state (baseline captured 2026-12-07):** the baseline evidence confirms that `gametest_e2e` initially had SUPERUSER, CREATEDB, CREATEROLE, LOGIN, REPLICATION, and BYPASSRLS; it owns the database, all 34 ordinary tables, and all 11 public functions. `public` is owned by `pg_database_owner`. The only captured role memberships are the three built-in `pg_monitor` memberships granted to `pg_monitor` by `gametest_e2e`. At baseline capture time, recovery-admin, Owner, and Migrator roles did not exist. The read-only runner itself created no roles. **Subsequent operator actions:** `gametest_admin` was created as `NOLOGIN SUPERUSER NOINHERIT`, given a password interactively, and enabled for LOGIN only after the password verifier was confirmed; fresh TCP/password authentication passed. `gametest_e2e_owner` and `gametest_e2e_migrator` were subsequently created with the attributes defined in `01_create_roles.sql`; Migrator was granted exactly one membership in Owner with `INHERIT FALSE, SET TRUE, ADMIN FALSE`, and its password was set interactively. The first fresh Migrator verification connected successfully and passed the membership/pre-SET ROLE checks; `SET ROLE gametest_e2e_owner` also succeeded. It exposed a stage-order defect: the original verifier incorrectly required Owner to have `public.CREATE` before database ownership transfer. The verifier was corrected to test authentication, membership options, `SET ROLE`, and `RESET ROLE` at the pre-transfer stage. The operator then reran the corrected verifier over a fresh TCP/password connection; all five expected statements completed (`DO`, `SET`, `DO`, `RESET`, `DO`) with no error. The Migrator identity-switch gate is therefore PASS. At that point in the operator sequence, database ownership, object ownership, Runtime ACLs, and legacy Runtime attributes had not yet been changed; subsequent successful local phases are recorded below.
+**Historical baseline:** before the local ownership migration, gametest_e2e was the cluster bootstrap superuser and owned the database, 34 ordinary tables, and 11 public functions. The role rename will preserve the bootstrap role object and its existing dependencies under the new name postgres. The replacement Runtime is a different PostgreSQL role object.
 
 ## Files and execution order
 
-1. `00_preflight.sql` — read-only checks; run first using the current privileged E2E login.
-2. `00_capture_baseline.sql` — read-only PostgreSQL 16 catalog inventory. Run using the existing `gametest_e2e` login while it remains SUPERUSER, and save the complete client output outside Git; this is the comparison artifact for rollback and post-migration review.
-3. `01_create_roles.sql` — creates Owner and Migrator roles and their membership. This is a database write; inspect and approve before running. It does not create or alter passwords.
-4. Set the Migrator password interactively, then run `verify_migrator_set_role.sql` using a fresh `gametest_e2e_migrator` TCP/password login. This pre-transfer gate proves authentication, non-inherited Owner membership, `SET ROLE`, and `RESET ROLE`; it deliberately does not assert Owner DDL privileges because the database is not yet owned by Owner.
-5. `02_transfer_database_owner.sql` — connect to maintenance database `postgres`; transfer database ownership, which changes the `pg_database_owner`-derived schema privilege context.
-6. `03_transfer_object_ownership.sql` — connect to `gametest_ai_e2e`; transfer Schema, 34 ordinary tables, and 11 functions in one transaction, with invariants and the planned Owner schema grants.
-7. `04_apply_runtime_acl.sql` — apply PUBLIC revocations and the 33-table Runtime matrix in one transaction. Validate Owner's required DDL privileges as a post-transfer check before proceeding to demotion.
-8. `06_demote_legacy_runtime.sql` — last security transition; removes SUPERUSER/CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS from the legacy login. Run only after the separate admin login and the Migrator test above are proven.
-9. `05_verify_catalog.sql` — run only after demotion, using the separately authenticated cluster administrator connection. It checks effective non-superuser Runtime privileges and catalog invariants.
-10. Perform real application smoke tests as `gametest_e2e` and migration smoke tests as `gametest_e2e_migrator`. A catalog report alone is not runtime acceptance.
+The current local database has already completed Owner/Migrator provisioning, database ownership transfer, object ownership transfer, and the first ACL transaction. Continue only with the remaining replacement-identity transition; do not repeat earlier write scripts.
+
+1. 00_preflight.sql and 00_capture_baseline.sql — read-only; run as gametest_admin and retain the evidence outside Git.
+2. 00_rename_bootstrap_role.sql — local existing-cluster transition only. As a fresh gametest_admin session on maintenance database postgres, rename the original bootstrap role from gametest_e2e to postgres. The script refuses to run if a role named postgres already exists. CI already starts with its bootstrap role named postgres and does not run this file.
+3. 00_create_runtime_role.sql — create a new gametest_e2e LOGIN role with NOINHERIT and no elevated attributes. Set its password interactively with psql \password gametest_e2e; never put credentials in command arguments or Git.
+4. 04_apply_runtime_acl.sql — rerun as gametest_admin against gametest_ai_e2e. This removes database/schema/table/sequence/function ACLs that followed the renamed bootstrap role and grants the existing exact 33-table matrix to the new Runtime.
+5. verify_migrator_set_role.sql — run over a fresh TCP/password login as gametest_e2e_migrator; verify its single Owner membership, SET ROLE, and RESET ROLE.
+6. 06_demote_legacy_runtime.sql — historical filename; it no longer attempts demotion. It checks the new Runtime, then sets the bootstrap postgres role to NOLOGIN while retaining SUPERUSER.
+7. 05_verify_catalog.sql — run as gametest_admin; verifies bootstrap postgres is SUPERUSER/NOLOGIN and the new Runtime is non-superuser with the least-privilege ACL matrix.
+8. Run fresh Runtime login/application smoke tests as gametest_e2e and Alembic migration smoke tests as gametest_e2e_migrator with DATABASE_MIGRATION_ROLE=gametest_e2e_owner. API/Worker may resume only after both pass.
 
 For baseline capture, run from the repository root in PowerShell after creating a protected local evidence directory:
 
@@ -56,7 +76,7 @@ The runner performs only these steps:
 
 1. Confirms the named container exists and is running.
 2. Runs 00_preflight.sql using the configured preflight login.
-3. Runs 00_capture_baseline.sql using the existing privileged gametest_e2e login.
+3. Runs 00_capture_baseline.sql using the separately authenticated gametest_admin login.
 4. Saves separate timestamped output files under artifacts/postgres-e2e.
 
 It stops on the first failure and preserves the output collected for the failed step. It does not create roles, change passwords, alter ACLs/ownership, run Alembic, or write application data. Do not commit the evidence directory; it may contain sensitive schema and infrastructure metadata. If the runner fails because psql -w cannot authenticate, stop and configure the approved local authentication mechanism before retrying; do not weaken PostgreSQL authentication or place secrets in this repository.
@@ -73,18 +93,18 @@ This completes the **read-only preflight and baseline capture** only; it does no
 
 ## Rollback order
 
-Rollback is a controlled sequence, not an atomic inverse. Stop all writers and use the separately authenticated cluster administrator.
+Rollback is a controlled sequence, not an atomic inverse. Stop all writers and use the separately authenticated gametest_admin. The bootstrap role remains named postgres throughout rollback; it is not renamed back to gametest_e2e because that name belongs to the replacement Runtime until cleanup.
 
-1. `rollback/04_restore_pre_migration_public_acl.sql` — remove explicit Runtime/Migrator grants and restore the observed PUBLIC database/schema/function grants and schema ACL entry.
-2. `rollback/01_restore_object_owners.sql` — restore all ordinary-table and function owners to `gametest_e2e`, then restore `public` Schema owner to `pg_database_owner`.
-3. `rollback/02_restore_database_owner.sql` — connect to maintenance database `postgres`; restore database owner to `gametest_e2e`.
-4. `rollback/05_cleanup_role_dependencies.sql` — connect to `gametest_ai_e2e`; after verifying ownership has been restored, remove Owner/Migrator grants and default-privilege dependencies in this database.
-5. `rollback/06_drop_migration_roles.sql` — connect to `postgres`; revoke the Owner membership from Migrator and drop both roles. PostgreSQL will reject the operation if another database still references either role.
-6. `rollback/07_restore_public_function_execute.sql` — reconnect to `gametest_ai_e2e` after the migration roles are dropped; restore the baseline effective PUBLIC EXECUTE behavior on existing functions.
-7. `rollback/03_restore_legacy_superuser.sql` — only if the original elevated role attributes must be restored for emergency recovery. This reintroduces SUPERUSER and is not a normal rollback step.
-8. Re-check the catalog and compare it with the recorded pre-migration inventory.
+1. rollback/04_restore_pre_migration_public_acl.sql — remove explicit grants from the replacement Runtime and renamed bootstrap role; restore the observed PUBLIC database/schema grants.
+2. rollback/01_restore_object_owners.sql — restore table/function/type owners to bootstrap postgres, then restore public schema owner to pg_database_owner.
+3. rollback/02_restore_database_owner.sql — restore database owner to bootstrap postgres.
+4. rollback/05_cleanup_role_dependencies.sql — verify ownership is restored, then remove Runtime/Owner/Migrator grants and default-privilege dependencies in this database.
+5. rollback/06_drop_migration_roles.sql — drop replacement Runtime, Owner, and Migrator roles; PostgreSQL rejects the operation if another database still references them.
+6. rollback/07_restore_public_function_execute.sql — restore baseline effective PUBLIC EXECUTE behavior after role cleanup.
+7. rollback/03_restore_legacy_superuser.sql — emergency-only; restore the original bootstrap role attributes and LOGIN state on postgres.
+8. Re-check the catalog and compare it with the original pre-rename baseline.
 
-The rollback files restore the recorded ACL and ownership posture but do not replace a verified backup. The baseline catalog snapshot did not capture every possible role attribute or every ACL grantor, so if any inventory differs, stop and restore from backup rather than improvising.
+The rollback scripts restore the observed object/ACL posture but do not replace a verified backup. The bootstrap role name remains postgres after rollback; this is intentional and avoids reusing the Runtime name for the protected cluster identity.
 
 ## Running from PowerShell
 
@@ -127,7 +147,7 @@ This package is a reviewed starting point, not evidence of a successful migratio
 
 ## Isolated PostgreSQL 16.16 CI drill
 
-The branch-scoped GitHub Actions workflow `.github/workflows/postgres-e2e-role-isolation.yml` executes the complete forward-and-rollback drill against a disposable PostgreSQL 16.16 service container. It rebuilds the Alembic baseline, asserts the captured object inventory, runs the forward role/ownership/ACL scripts, verifies a fresh Migrator login and `SET ROLE`, demotes and smoke-tests Runtime, then executes the rollback scripts and asserts restoration of the baseline security posture.
+The branch-scoped GitHub Actions workflow `.github/workflows/postgres-e2e-role-isolation.yml` executes the complete forward-and-rollback drill against a disposable PostgreSQL 16.16 service container. It rebuilds the Alembic baseline, asserts the captured object inventory, runs the forward role/ownership/ACL scripts, verifies a fresh Migrator login and `SET ROLE`, locks bootstrap login and smoke-tests the replacement Runtime, then executes the rollback scripts and asserts restoration of the baseline security posture.
 
 The workflow is restricted to pushes on `feat/g8-slice-03-project-management` and changes under this E2E package, Alembic, backend dependency metadata, or the workflow itself. It does not connect to the operator's local Docker PostgreSQL instance or the observed `gametest_ai_e2e` database. CI evidence is uploaded as a run artifact for 14 days.
 
