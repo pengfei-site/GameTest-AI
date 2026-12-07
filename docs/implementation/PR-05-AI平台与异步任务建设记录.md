@@ -619,3 +619,10 @@
 > 不变量必须保持：PostgreSQL 是 AITask、Attempt、TaskEvent、OutboxEvent 的持久化事实来源；AITask.status 是执行状态权威；每次重试创建新 Attempt；TaskEvent append-only；Outbox 与任务创建同事务；Dispatcher 至少一次投递；LISTEN/NOTIFY 只用于唤醒，数据库 polling 是可靠回退；SSE 与 Worker 通知通道相互独立；需求澄清 P0 门禁、租户隔离和幂等语义保持有效。
 >
 > 每次提交后核对代码 diff、文档 diff、GitHub HEAD 和 workflow。PR-05 关闭必须满足第 7 节及总计划第 12 节；G5 建设冻结不等于阶段验收通过。
+
+### 2026-12-07 Provider Adapter 定向单元回归（本地通过）
+
+- **验证范围**：执行 `backend/tests/test_provider_adapters.py`，覆盖 OpenAI-compatible Chat Completions 请求与响应解析、Token 用量 / 请求元数据、认证 / 限流 / 服务端错误映射、非法 endpoint / 响应、客户端错误信息脱敏、网络异常重试分类、凭据撤销前置阻断，以及当前 Secret 与冻结 Provider 路由组合。
+- **结果**：该文件本轮 7 项测试全部通过；它们包含在用户本地执行的五文件联合命令中，联合结果为 `41 passed, 3 warnings in 1.08s`。本记录仅归档 Provider Adapter 对应的 7 项结果，不将联合总数归为 PR-05 测试数量。
+- **验收边界**：这是本地自动化单元测试结果，不是外部真实 Provider 的生产连通性、真实限流 / 网络故障或供应商侧密钥撤销验收；PR-05 第 6 节所列生产环境 Provider 故障矩阵等遗留项不因此关闭，PR-05 状态不变。
+- **变更范围**：本次只执行测试，没有代码或 CI 提交；未修改 Provider Adapter、SecretStore、ADR 或 OpenAPI。
