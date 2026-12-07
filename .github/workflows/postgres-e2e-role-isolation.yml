@@ -82,13 +82,13 @@ jobs:
         run: |
           psql -X -w -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
           CREATE ROLE gametest_admin LOGIN SUPERUSER PASSWORD 'admin-ci-only';
-          CREATE ROLE gametest_e2e LOGIN SUPERUSER CREATEDB CREATEROLE INHERIT
-            REPLICATION BYPASSRLS PASSWORD 'runtime-ci-only';
-          CREATE DATABASE gametest_ai_e2e OWNER gametest_e2e;
+          CREATE DATABASE gametest_ai_e2e OWNER postgres;
           SQL
 
-      - name: Rebuild captured Alembic baseline
+      - name: Rebuild captured Alembic baseline as bootstrap postgres
         working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres-ci-only@127.0.0.1:5432/gametest_ai_e2e
         run: |
           uv run alembic heads
           uv run alembic upgrade head
@@ -121,6 +121,13 @@ jobs:
           psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/00_preflight.sql | tee artifacts/postgres-e2e-drill/00_preflight.txt
           psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e -f backend/scripts/postgres/e2e/00_capture_baseline.sql | tee artifacts/postgres-e2e-drill/00_baseline.txt
 
+      - name: Forward 00 - create replacement non-superuser Runtime
+        env:
+          PGPASSWORD: admin-ci-only
+        run: |
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -f backend/scripts/postgres/e2e/00_create_runtime_role.sql
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -c "ALTER ROLE gametest_e2e PASSWORD 'runtime-ci-only'"
+
       - name: Forward 01 - create Owner and Migrator
         env:
           PGPASSWORD: admin-ci-only
@@ -148,7 +155,7 @@ jobs:
           PGPASSWORD: migrator-ci-only
         run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e_migrator -d gametest_ai_e2e -f backend/scripts/postgres/e2e/verify_migrator_set_role.sql
 
-      - name: Forward 06 - demote legacy Runtime
+      - name: Forward 06 - lock bootstrap superuser login
         env:
           PGPASSWORD: admin-ci-only
         run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d postgres -f backend/scripts/postgres/e2e/06_demote_legacy_runtime.sql
@@ -223,12 +230,12 @@ jobs:
           ORDER BY 1;
           DO $$
           BEGIN
-            IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) <> 'gametest_e2e' THEN RAISE EXCEPTION 'Database owner not restored'; END IF;
+            IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database() ) <> 'postgres' THEN RAISE EXCEPTION 'Database owner not restored'; END IF;
             IF (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public') <> 'pg_database_owner' THEN RAISE EXCEPTION 'Schema owner not restored'; END IF;
-            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('gametest_e2e_owner','gametest_e2e_migrator')) THEN RAISE EXCEPTION 'Migration roles remain'; END IF;
-            IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relowner <> 'gametest_e2e'::regrole) THEN RAISE EXCEPTION 'Table owner not restored'; END IF;
-            IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f' AND p.proowner <> 'gametest_e2e'::regrole) THEN RAISE EXCEPTION 'Function owner not restored'; END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gametest_e2e' AND rolsuper AND rolcreatedb AND rolcreaterole AND rolcanlogin AND rolinherit AND rolreplication AND rolbypassrls) THEN RAISE EXCEPTION 'Legacy role attributes not restored'; END IF;
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('gametest_e2e','gametest_e2e_owner','gametest_e2e_migrator')) THEN RAISE EXCEPTION 'Runtime or migration roles remain'; END IF;
+            IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relowner <> 'postgres'::regrole) THEN RAISE EXCEPTION 'Table owner not restored'; END IF;
+            IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f' AND p.proowner <> 'postgres'::regrole) THEN RAISE EXCEPTION 'Function owner not restored'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='postgres' AND rolsuper AND rolcreatedb AND rolcreaterole AND rolcanlogin AND rolinherit AND rolreplication AND rolbypassrls) THEN RAISE EXCEPTION 'Bootstrap role attributes not restored'; END IF;
             IF (SELECT version_num FROM public.alembic_version) <> '0016_auth_refresh_sessions' THEN RAISE EXCEPTION 'Alembic revision changed'; END IF;
             IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl) a WHERE n.nspname='public' AND c.relkind='r') THEN RAISE EXCEPTION 'Explicit table ACL remains'; END IF;
             IF EXISTS (
