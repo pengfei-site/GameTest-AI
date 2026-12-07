@@ -16,11 +16,11 @@ BEGIN
   END IF;
 END $$;
 
--- PostgreSQL requires the new owner to have CREATE on the database before transfer.
-GRANT CREATE ON DATABASE gametest_ai_e2e TO gametest_e2e_owner;
+-- PostgreSQL 16 requires the executing role to have CREATEDB and be able
+-- to SET ROLE to the new owner. This script requires a superuser session;
+-- no database-level CREATE grant is needed for ownership transfer.
+SET ROLE gametest_e2e_owner;
+RESET ROLE;
 ALTER DATABASE gametest_ai_e2e OWNER TO gametest_e2e_owner;
--- The new owner has inherent database privileges; remove the temporary ACL entry.
-REVOKE CREATE ON DATABASE gametest_ai_e2e FROM gametest_e2e_owner;
-
 SELECT datname, pg_get_userbyid(datdba) AS database_owner
 FROM pg_database WHERE datname='gametest_ai_e2e';
