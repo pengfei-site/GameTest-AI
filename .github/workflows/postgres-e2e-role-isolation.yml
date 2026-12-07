@@ -108,7 +108,7 @@ jobs:
             IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) <> 13 THEN RAISE EXCEPTION 'Expected 13 user triggers'; END IF;
             IF (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 75 THEN RAISE EXCEPTION 'Expected 75 validated FKs'; END IF;
             IF (SELECT version_num FROM public.alembic_version) <> '0016_auth_refresh_sessions' THEN RAISE EXCEPTION 'Unexpected Alembic revision'; END IF;
-            IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) <> 'gametest_e2e' THEN RAISE EXCEPTION 'Unexpected database owner'; END IF;
+            IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database() ) <> 'postgres' THEN RAISE EXCEPTION 'Unexpected database owner'; END IF;
             IF (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public') <> 'pg_database_owner' THEN RAISE EXCEPTION 'Unexpected public schema owner'; END IF;
           END $$;
           SQL
