@@ -56,13 +56,14 @@ For scripts that connect to `postgres`, use `-d postgres` and the approved admin
 
 ## Critical implementation caveats
 
-- Database ownership transfer is run against maintenance database `postgres`; it is not part of the target database transaction.
+- Database ownership transfer is run against maintenance database `postgres`; it is not part of the target database transaction. PostgreSQL 16 requires the executing role to have `CREATEDB` and be able to `SET ROLE` to the new owner; a database-level `CREATE` grant is not the prerequisite.
 - The 34 ordinary-table count includes `alembic_version`; only the 33 ORM business tables receive Runtime grants.
 - Trigger functions are not SECURITY DEFINER. Runtime does not need direct EXECUTE to cause a table trigger to fire. PUBLIC EXECUTE is revoked.
 - PostgreSQL ownership confers inherent object privileges; ACL catalog output must be interpreted alongside ownership and role membership.
 - Migrator's role membership must permit SET ROLE without automatic privilege inheritance. Verify actual `session_user` and `current_user`.
 - The current table permission matrix includes DELETE only on `idempotency_records`; physical deletion of `stored_files` remains a separate maintenance operation.
 - Future tables need an explicit Runtime grant decision in their migration. Default privileges deliberately do not grant blanket access to Runtime.
+- Owner's future function default EXECUTE is revoked globally, not per-schema: PostgreSQL per-schema default ACLs cannot subtract global defaults. Rollback restores the effective PUBLIC EXECUTE default for the newly-created Owner role; this is behaviorally equivalent but not catalog-identical to the original absence of a `pg_default_acl` row.
 - Do not run rollback scripts blindly after application traffic resumes. Stop writers, inspect current ownership/ACL state, and restore from the verified backup if rollback cannot be proven safe.
 
 This package is a reviewed starting point, not evidence of a successful migration. Record command output and update the deployment/database documents after each completed phase.
