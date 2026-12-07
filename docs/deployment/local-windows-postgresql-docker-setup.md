@@ -837,3 +837,28 @@ Docker Desktop WSL 数据文件位于 `C:\Users\55169\AppData\Local\Docker\wsl\d
 - 不执行 `docker compose down -v`、`docker volume prune`。
 - USB 盘应安全弹出并妥善保管；再次使用副本前重新校验 SHA256。
 - 后续可补充真正异地或云端独立账户 / 不可变存储副本；在完成前不得宣称异地灾备已完成。
+
+
+## 22. USB 独立备份副本真实恢复验收（2026-12-08）
+
+操作者直接使用 E: USB 设备上的备份文件执行 `verify_backup_restore.ps1`，没有先将备份复制回工作站：
+
+- Dump：`E:\GameTest-AI-Backups\PostgreSQL-E2E\2026-12-08\gametest_ai_e2e-20261208-001531.dump`
+- ACL Manifest：`E:\GameTest-AI-Backups\PostgreSQL-E2E\2026-12-08\gametest_ai_e2e-20261208-001531.acl.json`
+- 新恢复库：`gametest_ai_e2e_restore_usb_20261208`
+
+操作者提供的实际终端输出包含：
+
+```text
+RESTORE_STRUCTURE_DATA_PASS
+RESTORE_ACL_MANIFEST_PASS
+Source database was not targeted: gametest_ai_e2e
+```
+
+结构 / 数据验收：34 张表、11 个 public functions、75/75 validated FKs、13 个 enabled user triggers，Alembic revision `0016_auth_refresh_sessions`。恢复后的 ACL Manifest 与指定备份 Manifest 精确一致。
+
+恢复库保留用于检查；实际 Manifest 位于 E: 备份目录，文件名为 `gametest_ai_e2e_restore_usb_20261208.actual-acl.json`。
+
+**结果：PASS。** 本次证明 USB 独立物理设备上的副本可以直接被 PostgreSQL 读取并成功恢复。该结果与前述 6 / 6 SHA256 副本校验共同构成独立设备副本的完整性及可恢复性证据。
+
+安全边界不变：不删除原始备份、USB 副本、两个恢复数据库或 Docker named volume；API / Worker 继续保持停止。USB 设备仍在同一地点，本结果不代表异地、离线或不可变备份已完成。
