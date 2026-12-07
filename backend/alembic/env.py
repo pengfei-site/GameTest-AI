@@ -16,8 +16,14 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+def _migration_role_statement(role: str) -> str:
+    # Settings validates this as a lowercase PostgreSQL identifier.
+    return f'SET ROLE "{role}"'
+
+
 def run_migrations_offline() -> None:
-    url = get_settings().database_url.get_secret_value()
+    settings = get_settings()
+    url = settings.database_url.get_secret_value()
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -26,6 +32,8 @@ def run_migrations_offline() -> None:
         compare_type=True,
     )
     with context.begin_transaction():
+        if settings.database_migration_role:
+            context.execute(_migration_role_statement(settings.database_migration_role))
         context.run_migrations()
 
 
@@ -36,15 +44,29 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
+    settings = get_settings()
     configuration: dict[str, Any] = context.config.get_section(
         context.config.config_ini_section, {}
     )
-    configuration["sqlalchemy.url"] = get_settings().database_url.get_secret_value()
+    configuration["sqlalchemy.url"] = settings.database_url.get_secret_value()
     connectable = async_engine_from_config(
         configuration, prefix="sqlalchemy.", poolclass=pool.NullPool
     )
     async with connectable.connect() as connection:
-        await connection.run_sync(do_run_migrations)
+        migration_role = settings.database_migration_role
+        if migration_role:
+            # Commit SET ROLE separately so Alembic can own and commit its
+            # migration transaction without inheriting an outer transaction.
+            await connection.exec_driver_sql(_migration_role_statement(migration_role))
+            await connection.commit()
+        try:
+            await connection.run_sync(do_run_migrations)
+        finally:
+            if migration_role:
+                if connection.in_transaction():
+                    await connection.rollback()
+                await connection.exec_driver_sql("RESET ROLE")
+                await connection.commit()
     await connectable.dispose()
 
 
