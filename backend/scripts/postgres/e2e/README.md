@@ -54,6 +54,46 @@ The current local database has already completed Owner/Migrator provisioning, da
 7. 06_demote_legacy_runtime.sql — historical filename; it no longer attempts demotion. It checks the new Runtime, then sets the bootstrap postgres role to NOLOGIN while retaining SUPERUSER.
 8. 05_verify_catalog.sql — run as gametest_admin; verifies bootstrap postgres is SUPERUSER/NOLOGIN and the new Runtime has the least-privilege ACL matrix. API/Worker may resume only after all preceding checks pass.
 
+## Current local execution commands (Windows PowerShell)
+
+Before running these commands, update the private .env.local-e2e file (never commit or share it):
+- LOCAL_E2E_POSTGRES_BOOTSTRAP_USER=postgres
+- LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD: a local-only value; the existing named volume ignores it, but Compose requires it to be present
+- LOCAL_E2E_ADMIN_PASSWORD: the already-provisioned gametest_admin password
+- LOCAL_E2E_MIGRATOR_USER=gametest_e2e_migrator
+- LOCAL_E2E_MIGRATOR_PASSWORD: the already-provisioned Migrator password
+- LOCAL_E2E_POSTGRES_USER=gametest_e2e
+- LOCAL_E2E_POSTGRES_PASSWORD: the new Runtime password that will be entered interactively below
+
+The Admin and Migrator values must match the credentials already configured in PostgreSQL. Generate a new URL-safe Runtime password locally, place it in the private env file, and enter that same value only at the interactive psql password prompts. Never paste passwords into commands or chat.
+
+From the repository root:
+
+```powershell
+git pull --ff-only origin feat/g8-slice-03-project-management
+
+# 1. Rename the original bootstrap role. This command must succeed before proceeding.
+docker cp .\backend\scripts\postgres\e2e\00_rename_bootstrap_role.sql gametest-ai-local-e2e-postgres-1:/tmp/00_rename_bootstrap_role.sql
+docker exec -it gametest-ai-local-e2e-postgres-1 psql -X -h 127.0.0.1 -U gametest_admin -d postgres -W -v ON_ERROR_STOP=1 -f /tmp/00_rename_bootstrap_role.sql
+
+# 2. Create the replacement Runtime login.
+docker cp .\backend\scripts\postgres\e2e\00_create_runtime_role.sql gametest-ai-local-e2e-postgres-1:/tmp/00_create_runtime_role.sql
+docker exec -it gametest-ai-local-e2e-postgres-1 psql -X -h 127.0.0.1 -U gametest_admin -d postgres -W -v ON_ERROR_STOP=1 -f /tmp/00_create_runtime_role.sql
+
+# 3. Set the new Runtime password interactively.
+docker exec -it gametest-ai-local-e2e-postgres-1 psql -X -h 127.0.0.1 -U gametest_admin -d postgres -W
+# At the psql prompt, enter:
+# \password gametest_e2e
+# Then enter \q to exit.
+
+# 4. Apply the exact ACLs, test fresh Migrator and Runtime logins,
+#    lock bootstrap postgres to NOLOGIN, and run the final catalog verifier.
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml run --rm --no-deps --build migrate
+docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml run --rm --no-deps runtime-acl
+```
+
+The two Compose run commands are one-shot services only; they do not start API or Worker. The migrate service executes Alembic as Migrator with SET ROLE Owner. The runtime-acl service runs 04_apply_runtime_acl.sql, verify_migrator_set_role.sql, verify_runtime_login.sql, 06_demote_legacy_runtime.sql (bootstrap NOLOGIN only), and 05_verify_catalog.sql in that order. If any command fails, stop immediately, preserve the complete output, and do not start API/Worker. Do not rerun the rename or role-creation scripts after they succeed.
+
 For baseline capture, run from the repository root in PowerShell after creating a protected local evidence directory:
 
 ```powershell
