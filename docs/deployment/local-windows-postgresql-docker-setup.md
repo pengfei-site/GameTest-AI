@@ -506,3 +506,89 @@ CI 当前在临时 PostgreSQL Service 中使用测试专用数据库，并在测
 ### 15.7 本阶段结论
 
 Dev 数据库正式定义为现有 Docker PostgreSQL 实例中的 gametest_ai，宿主机入口为 127.0.0.1:55432，运行角色为 gametest_dev，迁移角色为 gametest_dev_migrator，对象 Owner 为 gametest_dev_owner。本次只完成设计与文档同步；尚未创建数据库、角色、SQL 脚本或修改连接配置。下一阶段先做 Dev/Test 现状只读盘点和权限需求审查，再编写可审计的 Dev 初始化 / ACL 脚本。
+
+## 16. Dev Runtime 权限需求审查（2026-12-07）
+
+> **审查状态：代码 / 迁移 / 现有 E2E ACL 静态审查完成；Dev 数据库尚不存在，未执行任何数据库写操作。** 本节形成 Dev 初始化 SQL 的权限设计依据。真实 Dev 登录验收仍须在数据库创建后完成。
+
+### 16.1 审查范围与证据
+
+本次审查核对了：
+
+- SQLAlchemy AsyncEngine / AsyncSession 创建入口：`backend/app/infrastructure/db/session.py`。
+- 全量 ORM Metadata 导入入口：`backend/app/infrastructure/db/models.py`。
+- Alembic 连接及迁移身份切换：`backend/alembic/env.py`。
+- 当前全部迁移链：`backend/alembic/versions/0001_*.py` 至 `0016_auth_refresh_sessions.py`。
+- E2E 现行逐表 Runtime ACL 与目录断言：`backend/scripts/postgres/e2e/04_apply_runtime_acl.sql`、`05_verify_catalog.sql`。
+- pytest 测试数据库 URL 防护：`backend/tests/db_config.py`。
+
+运行时连接由 Settings 的 `DATABASE_URL` 创建 AsyncEngine；Alembic 也读取该 URL，并在配置 `DATABASE_MIGRATION_ROLE` 时执行显式 `SET ROLE`。因此 Dev 应维持 Runtime URL 与 Migrator URL 分离，不能将 Migrator 凭据放入 API / Worker 的常驻配置。
+
+### 16.2 Dev 目标权限主体
+
+| 主体 | 数据库权限 | Schema / 对象权限 | 禁止事项 |
+|---|---|---|---|
+| `gametest_dev_owner` | Dev 数据库 Owner | public Schema、业务对象、函数和 Trigger Owner | NOLOGIN |
+| `gametest_dev_migrator` | CONNECT；通过角色成员关系可显式 SET ROLE | 未切换前不直接拥有业务对象权限 | NOINHERIT；不得作为 API / Worker 身份 |
+| `gametest_dev` | CONNECT | public USAGE；按 16.3 逐表授予 | 不得 CREATE / TEMP / TRUNCATE / REFERENCES / TRIGGER；不得拥有对象或获得 Owner / Migrator 成员关系 |
+
+Migrator 的成员关系只用于显式切换 Owner。Alembic 执行后应 RESET ROLE；API / Worker 始终以 `gametest_dev` 连接。
+
+### 16.3 Runtime 逐表授权基线
+
+现有 E2E ACL 已针对 33 张业务表建立逐表权限矩阵。Dev 与 E2E 运行同一套 API / Worker 代码，因此将该矩阵作为 Dev Runtime 的初始授权基线；这不是给 Runtime 全库 DML，也不是授予所有表相同权限。
+
+| 授权范围 | 表 |
+|---|---|
+| SELECT | `users`, `roles`, `permissions`, `role_permissions`, `ai_provider_catalog` |
+| SELECT, INSERT | `organizations`, `memberships`, `requirement_documents`, `requirement_document_versions`, `requirement_questions`, `question_resolution_events`, `prompt_versions`, `ai_task_events`, `test_point_versions`, `test_point_snapshots`, `test_case_versions` |
+| SELECT, INSERT, UPDATE | `user_sessions`, `projects`, `requirement_analyses`, `ai_provider_configs`, `ai_model_configs`, `prompt_templates`, `ai_tasks`, `ai_task_attempts`, `outbox_events`, `ai_worker_heartbeats`, `stored_files`, `test_point_generation_batches`, `test_points`, `test_case_generation_batches`, `test_case_generation_items`, `test_cases` |
+| SELECT, INSERT, DELETE | `idempotency_records` |
+
+合计 33 张业务表。Runtime 不得获得未列出的表权限；尤其不得获得 UPDATE / DELETE 历史版本、事件和快照表的权限，也不得获得物理删除其他业务实体的权限。表名或权限矩阵发生变化时，必须同步更新 ACL 脚本及目录断言。
+
+### 16.4 Sequence、函数和 Trigger
+
+- **Sequence：不需要 Runtime 权限。** 当前迁移的业务主键采用 UUID；E2E 当前对象目录也没有 Sequence。Dev 初始化后仍须以目录查询验证不存在新 Sequence；若未来迁移引入 Sequence，必须先审查使用点，再单独列入授权矩阵，不能自动授予 ALL SEQUENCES。
+- **直接函数 EXECUTE：不需要 Runtime 权限。** 现有 E2E 运行时 ACL 明确不授予业务函数 EXECUTE；现有 11 个 public Trigger Functions 由表上的 Trigger 调用。Trigger 执行不要求 DML 调用者另行拥有 Trigger Function 的直接 EXECUTE 权限。
+- **PUBLIC 函数默认权限：必须撤销。** 初始化时应以 `gametest_dev_owner` 为目标执行 `ALTER DEFAULT PRIVILEGES FOR ROLE gametest_dev_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`，并对已存在函数撤销 PUBLIC EXECUTE。不能把函数 EXECUTE 误授予 Runtime 来“修复”Trigger。
+- **Trigger / Function Owner：** 迁移创建的函数与 Trigger 应归 `gametest_dev_owner` 所有。Runtime 仅通过获准表上的 DML 触发数据库约束和 Trigger，不拥有函数、不能创建 Trigger、不能修改函数定义。
+- 当前 E2E 迁移目录记录 11 个业务 Trigger Functions、13 个启用的业务 Trigger；Dev fresh migration 完成后应核对函数定义、Trigger 数量、定义与启用状态，不得只核对数量。
+
+### 16.5 Schema、Database 与 Alembic 权限
+
+Dev Runtime 最终应满足：
+
+- Database：仅 CONNECT；不得 CREATE、TEMP。
+- Schema `public`：仅 USAGE；不得 CREATE。
+- Tables：仅 16.3 列出的逐表 DML。
+- Sequences：无直接权限。
+- Functions：无直接 EXECUTE。
+- `alembic_version`：无 SELECT / INSERT / UPDATE / DELETE。
+- Ownership：不拥有 Database、Schema、Table、Sequence、Function 或 Trigger。
+- Role membership：不属于 Owner / Migrator 或其他能扩大权限的角色。
+- 不允许 TRUNCATE、REFERENCES、TRIGGER 等表级额外权限。
+
+Migrator 在连接后通过 `DATABASE_MIGRATION_ROLE=gametest_dev_owner` 显式 SET ROLE，迁移对象和 `alembic_version` 由 Owner 创建和拥有。Migrator 的连接凭据不得作为 API / Worker 的运行凭据。
+
+### 16.6 迁移后的 ACL 漂移控制
+
+当前 E2E 采用显式逐表授权和目录断言。Dev 应保持同样的 fail-closed 原则：
+
+1. 首次 fresh migration 完成后，再应用 Dev Runtime 逐表 ACL。
+2. 不给未来所有新表设置宽泛的默认 DML 授权；新增表默认不向 Runtime 开放。
+3. 每次引入新表或改变表访问方式时，必须审查 API / Worker 使用点，更新 ACL allowlist、验证断言和本节文档。
+4. 每次迁移后运行 ACL drift 检查；新表未纳入 allowlist 时，Runtime 应默认无权限，验证应明确报告待审查对象。
+5. 保留 Owner 对未来对象的默认 Owner 行为；对函数维持 PUBLIC EXECUTE 默认撤销。
+
+### 16.7 审查结论与未覆盖事项
+
+- **连接身份分离：PASS（静态代码审查）**。应用与 Alembic 均从 Settings 的 DATABASE_URL 读取连接；Alembic 支持显式 SET ROLE。
+- **33 张业务表逐表授权：PASS（现有 E2E ACL 基线）**。Dev 可将现有矩阵作为初始基线，创建后仍需用 Dev Runtime 实际运行 API / Worker 与集成场景验证。
+- **Sequence：当前不需要授权（迁移静态审查 + E2E 目录基线）**。Dev 创建后需再做目录确认。
+- **函数 EXECUTE：当前不需要 Runtime 直接授权（E2E ACL / Trigger 设计）**。PUBLIC 默认 EXECUTE 必须撤销。
+- **Owner / Migrator / Runtime：PASS（设计与 Alembic 机制匹配）**。实际角色成员关系和 SET ROLE 仍待 Dev 建库后验证。
+- **Dev 数据库实测：未执行**。本次没有创建数据库或角色，没有运行迁移，没有改动 ACL、Compose、环境变量或 Docker volume。
+- **运行时完整覆盖：待验证**。本次静态审查不能替代 Dev API / Worker 的真实连接和业务操作验证；未来新增模块、脚本或后台任务若直接访问数据库，必须纳入权限审查。
+
+**结论：Dev Runtime 的初始最小权限矩阵已明确，可进入 Dev 初始化 SQL 编写阶段。下一步先形成带前置断言、Owner/Migrator/Runtime 分离、33 表逐表授权、PUBLIC 函数默认权限撤销和 ACL 目录验证的独立脚本；在备份与恢复证据核查、用户授权之前，不执行数据库写操作。**
