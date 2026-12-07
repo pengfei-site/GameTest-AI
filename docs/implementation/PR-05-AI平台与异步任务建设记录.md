@@ -635,3 +635,14 @@
 - **修正**：仅调整这两个测试：通过 `monkeypatch.delenv` 清除 `AI_SECRET_ENCRYPTION_KEY` / `AI_SECRET_ENCRYPTION_KEYRING`，并在构造测试用 `Settings` 时显式传入 `_env_file=None`。不修改 SecretStore 工厂、密钥 fail-closed 逻辑或生产 Settings 的 dotenv 行为。
 - **验证状态**：代码已推送，尚未取得用户本地定向测试和 Backend 全量回归结果；不得将本项标记为通过。后续先运行两个失败用例，再运行 Backend 全量 pytest。
 - **验收边界**：这属于 PR-05 SecretStore 测试隔离修正，不代表 PR-05 的生产密钥轮换 / 灾备遗留项完成，也不改变 PR-05 当前建设冻结、验收未关闭状态。
+
+
+### 2026-12-07 Backend 全量回归：SecretStore 隔离修正及 Worker 压力测试复验（本地通过）
+
+- **前置修正复验**：用户先单独执行 `test_secret_store_factory_fails_closed_when_key_is_missing` 与 `test_ai_secret_encryption_configuration_is_optional_until_ai_secrets_are_enabled`，结果为 `2 passed in 0.19s`。确认通过 `monkeypatch.delenv` 和 `_env_file=None` 隔离 dotenv / 进程环境变量后，缺失密钥 fail-closed 与未启用时默认 None 两项契约均恢复预期。
+- **全量结果**：随后用户在 `backend` 目录执行完整 `python -m pytest`，结果为 **147 passed, 2 skipped, 4 warnings in 72.59s**，共收集 149 项，无失败。
+- **并发压力证据**：同轮 `test_worker_stress.py::test_multi_worker_concurrent_claim_soak` 通过，输出 `workers=12 rounds=120 tasks=1440 completed=1440 elapsed_seconds=47.46 throughput_tasks_per_second=30.34`。本次本地结果证明该 12 Worker / 1440 Task 压力场景全部完成。
+- **跳过项边界**：`test_worker_docker_recovery.py` 与 `test_worker_docker_soak.py` 显示为 skipped；本次结果不构成这两项 Docker 场景的新执行证据，仍以既有 CI / Soak 证据及第 6 节遗留项定义为准。
+- **Warnings**：4 条包括 3 条 pytest 对带 `__init__` 构造函数的应用类发出的 collection warning，以及 1 条 httpx per-request cookies 弃用警告；本轮没有测试失败。警告记录为后续清理事项，不等同业务功能故障。
+- **验收边界**：本轮是用户本地 Backend 自动化全量回归，不是生产 Provider、生产密钥轮换 / 灾备或 Docker 多容器 Soak 的替代证据。PR-05 仍保持 G5 建设冻结、PR-05 进行中且不得关闭；第 6 节遗留项及第 7 节关闭门槛不因本次全量通过而自动关闭。
+- **代码 / 文档范围**：SecretStore 生产代码未修改；本轮归档此前已提交的两个测试隔离修正及用户本地验证结果。
