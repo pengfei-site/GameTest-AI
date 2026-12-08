@@ -135,7 +135,10 @@ $env:TEST_DATABASE_URL = "postgresql+asyncpg://gametest_test:<URL-encoded-passwo
 $env:DATABASE_URL = $env:TEST_DATABASE_URL
 $env:AUTH_JWT_SECRET = "local-test-only-random-secret"
 $env:AI_WORKER_DOCKER_NETWORK = $network
-$env:AI_WORKER_DOCKER_DATABASE_URL = "postgresql+asyncpg://gametest_test:<URL-encoded-password>@postgres:5432/gametest_ai_test"
+# 从宿主机 TEST_DATABASE_URL 派生容器 URL，自动保留同一账号、密码和数据库，
+# 只将地址改为 Compose DNS postgres:5432，避免手工复制密码造成认证不一致。
+$env:AI_WORKER_DOCKER_DATABASE_URL = & .\.venv\Scripts\python.exe -c "import os; from sqlalchemy.engine import make_url; print(make_url(os.environ['TEST_DATABASE_URL']).set(host='postgres', port=5432).render_as_string(hide_password=False))"
+if ($LASTEXITCODE -ne 0 -or -not $env:AI_WORKER_DOCKER_DATABASE_URL) { throw "Failed to derive AI_WORKER_DOCKER_DATABASE_URL from TEST_DATABASE_URL." }
 $env:AI_WORKER_DOCKER_TEST_IMAGE = "gametest-ai-worker-local:test"
 # 本机 Test Runtime 没有 pg_signal_backend；显式关闭 Listener 会话终止子检查。
 $env:AI_WORKER_DOCKER_TEST_CAN_TERMINATE_BACKENDS = "0"
