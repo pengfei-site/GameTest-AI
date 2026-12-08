@@ -58,7 +58,7 @@ notepad .env.local-e2e
 .\scripts\switch-environment.ps1 -Environment e2e -StopOnly
 ```
 
-旧 `backend/run-api.ps1`、`run-worker.ps1`、`run-dev-api.ps1`、`run-dev-worker.ps1` 仅作兼容宿主机入口，不用于日常运行态。切换器发现旧宿主机 API / Worker 进程仍在运行时会拒绝继续，不会强制杀进程。
+旧宿主机启动入口 `backend/run-api.ps1`、`run-worker.ps1`、`run-dev-api.ps1`、`run-dev-worker.ps1` 已正式退役并从仓库删除。API / Worker 统一由 `scripts/switch-environment.ps1` 管理的 Docker Compose Runtime 容器启动。切换器仍会检测通过旧入口启动、尚未退出的宿主机 API / Worker 进程，并拒绝继续；请在原终端按 Ctrl+C 正常停止，不会强制杀进程。
 
 查看 Compose 运行态和日志：
 
@@ -94,9 +94,9 @@ Frontend 只有一个 Vite 开发服务器，API 代理固定为 `http://127.0.0
 
 - `APP_SETTINGS_FILE` 是 Backend Settings 环境文件的显式选择器。
 - 未设置 `APP_SETTINGS_FILE` 时，Settings 不自动读取任何名为 `.env` 的文件，只读取当前进程环境变量和代码默认值。
-- Pydantic Settings 中进程环境变量优先于 env 文件。统一的 `run-api.ps1` / `run-worker.ps1` 会隔离继承的 Backend Settings 变量，并显式选择 `.env.dev` 或根目录 `.env.local-e2e`。
+- Pydantic Settings 中进程环境变量优先于 env 文件。旧宿主机启动脚本已退役；环境切换器会隔离继承的 Backend Settings 变量，并为 Compose Runtime 显式构造 Dev / E2E 配置。
 - 统一 Compose 使用 `--env-file .env.local-e2e`，Dev 时再叠加 `backend/.env.dev`；环境切换脚本清理继承变量并显式构造容器 Runtime / Migration 连接配置。
-- Compose API / Worker 通过显式环境变量映射运行，不依赖 `APP_SETTINGS_FILE`。旧宿主机启动脚本仅作兼容入口。
+- Compose API / Worker 通过显式环境变量映射运行，不依赖 `APP_SETTINGS_FILE`。宿主机不再提供 API / Worker 启动入口。
 
 ## 7. 安全与旧文件迁移
 
