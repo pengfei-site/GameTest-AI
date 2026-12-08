@@ -12,7 +12,7 @@
 | Frontend / Vite | `frontend/.env.local`（可选） | Vite | API 代理固定 `http://127.0.0.1:8000` |
 | Legacy V1（归档） | `legacy-v1/.env.example` | 仅旧版工程 | 与 V2 无关 |
 
-Dev 与 E2E 的数据库、Runtime / Migrator 身份、JWT / AES 密钥和文件目录相互隔离；共用的只是 PostgreSQL 容器与 Docker Compose 项目。Compose 项目名统一为 `gametest-ai-local`（历史项目名 `gametest-ai-local-e2e` 仅用于一次性停机交接），PostgreSQL named volume 保留原名 `gametest-ai-local-e2e-pgdata`。首次切换到新项目名时，切换器会先停止旧项目的 API / Worker / PostgreSQL 容器，再由新项目挂载同一个显式命名卷；旧容器只停止、不删除。不要创建第二个 PostgreSQL 数据实例或替换现有卷。
+Dev 与 E2E 的数据库、Runtime / Migrator 身份、JWT / AES 密钥和文件目录相互隔离；共用的只是 PostgreSQL 容器与 Docker Compose 项目。Compose 项目名统一为 `gametest-ai-local`（历史项目名 `gametest-ai-local-e2e` 仅用于一次性停机交接），PostgreSQL named volume 保留原名 `gametest-ai-local-e2e-pgdata`，并在 Compose 中声明为 `external: true`：它必须预先存在，生命周期不由当前 Compose 项目管理。首次切换到新项目名时，切换器会先停止旧项目的 API / Worker / PostgreSQL 容器，再由新项目挂载同一个外部卷；旧容器只停止、不删除。不要创建第二个 PostgreSQL 数据实例或替换现有卷。
 
 ## 2. Dev 私有配置与启动
 
@@ -145,7 +145,7 @@ Set-Location D:\MyProject\GameTest-AI
 
 ## 9. 统一 Docker Compose 运行态（当前规范）
 
-本节取代本文早期关于“宿主机启动 API / Worker”及“E2E Compose 不启动 API / Worker”的历史说明。Dev / E2E 共用 Compose 项目 `gametest-ai-local`、唯一 PostgreSQL 16 容器、唯一 API 容器和唯一 Worker 容器；Dev 与 E2E 仍连接不同 Database、Runtime / Migrator 身份、JWT / AES 密钥和文件目录。PostgreSQL named volume 继续固定为 `gametest-ai-local-e2e-pgdata`；项目改名不会改变卷名或卷内数据库。
+本节取代本文早期关于“宿主机启动 API / Worker”及“E2E Compose 不启动 API / Worker”的历史说明。Dev / E2E 共用 Compose 项目 `gametest-ai-local`、唯一 PostgreSQL 16 容器、唯一 API 容器和唯一 Worker 容器；Dev 与 E2E 仍连接不同 Database、Runtime / Migrator 身份、JWT / AES 密钥和文件目录。PostgreSQL named volume 继续固定为 `gametest-ai-local-e2e-pgdata`，且作为 `external: true` 外部资源由运维基础设施管理；项目改名不会改变卷名或卷内数据库。
 
 从仓库根目录切换：
 
