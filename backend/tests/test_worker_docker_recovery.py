@@ -592,6 +592,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             worker_id=worker_id,
             poll_interval="0.25",
             outbox_poll_interval="60",
+            task_id=task_id,
         )
         _run_docker(
             "run",
