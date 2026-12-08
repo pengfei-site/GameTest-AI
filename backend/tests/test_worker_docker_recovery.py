@@ -68,8 +68,6 @@ def _docker_network_args() -> list[str]:
     if not network:
         raise RuntimeError("AI_WORKER_DOCKER_NETWORK must not be empty")
     args = ["--network", network]
-    if network != "host":
-        args.extend(["--add-host", "host.docker.internal:host-gateway"])
     return args
 
 
@@ -142,7 +140,7 @@ def _run_dispatcher_container(
         "--env",
         "APP_ENV=test",
         "--env",
-        f"DATABASE_URL={database_url}",
+        f"DATABASE_URL={_container_database_url(database_url)}",
         "--env",
         f"AUTH_JWT_SECRET={auth_secret}",
     ]
@@ -151,8 +149,7 @@ def _run_dispatcher_container(
             "docker",
             "run",
             "--rm",
-            "--network",
-            "host",
+            *_docker_network_args(),
             *env,
             image,
             "python",
@@ -164,6 +161,23 @@ def _run_dispatcher_container(
         timeout=30,
         check=False,
     )
+
+
+def test_docker_worker_network_defaults_to_linux_ci_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AI_WORKER_DOCKER_NETWORK", raising=False)
+    assert _docker_network_args() == ["--network", "host"]
+    assert _provider_host() == "127.0.0.1"
+
+
+def test_docker_worker_network_supports_local_compose_bridge(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_WORKER_DOCKER_NETWORK", "gametest-ai-local_default")
+    monkeypatch.setenv(
+        "AI_WORKER_DOCKER_DATABASE_URL",
+        "postgresql+asyncpg://test:test@postgres:5432/gametest_ai_test",
+    )
+    assert _docker_network_args() == ["--network", "gametest-ai-local_default"]
+    assert _provider_host() == "host.docker.internal"
+    assert _container_database_url("postgresql+asyncpg://host/db").endswith("@postgres:5432/gametest_ai_test")
 
 
 @pytest.mark.asyncio
@@ -225,7 +239,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
         def log_message(self, _format: str, *_args: object) -> None:
             return
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), BlockingProviderHandler)
+    server = ThreadingHTTPServer(("0.0.0.0", 0), BlockingProviderHandler)
     server.daemon_threads = True
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
     server_thread.start()
@@ -487,7 +501,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             )
 
         restart_env = _worker_env(
-            database_url=database_url,
+            database_url=container_database_url,
             auth_secret=auth_secret,
             encoded_key=encoded_key,
             worker_id=worker_id,
