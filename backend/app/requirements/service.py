@@ -279,6 +279,7 @@ class RequirementService:
         prompt_version_id: UUID,
         idempotency_key: str,
         analysis_schema_version: str,
+        task_id: UUID | None = None,
     ) -> tuple[RequirementAnalysis, AITask]:
         request_payload = {
             "document_version_id": str(version_id),
@@ -381,7 +382,7 @@ class RequirementService:
             )
         )
         analysis_id = uuid4()
-        task_id = uuid4()
+        task_id = task_id or uuid4()
         analysis = RequirementAnalysis(
             id=analysis_id,
             organization_id=organization_id,
