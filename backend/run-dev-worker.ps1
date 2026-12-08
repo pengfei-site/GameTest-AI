@@ -31,6 +31,9 @@ $settingsVariableNames = @(
     "AI_METRICS_TOKEN"
 )
 $previousSettingsVariables = @{}
+foreach ($name in $settingsVariableNames) {
+    $previousSettingsVariables[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
+}
 
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -45,7 +48,6 @@ try {
     # Match the API launcher: inherited variables must not override the
     # explicitly selected Dev settings file for the Worker child process.
     foreach ($name in $settingsVariableNames) {
-        $previousSettingsVariables[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
         [Environment]::SetEnvironmentVariable($name, $null, "Process")
     }
 
