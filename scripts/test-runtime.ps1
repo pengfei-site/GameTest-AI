@@ -126,6 +126,11 @@ try {
     }
 
     Invoke-Stage "Start isolated Test infrastructure" {
+        $legacyPostgres = @(& docker ps --filter "label=com.docker.compose.project=gametest-ai-local-e2e" --filter "label=com.docker.compose.service=postgres" --format "{{.Names}}")
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect legacy Compose PostgreSQL containers." }
+        if ($legacyPostgres.Count -gt 0) {
+            throw "Legacy Compose PostgreSQL is still running ($($legacyPostgres -join ', ')); refusing to attach the shared data volume twice. Stop the legacy PostgreSQL container through the controlled environment handover first."
+        }
         $compose = @("compose","--project-name","gametest-ai-local","--env-file",$envFile,"-f",$composeFile)
         Invoke-Native "docker" ($compose + @("up","-d","postgres")) "Could not start existing PostgreSQL service."
         $psArgs = $compose + @("ps","-q","postgres")
