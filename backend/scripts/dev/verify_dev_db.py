@@ -59,8 +59,21 @@ async def main() -> int:
         print("DEV_DB_VERIFY_PASS")
         return 0
     except Exception as exc:
-        # Avoid printing connection URLs or driver exception details that may contain secrets.
+        # Driver messages identify SQL/schema errors; never print the URL or
+        # exception context, which may contain connection configuration.
+        original = getattr(exc, "orig", None)
+        sqlstate = getattr(original, "sqlstate", None) or getattr(
+            original, "pgcode", None
+        )
+        message = getattr(original, "message", None) or (
+            str(original) if original is not None else str(exc)
+        )
+        message = " ".join(message.split())[:500]
         print(f"DEV_DB_VERIFY_FAIL: {type(exc).__name__}")
+        if sqlstate:
+            print(f"database_sqlstate={sqlstate}")
+        if message:
+            print(f"database_error={message}")
         return 1
     finally:
         await engine.dispose()
