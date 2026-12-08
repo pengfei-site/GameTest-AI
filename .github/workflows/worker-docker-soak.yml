@@ -54,6 +54,8 @@ jobs:
       AUTH_JWT_SECRET: test-only-secret-do-not-use-outside-ci-0123456789abcdef
       AI_WORKER_DOCKER_SOAK: "1"
       AI_WORKER_DOCKER_TEST_IMAGE: gametest-ai-worker-soak:ci
+      AI_WORKER_DOCKER_NETWORK: host
+      AI_WORKER_DOCKER_DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_test
       AI_WORKER_DOCKER_SOAK_WORKERS: ${{ github.event.inputs.workers || '6' }}
       AI_WORKER_DOCKER_SOAK_DURATION_SECONDS: ${{ github.event.inputs.duration_seconds || '300' }}
       AI_WORKER_DOCKER_SOAK_TASK_INTERVAL_SECONDS: "0.5"
