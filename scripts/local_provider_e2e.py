@@ -33,7 +33,7 @@ def load_env_file(path: Path) -> None:
             continue
         key, value = line.split("=", 1)
         value = value.strip().strip('"').strip("'")
-        os.environ.setdefault(key.strip(), value)
+        os.environ[key.strip()] = value
 
 
 class API:
@@ -215,15 +215,23 @@ async def main():
 asyncio.run(main())
 """
     env = os.environ.copy()
-    for secret_name in (
-        "DEEPSEEK_API_KEY",
-        "E2E_EMAIL",
-        "E2E_PASSWORD",
-        "LOCAL_E2E_ADMIN_PASSWORD",
-        "LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD",
+    for setting_name in (
+        "APP_ENV", "APP_NAME", "DATABASE_URL", "DATABASE_MIGRATION_ROLE",
+        "DB_POOL_SIZE", "DB_MAX_OVERFLOW", "DB_POOL_TIMEOUT_SECONDS", "LOG_LEVEL",
+        "AUTH_JWT_SECRET", "AUTH_JWT_ISSUER", "AUTH_JWT_AUDIENCE",
+        "AUTH_ACCESS_TOKEN_TTL_MINUTES", "AUTH_REFRESH_TOKEN_TTL_DAYS", "AUTH_COOKIE_SECURE",
+        "FILE_STORAGE_LOCAL_ROOT", "FILE_DELETED_RETENTION_DAYS",
+        "AI_SECRET_ENCRYPTION_KEY", "AI_SECRET_ENCRYPTION_KEYRING",
+        "AI_SECRET_ENCRYPTION_KEY_VERSION", "AI_WORKER_ID",
+        "AI_WORKER_POLL_INTERVAL_SECONDS", "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS",
+        "AI_WORKER_LEASE_SECONDS", "AI_WORKER_MAX_ATTEMPTS", "AI_OUTBOX_POLL_INTERVAL_SECONDS",
+        "AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS",
+        "AI_WORKER_PROCESS_HEARTBEAT_STALE_SECONDS", "AI_METRICS_TOKEN",
+        "DEEPSEEK_API_KEY", "E2E_EMAIL", "E2E_PASSWORD",
+        "LOCAL_E2E_ADMIN_PASSWORD", "LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD",
         "LOCAL_E2E_MIGRATOR_PASSWORD",
     ):
-        env.pop(secret_name, None)
+        env.pop(setting_name, None)
     env["APP_SETTINGS_FILE"] = str(args.env_file.resolve())
     user = os.environ.get("LOCAL_E2E_POSTGRES_USER", "gametest_e2e")
     password_value = os.environ.get("LOCAL_E2E_POSTGRES_PASSWORD", "")
@@ -258,7 +266,7 @@ asyncio.run(main())
 
 def run(args: argparse.Namespace) -> None:
     load_env_file(args.env_file)
-    base_url = os.environ.get("E2E_API_BASE_URL", "http://127.0.0.1:8000")
+    base_url = "http://127.0.0.1:8000"
     timeout = int(os.environ.get("E2E_TIMEOUT_SECONDS", "240"))
     email = required_env("E2E_EMAIL")
     password = required_env("E2E_PASSWORD")
