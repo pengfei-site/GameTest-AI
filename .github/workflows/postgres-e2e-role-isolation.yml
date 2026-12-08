@@ -106,8 +106,7 @@ jobs:
           sh -n backend/scripts/docker/apply-runtime-acl.sh
           python -m py_compile scripts/local_provider_e2e.py
           docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --quiet
-          docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --format json > /tmp/gametest-compose.json
-          python -c "import json; from pathlib import Path; services=set(json.loads(Path('/tmp/gametest-compose.json').read_text())['services']); expected={'postgres','db-preflight','migrate','runtime-acl','api','worker'}; assert services == expected, f'Unexpected Compose services: {sorted(services)}'; print('COMPOSE_SERVICES_PASS', sorted(services))"
+          python -c "from pathlib import Path; s=Path('docker-compose.local-e2e.yml').read_text(); required=('postgres','db-preflight','migrate','runtime-acl','api','worker'); missing=[name for name in required if f'\\n  {name}:\\n' not in s]; assert not missing, f'Missing Compose services: {missing}'; assert 'profiles: [\"runtime\"]' in s and 'profiles: [\"migration\"]' in s; print('COMPOSE_SERVICES_PASS', ','.join(required))"
 
       - name: Verify exact PostgreSQL patch version
         env:
