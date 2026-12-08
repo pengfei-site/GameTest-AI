@@ -120,6 +120,8 @@ Get-ChildItem -Force -File -Path . , .\backend -Filter ".env*" |
 
 ## 8. 治理状态
 
+当前代码提交 HEAD：`5ed75091c2d62539062d273141814449aea71df3`（`refactor/v2.0.0-architecture`）。CI 证据： [Frontend #444](https://github.com/pengfei-site/GameTest-AI/actions/runs/47981460399)、[Backend #1060](https://github.com/pengfei-site/GameTest-AI/actions/runs/47982806838)、[E2E Compose / PowerShell contract #218](https://github.com/pengfei-site/GameTest-AI/actions/runs/47983271695)。这些 CI 不代表开发机当前运行的服务已经切换。
+
 - [x] Dev / E2E 使用同一套 API / Worker 启动入口和显式环境选择器。
 - [x] API 端口固定为 8000，Frontend 固定代理到该端口。
 - [x] E2E Compose 不再定义 API / Worker 服务。
@@ -127,7 +129,8 @@ Get-ChildItem -Force -File -Path . , .\backend -Filter ".env*" |
 - [x] E2E 文件存储和运行日志与 Dev 隔离。
 - [ ] 本机旧 E2E API / Worker 容器迁移与安全停用：必须先检查容器状态，不能自动清理。
 - [ ] 本机私有 env 文件归并：需逐个确认用途；仓库提交不会自动修改开发机文件。
-- [ ] Windows PowerShell 启动脚本解析、Dev / E2E 连接身份和端到端切换验收。
+- [x] CI 验证：Frontend #444、Backend #1060、E2E Compose / Python / PowerShell 合约 #218 均通过。
+- [ ] 本机 Dev / E2E 实际数据库身份、API Ready、Worker 心跳和端到端切换验收。
 
 ### Dev API 真实业务数据库读写验收
 
