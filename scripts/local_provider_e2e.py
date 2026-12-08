@@ -116,7 +116,7 @@ def wait_for_task(api: API, project_id: str, task_id: str, timeout: int) -> dict
 
 def check_worker_logs(api_key: str) -> None:
     log_dir = ROOT / "backend" / "var" / "logs"
-    log_files = [log_dir / "local-e2e-api.log", log_dir / "local-e2e-worker.log"]
+    log_files = [log_dir / "e2e-api.log", log_dir / "e2e-worker.log"]
     missing = [path.name for path in log_files if not path.is_file()]
     if missing:
         raise RuntimeError(f"Missing host API/Worker logs: {', '.join(missing)}")
