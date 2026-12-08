@@ -487,18 +487,31 @@ class AITaskWorker:
                             task.finished_at = None
                             retry_delay = min(5 * (2 ** min(attempt.attempt_no - 1, 10)), 3600)
                             task.available_at = now + timedelta(seconds=retry_delay)
+                    result_write_failed = False
                     if (
                         self.result_writer is not None
                         and task.business_type
                         in {"requirement_analysis", "test_point_generation", "test_case_generation"}
                         and task.status in {"failed", "cancelled"}
                     ):
-                        await self.result_writer.apply(
-                            session,
-                            task,
-                            outcome=task.status,
-                            result=None,
-                        )
+                        try:
+                            # A malformed legacy/business record must not roll back recovery
+                            # for unrelated tasks or terminate the entire Worker process.
+                            async with session.begin_nested():
+                                await self.result_writer.apply(
+                                    session,
+                                    task,
+                                    outcome=task.status,
+                                    result=None,
+                                )
+                        except Exception:
+                            result_write_failed = True
+                            task.error_code = "RESULT_PERSISTENCE_FAILED"
+                            task.error_message = "Task result could not be persisted"
+                            logger.exception(
+                                "Expired task result persistence failed",
+                                extra={"task_id": str(task.id)},
+                            )
                     last_sequence = int(
                         await session.scalar(
                             select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
@@ -512,7 +525,11 @@ class AITaskWorker:
                             task_id=task.id,
                             sequence_no=last_sequence + 1,
                             event_type="task.lease_expired",
-                            payload={"attempt_no": attempt.attempt_no, "next_status": task.status},
+                            payload={
+                                "attempt_no": attempt.attempt_no,
+                                "next_status": task.status,
+                                "result_write_failed": result_write_failed,
+                            },
                         )
                     )
                     if task.status == "queued":
