@@ -1,91 +1,73 @@
 # 环境变量文件规范（V2.0.0）
 
-本文是 GameTest AI V2.0.0 本地环境变量文件的唯一索引。Dev、Test、E2E 使用独立配置和数据库身份，但共用同一套 Backend API / Worker 程序。任一时刻只运行所选环境的一套 API（8000）和所需 Worker；切换环境必须停止旧进程后再启动新环境。
+本文是 GameTest AI V2.0.0 本地环境变量文件的唯一索引。Dev / E2E 共用单一 Docker Compose 项目、同一 PostgreSQL 实例、唯一 API 容器和唯一 Worker 容器；通过私有配置安全切换运行环境。Test / pytest 使用独立测试数据库，不参与 Dev / E2E 运行态切换。
 
 ## 1. 配置入口
 
-| 用途 | 模板 | 本机私有文件 | 加载入口 | 数据库 / 身份 |
-|---|---|---|---|---|
-| Dev API / Worker | `backend/.env.dev.example` | `backend/.env.dev` | `backend/run-api.ps1 -Environment dev` / `run-worker.ps1 -Environment dev` | `gametest_ai` / `gametest_dev` |
-| Local Provider E2E API / Worker | `.env.local-e2e.example` | 根目录 `.env.local-e2e` | 同一启动脚本传 `-Environment e2e`；脚本将宿主机 PostgreSQL 端口映射组装成连接串 | `gametest_ai_e2e` / `gametest_e2e` |
-| Test / pytest | 无模板、无私有 env 文件 | 当前 PowerShell 进程 / CI 注入 | `TEST_DATABASE_URL` | 专用 `*_test` 数据库 |
-| Frontend / Vite | `frontend/.env.example` | `frontend/.env.local`（可选） | Vite 加载公开变量 | API 代理固定 `http://127.0.0.1:8000` |
-| Legacy V1（归档） | `legacy-v1/.env.example` | 默认不创建 | 仅旧版工程显式加载 | 与 V2 完全无关 |
+| 用途 | 私有配置 | 运行入口 | Database / Runtime |
+|---|---|---|---|
+| Dev | `backend/.env.dev` + 根目录 `.env.local-e2e`（共享 PG 管理凭据） | `scripts/switch-environment.ps1 -Environment dev` | `gametest_ai` / `gametest_dev` |
+| Local Provider E2E | 根目录 `.env.local-e2e` | `scripts/switch-environment.ps1 -Environment e2e` | `gametest_ai_e2e` / `gametest_e2e` |
+| Test / pytest | 当前 PowerShell 进程或 CI 注入 | `TEST_DATABASE_URL` | 专用 `*_test` 数据库 |
+| Frontend / Vite | `frontend/.env.local`（可选） | Vite | API 代理固定 `http://127.0.0.1:8000` |
+| Legacy V1（归档） | `legacy-v1/.env.example` | 仅旧版工程 | 与 V2 无关 |
 
-**不再保留通用 `backend/.env.example`。** 旧模板使用历史账号和 localhost:5432，容易被误认为当前 Dev 配置。Frontend 的 `.env.local` 只允许公开变量，不能放服务端密钥。
+Dev 与 E2E 的数据库、Runtime / Migrator 身份、JWT / AES 密钥和文件目录相互隔离；共用的只是 PostgreSQL 容器与 Docker Compose 项目。Compose 项目名保留 `gametest-ai-local-e2e`，PostgreSQL named volume 保留 `gametest-ai-local-e2e-pgdata`。不要创建第二个 PostgreSQL 容器或替换现有卷。
 
-## 2. Dev
+## 2. Dev 私有配置与启动
 
 首次创建：
 
 ```powershell
-Set-Location D:\MyProject\GameTest-AI
 Copy-Item backend/.env.dev.example backend/.env.dev
 notepad backend/.env.dev
 ```
 
-分别在两个 PowerShell 窗口启动：
+填写 Dev Runtime `DATABASE_URL`（`gametest_dev@gametest_ai`）、独立 JWT / AES 密钥，以及 `DEV_POSTGRES_MIGRATOR_PASSWORD`。Migrator 密码只供一次性 migration 容器使用，不进入 API / Worker。
+
+启动 / 切换到 Dev：
 
 ```powershell
-.\backend\run-api.ps1 -Environment dev
+.\scripts\switch-environment.ps1 -Environment dev
 ```
 
-```powershell
-.\backend\run-worker.ps1 -Environment dev
-```
+切换器会执行数据库预检、Alembic、Dev Runtime ACL / catalog 验收，再启动唯一 API / Worker；检查 API `/health/ready` 与 Worker active heartbeat。API 固定映射 `127.0.0.1:8000`，容器内连接数据库使用 `postgres:5432`。Dev 文件存储映射到 `backend/var/files`。
 
-Dev 的 `DATABASE_URL` 必须使用 `gametest_dev` 连接 `gametest_ai`；不得使用 Migrator、Owner 或 E2E 凭据，不要设置 `DATABASE_MIGRATION_ROLE`。API 与 Worker 必须共享同一个稳定的 `AI_SECRET_ENCRYPTION_KEY`，不要与 E2E 共用。
-
-## 3. E2E
+## 3. E2E 私有配置与启动
 
 首次创建：
 
 ```powershell
-Set-Location D:\MyProject\GameTest-AI
 Copy-Item .env.local-e2e.example .env.local-e2e
 notepad .env.local-e2e
 ```
 
-E2E Compose 只负责 PostgreSQL、迁移和 Runtime ACL 初始化，不再启动 API / Worker：
+配置共享 PostgreSQL Bootstrap / Admin 凭据、E2E Runtime / Migrator 密码、E2E JWT / AES 密钥、验收账号及 DeepSeek Key。DeepSeek Key 仅由宿主机 `scripts/local_provider_e2e.py` 读取，不注入 API / Worker 容器。
+
+启动 / 切换到 E2E：
 
 ```powershell
-docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml up -d --build
-docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml ps
-docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml logs --tail=200 postgres migrate runtime-acl
+.\scripts\switch-environment.ps1 -Environment e2e
 ```
 
-迁移与 ACL 初始化成功后，且确认旧版 E2E API / Worker 容器已停止，再分别运行：
+切换器先停止旧 API / Worker，再执行 PostgreSQL healthcheck、只读 DB preflight、Alembic migration、E2E Runtime ACL / catalog 验收，最后启动唯一 API / Worker 并验证 Ready / heartbeat。E2E 文件存储映射到 `backend/var/files/local-e2e`。
+
+只停止 API / Worker、保留 PostgreSQL 与两个数据库：
 
 ```powershell
-.\backend\run-api.ps1 -Environment e2e
+.\scripts\switch-environment.ps1 -Environment e2e -StopOnly
 ```
+
+旧 `backend/run-api.ps1`、`run-worker.ps1`、`run-dev-api.ps1`、`run-dev-worker.ps1` 仅作兼容宿主机入口，不用于日常运行态。切换器发现旧宿主机 API / Worker 进程仍在运行时会拒绝继续，不会强制杀进程。
+
+查看 Compose 运行态和日志：
 
 ```powershell
-.\backend\run-worker.ps1 -Environment e2e
+docker compose --project-name gametest-ai-local-e2e --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime ps
+docker compose --project-name gametest-ai-local-e2e --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime logs --tail=200 api worker
 ```
 
-统一启动脚本从根目录 `.env.local-e2e` 加载设置，并用 `LOCAL_E2E_POSTGRES_USER`、`LOCAL_E2E_POSTGRES_PASSWORD`、数据库名和端口映射构造宿主机连接串。默认 PostgreSQL 地址为 `127.0.0.1:55432`。API 仍固定监听 `127.0.0.1:8000`；E2E 文件存储与日志放在 `backend/var/` 下，与 Dev 文件目录分离。
-
-真实 Provider 验收脚本：`python scripts/local_provider_e2e.py`。它通过宿主机 Backend 虚拟环境初始化验收用户，通过唯一 API 提交一笔真实 Provider 请求，并检查宿主机 API / Worker 日志脱敏情况。
-
-**旧 Compose 迁移注意：** 移除 Compose 中的 API / Worker 定义不会自动停止旧的 orphan 容器。启动宿主机 E2E Worker 前必须确认旧 E2E Worker 已停止，避免两个 Worker 同时消费同一个数据库。停止旧容器不会删除数据库卷。禁止使用 `down -v`、`volume prune` 或手工删除 named volume。
-
-### Windows PowerShell 5.1 启动与日志排障
-
-Windows PowerShell 5.1 若禁止执行本地脚本，可仅在当前终端进程临时放行（关闭该窗口即失效，不修改用户级或系统级策略）：
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-```
-
-统一 API / Worker 启动器会先切换到 `backend/` 作为工作目录（因此从仓库根目录或其他目录调用均可正确导入 `app.*`），并针对 PowerShell 5.1 的原生程序 stderr 行为设置局部错误处理，确保 Python Traceback 经 `Tee-Object` 写入 `backend/var/logs/`。若启动失败，先读取对应日志尾部；不要把 PowerShell 错误输出（含 `+`、`~` 行）重新粘贴为命令：
-
-```powershell
-Get-Content .\\backend\\var\\logs\\e2e-api.log -Tail 100
-Get-Content .\\backend\\var\\logs\\e2e-worker.log -Tail 100
-```
-
-若日志文件仍不存在，先检查 `backend/var/logs` 是否创建及启动器本地版本，不要据此推断数据库损坏。
+不要使用 `docker compose down -v`、`docker volume prune` 或删除 `gametest-ai-local-e2e-pgdata`。切换失败时 API / Worker 保持停止；数据库迁移不自动回滚，先检查 Alembic revision 和 ACL 状态。
 
 ## 4. Test / pytest
 
@@ -139,14 +121,14 @@ Get-ChildItem -Force -File -Path . , .\backend -Filter ".env*" |
 
 历史配置选择器治理 HEAD：`5ed75091c2d62539062d273141814449aea71df3`（`refactor/v2.0.0-architecture`）；统一 Compose 改造以当前分支最新提交为准。CI 证据： [Frontend #444](https://github.com/pengfei-site/GameTest-AI/actions/runs/47981460399)、[Backend #1060](https://github.com/pengfei-site/GameTest-AI/actions/runs/47982806838)、[E2E Compose / PowerShell contract #218](https://github.com/pengfei-site/GameTest-AI/actions/runs/47983271695)。这些 CI 不代表开发机当前运行的服务已经切换。
 
-- [x] Dev / E2E 使用同一套 API / Worker 启动入口和显式环境选择器。
+- [x] Dev / E2E 使用单一 Docker Compose 项目和统一环境切换器。
 - [x] API 端口固定为 8000，Frontend 固定代理到该端口。
-- [x] E2E Compose 不再定义 API / Worker 服务。
+- [x] 单一 Compose 项目定义 PostgreSQL、API、Worker、Migration 与 Runtime ACL 服务。
 - [x] Test 使用独立 `TEST_DATABASE_URL`，不创建额外 env 文件。
 - [x] Dev / E2E 文件存储目录隔离；容器日志统一由 Docker stdout/stderr 管理。
 - [ ] 本机旧宿主机 API / Worker 进程停用：切换器检测到仍运行的进程会拒绝继续。
 - [ ] 本机私有 env 文件归并：需逐个确认用途；仓库提交不会自动修改开发机文件。
-- [x] CI 验证：Frontend #444、Backend #1060、E2E Compose / Python / PowerShell 合约 #218 均通过。
+- [x] 历史配置选择器 CI：Frontend #444、Backend #1060、E2E Compose / Python / PowerShell 合约 #218 均通过。
 - [ ] 本机 Dev / E2E 实际数据库身份、API Ready、Worker 心跳和端到端切换验收。
 
 ### Dev API 真实业务数据库读写验收
