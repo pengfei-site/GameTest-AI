@@ -68,6 +68,8 @@ Compose 只管理 PostgreSQL、Alembic migration 和一次性 Runtime ACL 初始
 
 两个脚本都从根目录 `.env.local-e2e` 读取配置，并将 E2E Runtime 用户、密码、数据库名和端口映射组合成宿主机连接串；不会把 Admin / Bootstrap / Migrator 凭据交给 API 或 Worker。API 固定监听 `127.0.0.1:8000`。API 与 Worker 共享 E2E 专属文件目录和同一把 `AI_SECRET_ENCRYPTION_KEY`。
 
+Windows PowerShell 5.1 若提示禁止执行脚本，可在当前 PowerShell 窗口临时执行 `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force`，关闭窗口后自动失效。启动器已处理 PowerShell 5.1 原生 stderr 与 `ErrorActionPreference=Stop` 的兼容问题。若 API 启动失败，读取 `backend/var/logs/e2e-api.log` 的最后 100 行；Worker 对应文件为 `backend/var/logs/e2e-worker.log`。不要把 PowerShell 错误格式中的 `+` / `~` 行粘贴到命令行执行。
+
 检查 API：
 
 ```powershell
