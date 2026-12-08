@@ -182,16 +182,34 @@ try {
     $failure = $_.Exception.Message
     Write-Host "Test Runtime acceptance stopped: $failure" -ForegroundColor Red
 } finally {
+    $plannedStages = @(
+        "Preflight", "Start isolated Test infrastructure", "Test database identity and isolation",
+        "Alembic upgrade and drift check", "Backend full pytest", "Build dedicated Worker test image",
+        "Docker Worker Recovery", "Docker multi-container Soak"
+    )
+    foreach ($planned in $plannedStages) {
+        if (-not @($stages | Where-Object { $_.name -eq $planned }).Count) {
+            $status = if ($SkipSoak -and $planned -eq "Docker multi-container Soak") { "not_requested" } else { "not_run" }
+            $reason = if ($status -eq "not_requested") { "Explicitly skipped with -SkipSoak." } else { "Not reached because an earlier stage did not complete." }
+            $stages.Add([pscustomobject]@{
+                name = $planned; status = $status; started_at_utc = $null
+                elapsed_seconds = 0; failure_reason = $reason
+            })
+        }
+    }
     New-Item -ItemType Directory -Force -Path $resultsDir | Out-Null
     $passed = @($stages | Where-Object { $_.status -eq "passed" }).Count
     $failed = @($stages | Where-Object { $_.status -eq "failed" }).Count
     $skipped = @($stages | Where-Object { $_.status -eq "not_requested" }).Count
+    $notRun = @($stages | Where-Object { $_.status -eq "not_run" }).Count
     $overall = if ($failed -gt 0 -or $failure) { "failed" } elseif ($skipped -gt 0) { "partial" } else { "passed" }
     $report = [ordered]@{
         schema_version=1; runtime="test"; target_database="gametest_ai_test"; target_role="gametest_test"
         started_at_utc=$startedAt.ToString("o"); finished_at_utc=[DateTimeOffset]::UtcNow.ToString("o")
         elapsed_seconds=[Math]::Round(([DateTimeOffset]::UtcNow-$startedAt).TotalSeconds,3)
-        overall_status=$overall; stages_passed=$passed; stages_failed=$failed; stages_not_requested=$skipped
+        host_os=[Environment]::OSVersion.VersionString; powershell_version=$PSVersionTable.PSVersion.ToString()
+        overall_status=$overall; stages_passed=$passed; stages_failed=$failed
+        stages_not_requested=$skipped; stages_not_run=$notRun
         failure_reason=$failure; docker_network=$networkName
         soak_workers=if($SkipSoak){$null}else{$SoakWorkers}
         soak_duration_seconds=if($SkipSoak){$null}else{$SoakDurationSeconds}
