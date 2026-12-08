@@ -71,19 +71,43 @@ docker compose --project-name gametest-ai-local --env-file .env.local-e2e -f doc
 
 ## 4. Test / pytest
 
-集成测试通过 `backend/tests/db_config.py:get_test_database_url()` 读取 `TEST_DATABASE_URL`，并强制校验驱动为 `postgresql+asyncpg`、数据库名以 `_test` 结尾。本机测试时在当前 PowerShell 会话设置变量，关闭窗口即可清除，不要写入 Dev 或 E2E 文件。
+集成测试通过 `backend/tests/db_config.py:get_test_database_url()` 读取 `TEST_DATABASE_URL`，并强制校验驱动为 `postgresql+asyncpg`、数据库名以 `_test` 结尾。本机 Test 数据库使用现有 PostgreSQL 容器和现有 named volume，不新增容器或卷。数据库由 `gametest_admin` 所有和管理；专用非超级用户 `gametest_test` 仅获准连接 Test 数据库并在 `public` schema 中执行迁移和测试。
+
+首次创建（从仓库根目录执行；脚本只创建 `gametest_test` 与 `gametest_ai_test`，并会在执行前检查 Dev、E2E 及三份已盘点恢复库。它遇到任何目标对象已存在或前置条件不符都会停止，不会覆盖）：
+
+```powershell
+$container = @(
+    docker ps `
+      --filter "label=com.docker.compose.project=gametest-ai-local" `
+      --filter "label=com.docker.compose.service=postgres" `
+      --format "{{.Names}}"
+)
+if ($container.Count -ne 1) {
+    throw "Expected exactly one PostgreSQL container; found $($container.Count)."
+}
+$containerName = $container[0]
+docker cp .\backend\scripts\postgres\test\01_provision_test_database.sql "${containerName}:/tmp/01_provision_test_database.sql"
+if ($LASTEXITCODE -ne 0) { throw "Failed to copy Test provisioning SQL." }
+docker exec -it $containerName psql -X -U gametest_admin -d postgres -f /tmp/01_provision_test_database.sql
+if ($LASTEXITCODE -ne 0) { throw "Test database provisioning failed; inspect PostgreSQL before retrying." }
+docker exec $containerName rm -f /tmp/01_provision_test_database.sql
+```
+
+脚本提示时为 `gametest_test` 输入两次独立密码。密码不会写入仓库或打印到终端日志。构造连接串时，对密码中的特殊字符进行 URL 编码。若脚本在创建角色后中断，不要直接重跑（脚本会因角色已存在而拒绝）；先只读检查角色和数据库状态，再恢复后续步骤。
+
+本机测试在当前 PowerShell 会话设置变量，关闭窗口即可清除，不要写入 Dev 或 E2E 文件：
 
 ```powershell
 Set-Location .\backend
 $env:APP_ENV = "test"
-$env:DATABASE_URL = "postgresql+asyncpg://<test-user>:<encoded-password>@127.0.0.1:55432/gametest_ai_test"
-$env:TEST_DATABASE_URL = $env:DATABASE_URL
+$env:TEST_DATABASE_URL = "postgresql+asyncpg://gametest_test:<URL-encoded-password>@127.0.0.1:55432/gametest_ai_test"
+$env:DATABASE_URL = $env:TEST_DATABASE_URL
 $env:AUTH_JWT_SECRET = "local-test-only-random-secret"
+.\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-不要把 `TEST_DATABASE_URL` 指向 `gametest_ai` 或 `gametest_ai_e2e`。CI 变量由 workflow 注入。
-
+不要把 `TEST_DATABASE_URL` 指向 `gametest_ai` 或 `gametest_ai_e2e`。CI 变量由 workflow 注入。本地 Docker Worker Recovery / Soak 的容器网络适配另行验收；本节命令先用于宿主机 pytest 与数据库迁移。
 ## 5. Frontend
 
 Frontend 只有一个 Vite 开发服务器，API 代理固定为 `http://127.0.0.1:8000`。Dev / Test / E2E 的区别由 Backend API / Worker 启动时选择配置决定，不通过 Vite mode 或代理目标切换。
