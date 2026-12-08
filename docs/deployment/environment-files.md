@@ -140,7 +140,7 @@ $env:AI_WORKER_DOCKER_TEST_IMAGE = "gametest-ai-worker-local:test"
 docker build --tag $env:AI_WORKER_DOCKER_TEST_IMAGE --file .\Dockerfile .
 ```
 
-先执行普通测试，再按需开启专项验收。Recovery 使用真实 Attempt lease 超时；Soak 默认 600 秒，可通过 AI_WORKER_DOCKER_SOAK_DURATION_SECONDS 调整为 60–1800 秒，Worker 数量通过 AI_WORKER_DOCKER_SOAK_WORKERS 设置为 2–16。Recovery 与 Soak 都会创建临时 Worker 容器，并在 finally 中清理这些容器；不会删除数据库、Compose 服务、网络或 named volume。
+先执行普通测试，再按需开启专项验收。Recovery 使用真实 Attempt lease 超时；本机最小权限 Test Runtime 不授予集群级数据库会话终止权限，因此只在本机跳过主动终止 PostgreSQL Listener 会话的子检查，CI 使用隔离的临时 PostgreSQL 服务执行该子检查；容器崩溃、Lease 到期、重启接管及 Outbox 重放仍完整执行。Soak 默认 600 秒，可通过 AI_WORKER_DOCKER_SOAK_DURATION_SECONDS 调整为 60–1800 秒，Worker 数量通过 AI_WORKER_DOCKER_SOAK_WORKERS 设置为 2–16。Recovery 与 Soak 都会创建临时 Worker 容器，并在 finally 中清理这些容器；不会删除数据库、Compose 服务、网络或 named volume。
 
 ```powershell
 # Recovery：真实容器崩溃、Lease 到期、重启接管与 Outbox 重放
