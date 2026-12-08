@@ -42,7 +42,7 @@ notepad .env.local-e2e
 
 切换器按顺序执行：检查私有配置和目标身份；拒绝仍运行的旧宿主机 API / Worker；停止当前 Compose API / Worker；等待 PostgreSQL healthy；执行数据库只读预检、Alembic migration 和 E2E Runtime ACL / catalog 验收；最后重建唯一 API / Worker，并检查 API Ready 与 Worker active heartbeat。
 
-API 固定映射到 `127.0.0.1:8000`，容器内通过 `postgres:5432` 连接数据库。Compose 项目名固定为 `gametest-ai-local-e2e`，既有 PostgreSQL named volume 固定为 `gametest-ai-local-e2e-pgdata`。切换不重建 PostgreSQL、不删除数据库或卷。
+API 固定映射到 `127.0.0.1:8000`，容器内通过 `postgres:5432` 连接数据库。Compose 项目名固定为 `gametest-ai-local`，既有 PostgreSQL named volume 固定为 `gametest-ai-local-e2e-pgdata`。切换不重建 PostgreSQL、不删除数据库或卷。
 
 ## 3. 检查运行态与日志
 
@@ -55,8 +55,8 @@ Invoke-WebRequest -Uri "http://127.0.0.1:8000/health/ready" -Method Get
 Compose 状态与容器日志：
 
 ```powershell
-docker compose --project-name gametest-ai-local-e2e --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime ps
-docker compose --project-name gametest-ai-local-e2e --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime logs --tail=200 api worker
+docker compose --project-name gametest-ai-local --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime ps
+docker compose --project-name gametest-ai-local --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime logs --tail=200 api worker
 ```
 
 API 与 Worker 使用 `gametest_e2e` Runtime 身份、E2E 专属文件目录 `backend/var/files/local-e2e` 和同一把 `AI_SECRET_ENCRYPTION_KEY`。DeepSeek Key 不注入容器环境变量。
