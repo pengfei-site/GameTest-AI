@@ -215,6 +215,15 @@ async def main():
 asyncio.run(main())
 """
     env = os.environ.copy()
+    for secret_name in (
+        "DEEPSEEK_API_KEY",
+        "E2E_EMAIL",
+        "E2E_PASSWORD",
+        "LOCAL_E2E_ADMIN_PASSWORD",
+        "LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD",
+        "LOCAL_E2E_MIGRATOR_PASSWORD",
+    ):
+        env.pop(secret_name, None)
     env["APP_SETTINGS_FILE"] = str(args.env_file.resolve())
     user = os.environ.get("LOCAL_E2E_POSTGRES_USER", "gametest_e2e")
     password_value = os.environ.get("LOCAL_E2E_POSTGRES_PASSWORD", "")
