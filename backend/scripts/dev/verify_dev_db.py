@@ -34,24 +34,44 @@ async def main() -> int:
                             current_user,
                             session_user,
                             current_database(),
-                            pg_has_role(
-                                session_user,
-                                'gametest_dev_owner',
-                                'SET'
-                            ) AS can_set_owner
+                            inet_server_addr()::text,
+                            inet_server_port(),
+                            to_regrole('gametest_dev_owner') IS NOT NULL
+                                AS owner_role_exists,
+                            CASE
+                                WHEN to_regrole('gametest_dev_owner') IS NULL
+                                    THEN NULL
+                                ELSE pg_has_role(
+                                    session_user,
+                                    'gametest_dev_owner',
+                                    'SET'
+                                )
+                            END AS can_set_owner
                         """
                     )
                 )
             ).one()
-        current_user, session_user, database, can_set_owner = row
+        (
+            current_user,
+            session_user,
+            database,
+            server_address,
+            server_port,
+            owner_role_exists,
+            can_set_owner,
+        ) = row
         print(f"current_user={current_user}")
         print(f"session_user={session_user}")
         print(f"current_database={database}")
+        print(f"server_address={server_address}")
+        print(f"server_port={server_port}")
+        print(f"owner_role_exists={owner_role_exists}")
         print(f"can_set_owner={can_set_owner}")
         if (
             current_user != "gametest_dev"
             or session_user != "gametest_dev"
             or database != "gametest_ai"
+            or not owner_role_exists
             or can_set_owner
         ):
             print("DEV_DB_VERIFY_FAIL: Connected identity or effective role is unexpected")
