@@ -77,7 +77,7 @@ Invoke-WebRequest -Uri "http://127.0.0.1:8000/health/ready" -Method Get
 API / Worker 日志分别写入：
 
 - `backend/var/logs/e2e-api.log`
-- `backend/var/logs/local-e2e-worker.log`
+- `backend/var/logs/e2e-worker.log`
 
 这两个文件位于本机运行目录，不提交 Git。
 
