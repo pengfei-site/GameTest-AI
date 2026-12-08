@@ -37,7 +37,7 @@ try {
     if ($Environment -eq "e2e") { $env:DATABASE_URL = "postgresql+asyncpg://" + $u + ":" + $p + "@127.0.0.1:" + $port + "/" + $v["LOCAL_E2E_POSTGRES_DB"]; New-Item -ItemType Directory -Force -Path $env:FILE_STORAGE_LOCAL_ROOT | Out-Null }
     $logDir = Join-Path $backendRoot "var/logs"
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-    $logFile = Join-Path $logDir "$Environment-api.log"
+    $logFile = Join-Path $logDir "local-e2e-api.log"
     Write-Host "Starting $Environment api; API endpoint is fixed at http://127.0.0.1:8000; log: $logFile"
     & $python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 2>&1 | Tee-Object -FilePath $logFile
     if ($LASTEXITCODE -ne 0) { throw "$Environment api exited with code $LASTEXITCODE." }
