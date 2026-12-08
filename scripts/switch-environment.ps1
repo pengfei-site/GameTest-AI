@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory = $true)]
     [ValidateSet("dev", "e2e")]
-    [string]$Environment
+    [string]$Environment,
+    [switch]$StopOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -162,6 +163,12 @@ try {
 
     $composeArguments += @("-f", $composeFile)
 
+    if ($StopOnly) {
+        Invoke-Compose ($composeArguments + @("--profile", "runtime", "stop", "api", "worker")) "Could not stop API/Worker containers."
+        Write-Host "API and Worker containers stopped. PostgreSQL and its named volume were left untouched."
+        return
+    }
+
     # Never kill a host-side Python process implicitly. Require old launcher windows to stop first.
     $hostRuntimeProcesses = Get-CimInstance Win32_Process | Where-Object {
         $_.CommandLine -and (
@@ -230,7 +237,7 @@ try {
     Write-Host "Environment '$Environment' is active."
     Write-Host "API:    http://127.0.0.1:8000/health/ready"
     Write-Host "Worker: $workerId (active heartbeat verified)"
-    Write-Host "Logs:   docker compose --project-name gametest-ai-local-e2e -f docker-compose.local-e2e.yml logs -f api worker"
+    Write-Host "Logs:   docker compose --project-name gametest-ai-local-e2e --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime logs -f api worker"
     Write-Host "PostgreSQL volume preserved: gametest-ai-local-e2e-pgdata"
 }
 catch {

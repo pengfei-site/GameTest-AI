@@ -27,12 +27,12 @@ services:
     profiles: ["migration"]
     image: postgres:16-alpine
     environment:
-      PGPASSWORD: ${APP_DB_ADMIN_PASSWORD:?Database administrator password is required}
+      PGPASSWORD: ${APP_DB_ADMIN_PASSWORD:-${LOCAL_E2E_ADMIN_PASSWORD:?Database administrator password is required}}
       APP_DB_ADMIN_USER: ${APP_DB_ADMIN_USER:-gametest_admin}
-      APP_DB_NAME: ${APP_DB_NAME:?Target database is required}
-      APP_DB_OWNER: ${APP_DB_OWNER:?Expected database owner is required}
-      APP_MIGRATOR_USER: ${APP_MIGRATOR_USER:?Migrator role is required}
-      APP_RUNTIME_USER: ${APP_RUNTIME_USER:?Runtime role is required}
+      APP_DB_NAME: ${APP_DB_NAME:-gametest_ai_e2e}
+      APP_DB_OWNER: ${APP_DB_OWNER:-gametest_e2e_owner}
+      APP_MIGRATOR_USER: ${APP_MIGRATOR_USER:-gametest_e2e_migrator}
+      APP_RUNTIME_USER: ${APP_RUNTIME_USER:-gametest_e2e}
     volumes:
       - ./backend/scripts/docker/preflight-database.sh:/scripts/preflight-database.sh:ro
     entrypoint: ["/bin/sh", "/scripts/preflight-database.sh"]
@@ -47,8 +47,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     environment:
-      DATABASE_URL: ${APP_MIGRATION_DATABASE_URL:?Migration database URL is required}
-      DATABASE_MIGRATION_ROLE: ${APP_MIGRATION_ROLE:?Migration owner role is required}
+      DATABASE_URL: ${APP_MIGRATION_DATABASE_URL:-postgresql+asyncpg://gametest_e2e_migrator:unset@postgres:5432/gametest_ai_e2e}
+      DATABASE_MIGRATION_ROLE: ${APP_MIGRATION_ROLE:-gametest_e2e_owner}
       APP_ENV: test
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in the selected environment file}
     command: ["alembic", "upgrade", "head"]
@@ -61,14 +61,14 @@ services:
     profiles: ["migration"]
     image: postgres:16-alpine
     environment:
-      PGPASSWORD: ${APP_DB_ADMIN_PASSWORD:?Database administrator password is required}
-      APP_ENV: ${APP_ENV:?Set APP_ENV in the selected environment file}
+      PGPASSWORD: ${APP_DB_ADMIN_PASSWORD:-${LOCAL_E2E_ADMIN_PASSWORD:?Database administrator password is required}}
+      APP_ENV: ${APP_ENV:-test}
       APP_DB_ADMIN_USER: ${APP_DB_ADMIN_USER:-gametest_admin}
-      APP_DB_NAME: ${APP_DB_NAME:?Target database is required}
-      APP_MIGRATOR_USER: ${APP_MIGRATOR_USER:?Migrator role is required}
-      APP_MIGRATOR_PASSWORD: ${APP_MIGRATOR_PASSWORD:?Migrator password is required}
-      APP_RUNTIME_USER: ${APP_RUNTIME_USER:?Runtime role is required}
-      APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?Runtime password is required}
+      APP_DB_NAME: ${APP_DB_NAME:-gametest_ai_e2e}
+      APP_MIGRATOR_USER: ${APP_MIGRATOR_USER:-gametest_e2e_migrator}
+      APP_MIGRATOR_PASSWORD: ${APP_MIGRATOR_PASSWORD:-${LOCAL_E2E_MIGRATOR_PASSWORD:?Migrator password is required}}
+      APP_RUNTIME_USER: ${APP_RUNTIME_USER:-gametest_e2e}
+      APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:-${LOCAL_E2E_POSTGRES_PASSWORD:?Runtime password is required}}
     volumes:
       - ./backend/scripts/docker/apply-runtime-acl.sh:/scripts/apply-runtime-acl.sh:ro
       - ./backend/scripts/postgres/dev:/scripts/dev:ro
@@ -86,9 +86,9 @@ services:
       dockerfile: Dockerfile
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment: &backend-runtime-environment
-      APP_ENV: ${APP_ENV:?Set APP_ENV in the selected environment file}
+      APP_ENV: ${APP_ENV:-test}
       APP_NAME: ${APP_NAME:-GameTest AI}
-      DATABASE_URL: ${APP_RUNTIME_DATABASE_URL:?Runtime database URL is required}
+      DATABASE_URL: ${APP_RUNTIME_DATABASE_URL:-postgresql+asyncpg://gametest_e2e:unset@postgres:5432/gametest_ai_e2e}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
       DB_POOL_TIMEOUT_SECONDS: ${DB_POOL_TIMEOUT_SECONDS:-30}
@@ -115,7 +115,7 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - type: bind
-        source: "${APP_FILE_STORAGE_HOST_PATH:?File storage host directory is required}"
+        source: "${APP_FILE_STORAGE_HOST_PATH:-./backend/var/files/local-e2e}"
         target: /app/var/files
         bind:
           create_host_path: true
@@ -143,7 +143,7 @@ services:
     environment: *backend-runtime-environment
     volumes:
       - type: bind
-        source: "${APP_FILE_STORAGE_HOST_PATH:?File storage host directory is required}"
+        source: "${APP_FILE_STORAGE_HOST_PATH:-./backend/var/files/local-e2e}"
         target: /app/var/files
         bind:
           create_host_path: true
