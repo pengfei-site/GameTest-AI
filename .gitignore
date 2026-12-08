@@ -35,7 +35,8 @@ data/
 # Generated Excel exports
 exports/
 
-# logs
+# logs and local runtime data
 logs/
+backend/var/
 # Local PostgreSQL E2E evidence (may contain sensitive infrastructure metadata)
 artifacts/postgres-e2e/
