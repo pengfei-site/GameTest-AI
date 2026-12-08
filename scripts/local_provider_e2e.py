@@ -114,16 +114,26 @@ def wait_for_task(api: API, project_id: str, task_id: str, timeout: int) -> dict
     raise RuntimeError(f"AI Task did not reach a terminal state within {timeout}s (last={last_status})")
 
 
-def check_worker_logs(api_key: str) -> None:
-    log_dir = ROOT / "backend" / "var" / "logs"
-    log_files = [log_dir / "e2e-api.log", log_dir / "e2e-worker.log"]
-    missing = [path.name for path in log_files if not path.is_file()]
-    if missing:
-        raise RuntimeError(f"Missing host API/Worker logs: {', '.join(missing)}")
-    combined = "\\n".join(path.read_text(encoding="utf-8", errors="replace") for path in log_files)
+def check_worker_logs(api_key: str, args: argparse.Namespace) -> None:
+    command = [
+        "docker", "compose", "--env-file", str(args.env_file),
+        "-f", str(args.compose_file), "--profile", "runtime",
+        "logs", "--no-color", "--tail", "2000", "api", "worker",
+    ]
+    try:
+        result = subprocess.run(
+            command, capture_output=True, text=True, check=False, timeout=30
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError("Could not read Docker API/Worker container logs") from None
+    if result.returncode != 0:
+        raise RuntimeError("Could not read Docker API/Worker container logs")
+    combined = result.stdout + result.stderr
+    if not combined.strip():
+        raise RuntimeError("Docker API/Worker logs are empty; cannot verify secret redaction")
     if api_key in combined:
-        raise RuntimeError("SECURITY FAILURE: DeepSeek API key was found in host API/Worker logs")
-    print("[验收] 宿主机 API/Worker 日志未发现 DeepSeek API Key")
+        raise RuntimeError("SECURITY FAILURE: DeepSeek API key was found in Docker API/Worker logs")
+    print("[验收] Docker API/Worker 容器日志未发现 DeepSeek API Key")
 
 
 def database_query(args: argparse.Namespace, sql: str) -> str:
@@ -462,7 +472,7 @@ def run(args: argparse.Namespace) -> None:
         task_id=task_id,
         idempotency_key=idempotency_key,
     )
-    check_worker_logs(api_key)
+    check_worker_logs(api_key, args)
     print("[验收] 真实 Provider E2E 通过")
     print(f"[结果] organization_id={organization_id}")
     print(f"[结果] project_id={project_id}")
