@@ -213,7 +213,7 @@ try {
     $apiReady = $false
     for ($attempt = 0; $attempt -lt 60; $attempt++) {
         try {
-            $response = Invoke-WebRequest -Uri "http://127.0.0.1:8000/health/ready" -Method Get -TimeoutSec 3
+            $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8000/health/ready" -Method Get -TimeoutSec 3
             if ($response.StatusCode -eq 200) { $apiReady = $true; break }
         }
         catch { }
