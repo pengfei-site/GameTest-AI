@@ -13,6 +13,17 @@ def test_compose_runtime_keeps_existing_project_and_postgres_volume() -> None:
     assert "127.0.0.1:${LOCAL_E2E_POSTGRES_PORT:-55432}:5432" in compose
 
 
+
+def test_environment_switch_hands_off_legacy_compose_project_without_volume_replacement() -> None:
+    script = (REPO_ROOT / "scripts" / "switch-environment.ps1").read_text(encoding="utf-8")
+    assert '$composeProjectName = "gametest-ai-local"' in script
+    assert '$legacyComposeProjectName = "gametest-ai-local-e2e"' in script
+    assert '"api", "worker", "postgres"' in script
+    assert "gametest-ai-local-e2e-pgdata" in script
+    assert "down -v" not in script
+    assert "volume rm" not in script
+    assert "docker volume prune" not in script
+
 def test_api_and_worker_use_one_explicit_runtime_configuration() -> None:
     compose = (REPO_ROOT / "docker-compose.local-e2e.yml").read_text(encoding="utf-8")
     assert '  api:\n    profiles: ["runtime"]' in compose
