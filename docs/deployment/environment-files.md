@@ -125,3 +125,17 @@ Get-ChildItem -Force -File -Path . , .\backend -Filter ".env*" |
 - [x] 移除过时的通用 `backend/.env.example`。
 - [x] 默认 Settings 不再隐式读取遗留 `.env`。
 - [ ] 开发机本地旧文件归并：需在本机列出文件并逐个确认；仓库提交不会自动修改开发机文件。
+
+
+### Dev API 真实业务数据库读写验收
+
+在 Dev API 已通过 `/health/ready` 后，保持 API 终端运行，另开 PowerShell：
+
+```powershell
+Set-Location D:\\MyProject\\GameTest-AI
+.\\backend\\.venv\\Scripts\\python.exe .\\backend\\scripts\\dev\\verify_dev_api_business_rw.py
+```
+
+脚本通过真实 HTTP API 登录现有 Dev 账号，读取账号的活动组织，在首个活动组织下创建唯一命名的验收项目，执行项目读取、更新及持久化回读，最后通过项目软删除接口清理，并验证删除列表可读。账号密码由终端隐藏输入，不写入文件、命令参数或输出。脚本不会调用 AI Provider，也不会创建组织或修改既有项目。
+
+**数据残留说明：** 项目 API 的每个写操作独立提交事务，无法对完整 HTTP 流程做外层事务回滚。成功验收后会保留一条带 `Dev DB RW Verification` 标记的软删除项目记录，作为验收审计痕迹；不会物理删除记录。若账号没有活动组织，或首个组织不具备 `project.create` 权限，脚本会停止并报告，不会改动既有数据。
