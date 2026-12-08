@@ -137,6 +137,8 @@ $env:AUTH_JWT_SECRET = "local-test-only-random-secret"
 $env:AI_WORKER_DOCKER_NETWORK = $network
 $env:AI_WORKER_DOCKER_DATABASE_URL = "postgresql+asyncpg://gametest_test:<URL-encoded-password>@postgres:5432/gametest_ai_test"
 $env:AI_WORKER_DOCKER_TEST_IMAGE = "gametest-ai-worker-local:test"
+# 本机 Test Runtime 没有 pg_signal_backend；显式关闭 Listener 会话终止子检查。
+$env:AI_WORKER_DOCKER_TEST_CAN_TERMINATE_BACKENDS = "0"
 docker build --tag $env:AI_WORKER_DOCKER_TEST_IMAGE --file .\Dockerfile .
 ```
 
@@ -151,6 +153,7 @@ $env:AI_WORKER_DOCKER_E2E = "1"
 $env:AI_WORKER_DOCKER_SOAK = "1"
 $env:AI_WORKER_DOCKER_SOAK_WORKERS = "2"
 $env:AI_WORKER_DOCKER_SOAK_DURATION_SECONDS = "60"
+$env:AI_WORKER_DOCKER_SOAK_PRESSURE_MEMORY_MB = "320"
 .\.venv\Scripts\python.exe -m pytest tests/test_worker_docker_soak.py -s
 ```
 
