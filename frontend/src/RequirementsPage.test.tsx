@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { useAuthStore } from "./authStore";
@@ -71,13 +77,15 @@ beforeEach(() => {
   useAuthStore.getState().setAccessToken("requirements-test-token");
   useAuthStore.getState().setIdentity(
     { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-    [{
-      id: organizationId,
-      name: "测试组织",
-      slug: "test-org",
-      status: "active",
-      created_at: "2026-01-01T00:00:00Z",
-    }],
+    [
+      {
+        id: organizationId,
+        name: "测试组织",
+        slug: "test-org",
+        status: "active",
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    ],
   );
 });
 
@@ -89,7 +97,8 @@ afterEach(() => {
 
 describe("requirement document management", () => {
   it("creates a requirement document and appends its first immutable version", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch")
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(response([project]))
       .mockResolvedValueOnce(response([]))
       .mockResolvedValueOnce(response(document, 201))
@@ -100,7 +109,9 @@ describe("requirement document management", () => {
 
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "创建第一个需求文档" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "创建第一个需求文档" }),
+    );
     fireEvent.change(screen.getByLabelText("文档标题"), {
       target: { value: "登录需求" },
     });
@@ -109,7 +120,9 @@ describe("requirement document management", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "创建文档" }));
 
-    expect(await screen.findByRole("heading", { name: "登录需求" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "登录需求" }),
+    ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("来源文件名（选填）"), {
       target: { value: "login-requirements.txt" },
@@ -122,7 +135,9 @@ describe("requirement document management", () => {
     expect(await screen.findByText("版本 1")).toBeInTheDocument();
 
     const createDocumentCall = fetchMock.mock.calls.find(
-      (call) => call[1]?.method === "POST" && String(call[0]).endsWith("/requirement-documents"),
+      (call) =>
+        call[1]?.method === "POST" &&
+        String(call[0]).endsWith("/requirement-documents"),
     );
     expect(createDocumentCall).toBeDefined();
     expect(JSON.parse(String(createDocumentCall?.[1]?.body))).toEqual({
@@ -131,7 +146,8 @@ describe("requirement document management", () => {
     });
 
     const createVersionCall = fetchMock.mock.calls.find(
-      (call) => call[1]?.method === "POST" && String(call[0]).endsWith("/versions"),
+      (call) =>
+        call[1]?.method === "POST" && String(call[0]).endsWith("/versions"),
     );
     expect(createVersionCall).toBeDefined();
     expect(JSON.parse(String(createVersionCall?.[1]?.body))).toEqual({
@@ -145,14 +161,17 @@ describe("requirement document management", () => {
   });
 
   it("loads project-scoped requirement documents and their version history", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch")
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(response([project]))
       .mockResolvedValueOnce(response([document]))
       .mockResolvedValueOnce(response([version]));
 
     renderPage();
 
-    expect(await screen.findByRole("heading", { name: "登录需求" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "登录需求" }),
+    ).toBeInTheDocument();
     expect(await screen.findByText("版本 1")).toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(fetchMock.mock.calls[1]?.[0]).toContain(
