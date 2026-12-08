@@ -8,6 +8,7 @@ def test_compose_runtime_uses_neutral_project_and_preserves_postgres_volume() ->
     assert "name: gametest-ai-local" in compose
     assert "name: gametest-ai-local-e2e" not in compose
     assert "name: gametest-ai-local-e2e-pgdata" in compose  # existing data volume is immutable
+    assert "    external: true" in compose
     assert "local_e2e_pgdata:/var/lib/postgresql/data" in compose
     assert "127.0.0.1:8000:8000" in compose
     assert "127.0.0.1:${LOCAL_E2E_POSTGRES_PORT:-55432}:5432" in compose
