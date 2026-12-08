@@ -106,9 +106,8 @@ jobs:
           sh -n backend/scripts/docker/apply-runtime-acl.sh
           python -m py_compile scripts/local_provider_e2e.py
           docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --quiet
-          services="$(docker compose --profile migration --profile runtime --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --services)"
-          expected="$(printf 'postgres\ndb-preflight\nmigrate\nruntime-acl\napi\nworker')"
-          test "$services" = "$expected" || { printf 'Unexpected Compose services:\n%s\n' "$services"; exit 1; }
+          docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --format json > /tmp/gametest-compose.json
+          python -c "import json; from pathlib import Path; services=set(json.loads(Path('/tmp/gametest-compose.json').read_text())['services']); expected={'postgres','db-preflight','migrate','runtime-acl','api','worker'}; assert services == expected, f'Unexpected Compose services: {sorted(services)}'; print('COMPOSE_SERVICES_PASS', sorted(services))"
 
       - name: Verify exact PostgreSQL patch version
         env:
