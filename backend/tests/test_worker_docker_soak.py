@@ -497,14 +497,27 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 crash_hold_enabled.set()
                 crash_release.clear()
                 hold_deadline = time.monotonic() + 30
-                while not blocked_provider_event.is_set() and time.monotonic() < hold_deadline:
+                # Keep feeding the queue while the first Worker is held inside the
+                # Provider call. The normal producer is paused in this fault-injection
+                # branch; without this feeder, the second Worker can become idle before
+                # it gets a task and the barrier can never reach two requests.
+                next_hold_task_at = time.monotonic()
+                while (
+                    not blocked_provider_event.is_set()
+                    and time.monotonic() < hold_deadline
+                ):
+                    now = time.monotonic()
+                    if now >= next_hold_task_at:
+                        await create_one_task(task_index)
+                        task_index += 1
+                        next_hold_task_at = now + task_interval_seconds
                     await asyncio.sleep(0.05)
                 if not blocked_provider_event.is_set():
                     crash_release.set()
                     pytest.fail(
                         "Could not hold enough in-flight provider requests for simultaneous "
                         f"Worker failure: blocked={blocked_provider_requests}, "
-                        f"required={crash_hold_target}"
+                        f"required={crash_hold_target}, queued_tasks={len(task_ids)}"
                     )
 
                 live_worker_ids = [
