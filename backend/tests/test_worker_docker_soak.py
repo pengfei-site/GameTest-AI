@@ -545,7 +545,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                         while time.monotonic() < replacement_deadline:
                             async with factory() as session:
                                 replacement_active = await session.scalar(
-                                    select(AIWorkerHeartbeat.id).where(
+                                    select(AIWorkerHeartbeat.worker_id).where(
                                         AIWorkerHeartbeat.worker_id == worker_id,
                                         AIWorkerHeartbeat.status == "active",
                                     )
