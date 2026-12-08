@@ -204,6 +204,20 @@ Test DB 必须已经按本节上方的一次性 provisioning 流程创建。若�
 
 **验收证据边界：**脚本和文档提交只代表入口已建设，不代表本机 Test Runtime 已启动或验收通过。只有在目标 Windows / Docker Desktop 环境实际执行，且报告中所有要求的阶段均为 `passed`，才可登记完整 Test Runtime 验收通过；若使用 `-SkipSoak`，只能登记部分验收。
 
+#### 本机首次完整验收记录（2026-12-08）
+
+目标环境：Windows PowerShell 5.1、Python 3.12.10、Docker Desktop（linux/desktop-linux）、PostgreSQL 16；执行分支 `refactor/v2.0.0-architecture`，入口代码 HEAD：`1158baa8b081dc0a9dc840dfa04df283e71b606f`。
+
+- 统一入口汇总：`passed`，8 个阶段通过、0 失败、0 未请求；报告：`backend/test-results/test-runtime-acceptance.json`。
+- 数据库身份：实际连接 `gametest_test@gametest_ai_test`；PostgreSQL 16；Owner 为 `gametest_admin`；Dev / E2E CONNECT 均被拒绝。
+- Alembic：`upgrade head` 成功，`alembic check` 返回 `No new upgrade operations detected`。
+- Backend 全量测试：162 passed、2 skipped。
+- Docker Worker Recovery：4 passed；容器重启接管路径通过。因最小权限 Test 角色未获授 `pg_signal_backend`，`LISTENER_RECONNECT_SUBCHECK_SKIPPED`，主动终止 PostgreSQL Listener 会话的子检查未在本机验证。
+- Docker multi-container Soak：3 passed；2 个 Worker、60 秒窗口；创建 242 个任务，242 个任务最终 succeeded，0 个任务 failed；Outbox dispatched 244、failed 0、pending / dispatching 0。包含 2 次 Attempt 故障恢复，观测到 crash recovery 约 37.46 秒。Soak 中有 2 个 Attempt 记录为 failed，但对应任务最终均恢复成功；Attempt 失败数不能误读为任务失败数。
+- Soak 资源观测：数据库连接峰值 13；Worker CPU 峰值约 74.94%，CPU quota 利用率峰值约 99.92%；端到端延迟 P95 约 4.38 秒。
+
+本次为真实本机完整执行记录，不是仅由 CI 或静态契约测试推断。Listener 主动终止子检查仍保留为本机权限边界，不纳入本次已通过的覆盖范围。对应代码提交的 Backend CI #48056571572（Backend 与 PowerShell 5.1 parse jobs）均成功。
+
 ## 5. Frontend
 
 Frontend 只有一个 Vite 开发服务器，API 代理固定为 `http://127.0.0.1:8000`。Dev / Test / E2E 的区别由 Backend API / Worker 启动时选择配置决定，不通过 Vite mode 或代理目标切换。
