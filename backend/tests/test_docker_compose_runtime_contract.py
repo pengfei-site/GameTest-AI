@@ -49,3 +49,20 @@ def test_environment_switch_never_removes_or_recreates_database_volume() -> None
     assert "DATABASE_PREFLIGHT_PASS" in (
         REPO_ROOT / "backend" / "scripts" / "docker" / "preflight-database.sh"
     ).read_text(encoding="utf-8")
+
+
+def test_legacy_host_api_worker_launchers_are_retired() -> None:
+    backend = REPO_ROOT / "backend"
+    retired = (
+        "run-api.ps1",
+        "run-worker.ps1",
+        "run-dev-api.ps1",
+        "run-dev-worker.ps1",
+    )
+    for filename in retired:
+        assert not (backend / filename).exists()
+
+    switcher = (REPO_ROOT / "scripts" / "switch-environment.ps1").read_text(encoding="utf-8")
+    assert "uvicorn\\s+app\\.main:app" in switcher
+    assert "app\\.ai_platform\\.worker_process" in switcher
+    assert "Stop existing host API/Worker processes" in switcher
