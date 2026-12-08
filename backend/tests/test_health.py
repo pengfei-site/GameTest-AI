@@ -1,7 +1,9 @@
 from typing import Annotated
+from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
 import pytest
+from sqlalchemy.exc import OperationalError
 from fastapi import Query
 from httpx import ASGITransport, AsyncClient
 
@@ -80,13 +82,11 @@ async def test_request_validation_uses_common_error_envelope() -> None:
     assert response.json()["error"]["request_id"] == response.headers["X-Request-ID"]
 
 
-
 @pytest.mark.asyncio
 async def test_readiness_endpoint_returns_success_when_database_query_succeeds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """验证就绪探针会执行数据库查询并在成功时返回就绪状态。"""
-    from unittest.mock import AsyncMock, MagicMock
 
     settings = Settings(
         app_env="test",
@@ -101,7 +101,7 @@ async def test_readiness_endpoint_returns_success_when_database_query_succeeds(
     engine = MagicMock()
     engine.connect.return_value = connection_context
     engine.dispose = AsyncMock()
-    monkeypatch.setattr("app.main.create_engine", lambda active_settings: engine)
+    monkeypatch.setattr("app.main.create_engine", lambda _: engine)
     app = create_app(settings)
 
     async with app.router.lifespan_context(app):
@@ -121,10 +121,6 @@ async def test_readiness_endpoint_returns_service_unavailable_when_database_fail
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """验证数据库查询失败时就绪探针返回 503。"""
-    from unittest.mock import AsyncMock, MagicMock
-
-    from sqlalchemy.exc import OperationalError
-
     settings = Settings(
         app_env="test",
         database_url="postgresql+asyncpg://test:test@localhost/test_db",
@@ -132,7 +128,9 @@ async def test_readiness_endpoint_returns_service_unavailable_when_database_fail
     )
     connection = MagicMock()
     connection.execute = AsyncMock(
-        side_effect=OperationalError("SELECT 1", {}, Exception("database unavailable"))
+        side_effect=OperationalError(
+            "SELECT 1", {}, Exception("database unavailable")
+        )
     )
     connection_context = MagicMock()
     connection_context.__aenter__ = AsyncMock(return_value=connection)
