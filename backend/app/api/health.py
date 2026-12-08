@@ -11,7 +11,7 @@ async def liveness() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.get("/health/ready", summary="Readiness probe")
+@router.get("/health/ready", summary="Readiness probe", response_model=None)
 async def readiness(request: Request) -> dict[str, str] | JSONResponse:
     """Check that the API can execute a lightweight query against its database."""
     try:
