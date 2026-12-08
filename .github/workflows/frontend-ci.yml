@@ -22,13 +22,6 @@ jobs:
         run: node --version && npm --version
       - name: Frozen install
         run: npm ci
-      - name: Temporary format G8 requirement files and print output
-        run: |
-          npx prettier --write src/RequirementsPage.tsx src/RequirementsPage.test.tsx
-          echo "===== RequirementsPage.tsx ====="
-          cat src/RequirementsPage.tsx
-          echo "===== RequirementsPage.test.tsx ====="
-          cat src/RequirementsPage.test.tsx
       - name: Dependency audit
         run: npm audit --audit-level=moderate
       - run: npm run lint
