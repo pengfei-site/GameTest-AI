@@ -175,6 +175,8 @@ CI 工作流 `.github/workflows/shell-line-endings.yml` 会检查所有被 Git �
 - 检出后的文件内容不得包含 CRLF；
 - 文件必须包含 LF 换行。
 
+Windows PowerShell 5.1 的 `Invoke-WebRequest` 默认可能弹出网页内容解析安全确认，导致环境切换器在 API Ready 轮询期间反复等待人工输入。切换器对本机健康检查请求使用 `-UseBasicParsing`，避免解析网页内容并消除该交互提示；这不改变 HTTP 状态码验收逻辑，也不关闭系统执行策略。
+
 Windows 开发机拉取包含该规则的提交后，可用以下命令核对：
 
 ```powershell
