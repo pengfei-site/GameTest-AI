@@ -159,3 +159,24 @@ Set-Location D:\MyProject\GameTest-AI
 ```
 
 脚本通过真实 HTTP API 登录现有 Dev 账号，读取账号活动组织，在首个活动组织下创建唯一命名的验收项目，执行项目读取、更新及持久化回读，最后通过项目软删除接口清理并验证删除列表。账号密码由终端隐藏输入，不写入文件、命令参数或输出。成功后会保留一条带 `Dev DB RW Verification` 标记的软删除项目记录作为审计痕迹，不会物理删除记录；脚本不会调用 AI Provider，也不会创建组织或修改既有项目。
+
+
+## 9. 统一 Docker Compose 运行态（当前规范）
+
+本节取代本文早期关于“宿主机启动 API / Worker”及“E2E Compose 不启动 API / Worker”的历史说明。Dev / E2E 共用 Compose 项目 `gametest-ai-local-e2e`、唯一 PostgreSQL 16 容器、唯一 API 容器和唯一 Worker 容器；Dev 与 E2E 仍连接不同 Database、Runtime / Migrator 身份、JWT / AES 密钥和文件目录。PostgreSQL named volume 固定为 `gametest-ai-local-e2e-pgdata`。
+
+从仓库根目录切换：
+
+```powershell
+.\scripts\switch-environment.ps1 -Environment dev
+.\scripts\switch-environment.ps1 -Environment e2e
+.\scripts\switch-environment.ps1 -Environment e2e -StopOnly
+```
+
+切换器先清理本进程继承的 Compose 变量，再读取私有 env 文件；拒绝仍运行的旧宿主机 API / Worker；停止旧 API / Worker；等待 PostgreSQL healthy；依次执行只读 DB preflight、Alembic migration、Runtime ACL/catalog 验收；最后重建唯一 API / Worker 并检查 API Ready 和 Worker active heartbeat。API 固定映射 `127.0.0.1:8000`，容器网络使用 `postgres:5432`。
+
+Dev 私有配置为 `backend/.env.dev`，根目录 `.env.local-e2e` 提供共享 PostgreSQL 集群的 Admin / Bootstrap / E2E 凭据。Dev 的 `DEV_POSTGRES_MIGRATOR_PASSWORD` 只传给一次性 migration 容器；API / Worker 只拿到 Dev Runtime 连接和应用密钥。E2E 的 DeepSeek Key 仍只由宿主机 `scripts/local_provider_e2e.py` 读取，不进入 API / Worker 环境变量。
+
+旧 `backend/run-api.ps1`、`run-worker.ps1`、`run-dev-api.ps1`、`run-dev-worker.ps1` 仅作为兼容的宿主机入口，不用于日常运行态。切换器发现它们启动的进程时会拒绝继续，不会强制杀进程。停止应用只使用 `-StopOnly`；禁止使用 `down -v`、`volume prune` 或删除既有卷。切换失败时 API / Worker 保持停止；数据库迁移不自动回滚。
+
+**状态：**仓库代码与文档已提交不代表开发机验收完成。Dev / E2E 两套数据库身份、API Ready、Worker heartbeat、Dev→E2E→Dev 切换及真实 Provider E2E 均须在目标 Windows / Docker Desktop 环境实际执行并留证。

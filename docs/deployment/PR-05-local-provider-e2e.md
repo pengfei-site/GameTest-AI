@@ -132,3 +132,30 @@ docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml down
 ## 历史验收记录
 
 实施记录中已记录 2026-12-03 的一次本地隔离 Compose 环境真实 DeepSeek 正常路径调用。该历史记录证明当时旧运行方式下的一次成功路径，不代表当前统一宿主机 API / Worker 架构已重新验收。新架构通过后，应追加新的日期、分支/HEAD、任务 ID、终态、Attempt、事件顺序、Outbox 终态和日志脱敏结果，不覆盖历史记录。
+
+
+## 统一 Docker Compose 运行入口（当前规范）
+
+本节取代本文早期“API / Worker 由宿主机启动”及“停止时分别 Ctrl+C”的说明。Dev / E2E 共用 Compose 项目 `gametest-ai-local-e2e`、PostgreSQL 实例、API 服务与 Worker 服务；通过环境切换脚本一次只运行选定环境的 API / Worker。E2E 数据库、角色、ACL、文件目录和密钥仍独立于 Dev。
+
+启动 / 切换到 E2E：
+
+```powershell
+.\scripts\switch-environment.ps1 -Environment e2e
+```
+
+API / Worker 日志：
+
+```powershell
+docker compose --project-name gametest-ai-local-e2e --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime logs --tail=200 api worker
+```
+
+停止 API / Worker 并保留 PostgreSQL：
+
+```powershell
+.\scripts\switch-environment.ps1 -Environment e2e -StopOnly
+```
+
+`scripts/local_provider_e2e.py` 的密钥脱敏检查读取 Docker API / Worker 容器日志，不再依赖旧的宿主机 `backend/var/logs/e2e-api.log` / `e2e-worker.log`。真实 Provider 调用仍只执行一次模型请求；DeepSeek Key 只由宿主机验收脚本读取并通过 API 写入加密凭据。
+
+切换失败时 API / Worker 保持停止；不得用 `docker compose down -v`、`docker volume prune` 或删除 `gametest-ai-local-e2e-pgdata` 恢复。已提交代码不等于本机验收 PASS；须实际记录 API Ready、E2E Runtime 数据库身份、Worker heartbeat、Task / Attempt / Outbox / Idempotency 结果和容器日志脱敏结果。

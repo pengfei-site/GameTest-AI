@@ -195,3 +195,28 @@ Invoke-WebRequest -Uri "http://127.0.0.1:8000/health/live" -Method Get
 
 本节只定义 Dev 应用配置入口和启动方式。代码提交不代表本机密钥已配置，也不代表 API / Worker 已成功启动。E2E Compose 文件及 `.env.local-e2e` 保持独立且不作修改。
 
+
+
+## 8. 统一 Docker Compose 运行态（取代旧宿主机启动说明）
+
+本节取代本 README 第 7.2–7.4 节中的宿主机 API / Worker 日常启动方式。Dev / E2E 共用单一 Compose 项目、PostgreSQL 容器、API 容器和 Worker 容器；Dev / E2E 只切换 Database、Runtime / Migrator 身份、应用密钥与文件目录。现有 PostgreSQL volume 不变。
+
+准备 `backend/.env.dev` 时，除原有 Dev Runtime URL、JWT / AES 密钥外，还需填写 `DEV_POSTGRES_MIGRATOR_PASSWORD`（仅供一次性 migration 容器）。根目录 `.env.local-e2e` 保留共享 PostgreSQL Admin / Bootstrap 凭据。不要把 Admin / Migrator 凭据放入 API / Worker Runtime 环境。
+
+从仓库根目录启动 / 切换：
+
+```powershell
+.\scripts\switch-environment.ps1 -Environment dev
+```
+
+API 固定为 `127.0.0.1:8000`；容器内数据库地址由切换器生成为 `postgres:5432`。切换器执行 DB preflight、Alembic、Dev Runtime ACL/catalog 检查，再启动 API / Worker 并检查 API Ready 与 Worker heartbeat。E2E 切换使用同一命令并将环境参数改为 `e2e`。
+
+只停止 API / Worker、保留数据库：
+
+```powershell
+.\scripts\switch-environment.ps1 -Environment dev -StopOnly
+```
+
+旧 `run-dev-api.ps1` / `run-dev-worker.ps1` 保留为兼容入口，不用于常规运行态；若旧宿主机进程仍在运行，切换器会拒绝启动而不会强制终止。切换失败时 API / Worker 保持停止，不自动回滚 schema；禁止 `down -v`、`volume prune` 或删除既有 PostgreSQL volume。
+
+**验收状态：**仓库代码交付不代表本机服务已经切换。仍需在 Windows / Docker Desktop 上验证 Dev Runtime 身份 `gametest_dev@gametest_ai`、E2E Runtime 身份 `gametest_e2e@gametest_ai_e2e`、API Ready、Worker heartbeat、Dev→E2E→Dev 切换和文件目录隔离。
