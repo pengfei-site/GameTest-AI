@@ -77,6 +77,7 @@ def _docker_network() -> str:
     return os.getenv("AI_WORKER_DOCKER_NETWORK", "host").strip()
 
 
+
 def _docker_network_args() -> list[str]:
     network = _docker_network()
     if not network:
@@ -85,8 +86,10 @@ def _docker_network_args() -> list[str]:
     return args
 
 
+
 def _container_database_url(host_database_url: str) -> str:
     return os.getenv("AI_WORKER_DOCKER_DATABASE_URL", host_database_url)
+
 
 
 def _provider_host() -> str:
@@ -495,7 +498,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                             image=image,
                             container_name=container_name,
                             worker_id=worker_id,
-                            database_url=database_url,
+                            database_url=container_database_url,
                             auth_secret=auth_secret,
                             encoded_key=encoded_key,
                         )
