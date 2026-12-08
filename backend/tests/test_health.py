@@ -3,9 +3,9 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
 import pytest
-from sqlalchemy.exc import OperationalError
 from fastapi import Query
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.exc import OperationalError
 
 from app.core.config import Settings
 from app.main import create_app
@@ -128,9 +128,7 @@ async def test_readiness_endpoint_returns_service_unavailable_when_database_fail
     )
     connection = MagicMock()
     connection.execute = AsyncMock(
-        side_effect=OperationalError(
-            "SELECT 1", {}, Exception("database unavailable")
-        )
+        side_effect=OperationalError("SELECT 1", {}, Exception("database unavailable"))
     )
     connection_context = MagicMock()
     connection_context.__aenter__ = AsyncMock(return_value=connection)
