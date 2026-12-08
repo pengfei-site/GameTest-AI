@@ -391,7 +391,13 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                 check=False,
             )
             network_state = subprocess.run(
-                ["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}", first_container],
+                [
+                    "docker",
+                    "inspect",
+                    "--format",
+                    "{{json .NetworkSettings.Networks}}",
+                    first_container,
+                ],
                 capture_output=True,
                 text=True,
                 timeout=10,
