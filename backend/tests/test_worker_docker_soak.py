@@ -93,6 +93,25 @@ def _provider_host() -> str:
     return "127.0.0.1" if _docker_network() == "host" else "host.docker.internal"
 
 
+def test_soak_network_defaults_to_linux_ci_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AI_WORKER_DOCKER_NETWORK", raising=False)
+    assert _docker_network_args() == ["--network", "host"]
+    assert _provider_host() == "127.0.0.1"
+
+
+def test_soak_network_supports_local_compose_bridge(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_WORKER_DOCKER_NETWORK", "gametest-ai-local_default")
+    assert _docker_network_args() == ["--network", "gametest-ai-local_default"]
+    assert _provider_host() == "host.docker.internal"
+    monkeypatch.setenv(
+        "AI_WORKER_DOCKER_DATABASE_URL",
+        "postgresql+asyncpg://test:test@postgres:5432/gametest_ai_test",
+    )
+    assert _container_database_url("postgresql+asyncpg://host/db").endswith(
+        "@postgres:5432/gametest_ai_test"
+    )
+
+
 def _container_running(container_name: str) -> bool:
     result = _docker("inspect", "--format", "{{.State.Running}}", container_name, check=False)
     return result.returncode == 0 and result.stdout.strip() == "true"
