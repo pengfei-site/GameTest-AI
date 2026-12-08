@@ -108,6 +108,56 @@ $env:AUTH_JWT_SECRET = "local-test-only-random-secret"
 ```
 
 不要把 `TEST_DATABASE_URL` 指向 `gametest_ai` 或 `gametest_ai_e2e`。CI 变量由 workflow 注入。本地 Docker Worker Recovery / Soak 的容器网络适配另行验收；本节命令先用于宿主机 pytest 与数据库迁移。
+
+### 本机 Docker Worker Recovery / Soak（Test Runtime）
+
+Recovery 与 Soak 的宿主机 pytest 进程、Docker Worker / Dispatcher 容器必须使用不同的数据库连接地址，但指向同一个独立 Test 数据库：
+
+- 宿主机 TEST_DATABASE_URL / DATABASE_URL：使用 127.0.0.1:55432/gametest_ai_test，供 pytest、SQLAlchemy 验收查询及数据准备使用。
+- Worker 容器 AI_WORKER_DOCKER_DATABASE_URL：使用 Compose 服务名 postgres:5432/gametest_ai_test。该连接仅在 Docker Compose 网络内部解析，不能传宿主机 127.0.0.1 地址。
+- AI_WORKER_DOCKER_NETWORK：本机设为 gametest-ai-local_default；GitHub Actions Ubuntu 继续设为 host。CI 的 --network host 只适用于 Linux Runner，不要在 Docker Desktop Windows 上照搬。
+- Mock Provider 在本机桥接网络下通过 host.docker.internal 回连宿主机；CI host 网络仍使用 127.0.0.1。测试容器会添加 host.docker.internal:host-gateway 映射，以兼容自建 bridge 网络。
+
+先从仓库根目录确认当前 Compose 网络，不要重建 Compose 项目或数据库卷：
+
+```powershell
+$network = docker network ls --filter "label=com.docker.compose.project=gametest-ai-local" --filter "label=com.docker.compose.network=default" --format "{{.Name}}"
+if ($network.Count -ne 1) { throw "Expected exactly one gametest-ai-local default network; found $($network.Count)." }
+$network
+```
+
+然后在 backend 目录当前 PowerShell 会话中设置 Test 数据库连接。真实密码只从本机安全输入来源填入，不要把连接串提交或粘贴到聊天：
+
+```powershell
+Set-Location .\backend
+$env:APP_ENV = "test"
+$env:TEST_DATABASE_URL = "postgresql+asyncpg://gametest_test:<URL-encoded-password>@127.0.0.1:55432/gametest_ai_test"
+$env:DATABASE_URL = $env:TEST_DATABASE_URL
+$env:AUTH_JWT_SECRET = "local-test-only-random-secret"
+$env:AI_WORKER_DOCKER_NETWORK = $network
+$env:AI_WORKER_DOCKER_DATABASE_URL = "postgresql+asyncpg://gametest_test:<URL-encoded-password>@postgres:5432/gametest_ai_test"
+$env:AI_WORKER_DOCKER_TEST_IMAGE = "gametest-ai-worker-local:test"
+docker build --tag $env:AI_WORKER_DOCKER_TEST_IMAGE --file .\Dockerfile .
+```
+
+先执行普通测试，再按需开启专项验收。Recovery 使用真实 Attempt lease 超时；Soak 默认 600 秒，可通过 AI_WORKER_DOCKER_SOAK_DURATION_SECONDS 调整为 60–1800 秒，Worker 数量通过 AI_WORKER_DOCKER_SOAK_WORKERS 设置为 2–16。Recovery 与 Soak 都会创建临时 Worker 容器，并在 finally 中清理这些容器；不会删除数据库、Compose 服务、网络或 named volume。
+
+```powershell
+# Recovery：真实容器崩溃、Lease 到期、重启接管与 Outbox 重放
+$env:AI_WORKER_DOCKER_E2E = "1"
+python -m pytest tests/test_worker_docker_recovery.py -s
+
+# Soak：先用 2 个容器、60 秒进行本机冒烟
+$env:AI_WORKER_DOCKER_SOAK = "1"
+$env:AI_WORKER_DOCKER_SOAK_WORKERS = "2"
+$env:AI_WORKER_DOCKER_SOAK_DURATION_SECONDS = "60"
+python -m pytest tests/test_worker_docker_soak.py -s
+```
+
+Soak 指标写入 backend/test-results/worker-docker-soak.json。关闭当前 PowerShell 会话即可清除临时变量。不要运行 docker compose down -v、docker volume prune，也不要删除 gametest-ai-local-e2e-pgdata。
+
+**网络验收边界：**本机容器必须使用 gametest-ai-local_default 网络连接现有 postgres 服务；pytest 仍从宿主机端口连接同一 gametest_ai_test。CI workflow 显式固定 AI_WORKER_DOCKER_NETWORK=host 与 CI 专用 DB URL，保持 Ubuntu 行为不变。只有在目标 Windows / Docker Desktop 实际执行并通过后，才能标记为本机 Recovery / Soak 验收完成。
+
 ## 5. Frontend
 
 Frontend 只有一个 Vite 开发服务器，API 代理固定为 `http://127.0.0.1:8000`。Dev / Test / E2E 的区别由 Backend API / Worker 启动时选择配置决定，不通过 Vite mode 或代理目标切换。
