@@ -535,6 +535,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                             database_url=container_database_url,
                             auth_secret=auth_secret,
                             encoded_key=encoded_key,
+                            organization_id=organization_id,
                         )
                         replacement_listener_name = (
                             "gametest-ai-listener-"
