@@ -87,7 +87,7 @@ def test_test_runtime_entry_is_independent_and_reports_real_acceptance_status() 
     assert '"tests/test_worker_docker_soak.py"' in script
     assert '"not_requested"' in script
     assert '"not_run"' in script
-    assert '"stages_not_run"' in script
+    assert "stages_not_run=$notRun" in script
     assert '"TEST_DATABASE_URL", "AUTH_JWT_SECRET"' in script
     assert '"test-runtime-acceptance.json"' in script
     assert '"down -v"' not in script
