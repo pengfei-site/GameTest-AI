@@ -7,6 +7,12 @@ on:
       - ".github/workflows/postgres-e2e-role-isolation.yml"
       - "backend/alembic/**"
       - "backend/scripts/postgres/e2e/**"
+      - "backend/scripts/postgres/dev/**"
+      - "backend/scripts/docker/**"
+      - "backend/tests/test_docker_compose_runtime_contract.py"
+      - "scripts/switch-environment.ps1"
+      - "backend/.env.dev.example"
+      - "docs/deployment/local-windows-postgresql-docker-setup.md"
       - "backend/pyproject.toml"
       - "backend/uv.lock"
       - "backend/run-api.ps1"
@@ -352,7 +358,8 @@ jobs:
             "backend/run-api.ps1",
             "backend/run-worker.ps1",
             "backend/run-dev-api.ps1",
-            "backend/run-dev-worker.ps1"
+            "backend/run-dev-worker.ps1",
+            "scripts/switch-environment.ps1"
           )
           foreach ($file in $files) {
             $tokens = $null
