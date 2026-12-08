@@ -1,0 +1,116 @@
+name: gametest-ai-staging
+
+# VPS / Ubuntu deployment baseline.
+# This file intentionally does not publish PostgreSQL, API, or Worker ports.
+# HTTPS ingress and the production web container are added in G8-02 / G8-03.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.staging}
+      POSTGRES_USER: ${POSTGRES_BOOTSTRAP_USER:?Set POSTGRES_BOOTSTRAP_USER in .env.staging}
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in .env.staging}
+    volumes:
+      - staging_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  migrate:
+    profiles: ["ops"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      APP_ENV: staging
+      DATABASE_URL: ${DATABASE_MIGRATION_URL:?Set DATABASE_MIGRATION_URL in .env.staging}
+      DATABASE_MIGRATION_ROLE: ${DATABASE_MIGRATION_ROLE:?Set DATABASE_MIGRATION_ROLE in .env.staging}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env.staging}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment: &backend_runtime_environment
+      APP_ENV: staging
+      APP_NAME: ${APP_NAME:-GameTest AI}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: ${DATABASE_RUNTIME_URL:?Set DATABASE_RUNTIME_URL in .env.staging}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
+      DB_POOL_TIMEOUT_SECONDS: ${DB_POOL_TIMEOUT_SECONDS:-30}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env.staging}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-gametest-ai}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-gametest-ai-api}
+      AUTH_ACCESS_TOKEN_TTL_MINUTES: ${AUTH_ACCESS_TOKEN_TTL_MINUTES:-30}
+      AUTH_REFRESH_TOKEN_TTL_DAYS: ${AUTH_REFRESH_TOKEN_TTL_DAYS:-7}
+      AUTH_COOKIE_SECURE: "true"
+      FILE_STORAGE_LOCAL_ROOT: /app/var/files
+      FILE_DELETED_RETENTION_DAYS: ${FILE_DELETED_RETENTION_DAYS:-7}
+      AI_SECRET_ENCRYPTION_KEY: ${AI_SECRET_ENCRYPTION_KEY:?Set AI_SECRET_ENCRYPTION_KEY in .env.staging}
+      AI_SECRET_ENCRYPTION_KEY_VERSION: ${AI_SECRET_ENCRYPTION_KEY_VERSION:-v1}
+      AI_WORKER_ID: ${AI_WORKER_ID:-gametest-ai-staging-worker-01}
+      AI_WORKER_POLL_INTERVAL_SECONDS: ${AI_WORKER_POLL_INTERVAL_SECONDS:-1}
+      AI_WORKER_HEARTBEAT_INTERVAL_SECONDS: ${AI_WORKER_HEARTBEAT_INTERVAL_SECONDS:-25}
+      AI_WORKER_LEASE_SECONDS: ${AI_WORKER_LEASE_SECONDS:-90}
+      AI_WORKER_MAX_ATTEMPTS: ${AI_WORKER_MAX_ATTEMPTS:-5}
+      AI_OUTBOX_POLL_INTERVAL_SECONDS: ${AI_OUTBOX_POLL_INTERVAL_SECONDS:-1}
+      AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS: ${AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS:-10}
+      AI_WORKER_PROCESS_HEARTBEAT_STALE_SECONDS: ${AI_WORKER_PROCESS_HEARTBEAT_STALE_SECONDS:-45}
+    volumes:
+      - staging_files:/app/var/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["python", "-m", "app.ai_platform.worker_process"]
+    environment:
+      <<: *backend_runtime_environment
+      AI_WORKER_ID: ${AI_WORKER_ID:-gametest-ai-staging-worker-01}
+    volumes:
+      - staging_files:/app/var/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  staging_pgdata:
+    name: gametest-ai-staging-pgdata
+  staging_files:
+    name: gametest-ai-staging-files
