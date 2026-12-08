@@ -919,7 +919,7 @@ Dev 应用进程在 Windows 宿主机运行，连接现有 Docker PostgreSQL：`
 
 ### 19.2 本机私有配置与启动脚本
 - `backend/.env.dev.example` 是模板；本机复制为 `backend/.env.dev` 后填入独立 Dev Runtime 数据库 URL、JWT Secret、AES-256 Base64 key 和 Worker 参数。
-- `scripts/switch-environment.ps1 -Environment dev` 会执行 Dev 数据库预检、Alembic、Runtime ACL / catalog 验收，再启动唯一 API / Worker 并检查 Ready / heartbeat。旧 `backend/run-dev-api.ps1` / `run-dev-worker.ps1` 仅为兼容宿主机入口，不用于常规运行态。
+- `scripts/switch-environment.ps1 -Environment dev` 会执行 Dev 数据库预检、Alembic、Runtime ACL / catalog 验收，再启动唯一 API / Worker 并检查 Ready / heartbeat。API / Worker 仅通过该 Compose 运行入口管理；旧宿主机启动脚本已正式退役。切换器仍会检测遗留宿主机进程并拒绝并行启动。
 - Dev 连接必须使用 `gametest_dev`；不得使用 Migrator / Owner 登录身份。应用配置中不设置 `DATABASE_MIGRATION_ROLE`。
 - API / Worker 必须使用同一稳定的 `AI_SECRET_ENCRYPTION_KEY`，否则一方创建的 Provider 密文可能无法由另一方解密。
 
