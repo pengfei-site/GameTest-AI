@@ -143,10 +143,7 @@ class RequirementService:
         # hashtext collisions can only cause extra serialization, never
         # duplicate version numbers or cross-document data access.
         await self.session.execute(
-            text(
-                "SELECT pg_advisory_xact_lock("
-                "hashtext(:lock_namespace), hashtext(:document_id))"
-            ),
+            text("SELECT pg_advisory_xact_lock(hashtext(:lock_namespace), hashtext(:document_id))"),
             {
                 "lock_namespace": "gametest.requirement-document-version",
                 "document_id": str(document.id),
