@@ -10,17 +10,12 @@ on:
       - "backend/scripts/postgres/e2e/**"
       - "backend/scripts/postgres/dev/**"
       - "backend/scripts/docker/**"
-      - "backend/tests/test_docker_compose_runtime_contract.py"
       - "scripts/switch-environment.ps1"
       - "scripts/local_provider_e2e.py"
       - "docker-compose.local-e2e.yml"
       - ".env.local-e2e.example"
-      - "backend/.env.dev.example"
       - "backend/pyproject.toml"
       - "backend/uv.lock"
-      - "docs/deployment/local-windows-postgresql-docker-setup.md"
-      - "docs/deployment/environment-files.md"
-      - "docs/deployment/PR-05-local-provider-e2e.md"
 
   pull_request:
     branches: [refactor/v2.0.0-architecture]
