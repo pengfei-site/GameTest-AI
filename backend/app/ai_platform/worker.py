@@ -281,7 +281,35 @@ class AITaskWorker:
                 )
                 on_claim = getattr(self.result_writer, "on_claim", None)
                 if callable(on_claim):
-                    await on_claim(session, task)
+                    try:
+                        async with session.begin_nested():
+                            await on_claim(session, task)
+                    except Exception:
+                        attempt.status = "failed"
+                        attempt.finished_at = now
+                        attempt.error_code = "BUSINESS_PROJECTION_INVALID"
+                        attempt.error_message = "Task business projection could not be initialized"
+                        task.status = "failed"
+                        task.finished_at = now
+                        task.error_code = "BUSINESS_PROJECTION_INVALID"
+                        task.error_message = "Task business projection could not be initialized"
+                        logger.exception(
+                            "AI task business projection initialization failed",
+                            extra={"task_id": str(task.id)},
+                        )
+                        session.add(
+                            AITaskEvent(
+                                task_id=task.id,
+                                sequence_no=last_sequence + 1,
+                                event_type="task.claim_failed",
+                                payload={
+                                    "attempt_no": attempt_no,
+                                    "error_code": "BUSINESS_PROJECTION_INVALID",
+                                },
+                            )
+                        )
+                        await session.flush()
+                        return None
                 session.add(
                     AITaskEvent(
                         task_id=task.id,
