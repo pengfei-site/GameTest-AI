@@ -82,8 +82,6 @@ def _docker_network_args() -> list[str]:
     if not network:
         raise RuntimeError("AI_WORKER_DOCKER_NETWORK must not be empty")
     args = ["--network", network]
-    if network != "host":
-        args.extend(["--add-host", "host.docker.internal:host-gateway"])
     return args
 
 
@@ -243,7 +241,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         def log_message(self, _format: str, *_args: object) -> None:
             return
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), MockProviderHandler)
+    server = ThreadingHTTPServer(("0.0.0.0", 0), MockProviderHandler)
     server.daemon_threads = True
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
     server_thread.start()
