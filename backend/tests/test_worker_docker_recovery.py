@@ -29,12 +29,14 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.ai_platform.secrets import AESGCMSecretStore
-from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.core.config import Settings
 from app.identity.models import Organization, User
 from app.identity.service import hash_password
 from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
+from app.projects.models import Project
+from app.requirements.models import RequirementDocument, RequirementDocumentVersion
+from app.requirements.service import RequirementService
 from db_config import get_test_database_url
 
 
@@ -273,6 +275,35 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             )
             session.add_all([user, organization])
             await session.flush()
+            project = Project(
+                organization_id=organization.id,
+                name="Docker Worker Recovery Project",
+                key=f"REC{suffix[:8]}",
+                created_by=user.id,
+            )
+            session.add(project)
+            await session.flush()
+            document = RequirementDocument(
+                organization_id=organization.id,
+                project_id=project.id,
+                title="Docker Worker Recovery Requirement",
+                created_by=user.id,
+            )
+            session.add(document)
+            await session.flush()
+            requirement_text = "The worker must recover after its container is killed."
+            document_version = RequirementDocumentVersion(
+                organization_id=organization.id,
+                project_id=project.id,
+                requirement_document_id=document.id,
+                version_no=1,
+                extracted_text=requirement_text,
+                content_sha256=hashlib.sha256(requirement_text.encode("utf-8")).hexdigest(),
+                parse_status="succeeded",
+                created_by=user.id,
+            )
+            session.add(document_version)
+            await session.flush()
             catalog = await session.scalar(
                 select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
             )
@@ -317,18 +348,10 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             session.add(prompt)
             await session.commit()
             organization_id, user_id = organization.id, user.id
-            provider_id, model_id, prompt_id = provider.id, model.id, prompt.id
+            project_id, document_id = project.id, document.id
+            version_id = document_version.id
+            model_id, prompt_id = model.id, prompt.id
 
-        snapshot = {
-            "provider_config_id": str(provider_id),
-            "provider_adapter_key": "openai_compatible",
-            "provider_base_url": provider_url,
-            "model_code": "docker-recovery-model",
-            "model_parameters": {},
-            "model_capabilities": {},
-            "prompt_text": "Analyze this requirement: {{ requirement }}",
-            "requirement_text": "The worker must recover after its container is killed.",
-        }
         common_env = _worker_env(
             database_url=container_database_url,
             auth_secret=auth_secret,
@@ -438,19 +461,16 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             )
 
         async with factory() as session:
-            task = await AITaskService(session).create_task(
+            _analysis, task = await RequirementService(session).create_analysis_task(
                 organization_id=organization_id,
-                project_id=None,
+                project_id=project_id,
+                document_id=document_id,
+                version_id=version_id,
                 actor_user_id=user_id,
-                task_type="requirement_analysis",
-                idempotency_key=f"docker-worker-recovery-{suffix}",
-                endpoint_key="requirements.analyze",
-                request_hash=canonical_request_hash({"docker_worker_recovery": suffix}),
-                business_type="requirement_analysis",
-                business_id=uuid4(),
                 model_config_id=model_id,
                 prompt_version_id=prompt_id,
-                execution_snapshot=snapshot,
+                idempotency_key=f"docker-worker-recovery-{suffix}",
+                analysis_schema_version="v1",
             )
             task_id = task.id
 
