@@ -15,6 +15,7 @@ on:
       - "backend/run-dev-worker.ps1"
       - "scripts/local_provider_e2e.py"
       - "docker-compose.local-e2e.yml"
+      - ".env.local-e2e.example"
       - "docs/deployment/environment-files.md"
       - "docs/deployment/PR-05-local-provider-e2e.md"
 
