@@ -155,3 +155,4 @@ services:
 volumes:
   local_e2e_pgdata:
     name: gametest-ai-local-e2e-pgdata
+    external: true
