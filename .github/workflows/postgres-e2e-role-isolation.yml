@@ -99,13 +99,15 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/pyproject.toml
 
-      - name: Validate local E2E Compose and host runtime contract
+      - name: Validate unified Dev / E2E Docker Compose contract
         run: |
           sh -n backend/scripts/postgres/e2e/init/01_provision_local_roles.sh
+          sh -n backend/scripts/docker/preflight-database.sh
+          sh -n backend/scripts/docker/apply-runtime-acl.sh
           python -m py_compile scripts/local_provider_e2e.py
           docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --quiet
-          services="$(docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --services)"
-          expected="$(printf 'postgres\nmigrate\nruntime-acl')"
+          services="$(docker compose --profile migration --profile runtime --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --services)"
+          expected="$(printf 'postgres\ndb-preflight\nmigrate\nruntime-acl\napi\nworker')"
           test "$services" = "$expected" || { printf 'Unexpected Compose services:\n%s\n' "$services"; exit 1; }
 
       - name: Verify exact PostgreSQL patch version
