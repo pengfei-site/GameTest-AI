@@ -145,13 +145,13 @@ docker build --tag $env:AI_WORKER_DOCKER_TEST_IMAGE --file .\Dockerfile .
 ```powershell
 # Recovery：真实容器崩溃、Lease 到期、重启接管与 Outbox 重放
 $env:AI_WORKER_DOCKER_E2E = "1"
-..\.venv\Scripts\python.exe -m pytest tests/test_worker_docker_recovery.py -s
+.\.venv\Scripts\python.exe -m pytest tests/test_worker_docker_recovery.py -s
 
 # Soak：先用 2 个容器、60 秒进行本机冒烟
 $env:AI_WORKER_DOCKER_SOAK = "1"
 $env:AI_WORKER_DOCKER_SOAK_WORKERS = "2"
 $env:AI_WORKER_DOCKER_SOAK_DURATION_SECONDS = "60"
-..\.venv\Scripts\python.exe -m pytest tests/test_worker_docker_soak.py -s
+.\.venv\Scripts\python.exe -m pytest tests/test_worker_docker_soak.py -s
 ```
 
 Soak 指标写入 backend/test-results/worker-docker-soak.json。关闭当前 PowerShell 会话即可清除临时变量。不要运行 docker compose down -v、docker volume prune，也不要删除 gametest-ai-local-e2e-pgdata。
