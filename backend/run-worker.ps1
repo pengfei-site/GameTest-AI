@@ -1,6 +1,7 @@
 param([ValidateSet("dev", "e2e")][string]$Environment = "dev")
 $ErrorActionPreference = "Stop"
 $backendRoot = $PSScriptRoot
+$previousSettingsFile = $env:APP_SETTINGS_FILE
 $repoRoot = Split-Path -Parent $backendRoot
 $names = @("APP_ENV","APP_NAME","DATABASE_URL","DATABASE_MIGRATION_ROLE","DB_POOL_SIZE","DB_MAX_OVERFLOW","DB_POOL_TIMEOUT_SECONDS","LOG_LEVEL","AUTH_JWT_SECRET","AUTH_JWT_ISSUER","AUTH_JWT_AUDIENCE","AUTH_ACCESS_TOKEN_TTL_MINUTES","AUTH_REFRESH_TOKEN_TTL_DAYS","AUTH_COOKIE_SECURE","FILE_STORAGE_LOCAL_ROOT","FILE_DELETED_RETENTION_DAYS","AI_SECRET_ENCRYPTION_KEY","AI_SECRET_ENCRYPTION_KEYRING","AI_SECRET_ENCRYPTION_KEY_VERSION","AI_WORKER_ID","AI_WORKER_POLL_INTERVAL_SECONDS","AI_WORKER_HEARTBEAT_INTERVAL_SECONDS","AI_WORKER_LEASE_SECONDS","AI_WORKER_MAX_ATTEMPTS","AI_OUTBOX_POLL_INTERVAL_SECONDS","AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS","AI_WORKER_PROCESS_HEARTBEAT_STALE_SECONDS","AI_METRICS_TOKEN")
 $previous = @{}
@@ -43,5 +44,5 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "$Environment worker exited with code $LASTEXITCODE." }
 } finally {
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $previous[$name], "Process") }
-    if ($null -eq $previous["APP_SETTINGS_FILE"]) { Remove-Item Env:APP_SETTINGS_FILE -ErrorAction SilentlyContinue }
+    if ($null -eq $previousSettingsFile) { Remove-Item Env:APP_SETTINGS_FILE -ErrorAction SilentlyContinue } else { $env:APP_SETTINGS_FILE = $previousSettingsFile }
 }
