@@ -17,7 +17,16 @@ $startedAt = [DateTimeOffset]::UtcNow
 $failure = $null
 $networkName = $null
 $managedNames = @(
-    "APP_ENV", "DATABASE_URL", "TEST_DATABASE_URL", "AUTH_JWT_SECRET",
+    "APP_ENV", "APP_SETTINGS_FILE", "DATABASE_URL", "DATABASE_MIGRATION_ROLE",
+    "TEST_DATABASE_URL", "AUTH_JWT_SECRET", "DB_POOL_SIZE", "DB_MAX_OVERFLOW",
+    "DB_POOL_TIMEOUT_SECONDS", "LOG_LEVEL", "AUTH_JWT_ISSUER", "AUTH_JWT_AUDIENCE",
+    "AUTH_ACCESS_TOKEN_TTL_MINUTES", "AUTH_REFRESH_TOKEN_TTL_DAYS", "AUTH_COOKIE_SECURE",
+    "AI_SECRET_ENCRYPTION_KEY", "AI_SECRET_ENCRYPTION_KEYRING", "AI_SECRET_ENCRYPTION_KEY_VERSION",
+    "AI_WORKER_ID", "AI_WORKER_TASK_TYPE", "AI_WORKER_TASK_ID", "AI_WORKER_ORGANIZATION_ID",
+    "AI_WORKER_POLL_INTERVAL_SECONDS", "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS",
+    "AI_WORKER_LEASE_SECONDS", "AI_WORKER_MAX_ATTEMPTS", "AI_OUTBOX_POLL_INTERVAL_SECONDS",
+    "AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS", "AI_WORKER_PROCESS_HEARTBEAT_STALE_SECONDS",
+    "AI_METRICS_TOKEN", "FILE_STORAGE_LOCAL_ROOT", "FILE_DELETED_RETENTION_DAYS", "DEEPSEEK_API_KEY",
     "AI_WORKER_DOCKER_NETWORK", "AI_WORKER_DOCKER_DATABASE_URL",
     "AI_WORKER_DOCKER_TEST_IMAGE", "AI_WORKER_DOCKER_TEST_CAN_TERMINATE_BACKENDS",
     "AI_WORKER_DOCKER_E2E", "AI_WORKER_DOCKER_SOAK",
@@ -188,7 +197,8 @@ try {
         "Docker Worker Recovery", "Docker multi-container Soak"
     )
     foreach ($planned in $plannedStages) {
-        if (-not @($stages | Where-Object { $_.name -eq $planned }).Count) {
+        $existingStage = @($stages | Where-Object { $_.name -eq $planned })
+        if ($existingStage.Count -eq 0) {
             $status = if ($SkipSoak -and $planned -eq "Docker multi-container Soak") { "not_requested" } else { "not_run" }
             $reason = if ($status -eq "not_requested") { "Explicitly skipped with -SkipSoak." } else { "Not reached because an earlier stage did not complete." }
             $stages.Add([pscustomobject]@{
