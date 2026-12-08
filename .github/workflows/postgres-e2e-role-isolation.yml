@@ -99,8 +99,8 @@ jobs:
           python -m py_compile scripts/local_provider_e2e.py
           docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --quiet
           services="$(docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --services)"
-          expected="$(printf 'postgres\\nmigrate\\nruntime-acl')"
-          test "$services" = "$expected" || { printf 'Unexpected Compose services:\\n%s\\n' "$services"; exit 1; }
+          expected="$(printf 'postgres\nmigrate\nruntime-acl')"
+          test "$services" = "$expected" || { printf 'Unexpected Compose services:\n%s\n' "$services"; exit 1; }
 
       - name: Verify exact PostgreSQL patch version
         env:
