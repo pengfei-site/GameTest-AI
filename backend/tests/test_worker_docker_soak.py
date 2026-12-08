@@ -502,10 +502,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 # branch; without this feeder, the second Worker can become idle before
                 # it gets a task and the barrier can never reach two requests.
                 next_hold_task_at = time.monotonic()
-                while (
-                    not blocked_provider_event.is_set()
-                    and time.monotonic() < hold_deadline
-                ):
+                while not blocked_provider_event.is_set() and time.monotonic() < hold_deadline:
                     now = time.monotonic()
                     if now >= next_hold_task_at:
                         await create_one_task(task_index)
