@@ -233,12 +233,26 @@ async def test_multi_process_multi_container_worker_soak() -> None:
     container_names = [f"gametest-soak-{suffix}-{index}" for index in range(worker_count)]
     request_count = 0
     request_count_lock = threading.Lock()
+    crash_hold_enabled = threading.Event()
+    crash_release = threading.Event()
+    crash_release.set()
+    blocked_provider_event = threading.Event()
+    blocked_provider_requests = 0
+    crash_hold_target = min(3, worker_count)
 
     class MockProviderHandler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
-            nonlocal request_count
+            nonlocal request_count, blocked_provider_requests
             content_length = int(self.headers.get("Content-Length", "0"))
             self.rfile.read(content_length)
+            if crash_hold_enabled.is_set():
+                with request_count_lock:
+                    blocked_provider_requests += 1
+                    if blocked_provider_requests >= crash_hold_target:
+                        blocked_provider_event.set()
+                # Hold responses until Docker confirms the selected Workers are dead.
+                if not crash_release.wait(timeout=120):
+                    return
             time.sleep(provider_delay_seconds)
             with request_count_lock:
                 request_count += 1
@@ -475,9 +489,25 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                     pytest.fail(f"Worker container exited unexpectedly: {details}")
                 next_health_check_at += 5
 
-            # SIGKILL several distinct in-flight Worker containers in one Docker operation.
-            # This exercises simultaneous lease expiry and multi-worker recovery.
+            # Gate provider responses before selecting Attempts. This prevents a
+            # short mock response from completing between the DB query and Docker kill.
             if not crash_worker_ids and now >= crash_deadline:
+                crash_hold_enabled.set()
+                crash_release.clear()
+                hold_deadline = time.monotonic() + 30
+                while (
+                    not blocked_provider_event.is_set()
+                    and time.monotonic() < hold_deadline
+                ):
+                    await asyncio.sleep(0.05)
+                if not blocked_provider_event.is_set():
+                    crash_release.set()
+                    pytest.fail(
+                        "Could not hold enough in-flight provider requests for simultaneous "
+                        f"Worker failure: blocked={blocked_provider_requests}, "
+                        f"required={crash_hold_target}"
+                    )
+
                 live_worker_ids = [
                     worker_id
                     for worker_id, name in zip(worker_ids, container_names, strict=True)
@@ -492,7 +522,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                                     AITaskAttempt.worker_id.in_(live_worker_ids),
                                     AITaskAttempt.status == "running",
                                 )
-                                .order_by(AITaskAttempt.started_at)
+                                .order_by(AITaskAttempt.started_at.desc())
                                 .limit(worker_count)
                             )
                         ).all()
@@ -500,9 +530,15 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 attempts_by_worker = {}
                 for attempt in running_attempts:
                     attempts_by_worker.setdefault(attempt.worker_id, attempt)
-                target_failure_count = min(3, worker_count)
-                selected = list(attempts_by_worker.items())[:target_failure_count]
-                if len(selected) == target_failure_count:
+                selected = list(attempts_by_worker.items())[:crash_hold_target]
+                if len(selected) != crash_hold_target:
+                    crash_release.set()
+                    pytest.fail(
+                        "Provider barrier was reached but distinct Workers did not retain "
+                        f"running Attempts: selected={len(selected)}, required={crash_hold_target}, "
+                        f"workers={sorted(attempts_by_worker)}"
+                    )
+                if len(selected) == crash_hold_target:
                     crash_worker_ids = [worker_id for worker_id, _attempt in selected]
                     crash_attempt_ids = [attempt.id for _worker_id, attempt in selected]
                     crash_worker_id = crash_worker_ids[0]
@@ -520,10 +556,13 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                         check=False,
                     )
                     if killed.returncode != 0:
+                        crash_release.set()
                         pytest.fail(
                             "Could not simultaneously SIGKILL selected Worker containers "
                             f"{selected_names}: {killed.stderr}"
                         )
+                    # Release mock HTTP handlers only after Docker confirms the kill.
+                    crash_release.set()
                     _docker("rm", "-f", *selected_names)
                     for worker_id, container_name in zip(
                         crash_worker_ids, selected_names, strict=True
@@ -851,6 +890,8 @@ async def test_multi_process_multi_container_worker_soak() -> None:
         assert failed == 0
         assert request_count >= succeeded
     finally:
+        # Do not leave mock-provider handler threads blocked if an assertion fails.
+        crash_release.set()
         if sys.exc_info()[0] is not None:
             for container_name in container_names:
                 if _container_running(container_name):
