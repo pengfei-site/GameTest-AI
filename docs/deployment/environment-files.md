@@ -162,3 +162,23 @@ Dev 私有配置为 `backend/.env.dev`，根目录 `.env.local-e2e` 提供共享
 旧 `backend/run-api.ps1`、`run-worker.ps1`、`run-dev-api.ps1`、`run-dev-worker.ps1` 仅作为兼容的宿主机入口，不用于日常运行态。切换器发现它们启动的进程时会拒绝继续，不会强制杀进程。停止应用只使用 `-StopOnly`；禁止使用 `down -v`、`volume prune` 或删除既有卷。切换失败时 API / Worker 保持停止；数据库迁移不自动回滚。
 
 **状态：**仓库代码与文档已提交不代表开发机验收完成。Dev / E2E 两套数据库身份、API Ready、Worker heartbeat、Dev→E2E→Dev 切换及真实 Provider E2E 均须在目标 Windows / Docker Desktop 环境实际执行并留证。
+
+
+## 10. POSIX Shell 脚本换行规范
+
+仓库通过根目录 `.gitattributes` 对所有 `.sh` / `.bash` 文件强制设置 `text eol=lf`。该规则优先保证 Windows 开发机即使设置了 `core.autocrlf=true`，Shell 脚本检出到工作区时仍使用 LF。不要依赖个人 Git 全局换行配置，也不要在容器启动前手工转换脚本。
+
+原因：Alpine / Debian 容器通过 `/bin/sh` 执行挂载脚本时，CRLF 可能使 shebang 或 `set -eu` 等命令参数携带回车符，导致脚本在第一条命令处报 `illegal option`，而不是实际数据库错误。
+
+CI 工作流 `.github/workflows/shell-line-endings.yml` 会检查所有被 Git 跟踪的 `.sh` / `.bash` 文件：
+- Git 属性必须解析为 `eol=lf`；
+- 检出后的文件内容不得包含 CRLF；
+- 文件必须包含 LF 换行。
+
+Windows 开发机拉取包含该规则的提交后，可用以下命令核对：
+
+```powershell
+git ls-files --eol backend/scripts/docker/preflight-database.sh
+```
+
+预期工作区标记为 `w/lf`，属性标记为 `attr/text eol=lf`（具体显示格式随 Git 版本略有差异）。若旧工作区仍显示 `w/crlf`，先确认已拉取新提交，再通过 Git 对相关文件重新检出；不要使用会重置其他本地修改的全仓库硬重置命令。
