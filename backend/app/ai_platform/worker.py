@@ -48,7 +48,9 @@ class OutboxDispatcher:
         self.result_writer = result_writer
         self.organization_id = organization_id
 
-    async def dispatch_once(self, *, batch_size: int = 20) -> int:
+    async def dispatch_once(
+        self, *, batch_size: int = 20, task_id: UUID | None = None
+    ) -> int:
         now = datetime.now(UTC)
         async with self.session_factory() as session:
             async with session.begin():
@@ -56,6 +58,7 @@ class OutboxDispatcher:
                     select(OutboxEvent)
                     .where(
                         OutboxEvent.attempt_count >= self.max_attempts,
+                        *([OutboxEvent.task_id == task_id] if task_id is not None else []),
                         *(
                             [OutboxEvent.organization_id == self.organization_id]
                             if self.organization_id is not None
@@ -113,6 +116,7 @@ class OutboxDispatcher:
                     select(OutboxEvent)
                     .where(
                         OutboxEvent.attempt_count < self.max_attempts,
+                        *([OutboxEvent.task_id == task_id] if task_id is not None else []),
                         *(
                             [OutboxEvent.organization_id == self.organization_id]
                             if self.organization_id is not None
@@ -576,6 +580,7 @@ class AITaskRuntime:
         poll_interval_seconds: float = 1.0,
         heartbeat_interval_seconds: float = 25.0,
         task_type: str | None = None,
+        task_id: UUID | None = None,
     ) -> None:
         self.worker = worker
         self.executor = executor
@@ -583,6 +588,7 @@ class AITaskRuntime:
         self.poll_interval_seconds = poll_interval_seconds
         self.heartbeat_interval_seconds = heartbeat_interval_seconds
         self.task_type = task_type
+        self.task_id = task_id
 
     async def _load_execution_context(self, task_id: UUID) -> tuple[UUID, dict[str, object]] | None:
         async with self.session_factory() as session:
@@ -654,7 +660,9 @@ class AITaskRuntime:
             if now - last_recovery >= min(self.worker.lease_seconds / 2, 30):
                 await self.worker.recover_expired_leases()
                 last_recovery = now
-            claimed = await self.worker.claim_one(task_type=self.task_type)
+            claimed = await self.worker.claim_one(
+                task_type=self.task_type, task_id=self.task_id
+            )
             if claimed is None:
                 if wake_event is None:
                     try:
