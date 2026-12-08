@@ -78,3 +78,77 @@ async def test_request_validation_uses_common_error_envelope() -> None:
     assert response.json()["error"]["code"] == "VALIDATION_ERROR"
     assert response.json()["error"]["details"]
     assert response.json()["error"]["request_id"] == response.headers["X-Request-ID"]
+
+
+
+@pytest.mark.asyncio
+async def test_readiness_endpoint_returns_success_when_database_query_succeeds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证就绪探针会执行数据库查询并在成功时返回就绪状态。"""
+    from unittest.mock import AsyncMock, MagicMock
+
+    settings = Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
+    )
+    connection = MagicMock()
+    connection.execute = AsyncMock()
+    connection_context = MagicMock()
+    connection_context.__aenter__ = AsyncMock(return_value=connection)
+    connection_context.__aexit__ = AsyncMock(return_value=None)
+    engine = MagicMock()
+    engine.connect.return_value = connection_context
+    engine.dispose = AsyncMock()
+    monkeypatch.setattr("app.main.create_engine", lambda active_settings: engine)
+    app = create_app(settings)
+
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/health/ready")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "database": "ok"}
+    connection.execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_readiness_endpoint_returns_service_unavailable_when_database_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证数据库查询失败时就绪探针返回 503。"""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from sqlalchemy.exc import OperationalError
+
+    settings = Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
+    )
+    connection = MagicMock()
+    connection.execute = AsyncMock(
+        side_effect=OperationalError("SELECT 1", {}, Exception("database unavailable"))
+    )
+    connection_context = MagicMock()
+    connection_context.__aenter__ = AsyncMock(return_value=connection)
+    connection_context.__aexit__ = AsyncMock(return_value=None)
+    engine = MagicMock()
+    engine.connect.return_value = connection_context
+    engine.dispose = AsyncMock()
+    monkeypatch.setattr("app.main.create_engine", lambda active_settings: engine)
+    app = create_app(settings)
+
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "error", "database": "unavailable"}
