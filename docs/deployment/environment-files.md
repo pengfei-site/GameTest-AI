@@ -70,6 +70,23 @@ docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml logs --
 
 **旧 Compose 迁移注意：** 移除 Compose 中的 API / Worker 定义不会自动停止旧的 orphan 容器。启动宿主机 E2E Worker 前必须确认旧 E2E Worker 已停止，避免两个 Worker 同时消费同一个数据库。停止旧容器不会删除数据库卷。禁止使用 `down -v`、`volume prune` 或手工删除 named volume。
 
+### Windows PowerShell 5.1 启动与日志排障
+
+Windows PowerShell 5.1 若禁止执行本地脚本，可仅在当前终端进程临时放行（关闭该窗口即失效，不修改用户级或系统级策略）：
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+```
+
+统一 API / Worker 启动器已针对 PowerShell 5.1 的原生程序 stderr 行为设置局部错误处理，确保 Python Traceback 经 `Tee-Object` 写入 `backend/var/logs/`。若启动失败，先读取对应日志尾部；不要把 PowerShell 错误输出（含 `+`、`~` 行）重新粘贴为命令：
+
+```powershell
+Get-Content .\\backend\\var\\logs\\e2e-api.log -Tail 100
+Get-Content .\\backend\\var\\logs\\e2e-worker.log -Tail 100
+```
+
+若日志文件仍不存在，先检查 `backend/var/logs` 是否创建及启动器本地版本，不要据此推断数据库损坏。
+
 ## 4. Test / pytest
 
 集成测试通过 `backend/tests/db_config.py:get_test_database_url()` 读取 `TEST_DATABASE_URL`，并强制校验驱动为 `postgresql+asyncpg`、数据库名以 `_test` 结尾。本机测试时在当前 PowerShell 会话设置变量，关闭窗口即可清除，不要写入 Dev 或 E2E 文件。
