@@ -162,6 +162,7 @@ jobs:
           DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_docker_test
           TEST_DATABASE_URL: postgresql+asyncpg://gametest:gametest@localhost:5432/gametest_ai_docker_test
           AI_WORKER_DOCKER_E2E: "1"
+          AI_WORKER_DOCKER_TEST_CAN_TERMINATE_BACKENDS: "1"
           G7_WORKER_DOCKER_E2E: "1"
           AI_WORKER_DOCKER_TEST_IMAGE: gametest-ai-worker-e2e:ci
           AI_WORKER_DOCKER_NETWORK: host
