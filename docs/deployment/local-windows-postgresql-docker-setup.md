@@ -108,11 +108,12 @@ PR-05 使用仓库中的：
 连接地址要根据执行位置区分：
 
 - Windows 宿主机访问 E2E PostgreSQL：`127.0.0.1:55432`
-- Compose 网络内的 API、Worker、Migration 服务访问 PostgreSQL：`postgres:5432`
+- 宿主机 API / Worker 访问 PostgreSQL：`127.0.0.1:55432`
+- Compose 内的 Migration / Runtime ACL 服务访问 PostgreSQL：`postgres:5432`
 
 容器内不能把宿主机映射端口 `55432` 当作 PostgreSQL 服务端口使用，也不要在容器内部用 `127.0.0.1` 连接另一个容器。
 
-E2E 使用独立身份：Bootstrap `postgres`（仅初始化/受控管理，完成隔离后 NOLOGIN）、`gametest_admin`（恢复与维护）、`gametest_e2e_owner`（NOLOGIN 对象 Owner）、`gametest_e2e_migrator`（Alembic 登录，SET ROLE 到 Owner）和 `gametest_e2e`（API / Worker Runtime）。E2E Compose 服务按 PostgreSQL → Migrator 执行 Alembic → Runtime ACL / Bootstrap NOLOGIN 锁定与目录验证 → API / Worker 的顺序启动。现有命名卷不会重新执行 init 脚本；不要为应用角色调整删除或重建现有卷。具体配置以仓库 Compose 文件和 E2E README 为准。
+E2E 使用独立身份：Bootstrap `postgres`（仅初始化/受控管理，完成隔离后 NOLOGIN）、`gametest_admin`（恢复与维护）、`gametest_e2e_owner`（NOLOGIN 对象 Owner）、`gametest_e2e_migrator`（Alembic 登录，SET ROLE 到 Owner）和 `gametest_e2e`（宿主机 API / Worker Runtime）。E2E Compose 只负责 PostgreSQL → Migrator 执行 Alembic → Runtime ACL / Bootstrap NOLOGIN 锁定与目录验证；API / Worker 由宿主机统一启动脚本加载 E2E 配置，固定 API 端口 8000，不再启动独立 E2E API / Worker 容器。现有命名卷不会重新执行 init 脚本；不要为应用角色调整删除或重建现有卷。具体配置以仓库 Compose 文件和 E2E README 为准。
 
 ## 6. E2E 环境变量与敏感信息
 
@@ -222,19 +223,19 @@ Windows PowerShell 中的 `curl` 默认是 `Invoke-WebRequest` 的别名，并�
 检查 API health endpoint 时，使用 PowerShell 原生命令：
 
 ```powershell
-Invoke-WebRequest -Uri "http://127.0.0.1:18000/health/live" -Method Get
+Invoke-WebRequest -Uri "http://127.0.0.1:8000/health/ready" -Method Get
 ```
 
 或者明确调用 curl 可执行程序：
 
 ```powershell
-curl.exe --fail http://127.0.0.1:18000/health/live
+curl.exe --fail http://127.0.0.1:8000/health/ready
 ```
 
 需要只查看 HTTP 状态码时：
 
 ```powershell
-(Invoke-WebRequest -Uri "http://127.0.0.1:18000/health/live" -Method Get).StatusCode
+(Invoke-WebRequest -Uri "http://127.0.0.1:8000/health/ready" -Method Get).StatusCode
 ```
 
 后续文档中的 curl 命令在 Windows PowerShell 下也应使用 `curl.exe`，或改用对应的 PowerShell 命令。
@@ -345,7 +346,7 @@ PR-05 Compose 环境的停止命令和清理边界以 E2E 文档为准。
 
 ## 14. 数据库连接端点审计（2026-12-07）
 
-本节核对当前主线的 Docker Compose、GitHub Actions、应用配置、pytest 数据库校验和 Alembic 连接方式。结论：**本地 Docker 宿主机端口 55432 与 GitHub Actions Runner 端口 5432 不一致是预期设计，不需要为了统一数字而修改端口。**
+本节为 2026-12-07 的数据库端点历史审计快照；API / Worker 运行位置已在后续统一运行时调整，当前以本文第 5 节及 PR-05 E2E 文档为准。本节核对 Docker Compose、GitHub Actions、应用配置、pytest 数据库校验和 Alembic 连接方式。结论：**本地 Docker 宿主机端口 55432 与 GitHub Actions Runner 端口 5432 不一致是预期设计，不需要为了统一数字而修改端口。**
 
 ### 14.1 端口与执行位置矩阵
 
@@ -353,7 +354,7 @@ PR-05 Compose 环境的停止命令和清理边界以 E2E 文档为准。
 |---|---|---|---:|---|---|
 | 本地 Docker Dev（Windows 宿主机） | Windows 宿主机 | 127.0.0.1 | 55432 | gametest_ai | 当前本地开发数据库 |
 | 本地 Docker E2E（宿主机访问） | Windows 宿主机 | 127.0.0.1 | 55432 | gametest_ai_e2e | Compose 映射 55432:5432 |
-| 本地 Docker E2E（API / Worker / Migrator 容器） | Compose 网络 | postgres | 5432 | gametest_ai_e2e | 容器间使用服务名和容器端口 |
+| 本地 E2E API / Worker（统一宿主机运行） | Windows 宿主机 | 127.0.0.1 | 55432 | gametest_ai_e2e | API 固定监听 8000；后端连接数据库宿主机映射端口 |
 | GitHub Backend CI | GitHub Actions Runner | localhost | 5432 | gametest_ai | 空库 Alembic upgrade / check |
 | GitHub Backend CI pytest | GitHub Actions Runner | localhost | 5432 | gametest_ai_test | TEST_DATABASE_URL 专用测试库 |
 | GitHub Backend CI Docker Worker recovery | GitHub Actions Runner / Docker host network | localhost | 5432 | gametest_ai_docker_test | 独立 Docker Worker 恢复验收库 |
