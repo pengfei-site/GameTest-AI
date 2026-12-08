@@ -18,6 +18,8 @@ from app.test_points.validator import TestPointContentValidator
 
 
 class TestPointTaskExecutor:
+    __test__ = False
+
     """Generates and validates TestPoints from an immutable AITask snapshot.
 
     This executor deliberately does not persist batches, points, versions, or
