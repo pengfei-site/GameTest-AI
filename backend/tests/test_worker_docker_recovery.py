@@ -542,6 +542,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             database_url=database_url,
             auth_secret=auth_secret,
             crash_after_publish=False,
+            task_id=task_id,
         )
         assert replayed_dispatcher.returncode == 0, (
             f"Outbox replay Dispatcher failed: {replayed_dispatcher.stdout} "
