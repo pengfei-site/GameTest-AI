@@ -12,7 +12,7 @@
 | Frontend / Vite | `frontend/.env.local`（可选） | Vite | API 代理固定 `http://127.0.0.1:8000` |
 | Legacy V1（归档） | `legacy-v1/.env.example` | 仅旧版工程 | 与 V2 无关 |
 
-Dev 与 E2E 的数据库、Runtime / Migrator 身份、JWT / AES 密钥和文件目录相互隔离；共用的只是 PostgreSQL 容器与 Docker Compose 项目。Compose 项目名保留 `gametest-ai-local-e2e`，PostgreSQL named volume 保留 `gametest-ai-local-e2e-pgdata`。不要创建第二个 PostgreSQL 容器或替换现有卷。
+Dev 与 E2E 的数据库、Runtime / Migrator 身份、JWT / AES 密钥和文件目录相互隔离；共用的只是 PostgreSQL 容器与 Docker Compose 项目。Compose 项目名统一为 `gametest-ai-local`（历史项目名 `gametest-ai-local-e2e` 仅用于一次性停机交接），PostgreSQL named volume 保留原名 `gametest-ai-local-e2e-pgdata`。首次切换到新项目名时，切换器会先停止旧项目的 API / Worker / PostgreSQL 容器，再由新项目挂载同一个显式命名卷；旧容器只停止、不删除。不要创建第二个 PostgreSQL 数据实例或替换现有卷。
 
 ## 2. Dev 私有配置与启动
 
@@ -63,8 +63,8 @@ notepad .env.local-e2e
 查看 Compose 运行态和日志：
 
 ```powershell
-docker compose --project-name gametest-ai-local-e2e --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime ps
-docker compose --project-name gametest-ai-local-e2e --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime logs --tail=200 api worker
+docker compose --project-name gametest-ai-local --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime ps
+docker compose --project-name gametest-ai-local --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime logs --tail=200 api worker
 ```
 
 不要使用 `docker compose down -v`、`docker volume prune` 或删除 `gametest-ai-local-e2e-pgdata`。切换失败时 API / Worker 保持停止；数据库迁移不自动回滚，先检查 Alembic revision 和 ACL 状态。
@@ -145,7 +145,7 @@ Set-Location D:\MyProject\GameTest-AI
 
 ## 9. 统一 Docker Compose 运行态（当前规范）
 
-本节取代本文早期关于“宿主机启动 API / Worker”及“E2E Compose 不启动 API / Worker”的历史说明。Dev / E2E 共用 Compose 项目 `gametest-ai-local-e2e`、唯一 PostgreSQL 16 容器、唯一 API 容器和唯一 Worker 容器；Dev 与 E2E 仍连接不同 Database、Runtime / Migrator 身份、JWT / AES 密钥和文件目录。PostgreSQL named volume 固定为 `gametest-ai-local-e2e-pgdata`。
+本节取代本文早期关于“宿主机启动 API / Worker”及“E2E Compose 不启动 API / Worker”的历史说明。Dev / E2E 共用 Compose 项目 `gametest-ai-local`、唯一 PostgreSQL 16 容器、唯一 API 容器和唯一 Worker 容器；Dev 与 E2E 仍连接不同 Database、Runtime / Migrator 身份、JWT / AES 密钥和文件目录。PostgreSQL named volume 继续固定为 `gametest-ai-local-e2e-pgdata`；项目改名不会改变卷名或卷内数据库。
 
 从仓库根目录切换：
 
