@@ -1,6 +1,6 @@
 # PR-08 Slice 03 — HTTPS Staging 联合验收运行手册
 
-> 状态（2026-12-08）：验收准入与步骤已整理；**尚未获得 Staging 部署平台 / 主机入口，尚未执行部署、备份或数据库迁移**。本文不是部署成功记录。
+> 状态（2026-12-08）：已根据 V2.0 架构文档确认目标部署形态为 **VPS / 客户自有服务器 + Docker Compose**；但具体 VPS 地址、域名、访问权限和现有 Staging 数据库信息尚未从工程文件中找到，尚未执行部署、备份或数据库迁移。本文不是部署成功记录。
 
 ## 1. 目标与范围
 
@@ -18,27 +18,40 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 
 ## 2. 已核实的部署资产与缺口
 
-仓库当前具备：
-- `backend/Dockerfile`：可构建 FastAPI 后端镜像，容器监听 8000。
-- `frontend/`：Vite / React 前端；`npm ci` 与 `npm run build` 可生成静态产物。
-- `docker-compose.local-e2e.yml`：仅用于本机 E2E，包含 PostgreSQL、迁移、API、Worker；不是 Staging / Production Compose。
-- `backend/alembic/`：Alembic 迁移；Slice 03 目标迁移为 `0016_auth_refresh_sessions`。
-- 后端配置支持 `APP_ENV=staging`，并支持 `DATABASE_URL`、`DATABASE_MIGRATION_ROLE`、`AUTH_COOKIE_SECURE` 等环境配置。
+### 2.1 架构已经确定
 
-当前未发现：
-- Staging / Production 专用 Compose 或 Kubernetes / 平台部署清单。
-- Staging 部署 GitHub Actions workflow。
-- 前端生产容器 / Web Server 配置。
-- Nginx / Caddy / Traefik 等反向代理配置。
-- 仓库内可确认的 Staging 域名、数据库端点或部署平台说明。
+《GameTest-AI V2.0 整体架构重建方案》第 8.1 节明确规定：通过 **Docker Compose 在客户服务器或私有环境独立部署**。因此本项目 Staging / 独立部署的目标形态按 VPS + Docker Compose 推进，不再把 Kubernetes / 托管容器平台作为待选项。
 
-因此禁止直接复用本地 E2E Compose：它的数据库卷、端口映射、默认 Cookie 设置和凭据边界均为本机用途。不得为填补缺口而猜测 Staging 地址、创建新数据库、覆盖现有数据库或更改现有卷。
+架构文档列出的完整目标服务为 web、api、worker、postgres，以及 Redis、MinIO（或外部 S3）。但必须区分目标架构与当前代码交付：当前 Worker 以 PostgreSQL Outbox + LISTEN/NOTIFY + Polling 工作，不依赖 Redis；当前文件存储仅实现 LocalFilesystemStorage，生产 S3 / MinIO 适配器尚未交付。
+
+### 2.2 当前仓库实际资产
+
+- `backend/Dockerfile`：可构建 FastAPI 后端镜像，默认启动 Uvicorn，监听容器 8000。
+- `frontend/`：Vite / React 前端；`npm ci` 与 `npm run build` 可生成静态产物，但没有独立生产 Web 镜像 / Web Server 配置。
+- `docker-compose.local-e2e.yml`：仅用于本机 E2E，包含 PostgreSQL、一次性迁移 / ACL 服务、API、Worker；不能作为 Staging Compose 直接复用。
+- `backend/alembic/`：包含 0001～0016 迁移；Slice 03 目标 revision 为 `0016_auth_refresh_sessions`。
+- 后端 Settings 支持 `APP_ENV=staging`，`AUTH_COOKIE_SECURE` 未显式设置时，Staging / Production 自动启用 Secure Cookie。
+- `backend/scripts/docker/apply-runtime-acl.sh`：当前仅接受 `development` 与 `test`；尚无 Staging / Production 专用数据库角色预检、迁移授权与 Runtime ACL 初始化流程。
+- `backend/scripts/docker/preflight-database.sh`：预检逻辑硬编码本地角色名 `gametest_admin`，目前不能直接作为生产 Staging 通用预检脚本。
+- `frontend/vite.config.ts`：其中代理只用于 Vite 开发服务器，目标为 `127.0.0.1:8000)，不是生产反向代理配置。
+- `docs/development/文件存储与对象存储边界.md`：当前 LocalFilesystemStorage 明确仅用于开发 / 测试；生产 S3 / MinIO 适配器尚待实现。
+
+### 2.3 Staging 部署文件尚缺
+
+- VPS 专用 Compose（web / api / worker；PostgreSQL 使用本机持久卷或受控外部数据库，需按实际环境确定）。
+- 前端生产构建镜像及静态资源服务。
+- HTTPS 入口和反向代理配置（Nginx / Caddy 等，具体实现按 VPS 现有服务确定）。
+- Staging 专用环境变量模板与 Secret 注入约定。
+- Staging 数据库角色初始化、只读预检、Migrator / Owner 授权和 Runtime ACL 流程。
+- 安全的部署 / 迁移 / 健康检查 / 回滚脚本。
+
+因此不能直接复用本机 E2E Compose，也不能只把它改名为 staging。必须先补齐 Staging 专用配置，并避免触碰本机 E2E 的外部 named volume `gametest-ai-local-e2e-pgdata`。
 
 ## 3. 开始部署前必须确认
 
 由环境负责人在部署平台中确认以下信息；不要把密码、Token、私钥或完整数据库连接串粘贴到聊天或提交到仓库。
 
-1. **部署目标**：Staging 使用 VPS / Docker Compose、Kubernetes，还是托管容器 / 静态站点平台；对应部署入口和回滚操作。
+1. **VPS 入口**：确认 VPS 的非敏感主机标识 / SSH 登录用户名、系统发行版与版本、Docker Engine / Compose Plugin 版本，以及当前是否已有反向代理或其他站点占用 80 / 443。不要在聊天中发送私钥或密码。
 2. **访问入口**：前端 HTTPS 域名、API 对外路径（优先同源 `/api/v1`）及证书终止位置。
 3. **数据库**：既有 Staging PostgreSQL 的实例、数据库名、当前 Alembic revision、Owner / Migrator / Runtime 身份；确认这是 Staging 数据库而非 Dev / E2E / Test。
 4. **持久化资源**：文件存储挂载 / 对象存储配置、备份范围和保留策略。
@@ -123,4 +136,4 @@ Slice 03 关闭前必须补齐：
 - AUTH-01～05、PRJ-01～04、ACL-01～02 的逐项结果和可追溯证据。
 - 未通过项、风险、修复提交和复验结果。
 
-**当前阻塞项：**尚未确认 Staging 的部署平台 / 主机入口和 HTTPS 域名。获得这些非秘密信息后，才能把本手册进一步落实为平台专用部署文件与实际执行命令。Slice 03 在上述证据全部通过前保持“代码已合并、CI 通过、Staging 待验收”。
+**当前阻塞项：**部署架构已确定为 VPS + Docker Compose；尚缺具体 VPS 系统 / Docker 版本、SSH 访问入口、HTTPS 域名，以及现有 Staging PostgreSQL 的身份与备份信息。确认这些信息后，继续补齐 VPS Compose、web 镜像、反向代理、Staging DB ACL / migration 和部署脚本。Slice 03 在真实部署与浏览器证据全部通过前保持“代码已合并、CI 通过、Staging 待验收”。
