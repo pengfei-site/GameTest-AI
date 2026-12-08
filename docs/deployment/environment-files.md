@@ -159,7 +159,7 @@ Set-Location D:\MyProject\GameTest-AI
 
 Dev 私有配置为 `backend/.env.dev`，根目录 `.env.local-e2e` 提供共享 PostgreSQL 集群的 Admin / Bootstrap / E2E 凭据。Dev 的 `DEV_POSTGRES_MIGRATOR_PASSWORD` 只传给一次性 migration 容器；API / Worker 只拿到 Dev Runtime 连接和应用密钥。E2E 的 DeepSeek Key 仍只由宿主机 `scripts/local_provider_e2e.py` 读取，不进入 API / Worker 环境变量。
 
-旧 `backend/run-api.ps1`、`run-worker.ps1`、`run-dev-api.ps1`、`run-dev-worker.ps1` 仅作为兼容的宿主机入口，不用于日常运行态。切换器发现它们启动的进程时会拒绝继续，不会强制杀进程。停止应用只使用 `-StopOnly`；禁止使用 `down -v`、`volume prune` 或删除既有卷。切换失败时 API / Worker 保持停止；数据库迁移不自动回滚。
+旧宿主机 API / Worker 启动脚本已退役。若仍有历史启动的宿主机进程，切换器会通过进程命令行识别并拒绝并行启动；请在原终端按 Ctrl+C 正常停止。停止 Compose 应用只使用 `-StopOnly`；禁止使用 `down -v`、`volume prune` 或删除既有卷。切换失败时 API / Worker 保持停止；数据库迁移不自动回滚。
 
 **状态：**仓库代码与文档已提交不代表开发机验收完成。Dev / E2E 两套数据库身份、API Ready、Worker heartbeat、Dev→E2E→Dev 切换及真实 Provider E2E 均须在目标 Windows / Docker Desktop 环境实际执行并留证。
 
