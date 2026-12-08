@@ -145,7 +145,7 @@ $env:AI_WORKER_DOCKER_TEST_CAN_TERMINATE_BACKENDS = "0"
 docker build --tag $env:AI_WORKER_DOCKER_TEST_IMAGE --file .\Dockerfile .
 ```
 
-先执行普通测试，再按需开启专项验收。Recovery 使用真实 Attempt lease 超时；本机最小权限 Test Runtime 不授予集群级数据库会话终止权限，因此只在本机跳过主动终止 PostgreSQL Listener 会话的子检查，CI 使用隔离的临时 PostgreSQL 服务执行该子检查；容器崩溃、Lease 到期、重启接管及 Outbox 重放仍完整执行。过期 Attempt 恢复时，单条任务的业务 ResultWriter 异常通过 savepoint 隔离：该任务保留明确的 `RESULT_PERSISTENCE_FAILED` 状态和 `task.lease_expired` 事件标记，不能回滚其他任务恢复或终止 Worker 进程。Soak 默认 600 秒，可通过 AI_WORKER_DOCKER_SOAK_DURATION_SECONDS 调整为 60–1800 秒，Worker 数量通过 AI_WORKER_DOCKER_SOAK_WORKERS 设置为 2–16。Recovery 与 Soak 都会创建临时 Worker 容器，并在 finally 中清理这些容器；不会删除数据库、Compose 服务、网络或 named volume。
+先执行普通测试，再按需开启专项验收。Recovery 使用真实 Attempt lease 超时；本机最小权限 Test Runtime 不授予集群级数据库会话终止权限，因此只在本机跳过主动终止 PostgreSQL Listener 会话的子检查，CI 使用隔离的临时 PostgreSQL 服务执行该子检查；容器崩溃、Lease 到期、重启接管及 Outbox 重放仍完整执行。过期 Attempt 恢复时，单条任务的业务 ResultWriter 异常通过 savepoint 隔离：该任务保留明确的 `RESULT_PERSISTENCE_FAILED` 状态和 `task.lease_expired` 事件标记，不能回滚其他任务恢复或终止 Worker 进程。 Worker 进程可通过 `AI_WORKER_ORGANIZATION_ID` 限定任务领取、过期 Lease 恢复和 Outbox Dispatcher 的组织范围；Docker Soak 为每次运行创建独立组织，并将该 ID 注入所有 Worker 容器，避免共享 Test 数据库中的历史任务被 Soak Worker 误领取或恢复。正常任务完成阶段的 ResultWriter 同样使用 savepoint 隔离，写入失败时任务保留终态并记录 `RESULT_PERSISTENCE_FAILED` 与 `result_write_failed` 事件字段。Soak 默认 600 秒，可通过 AI_WORKER_DOCKER_SOAK_DURATION_SECONDS 调整为 60–1800 秒，Worker 数量通过 AI_WORKER_DOCKER_SOAK_WORKERS 设置为 2–16。Recovery 与 Soak 都会创建临时 Worker 容器，并在 finally 中清理这些容器；不会删除数据库、Compose 服务、网络或 named volume。
 
 ```powershell
 # Recovery：真实容器崩溃、Lease 到期、重启接管与 Outbox 重放
