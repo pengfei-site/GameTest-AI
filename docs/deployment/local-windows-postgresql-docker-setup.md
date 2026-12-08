@@ -304,7 +304,7 @@ PR-05 Compose 环境的停止命令和清理边界以 E2E 文档为准。
 
 ### 13.1 当前 E2E 数据库基线
 
-- Docker PostgreSQL：`gametest-ai-local-e2e-postgres-1`，PostgreSQL 16.16。
+- Docker PostgreSQL：`gametest-ai-local-postgres-1`，PostgreSQL 16.16。
 - 数据库：`gametest_ai_e2e`；现有登录角色：`gametest_e2e`。
 - 数据库包含 34 张业务表和 `alembic_version`，当前 revision 为 `0016_auth_refresh_sessions`。
 - 已盘点 11 个 public trigger functions、13 个启用的业务 Trigger、75 条已验证外键；无 Sequence。
