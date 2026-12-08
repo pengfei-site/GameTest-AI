@@ -98,6 +98,7 @@ def _worker_env(
         "AI_SECRET_ENCRYPTION_KEY": encoded_key,
         "AI_SECRET_ENCRYPTION_KEY_VERSION": "v1",
         "AI_WORKER_ID": worker_id,
+        "AI_WORKER_TASK_TYPE": "requirement_analysis",
         **({"AI_WORKER_TASK_ID": str(task_id)} if task_id is not None else {}),
         "AI_WORKER_LEASE_SECONDS": "30",
         "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS": "5",
