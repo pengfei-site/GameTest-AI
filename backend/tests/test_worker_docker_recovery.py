@@ -169,6 +169,12 @@ def test_docker_worker_network_defaults_to_linux_ci_mode(monkeypatch: pytest.Mon
     assert _provider_host() == "127.0.0.1"
 
 
+def test_docker_worker_network_rejects_empty_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_WORKER_DOCKER_NETWORK", "")
+    with pytest.raises(RuntimeError, match="must not be empty"):
+        _docker_network_args()
+
+
 def test_docker_worker_network_supports_local_compose_bridge(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
