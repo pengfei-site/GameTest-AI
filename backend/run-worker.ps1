@@ -38,7 +38,7 @@ try {
     if ($Environment -eq "e2e") { $env:DATABASE_URL = "postgresql+asyncpg://" + $u + ":" + $p + "@127.0.0.1:" + $port + "/" + $v["LOCAL_E2E_POSTGRES_DB"]; New-Item -ItemType Directory -Force -Path $env:FILE_STORAGE_LOCAL_ROOT | Out-Null }
     $logDir = Join-Path $backendRoot "var/logs"
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-    $logFile = Join-Path $logDir "local-e2e-worker.log"
+    $logFile = Join-Path $logDir "$Environment-worker.log"
     Write-Host "Starting $Environment worker; API endpoint is fixed at http://127.0.0.1:8000; log: $logFile"
     & $python -m app.ai_platform.worker_process 2>&1 | Tee-Object -FilePath $logFile
     if ($LASTEXITCODE -ne 0) { throw "$Environment worker exited with code $LASTEXITCODE." }
