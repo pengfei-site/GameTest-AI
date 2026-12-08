@@ -47,8 +47,18 @@ try {
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
     $logFile = Join-Path $logDir "$Environment-api.log"
     Write-Host "Starting $Environment api; API endpoint is fixed at http://127.0.0.1:8000; log: $logFile"
-    & $python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 2>&1 | Tee-Object -FilePath $logFile
-    if ($LASTEXITCODE -ne 0) { throw "$Environment api exited with code $LASTEXITCODE." }
+    # Windows PowerShell 5.1 can promote native stderr records to terminating
+    # PowerShell errors when ErrorActionPreference is Stop. Keep the native
+    # process output flowing through Tee-Object so the complete traceback is logged.
+    $previousPipelineErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 2>&1 | Tee-Object -FilePath $logFile
+        $processExitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousPipelineErrorActionPreference
+    }
+    if ($processExitCode -ne 0) { throw "$Environment api exited with code $processExitCode." }
 } finally {
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $previous[$name], "Process") }
     if ($null -eq $previousSettingsFile) { Remove-Item Env:APP_SETTINGS_FILE -ErrorAction SilentlyContinue } else { $env:APP_SETTINGS_FILE = $previousSettingsFile }
