@@ -66,3 +66,20 @@ def test_legacy_host_api_worker_launchers_are_retired() -> None:
     assert "uvicorn\\s+app\\.main:app" in switcher
     assert "app\\.ai_platform\\.worker_process" in switcher
     assert "Stop existing host API/Worker processes" in switcher
+
+def test_test_runtime_entry_is_independent_and_reports_real_acceptance_status() -> None:
+    script = (REPO_ROOT / "scripts" / "test-runtime.ps1").read_text(encoding="utf-8")
+    assert '"gametest-ai-local"' in script
+    assert '"up","-d","postgres"' in script
+    assert '"api"' not in script.split('Invoke-Stage "Start isolated Test infrastructure"', 1)[1].split(
+        'Invoke-Stage "Test database identity and isolation"', 1
+    )[0]
+    assert '"gametest_ai_test"' in script
+    assert '"gametest_test"' in script
+    assert '"tests/test_worker_docker_recovery.py"' in script
+    assert '"tests/test_worker_docker_soak.py"' in script
+    assert '"not_requested"' in script
+    assert '"test-runtime-acceptance.json"' in script
+    assert '"down -v"' not in script
+    assert '"volume prune"' not in script
+    assert '"volume rm"' not in script
