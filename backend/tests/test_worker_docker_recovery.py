@@ -137,7 +137,7 @@ def _run_dispatcher_container(
         "    engine = create_engine(get_settings())\n"
         "    factory = create_session_factory(engine)\n"
         "    dispatcher = OutboxDispatcher(factory, publisher_type(factory), lease_seconds=30)\n"
-        `    count = await dispatcher.dispatch_once(batch_size=1, task_id=UUID("${task_id}"))\n`
+        f"    count = await dispatcher.dispatch_once(batch_size=1, task_id=UUID('{task_id}'))\n"
         "    if count != 1:\n"
         "        raise RuntimeError(f'expected one Outbox dispatch, got {count}')\n"
         "    await engine.dispose()\n"
