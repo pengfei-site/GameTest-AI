@@ -218,12 +218,14 @@ class AITaskWorker:
         lease_seconds: int = 90,
         max_attempts: int = 5,
         result_writer: TaskResultWriter | None = None,
+        organization_id: UUID | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.worker_id = worker_id
         self.lease_seconds = lease_seconds
         self.max_attempts = max_attempts
         self.result_writer = result_writer
+        self.organization_id = organization_id
 
     async def claim_one(
         self, *, task_id: UUID | None = None, task_type: str | None = None
@@ -232,6 +234,8 @@ class AITaskWorker:
         async with self.session_factory() as session:
             async with session.begin():
                 filters = [AITask.status == "queued", AITask.available_at <= now]
+                if self.organization_id is not None:
+                    filters.append(AITask.organization_id == self.organization_id)
                 if task_id is not None:
                     filters.append(AITask.id == task_id)
                 if task_type is not None:
@@ -390,6 +394,7 @@ class AITaskWorker:
                     task.finished_at = None
                 task.error_code = error_code
                 task.error_message = error_message
+                result_write_failed = False
                 if self.result_writer is not None and (
                     (
                         task.business_type == "requirement_analysis"
@@ -400,12 +405,22 @@ class AITaskWorker:
                         and task.status in {"succeeded", "partial", "failed", "cancelled"}
                     )
                 ):
-                    await self.result_writer.apply(
-                        session,
-                        task,
-                        outcome=task.status,
-                        result=result,
-                    )
+                    try:
+                        async with session.begin_nested():
+                            await self.result_writer.apply(
+                                session,
+                                task,
+                                outcome=task.status,
+                                result=result,
+                            )
+                    except Exception:
+                        result_write_failed = True
+                        task.error_code = "RESULT_PERSISTENCE_FAILED"
+                        task.error_message = "Task result could not be persisted"
+                        logger.exception(
+                            "Task result persistence failed",
+                            extra={"task_id": str(task.id)},
+                        )
                 last_sequence = int(
                     await session.scalar(
                         select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(
@@ -422,7 +437,8 @@ class AITaskWorker:
                         payload={
                             "attempt_no": attempt.attempt_no,
                             "to_status": task.status,
-                            "error_code": error_code,
+                            "error_code": task.error_code,
+                            "result_write_failed": result_write_failed,
                         },
                     )
                 )
@@ -439,6 +455,11 @@ class AITaskWorker:
                     .where(
                         AITask.status.in_({"running", "cancel_requested"}),
                         *([AITask.id == task_id] if task_id is not None else []),
+                        *(
+                            [AITask.organization_id == self.organization_id]
+                            if self.organization_id is not None
+                            else []
+                        ),
                         AITaskAttempt.status == "running",
                         AITaskAttempt.lease_until < now,
                     )
