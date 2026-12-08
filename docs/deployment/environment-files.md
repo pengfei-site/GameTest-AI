@@ -42,7 +42,51 @@ Copy-Item .env.local-e2e.example .env.local-e2e
 notepad .env.local-e2e
 ```
 
-配置共享 PostgreSQL Bootstrap / Admin 凭据、E2E Runtime / Migrator 密码、E2E JWT / AES 密钥、验收账号及 DeepSeek Key。DeepSeek Key 仅由宿主机 `scripts/local_provider_e2e.py` 读取，不注入 API / Worker 容器。
+配置共享 PostgreSQL Bootstrap / Admin 凭据、E2E Runtime / Migrator 密码、E2E JWT / AES 密钥、`AI_WORKER_ID`、验收账号及 DeepSeek Key。`AI_WORKER_ID` 必须填写稳定且符合 `^[A-Za-z0-9_.:-]{1,120}# 环境变量文件规范（V2.0.0）
+
+本文是 GameTest AI V2.0.0 本地环境变量文件的唯一索引。Dev / E2E 共用单一 Docker Compose 项目、同一 PostgreSQL 实例、唯一 API 容器和唯一 Worker 容器；通过私有配置安全切换运行环境。Test / pytest 使用独立测试数据库，不参与 Dev / E2E 运行态切换。
+
+## 1. 配置入口
+
+| 用途 | 私有配置 | 运行入口 | Database / Runtime |
+|---|---|---|---|
+| Dev | `backend/.env.dev` + 根目录 `.env.local-e2e`（共享 PG 管理凭据） | `scripts/switch-environment.ps1 -Environment dev` | `gametest_ai` / `gametest_dev` |
+| Local Provider E2E | 根目录 `.env.local-e2e` | `scripts/switch-environment.ps1 -Environment e2e` | `gametest_ai_e2e` / `gametest_e2e` |
+| Test / pytest | 当前 PowerShell 进程或 CI 注入 | `TEST_DATABASE_URL` | 专用 `*_test` 数据库 |
+| Frontend / Vite | `frontend/.env.local`（可选） | Vite | API 代理固定 `http://127.0.0.1:8000` |
+| Legacy V1（归档） | `legacy-v1/.env.example` | 仅旧版工程 | 与 V2 无关 |
+
+Dev 与 E2E 的数据库、Runtime / Migrator 身份、JWT / AES 密钥和文件目录相互隔离；共用的只是 PostgreSQL 容器与 Docker Compose 项目。Compose 项目名统一为 `gametest-ai-local`（历史项目名 `gametest-ai-local-e2e` 仅用于一次性停机交接），PostgreSQL named volume 保留原名 `gametest-ai-local-e2e-pgdata`，并在 Compose 中声明为 `external: true`：它必须预先存在，生命周期不由当前 Compose 项目管理。首次切换到新项目名时，切换器会先停止旧项目的 API / Worker / PostgreSQL 容器，再由新项目挂载同一个外部卷；旧容器只停止、不删除。不要创建第二个 PostgreSQL 数据实例或替换现有卷。
+
+## 2. Dev 私有配置与启动
+
+首次创建：
+
+```powershell
+Copy-Item backend/.env.dev.example backend/.env.dev
+notepad backend/.env.dev
+```
+
+填写 Dev Runtime `DATABASE_URL`（`gametest_dev@gametest_ai`）、独立 JWT / AES 密钥，以及 `DEV_POSTGRES_MIGRATOR_PASSWORD`。Migrator 密码只供一次性 migration 容器使用，不进入 API / Worker。
+
+启动 / 切换到 Dev：
+
+```powershell
+.\scripts\switch-environment.ps1 -Environment dev
+```
+
+切换器会执行数据库预检、Alembic、Dev Runtime ACL / catalog 验收，再启动唯一 API / Worker；检查 API `/health/ready` 与 Worker active heartbeat。API 固定映射 `127.0.0.1:8000`，容器内连接数据库使用 `postgres:5432`。Dev 文件存储映射到 `backend/var/files`。
+
+## 3. E2E 私有配置与启动
+
+首次创建：
+
+```powershell
+Copy-Item .env.local-e2e.example .env.local-e2e
+notepad .env.local-e2e
+```
+
+ 的 Worker 标识；模板默认值为 `local-provider-e2e-worker`。DeepSeek Key 仅由宿主机 `scripts/local_provider_e2e.py` 读取，不注入 API / Worker 容器。
 
 启动 / 切换到 E2E：
 

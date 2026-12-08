@@ -38,5 +38,7 @@ exports/
 # logs and local runtime data
 logs/
 backend/var/
+backend/test-results/
+
 # Local PostgreSQL E2E evidence (may contain sensitive infrastructure metadata)
 artifacts/postgres-e2e/

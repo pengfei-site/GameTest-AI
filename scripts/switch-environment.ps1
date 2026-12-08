@@ -16,6 +16,7 @@ $composeArguments = @()
 $legacyComposeArguments = @()
 $composeProjectName = "gametest-ai-local"
 $legacyComposeProjectName = "gametest-ai-local-e2e"
+$runtimeTransitionStarted = $false
 
 $composeVariableNames = @(
     "APP_ENV", "APP_NAME", "DATABASE_URL", "DATABASE_MIGRATION_ROLE",
@@ -190,6 +191,9 @@ try {
     # One-time Compose project rename: stop the legacy stack, including its PostgreSQL
     # container, before the new project attaches the exact same explicitly named volume.
     # Containers are stopped, never removed; the named volume is never recreated or deleted.
+    # From this point onward, a failure may leave the old runtime partially stopped;
+    # cleanup is appropriate only after the transition has actually begun.
+    $runtimeTransitionStarted = $true
     Invoke-Compose ($legacyComposeArguments + @("--profile", "runtime", "stop", "api", "worker", "postgres")) "Could not stop legacy Compose containers."
     Invoke-Compose ($composeArguments + @("--profile", "runtime", "stop", "api", "worker")) "Could not stop existing API/Worker containers."
 
@@ -284,7 +288,7 @@ catch {
     # Write-Error is terminating under $ErrorActionPreference = Stop and would skip cleanup.
     [Console]::Error.WriteLine("Environment switch failed: {0}", $_.Exception.Message)
     # Do not leave a partially switched runtime consuming work. Never touch the DB volume.
-    if ($composeArguments.Count -gt 0) {
+    if ($runtimeTransitionStarted -and $composeArguments.Count -gt 0) {
         try {
             Invoke-Compose ($composeArguments + @("--profile", "runtime", "stop", "api", "worker")) "Cleanup stop failed."
         }
