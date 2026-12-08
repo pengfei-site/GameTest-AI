@@ -169,7 +169,9 @@ def test_docker_worker_network_defaults_to_linux_ci_mode(monkeypatch: pytest.Mon
     assert _provider_host() == "127.0.0.1"
 
 
-def test_docker_worker_network_supports_local_compose_bridge(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_docker_worker_network_supports_local_compose_bridge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("AI_WORKER_DOCKER_NETWORK", "gametest-ai-local_default")
     monkeypatch.setenv(
         "AI_WORKER_DOCKER_DATABASE_URL",
@@ -177,7 +179,9 @@ def test_docker_worker_network_supports_local_compose_bridge(monkeypatch: pytest
     )
     assert _docker_network_args() == ["--network", "gametest-ai-local_default"]
     assert _provider_host() == "host.docker.internal"
-    assert _container_database_url("postgresql+asyncpg://host/db").endswith("@postgres:5432/gametest_ai_test")
+    assert _container_database_url("postgresql+asyncpg://host/db").endswith(
+        "@postgres:5432/gametest_ai_test"
+    )
 
 
 @pytest.mark.asyncio
