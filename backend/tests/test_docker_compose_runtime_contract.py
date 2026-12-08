@@ -3,7 +3,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_compose_runtime_keeps_existing_project_and_postgres_volume() -> None:
+def test_compose_runtime_uses_neutral_project_and_preserves_postgres_volume() -> None:
     compose = (REPO_ROOT / "docker-compose.local-e2e.yml").read_text(encoding="utf-8")
     assert "name: gametest-ai-local" in compose
     assert "name: gametest-ai-local-e2e" not in compose
@@ -11,7 +11,6 @@ def test_compose_runtime_keeps_existing_project_and_postgres_volume() -> None:
     assert "local_e2e_pgdata:/var/lib/postgresql/data" in compose
     assert "127.0.0.1:8000:8000" in compose
     assert "127.0.0.1:${LOCAL_E2E_POSTGRES_PORT:-55432}:5432" in compose
-
 
 
 def test_environment_switch_hands_off_legacy_compose_project_without_volume_replacement() -> None:
@@ -23,6 +22,7 @@ def test_environment_switch_hands_off_legacy_compose_project_without_volume_repl
     assert "down -v" not in script
     assert "volume rm" not in script
     assert "docker volume prune" not in script
+
 
 def test_api_and_worker_use_one_explicit_runtime_configuration() -> None:
     compose = (REPO_ROOT / "docker-compose.local-e2e.yml").read_text(encoding="utf-8")
