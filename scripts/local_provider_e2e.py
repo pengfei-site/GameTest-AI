@@ -470,7 +470,7 @@ def run(args: argparse.Namespace) -> None:
     print(f"[结果] analysis_id={analysis_id}")
     print(f"[结果] task_id={task_id}")
     print(f"[结果] task_events={len(events)}, questions={len(questions)}")
-    print("[说明] 测试数据保留在专用本地卷中；验收数据保留在隔离的 E2E 数据卷中；不要使用 `down -v` 自动清理。")
+    print("[说明] PostgreSQL 数据保留在 E2E named volume；文件数据位于 backend/var/files/local-e2e；不要使用 down -v 清理。")
 
 
 def main() -> None:
