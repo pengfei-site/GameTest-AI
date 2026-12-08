@@ -164,6 +164,46 @@ Soak 指标写入 backend/test-results/worker-docker-soak.json。关闭当前 Po
 
 **网络验收边界：**本机容器必须使用 gametest-ai-local_default 网络连接现有 postgres 服务；pytest 仍从宿主机端口连接同一 gametest_ai_test。CI workflow 显式固定 AI_WORKER_DOCKER_NETWORK=host 与 CI 专用 DB URL，保持 Ubuntu 行为不变。只有在目标 Windows / Docker Desktop 实际执行并通过后，才能标记为本机 Recovery / Soak 验收完成。
 
+### 统一 Test Runtime 独立启动与验收入口
+
+从仓库根目录执行。该入口只启动既有 Compose 项目的 `postgres` 服务，不启动或切换 Dev / E2E API、Worker；不创建第二个 PostgreSQL 实例，不创建或删除 named volume，也不自动创建、清空或重置数据库。
+
+先在当前 PowerShell 会话设置 Test Runtime 凭据（密码必须 URL 编码；不要写入 `.env.dev` / `.env.local-e2e` 或提交 Git）：
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql+asyncpg://gametest_test:<URL-encoded-password>@127.0.0.1:55432/gametest_ai_test"
+$env:AUTH_JWT_SECRET = "local-test-only-random-secret"
+.\scripts\test-runtime.ps1
+```
+
+默认统一执行顺序：
+
+1. Preflight：检查 Docker、Compose、Backend venv、连接串驱动 / 用户 / 数据库 / 地址；清理继承的 Docker Test 参数，避免旧会话变量污染本次运行。
+2. Start Test infrastructure：执行 `docker compose ... up -d postgres`，等待现有 PostgreSQL healthy，并确认唯一的 `gametest-ai-local` default network。
+3. Test DB identity / isolation：以真实 `gametest_test` 连接检查当前数据库、PostgreSQL 16、Owner `gametest_admin`、最小角色属性，并确认 Test 角色不能连接 Dev / E2E。
+4. Alembic：执行 `alembic upgrade head` 和 `alembic check`。
+5. Backend full pytest：执行完整 `python -m pytest`。
+6. Docker Worker Recovery：构建独立 Worker 测试镜像，自动将宿主机 Test DB URL 转换为容器网络内的 `postgres:5432`，执行真实容器故障恢复测试。本机保持 `AI_WORKER_DOCKER_TEST_CAN_TERMINATE_BACKENDS=0` 的最小权限边界。
+7. Docker multi-container Soak：默认 2 Worker / 60 秒；可显式调整，参数范围为 2–16 Worker、60–1800 秒。
+
+Soak 参数示例：
+
+```powershell
+.\scripts\test-runtime.ps1 -SoakWorkers 2 -SoakDurationSeconds 120
+```
+
+若只需先完成其他 Gate、暂不运行 Soak：
+
+```powershell
+.\scripts\test-runtime.ps1 -SkipSoak
+```
+
+`-SkipSoak` 会将该阶段记录为 `not_requested`，整体状态为 `partial`，绝不会把未执行的 Soak 记为通过。任一实际执行阶段失败即停止后续阶段并返回非零退出码；报告会区分 passed / failed / not_requested，并记录阶段耗时、失败原因、运行环境和 Soak profile。汇总文件固定写入 `backend/test-results/test-runtime-acceptance.json`；Soak 自身指标仍写入 `backend/test-results/worker-docker-soak.json`。
+
+Test DB 必须已经按本节上方的一次性 provisioning 流程创建。若数据库或角色不存在，入口会在身份检查时停止；不得通过自动执行一次性 SQL、DROP / recreate 或清空数据来“修复”。迁移是对专用 Test DB 的真实写操作；若迁移失败，保留现场并先检查 Alembic revision，不自动回滚或删除数据库。入口执行后恢复本 PowerShell 进程原有环境变量；PostgreSQL 容器、Compose 网络和外部 named volume 保持运行 / 保留。
+
+**验收证据边界：**脚本和文档提交只代表入口已建设，不代表本机 Test Runtime 已启动或验收通过。只有在目标 Windows / Docker Desktop 环境实际执行，且报告中所有要求的阶段均为 `passed`，才可登记完整 Test Runtime 验收通过；若使用 `-SkipSoak`，只能登记部分验收。
+
 ## 5. Frontend
 
 Frontend 只有一个 Vite 开发服务器，API 代理固定为 `http://127.0.0.1:8000`。Dev / Test / E2E 的区别由 Backend API / Worker 启动时选择配置决定，不通过 Vite mode 或代理目标切换。
