@@ -42,12 +42,15 @@ async def run_worker_process() -> None:
         secret_store = create_secret_store(settings)
         result_writer = TestCaseTaskResultWriterRouter()
         worker_id = settings.ai_worker_id or f"ai-worker-{uuid4().hex[:12]}"
+        scoped_organization = os.getenv("AI_WORKER_ORGANIZATION_ID")
+        organization_id = UUID(scoped_organization) if scoped_organization else None
         worker = AITaskWorker(
             session_factory,
             worker_id=worker_id,
             lease_seconds=settings.ai_worker_lease_seconds,
             max_attempts=settings.ai_worker_max_attempts,
             result_writer=result_writer,
+            organization_id=organization_id,
         )
         executor = RequirementAnalysisTaskExecutor(session_factory, secret_store)
         test_point_executor = TestPointTaskExecutor(session_factory, secret_store)
@@ -83,6 +86,7 @@ async def run_worker_process() -> None:
             session_factory,
             PostgresNotifyPublisher(session_factory),
             result_writer=result_writer,
+            organization_id=organization_id,
         )
         dispatcher_runtime = OutboxDispatcherRuntime(
             dispatcher,
