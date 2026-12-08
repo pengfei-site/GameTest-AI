@@ -556,6 +556,66 @@ asyncio.run(main())
             assert crash_events[-1].event_type == "task.lease_expired"
             assert retry_outbox is not None and retry_outbox.status == "pending"
 
+        # A broken business ResultWriter must be isolated to its own expired task.
+        class FailingResultWriter:
+            async def apply(self, *_args, **_kwargs) -> None:
+                raise RuntimeError("simulated missing business projection")
+
+        async with factory() as session:
+            broken_projection_task = await AITaskService(session).create_task(
+                organization_id=organization_id,
+                project_id=None,
+                actor_user_id=user_id,
+                task_type="requirement_analysis",
+                idempotency_key="lease-recovery-result-writer-isolation",
+                endpoint_key="requirements.analyze",
+                request_hash=canonical_request_hash({"lease_recovery_result_writer_isolation": True}),
+                business_type="requirement_analysis",
+                business_id=uuid4(),
+                model_config_id=model_id,
+                prompt_version_id=prompt_id,
+                execution_snapshot={"model_code": "test-model"},
+            )
+            broken_projection_task_id = broken_projection_task.id
+
+        failing_writer_worker = AITaskWorker(
+            factory,
+            worker_id=f"result-writer-isolation-{suffix}",
+            max_attempts=1,
+            result_writer=FailingResultWriter(),
+        )
+        broken_claim = await failing_writer_worker.claim_one(task_id=broken_projection_task_id)
+        assert broken_claim is not None
+        _, broken_attempt_id = broken_claim
+        async with factory() as session:
+            await session.execute(
+                update(AITaskAttempt)
+                .where(AITaskAttempt.id == broken_attempt_id)
+                .values(lease_until=datetime.now(UTC) - timedelta(seconds=1))
+            )
+            await session.commit()
+
+        assert await failing_writer_worker.recover_expired_leases(
+            task_id=broken_projection_task_id
+        ) == 1
+        async with factory() as session:
+            isolated_task = await session.get(AITask, broken_projection_task_id)
+            isolated_attempt = await session.get(AITaskAttempt, broken_attempt_id)
+            isolated_event = await session.scalar(
+                select(AITaskEvent).where(
+                    AITaskEvent.task_id == broken_projection_task_id,
+                    AITaskEvent.event_type == "task.lease_expired",
+                )
+            )
+            assert isolated_task is not None
+            assert isolated_task.status == "failed"
+            assert isolated_task.error_code == "RESULT_PERSISTENCE_FAILED"
+            assert isolated_attempt is not None
+            assert isolated_attempt.status == "failed"
+            assert isolated_attempt.error_code == "WORKER_LEASE_EXPIRED"
+            assert isolated_event is not None
+            assert isolated_event.payload["result_write_failed"] is True
+
         async with factory() as session:
             race_task = await AITaskService(session).create_task(
                 organization_id=organization_id,
