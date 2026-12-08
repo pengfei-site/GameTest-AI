@@ -245,6 +245,9 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             nonlocal request_count, blocked_provider_requests
             content_length = int(self.headers.get("Content-Length", "0"))
             self.rfile.read(content_length)
+            time.sleep(provider_delay_seconds)
+            # Check the gate immediately before responding. Requests already in flight
+            # when the gate opens must be held too, not only later arrivals.
             if crash_hold_enabled.is_set():
                 with request_count_lock:
                     blocked_provider_requests += 1
@@ -253,7 +256,6 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 # Hold responses until Docker confirms the selected Workers are dead.
                 if not crash_release.wait(timeout=120):
                     return
-            time.sleep(provider_delay_seconds)
             with request_count_lock:
                 request_count += 1
                 request_number = request_count
@@ -535,7 +537,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                     crash_release.set()
                     pytest.fail(
                         "Provider barrier was reached but distinct Workers did not retain "
-                        f"running Attempts: selected={len(selected)}, required={crash_hold_target}, "
+                        f"running Attempts: selected={len(selected)}, "
                         f"workers={sorted(attempts_by_worker)}"
                     )
                 if len(selected) == crash_hold_target:
