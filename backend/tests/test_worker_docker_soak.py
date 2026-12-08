@@ -182,8 +182,11 @@ def _start_worker(
         "-m",
         "app.ai_platform.worker_process",
     )
-    # Add a bounded in-container pressure process so CPU quota and memory limit
-    # are exercised by the same cgroup as the Worker, not by the CI host.
+
+
+def _apply_worker_pressure(container_name: str) -> None:
+    """Apply bounded CPU/memory pressure only after the Worker has registered ready."""
+    pressure_memory_mb = int(os.getenv("AI_WORKER_DOCKER_SOAK_PRESSURE_MEMORY_MB", "320"))
     pressure_code = (
         "import hashlib,time; "
         f"buf=bytearray({pressure_memory_mb}*1024*1024); "
@@ -413,12 +416,23 @@ async def test_multi_process_multi_container_worker_soak() -> None:
             if active_workers == worker_count and listener_count >= worker_count:
                 break
             await asyncio.sleep(0.5)
-        assert active_workers == worker_count, (
-            f"Only {active_workers}/{worker_count} Worker processes became active"
-        )
+        if active_workers != worker_count:
+            diagnostics = "\\n".join(
+                f"{name}: running={_container_running(name)}\\n{_container_logs(name)}"
+                for name in container_names
+            )
+            pytest.fail(
+                f"Only {active_workers}/{worker_count} Worker processes became active; "
+                f"listener_sessions={listener_count}/{worker_count}\\n{diagnostics}"
+            )
         assert listener_count >= worker_count, (
             f"Only {listener_count}/{worker_count} PostgreSQL LISTEN sessions became ready"
         )
+
+        # Do not consume the container's constrained memory/CPU budget until
+        # every Worker has connected to PostgreSQL and registered its heartbeat.
+        for container_name in container_names:
+            _apply_worker_pressure(container_name)
 
         async def create_one_task(index: int) -> None:
             async with factory() as session:
