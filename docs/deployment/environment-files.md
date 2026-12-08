@@ -113,8 +113,8 @@ Frontend 只有一个 Vite 开发服务器，API 代理固定为 `http://127.0.0
 - `APP_SETTINGS_FILE` 是 Backend Settings 环境文件的显式选择器。
 - 未设置 `APP_SETTINGS_FILE` 时，Settings 不自动读取任何名为 `.env` 的文件，只读取当前进程环境变量和代码默认值。
 - Pydantic Settings 中进程环境变量优先于 env 文件。统一的 `run-api.ps1` / `run-worker.ps1` 会隔离继承的 Backend Settings 变量，并显式选择 `.env.dev` 或根目录 `.env.local-e2e`。
-- E2E Compose 必须显式使用 `--env-file .env.local-e2e`；它只向 PostgreSQL / migration / ACL 容器注入所需变量。
-- 不要设置全局、永久的 `APP_SETTINGS_FILE`。启动脚本仅在子进程运行期间设置，并在退出时恢复。
+- 统一 Compose 使用 `--env-file .env.local-e2e`，Dev 时再叠加 `backend/.env.dev`；环境切换脚本清理继承变量并显式构造容器 Runtime / Migration 连接配置。
+- Compose API / Worker 通过显式环境变量映射运行，不依赖 `APP_SETTINGS_FILE`。旧宿主机启动脚本仅作兼容入口。
 
 ## 7. 安全与旧文件迁移
 
@@ -137,14 +137,14 @@ Get-ChildItem -Force -File -Path . , .\backend -Filter ".env*" |
 
 ## 8. 治理状态
 
-当前代码提交 HEAD：`5ed75091c2d62539062d273141814449aea71df3`（`refactor/v2.0.0-architecture`）。CI 证据： [Frontend #444](https://github.com/pengfei-site/GameTest-AI/actions/runs/47981460399)、[Backend #1060](https://github.com/pengfei-site/GameTest-AI/actions/runs/47982806838)、[E2E Compose / PowerShell contract #218](https://github.com/pengfei-site/GameTest-AI/actions/runs/47983271695)。这些 CI 不代表开发机当前运行的服务已经切换。
+历史配置选择器治理 HEAD：`5ed75091c2d62539062d273141814449aea71df3`（`refactor/v2.0.0-architecture`）；统一 Compose 改造以当前分支最新提交为准。CI 证据： [Frontend #444](https://github.com/pengfei-site/GameTest-AI/actions/runs/47981460399)、[Backend #1060](https://github.com/pengfei-site/GameTest-AI/actions/runs/47982806838)、[E2E Compose / PowerShell contract #218](https://github.com/pengfei-site/GameTest-AI/actions/runs/47983271695)。这些 CI 不代表开发机当前运行的服务已经切换。
 
 - [x] Dev / E2E 使用同一套 API / Worker 启动入口和显式环境选择器。
 - [x] API 端口固定为 8000，Frontend 固定代理到该端口。
 - [x] E2E Compose 不再定义 API / Worker 服务。
 - [x] Test 使用独立 `TEST_DATABASE_URL`，不创建额外 env 文件。
-- [x] E2E 文件存储和运行日志与 Dev 隔离。
-- [ ] 本机旧 E2E API / Worker 容器迁移与安全停用：必须先检查容器状态，不能自动清理。
+- [x] Dev / E2E 文件存储目录隔离；容器日志统一由 Docker stdout/stderr 管理。
+- [ ] 本机旧宿主机 API / Worker 进程停用：切换器检测到仍运行的进程会拒绝继续。
 - [ ] 本机私有 env 文件归并：需逐个确认用途；仓库提交不会自动修改开发机文件。
 - [x] CI 验证：Frontend #444、Backend #1060、E2E Compose / Python / PowerShell 合约 #218 均通过。
 - [ ] 本机 Dev / E2E 实际数据库身份、API Ready、Worker 心跳和端到端切换验收。
