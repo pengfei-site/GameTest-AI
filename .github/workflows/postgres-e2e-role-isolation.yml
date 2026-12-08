@@ -9,6 +9,14 @@ on:
       - "backend/scripts/postgres/e2e/**"
       - "backend/pyproject.toml"
       - "backend/uv.lock"
+      - "backend/run-api.ps1"
+      - "backend/run-worker.ps1"
+      - "backend/run-dev-api.ps1"
+      - "backend/run-dev-worker.ps1"
+      - "scripts/local_provider_e2e.py"
+      - "docker-compose.local-e2e.yml"
+      - "docs/deployment/environment-files.md"
+      - "docs/deployment/PR-05-local-provider-e2e.md"
 
   pull_request:
     branches: [refactor/v2.0.0-architecture]
@@ -17,6 +25,14 @@ on:
       - "backend/alembic/**"
       - "backend/scripts/postgres/e2e/**"
       - "backend/app/core/config.py"
+      - "backend/run-api.ps1"
+      - "backend/run-worker.ps1"
+      - "backend/run-dev-api.ps1"
+      - "backend/run-dev-worker.ps1"
+      - "scripts/local_provider_e2e.py"
+      - "docker-compose.local-e2e.yml"
+      - "docs/deployment/environment-files.md"
+      - "docs/deployment/PR-05-local-provider-e2e.md"
       - "backend/pyproject.toml"
       - "backend/uv.lock"
 
@@ -326,7 +342,11 @@ jobs:
         run: |
           $files = @(
             "backend/scripts/postgres/e2e/create_verified_backup.ps1",
-            "backend/scripts/postgres/e2e/verify_backup_restore.ps1"
+            "backend/scripts/postgres/e2e/verify_backup_restore.ps1",
+            "backend/run-api.ps1",
+            "backend/run-worker.ps1",
+            "backend/run-dev-api.ps1",
+            "backend/run-dev-worker.ps1"
           )
           foreach ($file in $files) {
             $tokens = $null
