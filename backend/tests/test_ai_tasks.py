@@ -569,7 +569,9 @@ asyncio.run(main())
                 task_type="requirement_analysis",
                 idempotency_key="lease-recovery-result-writer-isolation",
                 endpoint_key="requirements.analyze",
-                request_hash=canonical_request_hash({"lease_recovery_result_writer_isolation": True}),
+                request_hash=canonical_request_hash(
+                    {"lease_recovery_result_writer_isolation": True}
+                ),
                 business_type="requirement_analysis",
                 business_id=uuid4(),
                 model_config_id=model_id,
@@ -595,9 +597,10 @@ asyncio.run(main())
             )
             await session.commit()
 
-        assert await failing_writer_worker.recover_expired_leases(
-            task_id=broken_projection_task_id
-        ) == 1
+        assert (
+            await failing_writer_worker.recover_expired_leases(task_id=broken_projection_task_id)
+            == 1
+        )
         async with factory() as session:
             isolated_task = await session.get(AITask, broken_projection_task_id)
             isolated_attempt = await session.get(AITaskAttempt, broken_attempt_id)

@@ -48,9 +48,7 @@ class OutboxDispatcher:
         self.result_writer = result_writer
         self.organization_id = organization_id
 
-    async def dispatch_once(
-        self, *, batch_size: int = 20, task_id: UUID | None = None
-    ) -> int:
+    async def dispatch_once(self, *, batch_size: int = 20, task_id: UUID | None = None) -> int:
         now = datetime.now(UTC)
         async with self.session_factory() as session:
             async with session.begin():
@@ -726,9 +724,7 @@ class AITaskRuntime:
             if now - last_recovery >= min(self.worker.lease_seconds / 2, 30):
                 await self.worker.recover_expired_leases()
                 last_recovery = now
-            claimed = await self.worker.claim_one(
-                task_type=self.task_type, task_id=self.task_id
-            )
+            claimed = await self.worker.claim_one(task_type=self.task_type, task_id=self.task_id)
             if claimed is None:
                 if wake_event is None:
                     try:
