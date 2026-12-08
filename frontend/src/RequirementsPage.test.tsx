@@ -75,18 +75,20 @@ function renderPage() {
 
 beforeEach(() => {
   useAuthStore.getState().setAccessToken("requirements-test-token");
-  useAuthStore.getState().setIdentity(
-    { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-    [
-      {
-        id: organizationId,
-        name: "测试组织",
-        slug: "test-org",
-        status: "active",
-        created_at: "2026-01-01T00:00:00Z",
-      },
-    ],
-  );
+  useAuthStore
+    .getState()
+    .setIdentity(
+      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+      [
+        {
+          id: organizationId,
+          name: "测试组织",
+          slug: "test-org",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    );
 });
 
 afterEach(() => {
