@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -9,8 +8,8 @@ def test_compose_runtime_keeps_existing_project_and_postgres_volume() -> None:
     assert "name: gametest-ai-local-e2e" in compose
     assert "name: gametest-ai-local-e2e-pgdata" in compose
     assert "local_e2e_pgdata:/var/lib/postgresql/data" in compose
-    assert '127.0.0.1:8000:8000' in compose
-    assert '127.0.0.1:${LOCAL_E2E_POSTGRES_PORT:-55432}:5432' in compose
+    assert "127.0.0.1:8000:8000" in compose
+    assert "127.0.0.1:${LOCAL_E2E_POSTGRES_PORT:-55432}:5432" in compose
 
 
 def test_api_and_worker_use_one_explicit_runtime_configuration() -> None:
