@@ -431,7 +431,7 @@ for name, value in (
 
 ### 15.1 总体拓扑
 
-本地只运行一个 PostgreSQL 16 Docker 实例，复用现有 gametest-ai-local-e2e-pgdata named volume 和宿主机端口映射 127.0.0.1:55432 -> postgres:5432。在该实例中建立三个逻辑隔离数据库：
+本地只运行一个 PostgreSQL 16 Docker 实例，复用现有 `gametest-ai-local-e2e-pgdata` named volume（Compose 中声明为 `external: true`，不由项目创建或删除）和宿主机端口映射 127.0.0.1:55432 -> postgres:5432。在该实例中建立三个逻辑隔离数据库：
 
 | 环境 | Database | 目的 | 当前状态 |
 |---|---|---|---|
