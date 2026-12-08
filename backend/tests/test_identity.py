@@ -82,7 +82,8 @@ async def test_login_me_and_logout_revoke_session() -> None:
                 headers = {"Authorization": f"Bearer {refreshed_token}"}
 
                 replay = await client.post(
-                    "/api/v1/auth/refresh", cookies={"gt_refresh": old_refresh}
+                    "/api/v1/auth/refresh",
+                    headers={"Cookie": f"gt_refresh={old_refresh}"},
                 )
                 assert replay.status_code == 401
 
