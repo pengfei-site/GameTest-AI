@@ -198,7 +198,7 @@ Soak 参数示例：
 .\scripts\test-runtime.ps1 -SkipSoak
 ```
 
-`-SkipSoak` 会将该阶段记录为 `not_requested`，整体状态为 `partial`，绝不会把未执行的 Soak 记为通过。任一实际执行阶段失败即停止后续阶段并返回非零退出码；报告会区分 passed / failed / not_requested，并记录阶段耗时、失败原因、运行环境和 Soak profile。汇总文件固定写入 `backend/test-results/test-runtime-acceptance.json`；Soak 自身指标仍写入 `backend/test-results/worker-docker-soak.json`。
+`-SkipSoak` 会将该阶段记录为 `not_requested`，整体状态为 `partial`，绝不会把未执行的 Soak 记为通过。任一实际执行阶段失败即停止后续阶段并返回非零退出码；报告会区分 passed / failed / not_requested / not_run，并记录阶段耗时、失败原因、运行环境和 Soak profile。汇总文件固定写入 `backend/test-results/test-runtime-acceptance.json`；Soak 自身指标仍写入 `backend/test-results/worker-docker-soak.json`。
 
 Test DB 必须已经按本节上方的一次性 provisioning 流程创建。若数据库或角色不存在，入口会在身份检查时停止；不得通过自动执行一次性 SQL、DROP / recreate 或清空数据来“修复”。迁移是对专用 Test DB 的真实写操作；若迁移失败，保留现场并先检查 Alembic revision，不自动回滚或删除数据库。入口执行后恢复本 PowerShell 进程原有环境变量；PostgreSQL 容器、Compose 网络和外部 named volume 保持运行 / 保留。
 
