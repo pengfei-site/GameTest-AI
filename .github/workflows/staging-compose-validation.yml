@@ -1,0 +1,45 @@
+name: Staging Compose Validation
+
+on:
+  push:
+    branches: [refactor/v2.0.0-architecture]
+    paths:
+      - "docker-compose.staging.yml"
+      - ".env.staging.example"
+      - "backend/Dockerfile"
+      - "backend/**"
+      - ".github/workflows/staging-compose-validation.yml"
+  pull_request:
+    branches: [refactor/v2.0.0-architecture]
+    paths:
+      - "docker-compose.staging.yml"
+      - ".env.staging.example"
+      - "backend/Dockerfile"
+      - "backend/**"
+      - ".github/workflows/staging-compose-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-compose-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose-config-and-backend-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Prepare non-secret validation environment
+        run: cp .env.staging.example .env.staging
+
+      - name: Validate Docker Compose model
+        run: |
+          docker compose --env-file .env.staging -f docker-compose.staging.yml config --quiet
+          docker compose --env-file .env.staging -f docker-compose.staging.yml config --services
+
+      - name: Build backend image used by API, Worker and migration job
+        run: docker compose --env-file .env.staging -f docker-compose.staging.yml build api worker migrate
