@@ -308,3 +308,18 @@ Backend CI [#47099053124](https://github.com/pengfei-site/GameTest-AI/actions/ru
 **最终验收：** Worker Docker Soak [#47124097376](https://github.com/pengfei-site/GameTest-AI/actions/runs/47124097376) success，head_sha=`986f151981dd85a77cd4cdd84d25495611b73372`。6 Worker × 300 秒，CPU quota 利用率峰值 96.24%（Docker stats CPU 峰值 72.18%，每容器 0.75 CPU），内存峰值 76.81%（320 MiB pressure allocation / 512 MiB limit），均超过 70% 验收阈值。600/600 Task succeeded、601/601 Outbox dispatched、0 failed / pending / dispatching；Attempt 601（600 succeeded、1 failed，失败 Attempt 对应被强杀 Worker，后续新 Attempt 成功）；Worker 容器强杀替换恢复 40.342 秒。健康窗口吞吐 1.96 tasks/s，故障窗口吞吐 2.11 tasks/s；Claim P50/P95/P99 为 74/157/201 ms，E2E P95 为 626 ms；DB connection peak 25。日志未检出 OOM / out-of-memory / memory cgroup 关键字。Backend CI [#47124090370](https://github.com/pengfei-site/GameTest-AI/actions/runs/47124090370) 同样 success，代码 SHA=`4626927ed99ee2a8c5eac6ff7e02ecff87ba1994`。
 
 **结论与边界：** CPU / 内存双资源高压及资源压力期间单 Worker 故障恢复吞吐专项通过。该结论不代表数据库连接池已饱和（本次峰值 25），也不代表生产容量、真实 Provider 或生产监控平台验收完成。
+
+
+## Windows 双 Worker 同时强杀与持续负载 Soak（2026-12-08）
+
+用户本地 Windows Docker 环境执行 `backend/tests/test_worker_docker_soak.py::test_multi_process_multi_container_worker_soak`，命令为 `python -m pytest tests/test_worker_docker_soak.py -s`；结果 **3 passed in 75.14s**。该次运行使用 2 个独立 Worker Docker 容器、60 秒持续到达窗口、0.75 CPU / 512 MiB 容器限制及每 Worker 320 MiB 内存压力。
+
+- 任务到达速率 4.03 tasks/s；创建 242 个 Task，242/242 succeeded，0 failed，最终 queued/running 为 0。
+- 两个 Worker 容器在 Provider 请求同时阻塞时被强杀；注入记录包含 2 个不同 Worker ID 和 2 个不同 Attempt ID。Attempt failed 2、succeeded 242、total 244；Lease expired events 2。替代 Worker 成功启动并接管恢复，最长恢复时间 37.816 秒。
+- Outbox 244/244 dispatched，0 failed，pending/dispatching 为 0；Provider requests 244；Worker heartbeat active 2 / total 2；PostgreSQL 连接峰值 13。
+- 完成速率 3.50 tasks/s；健康窗口吞吐 3.87 tasks/s，故障窗口吞吐（排除恢复任务）3.20 tasks/s；Claim latency P50/P95/P99 为 1.007 / 3.717 / 3.995 秒，端到端 P95 为 4.153 秒。
+- CPU 峰值 75.15%（0.75 CPU 配额利用率 100.2%）；内存峰值 80.21%（512 MiB 限制）。该次结果是 Windows 双容器 / 60 秒 profile，不与 CI 的 6 Worker / 300 秒 profile 混为一组指标。
+
+**GitHub CI 交叉验证：** Worker Docker Soak [#48047603054](https://github.com/pengfei-site/GameTest-AI/actions/runs/48047603054) success，执行 head SHA `c015ade2c8b42083ab2c95893830418efa5af62c`；Backend CI [#48047602997](https://github.com/pengfei-site/GameTest-AI/actions/runs/48047602997) 与 Shell Script Line Endings [#48047603225](https://github.com/pengfei-site/GameTest-AI/actions/runs/48047603225) 同为 success。Worker Docker Soak 的数据库迁移、Worker 镜像构建、持续多容器 Soak、指标 Artifact 上传和容器清理步骤全部成功。CI 使用 workflow 默认 6 Worker / 300 秒配置；此处只记录 workflow 通过，不将本地 Windows 的指标套用到 CI。
+
+**结论与边界：** 本地 Windows 双 Worker 同时强杀、Attempt Lease 恢复、替代 Worker 接管、任务最终成功和 Outbox drain 均通过；对应 Linux CI 多容器 Soak 也通过。该证据不代表 PostgreSQL 全局 max_connections 耗尽与 Worker 故障的组合场景已通过，也不代表真实 Provider、生产监控或生产容量验收完成。PR-05 第 6 节中全局连接容量组合 Soak 等遗留边界保持不变。
