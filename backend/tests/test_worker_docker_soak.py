@@ -128,6 +128,7 @@ def _worker_env(
     auth_secret: str,
     encoded_key: str,
     worker_id: str,
+    organization_id: UUID,
 ) -> list[str]:
     values = {
         "APP_ENV": "test",
@@ -136,6 +137,7 @@ def _worker_env(
         "AI_SECRET_ENCRYPTION_KEY": encoded_key,
         "AI_SECRET_ENCRYPTION_KEY_VERSION": "v1",
         "AI_WORKER_ID": worker_id,
+        "AI_WORKER_ORGANIZATION_ID": str(organization_id),
         "AI_WORKER_LEASE_SECONDS": "30",
         "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS": "5",
         "AI_WORKER_POLL_INTERVAL_SECONDS": "0.25",
@@ -155,6 +157,7 @@ def _start_worker(
     database_url: str,
     auth_secret: str,
     encoded_key: str,
+    organization_id: UUID,
 ) -> None:
     cpu_limit = os.getenv("AI_WORKER_DOCKER_SOAK_CPU_LIMIT", "0.75")
     memory_limit = os.getenv("AI_WORKER_DOCKER_SOAK_MEMORY_LIMIT", "512m")
@@ -175,6 +178,7 @@ def _start_worker(
             auth_secret=auth_secret,
             encoded_key=encoded_key,
             worker_id=worker_id,
+            organization_id=organization_id,
         ),
         image,
         "python",
@@ -380,6 +384,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 database_url=container_database_url,
                 auth_secret=auth_secret,
                 encoded_key=encoded_key,
+                organization_id=organization_id,
             )
 
         # Require every independent process to register its process heartbeat and LISTEN session.
