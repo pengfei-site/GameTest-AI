@@ -27,13 +27,13 @@ if (-not (Test-Path -LiteralPath $ComposeFile)) { throw "Compose file not found:
 if (-not (Test-Path -LiteralPath $EnvFile)) { throw "Environment file not found: $EnvFile" }
 
 Write-Host "=== 1. Compose service states ==="
-$composeArgs = @("compose","--env-file",$EnvFile,"-f",$ComposeFile,"ps","--all")
+$composeArgs = @("compose","--env-file",$EnvFile,"-f",$ComposeFile,"--profile","runtime","ps","--all")
 $composeOutput = Invoke-Checked -Arguments $composeArgs -Operation "Read Compose service states"
 $composeOutput | ForEach-Object { Write-Host $_ }
 
 Write-Host ""
 Write-Host "=== 2. Effective API / Worker DATABASE_URL targets (secrets redacted) ==="
-$configArgs = @("compose","--env-file",$EnvFile,"-f",$ComposeFile,"config","--format","json")
+$configArgs = @("compose","--env-file",$EnvFile,"-f",$ComposeFile,"--profile","runtime","config","--format","json")
 $configLines = Invoke-Checked -Arguments $configArgs -Operation "Render Compose config in memory"
 $config = ($configLines -join [Environment]::NewLine) | ConvertFrom-Json
 foreach ($serviceName in @("api","worker")) {
