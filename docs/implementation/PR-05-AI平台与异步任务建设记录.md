@@ -4,7 +4,8 @@
 - 状态：**G5 建设冻结，PR-05 保持进行中且不得关闭**。Provider/Model/Prompt、AITask/Attempt/Event/Outbox/幂等、Worker/Dispatcher 与 SSE 基础能力及主要 CI / 多 Worker 验证已交付；本记录第 6 节仅维护 PR-05 / G5 自身尚未完成的边界验证与生产化验收事项。当前不再扩展 G5 功能或追加非必要压力测试。G5 冻结不等于 G5 阶段验收通过，也不等于 PR-05 关闭；遗留验证仍须按第 6、7 节和总计划第 12 节管理。
 - 目标分支：`refactor/v2.0.0-architecture`
 - 启动 HEAD：`636779304ac0cda39954f9db771828471a4aebd7`
-- 最新 Backend CI：[#47140339315](https://github.com/pengfei-site/GameTest-AI/actions/runs/47140339315)，success，head_sha=95f7ccc0fcc9b80f447982af450dd68f916de006；45 passed / 2 skipped，包含 PostgreSQL 连接池饱和测试；Docker Worker Recovery E2E 1 passed。连接池专项首次通过记录为 #47136147350
+- 最新 Backend CI：[#48047602997](https://github.com/pengfei-site/GameTest-AI/actions/runs/48047602997)，success，执行 head_sha=`c015ade2c8b42083ab2c95893830418efa5af62c`；该运行验证同时强杀测试修复提交。此前连接池专项完整回归证据仍见 #47140339315 / #47136147350。
+- 最新 Worker Docker Soak：[#48047603054](https://github.com/pengfei-site/GameTest-AI/actions/runs/48047603054)，success，head_sha=`c015ade2c8b42083ab2c95893830418efa5af62c`；6 Worker / 300 秒 CI profile 完成，详细验收边界见本记录 2026-12-08 追加记录。
 - CPU 高负载 / 故障吞吐 Worker Docker Soak：[#47121838245](https://github.com/pengfei-site/GameTest-AI/actions/runs/47121838245)，success，head_sha=66fb57d9d3680147b9d9f51c6a3de6d032eac617；内存峰值 39.20%，未达到高内存阈值
 - CPU / 内存双资源压力 Worker Docker Soak：[#47124097376](https://github.com/pengfei-site/GameTest-AI/actions/runs/47124097376)，success，head_sha=986f151981dd85a77cd4cdd84d25495611b73372；6 Worker × 300 秒，320 MiB / Worker 压力内存，CPU quota 利用率峰值 96.24%、内存峰值 76.81%，600/600 Task 成功、601/601 Outbox dispatched，故障恢复 40.342 秒
 - 既有 600 秒多进程基线 Worker Docker Soak：[#47112964974](https://github.com/pengfei-site/GameTest-AI/actions/runs/47112964974)，success；6 个独立 Docker Worker 持续 600 秒、2400 Task 全成功，包含一次活动 Worker SIGKILL 与替换恢复
