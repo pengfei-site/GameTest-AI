@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -136,12 +136,22 @@ class RequirementService:
             )
             if file_result.scalar_one_or_none() is None:
                 raise HTTPException(status_code=404, detail="Stored file not found")
-        locked = await self.session.execute(
-            select(RequirementDocument)
-            .where(RequirementDocument.id == document.id)
-            .with_for_update()
+        # The Runtime role intentionally has no UPDATE privilege on
+        # requirement_documents. SELECT ... FOR UPDATE would therefore violate
+        # the least-privilege ACL matrix. A transaction-scoped advisory lock
+        # serializes version allocation without widening table privileges.
+        # hashtext collisions can only cause extra serialization, never
+        # duplicate version numbers or cross-document data access.
+        await self.session.execute(
+            text(
+                "SELECT pg_advisory_xact_lock("
+                "hashtext(:lock_namespace), hashtext(:document_id))"
+            ),
+            {
+                "lock_namespace": "gametest.requirement-document-version",
+                "document_id": str(document.id),
+            },
         )
-        locked.scalar_one()
         next_no = await self.session.scalar(
             select(func.coalesce(func.max(RequirementDocumentVersion.version_no), 0) + 1).where(
                 RequirementDocumentVersion.requirement_document_id == document_id
