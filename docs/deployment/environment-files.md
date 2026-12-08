@@ -116,7 +116,7 @@ Recovery 与 Soak 的宿主机 pytest 进程、Docker Worker / Dispatcher 容器
 - 宿主机 TEST_DATABASE_URL / DATABASE_URL：使用 127.0.0.1:55432/gametest_ai_test，供 pytest、SQLAlchemy 验收查询及数据准备使用。
 - Worker 容器 AI_WORKER_DOCKER_DATABASE_URL：使用 Compose 服务名 postgres:5432/gametest_ai_test。该连接仅在 Docker Compose 网络内部解析，不能传宿主机 127.0.0.1 地址。
 - AI_WORKER_DOCKER_NETWORK：本机设为 gametest-ai-local_default；GitHub Actions Ubuntu 继续设为 host。CI 的 --network host 只适用于 Linux Runner，不要在 Docker Desktop Windows 上照搬。
-- Mock Provider 在本机桥接网络下通过 host.docker.internal 回连宿主机；CI host 网络仍使用 127.0.0.1。测试容器会添加 host.docker.internal:host-gateway 映射，以兼容自建 bridge 网络。
+- Mock Provider 在本机桥接网络下通过 host.docker.internal 回连宿主机；CI host 网络仍使用 127.0.0.1。Docker Desktop 会通过内置 DNS 解析 host.docker.internal；测试 HTTP 服务绑定容器可达的宿主机接口，端口仅为本次测试动态分配。
 
 先从仓库根目录确认当前 Compose 网络，不要重建 Compose 项目或数据库卷：
 
@@ -145,13 +145,13 @@ docker build --tag $env:AI_WORKER_DOCKER_TEST_IMAGE --file .\Dockerfile .
 ```powershell
 # Recovery：真实容器崩溃、Lease 到期、重启接管与 Outbox 重放
 $env:AI_WORKER_DOCKER_E2E = "1"
-python -m pytest tests/test_worker_docker_recovery.py -s
+..\.venv\Scripts\python.exe -m pytest tests/test_worker_docker_recovery.py -s
 
 # Soak：先用 2 个容器、60 秒进行本机冒烟
 $env:AI_WORKER_DOCKER_SOAK = "1"
 $env:AI_WORKER_DOCKER_SOAK_WORKERS = "2"
 $env:AI_WORKER_DOCKER_SOAK_DURATION_SECONDS = "60"
-python -m pytest tests/test_worker_docker_soak.py -s
+..\.venv\Scripts\python.exe -m pytest tests/test_worker_docker_soak.py -s
 ```
 
 Soak 指标写入 backend/test-results/worker-docker-soak.json。关闭当前 PowerShell 会话即可清除临时变量。不要运行 docker compose down -v、docker volume prune，也不要删除 gametest-ai-local-e2e-pgdata。
