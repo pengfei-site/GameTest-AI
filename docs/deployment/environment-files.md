@@ -18,6 +18,10 @@
 
 ## 2. Dev：唯一入口是 backend/.env.dev
 
+API 提供独立的存活与就绪探针：`GET /health/live` 仅检查进程响应；`GET /health/ready` 会通过应用当前连接池执行 `SELECT 1`，数据库不可用时返回 HTTP 503。部署编排应使用 Readiness 探针判断是否接收流量，不应将 Liveness 当作数据库可用性证明。
+
+
+
 首次创建：
 
 ```powershell
