@@ -108,12 +108,12 @@ PR-05 使用仓库中的：
 连接地址要根据执行位置区分：
 
 - Windows 宿主机访问 E2E PostgreSQL：`127.0.0.1:55432`
-- 宿主机 API / Worker 访问 PostgreSQL：`127.0.0.1:55432`
-- Compose 内的 Migration / Runtime ACL 服务访问 PostgreSQL：`postgres:5432`
+- Dev / E2E API、Worker、Migration、Runtime ACL 容器访问 PostgreSQL：`postgres:5432`
+- Windows 宿主机上的 pytest、验收脚本访问 PostgreSQL：`127.0.0.1:55432`
 
 容器内不能把宿主机映射端口 `55432` 当作 PostgreSQL 服务端口使用，也不要在容器内部用 `127.0.0.1` 连接另一个容器。
 
-E2E 使用独立身份：Bootstrap `postgres`（仅初始化/受控管理，完成隔离后 NOLOGIN）、`gametest_admin`（恢复与维护）、`gametest_e2e_owner`（NOLOGIN 对象 Owner）、`gametest_e2e_migrator`（Alembic 登录，SET ROLE 到 Owner）和 `gametest_e2e`（宿主机 API / Worker Runtime）。E2E Compose 只负责 PostgreSQL → Migrator 执行 Alembic → Runtime ACL / Bootstrap NOLOGIN 锁定与目录验证；API / Worker 由宿主机统一启动脚本加载 E2E 配置，固定 API 端口 8000，不再启动独立 E2E API / Worker 容器。现有命名卷不会重新执行 init 脚本；不要为应用角色调整删除或重建现有卷。具体配置以仓库 Compose 文件和 E2E README 为准。
+E2E 使用独立身份：Bootstrap `postgres`（完成隔离后 NOLOGIN）、`gametest_admin`（恢复与维护）、`gametest_e2e_owner`（NOLOGIN 对象 Owner）、`gametest_e2e_migrator`（Alembic 登录，SET ROLE 到 Owner）和 `gametest_e2e`（API / Worker Runtime）。Dev / E2E 共用单一 Compose 项目和 PostgreSQL 容器；Compose 还定义唯一 API / Worker，以及短生命周期 DB preflight、Migration、Runtime ACL 服务。API 固定映射到 `127.0.0.1:8000`，容器内数据库地址统一为 `postgres:5432`。
 
 ## 6. E2E 环境变量与敏感信息
 
@@ -209,12 +209,12 @@ docker pull python:3.12-slim
 
 本节不重复 PR-05 的具体启动和验收命令。请按 [PR-05 本地真实 Provider E2E 环境](./PR-05-local-provider-e2e.md) 执行：
 
-1. 准备 `.env.local-e2e`。
-2. 从项目根目录启动隔离 Compose 环境。
-3. 检查 PostgreSQL 健康状态和迁移结果。
-4. 检查 API health endpoint。
-5. 执行 `scripts/local_provider_e2e.py`。
-6. 查看 API / Worker 日志并按文档要求停止环境。
+1. 准备 `.env.local-e2e`；Dev 还需准备 `backend/.env.dev`。
+2. 使用 `scripts/switch-environment.ps1 -Environment dev|e2e` 切换环境。
+3. 切换器自动检查 PostgreSQL、DB preflight、Alembic 和 Runtime ACL。
+4. 检查 API Ready 与 Worker active heartbeat。
+5. E2E 执行 `scripts/local_provider_e2e.py`。
+6. 通过 Docker Compose 查看 API / Worker 容器日志；用 `-StopOnly` 停止应用但保留 PostgreSQL。
 
 ### 8.1 Windows PowerShell 的 curl 别名
 
@@ -354,7 +354,7 @@ PR-05 Compose 环境的停止命令和清理边界以 E2E 文档为准。
 |---|---|---|---:|---|---|
 | 本地 Docker Dev（Windows 宿主机） | Windows 宿主机 | 127.0.0.1 | 55432 | gametest_ai | 当前本地开发数据库 |
 | 本地 Docker E2E（宿主机访问） | Windows 宿主机 | 127.0.0.1 | 55432 | gametest_ai_e2e | Compose 映射 55432:5432 |
-| 本地 E2E API / Worker（统一宿主机运行） | Windows 宿主机 | 127.0.0.1 | 55432 | gametest_ai_e2e | API 固定监听 8000；后端连接数据库宿主机映射端口 |
+| 本地 E2E API / Worker（Compose 容器） | Docker Compose | postgres | 5432 | gametest_ai_e2e | API 固定映射到宿主机 8000；容器间使用 Compose DNS |
 | GitHub Backend CI | GitHub Actions Runner | localhost | 5432 | gametest_ai | 空库 Alembic upgrade / check |
 | GitHub Backend CI pytest | GitHub Actions Runner | localhost | 5432 | gametest_ai_test | TEST_DATABASE_URL 专用测试库 |
 | GitHub Backend CI Docker Worker recovery | GitHub Actions Runner / Docker host network | localhost | 5432 | gametest_ai_docker_test | 独立 Docker Worker 恢复验收库 |
@@ -471,7 +471,7 @@ Dev 使用与 E2E 一致的 Owner / Migrator / Runtime 分层原则，但采用�
 | E2E Compose API / Worker | gametest_e2e Runtime | E2E Compose 内部的 DATABASE_URL |
 | E2E Compose migration | gametest_e2e_migrator + gametest_e2e_owner | E2E Compose 内部的 DATABASE_URL + DATABASE_MIGRATION_ROLE |
 
-现有应用配置和 Alembic 都从 Settings 的 DATABASE_URL 读取连接；DATABASE_MIGRATION_ROLE 仅在迁移时执行 SET ROLE。Dev API / Worker 通过启动脚本显式加载 backend/.env.dev，数据库身份必须是 Dev Runtime；执行迁移时必须在独立 PowerShell 进程 / 命令作用域中临时切换为 Dev Migrator URL，迁移结束后恢复 Runtime 配置。禁止把 Migrator URL 长期留在 API / Worker 配置文件中。
+应用配置和 Alembic 都从显式 DATABASE_URL 读取连接。统一切换脚本将 Dev / E2E Runtime URL 与 Migration URL 分别注入对应 Compose 服务；API / Worker 只获得 Runtime 身份，Migration 容器才获得 Migrator URL 和 Owner role。禁止把 Migrator URL 注入 API / Worker。
 
 建议的目标格式（仅示意，不含真实密码）：
 
@@ -919,7 +919,7 @@ Dev 应用进程在 Windows 宿主机运行，连接现有 Docker PostgreSQL：`
 
 ### 19.2 本机私有配置与启动脚本
 - `backend/.env.dev.example` 是模板；本机复制为 `backend/.env.dev` 后填入独立 Dev Runtime 数据库 URL、JWT Secret、AES-256 Base64 key 和 Worker 参数。
-- `backend/verify-dev-db.ps1` 先用只读 SQL 验证真实 TCP 连接身份必须为 `gametest_dev` / `gametest_ai`，且 Runtime 不可 SET ROLE Owner；通过后再运行 `backend/run-dev-api.ps1` 与 `backend/run-dev-worker.ps1`。两者仅在各自进程期间设置 `APP_SETTINGS_FILE=.env.dev`，不修改 E2E `.env.local-e2e`，不永久修改 PowerShell 环境变量。
+- `scripts/switch-environment.ps1 -Environment dev` 会执行 Dev 数据库预检、Alembic、Runtime ACL / catalog 验收，再启动唯一 API / Worker 并检查 Ready / heartbeat。旧 `backend/run-dev-api.ps1` / `run-dev-worker.ps1` 仅为兼容宿主机入口，不用于常规运行态。
 - Dev 连接必须使用 `gametest_dev`；不得使用 Migrator / Owner 登录身份。应用配置中不设置 `DATABASE_MIGRATION_ROLE`。
 - API / Worker 必须使用同一稳定的 `AI_SECRET_ENCRYPTION_KEY`，否则一方创建的 Provider 密文可能无法由另一方解密。
 
