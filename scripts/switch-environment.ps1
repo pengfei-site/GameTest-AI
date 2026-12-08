@@ -13,6 +13,9 @@ $composeFile = Join-Path $repoRoot "docker-compose.local-e2e.yml"
 $e2eEnvFile = Join-Path $repoRoot ".env.local-e2e"
 $devEnvFile = Join-Path $backendRoot ".env.dev"
 $composeArguments = @()
+$legacyComposeArguments = @()
+$composeProjectName = "gametest-ai-local"
+$legacyComposeProjectName = "gametest-ai-local-e2e"
 
 $composeVariableNames = @(
     "APP_ENV", "APP_NAME", "DATABASE_URL", "DATABASE_MIGRATION_ROLE",
@@ -96,7 +99,8 @@ try {
     }
 
     $e2e = Read-EnvFile $e2eEnvFile
-    $composeArguments = @("compose", "--project-name", "gametest-ai-local-e2e", "--env-file", $e2eEnvFile)
+    $composeArguments = @("compose", "--project-name", $composeProjectName, "--env-file", $e2eEnvFile)
+    $legacyComposeArguments = @("compose", "--project-name", $legacyComposeProjectName, "--env-file", $e2eEnvFile)
     if ($Environment -eq "dev") {
         $dev = Read-EnvFile $devEnvFile
         $composeArguments += @("--env-file", $devEnvFile)
@@ -162,9 +166,11 @@ try {
     $env:APP_FILE_STORAGE_HOST_PATH = $fileStoragePath
 
     $composeArguments += @("-f", $composeFile)
+    $legacyComposeArguments += @("-f", $composeFile)
 
     if ($StopOnly) {
         Invoke-Compose ($composeArguments + @("--profile", "runtime", "stop", "api", "worker")) "Could not stop API/Worker containers."
+        Invoke-Compose ($legacyComposeArguments + @("--profile", "runtime", "stop", "api", "worker")) "Could not stop legacy API/Worker containers."
         Write-Host "API and Worker containers stopped. PostgreSQL and its named volume were left untouched."
         return
     }
@@ -181,8 +187,11 @@ try {
         throw ("Stop existing host API/Worker processes with Ctrl+C before switching: " + ($descriptions -join "; "))
     }
 
-    # Stop only API/Worker containers. PostgreSQL and its named volume remain untouched.
-    Invoke-Compose ($composeArguments + @("--profile", "runtime", "stop", "api", "worker")) "Could not stop the existing API/Worker containers."
+    # One-time Compose project rename: stop the legacy stack, including its PostgreSQL
+    # container, before the new project attaches the exact same explicitly named volume.
+    # Containers are stopped, never removed; the named volume is never recreated or deleted.
+    Invoke-Compose ($legacyComposeArguments + @("--profile", "runtime", "stop", "api", "worker", "postgres")) "Could not stop legacy Compose containers."
+    Invoke-Compose ($composeArguments + @("--profile", "runtime", "stop", "api", "worker")) "Could not stop existing API/Worker containers."
 
     $listeners = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue
     if ($listeners) {
@@ -268,7 +277,7 @@ asyncio.run(main())
     Write-Host "Environment '$Environment' is active."
     Write-Host "API:    http://127.0.0.1:8000/health/ready"
     Write-Host "Worker: $workerId (active heartbeat verified)"
-    Write-Host "Logs:   docker compose --project-name gametest-ai-local-e2e --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime logs -f api worker"
+    Write-Host "Logs:   docker compose --project-name gametest-ai-local --env-file .env.local-e2e -f docker-compose.local-e2e.yml --profile runtime logs -f api worker"
     Write-Host "PostgreSQL volume preserved: gametest-ai-local-e2e-pgdata"
 }
 catch {
