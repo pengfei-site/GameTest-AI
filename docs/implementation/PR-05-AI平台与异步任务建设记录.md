@@ -646,3 +646,15 @@
 - **Warnings**：4 条包括 3 条 pytest 对带 `__init__` 构造函数的应用类发出的 collection warning，以及 1 条 httpx per-request cookies 弃用警告；本轮没有测试失败。警告记录为后续清理事项，不等同业务功能故障。
 - **验收边界**：本轮是用户本地 Backend 自动化全量回归，不是生产 Provider、生产密钥轮换 / 灾备或 Docker 多容器 Soak 的替代证据。PR-05 仍保持 G5 建设冻结、PR-05 进行中且不得关闭；第 6 节遗留项及第 7 节关闭门槛不因本次全量通过而自动关闭。
 - **代码 / 文档范围**：SecretStore 生产代码未修改；本轮归档此前已提交的两个测试隔离修正及用户本地验证结果。
+
+
+### 2026-12-08 Windows Docker 双 Worker 同时强杀 Soak（本地通过，CI 通过）
+
+- **验证目标**：在 Windows Docker Desktop 环境下，持续任务到达期间同时强杀两个独立 Worker 容器，确认两个活动 Attempt 均进入 Lease 过期恢复路径，替代 Worker 启动并接管任务；同时检查 Task / Attempt / Outbox 最终一致性和容器资源指标。
+- **执行环境与命令**：Windows，Python 3.12.10、pytest 9.2.0；在 `backend` 目录执行 `python -m pytest tests/test_worker_docker_soak.py -s`。结果 **3 passed in 75.14s**。该次 profile 为 2 Worker、60 秒持续到达窗口、每容器 0.75 CPU / 512 MiB memory limit、320 MiB / Worker pressure memory。
+- **任务与故障结果**：创建 242 Task，242/242 succeeded，0 failed，最终 queued/running=0。故障注入确认同时强杀 2 个不同 Worker 容器、对应 2 个不同 Attempt；Attempt 统计为 244 total、242 succeeded、2 failed；Lease expired events=2。替代 Worker 启动成功，故障恢复耗时 37.816 秒。
+- **Outbox / 数据库一致性**：244/244 Outbox dispatched，0 failed、0 pending/dispatching；Provider requests=244；Worker heartbeat active=2 / total=2；PostgreSQL connection peak=13。
+- **吞吐 / 延迟 / 资源**：任务到达速率 4.03 tasks/s、完成速率 3.50 tasks/s；健康窗口吞吐 3.87 tasks/s，故障窗口吞吐（排除恢复任务）3.20 tasks/s；Claim P50/P95/P99=1.007 / 3.717 / 3.995 秒，端到端 P95=4.153 秒；CPU 峰值 75.15%（CPU quota utilization 100.2%），内存峰值 80.21%。以上是本地 Windows 2 Worker / 60 秒数据，不与 CI profile 混用。
+- **GitHub Actions 交叉验证**：Worker Docker Soak [#48047603054](https://github.com/pengfei-site/GameTest-AI/actions/runs/48047603054) success，head_sha=`c015ade2c8b42083ab2c95893830418efa5af62c`；Backend CI [#48047602997](https://github.com/pengfei-site/GameTest-AI/actions/runs/48047602997) success；Shell Script Line Endings [#48047603225](https://github.com/pengfei-site/GameTest-AI/actions/runs/48047603225) success。Worker Docker Soak 的 migration、镜像构建、持续多容器 Soak、Artifact 上传和清理步骤全部成功。CI 使用 workflow 默认 6 Worker / 300 秒配置；未将本地 Windows 指标归入 CI 结果。
+- **验收结论与边界**：本地 Windows 双 Worker 同时强杀及 Lease / Retry / Outbox 恢复通过，Linux CI 多容器 Soak 亦通过。该结果补强 PR-05 已有多 Worker 故障恢复证据，但不关闭 PR-05，也不代表 PostgreSQL 全局 max_connections 耗尽与 Worker 故障组合 Soak、Prometheus 生产联调、SecretStore 生产轮换 / 灾备、Provider 生产故障矩阵或 SSE 生产容量遗留项完成。PR-05 仍保持 G5 建设冻结、验收未关闭；第 6 节遗留清单与第 7 节关闭门槛不变。
+- **代码范围**：本次 Soak barrier 修复位于 `backend/tests/test_worker_docker_soak.py`；本记录仅归档本地与 CI 结果，不改变 G5 Worker 生产执行逻辑、Task / Attempt 状态机、ORM / Migration、ADR 或 OpenAPI。
