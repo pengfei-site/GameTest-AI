@@ -177,6 +177,8 @@ CI 工作流 `.github/workflows/shell-line-endings.yml` 会检查所有被 Git �
 
 Windows PowerShell 5.1 的 `Invoke-WebRequest` 默认可能弹出网页内容解析安全确认，导致环境切换器在 API Ready 轮询期间反复等待人工输入。切换器对本机健康检查请求使用 `-UseBasicParsing`，避免解析网页内容并消除该交互提示；这不改变 HTTP 状态码验收逻辑，也不关闭系统执行策略。
 
+Worker 心跳验收通过 Worker 容器内的 Python / SQLAlchemy Runtime 连接查询 `ai_worker_heartbeats`，不再依赖 PowerShell 5.1 对容器内 `psql -Atc` 输出的捕获与字符串解析。验收要求目标 `AI_WORKER_ID` 存在状态为 `active`、`stopped_at IS NULL` 且最近 90 秒内更新的记录；查询失败时会保留退出码和诊断输出。切换器的失败处理直接写入标准错误，并在退出前尝试停止 API / Worker，避免 `$ErrorActionPreference = "Stop"` 下再次调用 `Write-Error` 提前打断清理流程。
+
 Windows 开发机拉取包含该规则的提交后，可用以下命令核对：
 
 ```powershell
