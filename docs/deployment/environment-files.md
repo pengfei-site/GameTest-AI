@@ -36,7 +36,7 @@ notepad .env.dev
 .\run-dev-worker.ps1
 ```
 
-两个脚本都会将 `APP_SETTINGS_FILE` 临时设置为 `.env.dev`，进程退出后恢复调用前的值。可从仓库根目录运行 `.`backend\verify-dev-db.ps1`（验证脚本会自行解析 backend 导入路径），也可进入 backend 目录运行 `.`verify-dev-db.ps1`。Dev 的 `DATABASE_URL` 必须使用 `gametest_dev` 连接 `gametest_ai`；不得使用 Migrator、Owner 或 E2E 凭据，不要设置 `DATABASE_MIGRATION_ROLE`。
+两个脚本都会将 `APP_SETTINGS_FILE` 临时设置为 `.env.dev`，进程退出后恢复调用前的值。可从仓库根目录运行 `.\backend\verify-dev-db.ps1`（验证脚本会自行解析 backend 导入路径），也可进入 backend 目录运行 `.\verify-dev-db.ps1`。Dev 的 `DATABASE_URL` 必须使用 `gametest_dev` 连接 `gametest_ai`；不得使用 Migrator、Owner 或 E2E 凭据，不要设置 `DATABASE_MIGRATION_ROLE`。
 
 API 与 Worker 必须共享同一个稳定的 `AI_SECRET_ENCRYPTION_KEY`。不要每次启动重新生成，也不要与 E2E 环境共用。
 
