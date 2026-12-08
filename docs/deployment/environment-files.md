@@ -78,7 +78,7 @@ Windows PowerShell 5.1 若禁止执行本地脚本，可仅在当前终端进程
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 ```
 
-统一 API / Worker 启动器已针对 PowerShell 5.1 的原生程序 stderr 行为设置局部错误处理，确保 Python Traceback 经 `Tee-Object` 写入 `backend/var/logs/`。若启动失败，先读取对应日志尾部；不要把 PowerShell 错误输出（含 `+`、`~` 行）重新粘贴为命令：
+统一 API / Worker 启动器会先切换到 `backend/` 作为工作目录（因此从仓库根目录或其他目录调用均可正确导入 `app.*`），并针对 PowerShell 5.1 的原生程序 stderr 行为设置局部错误处理，确保 Python Traceback 经 `Tee-Object` 写入 `backend/var/logs/`。若启动失败，先读取对应日志尾部；不要把 PowerShell 错误输出（含 `+`、`~` 行）重新粘贴为命令：
 
 ```powershell
 Get-Content .\\backend\\var\\logs\\e2e-api.log -Tail 100
