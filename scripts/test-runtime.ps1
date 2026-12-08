@@ -139,6 +139,12 @@ try {
             Start-Sleep -Seconds 2
         }
         if (-not $healthy) { throw "Timed out waiting for PostgreSQL healthy." }
+        $mounts = @((& docker inspect --format "{{json .Mounts}}" $id | ConvertFrom-Json))
+        $dataMount = @($mounts | Where-Object { $_.Destination -eq "/var/lib/postgresql/data" })
+        if ($dataMount.Count -ne 1 -or $dataMount[0].Type -ne "volume" -or
+            $dataMount[0].Name -ne "gametest-ai-local-e2e-pgdata") {
+            throw "PostgreSQL is not using the inventoried external volume gametest-ai-local-e2e-pgdata; refusing to continue."
+        }
         $nets = @(& docker network ls --filter "label=com.docker.compose.project=gametest-ai-local" --filter "label=com.docker.compose.network=default" --format "{{.Name}}")
         if ($LASTEXITCODE -ne 0 -or $nets.Count -ne 1) { throw "Expected exactly one existing Compose default network." }
         $script:networkName = $nets[0].Trim()
