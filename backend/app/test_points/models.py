@@ -168,6 +168,8 @@ class TestPointGenerationBatch(Base):
 
 
 class TestPoint(Base):
+    __test__ = False
+
     __tablename__ = "test_points"
     __table_args__ = (
         UniqueConstraint("id", "organization_id", "project_id", name="uq_test_points_scope"),
@@ -227,6 +229,8 @@ class TestPoint(Base):
 
 
 class TestPointVersion(Base):
+    __test__ = False
+
     __tablename__ = "test_point_versions"
     __table_args__ = (
         UniqueConstraint(
