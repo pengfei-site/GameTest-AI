@@ -40,7 +40,7 @@ notepad .env.dev
 .\run-dev-worker.ps1
 ```
 
-两个脚本都会将 `APP_SETTINGS_FILE` 临时设置为 `.env.dev`，进程退出后恢复调用前的值。可从仓库根目录运行 `.\backend\verify-dev-db.ps1`（验证脚本会自行解析 backend 导入路径），也可进入 backend 目录运行 `.\verify-dev-db.ps1`。Dev 的 `DATABASE_URL` 必须使用 `gametest_dev` 连接 `gametest_ai`；不得使用 Migrator、Owner 或 E2E 凭据，不要设置 `DATABASE_MIGRATION_ROLE`。
+两个脚本都会将 `APP_SETTINGS_FILE` 临时设置为 `backend/.env.dev` 的绝对路径，并在启动子进程前暂时清除所有与 Backend Settings 对应的继承进程变量，避免旧 PowerShell 会话中的 `DATABASE_URL`、`APP_ENV` 或密钥覆盖文件。子进程退出后，脚本恢复调用前的进程变量和 `APP_SETTINGS_FILE`。可从仓库根目录运行 `.\backend\verify-dev-db.ps1`（验证脚本会自行解析 backend 导入路径），也可进入 backend 目录运行 `.\verify-dev-db.ps1`。Dev 的 `DATABASE_URL` 必须使用 `gametest_dev` 连接 `gametest_ai`；不得使用 Migrator、Owner 或 E2E 凭据，不要设置 `DATABASE_MIGRATION_ROLE`。
 
 API 与 Worker 必须共享同一个稳定的 `AI_SECRET_ENCRYPTION_KEY`。不要每次启动重新生成，也不要与 E2E 环境共用。
 
@@ -67,9 +67,9 @@ docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml down
 
 ## 4. Test：不创建 .env.test
 
-pytest 数据库连接必须通过 `TEST_DATABASE_URL` 显式提供，且必须指向专用测试库（数据库名以 `_test` 结尾）。本机测试时，在当前 PowerShell 窗口设置变量；关闭窗口即可清除，不要把测试连接串写进 Dev 或 E2E 文件。
+集成测试通过 `backend/tests/db_config.py:get_test_database_url()` 读取 `TEST_DATABASE_URL`，并在运行前强制校验驱动必须为 `postgresql+asyncpg`、数据库名必须以 `_test` 结尾。本机测试时，在当前 PowerShell 窗口设置变量；关闭窗口即可清除，不要把测试连接串写进 Dev 或 E2E 文件。
 
-示例（仅在已创建并准备好本机测试数据库和测试账号后使用；替换为实际测试连接身份）：
+本机 pytest 会话示例（仅在已创建并准备好本机测试数据库和测试账号后使用；替换为实际测试连接身份）。其中 `TEST_DATABASE_URL` 是集成测试数据库的唯一来源；`DATABASE_URL` 仅供其他显式使用应用 Settings 的测试或 Alembic 命令，不得用它替代测试专用变量：
 
 ```powershell
 Set-Location .\backend
@@ -99,7 +99,7 @@ Frontend 只有一个 Vite 开发服务器。API 代理目标由 Vite mode 决�
 
 - `APP_SETTINGS_FILE` 是应用 Settings 环境文件的显式选择器。
 - 未设置 `APP_SETTINGS_FILE` 时，Settings 不再自动读取任何名为 `.env` 的文件；只读取当前进程环境变量和代码默认值。
-- 显式指定 env 文件时，操作系统进程环境变量优先级高于文件值。当前 PowerShell 中遗留的同名变量可能覆盖 `.env.dev`。
+- Pydantic Settings 的默认优先级仍是操作系统进程环境变量高于 env 文件；但 Dev API / Worker 启动脚本会在启动子进程前清除 Backend Settings 对应的继承变量，因此这两个入口以 `.env.dev` 为准。直接运行 Python / Alembic 时仍需自行确保进程变量来源明确。
 - Docker Compose 不会自动猜测 `.env.local-e2e`；必须始终使用 `--env-file .env.local-e2e`。
 - 不要设置全局、永久的 `APP_SETTINGS_FILE`。只由 Dev 启动脚本在进程内临时设置。
 
@@ -130,7 +130,7 @@ Get-ChildItem -Force -File -Path . , .\backend -Filter ".env*" |
 
 ## 8. 当前规范
 
-- [x] Dev 私有配置模板与启动脚本使用显式选择器。
+- [x] Dev 私有配置模板与启动脚本使用显式选择器，并隔离继承进程变量。
 - [x] E2E Compose 使用根目录私有文件和显式 `--env-file`。
 - [x] Frontend 只使用 Vite 公开变量，不承载服务端密钥。
 - [x] Frontend Dev / E2E 代理目标按 Vite mode 独立选择，不再读取通用 `VITE_API_PROXY_TARGET`。
