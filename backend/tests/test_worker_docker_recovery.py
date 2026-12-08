@@ -89,6 +89,7 @@ def _worker_env(
     worker_id: str,
     poll_interval: str,
     outbox_poll_interval: str,
+    task_id: UUID | None = None,
 ) -> list[str]:
     values = {
         "APP_ENV": "test",
@@ -97,6 +98,7 @@ def _worker_env(
         "AI_SECRET_ENCRYPTION_KEY": encoded_key,
         "AI_SECRET_ENCRYPTION_KEY_VERSION": "v1",
         "AI_WORKER_ID": worker_id,
+        **({"AI_WORKER_TASK_ID": str(task_id)} if task_id is not None else {}),
         "AI_WORKER_LEASE_SECONDS": "30",
         "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS": "5",
         "AI_WORKER_POLL_INTERVAL_SECONDS": poll_interval,
@@ -112,6 +114,7 @@ def _run_dispatcher_container(
     database_url: str,
     auth_secret: str,
     crash_after_publish: bool,
+    task_id: UUID,
 ) -> subprocess.CompletedProcess[str]:
     crash_hook = (
         "class CrashAfterPublish(PostgresNotifyPublisher):\n"
@@ -124,6 +127,7 @@ def _run_dispatcher_container(
     )
     source = (
         "import asyncio, os\n"
+        "from uuid import UUID\n"
         "from app.ai_platform.worker import OutboxDispatcher, PostgresNotifyPublisher\n"
         "from app.core.config import get_settings\n"
         "from app.infrastructure.db.session import create_engine, create_session_factory\n"
@@ -132,7 +136,7 @@ def _run_dispatcher_container(
         "    engine = create_engine(get_settings())\n"
         "    factory = create_session_factory(engine)\n"
         "    dispatcher = OutboxDispatcher(factory, publisher_type(factory), lease_seconds=30)\n"
-        "    count = await dispatcher.dispatch_once(batch_size=1)\n"
+        `    count = await dispatcher.dispatch_once(batch_size=1, task_id=UUID("${task_id}"))\n`
         "    if count != 1:\n"
         "        raise RuntimeError(f'expected one Outbox dispatch, got {count}')\n"
         "    await engine.dispose()\n"
@@ -259,7 +263,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
 
     engine = create_engine(settings)
     factory = create_session_factory(engine)
-    task_id = None
+    task_id = uuid4()
     try:
         async with factory() as session:
             user = User(
@@ -359,6 +363,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             worker_id=worker_id,
             poll_interval="60",
             outbox_poll_interval="60",
+            task_id=task_id,
         )
         _run_docker(
             "run",
@@ -471,6 +476,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                 prompt_version_id=prompt_id,
                 idempotency_key=f"docker-worker-recovery-{suffix}",
                 analysis_schema_version="v1",
+                task_id=task_id,
             )
             task_id = task.id
 
@@ -479,6 +485,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             database_url=database_url,
             auth_secret=auth_secret,
             crash_after_publish=True,
+            task_id=task_id,
         )
         assert crashed_dispatcher.returncode == 86, (
             "Dispatcher must exit immediately after the committed PostgreSQL NOTIFY "
