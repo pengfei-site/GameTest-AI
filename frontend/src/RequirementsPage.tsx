@@ -13,11 +13,21 @@ import {
 
 function errorMessage(error: unknown) {
   if (error instanceof ApiError) {
-    if (error.status === 401) return "登录状态已失效，请重新登录。";
-    if (error.status === 403) return "当前账号没有管理此项目需求的权限。";
-    if (error.status === 404) return "项目或需求文档不存在，或你没有访问权限。";
-    if (error.status === 409) return error.message || "当前操作与已有数据冲突，请刷新后重试。";
-    if (error.status === 422) return error.message || "提交内容不符合要求，请检查输入。";
+    if (error.status === 401) {
+      return "登录状态已失效，请重新登录。";
+    }
+    if (error.status === 403) {
+      return "当前账号没有管理此项目需求的权限。";
+    }
+    if (error.status === 404) {
+      return "项目或需求文档不存在，或你没有访问权限。";
+    }
+    if (error.status === 409) {
+      return error.message || "当前操作与已有数据冲突，请刷新后重试。";
+    }
+    if (error.status === 422) {
+      return error.message || "提交内容不符合要求，请检查输入。";
+    }
   }
   return error instanceof Error ? error.message : "请求失败，请稍后重试。";
 }
@@ -29,7 +39,11 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
-function RequirementStatus({ status }: { status: RequirementDocument["status"] }) {
+function RequirementStatus({
+  status,
+}: {
+  status: RequirementDocument["status"];
+}) {
   return (
     <span className={`project-status ${status}`}>
       {status === "active" ? "进行中" : "已归档"}
@@ -174,19 +188,28 @@ export function RequirementsPage() {
       ) : null}
 
       {organizationId && projectsQuery.isPending ? (
-        <div className="project-panel" role="status">正在加载项目…</div>
+        <div className="project-panel" role="status">
+          正在加载项目…
+        </div>
       ) : null}
       {organizationId && projectsQuery.isError ? (
         <div className="project-panel error-state" role="alert">
           <h2>项目加载失败</h2>
           <p>{errorMessage(projectsQuery.error)}</p>
-          <button type="button" className="secondary-button" onClick={() => void projectsQuery.refetch()}>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => void projectsQuery.refetch()}
+          >
             重试
           </button>
         </div>
       ) : null}
 
-      {organizationId && !projectsQuery.isPending && !projectsQuery.isError && projects.length === 0 ? (
+      {organizationId &&
+      !projectsQuery.isPending &&
+      !projectsQuery.isError &&
+      projects.length === 0 ? (
         <div className="project-panel empty-state">
           <h2>暂无可用项目</h2>
           <p>请先创建一个进行中的项目，再管理需求文档。</p>
@@ -236,13 +259,23 @@ export function RequirementsPage() {
             />
           </label>
           {createDocumentMutation.isError ? (
-            <p className="form-error" role="alert">{errorMessage(createDocumentMutation.error)}</p>
+            <p className="form-error" role="alert">
+              {errorMessage(createDocumentMutation.error)}
+            </p>
           ) : null}
           <div className="form-actions">
-            <button type="button" className="secondary-button" onClick={() => setShowCreate(false)}>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setShowCreate(false)}
+            >
               取消
             </button>
-            <button type="submit" className="primary-button" disabled={createDocumentMutation.isPending || !title.trim()}>
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={createDocumentMutation.isPending || !title.trim()}
+            >
               {createDocumentMutation.isPending ? "正在创建…" : "创建文档"}
             </button>
           </div>
@@ -250,23 +283,36 @@ export function RequirementsPage() {
       ) : null}
 
       {projectId && documentsQuery.isPending ? (
-        <div className="project-panel" role="status">正在加载需求文档…</div>
+        <div className="project-panel" role="status">
+          正在加载需求文档…
+        </div>
       ) : null}
       {projectId && documentsQuery.isError ? (
         <div className="project-panel error-state" role="alert">
           <h2>需求文档加载失败</h2>
           <p>{errorMessage(documentsQuery.error)}</p>
-          <button type="button" className="secondary-button" onClick={() => void documentsQuery.refetch()}>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => void documentsQuery.refetch()}
+          >
             重试
           </button>
         </div>
       ) : null}
 
-      {projectId && !documentsQuery.isPending && !documentsQuery.isError && documents.length === 0 ? (
+      {projectId &&
+      !documentsQuery.isPending &&
+      !documentsQuery.isError &&
+      documents.length === 0 ? (
         <div className="project-panel empty-state">
           <h2>这个项目还没有需求文档</h2>
           <p>创建文档后，可以持续追加需求内容版本。</p>
-          <button type="button" className="primary-button" onClick={() => setShowCreate(true)}>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => setShowCreate(true)}
+          >
             创建第一个需求文档
           </button>
         </div>
@@ -308,27 +354,44 @@ export function RequirementsPage() {
               <p>每次提交都会生成新版本，历史内容不会被覆盖。</p>
             </div>
           </div>
-          {versionsQuery.isPending ? <p role="status">正在加载版本…</p> : null}
+          {versionsQuery.isPending ? (
+            <p role="status">正在加载版本…</p>
+          ) : null}
           {versionsQuery.isError ? (
             <div role="alert" className="error-state">
               <p>{errorMessage(versionsQuery.error)}</p>
-              <button type="button" className="secondary-button" onClick={() => void versionsQuery.refetch()}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => void versionsQuery.refetch()}
+              >
                 重试
               </button>
             </div>
           ) : null}
-          {!versionsQuery.isPending && !versionsQuery.isError && (versionsQuery.data?.data.length ?? 0) === 0 ? (
+          {!versionsQuery.isPending &&
+          !versionsQuery.isError &&
+          (versionsQuery.data?.data.length ?? 0) === 0 ? (
             <p className="empty-state">尚无内容版本，请添加第一个版本。</p>
           ) : null}
           {(versionsQuery.data?.data ?? []).map((version) => (
             <article className="project-row" key={version.id}>
               <div>
                 <strong>版本 {version.version_no}</strong>
-                <p>{version.original_filename || "手动录入"} · {formatDate(version.created_at)}</p>
+                <p>
+                  {version.original_filename || "手动录入"} ·{" "}
+                  {formatDate(version.created_at)}
+                </p>
                 <small>SHA-256：{version.content_sha256}</small>
               </div>
-              <span className={`project-status ${version.parse_status === "succeeded" ? "active" : "archived"}`}>
-                {version.parse_status === "succeeded" ? "内容已保存" : version.parse_status}
+              <span
+                className={`project-status ${
+                  version.parse_status === "succeeded" ? "active" : "archived"
+                }`}
+              >
+                {version.parse_status === "succeeded"
+                  ? "内容已保存"
+                  : version.parse_status}
               </span>
             </article>
           ))}
@@ -354,11 +417,21 @@ export function RequirementsPage() {
               />
             </label>
             {createVersionMutation.isError ? (
-              <p className="form-error" role="alert">{errorMessage(createVersionMutation.error)}</p>
+              <p className="form-error" role="alert">
+                {errorMessage(createVersionMutation.error)}
+              </p>
             ) : null}
             <div className="form-actions">
-              <button type="submit" className="primary-button" disabled={createVersionMutation.isPending || !versionText.trim()}>
-                {createVersionMutation.isPending ? "正在保存…" : "保存为新版本"}
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={
+                  createVersionMutation.isPending || !versionText.trim()
+                }
+              >
+                {createVersionMutation.isPending
+                  ? "正在保存…"
+                  : "保存为新版本"}
               </button>
             </div>
           </form>
