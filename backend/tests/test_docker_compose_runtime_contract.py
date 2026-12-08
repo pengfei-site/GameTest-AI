@@ -79,6 +79,7 @@ def test_test_runtime_entry_is_independent_and_reports_real_acceptance_status() 
         )[0]
     )
     assert '"gametest_ai_test"' in script
+    assert '"gametest-ai-local-e2e-pgdata"' in script
     assert '"gametest_test"' in script
     assert '"tests/test_worker_docker_recovery.py"' in script
     assert '"tests/test_worker_docker_soak.py"' in script
