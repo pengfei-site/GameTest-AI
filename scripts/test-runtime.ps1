@@ -94,7 +94,9 @@ async def main():
         await conn.close()
 asyncio.run(main())
 '@
-    $output = & $python -c $code
+    # Feed the multiline script through stdin. PowerShell 5.1's native argument
+    # quoting can strip quotes from a multiline -c argument on Windows.
+    $output = $code | & $python -
     if ($LASTEXITCODE -ne 0) { throw "Test DB identity query failed." }
     $m = (($output | Select-Object -Last 1) | ConvertFrom-Json)
     if ($m.database -ne "gametest_ai_test" -or $m.username -ne "gametest_test") { throw "Expected gametest_test@gametest_ai_test." }
