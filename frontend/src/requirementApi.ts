@@ -29,6 +29,8 @@ export type RequirementVersionInput = {
   extracted_text: string;
   original_filename?: string | null;
   content_type?: string | null;
+  parser_name?: string | null;
+  parser_version?: string | null;
   parse_metadata?: Record<string, unknown>;
 };
 
