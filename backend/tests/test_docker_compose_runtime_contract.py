@@ -1,0 +1,38 @@
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_compose_runtime_keeps_existing_project_and_postgres_volume() -> None:
+    compose = (REPO_ROOT / "docker-compose.local-e2e.yml").read_text(encoding="utf-8")
+    assert "name: gametest-ai-local-e2e" in compose
+    assert "name: gametest-ai-local-e2e-pgdata" in compose
+    assert "local_e2e_pgdata:/var/lib/postgresql/data" in compose
+    assert '127.0.0.1:8000:8000' in compose
+    assert '127.0.0.1:${LOCAL_E2E_POSTGRES_PORT:-55432}:5432' in compose
+
+
+def test_api_and_worker_use_one_explicit_runtime_configuration() -> None:
+    compose = (REPO_ROOT / "docker-compose.local-e2e.yml").read_text(encoding="utf-8")
+    assert '  api:\n    profiles: ["runtime"]' in compose
+    assert '  worker:\n    profiles: ["runtime"]' in compose
+    assert "APP_RUNTIME_DATABASE_URL" in compose
+    assert "FILE_STORAGE_LOCAL_ROOT: /app/var/files" in compose
+    assert "DEEPSEEK_API_KEY" not in compose
+    api_environment = compose.split("  api:", 1)[1].split("  worker:", 1)[0]
+    assert "LOCAL_E2E_ADMIN_PASSWORD" not in api_environment
+    assert "APP_DB_ADMIN_PASSWORD" not in api_environment
+
+
+def test_environment_switch_never_removes_or_recreates_database_volume() -> None:
+    script = (REPO_ROOT / "scripts" / "switch-environment.ps1").read_text(encoding="utf-8")
+    assert "gametest-ai-local-e2e-pgdata" in script
+    assert "down -v" not in script
+    assert "volume rm" not in script
+    assert "docker volume prune" not in script
+    assert "APP_RUNTIME_DATABASE_URL" in script
+    assert "APP_MIGRATION_DATABASE_URL" in script
+    assert "DATABASE_PREFLIGHT_PASS" in (
+        REPO_ROOT / "backend" / "scripts" / "docker" / "preflight-database.sh"
+    ).read_text(encoding="utf-8")
