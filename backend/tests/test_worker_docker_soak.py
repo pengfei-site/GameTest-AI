@@ -158,7 +158,6 @@ def _start_worker(
 ) -> None:
     cpu_limit = os.getenv("AI_WORKER_DOCKER_SOAK_CPU_LIMIT", "0.75")
     memory_limit = os.getenv("AI_WORKER_DOCKER_SOAK_MEMORY_LIMIT", "512m")
-    pressure_memory_mb = int(os.getenv("AI_WORKER_DOCKER_SOAK_PRESSURE_MEMORY_MB", "320"))
     _docker(
         "run",
         "-d",
@@ -532,6 +531,40 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                             auth_secret=auth_secret,
                             encoded_key=encoded_key,
                         )
+                        replacement_listener_name = (
+                            "gametest-ai-listener-"
+                            + hashlib.sha256(worker_id.encode("utf-8")).hexdigest()[:16]
+                        )
+                        replacement_deadline = time.monotonic() + 60
+                        while time.monotonic() < replacement_deadline:
+                            async with factory() as session:
+                                replacement_active = await session.scalar(
+                                    select(AIWorkerHeartbeat.id).where(
+                                        AIWorkerHeartbeat.worker_id == worker_id,
+                                        AIWorkerHeartbeat.status == "active",
+                                    )
+                                )
+                                replacement_listener = int(
+                                    await session.scalar(
+                                        text(
+                                            "SELECT count(*) FROM pg_stat_activity "
+                                            "WHERE application_name = :name "
+                                            "AND datname = current_database()"
+                                        ),
+                                        {"name": replacement_listener_name},
+                                    )
+                                    or 0
+                                )
+                            if replacement_active is not None and replacement_listener >= 1:
+                                break
+                            await asyncio.sleep(0.5)
+                        if replacement_active is None or replacement_listener < 1:
+                            pytest.fail(
+                                f"Replacement Worker {worker_id} did not become ready; "
+                                f"running={_container_running(container_name)}\\n"
+                                f"{_container_logs(container_name)}"
+                            )
+                        _apply_worker_pressure(container_name)
                     crash_replacement_started = True
 
             if now >= next_stats_at:
