@@ -5,7 +5,7 @@ import hashlib
 import logging
 import os
 import signal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.ai_platform.execution import RequirementAnalysisTaskExecutor
 from app.ai_platform.secrets import create_secret_store
@@ -52,6 +52,8 @@ async def run_worker_process() -> None:
         executor = RequirementAnalysisTaskExecutor(session_factory, secret_store)
         test_point_executor = TestPointTaskExecutor(session_factory, secret_store)
         test_case_executor = TestCaseTaskExecutor(session_factory, secret_store)
+        targeted_task_id = os.getenv("AI_WORKER_TASK_ID")
+        task_id_filter = UUID(targeted_task_id) if targeted_task_id else None
         runtime = AITaskRuntime(
             worker,
             executor,
@@ -59,6 +61,7 @@ async def run_worker_process() -> None:
             poll_interval_seconds=settings.ai_worker_poll_interval_seconds,
             heartbeat_interval_seconds=settings.ai_worker_heartbeat_interval_seconds,
             task_type="requirement_analysis",
+            task_id=task_id_filter,
         )
         test_point_runtime = AITaskRuntime(
             worker,
