@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | Dev API / Worker | `backend/.env.dev.example` | `backend/.env.dev` | 启动脚本显式设置 `APP_SETTINGS_FILE=.env.dev` | `gametest_ai` / `gametest_dev` |
 | Local Provider E2E | `.env.local-e2e.example` | 根目录 `.env.local-e2e` | Compose `--env-file`；宿主机 E2E 脚本读取 | `gametest_ai_e2e` / `gametest_e2e` |
-| Frontend / Vite | `frontend/.env.example` | `frontend/.env.local`（可选） | Vite 自动加载 | 仅浏览器公开变量，例如 `VITE_API_BASE_URL`、`VITE_API_PROXY_TARGET`；禁止放密钥 |
+| Frontend / Vite | `frontend/.env.example` | `frontend/.env.local`（可选） | Vite 按 mode 加载 | `VITE_API_BASE_URL`；代理目标按 mode 读取 `VITE_API_PROXY_TARGET_DEV` / `VITE_API_PROXY_TARGET_E2E`，禁止使用通用代理变量；不得放服务端密钥 |
 | Legacy V1（归档） | `legacy-v1/.env.example` | 默认不创建；仅在明确运行旧版时使用 `legacy-v1/.env` | 旧版 `legacy-v1/config/settings.py` 显式加载 | 旧版 DeepSeek 配置；与 V2 Dev / E2E 完全无关 |
 | Test / pytest | 无模板、无私有 env 文件 | 当前 PowerShell 进程变量 / CI 注入 | 显式设置 `TEST_DATABASE_URL` | 专用 `*_test` 数据库 |
 
@@ -82,7 +82,20 @@ $env:AUTH_JWT_SECRET = "local-test-only-random-secret"
 
 不要把 `TEST_DATABASE_URL` 指向 `gametest_ai` 或 `gametest_ai_e2e`。CI 变量由 `.github/workflows/backend-ci.yml` 注入，不需要本机 env 文件。
 
-## 5. 加载规则与优先级
+## 5. Frontend：代理目标必须按 Vite mode 隔离
+
+Frontend 只有一个 Vite 开发服务器。API 代理目标由 Vite mode 决定，不通过切换或覆盖通用 `VITE_API_PROXY_TARGET` 决定：
+
+| Vite mode | 专用变量 | 默认代理目标 |
+|---|---|---|
+| `development`（默认） | `VITE_API_PROXY_TARGET_DEV` | `http://127.0.0.1:8000`（Dev API） |
+| `e2e` | `VITE_API_PROXY_TARGET_E2E` | `http://127.0.0.1:18000`（E2E API） |
+
+`VITE_API_BASE_URL=/api/v1` 只定义浏览器请求路径，不决定后端环境。不要在 `frontend/.env.local` 设置通用的 `VITE_API_PROXY_TARGET`；旧值即使仍存在，也不再被 Vite 配置读取。所有 `VITE_*` 值都会暴露给浏览器，禁止放入数据库连接串、密码、JWT 私钥或 Provider API Key。
+
+本阶段只确立配置规则和安全默认值；一键切换脚本将在环境配置治理验收后单独实现。
+
+## 6. 加载规则与优先级
 
 - `APP_SETTINGS_FILE` 是应用 Settings 环境文件的显式选择器。
 - 未设置 `APP_SETTINGS_FILE` 时，Settings 不再自动读取任何名为 `.env` 的文件；只读取当前进程环境变量和代码默认值。
@@ -90,7 +103,7 @@ $env:AUTH_JWT_SECRET = "local-test-only-random-secret"
 - Docker Compose 不会自动猜测 `.env.local-e2e`；必须始终使用 `--env-file .env.local-e2e`。
 - 不要设置全局、永久的 `APP_SETTINGS_FILE`。只由 Dev 启动脚本在进程内临时设置。
 
-## 6. 安全与旧文件迁移
+## 7. 安全与旧文件迁移
 
 Git 忽略规则默认忽略所有 `.env` 和 `.env.*` 文件，仅放行以下四份已登记模板：
 - `backend/.env.dev.example`
@@ -115,11 +128,12 @@ Get-ChildItem -Force -File -Path . , .\backend -Filter ".env*" |
 
 不要将任何真实 env 文件上传 GitHub、粘贴到聊天或写入文档。若曾提交真实密钥，应按泄漏处理并轮换，而不是仅删除文件。
 
-## 7. 当前规范
+## 8. 当前规范
 
 - [x] Dev 私有配置模板与启动脚本使用显式选择器。
 - [x] E2E Compose 使用根目录私有文件和显式 `--env-file`。
 - [x] Frontend 只使用 Vite 公开变量，不承载服务端密钥。
+- [x] Frontend Dev / E2E 代理目标按 Vite mode 独立选择，不再读取通用 `VITE_API_PROXY_TARGET`。
 - [x] Legacy V1 环境模板明确标记为归档用途，不与 V2 配置混用。
 - [x] Test 使用独立 `TEST_DATABASE_URL`，不创建额外 env 文件。
 - [x] 移除过时的通用 `backend/.env.example`。
