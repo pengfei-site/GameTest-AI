@@ -58,8 +58,10 @@ def _run_docker(*args: str, timeout: int = 60) -> subprocess.CompletedProcess[st
         timeout=timeout,
     )
 
+
 def _docker_network() -> str:
     return os.getenv("AI_WORKER_DOCKER_NETWORK", "host").strip()
+
 
 def _docker_network_args() -> list[str]:
     network = _docker_network()
@@ -70,11 +72,14 @@ def _docker_network_args() -> list[str]:
         args.extend(["--add-host", "host.docker.internal:host-gateway"])
     return args
 
+
 def _container_database_url(host_database_url: str) -> str:
     return os.getenv("AI_WORKER_DOCKER_DATABASE_URL", host_database_url)
 
+
 def _provider_host() -> str:
     return "127.0.0.1" if _docker_network() == "host" else "host.docker.internal"
+
 
 def _worker_env(
     *,
