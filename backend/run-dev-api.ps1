@@ -31,6 +31,9 @@ $settingsVariableNames = @(
     "AI_METRICS_TOKEN"
 )
 $previousSettingsVariables = @{}
+foreach ($name in $settingsVariableNames) {
+    $previousSettingsVariables[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
+}
 
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -46,7 +49,6 @@ try {
     # file. Remove inherited backend settings for this child process so a stale
     # PowerShell variable cannot silently redirect Dev to Test or E2E.
     foreach ($name in $settingsVariableNames) {
-        $previousSettingsVariables[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
         [Environment]::SetEnvironmentVariable($name, $null, "Process")
     }
 
