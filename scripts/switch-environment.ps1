@@ -221,17 +221,48 @@ try {
     }
     if (-not $apiReady) { throw "API did not become ready at http://127.0.0.1:8000/health/ready." }
 
-    $safeWorkerId = $workerId.Replace("'", "''")
-    $heartbeatSql = "SELECT count(*) FROM public.ai_worker_heartbeats WHERE worker_id='$safeWorkerId' AND status='active' AND stopped_at IS NULL AND last_seen_at > now() - interval '90 seconds';"
-    $heartbeatCommand = 'PGPASSWORD="$LOCAL_E2E_ADMIN_PASSWORD" psql -X -w -U gametest_admin -d ' + $database + ' -Atc "' + $heartbeatSql + '"'
+    # Verify the heartbeat through the Worker container's configured Runtime DB connection.
+    # This avoids PowerShell 5.1 native-output capture quirks observed with psql -Atc.
+    $heartbeatPython = @'
+import asyncio
+import os
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+async def main():
+    engine = create_async_engine(os.environ["DATABASE_URL"])
+    try:
+        async with engine.connect() as connection:
+            count = (await connection.execute(text("""
+                SELECT count(*)
+                FROM public.ai_worker_heartbeats
+                WHERE worker_id = :worker_id
+                  AND status = 'active'
+                  AND stopped_at IS NULL
+                  AND last_seen_at > now() - interval '90 seconds'
+            """), {"worker_id": os.environ["AI_WORKER_ID"]})).scalar_one()
+            print(f"WORKER_HEARTBEAT_COUNT:{count}", flush=True)
+    finally:
+        await engine.dispose()
+
+asyncio.run(main())
+'@
     $heartbeatReady = $false
+    $heartbeatOutput = @()
     for ($attempt = 0; $attempt -lt 45; $attempt++) {
-        $heartbeatArgs = $composeArguments + @("exec", "-T", "postgres", "sh", "-c", $heartbeatCommand)
-        $count = (& docker @heartbeatArgs 2>$null)
-        if ($LASTEXITCODE -eq 0 -and "$count".Trim() -eq "1") { $heartbeatReady = $true; break }
+        $heartbeatArgs = $composeArguments + @("exec", "-T", "worker", "python", "-")
+        $heartbeatOutput = @($heartbeatPython | & docker @heartbeatArgs 2>&1)
+        $heartbeatExitCode = $LASTEXITCODE
+        if ($heartbeatExitCode -eq 0 -and ($heartbeatOutput -join "`n") -match 'WORKER_HEARTBEAT_COUNT:1') {
+            $heartbeatReady = $true
+            break
+        }
         Start-Sleep -Seconds 2
     }
-    if (-not $heartbeatReady) { throw "Worker did not publish a fresh active heartbeat for '$workerId'." }
+    if (-not $heartbeatReady) {
+        $diagnostic = ($heartbeatOutput -join " | ").Trim()
+        throw "Worker heartbeat verification failed for '$workerId' (exit=$heartbeatExitCode). Output: $diagnostic"
+    }
 
     Write-Host ""
     Write-Host "Environment '$Environment' is active."
@@ -241,10 +272,16 @@ try {
     Write-Host "PostgreSQL volume preserved: gametest-ai-local-e2e-pgdata"
 }
 catch {
-    Write-Error $_
+    # Write-Error is terminating under $ErrorActionPreference = Stop and would skip cleanup.
+    [Console]::Error.WriteLine("Environment switch failed: {0}", $_.Exception.Message)
     # Do not leave a partially switched runtime consuming work. Never touch the DB volume.
     if ($composeArguments.Count -gt 0) {
-        try { Invoke-Compose ($composeArguments + @("--profile", "runtime", "stop", "api", "worker")) "Cleanup stop failed." } catch { }
+        try {
+            Invoke-Compose ($composeArguments + @("--profile", "runtime", "stop", "api", "worker")) "Cleanup stop failed."
+        }
+        catch {
+            [Console]::Error.WriteLine("Cleanup warning: {0}", $_.Exception.Message)
+        }
     }
     exit 1
 }
