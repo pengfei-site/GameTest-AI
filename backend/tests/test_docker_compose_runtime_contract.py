@@ -6,7 +6,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 def test_compose_runtime_uses_neutral_project_and_preserves_postgres_volume() -> None:
     compose = (REPO_ROOT / "docker-compose.local-e2e.yml").read_text(encoding="utf-8")
     assert "name: gametest-ai-local" in compose
-    assert "name: gametest-ai-local-e2e" not in compose
+    assert compose.splitlines()[0] == "name: gametest-ai-local"
     assert "name: gametest-ai-local-e2e-pgdata" in compose  # existing data volume is immutable
     assert "    external: true" in compose
     assert "local_e2e_pgdata:/var/lib/postgresql/data" in compose
