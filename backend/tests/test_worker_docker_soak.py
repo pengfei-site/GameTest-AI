@@ -497,10 +497,7 @@ async def test_multi_process_multi_container_worker_soak() -> None:
                 crash_hold_enabled.set()
                 crash_release.clear()
                 hold_deadline = time.monotonic() + 30
-                while (
-                    not blocked_provider_event.is_set()
-                    and time.monotonic() < hold_deadline
-                ):
+                while not blocked_provider_event.is_set() and time.monotonic() < hold_deadline:
                     await asyncio.sleep(0.05)
                 if not blocked_provider_event.is_set():
                     crash_release.set()
