@@ -34,7 +34,7 @@ notepad backend/.env.dev
 .\backend\run-worker.ps1 -Environment dev
 ```
 
-Dev 的 `DATABASE_URL` 必须使用 `gametest_dev` 连接 `gametest_ai`；不得使用 Migrator、Owner 或 E2E 凭据，不要设置 `DATABASE_MIGRATION_ROLE`。API 与 Worker 必须共享同一个稳定的 `AI_SECRET_ENCRYPTION_KEY)，不要与 E2E 共用。
+Dev 的 `DATABASE_URL` 必须使用 `gametest_dev` 连接 `gametest_ai`；不得使用 Migrator、Owner 或 E2E 凭据，不要设置 `DATABASE_MIGRATION_ROLE`。API 与 Worker 必须共享同一个稳定的 `AI_SECRET_ENCRYPTION_KEY`，不要与 E2E 共用。
 
 ## 3. E2E
 
