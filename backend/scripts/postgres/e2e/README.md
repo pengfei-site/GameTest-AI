@@ -28,7 +28,7 @@
 ### 执行前置条件
 
 1. 先查看当前 Compose 服务：`docker compose -f docker-compose.local-e2e.yml ps`。
-2. 本地 Compose 的 API / Worker 是持续连接方。执行 `docker compose --env-file .env.local-e2e -f docker-compose.local-e2e.yml stop api worker` 有序停止二者；保留 `postgres` 容器运行。另行停止任何手动测试进程 / 外部写入方。不要停止 PostgreSQL，不要使用 `down -v`。
+2. 统一 Compose 的 API / Worker 是持续连接方。执行 `scripts/switch-environment.ps1 -Environment e2e -StopOnly` 有序停止二者；保留 `postgres` 容器运行。另行停止任何手动测试进程 / 外部写入方。不要停止 PostgreSQL，不要使用 `down -v`。
 3. 确认没有其他 E2E 客户端连接。备份脚本会通过 `pg_stat_activity` 强制检查；任何 idle client session 也会阻止备份。
 4. 仅在已完成停写后执行：
 
@@ -87,6 +87,8 @@ CI 的 `postgres-e2e-role-isolation.yml` 现在也会在隔离 PostgreSQL 16.16 
 - 本脚本完成只读盘点，不等同于应用运行态验收 PASS。只有审阅输出并确认所有 Gate 后，才讨论是否恢复 API / Worker。
 
 ## API / Worker 受控恢复后的运行态复核（2026-12-08）
+
+> **历史记录说明：**本节以下记录的是 2026-12-08 当时旧 Compose 运行形态下的恢复过程和命令，保留作历史证据，不再作为当前启动操作手册。当前 Dev / E2E 统一使用 `scripts/switch-environment.ps1 -Environment dev|e2e`；该脚本负责迁移、ACL、API Ready 与 Worker heartbeat 检查。不要直接执行本节历史的 `docker compose up api/worker` 命令。
 
 恢复服务前先只读检查 Outbox / Task / Attempt，确认没有待消费 Task 或活动 lease。历史 `dispatched` Outbox 即使 `next_attempt_at` 已到期，也不属于 Dispatcher 的领取集合；不要手工改写该记录。
 
