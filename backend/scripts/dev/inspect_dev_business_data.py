@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 
@@ -15,7 +16,25 @@ from app.infrastructure.db.session import create_engine  # noqa: E402
 
 
 async def main() -> int:
-    settings = get_settings()
+    env_file = BACKEND_ROOT / ".env.dev"
+    if not env_file.is_file():
+        print("DEV_DATA_CHECK_FAIL: Missing backend/.env.dev")
+        return 1
+    if os.environ.get("DATABASE_URL"):
+        print(
+            "DEV_DATA_CHECK_FAIL: Process-level DATABASE_URL overrides backend/.env.dev; "
+            "temporarily clear it and rerun"
+        )
+        return 1
+
+    # This script may be launched from the repository root or another working directory.
+    # Select the private Dev environment explicitly; never add an implicit global .env fallback.
+    os.environ["APP_SETTINGS_FILE"] = str(env_file)
+    try:
+        settings = get_settings()
+    except Exception as exc:
+        print(f"DEV_DATA_CHECK_FAIL: Settings configuration error ({type(exc).__name__})")
+        return 1
     if settings.database_migration_role is not None:
         print("DEV_DATA_CHECK_FAIL: Runtime config must not set DATABASE_MIGRATION_ROLE")
         return 1
