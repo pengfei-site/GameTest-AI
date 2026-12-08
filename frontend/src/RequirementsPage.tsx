@@ -139,7 +139,12 @@ export function RequirementsPage() {
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
-        queryKey: ["requirement-versions", organizationId, projectId, documentId],
+        queryKey: [
+          "requirement-versions",
+          organizationId,
+          projectId,
+          documentId,
+        ],
       });
       setVersionText("");
       setFilename("");
@@ -354,9 +359,7 @@ export function RequirementsPage() {
               <p>每次提交都会生成新版本，历史内容不会被覆盖。</p>
             </div>
           </div>
-          {versionsQuery.isPending ? (
-            <p role="status">正在加载版本…</p>
-          ) : null}
+          {versionsQuery.isPending ? <p role="status">正在加载版本…</p> : null}
           {versionsQuery.isError ? (
             <div role="alert" className="error-state">
               <p>{errorMessage(versionsQuery.error)}</p>
@@ -429,9 +432,7 @@ export function RequirementsPage() {
                   createVersionMutation.isPending || !versionText.trim()
                 }
               >
-                {createVersionMutation.isPending
-                  ? "正在保存…"
-                  : "保存为新版本"}
+                {createVersionMutation.isPending ? "正在保存…" : "保存为新版本"}
               </button>
             </div>
           </form>
