@@ -112,6 +112,30 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             )
             assert version.version_no == 1
             version_id = version.id
+
+            async def append_concurrent_version(suffix: str) -> int:
+                async with factory() as concurrent_session:
+                    appended = await RequirementService(concurrent_session).create_version(
+                        organization_id,
+                        project_id,
+                        document.id,
+                        user_id,
+                        extracted_text=f"Concurrent requirement revision {suffix}.",
+                        stored_file_id=None,
+                        original_filename=f"concurrent-{suffix}.txt",
+                        content_type="text/plain",
+                        parser_name="plain",
+                        parser_version="1",
+                        parse_metadata={},
+                    )
+                    return appended.version_no
+
+            concurrent_version_numbers = await asyncio.gather(
+                append_concurrent_version("A"),
+                append_concurrent_version("B"),
+            )
+            assert sorted(concurrent_version_numbers) == [2, 3]
+
             result = {"summary": "Refund flow"}
             questions = [
                 {"question_key": "Q-01", "question_text": "Can a refund be submitted twice?"}
