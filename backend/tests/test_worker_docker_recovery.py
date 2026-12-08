@@ -58,6 +58,23 @@ def _run_docker(*args: str, timeout: int = 60) -> subprocess.CompletedProcess[st
         timeout=timeout,
     )
 
+def _docker_network() -> str:
+    return os.getenv("AI_WORKER_DOCKER_NETWORK", "host").strip()
+
+def _docker_network_args() -> list[str]:
+    network = _docker_network()
+    if not network:
+        raise RuntimeError("AI_WORKER_DOCKER_NETWORK must not be empty")
+    args = ["--network", network]
+    if network != "host":
+        args.extend(["--add-host", "host.docker.internal:host-gateway"])
+    return args
+
+def _container_database_url(host_database_url: str) -> str:
+    return os.getenv("AI_WORKER_DOCKER_DATABASE_URL", host_database_url)
+
+def _provider_host() -> str:
+    return "127.0.0.1" if _docker_network() == "host" else "host.docker.internal"
 
 def _worker_env(
     *,
@@ -157,6 +174,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
 
     settings = _settings()
     database_url = settings.database_url.get_secret_value()
+    container_database_url = _container_database_url(database_url)
     auth_secret = settings.auth_jwt_secret.get_secret_value()
     key = os.urandom(32)
     encoded_key = base64.b64encode(key).decode("ascii")
@@ -206,7 +224,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
     server.daemon_threads = True
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
     server_thread.start()
-    provider_url = f"http://127.0.0.1:{server.server_port}/v1"
+    provider_url = f"http://{_provider_host()}:{server.server_port}/v1"
 
     engine = create_engine(settings)
     factory = create_session_factory(engine)
@@ -283,7 +301,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             "requirement_text": "The worker must recover after its container is killed.",
         }
         common_env = _worker_env(
-            database_url=database_url,
+            database_url=container_database_url,
             auth_secret=auth_secret,
             encoded_key=encoded_key,
             worker_id=worker_id,
@@ -295,8 +313,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             "-d",
             "--name",
             first_container,
-            "--network",
-            "host",
+            *_docker_network_args(),
             *common_env,
             image,
             "python",
@@ -477,8 +494,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             "-d",
             "--name",
             restarted_container,
-            "--network",
-            "host",
+            *_docker_network_args(),
             *restart_env,
             image,
             "python",
