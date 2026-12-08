@@ -2,39 +2,29 @@ name: PostgreSQL 16.16 E2E Role Isolation Drill
 
 on:
   push:
-    branches: [feat/g8-slice-03-project-management, refactor/v2.0.0-architecture]
-    paths:
+    branches: [refactor/v2.0.0-architecture]
+    paths: &role_isolation_paths
       - ".github/workflows/postgres-e2e-role-isolation.yml"
       - "backend/alembic/**"
+      - "backend/app/core/config.py"
       - "backend/scripts/postgres/e2e/**"
       - "backend/scripts/postgres/dev/**"
       - "backend/scripts/docker/**"
       - "backend/tests/test_docker_compose_runtime_contract.py"
       - "scripts/switch-environment.ps1"
-      - "backend/.env.dev.example"
-      - "docs/deployment/local-windows-postgresql-docker-setup.md"
-      - "backend/pyproject.toml"
-      - "backend/uv.lock"
       - "scripts/local_provider_e2e.py"
       - "docker-compose.local-e2e.yml"
       - ".env.local-e2e.example"
+      - "backend/.env.dev.example"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - "docs/deployment/local-windows-postgresql-docker-setup.md"
       - "docs/deployment/environment-files.md"
       - "docs/deployment/PR-05-local-provider-e2e.md"
 
   pull_request:
     branches: [refactor/v2.0.0-architecture]
-    paths:
-      - ".github/workflows/postgres-e2e-role-isolation.yml"
-      - "backend/alembic/**"
-      - "backend/scripts/postgres/e2e/**"
-      - "backend/app/core/config.py"
-      - "scripts/local_provider_e2e.py"
-      - "docker-compose.local-e2e.yml"
-      - ".env.local-e2e.example"
-      - "docs/deployment/environment-files.md"
-      - "docs/deployment/PR-05-local-provider-e2e.md"
-      - "backend/pyproject.toml"
-      - "backend/uv.lock"
+    paths: *role_isolation_paths
 
 permissions:
   contents: read
