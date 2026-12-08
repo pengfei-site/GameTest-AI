@@ -20,11 +20,18 @@ try {
     if ($Environment -eq "dev") {
         $settingsPath = Join-Path $backendRoot ".env.dev"
         if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) { throw "Missing backend/.env.dev." }
+        $v = Read-EnvFile $settingsPath
+        if (-not $v["DATABASE_URL"] -or $v["DATABASE_URL"] -notmatch "^postgresql\+asyncpg://gametest_dev:.+@[^/]+/gametest_ai(?:\?|$)") {
+            throw "Dev DATABASE_URL must use gametest_dev against gametest_ai."
+        }
     } else {
         $settingsPath = Join-Path $repoRoot ".env.local-e2e"
         if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) { throw "Missing root .env.local-e2e." }
         $v = Read-EnvFile $settingsPath
         foreach ($key in @("LOCAL_E2E_POSTGRES_DB","LOCAL_E2E_POSTGRES_USER","LOCAL_E2E_POSTGRES_PASSWORD")) { if (-not $v[$key]) { throw "Missing $key in .env.local-e2e." } }
+        if ($v["LOCAL_E2E_POSTGRES_DB"] -ne "gametest_ai_e2e" -or $v["LOCAL_E2E_POSTGRES_USER"] -ne "gametest_e2e") {
+            throw "E2E runtime must connect only as gametest_e2e to gametest_ai_e2e."
+        }
         $port = if ($v["LOCAL_E2E_POSTGRES_PORT"]) { $v["LOCAL_E2E_POSTGRES_PORT"] } else { "55432" }
         $u = [Uri]::EscapeDataString($v["LOCAL_E2E_POSTGRES_USER"])
         $p = [Uri]::EscapeDataString($v["LOCAL_E2E_POSTGRES_PASSWORD"])
