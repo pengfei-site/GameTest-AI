@@ -369,7 +369,41 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
             if original_listener_pid is not None:
                 break
             await asyncio.sleep(0.1)
-        assert original_listener_pid is not None
+        if original_listener_pid is None:
+            container_state = subprocess.run(
+                [
+                    "docker",
+                    "inspect",
+                    "--format",
+                    "{{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}",
+                    first_container,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            container_logs = subprocess.run(
+                ["docker", "logs", "--tail", "200", first_container],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            network_state = subprocess.run(
+                ["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}", first_container],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            pytest.fail(
+                "Worker Notification Listener did not register within 10 seconds. "
+                "This check runs before the optional pg_terminate_backend subcheck. "
+                f"container_state={container_state.stdout} {container_state.stderr}; "
+                f"network={network_state.stdout} {network_state.stderr}; "
+                f"worker_logs={container_logs.stdout} {container_logs.stderr}"
+            )
 
         if os.getenv("AI_WORKER_DOCKER_TEST_CAN_TERMINATE_BACKENDS") == "1":
             async with factory() as session:
