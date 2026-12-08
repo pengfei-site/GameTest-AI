@@ -114,21 +114,16 @@ def wait_for_task(api: API, project_id: str, task_id: str, timeout: int) -> dict
     raise RuntimeError(f"AI Task did not reach a terminal state within {timeout}s (last={last_status})")
 
 
-def check_worker_logs(compose_file: Path, env_file: Path, api_key: str) -> None:
-    command = [
-        "docker", "compose", "--env-file", str(env_file),
-        "-f", str(compose_file), "logs", "--no-color", "api", "worker",
-    ]
-    try:
-        result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=30)
-    except (OSError, subprocess.TimeoutExpired):
-        raise RuntimeError("Could not inspect local API/Worker logs for secret leakage") from None
-    if result.returncode != 0:
-        raise RuntimeError("Could not inspect local API/Worker logs for secret leakage")
-    combined = result.stdout + result.stderr
+def check_worker_logs(api_key: str) -> None:
+    log_dir = ROOT / "backend" / "var" / "logs"
+    log_files = [log_dir / "local-e2e-api.log", log_dir / "local-e2e-worker.log"]
+    missing = [path.name for path in log_files if not path.is_file()]
+    if missing:
+        raise RuntimeError(f"Missing host API/Worker logs: {', '.join(missing)}")
+    combined = "\\n".join(path.read_text(encoding="utf-8", errors="replace") for path in log_files)
     if api_key in combined:
-        raise RuntimeError("SECURITY FAILURE: DeepSeek API key was found in API/Worker logs")
-    print("[验收] API/Worker 日志未发现 DeepSeek API Key")
+        raise RuntimeError("SECURITY FAILURE: DeepSeek API key was found in host API/Worker logs")
+    print("[验收] 宿主机 API/Worker 日志未发现 DeepSeek API Key")
 
 
 def database_query(args: argparse.Namespace, sql: str) -> str:
@@ -219,14 +214,31 @@ async def main():
 
 asyncio.run(main())
 """
-    command = [
-        "docker", "compose", "--env-file", str(args.env_file),
-        "-f", str(args.compose_file), "exec", "-T", "api", "python", "-",
-    ]
+    env = os.environ.copy()
+    env["APP_SETTINGS_FILE"] = str(args.env_file.resolve())
+    user = os.environ.get("LOCAL_E2E_POSTGRES_USER", "gametest_e2e")
+    password_value = os.environ.get("LOCAL_E2E_POSTGRES_PASSWORD", "")
+    database = os.environ.get("LOCAL_E2E_POSTGRES_DB", "gametest_ai_e2e")
+    port = os.environ.get("LOCAL_E2E_POSTGRES_PORT", "55432")
+    from urllib.parse import quote
+
+    env["DATABASE_URL"] = (
+        f"postgresql+asyncpg://{quote(user, safe='')}:{quote(password_value, safe='')}"
+        f"@127.0.0.1:{port}/{database}"
+    )
+    env["FILE_STORAGE_LOCAL_ROOT"] = str(ROOT / "backend" / "var" / "files" / "local-e2e")
+    python = ROOT / "backend" / ".venv" / "Scripts" / "python.exe"
+    if not python.is_file():
+        raise RuntimeError("Missing backend/.venv/Scripts/python.exe for local E2E bootstrap")
     try:
         result = subprocess.run(
-            command, input=bootstrap_source, capture_output=True, text=True,
-            check=False, timeout=45,
+            [str(python), "-c", bootstrap_source],
+            cwd=ROOT / "backend",
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=45,
         )
     except (OSError, subprocess.TimeoutExpired):
         raise RuntimeError("Could not bootstrap the isolated local E2E test identity") from None
@@ -237,7 +249,7 @@ asyncio.run(main())
 
 def run(args: argparse.Namespace) -> None:
     load_env_file(args.env_file)
-    base_url = os.environ.get("E2E_API_BASE_URL", "http://127.0.0.1:18000")
+    base_url = os.environ.get("E2E_API_BASE_URL", "http://127.0.0.1:8000")
     timeout = int(os.environ.get("E2E_TIMEOUT_SECONDS", "240"))
     email = required_env("E2E_EMAIL")
     password = required_env("E2E_PASSWORD")
@@ -433,7 +445,7 @@ def run(args: argparse.Namespace) -> None:
         task_id=task_id,
         idempotency_key=idempotency_key,
     )
-    check_worker_logs(args.compose_file, args.env_file, api_key)
+    check_worker_logs(api_key)
     print("[验收] 真实 Provider E2E 通过")
     print(f"[结果] organization_id={organization_id}")
     print(f"[结果] project_id={project_id}")
