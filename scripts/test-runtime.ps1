@@ -22,10 +22,23 @@ $managedNames = @(
     "AI_WORKER_DOCKER_TEST_IMAGE", "AI_WORKER_DOCKER_TEST_CAN_TERMINATE_BACKENDS",
     "AI_WORKER_DOCKER_E2E", "AI_WORKER_DOCKER_SOAK",
     "AI_WORKER_DOCKER_SOAK_WORKERS", "AI_WORKER_DOCKER_SOAK_DURATION_SECONDS",
-    "AI_WORKER_DOCKER_SOAK_PRESSURE_MEMORY_MB"
+    "AI_WORKER_DOCKER_SOAK_PRESSURE_MEMORY_MB", "AI_WORKER_DOCKER_SOAK_TASK_INTERVAL_SECONDS",
+    "AI_WORKER_DOCKER_SOAK_PROVIDER_DELAY_SECONDS", "AI_WORKER_DOCKER_SOAK_CPU_LIMIT",
+    "AI_WORKER_DOCKER_SOAK_MEMORY_LIMIT", "LOCAL_E2E_POSTGRES_DB", "LOCAL_E2E_POSTGRES_USER",
+    "LOCAL_E2E_POSTGRES_PASSWORD", "LOCAL_E2E_POSTGRES_BOOTSTRAP_USER",
+    "LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD", "LOCAL_E2E_POSTGRES_PORT",
+    "LOCAL_E2E_ADMIN_PASSWORD", "LOCAL_E2E_MIGRATOR_USER", "LOCAL_E2E_MIGRATOR_PASSWORD",
+    "APP_RUNTIME_DATABASE_URL", "APP_MIGRATION_DATABASE_URL", "APP_DB_ADMIN_PASSWORD",
+    "APP_DB_ADMIN_USER", "APP_DB_NAME", "APP_DB_OWNER", "APP_MIGRATOR_USER",
+    "APP_MIGRATOR_PASSWORD", "APP_RUNTIME_USER", "APP_RUNTIME_PASSWORD"
 )
 $previous = @{}
 foreach ($name in $managedNames) { $previous[$name] = [Environment]::GetEnvironmentVariable($name, "Process") }
+foreach ($name in $managedNames) {
+    if ($name -notin @("TEST_DATABASE_URL", "AUTH_JWT_SECRET")) {
+        [Environment]::SetEnvironmentVariable($name, $null, "Process")
+    }
+}
 
 function Invoke-Native([string]$Executable, [string[]]$Arguments, [string]$FailureMessage) {
     & $Executable @Arguments
@@ -106,7 +119,8 @@ try {
     Invoke-Stage "Start isolated Test infrastructure" {
         $compose = @("compose","--project-name","gametest-ai-local","--env-file",$envFile,"-f",$composeFile)
         Invoke-Native "docker" ($compose + @("up","-d","postgres")) "Could not start existing PostgreSQL service."
-        $id = (& docker @($compose + @("ps","-q","postgres"))).Trim()
+        $psArgs = $compose + @("ps","-q","postgres")
+        $id = (& docker @psArgs).Trim()
         if ($LASTEXITCODE -ne 0 -or -not $id) { throw "Could not resolve PostgreSQL container." }
         $healthy = $false
         for ($i=0; $i -lt 60; $i++) {
@@ -120,7 +134,7 @@ try {
         if ($LASTEXITCODE -ne 0 -or $nets.Count -ne 1) { throw "Expected exactly one existing Compose default network." }
         $script:networkName = $nets[0].Trim()
         $attached = (& docker inspect --format "{{json .NetworkSettings.Networks}}" $id | ConvertFrom-Json)
-        if (-not $attached.PSObject.Properties.Name.Contains($script:networkName)) { throw "PostgreSQL is not attached to the expected Compose network." }
+        if ($attached.PSObject.Properties.Name -notcontains $script:networkName) { throw "PostgreSQL is not attached to the expected Compose network." }
         Write-Host "PostgreSQL healthy; network=$($script:networkName)"
         Write-Host "Only postgres was started. Dev/E2E API and Worker were not started."
     }
