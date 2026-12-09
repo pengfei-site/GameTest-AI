@@ -27,11 +27,11 @@
 
 ## 4. 当前验证状态
 
-- [此前 Staging Compose Validation #48239200924](https://github.com/pengfei-site/GameTest-AI/actions/runs/48239200924)，验证代码 HEAD `3beb0fee36d99e2baa4b4ab6649967b0f0fe8c2f`：Success。
-- [此前 Shell Script Line Endings #48239201017](https://github.com/pengfei-site/GameTest-AI/actions/runs/48239201017)：Success。
+- [Staging Compose Validation #48267072478](https://github.com/pengfei-site/GameTest-AI/actions/runs/48239200924)，验证代码 HEAD `117620d744720236e115cc83a2861aacf85c0c74`：Success。
+- [Shell Script Line Endings #48267072507](https://github.com/pengfei-site/GameTest-AI/actions/runs/48239201017)：Success。
 - Disposable PostgreSQL 16.16 完整执行 G8-04 preflight / role provisioning / Alembic upgrade / Runtime ACL 后，G8-05 依次输出 `STAGING_BACKUP_CREATED_PASS`、`STAGING_BACKUP_ARCHIVE_VERIFICATION_PASS`、`STAGING_BACKUP_RESTORE_VERIFICATION_PASS`；隔离恢复库与文件卷创建成功，ACL / ownership、Alembic revision、33 张业务表 row counts、文件卷 SHA256 比较全部通过。
 - 首次 CI 暴露空文件卷清单校验及脚本执行权限问题，已修复：空 volume manifest 允许零条目，恢复脚本通过 POSIX shell 显式调用验证脚本；第二次完整 CI 通过。
-- 后续将备份 / 恢复脚本强化为同时检查 `ingress` 与 `ops` profiles 下的服务，并核对 PostgreSQL 全集群 client backend；同时同步 G8-03 Local CA 与 G8-04 最新 preflight / 事务化 provisioning。以上增量须由当前 PR #9 HEAD 的 CI 重新验收。
+- 最新 CI 已验证备份 / 恢复脚本同时检查 `ingress` 与 `ops` profiles 下的服务，并核对 PostgreSQL 全集群 client backend；同时验证 G8-03 Local CA、G8-04 事务化 provisioning 和 preflight 负向拒绝。
 - 以上既有结果是 disposable CI PostgreSQL 16.16 / named volume 验收，不代表真实 Staging 备份或恢复成功；未访问真实 VPS，未触碰真实 named volumes。
 
 ## 5. 验收门槛与未完成项
