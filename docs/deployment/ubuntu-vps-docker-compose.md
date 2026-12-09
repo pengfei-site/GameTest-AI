@@ -11,7 +11,7 @@
 - Worker：独立容器，与 API 使用相同 Runtime 数据库身份和加密密钥。
 - Migration：仅通过 `ops` profile 显式启动的一次性任务，使用专用 Migrator 身份；API / Worker 不执行自动迁移。
 - Web：G8-02 生产镜像提供静态 SPA 与同源 `/api/v1` 反向代理，仅暴露 Compose 内部 8080 端口，不发布宿主机端口。
-- HTTPS ingress：G8-03 提供 Caddy 自动 HTTPS 模板，作为 `ingress` profile 可选服务；默认不启动、不绑定宿主机端口。只有域名解析、ICP备案/合规前置条件、80/443 防火墙和 G8-04 / 备份门禁均完成后才可显式启用。
+- HTTPS ingress：G8-03 提供 Caddy 自动 HTTPS 模板，作为 `ingress` profile 可选服务；默认不启动、不绑定宿主机端口。首轮使用 VPS 公网 IP + Caddy Local CA，不依赖域名、DNS、ICP备案或 ACME；仍须先完成 G8-04 / 备份门禁并经运维批准，才可显式启用。
 
 Worker 继续使用 PostgreSQL Outbox、LISTEN/NOTIFY 和 Polling；本部署不引入 Redis。
 
@@ -26,7 +26,7 @@ docker --version
 docker compose version
 ```
 
-将部署目录放在专用路径（例如 `/opt/gametest-ai`），由受控部署账号拥有。防火墙只允许管理所需 SSH，以及后续由 G8-03 明确开放的 80/443；PostgreSQL 5432、API 8000 不对公网开放。
+将部署目录放在专用路径（例如 `/opt/gametest-ai`），由受控部署账号拥有。防火墙只允许管理所需 SSH，以及经批准启用 ingress 后所需的 80/443；PostgreSQL 5432、API 8000 不对公网开放。
 
 ## 3. 配置准备
 
@@ -121,9 +121,10 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 ### 9.1 默认安全状态
 
 - Caddy 服务位于 Compose profile `ingress`；普通 `docker compose up` 不启动它，因而不会绑定宿主机 80 / 443。
-- `.env.staging.example` 中的 `staging.example.invalid` 与 `ops@example.invalid` 仅是不可用于真实签发的占位符。不得在占位值下启用 ingress。
-- 不要为了本地/CI 验收开放防火墙、配置 DNS、申请证书或启动公网入口。
+- 首轮 Staging 入口采用 **VPS 公网 IP + Caddy Local CA**。在私有 `.env.staging` 中将 `STAGING_DOMAIN` 设置为 VPS 公网 IP；不要求购买域名、配置 DNS、办理 ICP 备案或填写 ACME Email。
 - `AUTH_COOKIE_SECURE=true` 保持不变；禁止通过关闭 Secure Cookie 绕过 HTTPS 前置条件。
+- Local CA 不受公共浏览器/操作系统默认信任。必须安全导出 Caddy Local CA 的 **root.crt 公钥证书** 并由每台测试客户端显式安装信任；严禁导出、复制或分发 CA 私钥。
+- G8-04 数据库准入与备份恢复门禁、VPS 网络冲突检查和运维批准仍是启用前置条件。
 
 ### 9.2 网络与可信代理边界
 
@@ -136,20 +137,21 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 
 ### 9.3 TLS 与证书
 
-- Caddy 根据 `STAGING_DOMAIN` 自动申请和续期公信 CA 证书，`ACME_EMAIL` 用于 ACME 联系信息。
-- `gametest-ai-staging-caddy-data` 与 `gametest-ai-staging-caddy-config` 保存证书及运行状态；备份策略必须覆盖这两个卷，但不得将其与 PostgreSQL 数据备份混为一谈。
+- Caddyfile 显式配置 `tls internal`，使用 Caddy Local CA 为 `STAGING_DOMAIN` 指定的 VPS IP 签发内部证书；该流程不调用 ACME / 公信 CA，也不需要域名、DNS 或 ACME Email。
+- `gametest-ai-staging-caddy-data` 与 `gametest-ai-staging-caddy-config` 保存 CA、证书及运行状态。必须保护该数据卷；尤其是 Local CA 私钥，不能作为普通客户端证书导出或分发。备份策略须覆盖 Caddy 状态，但与 PostgreSQL 数据备份分开管理。
+- Local CA 根证书默认位于容器数据目录 `/data/caddy/pki/authorities/local/root.crt`。部署后先核对实际镜像路径，再通过受控运维通道只导出 `root.crt`；不得导出 `root.key`。客户端安装根证书后，浏览器才会信任该 IP 的 HTTPS 证书。
 - Caddy 自动将 HTTP 请求重定向到 HTTPS；HTTPS 响应添加 HSTS `max-age=31536000`，未启用 `includeSubDomains`。
-- 只有在域名真实解析到该 VPS、备案及接入商要求满足、80/443 入站可达且运维已批准后，才考虑启用。
+- 公网 80/443 仅在 G8-04、备份恢复门禁、VPS 网络冲突检查和运维批准完成后开放。
 
 ### 9.4 仅在所有部署门禁通过后执行
 
-先替换私有 `.env.staging` 中的占位域名和 ACME 邮箱，确认配置与网络：
+先在私有 `.env.staging` 中将 `STAGING_DOMAIN` 设置为 VPS 公网 IP，确认配置与网络：
 
 ```bash
 docker compose --env-file .env.staging -f docker-compose.staging.yml --profile ingress config --quiet
 ```
 
-只有 G8-04 数据库准入、备份恢复门禁、DNS / ICP 合规、证书签发前置条件全部完成并经批准后，才可执行：
+只有 G8-04 数据库准入、备份恢复门禁、VPS 网络检查和运维批准全部完成后，才可执行：
 
 ```bash
 docker compose --env-file .env.staging -f docker-compose.staging.yml --profile ingress up -d --build ingress
@@ -157,4 +159,4 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml --profile i
 docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 ```
 
-该命令会通过 `depends_on` 启动 Web、API 与 PostgreSQL 依赖；不得在当前无域名 / 无备案准入状态下执行。首次公网验收需检查 HTTP→HTTPS、证书链与续期、Host / Origin、Forwarded headers、Secure / HttpOnly / SameSite Cookie、登录刷新与退出。
+该命令会通过 `depends_on` 启动 Web、API 与 PostgreSQL 依赖。首轮使用 IP + Local CA；启动后须安全导出 `root.crt` 并安装到测试客户端信任库，再检查 HTTP→HTTPS、证书 IP SAN / Local CA issuer、Host / Origin、Forwarded headers、Secure / HttpOnly / SameSite Cookie、登录刷新与退出。该验收不等于公共 CA 信任或公网域名验收。
