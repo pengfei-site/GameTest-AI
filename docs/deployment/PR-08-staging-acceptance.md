@@ -46,7 +46,7 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 - `.env.staging.example` 非 Secret 模板及部署运行手册。
 
 **仍待建设 / 验收：**
-- G8-04 Staging DB role / ACL 已具备 disposable PostgreSQL 16 CI 验收路径。当前主线正在补齐独立 DBA 生命周期：首次使用 gametest_bootstrap 创建 gametest_staging_admin，验证新 TCP 登录，转移数据库与 public Schema Owner，最后禁用 Bootstrap；后续 preflight / provisioning / ACL / backup / restore 全部改用 DBA。该适配提交后的 CI 尚待重新执行；真实 VPS 尚未执行。
+- G8-04 Staging DB role / ACL 已具备 disposable PostgreSQL 16 CI 验收路径。主线已补齐独立 DBA 生命周期：首次使用 gametest_bootstrap 创建 gametest_staging_admin，验证新 TCP 登录，转移数据库与 public Schema Owner，最后禁用 Bootstrap；后续 preflight / provisioning / ACL / backup / restore 全部改用 DBA。本次 Staging Compose Validation #48283430158、Shell Script Line Endings #48283430241 均通过；Backend CI #48283151291 通过。真实 VPS 尚未执行。
 - 数据库与文件备份、隔离恢复和正式部署准入门禁。
 - 真实 VPS 网络冲突检查、部署 / 迁移 / 健康检查 / 回滚实操。
 - 真实域名、ICP备案及接入要求、DNS、ACME 证书签发 / 续期与公网浏览器验收（当前按用户决定暂挂）。
@@ -142,4 +142,4 @@ Slice 03 关闭前必须补齐：
 - AUTH-01～05、PRJ-01～04、ACL-01～02 的逐项结果和可追溯证据。
 - 未通过项、风险、修复提交和复验结果。
 
-**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 初始化、只读 preflight、事务化 provisioning、ACL / catalog 脚本已有 disposable PostgreSQL 16 CI 验收基础。独立 DBA / Bootstrap 登录保护适配刚在主线实施，必须等待新的 Staging Compose Validation 全绿，不能沿用旧 HEAD 的 CI 结果作为本次改动证据；备份恢复准入仍需独立交付。真实 VPS IP 部署、Local CA 根证书信任安装与 HTTPS 浏览器验收尚未执行；公共 CA 域名 / ICP / DNS / ACME 属于第二阶段。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
+**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 初始化、只读 preflight、事务化 provisioning、ACL / catalog、Bootstrap NOLOGIN / 独立 DBA、备份与隔离恢复已在 disposable PostgreSQL 16 Staging Compose Validation #48283430158 全流程通过（代码 HEAD：a7322f598da6e4c5684c8f6df1b8aed674c44f76）。Shell Script Line Endings #48283430241 与 Backend CI #48283151291 通过。真实 VPS 部署、Local CA 根证书信任安装与 HTTPS 浏览器验收尚未执行；公共 CA 域名 / ICP / DNS / ACME 属于第二阶段。真实 VPS IP 部署、Local CA 根证书信任安装与 HTTPS 浏览器验收尚未执行；公共 CA 域名 / ICP / DNS / ACME 属于第二阶段。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
