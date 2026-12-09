@@ -33,9 +33,9 @@ other_sessions=$(compose exec -T postgres psql -X -w -U "$POSTGRES_ADMIN_USER" -
 }
 
 db_revision=$(compose exec -T postgres sh -ec \
-  'psql -X -w -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT version_num FROM public.alembic_version"')
+  'psql -X -w -U "$POSTGRES_ADMIN_USER" -d "$POSTGRES_DB" -Atc "SELECT version_num FROM public.alembic_version"')
 db_version=$(compose exec -T postgres sh -ec \
-  'psql -X -w -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SHOW server_version"')
+  'psql -X -w -U "$POSTGRES_ADMIN_USER" -d "$POSTGRES_DB" -Atc "SHOW server_version"')
 
 mkdir -p "$OUTPUT_ROOT"
 OUTPUT_ROOT=$(CDPATH= cd -- "$OUTPUT_ROOT" && pwd)
@@ -47,7 +47,7 @@ backup_dir="$OUTPUT_ROOT/gametest_ai_staging-$timestamp"
 mkdir -m 700 "$backup_dir"
 
 compose exec -T postgres sh -ec \
-  'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  'pg_dump -Fc -U "$POSTGRES_ADMIN_USER" -d "$POSTGRES_DB"' \
   > "$backup_dir/database.dump"
 compose exec -T postgres pg_restore --list \
   < "$backup_dir/database.dump" > "$backup_dir/database.toc.txt"
