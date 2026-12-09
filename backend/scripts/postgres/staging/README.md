@@ -171,7 +171,7 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T pos
 ```
 
 The catalog verifier must pass before any application service starts. It checks
-the exact 33-table Runtime privilege matrix, object ownership, schema / database
+the exact 34-table Runtime privilege matrix, object ownership, schema / database
 ACL, function execution, role membership and Alembic revision. Requirement
 Document and Version remain append-only for Runtime (no UPDATE / DELETE).
 
