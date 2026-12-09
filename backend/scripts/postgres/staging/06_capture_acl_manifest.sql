@@ -12,13 +12,14 @@ BEGIN READ ONLY;
 DO $$
 BEGIN
   IF current_database() NOT LIKE 'gametest_ai_staging%' THEN
-    RAISE EXCEPTION 'Unexpected database for E2E ACL manifest: %', current_database();
+    RAISE EXCEPTION 'Unexpected database for Staging ACL manifest: %', current_database();
   END IF;
   IF current_setting('server_version_num')::integer / 10000 <> 16 THEN
     RAISE EXCEPTION 'Expected PostgreSQL major version 16';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=session_user AND rolsuper) THEN
-    RAISE EXCEPTION 'Capture ACL manifest using gametest_admin superuser';
+  IF session_user <> 'gametest_bootstrap'
+     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=session_user AND rolsuper) THEN
+    RAISE EXCEPTION 'Capture ACL manifest using gametest_bootstrap superuser';
   END IF;
 END
 $$;
