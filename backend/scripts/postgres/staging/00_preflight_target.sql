@@ -14,7 +14,7 @@ BEGIN
   END IF;
   IF session_user <> admin_role
      OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=admin_role AND rolsuper) THEN
-    RAISE EXCEPTION 'Authenticated bootstrap superuser identity mismatch';
+    RAISE EXCEPTION 'Authenticated controlled DBA superuser identity mismatch';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_namespace
@@ -50,7 +50,7 @@ END
 $$;
 
 SELECT current_database() AS target_database,
-       session_user AS bootstrap_session_user,
+       session_user AS dba_session_user,
        pg_get_userbyid(nspowner) AS public_schema_owner
 FROM pg_namespace WHERE nspname='public';
 
