@@ -248,7 +248,7 @@ BEGIN
   THEN RAISE EXCEPTION 'Public function inventory differs from reviewed baseline'; END IF;
 END $$;
 
-SELECT 'DEV_CATALOG_VERIFY_PASS' AS result,
+SELECT 'STAGING_CATALOG_VERIFY_PASS' AS result,
        session_user, current_database(),
        current_setting('server_version') AS server_version,
        (SELECT version_num FROM public.alembic_version) AS alembic_revision;
