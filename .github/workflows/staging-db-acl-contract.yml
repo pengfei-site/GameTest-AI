@@ -1,0 +1,121 @@
+name: Staging PostgreSQL Role and ACL Contract
+
+on:
+  push:
+    branches: [refactor/v2.0.0-architecture]
+    paths:
+      - "backend/scripts/postgres/staging/**"
+      - "backend/alembic/**"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - "backend/requirements.txt"
+      - ".github/workflows/staging-db-acl-contract.yml"
+  pull_request:
+    branches: [refactor/v2.0.0-architecture]
+    paths:
+      - "backend/scripts/postgres/staging/**"
+      - "backend/alembic/**"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - "backend/requirements.txt"
+      - ".github/workflows/staging-db-acl-contract.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-db-acl-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  staging-role-acl-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: gametest_bootstrap
+          POSTGRES_PASSWORD: ci-bootstrap-password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gametest_bootstrap -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/pyproject.toml
+
+      - name: Install locked backend dependencies
+        run: uv sync --locked --all-extras
+
+      - name: Create dedicated Staging DBA login using bootstrap identity
+        env:
+          PGPASSWORD: ci-bootstrap-password
+        run: |
+          psql -X -w -h localhost -U gametest_bootstrap -d postgres \
+            -v ON_ERROR_STOP=1 -f scripts/postgres/staging/00_create_admin.sql
+          psql -X -w -h localhost -U gametest_bootstrap -d postgres \
+            -v ON_ERROR_STOP=1 -c "ALTER ROLE gametest_staging_admin PASSWORD 'ci-staging-admin-password'"
+
+      - name: Protect bootstrap identity and run read-only preflight
+        env:
+          PGPASSWORD: ci-staging-admin-password
+        run: |
+          psql -X -w -h localhost -U gametest_staging_admin -d postgres \
+            -v ON_ERROR_STOP=1 -f scripts/postgres/staging/00_protect_bootstrap.sql
+          psql -X -w -h localhost -U gametest_staging_admin -d postgres \
+            -v ON_ERROR_STOP=1 -f scripts/postgres/staging/01_preflight.sql
+
+      - name: Create least-privilege application roles and database
+        env:
+          PGPASSWORD: ci-staging-admin-password
+        run: |
+          psql -X -w -h localhost -U gametest_staging_admin -d postgres \
+            -v ON_ERROR_STOP=1 -f scripts/postgres/staging/02_create_roles.sql
+          psql -X -w -h localhost -U gametest_staging_admin -d postgres \
+            -v ON_ERROR_STOP=1 \
+            -c "ALTER ROLE gametest_staging_migrator PASSWORD 'ci-staging-migrator-password'" \
+            -c "ALTER ROLE gametest_staging_runtime PASSWORD 'ci-staging-runtime-password'"
+          psql -X -w -h localhost -U gametest_staging_admin -d postgres \
+            -v ON_ERROR_STOP=1 -f scripts/postgres/staging/03_create_database.sql
+          psql -X -w -h localhost -U gametest_staging_admin -d gametest_ai_staging \
+            -v ON_ERROR_STOP=1 -f scripts/postgres/staging/04_configure_owner_defaults.sql
+
+      - name: Run Alembic as Migrator with explicit Owner role
+        env:
+          APP_ENV: staging
+          DATABASE_URL: postgresql+asyncpg://gametest_staging_migrator:ci-staging-migrator-password@localhost:5432/gametest_ai_staging
+          DATABASE_MIGRATION_ROLE: gametest_staging_owner
+          AUTH_JWT_SECRET: ci-only-secret-not-for-any-environment-0123456789abcdef
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic current
+
+      - name: Apply exact Runtime ACL and verify PostgreSQL catalog
+        env:
+          PGPASSWORD: ci-staging-admin-password
+        run: |
+          psql -X -w -h localhost -U gametest_staging_admin -d gametest_ai_staging \
+            -v ON_ERROR_STOP=1 -f scripts/postgres/staging/05_apply_runtime_acl.sql
+          psql -X -w -h localhost -U gametest_staging_admin -d gametest_ai_staging \
+            -v ON_ERROR_STOP=1 -f scripts/postgres/staging/06_verify_catalog.sql
+
+      - name: Verify fresh non-superuser Runtime TCP login
+        env:
+          PGPASSWORD: ci-staging-runtime-password
+        run: |
+          psql -X -w -h localhost -U gametest_staging_runtime -d gametest_ai_staging \
+            -v ON_ERROR_STOP=1 -f scripts/postgres/staging/07_verify_runtime_login.sql
