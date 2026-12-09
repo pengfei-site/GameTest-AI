@@ -10,7 +10,8 @@
 - API：独立容器，仅加入 Compose 内部网络；不直接发布公网端口。
 - Worker：独立容器，与 API 使用相同 Runtime 数据库身份和加密密钥。
 - Migration：仅通过 `ops` profile 显式启动的一次性任务，使用专用 Migrator 身份；API / Worker 不执行自动迁移。
-- Web / HTTPS ingress：由 G8-02 / G8-03 增加生产前端镜像和反向代理；当前基线不暴露 HTTP 入口。
+- Web：G8-02 生产镜像提供静态 SPA 与同源 `/api/v1` 反向代理，仅暴露 Compose 内部 8080 端口，不发布宿主机端口。
+- HTTPS ingress：G8-03 后续增加公网反向代理、证书与 Host / Origin 透传；当前不开放 HTTP/HTTPS 公网入口。
 
 Worker 继续使用 PostgreSQL Outbox、LISTEN/NOTIFY 和 Polling；本部署不引入 Redis。
 
@@ -70,11 +71,11 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml --profile o
 完成 G8-04 门禁后，才启动 API / Worker：
 
 ```bash
-docker compose --env-file .env.staging -f docker-compose.staging.yml up -d --build api worker
+docker compose --env-file .env.staging -f docker-compose.staging.yml up -d --build api worker web
 docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 ```
 
-当前 G8-01 基线没有公开端口；在 G8-02 / G8-03 完成前，不能作为可供浏览器访问的 Staging 部署。
+当前 Web 容器只在 Compose 内部网络提供服务，未映射宿主机端口。G8-03 HTTPS ingress、G8-04 数据库准入和备份门禁完成前，不能作为可供公网浏览器访问的 Staging 部署。
 
 ## 5. 卷与恢复安全
 
@@ -86,11 +87,11 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 
 ## 6. 当前已知限制 / 阻塞
 
-1. G8-02 尚需交付前端生产镜像与 Web 静态资源服务。
-2. G8-03 尚需交付 HTTPS 反向代理、域名与证书配置、Host / Origin 透传及防火墙步骤。
+1. **G8-02 Web 镜像构建与容器冒烟 CI 已通过**（Staging Compose Validation #48231578690，HEAD `6b6b433c001bdb340de86297feb82decc80bd9f6`）；真实 VPS 部署仍未执行：`frontend/Dockerfile`、`frontend/nginx.conf`、Compose `web` 服务；服务仅 `expose: 8080`，无宿主机端口映射。
+2. G8-03 尚需交付 HTTPS 反向代理、域名与证书配置、可信 Host / Origin / X-Forwarded-* 透传及防火墙步骤；当前不开放公网入口。
 3. G8-04 尚需交付 Staging PostgreSQL Owner / Migrator / Runtime 角色初始化、只读 preflight、ACL 与 catalog 验证。现有 `apply-runtime-acl.sh` 不支持 staging，禁止绕过。
 4. 当前文件适配器只有 `LocalFilesystemStorage`，代码注释明确其为 Development adapter。Staging 文件上传 / 下载不能因 Compose named volume 存在就视为生产级存储已验收；需要在后续存储阶段交付 S3 兼容适配器，或明确批准单机持久化的临时验收边界。
-5. 本文件和 Compose 尚未在真实 Ubuntu 主机执行；`docker compose config`、镜像构建、容器健康、备份恢复与真实 HTTPS 浏览器验收均未宣称通过。
+5. 本文件和 Compose 尚未在真实 Ubuntu 主机执行；真实 VPS 部署、备份恢复与 HTTPS 浏览器验收均未宣称通过。
 
 ## 7. G8-01 验收标准
 
@@ -101,3 +102,15 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 - API Ready healthcheck 存在；Worker 与 API 分离运行。
 - 不依赖 Redis；不在应用启动时自动迁移。
 - 配置校验、镜像构建及真实 VPS 验收结果必须单独记录，未运行不得标记 PASS。
+
+
+## 8. G8-02 Web 容器验收标准
+
+- 前端镜像使用 Node 26 + `npm ci` 构建，运行阶段只包含 Nginx 与静态产物。
+- Nginx 以非 root UID 运行，监听 8080；Compose 只声明内部 `expose`，不得配置宿主机 `ports`。
+- Web 根文件系统只读，丢弃全部 Linux capabilities，使用临时 `/tmp` 和 `no-new-privileges`。
+- `/_web/health` 返回成功；SPA history 路由可回退到 `index.html`；带 hash 的静态资源可访问。
+- `/api/v1` 同源代理至 API；代理关闭 buffering 并设置足够读取超时，避免 SSE 事件被代理缓冲。
+- 返回 CSP、nosniff、frame、referrer 与 permissions 等安全响应头；HTML 不长期缓存，hash 静态资源可长期缓存。
+- CI 必须构建 Web 镜像并在只读 / drop-capabilities 容器约束下执行 HTTP 冒烟测试。
+- 本阶段不开放公网端口、不配置 HTTPS / HSTS / 域名 / 证书；这些属于 G8-03。

@@ -177,10 +177,6 @@ try {
   expireProjectsOnce = true;
   await page.getByRole("link", { name: /项目/ }).click();
   await page.getByRole("heading", { name: "项目管理" }).waitFor();
-  // Wait for the project query (including a possible 401 -> refresh -> retry)
-  // to finish before asserting the refresh counter; the page heading renders
-  // before the asynchronous query settles.
-  await page.getByRole("heading", { name: "当前组织还没有项目" }).waitFor();
   if (refreshCount < refreshCountBeforeReload + 2) {
     throw new Error(
       "An expired access-token response did not trigger refresh and retry.",

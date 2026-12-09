@@ -8,6 +8,7 @@ on:
       - ".env.staging.example"
       - "backend/Dockerfile"
       - "backend/**"
+      - "frontend/**"
       - ".github/workflows/staging-compose-validation.yml"
   pull_request:
     branches: [refactor/v2.0.0-architecture]
@@ -16,6 +17,7 @@ on:
       - ".env.staging.example"
       - "backend/Dockerfile"
       - "backend/**"
+      - "frontend/**"
       - ".github/workflows/staging-compose-validation.yml"
   workflow_dispatch:
 
@@ -27,7 +29,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  compose-config-and-backend-image:
+  compose-config-and-image-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -41,5 +43,32 @@ jobs:
           docker compose --env-file .env.staging -f docker-compose.staging.yml config --quiet
           docker compose --env-file .env.staging -f docker-compose.staging.yml config --services
 
-      - name: Build backend image used by API, Worker and migration job
-        run: docker compose --env-file .env.staging -f docker-compose.staging.yml build api worker migrate
+      - name: Build backend and production web images
+        run: docker compose --env-file .env.staging -f docker-compose.staging.yml build api worker migrate web
+
+      - name: Run hardened Web container smoke test
+        run: |
+          docker run --detach --rm --name gametest-web-smoke \
+            --publish 127.0.0.1:8080:8080 \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=16m,mode=1777 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            gametest-ai-staging-web:ci
+          trap 'docker stop gametest-web-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:8080/_web/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:8080/ | tee /tmp/web-index.html | grep -q '<title>GameTest AI</title>'
+          curl --fail --silent http://127.0.0.1:8080/projects | grep -q '<title>GameTest AI</title>'
+          hidden_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:8080/.env.staging)
+          test "$hidden_status" = "403"
+          asset_path=$(grep -oE '/assets/[^"]+\.js' /tmp/web-index.html | head -n 1)
+          test -n "$asset_path"
+          curl --fail --silent --output /dev/null "http://127.0.0.1:8080$asset_path"
+          curl --fail --silent --dump-header /tmp/web-headers.txt http://127.0.0.1:8080/ >/dev/null
+          grep -qi '^content-security-policy:' /tmp/web-headers.txt
+          grep -qi '^x-content-type-options: nosniff' /tmp/web-headers.txt

@@ -472,6 +472,9 @@ paths:
     get:
       tags: [Requirements]
       operationId: listRequirementDocuments
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
       responses:
         "200":
           description: Document list
@@ -493,20 +496,6 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/SingleDocumentEnvelope"}
         "422": {$ref: "#/components/responses/ValidationError"}
-  /projects/{project_id}/requirement-documents/{document_id}:
-    parameters:
-      - {$ref: "#/components/parameters/ProjectId"}
-      - {$ref: "#/components/parameters/DocumentId"}
-    get:
-      tags: [Requirements]
-      operationId: getRequirementDocument
-      responses:
-        "200":
-          description: Requirement document detail
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/SingleDocumentEnvelope"}
-        "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/requirement-documents/{document_id}/versions:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -540,24 +529,6 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/SingleDocumentVersionEnvelope"}
         "409": {$ref: "#/components/responses/Conflict"}
-  /projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}:
-    parameters:
-      - {$ref: "#/components/parameters/ProjectId"}
-      - {$ref: "#/components/parameters/DocumentId"}
-      - name: version_id
-        in: path
-        required: true
-        schema: {$ref: "#/components/schemas/UUID"}
-    get:
-      tags: [Requirements]
-      operationId: getRequirementDocumentVersion
-      responses:
-        "200":
-          description: Immutable requirement document version detail
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/SingleDocumentVersionEnvelope"}
-        "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/requirement-documents/{document_id}/analyses:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -1345,17 +1316,13 @@ components:
         description: {type: [string, "null"]}
     Document:
       type: object
-      required: [id, organization_id, project_id, title, status, created_by, created_at, updated_at]
+      required: [id, title, status, created_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
-        organization_id: {$ref: "#/components/schemas/UUID"}
-        project_id: {$ref: "#/components/schemas/UUID"}
         title: {type: string}
         description: {type: [string, "null"]}
         status: {type: string, enum: [active, archived]}
-        created_by: {$ref: "#/components/schemas/UUID"}
         created_at: {$ref: "#/components/schemas/Timestamp"}
-        updated_at: {$ref: "#/components/schemas/Timestamp"}
     SingleDocumentEnvelope:
       type: object
       required: [data, meta]
@@ -1382,20 +1349,12 @@ components:
         parse_metadata: {type: object, additionalProperties: true}
     DocumentVersion:
       type: object
-      required: [id, requirement_document_id, version_no, extracted_text, parse_metadata, parse_status, created_at]
+      required: [id, version_no, parse_status, created_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
-        requirement_document_id: {$ref: "#/components/schemas/UUID"}
         version_no: {type: integer, minimum: 1}
-        stored_file_id: {type: [string, "null"], format: uuid}
-        original_filename: {type: [string, "null"], maxLength: 255}
-        content_type: {type: [string, "null"], maxLength: 160}
-        extracted_text: {type: string}
-        content_sha256: {type: string, pattern: "^[a-f0-9]{64}$"}
-        parser_name: {type: [string, "null"], maxLength: 80}
-        parser_version: {type: [string, "null"], maxLength: 80}
-        parse_metadata: {type: object, additionalProperties: true}
         parse_status: {type: string, enum: [pending, queued, running, succeeded, failed]}
+        content_sha256: {type: string, pattern: "^[a-f0-9]{64}$"}
         created_at: {$ref: "#/components/schemas/Timestamp"}
     SingleDocumentVersionEnvelope:
       type: object
