@@ -356,18 +356,21 @@ describe("requirement document management", () => {
     await screen.findByText("用户可以使用邮箱登录。");
     fireEvent.click(screen.getByRole("button", { name: "打开分析工作区" }));
 
-    expect(await screen.findByLabelText("需求分析 AI 模型")).toHaveValue(
-      modelId,
-    );
-    expect(await screen.findByLabelText("需求分析 Prompt 模板")).toHaveValue(
-      promptId,
-    );
-    expect(await screen.findByLabelText("需求分析 Prompt 版本")).toHaveValue(
-      promptVersionId,
-    );
+    await waitFor(() => {
+      expect(screen.getByLabelText("需求分析 AI 模型")).toHaveValue(modelId);
+      expect(screen.getByLabelText("需求分析 Prompt 模板")).toHaveValue(promptId);
+      expect(screen.getByLabelText("需求分析 Prompt 版本")).toHaveValue(
+        promptVersionId,
+      );
+      expect(
+        screen.getByRole("button", { name: "开始分析当前版本" }),
+      ).toBeEnabled();
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "开始分析当前版本" }));
-    expect(await screen.findByText("分析修订 1")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "分析修订 1" }),
+    ).toBeInTheDocument();
 
     const createAnalysisCall = fetchMock.mock.calls.find(
       (call) =>
