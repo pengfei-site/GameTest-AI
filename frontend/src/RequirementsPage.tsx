@@ -409,7 +409,9 @@ export function RequirementsPage() {
                       <strong>版本 {version.version_no}</strong>
                       <span
                         className={`project-status ${
-                          version.parse_status === "succeeded" ? "active" : "archived"
+                          version.parse_status === "succeeded"
+                            ? "active"
+                            : "archived"
                         }`}
                       >
                         {version.parse_status === "succeeded"
