@@ -10,14 +10,18 @@ BEGIN
   IF current_database()<>'gametest_ai_staging' THEN
     RAISE EXCEPTION 'Connect to gametest_ai_staging';
   END IF;
+  IF session_user <> 'gametest_staging_admin'
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_roles
+       WHERE rolname=session_user AND rolsuper AND rolcanlogin
+     ) THEN
+    RAISE EXCEPTION 'Run catalog verification as authenticated gametest_staging_admin';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_roles
-    WHERE rolname=session_user AND rolsuper
+    WHERE rolname='gametest_bootstrap' AND rolsuper AND NOT rolcanlogin
   ) THEN
-    RAISE EXCEPTION 'Run catalog verification as separately authenticated cluster administrator';
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gametest_bootstrap' AND rolsuper AND rolcanlogin) THEN
-    RAISE EXCEPTION 'Bootstrap superuser gametest_bootstrap must remain a login-enabled SUPERUSER used only by ops';
+    RAISE EXCEPTION 'Initial bootstrap role gametest_bootstrap must remain a SUPERUSER with NOLOGIN';
   END IF;
   IF EXISTS (
     SELECT 1 FROM pg_auth_members
