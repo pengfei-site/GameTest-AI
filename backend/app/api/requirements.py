@@ -3,9 +3,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from starlette.datastructures import UploadFile as StarletteUploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.api.identity import AuthenticatedPrincipal, get_current_principal
 from app.core.config import Settings, get_settings
@@ -274,7 +274,9 @@ async def create_version(
         try:
             payload = VersionCreateRequest.model_validate(await request.json())
         except (ValidationError, ValueError) as exc:
-            raise HTTPException(status_code=422, detail="Invalid requirement version payload") from exc
+            raise HTTPException(
+                status_code=422, detail="Invalid requirement version payload"
+            ) from exc
         item = await RequirementService(session).create_version(
             organization_id,
             project_id,
