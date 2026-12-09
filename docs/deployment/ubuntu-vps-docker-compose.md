@@ -36,7 +36,7 @@ cp .env.staging.example .env.staging
 chmod 600 .env.staging
 ```
 
-将 `STAGING_DOMAIN` 替换为 DNS A / AAAA 记录已指向该 VPS 的真实域名；`ACME_EMAIL` 使用运维联系邮箱。Caddy 需要公网可达的 80 / 443 完成 ACME 验证和证书续期。示例域名 `staging.example.com` 不可直接用于部署。
+将 `STAGING_DOMAIN` 替换为 VPS 公网 IP 即可先进行 HTTPS 浏览器验收，不要求先购买域名或备案：Caddy 会为 IP 使用自己的 Local CA；必须将 Caddy 根证书安全地导入执行验收的浏览器设备信任库。该方式适用于受控 Staging 验收，不是面向公众的受信任证书。以后如配置真实 DNS A / AAAA 域名，Caddy 会自动申请 / 续期公共 ACME 证书。无论哪种模式，公网入口都只开放 80 / 443。
 
 填入独立生成的数据库密码、JWT Secret 和 AI Secret 加密密钥。数据库连接密码中的 URL 保留字符必须进行 URL 编码。不要复用 Dev / E2E / Test 的数据库账号或密钥。
 
@@ -89,7 +89,7 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 ## 6. 当前已知限制 / 阻塞
 
 1. G8-02 / G8-03 代码资产已在独立分支新增：前端生产镜像、Nginx SPA 静态服务、Caddy HTTPS ingress、同源 API 代理及 Compose 服务；对应 CI 尚待执行结果。
-2. 真实 VPS 仍需配置 DNS A / AAAA、80 / 443 防火墙、ACME 邮箱与证书；必须验证 HTTPS 下 Cookie 和 Host / Origin，而不能以 Caddyfile 静态校验代替。
+2. 真实 VPS 仍需确认公网 IP、80 / 443 防火墙和所选 TLS 信任模式（IP + Local CA 或域名 + 公共 ACME）；必须验证 HTTPS 下 Cookie 和 Host / Origin，而不能以 Caddyfile 静态校验代替。
 3. G8-04 尚需交付 Staging PostgreSQL Owner / Migrator / Runtime 角色初始化、只读 preflight、ACL 与 catalog 验证。现有 `apply-runtime-acl.sh` 不支持 staging，`preflight-database.sh` 仍硬编码本机管理员身份，禁止绕过。
 4. 当前文件适配器只有 `LocalFilesystemStorage`，代码注释明确其为 Development adapter。Staging 文件上传 / 下载不能因 Compose named volume 存在就视为生产级存储已验收；需要在后续存储阶段交付 S3 兼容适配器，或明确批准单机持久化的临时验收边界。
 5. 本文件和 Compose 尚未在真实 Ubuntu 主机执行；`docker compose config`、镜像构建、容器健康、备份恢复与真实 HTTPS 浏览器验收均未宣称通过。
