@@ -44,8 +44,8 @@ jobs:
         run: |
           docker compose --env-file .env.staging -f docker-compose.staging.yml config --quiet
           services=$(docker compose --env-file .env.staging -f docker-compose.staging.yml config --services)
-          printf '%s\\n' "$services"
-          ! printf '%s\\n' "$services" | grep -qx ingress
+          printf '%s\n' "$services"
+          ! printf '%s\n' "$services" | grep -qx ingress
           docker compose --env-file .env.staging -f docker-compose.staging.yml --profile ingress config --quiet
           docker compose --env-file .env.staging -f docker-compose.staging.yml config > /tmp/staging-compose.yml
           grep -F -- '--forwarded-allow-ips=172.30.240.10' /tmp/staging-compose.yml
