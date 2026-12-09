@@ -56,6 +56,7 @@ export function RequirementsPage() {
   const queryClient = useQueryClient();
   const [projectId, setProjectId] = useState("");
   const [documentId, setDocumentId] = useState("");
+  const [selectedVersionId, setSelectedVersionId] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -65,6 +66,7 @@ export function RequirementsPage() {
   useEffect(() => {
     setProjectId("");
     setDocumentId("");
+    setSelectedVersionId("");
     setShowCreate(false);
     setTitle("");
     setDescription("");
@@ -87,6 +89,7 @@ export function RequirementsPage() {
 
   useEffect(() => {
     setDocumentId("");
+    setSelectedVersionId("");
     setVersionText("");
     setFilename("");
   }, [projectId]);
@@ -148,6 +151,7 @@ export function RequirementsPage() {
       });
       setVersionText("");
       setFilename("");
+      setSelectedVersionId("");
     },
   });
 
@@ -166,6 +170,15 @@ export function RequirementsPage() {
   );
   const documents = documentsQuery.data?.data ?? [];
   const selectedDocument = documents.find((item) => item.id === documentId);
+  const versions = versionsQuery.data?.data ?? [];
+  const selectedVersion =
+    versions.find((item) => item.id === selectedVersionId) ?? versions[0];
+
+  useEffect(() => {
+    if (versions.length > 0 && !versions.some((item) => item.id === selectedVersionId)) {
+      setSelectedVersionId(versions[0].id);
+    }
+  }, [versions, selectedVersionId]);
 
   return (
     <section className="projects-page">
@@ -377,27 +390,65 @@ export function RequirementsPage() {
           (versionsQuery.data?.data.length ?? 0) === 0 ? (
             <p className="empty-state">尚无内容版本，请添加第一个版本。</p>
           ) : null}
-          {(versionsQuery.data?.data ?? []).map((version) => (
-            <article className="project-row" key={version.id}>
-              <div>
-                <strong>版本 {version.version_no}</strong>
-                <p>
-                  {version.original_filename || "手动录入"} ·{" "}
-                  {formatDate(version.created_at)}
-                </p>
-                <small>SHA-256：{version.content_sha256}</small>
+          {versions.length > 0 ? (
+            <div className="requirement-version-layout">
+              <div className="requirement-version-list" aria-label="版本历史">
+                {versions.map((version) => (
+                  <button
+                    type="button"
+                    className="requirement-version-item"
+                    key={version.id}
+                    aria-pressed={selectedVersion?.id === version.id}
+                    onClick={() => setSelectedVersionId(version.id)}
+                  >
+                    <span className="requirement-version-item-heading">
+                      <strong>版本 {version.version_no}</strong>
+                      <span
+                        className={`project-status ${
+                          version.parse_status === "succeeded" ? "active" : "archived"
+                        }`}
+                      >
+                        {version.parse_status === "succeeded"
+                          ? "已保存"
+                          : version.parse_status === "pending"
+                            ? "待处理"
+                            : version.parse_status === "queued"
+                              ? "排队中"
+                              : version.parse_status === "running"
+                                ? "处理中"
+                                : "处理失败"}
+                      </span>
+                    </span>
+                    <span>{version.original_filename || "手动录入"}</span>
+                    <small>{formatDate(version.created_at)}</small>
+                  </button>
+                ))}
               </div>
-              <span
-                className={`project-status ${
-                  version.parse_status === "succeeded" ? "active" : "archived"
-                }`}
-              >
-                {version.parse_status === "succeeded"
-                  ? "内容已保存"
-                  : version.parse_status}
-              </span>
-            </article>
-          ))}
+              {selectedVersion ? (
+                <article className="requirement-version-detail">
+                  <div className="requirement-version-detail-heading">
+                    <div>
+                      <h3>版本 {selectedVersion.version_no} 正文</h3>
+                      <p>
+                        {selectedVersion.original_filename || "手动录入"}
+                        {selectedVersion.content_type
+                          ? ` · ${selectedVersion.content_type}`
+                          : ""}
+                      </p>
+                    </div>
+                    <span className="project-status active">不可变历史</span>
+                  </div>
+                  <pre className="requirement-version-content">
+                    {selectedVersion.extracted_text}
+                  </pre>
+                  <div className="requirement-version-hash">
+                    <span>SHA-256</span>
+                    <code>{selectedVersion.content_sha256}</code>
+                  </div>
+                </article>
+              ) : null}
+            </div>
+          ) : null}
           <form className="project-form" onSubmit={submitVersion}>
             <h3>追加新版本</h3>
             <label>
