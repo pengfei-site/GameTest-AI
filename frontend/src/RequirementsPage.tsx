@@ -348,7 +348,9 @@ export function RequirementsPage() {
     },
   });
 
-  const analyses = analysesQuery.data?.data ?? [];
+  const analyses = (analysesQuery.data?.data ?? []).filter(
+    (analysis) => analysis.document_version_id === selectedVersion?.id,
+  );
   const selectedAnalysis: RequirementAnalysis | undefined =
     analyses.find((analysis) => analysis.id === selectedAnalysisId) ??
     analyses[0];
