@@ -10,6 +10,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.staging}
       POSTGRES_USER: ${POSTGRES_BOOTSTRAP_USER:?Set POSTGRES_BOOTSTRAP_USER in .env.staging}
       POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in .env.staging}
+      POSTGRES_ADMIN_USER: ${POSTGRES_ADMIN_USER:?Set POSTGRES_ADMIN_USER in .env.staging}
+      POSTGRES_ADMIN_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env.staging}
     volumes:
       - staging_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -46,12 +48,31 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  db-preflight:
+  db-bootstrap-admin:
     image: postgres:16-alpine
     profiles: ["ops"]
     environment:
       PGPASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in .env.staging}
-      APP_DB_ADMIN_USER: ${POSTGRES_BOOTSTRAP_USER:?Set POSTGRES_BOOTSTRAP_USER in .env.staging}
+      POSTGRES_BOOTSTRAP_USER: ${POSTGRES_BOOTSTRAP_USER:?Set POSTGRES_BOOTSTRAP_USER in .env.staging}
+      POSTGRES_ADMIN_USER: ${POSTGRES_ADMIN_USER:?Set POSTGRES_ADMIN_USER in .env.staging}
+      STAGING_ADMIN_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env.staging}
+      APP_DB_NAME: ${POSTGRES_DB:?Set POSTGRES_DB in .env.staging}
+    volumes:
+      - ./backend/scripts/postgres/staging:/scripts:ro
+    entrypoint: ["/bin/sh", "/scripts/bootstrap-staging-admin.sh"]
+    networks:
+      - app_internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  db-preflight:
+    image: postgres:16-alpine
+    profiles: ["ops"]
+    environment:
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env.staging}
+      APP_DB_ADMIN_USER: ${POSTGRES_ADMIN_USER:?Set POSTGRES_ADMIN_USER in .env.staging}
       APP_DB_NAME: ${POSTGRES_DB:?Set POSTGRES_DB in .env.staging}
       APP_DB_OWNER: gametest_staging_owner
       APP_MIGRATOR_USER: gametest_staging_migrator
@@ -70,8 +91,8 @@ services:
     image: postgres:16-alpine
     profiles: ["ops"]
     environment:
-      PGPASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in .env.staging}
-      APP_DB_ADMIN_USER: ${POSTGRES_BOOTSTRAP_USER:?Set POSTGRES_BOOTSTRAP_USER in .env.staging}
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env.staging}
+      APP_DB_ADMIN_USER: ${POSTGRES_ADMIN_USER:?Set POSTGRES_ADMIN_USER in .env.staging}
       APP_DB_NAME: ${POSTGRES_DB:?Set POSTGRES_DB in .env.staging}
       APP_DB_OWNER: gametest_staging_owner
       APP_MIGRATOR_USER: gametest_staging_migrator
@@ -92,8 +113,8 @@ services:
     image: postgres:16-alpine
     profiles: ["ops"]
     environment:
-      PGPASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in .env.staging}
-      APP_DB_ADMIN_USER: ${POSTGRES_BOOTSTRAP_USER:?Set POSTGRES_BOOTSTRAP_USER in .env.staging}
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env.staging}
+      APP_DB_ADMIN_USER: ${POSTGRES_ADMIN_USER:?Set POSTGRES_ADMIN_USER in .env.staging}
       APP_DB_NAME: ${POSTGRES_DB:?Set POSTGRES_DB in .env.staging}
       APP_MIGRATOR_USER: gametest_staging_migrator
       APP_MIGRATOR_PASSWORD: ${DATABASE_MIGRATION_PASSWORD:?Set DATABASE_MIGRATION_PASSWORD in .env.staging}
