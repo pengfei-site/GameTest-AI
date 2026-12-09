@@ -1,6 +1,6 @@
 # PR-08 Slice 03 — HTTPS Staging 联合验收运行手册
 
-> 状态（2026-12-08）：已根据 V2.0 架构文档确认目标部署形态为 **VPS / 客户自有服务器 + Docker Compose**；但具体 VPS 地址、域名、访问权限和现有 Staging 数据库信息尚未从工程文件中找到，尚未执行部署、备份或数据库迁移。本文不是部署成功记录。
+> 状态（2026-12-09）：目标部署形态为 **VPS / 客户自有服务器 + Docker Compose**。G8-02 Web 容器与 G8-03 Caddy ingress 配置资产已在独立 Draft PR 中交付并通过 CI；域名 / ICP 处理由用户暂时挂起。尚未访问 VPS、启动 ingress、申请证书、执行备份或数据库迁移。本文不是部署成功记录。
 
 ## 1. 目标与范围
 
@@ -27,8 +27,9 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 ### 2.2 当前仓库实际资产
 
 - `backend/Dockerfile`：可构建 FastAPI 后端镜像，默认启动 Uvicorn，监听容器 8000。
-- `frontend/`：Vite / React 前端；`npm ci` 与 `npm run build` 可生成静态产物，但没有独立生产 Web 镜像 / Web Server 配置。
+- `frontend/Dockerfile`、`frontend/nginx.conf`：G8-02 已交付 Node 多阶段构建与 Nginx 静态服务、SPA fallback、同源 `/api/v1` 代理；CI 已通过。
 - `docker-compose.local-e2e.yml`：仅用于本机 E2E，包含 PostgreSQL、一次性迁移 / ACL 服务、API、Worker；不能作为 Staging Compose 直接复用。
+- `docker-compose.staging.yml`：G8-01 / G8-02 / G8-03 已形成 VPS Compose 基线，含 PostgreSQL、API、Worker、Migration、Web 和默认关闭的 Caddy `ingress` profile；CI 已验证 Compose model 与镜像构建。
 - `backend/alembic/`：包含 0001～0016 迁移；Slice 03 目标 revision 为 `0016_auth_refresh_sessions`。
 - 后端 Settings 支持 `APP_ENV=staging`，`AUTH_COOKIE_SECURE` 未显式设置时，Staging / Production 自动启用 Secure Cookie。
 - `backend/scripts/docker/apply-runtime-acl.sh`：当前仅接受 `development` 与 `test`；尚无 Staging / Production 专用数据库角色预检、迁移授权与 Runtime ACL 初始化流程。
@@ -36,16 +37,21 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 - `frontend/vite.config.ts`：其中代理只用于 Vite 开发服务器，目标为 `127.0.0.1:8000)，不是生产反向代理配置。
 - `docs/development/文件存储与对象存储边界.md`：当前 LocalFilesystemStorage 明确仅用于开发 / 测试；生产 S3 / MinIO 适配器尚待实现。
 
-### 2.3 Staging 部署文件尚缺
+### 2.3 Staging 部署文件交付状态
 
-- VPS 专用 Compose（web / api / worker；PostgreSQL 使用本机持久卷或受控外部数据库，需按实际环境确定）。
-- 前端生产构建镜像及静态资源服务。
-- HTTPS 入口和反向代理配置（Nginx / Caddy 等，具体实现按 VPS 现有服务确定）。
-- Staging 专用环境变量模板与 Secret 注入约定。
-- Staging 数据库角色初始化、只读预检、Migrator / Owner 授权和 Runtime ACL 流程。
-- 安全的部署 / 迁移 / 健康检查 / 回滚脚本。
+**已交付并通过 CI：**
+- VPS 专用 `docker-compose.staging.yml`，包含 Web / API / Worker / PostgreSQL / 显式 Migration。
+- 前端生产镜像与 Nginx 静态资源服务。
+- Caddy HTTPS ingress 模板、默认关闭的 `ingress` profile、可信代理头和 Compose 网络隔离。
+- `.env.staging.example` 非 Secret 模板及部署运行手册。
 
-因此不能直接复用本机 E2E Compose，也不能只把它改名为 staging。必须先补齐 Staging 专用配置，并避免触碰本机 E2E 的外部 named volume `gametest-ai-local-e2e-pgdata`。
+**仍待建设 / 验收：**
+- Staging 数据库角色初始化、只读预检、Migrator / Owner 授权和 Runtime ACL 流程（G8-04）。
+- 数据库与文件备份、隔离恢复和正式部署准入门禁。
+- 真实 VPS 网络冲突检查、部署 / 迁移 / 健康检查 / 回滚实操。
+- 真实域名、ICP备案及接入要求、DNS、ACME 证书签发 / 续期与公网浏览器验收（当前按用户决定暂挂）。
+
+本机 E2E Compose 与 named volume `gametest-ai-local-e2e-pgdata` 完全独立；任何 Staging 工作不得复用、清空或修改该卷。
 
 ## 3. 开始部署前必须确认
 
@@ -136,4 +142,4 @@ Slice 03 关闭前必须补齐：
 - AUTH-01～05、PRJ-01～04、ACL-01～02 的逐项结果和可追溯证据。
 - 未通过项、风险、修复提交和复验结果。
 
-**当前阻塞项：**部署架构已确定为 VPS + Docker Compose；尚缺具体 VPS 系统 / Docker 版本、SSH 访问入口、HTTPS 域名，以及现有 Staging PostgreSQL 的身份与备份信息。确认这些信息后，继续补齐 VPS Compose、web 镜像、反向代理、Staging DB ACL / migration 和部署脚本。Slice 03 在真实部署与浏览器证据全部通过前保持“代码已合并、CI 通过、Staging 待验收”。
+**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 角色初始化、只读 preflight、ACL / catalog 验证和备份恢复准入仍未交付。真实 VPS、域名 / ICP / DNS / 证书、公网部署与 HTTPS 浏览器验收按当前决定暂挂。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
