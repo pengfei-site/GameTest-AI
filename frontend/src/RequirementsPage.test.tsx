@@ -236,11 +236,10 @@ describe("requirement document management", () => {
     );
   });
 
-
-
   it("creates an idempotent analysis task for the selected parsed version", async () => {
     const promptId = "prompt-00000000-0000-4000-8000-000000000001";
-    const promptVersionId = "prompt-version-00000000-0000-4000-8000-000000000001";
+    const promptVersionId =
+      "prompt-version-00000000-0000-4000-8000-000000000001";
     const modelId = "model-00000000-0000-4000-8000-000000000001";
     const analysisId = "analysis-00000000-0000-4000-8000-000000000001";
     const analysis = {
@@ -257,7 +256,7 @@ describe("requirement document management", () => {
       created_at: "2026-12-09T00:00:00Z",
       finished_at: null,
     };
-    let analyses: typeof analysis[] = [];
+    let analyses: (typeof analysis)[] = [];
 
     vi.stubGlobal("crypto", {
       randomUUID: () => "analysis-idempotency-key",
@@ -358,7 +357,9 @@ describe("requirement document management", () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText("需求分析 AI 模型")).toHaveValue(modelId);
-      expect(screen.getByLabelText("需求分析 Prompt 模板")).toHaveValue(promptId);
+      expect(screen.getByLabelText("需求分析 Prompt 模板")).toHaveValue(
+        promptId,
+      );
       expect(screen.getByLabelText("需求分析 Prompt 版本")).toHaveValue(
         promptVersionId,
       );
@@ -378,8 +379,9 @@ describe("requirement document management", () => {
         String(call[0]).endsWith("/analysis-tasks"),
     );
     expect(createAnalysisCall).toBeDefined();
-    expect(new Headers(createAnalysisCall?.[1]?.headers).get("Idempotency-Key"))
-      .toBe("analysis-idempotency-key");
+    expect(
+      new Headers(createAnalysisCall?.[1]?.headers).get("Idempotency-Key"),
+    ).toBe("analysis-idempotency-key");
     expect(JSON.parse(String(createAnalysisCall?.[1]?.body))).toEqual({
       model_config_id: modelId,
       prompt_version_id: promptVersionId,
