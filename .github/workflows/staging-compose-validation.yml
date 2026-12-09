@@ -2,7 +2,7 @@ name: Staging Compose Validation
 
 on:
   push:
-    branches: [refactor/v2.0.0-architecture]
+    branches: [refactor/v2.0.0-architecture, feat/g8-05-staging-backup-restore]
     paths:
       - "docker-compose.staging.yml"
       - ".env.staging.example"
