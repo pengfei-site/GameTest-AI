@@ -644,6 +644,13 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 assert document_response.status_code == 201
                 document_id = document_response.json()["data"]["id"]
 
+                document_detail = await client.get(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}",
+                    headers=headers,
+                )
+                assert document_detail.status_code == 200
+                assert document_detail.json()["data"]["title"] == "Refund API requirements"
+
                 version_response = await client.post(
                     f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
                     headers=headers,
@@ -655,6 +662,22 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 )
                 assert version_response.status_code == 201
                 version_id = version_response.json()["data"]["id"]
+
+                version_detail = await client.get(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}",
+                    headers=headers,
+                )
+                assert version_detail.status_code == 200
+                assert version_detail.json()["data"]["version_no"] == 1
+                assert version_detail.json()["data"]["extracted_text"] == (
+                    "Refund requests must be idempotent."
+                )
+
+                missing_version = await client.get(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{uuid4()}",
+                    headers=headers,
+                )
+                assert missing_version.status_code == 404
 
                 analysis_response = await client.post(
                     f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analyses",
