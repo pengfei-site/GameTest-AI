@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
--- WRITE: connect to newly created gametest_ai_staging as gametest_admin.
+-- WRITE: connect to newly created gametest_ai_staging as gametest_staging_admin.
 BEGIN;
 
 DO $$
@@ -10,8 +10,8 @@ BEGIN
     RAISE EXCEPTION 'Connect to gametest_ai_staging';
   END IF;
   SELECT rolsuper INTO admin_is_super FROM pg_roles WHERE rolname=session_user;
-  IF session_user <> 'gametest_admin' OR admin_is_super IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'Expected gametest_admin superuser session';
+  IF session_user <> 'gametest_staging_admin' OR admin_is_super IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Expected gametest_staging_admin superuser session';
   END IF;
   IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database())
        <> 'gametest_staging_owner' THEN
@@ -21,7 +21,7 @@ BEGIN
     SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S')
   ) THEN
-    RAISE EXCEPTION 'Fresh Dev database is not empty; refusing owner/default setup';
+    RAISE EXCEPTION 'Fresh Staging database is not empty; refusing owner/default setup';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_namespace
@@ -33,7 +33,7 @@ BEGIN
 END $$;
 
 -- Fresh PostgreSQL 16 databases commonly assign public to pg_database_owner.
--- Transfer ownership explicitly so migrations create every object as Dev Owner.
+-- Transfer ownership explicitly so migrations create every object as Staging Owner.
 ALTER SCHEMA public OWNER TO gametest_staging_owner;
 
 REVOKE ALL PRIVILEGES ON DATABASE gametest_ai_staging FROM PUBLIC;
