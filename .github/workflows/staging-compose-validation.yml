@@ -107,6 +107,13 @@ jobs:
             docker compose --env-file .env.staging -f docker-compose.staging.yml "$@"
           }
           compose up -d postgres
+          for attempt in $(seq 1 30); do
+            if compose exec -T postgres pg_isready -U gametest_bootstrap -d gametest_ai_staging >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          compose exec -T postgres pg_isready -U gametest_bootstrap -d gametest_ai_staging
 
           # Prove preflight fails closed for unexpected schemas.
           compose exec -T postgres psql -U gametest_bootstrap -d gametest_ai_staging \
