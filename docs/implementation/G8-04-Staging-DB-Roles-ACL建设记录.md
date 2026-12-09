@@ -67,4 +67,4 @@ ACL 验收延续已通过的 PostgreSQL E2E catalog 基线：
 1. CI 通过后，再由环境负责人确认真实 Staging 是否为全新空库；若已有对象或数据，必须单独审查，不能运行首次 provisioning。
 2. 完成 PostgreSQL 与文件存储备份、隔离恢复演练和独立故障域副本。
 3. 取得部署授权后，才执行真实 VPS DB preflight / provisioning / migration / ACL。
-4. G8-03 域名 / ICP / DNS / ACME 与公网浏览器验收仍按用户决定暂挂；Slice 03 不得标记完成。
+4. G8-03 首轮采用 VPS IP + Local CA，不要求域名 / ICP / DNS / ACME；真实 VPS 部署、root.crt 客户端信任安装与公网浏览器验收仍未执行，Slice 03 不得标记完成。
