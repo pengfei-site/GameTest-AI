@@ -20,7 +20,7 @@ BEGIN
   END IF;
   IF session_user <> admin_role
      OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=admin_role AND rolsuper AND rolcanlogin) THEN
-    RAISE EXCEPTION 'Authenticated bootstrap superuser identity mismatch';
+    RAISE EXCEPTION 'Authenticated controlled DBA superuser identity mismatch';
   END IF;
   IF current_setting('server_version_num')::integer / 10000 <> 16 THEN
     RAISE EXCEPTION 'Expected PostgreSQL major version 16';
@@ -29,7 +29,7 @@ BEGIN
     SELECT 1 FROM pg_database d JOIN pg_roles r ON r.oid=d.datdba
     WHERE d.datname=target_db AND r.rolname=admin_role
   ) THEN
-    RAISE EXCEPTION 'Target database missing or not owned by bootstrap role';
+    RAISE EXCEPTION 'Target database missing or not owned by controlled DBA role';
   END IF;
   IF EXISTS (
     SELECT 1 FROM pg_roles
@@ -41,7 +41,7 @@ END
 $$;
 
 SELECT current_database() AS maintenance_database,
-       session_user AS bootstrap_session_user,
+       session_user AS dba_session_user,
        current_setting('server_version') AS server_version;
 SELECT datname, pg_get_userbyid(datdba) AS database_owner
 FROM pg_database WHERE datname=current_setting('app.expected_db');
