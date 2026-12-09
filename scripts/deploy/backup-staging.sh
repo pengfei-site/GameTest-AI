@@ -35,11 +35,13 @@ db_revision=$(compose exec -T postgres sh -ec \
 db_version=$(compose exec -T postgres sh -ec \
   'psql -X -w -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SHOW server_version"')
 
-mkdir -p "$OUTPUT_ROOT"; chmod 700 "$OUTPUT_ROOT"
+mkdir -p "$OUTPUT_ROOT"
 OUTPUT_ROOT=$(CDPATH= cd -- "$OUTPUT_ROOT" && pwd)
 timestamp=$(date -u +%Y%m%dT%H%M%SZ)
 backup_dir="$OUTPUT_ROOT/gametest_ai_staging-$timestamp"
 [ ! -e "$backup_dir" ] || { echo "Backup destination exists." >&2; exit 1; }
+# Keep the private backup directory mode 0700 without changing permissions
+# on a caller-supplied parent directory such as /var/backups.
 mkdir -m 700 "$backup_dir"
 
 compose exec -T postgres sh -ec \
