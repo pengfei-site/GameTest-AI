@@ -34,6 +34,7 @@ API / Worker 仅使用 Runtime 密码；Migration 仅使用 Migrator 密码，�
 
 - 首次 preflight 是只读的；拒绝数据库 owner 不匹配、目标角色已存在、public schema 非空或 PostgreSQL 主版本不是 16 的情况。
 - `db-provision` 非幂等；只允许全新空库。失败后保留现场，人工审查；不得 DROP DATABASE、删除角色或卷后重试。
+- `01_provision_roles_cluster.sql` 与 `02_configure_database.sql` 各自在自身 PostgreSQL 连接内使用 `BEGIN / COMMIT`，避免单阶段中途失败留下部分 DDL；两阶段跨数据库连接，不构成分布式原子事务。若角色阶段已提交而 schema 配置阶段失败，必须保留现场并人工恢复，不得直接重跑。
 - 密码由 psql `\\getenv` 从容器环境读取，不放在 psql 命令行参数中。
 - ACL apply 只允许 `gametest_ai_staging` 和 `gametest_bootstrap`，拒绝其它数据库或 Bootstrap 名称。
 - Bootstrap 仅在 ops job 中使用；API / Worker 的 `DATABASE_URL` 只构造为 Runtime，Migration URL 只构造为 Migrator。
@@ -54,12 +55,14 @@ ACL 验收延续已通过的 PostgreSQL E2E catalog 基线：
 
 ## 6. 验证状态
 
-- Staging Compose Validation [#48235220968](https://github.com/pengfei-site/GameTest-AI/actions/runs/48235220968)，代码 HEAD `1b0610ebf31103688415d311bea413b32635419b`：Success。
-- Shell Script Line Endings [#48235220972](https://github.com/pengfei-site/GameTest-AI/actions/runs/48235220972)：Success。
+- Staging Compose Validation [#48264612727](https://github.com/pengfei-site/GameTest-AI/actions/runs/48263021061)，代码 HEAD `f08b6eeb57ec6005a1df93f5a56115fc27303bb7`：Success。
+- Shell Script Line Endings [ #48264612863](https://github.com/pengfei-site/GameTest-AI/actions/runs/48263021072)：Success。
 - CI disposable PostgreSQL 16.16 完整执行 preflight → provisioning → Alembic upgrade（空库升级至 `0016_auth_refresh_sessions`）→ Runtime ACL → Migrator / Runtime fresh TCP 登录 → read-only catalog verifier。
+- CI 先故意创建额外用户 Schema、再创建 `public` 函数，分别确认只读 preflight 明确拒绝；清理测试对象后，干净数据库才允许进入 provisioning。
 - 日志确认 `STAGING_DATABASE_PREFLIGHT_PASS`、`STAGING_ROLES_CREATED_PASS`、`STAGING_DATABASE_OWNER_CONFIGURED_PASS`、`STAGING_ROLE_PROVISIONING_PASS`、`MIGRATOR_SET_ROLE_PASS`、`RUNTIME_LOGIN_PASS`、`RUNTIME_ACL_CATALOG_PASS`、`STAGING_RUNTIME_ACL_AND_CATALOG_VERIFICATION_PASS` 全部出现。
 - Catalog 实测：数据库 / schema Owner 为 `gametest_staging_owner`；Runtime 可 SELECT `users`，不能访问 `alembic_version`，无 DB CREATE / TEMP 和 schema CREATE；34 张 relation（含 Alembic version）、11 个函数、13 个启用业务 Trigger、75 个 validated FK；ACL 矩阵 33 张业务表全部通过。
 - 以上是一次性 CI PostgreSQL 16.16 空库验收，不代表真实 VPS / Staging 数据库已初始化或迁移。
+- 最新 CI 在 disposable PostgreSQL 16.16 中覆盖角色 provisioning / schema 配置事务边界，并在同一 HEAD 验证 G8-03 IP + Local CA 证书签发与 Web dotfile 拒绝；真实 VPS / Staging 数据库仍未初始化或迁移。
 - 未连接真实 Staging、未执行真实 migration、未读取 Secret、未修改 PostgreSQL / 文件 named volumes。
 
 ## 7. 后续依赖
@@ -67,4 +70,4 @@ ACL 验收延续已通过的 PostgreSQL E2E catalog 基线：
 1. CI 通过后，再由环境负责人确认真实 Staging 是否为全新空库；若已有对象或数据，必须单独审查，不能运行首次 provisioning。
 2. 完成 PostgreSQL 与文件存储备份、隔离恢复演练和独立故障域副本。
 3. 取得部署授权后，才执行真实 VPS DB preflight / provisioning / migration / ACL。
-4. G8-03 域名 / ICP / DNS / ACME 与公网浏览器验收仍按用户决定暂挂；Slice 03 不得标记完成。
+4. G8-03 首轮采用 VPS IP + Local CA，不要求域名 / ICP / DNS / ACME；真实 VPS 部署、root.crt 客户端信任安装与公网浏览器验收仍未执行，Slice 03 不得标记完成。
