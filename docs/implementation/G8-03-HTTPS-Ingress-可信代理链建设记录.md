@@ -12,7 +12,8 @@
 - Compose 新增 `ingress` profile：仅显式启用时启动 Caddy 并绑定 80/tcp、443/tcp、443/udp；默认 Compose 不启动该服务。
 - Caddy 数据与配置分别持久化到 `gametest-ai-staging-caddy-data`、`gametest-ai-staging-caddy-config`。
 - 网络隔离：
-  - `app_internal`：PostgreSQL、Migration、API、Worker。
+  - `app_internal`：internal network，连接 PostgreSQL、Migration、API、Worker。
+  - `worker_egress`：仅 Worker 连接，用于调用外部 AI Provider；数据库与 API 不具备该网络出站路径。
   - `api_web`：internal network，仅 API 与 Web 连接。
   - `ingress`：Caddy 与 Web 连接。
 - Web 固定在 `api_web` 的 `172.30.240.10`；Uvicorn 仅信任此地址的 Forwarded Headers，不使用通配信任。
