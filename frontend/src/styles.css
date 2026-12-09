@@ -676,7 +676,6 @@ header select {
   }
 }
 
-
 /* PR-08 Design Foundation: legacy-v1 visual language, implemented for React. */
 :root {
   --surface: #ffffff;
@@ -1106,7 +1105,6 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
-
 
 /* Shared business-page refinements. */
 .sidebar nav a > span {
