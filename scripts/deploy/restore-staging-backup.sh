@@ -22,7 +22,7 @@ printf '%s\n' "$RESTORE_FILES_VOLUME" | grep -Eq '^gametest-ai-staging-files-res
 BACKUP_DIR=$(CDPATH= cd -- "$BACKUP_DIR" && pwd)
 
 compose() { docker compose --env-file .env.staging -f docker-compose.staging.yml "$@"; }
-"$(dirname "$0")/verify-staging-backup.sh" --backup-dir "$BACKUP_DIR"
+sh "$(dirname "$0")/verify-staging-backup.sh" --backup-dir "$BACKUP_DIR"
 
 running_services=$(compose --profile ingress ps --services --status running || true)
 for service in api worker web ingress; do
