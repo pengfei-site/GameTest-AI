@@ -252,9 +252,15 @@ describe("requirement document management", () => {
       "login-requirements.md",
       { type: "text/markdown" },
     );
-    fireEvent.change(screen.getByLabelText("选择文件"), {
+    const fileInput = screen.getByLabelText("选择文件") as HTMLInputElement;
+    fireEvent.change(fileInput, {
       target: { files: [file] },
     });
+    expect(screen.getByLabelText("选择文件")).toBe(fileInput);
+    expect(fileInput.files?.[0]).toBe(file);
+    expect(
+      screen.getByRole("status", { name: "已选择文件：login-requirements.md" }),
+    ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("需求正文"), {
       target: { value: "本次通过文件上传创建版本。" },
     });
