@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
--- READ-ONLY catalog verification. Connect to gametest_ai_staging as gametest_admin.
+-- READ-ONLY catalog verification. Connect to gametest_ai_staging as gametest_staging_admin.
 BEGIN READ ONLY;
 
 DO $$
@@ -11,9 +11,9 @@ BEGIN
   IF current_database() <> 'gametest_ai_staging' THEN
     RAISE EXCEPTION 'Connect to gametest_ai_staging';
   END IF;
-  IF session_user <> 'gametest_admin'
+  IF session_user <> 'gametest_staging_admin'
      OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=session_user AND rolsuper) THEN
-    RAISE EXCEPTION 'Expected gametest_admin superuser session';
+    RAISE EXCEPTION 'Expected gametest_staging_admin superuser session';
   END IF;
 
   IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database())
