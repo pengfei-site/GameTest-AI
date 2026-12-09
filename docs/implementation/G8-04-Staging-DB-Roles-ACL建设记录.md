@@ -55,9 +55,10 @@ ACL 验收延续已通过的 PostgreSQL E2E catalog 基线：
 
 ## 6. 验证状态
 
-- Staging Compose Validation [#48263021061](https://github.com/pengfei-site/GameTest-AI/actions/runs/48263021061)，代码 HEAD `fc86b5d09bfa11785734676a0c1be225ce74a19a`：Success。
-- Shell Script Line Endings [#48263021072](https://github.com/pengfei-site/GameTest-AI/actions/runs/48263021072)：Success。
+- Staging Compose Validation [#48264612727](https://github.com/pengfei-site/GameTest-AI/actions/runs/48263021061)，代码 HEAD `f08b6eeb57ec6005a1df93f5a56115fc27303bb7`：Success。
+- Shell Script Line Endings [ #48264612863](https://github.com/pengfei-site/GameTest-AI/actions/runs/48263021072)：Success。
 - CI disposable PostgreSQL 16.16 完整执行 preflight → provisioning → Alembic upgrade（空库升级至 `0016_auth_refresh_sessions`）→ Runtime ACL → Migrator / Runtime fresh TCP 登录 → read-only catalog verifier。
+- CI 先故意创建额外用户 Schema、再创建 `public` 函数，分别确认只读 preflight 明确拒绝；清理测试对象后，干净数据库才允许进入 provisioning。
 - 日志确认 `STAGING_DATABASE_PREFLIGHT_PASS`、`STAGING_ROLES_CREATED_PASS`、`STAGING_DATABASE_OWNER_CONFIGURED_PASS`、`STAGING_ROLE_PROVISIONING_PASS`、`MIGRATOR_SET_ROLE_PASS`、`RUNTIME_LOGIN_PASS`、`RUNTIME_ACL_CATALOG_PASS`、`STAGING_RUNTIME_ACL_AND_CATALOG_VERIFICATION_PASS` 全部出现。
 - Catalog 实测：数据库 / schema Owner 为 `gametest_staging_owner`；Runtime 可 SELECT `users`，不能访问 `alembic_version`，无 DB CREATE / TEMP 和 schema CREATE；34 张 relation（含 Alembic version）、11 个函数、13 个启用业务 Trigger、75 个 validated FK；ACL 矩阵 33 张业务表全部通过。
 - 以上是一次性 CI PostgreSQL 16.16 空库验收，不代表真实 VPS / Staging 数据库已初始化或迁移。
