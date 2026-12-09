@@ -1,0 +1,27 @@
+{
+    admin off
+}
+
+{$STAGING_DOMAIN} {
+    tls internal
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        -Server
+    }
+
+    reverse_proxy web:8080 {
+        header_up Host {host}
+
+        # Do not trust client-supplied forwarding metadata. Rebuild it at ingress.
+        header_up -X-Forwarded-For
+        header_up -X-Forwarded-Proto
+        header_up -X-Forwarded-Host
+        header_up -X-Real-IP
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-Host {host}
+        header_up X-Real-IP {remote_host}
+    }
+}
