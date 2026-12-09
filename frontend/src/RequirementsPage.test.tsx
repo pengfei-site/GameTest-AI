@@ -261,9 +261,10 @@ describe("requirement document management", () => {
     fireEvent.submit(screen.getByRole("form", { name: "上传需求文件" }));
 
     await screen.findByText("新版正文：支持邮箱与密码登录。");
-    expect(
-      screen.getByRole("button", { name: /版本 2/ }),
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /版本 2/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
 
     const uploadCall = fetchMock.mock.calls.find(
       (call) =>
@@ -275,8 +276,8 @@ describe("requirement document management", () => {
     expect(uploadCall).toBeDefined();
     expect(uploadCall?.[1]?.body).toBeInstanceOf(FormData);
     expect((uploadCall?.[1]?.body as FormData).get("file")).toBe(file);
-    expect(
-      new Headers(uploadCall?.[1]?.headers).has("Content-Type"),
-    ).toBe(false);
+    expect(new Headers(uploadCall?.[1]?.headers).has("Content-Type")).toBe(
+      false,
+    );
   });
 });
