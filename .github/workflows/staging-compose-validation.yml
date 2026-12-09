@@ -116,7 +116,7 @@ jobs:
           compose --profile ops run --rm db-bootstrap-admin
           compose exec -T postgres sh -ec 'PGPASSWORD="$POSTGRES_ADMIN_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_ADMIN_USER" -d postgres -Atc "SELECT 1" | grep -Fx 1'
           compose exec -T postgres psql -X -w -U gametest_staging_admin -d postgres -Atc "SELECT rolcanlogin FROM pg_roles WHERE rolname='gametest_bootstrap'" | grep -Fx f
-          if compose exec -T postgres sh -ec 'PGPASSWORD="$POSTGRES_BOOTSTRAP_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_BOOTSTRAP_USER" -d postgres -c "SELECT 1" >/dev/null 2>&1'; then
+          if compose exec -T postgres sh -ec 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_BOOTSTRAP_USER" -d postgres -c "SELECT 1" >/dev/null 2>&1'; then
             echo "Initial bootstrap login unexpectedly remained usable." >&2
             exit 1
           fi
