@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
@@ -554,8 +560,14 @@ export function RequirementsPage() {
                 onChange={handleUploadFileChange}
               />
             </label>
-            <p className="selected-upload-filename" role="status" aria-live="polite">
-              {selectedFile ? `已选择文件：${selectedFile.name}` : "尚未选择文件"}
+            <p
+              className="selected-upload-filename"
+              role="status"
+              aria-live="polite"
+            >
+              {selectedFile
+                ? `已选择文件：${selectedFile.name}`
+                : "尚未选择文件"}
             </p>
             {uploadVersionMutation.isError ? (
               <p className="form-error" role="alert">
