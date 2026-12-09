@@ -493,6 +493,20 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/SingleDocumentEnvelope"}
         "422": {$ref: "#/components/responses/ValidationError"}
+  /projects/{project_id}/requirement-documents/{document_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/DocumentId"}
+    get:
+      tags: [Requirements]
+      operationId: getRequirementDocument
+      responses:
+        "200":
+          description: Requirement document detail
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleDocumentEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/requirement-documents/{document_id}/versions:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -526,6 +540,24 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/SingleDocumentVersionEnvelope"}
         "409": {$ref: "#/components/responses/Conflict"}
+  /projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/DocumentId"}
+      - name: version_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    get:
+      tags: [Requirements]
+      operationId: getRequirementDocumentVersion
+      responses:
+        "200":
+          description: Immutable requirement document version detail
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleDocumentVersionEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/requirement-documents/{document_id}/analyses:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
