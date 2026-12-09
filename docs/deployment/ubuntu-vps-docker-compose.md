@@ -91,7 +91,7 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 - PostgreSQL named volume：`gametest-ai-staging-pgdata`。
 - 文件 named volume：`gametest-ai-staging-files`。
 - 绝对禁止使用 `docker compose down -v`、`docker volume prune` 或删除上述卷作为常规升级 / 回滚步骤。
-- 备份必须包含 PostgreSQL 数据及文件对象，并复制到 VPS 之外的独立故障域；恢复必须先在隔离目标验证。
+- G8-05 已交付 Staging PostgreSQL custom dump、ACL / ownership 与业务行数 manifest、文件卷归档、SHA256 校验和隔离恢复脚本（详见 [G8-05 建设记录](../implementation/G8-05-Staging-Backup-Restore建设记录.md)）。真实环境备份仍必须加密并复制到 VPS 之外的独立故障域；恢复必须从独立副本在隔离目标验证。
 - 应用回滚不等于数据库回滚。数据库迁移成功后优先向前修复；不得自动 downgrade 或重建数据库。
 
 ## 6. 当前已知限制 / 阻塞
