@@ -239,7 +239,7 @@ export function RequirementsPage() {
       ) : null}
 
       {projects.length > 0 ? (
-        <div className="project-panel">
+        <div className="project-panel requirement-context-panel">
           <label>
             当前项目
             <select
@@ -341,7 +341,7 @@ export function RequirementsPage() {
       ) : null}
 
       {documents.length > 0 ? (
-        <div className="project-panel">
+        <div className="project-panel requirement-document-context">
           <label>
             需求文档
             <select
@@ -369,7 +369,7 @@ export function RequirementsPage() {
       ) : null}
 
       {selectedDocument ? (
-        <div className="project-panel">
+        <div className="project-panel requirement-detail-panel">
           <div className="page-heading">
             <div>
               <h2>文档版本</h2>
