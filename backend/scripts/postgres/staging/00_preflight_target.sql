@@ -24,10 +24,27 @@ BEGIN
     RAISE EXCEPTION 'Unexpected public schema owner';
   END IF;
   IF EXISTS (
-    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')
+    SELECT 1 FROM pg_namespace
+    WHERE nspname NOT IN ('pg_catalog','information_schema','public')
+      AND nspname NOT LIKE 'pg\\_%' ESCAPE '\\'
   ) THEN
-    RAISE EXCEPTION 'Target public schema is not empty; refusing first-time provisioning';
+    RAISE EXCEPTION 'Target database contains an unexpected user schema';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace)
+     OR EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace='public'::regnamespace)
+     OR EXISTS (SELECT 1 FROM pg_type WHERE typnamespace='public'::regnamespace AND typisdefined)
+     OR EXISTS (SELECT 1 FROM pg_operator WHERE oprnamespace='public'::regnamespace)
+     OR EXISTS (SELECT 1 FROM pg_opclass WHERE opcnamespace='public'::regnamespace)
+     OR EXISTS (SELECT 1 FROM pg_opfamily WHERE opfnamespace='public'::regnamespace)
+     OR EXISTS (SELECT 1 FROM pg_collation WHERE collnamespace='public'::regnamespace)
+     OR EXISTS (SELECT 1 FROM pg_conversion WHERE connamespace='public'::regnamespace)
+     OR EXISTS (SELECT 1 FROM pg_ts_config WHERE cfgnamespace='public'::regnamespace)
+     OR EXISTS (SELECT 1 FROM pg_ts_dict WHERE dictnamespace='public'::regnamespace)
+     OR EXISTS (SELECT 1 FROM pg_ts_parser WHERE prsnamespace='public'::regnamespace)
+     OR EXISTS (SELECT 1 FROM pg_ts_template WHERE tmplnamespace='public'::regnamespace)
+     OR EXISTS (SELECT 1 FROM pg_extension WHERE extnamespace='public'::regnamespace)
+  THEN
+    RAISE EXCEPTION 'Target public schema contains existing objects; refusing first-time provisioning';
   END IF;
 END
 $$;
