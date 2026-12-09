@@ -82,6 +82,18 @@ jobs:
           compose --profile ops run --rm migrate
           compose --profile ops run --rm runtime-acl
 
+      - name: Exercise Staging database and file-volume backup / isolated restore
+        run: |
+          docker volume create gametest-ai-staging-files >/dev/null
+          bash scripts/deploy/backup-staging.sh --confirm-quiesced --output-root /tmp/gametest-staging-backups
+          backup_dir=$(find /tmp/gametest-staging-backups -mindepth 1 -maxdepth 1 -type d -name 'gametest_ai_staging-*' | head -n 1)
+          test -n "$backup_dir"
+          bash scripts/deploy/verify-staging-backup.sh --backup-dir "$backup_dir"
+          bash scripts/deploy/restore-staging-backup.sh \
+            --backup-dir "$backup_dir" \
+            --restore-db "gametest_ai_staging_restore_ci_${GITHUB_RUN_ID}" \
+            --restore-files-volume "gametest-ai-staging-files-restore-ci-${GITHUB_RUN_ID}"
+
       - name: Run hardened Web container smoke test
         run: |
           docker run --detach --rm --name gametest-web-smoke \
