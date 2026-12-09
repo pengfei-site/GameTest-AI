@@ -95,6 +95,7 @@ class RequirementService:
     async def get_document(
         self, organization_id: UUID, project_id: UUID, document_id: UUID
     ) -> RequirementDocument:
+        await self._project(organization_id, project_id)
         result = await self.session.execute(
             select(RequirementDocument).where(
                 RequirementDocument.id == document_id,
@@ -219,6 +220,7 @@ class RequirementService:
         questions: list[dict[str, str]],
         analysis_schema_version: str,
     ) -> RequirementAnalysis:
+        await self._project(organization_id, project_id)
         version_result = await self.session.execute(
             select(RequirementDocumentVersion)
             .where(
@@ -305,6 +307,7 @@ class RequirementService:
         analysis_schema_version: str,
         task_id: UUID | None = None,
     ) -> tuple[RequirementAnalysis, AITask]:
+        await self._project(organization_id, project_id)
         request_payload = {
             "document_version_id": str(version_id),
             "model_config_id": str(model_config_id),
@@ -492,6 +495,7 @@ class RequirementService:
     async def get_analysis(
         self, organization_id: UUID, project_id: UUID, analysis_id: UUID
     ) -> RequirementAnalysis:
+        await self._project(organization_id, project_id)
         result = await self.session.execute(
             select(RequirementAnalysis).where(
                 RequirementAnalysis.id == analysis_id,
@@ -594,6 +598,7 @@ class RequirementService:
         comment: str | None,
         expected_clarification_revision: int,
     ) -> QuestionResolutionEvent:
+        await self._project(organization_id, project_id)
         analysis_result = await self.session.execute(
             select(RequirementAnalysis)
             .where(
