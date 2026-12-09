@@ -190,6 +190,23 @@ class RequirementService:
         )
         return list(result.scalars())
 
+    async def get_version(
+        self, organization_id: UUID, project_id: UUID, document_id: UUID, version_id: UUID
+    ) -> RequirementDocumentVersion:
+        await self.get_document(organization_id, project_id, document_id)
+        result = await self.session.execute(
+            select(RequirementDocumentVersion).where(
+                RequirementDocumentVersion.id == version_id,
+                RequirementDocumentVersion.requirement_document_id == document_id,
+                RequirementDocumentVersion.organization_id == organization_id,
+                RequirementDocumentVersion.project_id == project_id,
+            )
+        )
+        version = result.scalar_one_or_none()
+        if version is None:
+            raise HTTPException(status_code=404, detail="Requirement document version not found")
+        return version
+
     async def create_analysis(
         self,
         organization_id: UUID,
