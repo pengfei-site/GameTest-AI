@@ -1,0 +1,43 @@
+name: Temporary UI Prettier Fix
+
+on:
+  push:
+    branches:
+      - refactor/v2.0.0-architecture
+    paths:
+      - ".github/workflows/temporary-ui-prettier-fix.yml"
+      - "frontend/src/App.tsx"
+      - "frontend/src/styles.css"
+
+permissions:
+  contents: write
+
+jobs:
+  format-and-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: refactor/v2.0.0-architecture
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+      - name: Apply repository Prettier configuration
+        run: npx prettier --write src/App.tsx src/styles.css
+        working-directory: frontend
+      - name: Commit formatted files
+        run: |
+          if git diff --quiet -- frontend/src/App.tsx frontend/src/styles.css; then
+            echo "No formatting changes required."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/src/App.tsx frontend/src/styles.css
+          git commit -m "style(frontend): apply Prettier formatting"
+          git push origin HEAD:refactor/v2.0.0-architecture
