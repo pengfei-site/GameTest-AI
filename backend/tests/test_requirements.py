@@ -164,8 +164,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             analysis_a = await service.create_analysis(
                 organization_id,
                 project_id,
-                document.id,
-                version.id,
+                document_id,
+                version_id,
                 user_id,
                 analysis_result=result,
                 questions=questions,
