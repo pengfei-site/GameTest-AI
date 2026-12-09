@@ -46,10 +46,10 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 - `.env.staging.example`：增加 `STAGING_DOMAIN`，可填 VPS 公网 IP（Caddy Local CA）或已解析域名（公共 ACME），部署前必须替换。
 - Staging Compose CI：构建生产 Web 镜像并验证 Caddyfile。
 
-仍未交付 / 未验收：
-- G8-04 Staging Owner / Migrator / Runtime 数据库角色初始化、只读 preflight、ACL / catalog 验证；当前 ACL 脚本仍仅支持 Dev / Test，preflight 仍硬编码本机管理员身份。
-- 真实 VPS 部署、域名 DNS 指向、证书签发、80 / 443 防火墙、反向代理实际 Host / Origin 行为。
-- 备份与恢复演练、迁移 0016、API / Worker 真实 Runtime 准入。
+已交付但仍需真实环境执行 / 验收：
+- G8-04 Staging Owner / Migrator / Runtime 专用 SQL、bootstrap admin 隔离、只读 preflight、ACL / catalog / Runtime TCP login 验证脚本已加入 `backend/scripts/postgres/staging/`；独立 PostgreSQL 16 Role / ACL Contract CI 已通过。真实 VPS 上尚未执行这些脚本。
+- 真实 VPS 部署、公网 IP / 80 / 443 防火墙、Caddy Local CA 根证书信任（或后续域名公共 ACME）、反向代理实际 Host / Origin 行为。
+- 真实 Staging 备份 / 恢复演练或新空库身份确认、迁移 0016、API / Worker 真实 Runtime 准入。
 
 这些新增文件仅为独立 Staging 部署资产，不复用本机 E2E Compose，也不触碰 `gametest-ai-local-e2e-pgdata`。
 
@@ -142,4 +142,4 @@ Slice 03 关闭前必须补齐：
 - AUTH-01～05、PRJ-01～04、ACL-01～02 的逐项结果和可追溯证据。
 - 未通过项、风险、修复提交和复验结果。
 
-**当前阻塞项：**本分支已补充生产 Web 镜像、Caddy HTTPS ingress 和 Compose / CI 集成，但尚未取得 CI 结果；G8-04 Staging DB Owner / Migrator / Runtime 角色初始化与 ACL 门禁仍未实现。真实部署还需要 VPS 非敏感入口、Docker / Ubuntu 版本、公网 IP、现有 Staging DB 身份与可恢复备份证据。首轮可使用 IP + Caddy Local CA，不要求先购买域名或备案；需将公开根证书导入测试浏览器设备。缺少这些信息时不得运行迁移或启动 Runtime。Slice 03 在真实部署与浏览器证据全部通过前保持“代码已合并、自动化代码门禁通过、Staging 待验收”。
+**当前阻塞项：**本分支已补充生产 Web 镜像、Caddy HTTPS ingress 和 Compose / CI 集成，但尚未取得 CI 结果；G8-04 Staging DB Owner / Migrator / Runtime 角色初始化与 ACL 门禁仍未实现。真实部署还需要 VPS 非敏感入口、Docker / Ubuntu 版本、公网 IP、现有 Staging DB 身份与可恢复备份证据。首轮可使用 IP + Caddy Local CA，不要求先购买域名或备案；需将公开根证书导入测试浏览器设备。G8-04 SQL / ACL 流程已有隔离 CI 证据，但尚未在真实 VPS 数据库执行。缺少这些信息时不得运行迁移或启动 Runtime。Slice 03 在真实部署与浏览器证据全部通过前保持“代码已合并、自动化代码门禁通过、Staging 待验收”。
