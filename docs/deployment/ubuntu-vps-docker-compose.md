@@ -98,7 +98,7 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 
 1. **G8-02 Web 镜像构建与容器冒烟 CI 已通过**（Staging Compose Validation #48231578690，HEAD `6b6b433c001bdb340de86297feb82decc80bd9f6`）；真实 VPS 部署仍未执行：`frontend/Dockerfile`、`frontend/nginx.conf`、Compose `web` 服务；服务仅 `expose: 8080`，无宿主机端口映射。
 2. **G8-03 配置资产与 CI 验证已完成，真实 VPS IP / Local CA 与浏览器验收待执行**：`deploy/caddy/Caddyfile`、可选 `ingress` profile、Caddy 数据/配置持久化卷、隔离网络与 Uvicorn 可信代理 IP 已加入；Staging Compose Validation #48232943860 与 Shell Script Line Endings #48232943983 均 Success（代码 HEAD `7a403c46a6d4e0a85534d75d5c60a43bfc26e27e`）。CI 在隔离容器内验证 Local CA 根证书生成和 IP SAN 签发；不启动真实 VPS ingress。
-3. **G8-04 Staging DB role / ACL 脚本及 PostgreSQL 16 CI 集成验收已通过**（Staging Compose Validation #48235220968，HEAD `1b0610ebf31103688415d311bea413b32635419b`）：空库 preflight、Owner / Migrator / Runtime 创建、Alembic SET ROLE 升级至 0016、33 张表精确 ACL、Migrator / Runtime fresh TCP 登录和 catalog 验证全部通过；真实 VPS 尚未执行。
+3. **G8-04 Staging DB role / ACL 与 G8-03 IP + Local CA 集成 CI 已通过**（Staging Compose Validation #48263021061，HEAD `fc86b5d09bfa11785734676a0c1be225ce74a19a`）：空库 preflight、事务化 Owner / Migrator / Runtime 创建、Alembic SET ROLE 升级至 0016、33 张表精确 ACL、Migrator / Runtime fresh TCP 登录、catalog 验证、Caddy Local CA IP 证书签发和 Web dotfile 拒绝全部通过；真实 VPS 尚未执行。
 4. 当前文件适配器只有 `LocalFilesystemStorage`，代码注释明确其为 Development adapter。Staging 文件上传 / 下载不能因 Compose named volume 存在就视为生产级存储已验收；需要在后续存储阶段交付 S3 兼容适配器，或明确批准单机持久化的临时验收边界。
 5. 本文件和 Compose 尚未在真实 Ubuntu 主机执行；真实 VPS 部署、备份恢复与 HTTPS 浏览器验收均未宣称通过。
 
