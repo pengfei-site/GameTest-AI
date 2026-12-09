@@ -823,6 +823,29 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 assert stream_response.headers["content-type"].startswith("text/event-stream")
                 assert "id: 1\nevent: task.queued\n" in stream_response.text
                 assert "id: 2\nevent: task.cancelled\n" in stream_response.text
+
+                # Archived projects must be inaccessible to requirements routes.
+                async with factory() as session:
+                    archived_project = await session.get(Project, project_id)
+                    assert archived_project is not None
+                    archived_project.status = "archived"
+                    await session.commit()
+                archived_document = await client.get(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}",
+                    headers=headers,
+                )
+                assert archived_document.status_code == 404
+                archived_version = await client.get(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}",
+                    headers=headers,
+                )
+                assert archived_version.status_code == 404
+                rejected_new_version = await client.post(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
+                    headers=headers,
+                    json={"extracted_text": "Must not append to archived project."},
+                )
+                assert rejected_new_version.status_code == 404
     finally:
         async with factory() as session:
             if document_id is not None:
