@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 
 SELECT set_config('app.expected_admin', :'admin_user', false);
+SELECT set_config('app.expected_db', :'db_name', false);
 SELECT set_config('app.expected_owner', :'owner_role', false);
 SELECT set_config('app.expected_migrator', :'migrator_role', false);
 SELECT set_config('app.expected_runtime', :'runtime_role', false);
@@ -10,7 +11,7 @@ DECLARE
   admin_role text := current_setting('app.expected_admin');
   owner_role text := current_setting('app.expected_owner');
 BEGIN
-  IF current_database() <> 'gametest_ai_staging'
+  IF current_database() <> current_setting('app.expected_db')
      OR session_user <> admin_role
      OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=admin_role AND rolsuper) THEN
     RAISE EXCEPTION 'Database configuration requires bootstrap superuser on gametest_ai_staging';
