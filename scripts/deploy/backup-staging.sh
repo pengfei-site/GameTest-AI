@@ -67,8 +67,8 @@ docker run --rm --volume "$files_volume:/source:ro" --volume "$backup_dir:/backu
 caddy_data_present=false
 caddy_config_present=false
 for entry in "gametest-ai-staging-caddy-data:caddy-data.tar.gz" "gametest-ai-staging-caddy-config:caddy-config.tar.gz"; do
-  volume=\${entry%%:*}
-  archive=\${entry#*:}
+  volume=${entry%%:*}
+  archive=${entry#*:}
   if docker volume inspect "$volume" >/dev/null 2>&1; then
     docker run --rm --volume "$volume:/source:ro" --volume "$backup_dir:/backup" \
       alpine:3.22 tar -czf "/backup/$archive" -C /source .
