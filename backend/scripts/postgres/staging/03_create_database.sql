@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 -- WRITE: CREATE DATABASE cannot run inside a transaction block.
--- Connect to maintenance database postgres as gametest_admin.
+-- Connect to maintenance database postgres as gametest_staging_admin.
 DO $$
 DECLARE
   admin_is_super boolean;
@@ -9,8 +9,8 @@ BEGIN
     RAISE EXCEPTION 'Connect to maintenance database postgres';
   END IF;
   SELECT rolsuper INTO admin_is_super FROM pg_roles WHERE rolname=session_user;
-  IF session_user <> 'gametest_admin' OR admin_is_super IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'Expected gametest_admin superuser session';
+  IF session_user <> 'gametest_staging_admin' OR admin_is_super IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Expected gametest_staging_admin superuser session';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_database WHERE datname='gametest_ai_staging') THEN
     RAISE EXCEPTION 'gametest_ai_staging already exists; refusing CREATE DATABASE';
