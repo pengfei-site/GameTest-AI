@@ -13,6 +13,7 @@ import {
 } from "react-router-dom";
 import { LoginPage } from "./LoginPage";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
+import { RequirementsPage } from "./RequirementsPage";
 import { useAuthStore } from "./authStore";
 import { restoreSession } from "./api";
 import { getAccessToken } from "./authToken";
@@ -83,6 +84,7 @@ function AuthBootstrap() {
         <Route index element={<Home />} />
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/:projectId" element={<ProjectDetailPage />} />
+        <Route path="requirements" element={<RequirementsPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -121,9 +123,7 @@ function Shell() {
             ⌂ 工作台
           </NavLink>
           <NavLink to="/projects">▤ 项目</NavLink>
-          <span>
-            ◇ 需求 <small>即将开放</small>
-          </span>
+          <NavLink to="/requirements">◇ 需求</NavLink>
           <span>
             ✓ 测试资产 <small>即将开放</small>
           </span>

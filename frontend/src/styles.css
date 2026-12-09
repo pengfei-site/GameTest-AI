@@ -584,3 +584,94 @@ header select {
     justify-content: flex-start;
   }
 }
+
+.requirement-version-layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 0.72fr) minmax(0, 1.8fr);
+  gap: 16px;
+  margin-top: 18px;
+}
+.requirement-version-list {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+}
+.requirement-version-item {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.requirement-version-item[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.requirement-version-item > span:not(.requirement-version-item-heading) {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.requirement-version-item small,
+.requirement-version-detail-heading p {
+  color: var(--muted);
+  font-size: 11px;
+}
+.requirement-version-item-heading,
+.requirement-version-detail-heading,
+.requirement-version-hash {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.requirement-version-detail {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.requirement-version-detail-heading h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.requirement-version-detail-heading p {
+  margin: 0;
+}
+.requirement-version-content {
+  min-height: 180px;
+  max-height: 520px;
+  overflow: auto;
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--muted) 7%, var(--surface));
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.requirement-version-hash {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+.requirement-version-hash code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+@media (max-width: 760px) {
+  .requirement-version-layout {
+    grid-template-columns: 1fr;
+  }
+}

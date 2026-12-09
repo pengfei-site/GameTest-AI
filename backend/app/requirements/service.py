@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,6 +95,7 @@ class RequirementService:
     async def get_document(
         self, organization_id: UUID, project_id: UUID, document_id: UUID
     ) -> RequirementDocument:
+        await self._project(organization_id, project_id)
         result = await self.session.execute(
             select(RequirementDocument).where(
                 RequirementDocument.id == document_id,
@@ -136,12 +137,19 @@ class RequirementService:
             )
             if file_result.scalar_one_or_none() is None:
                 raise HTTPException(status_code=404, detail="Stored file not found")
-        locked = await self.session.execute(
-            select(RequirementDocument)
-            .where(RequirementDocument.id == document.id)
-            .with_for_update()
+        # The Runtime role intentionally has no UPDATE privilege on
+        # requirement_documents. SELECT ... FOR UPDATE would therefore violate
+        # the least-privilege ACL matrix. A transaction-scoped advisory lock
+        # serializes version allocation without widening table privileges.
+        # hashtext collisions can only cause extra serialization, never
+        # duplicate version numbers or cross-document data access.
+        await self.session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:lock_namespace), hashtext(:document_id))"),
+            {
+                "lock_namespace": "gametest.requirement-document-version",
+                "document_id": str(document.id),
+            },
         )
-        locked.scalar_one()
         next_no = await self.session.scalar(
             select(func.coalesce(func.max(RequirementDocumentVersion.version_no), 0) + 1).where(
                 RequirementDocumentVersion.requirement_document_id == document_id
@@ -183,6 +191,23 @@ class RequirementService:
         )
         return list(result.scalars())
 
+    async def get_version(
+        self, organization_id: UUID, project_id: UUID, document_id: UUID, version_id: UUID
+    ) -> RequirementDocumentVersion:
+        await self.get_document(organization_id, project_id, document_id)
+        result = await self.session.execute(
+            select(RequirementDocumentVersion).where(
+                RequirementDocumentVersion.id == version_id,
+                RequirementDocumentVersion.requirement_document_id == document_id,
+                RequirementDocumentVersion.organization_id == organization_id,
+                RequirementDocumentVersion.project_id == project_id,
+            )
+        )
+        version = result.scalar_one_or_none()
+        if version is None:
+            raise HTTPException(status_code=404, detail="Requirement document version not found")
+        return version
+
     async def create_analysis(
         self,
         organization_id: UUID,
@@ -195,6 +220,7 @@ class RequirementService:
         questions: list[dict[str, str]],
         analysis_schema_version: str,
     ) -> RequirementAnalysis:
+        await self._project(organization_id, project_id)
         version_result = await self.session.execute(
             select(RequirementDocumentVersion)
             .where(
@@ -281,6 +307,7 @@ class RequirementService:
         analysis_schema_version: str,
         task_id: UUID | None = None,
     ) -> tuple[RequirementAnalysis, AITask]:
+        await self._project(organization_id, project_id)
         request_payload = {
             "document_version_id": str(version_id),
             "model_config_id": str(model_config_id),
@@ -468,6 +495,7 @@ class RequirementService:
     async def get_analysis(
         self, organization_id: UUID, project_id: UUID, analysis_id: UUID
     ) -> RequirementAnalysis:
+        await self._project(organization_id, project_id)
         result = await self.session.execute(
             select(RequirementAnalysis).where(
                 RequirementAnalysis.id == analysis_id,
@@ -570,6 +598,7 @@ class RequirementService:
         comment: str | None,
         expected_clarification_revision: int,
     ) -> QuestionResolutionEvent:
+        await self._project(organization_id, project_id)
         analysis_result = await self.session.execute(
             select(RequirementAnalysis)
             .where(
