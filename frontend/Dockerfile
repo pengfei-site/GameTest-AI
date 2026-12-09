@@ -17,4 +17,4 @@ RUN nginx -t
 USER nginx
 EXPOSE 8080
 STOPSIGNAL SIGQUIT
-CMD ["nginx", "-g", "daemon off;"]
+ENTRYPOINT ["nginx", "-g", "daemon off;"]
