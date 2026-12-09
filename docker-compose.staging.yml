@@ -139,7 +139,6 @@ services:
     image: caddy:2.10-alpine
     environment:
       STAGING_DOMAIN: ${STAGING_DOMAIN:?Set STAGING_DOMAIN in .env.staging}
-      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env.staging}
     ports:
       - "80:80"
       - "443:443"
