@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
 
-: "\${PGPASSWORD:?Initial bootstrap database password is required}"
-: "\${POSTGRES_BOOTSTRAP_USER:?Initial bootstrap role is required}"
-: "\${POSTGRES_ADMIN_USER:?Controlled DBA role is required}"
-: "\${STAGING_ADMIN_PASSWORD:?Controlled DBA password is required}"
-: "\${APP_DB_NAME:?Target Staging database is required}"
+: "${PGPASSWORD:?Initial bootstrap database password is required}"
+: "${POSTGRES_BOOTSTRAP_USER:?Initial bootstrap role is required}"
+: "${POSTGRES_ADMIN_USER:?Controlled DBA role is required}"
+: "${STAGING_ADMIN_PASSWORD:?Controlled DBA password is required}"
+: "${APP_DB_NAME:?Target Staging database is required}"
 
 [ "$POSTGRES_BOOTSTRAP_USER" = "gametest_bootstrap" ] || {
   echo "Unexpected initial bootstrap role." >&2; exit 1;
