@@ -238,9 +238,9 @@ export function RequirementsPage() {
     showAnalysis &&
     Boolean(
       organizationId &&
-        projectId &&
-        documentId &&
-        selectedVersion?.parse_status === "succeeded",
+      projectId &&
+      documentId &&
+      selectedVersion?.parse_status === "succeeded",
     );
 
   const analysisProvidersQuery = useQuery({
@@ -262,33 +262,31 @@ export function RequirementsPage() {
     queryKey: ["ai-prompt-versions", organizationId, promptTemplateId],
     queryFn: () => listPromptVersions(organizationId!, promptTemplateId),
     enabled:
-      analysisWorkspaceEnabled &&
-      Boolean(organizationId && promptTemplateId),
+      analysisWorkspaceEnabled && Boolean(organizationId && promptTemplateId),
   });
   const analysesQuery = useQuery({
-    queryKey: [
-      "requirement-analyses",
-      organizationId,
-      projectId,
-      documentId,
-    ],
+    queryKey: ["requirement-analyses", organizationId, projectId, documentId],
     queryFn: () => listRequirementAnalyses(projectId, documentId),
     enabled: analysisWorkspaceEnabled,
     refetchInterval: (query) =>
       query.state.data?.data.some(
-        (analysis) => analysis.status === "queued" || analysis.status === "running",
+        (analysis) =>
+          analysis.status === "queued" || analysis.status === "running",
       )
         ? 2000
         : false,
   });
 
   const activeProviders = (analysisProvidersQuery.data?.data ?? []).filter(
-    (provider) => provider.status === "active" && provider.credential_configured,
+    (provider) =>
+      provider.status === "active" && provider.credential_configured,
   );
   const availableModels = (analysisModelsQuery.data?.data ?? []).filter(
     (model) =>
       model.is_enabled &&
-      activeProviders.some((provider) => provider.id === model.provider_config_id),
+      activeProviders.some(
+        (provider) => provider.id === model.provider_config_id,
+      ),
   );
   const availablePrompts = (analysisPromptsQuery.data?.data ?? []).filter(
     (prompt) =>
@@ -321,7 +319,9 @@ export function RequirementsPage() {
         throw new Error("请先选择可用的 AI 模型和需求分析 Prompt 版本。");
       }
       if (!globalThis.crypto?.randomUUID) {
-        throw new Error("当前浏览器不支持安全的幂等请求标识，请升级浏览器后重试。");
+        throw new Error(
+          "当前浏览器不支持安全的幂等请求标识，请升级浏览器后重试。",
+        );
       }
       return createRequirementAnalysisTask(
         projectId,
@@ -730,11 +730,16 @@ export function RequirementsPage() {
             </div>
           </form>
           {selectedVersion?.parse_status === "succeeded" ? (
-            <section className="project-form requirement-analysis-workspace" aria-label="需求分析工作区">
+            <section
+              className="project-form requirement-analysis-workspace"
+              aria-label="需求分析工作区"
+            >
               <div className="page-heading">
                 <div>
                   <h3>AI 需求分析</h3>
-                  <p>基于当前选中的不可变需求版本创建分析任务，并查看分析修订结果。</p>
+                  <p>
+                    基于当前选中的不可变需求版本创建分析任务，并查看分析修订结果。
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -768,7 +773,9 @@ export function RequirementsPage() {
                   !analysisPromptsQuery.isPending &&
                   availableModels.length === 0 ? (
                     <p className="empty-state">
-                      当前组织没有可用的 AI 模型。请先配置启用状态正常且凭据已配置的 Provider 和 Model。
+                      当前组织没有可用的 AI
+                      模型。请先配置启用状态正常且凭据已配置的 Provider 和
+                      Model。
                     </p>
                   ) : null}
                   {!analysisPromptsQuery.isPending &&
@@ -778,15 +785,16 @@ export function RequirementsPage() {
                       当前组织没有启用的需求分析 Prompt 模板，暂时不能发起分析。
                     </p>
                   ) : null}
-                  {availableModels.length > 0 &&
-                  availablePrompts.length > 0 ? (
+                  {availableModels.length > 0 && availablePrompts.length > 0 ? (
                     <div className="form-grid">
                       <label>
                         AI 模型
                         <select
                           aria-label="需求分析 AI 模型"
                           value={modelConfigId}
-                          onChange={(event) => setModelConfigId(event.target.value)}
+                          onChange={(event) =>
+                            setModelConfigId(event.target.value)
+                          }
                         >
                           {availableModels.map((model) => (
                             <option key={model.id} value={model.id}>
@@ -800,7 +808,9 @@ export function RequirementsPage() {
                         <select
                           aria-label="需求分析 Prompt 模板"
                           value={promptTemplateId}
-                          onChange={(event) => setPromptTemplateId(event.target.value)}
+                          onChange={(event) =>
+                            setPromptTemplateId(event.target.value)
+                          }
                         >
                           {availablePrompts.map((prompt) => (
                             <option key={prompt.id} value={prompt.id}>
@@ -814,14 +824,21 @@ export function RequirementsPage() {
                         <select
                           aria-label="需求分析 Prompt 版本"
                           value={promptVersionId}
-                          onChange={(event) => setPromptVersionId(event.target.value)}
-                          disabled={promptVersionsQuery.isPending || !promptVersionsQuery.data?.data.length}
+                          onChange={(event) =>
+                            setPromptVersionId(event.target.value)
+                          }
+                          disabled={
+                            promptVersionsQuery.isPending ||
+                            !promptVersionsQuery.data?.data.length
+                          }
                         >
-                          {(promptVersionsQuery.data?.data ?? []).map((version) => (
-                            <option key={version.id} value={version.id}>
-                              V{version.version_no}
-                            </option>
-                          ))}
+                          {(promptVersionsQuery.data?.data ?? []).map(
+                            (version) => (
+                              <option key={version.id} value={version.id}>
+                                V{version.version_no}
+                              </option>
+                            ),
+                          )}
                         </select>
                       </label>
                       {promptVersionsQuery.isError ? (
@@ -830,7 +847,9 @@ export function RequirementsPage() {
                         </p>
                       ) : null}
                       {promptVersionsQuery.data?.data.length === 0 ? (
-                        <p className="empty-state">该 Prompt 模板尚无可用版本。</p>
+                        <p className="empty-state">
+                          该 Prompt 模板尚无可用版本。
+                        </p>
                       ) : null}
                     </div>
                   ) : null}
@@ -852,14 +871,20 @@ export function RequirementsPage() {
                       }
                       onClick={() => createAnalysisMutation.mutate()}
                     >
-                      {createAnalysisMutation.isPending ? "正在创建分析任务…" : "开始分析当前版本"}
+                      {createAnalysisMutation.isPending
+                        ? "正在创建分析任务…"
+                        : "开始分析当前版本"}
                     </button>
                   </div>
                   <div className="requirement-analysis-history">
                     <h4>分析修订历史</h4>
-                    {analysesQuery.isPending ? <p role="status">正在加载分析记录…</p> : null}
+                    {analysesQuery.isPending ? (
+                      <p role="status">正在加载分析记录…</p>
+                    ) : null}
                     {analysesQuery.isError ? (
-                      <p className="form-error" role="alert">{errorMessage(analysesQuery.error)}</p>
+                      <p className="form-error" role="alert">
+                        {errorMessage(analysesQuery.error)}
+                      </p>
                     ) : null}
                     {analyses.map((analysis) => (
                       <button
@@ -870,24 +895,54 @@ export function RequirementsPage() {
                         onClick={() => setSelectedAnalysisId(analysis.id)}
                       >
                         <strong>分析修订 {analysis.revision_no}</strong>
-                        <span>{analysis.status === "queued" ? "排队中" : analysis.status === "running" ? "分析中" : analysis.status === "succeeded" ? "已完成" : analysis.status === "failed" ? "失败" : "已取消"}</span>
+                        <span>
+                          {analysis.status === "queued"
+                            ? "排队中"
+                            : analysis.status === "running"
+                              ? "分析中"
+                              : analysis.status === "succeeded"
+                                ? "已完成"
+                                : analysis.status === "failed"
+                                  ? "失败"
+                                  : "已取消"}
+                        </span>
                         <small>{formatDate(analysis.created_at)}</small>
                       </button>
                     ))}
-                    {!analysesQuery.isPending && !analysesQuery.isError && analyses.length === 0 ? (
+                    {!analysesQuery.isPending &&
+                    !analysesQuery.isError &&
+                    analyses.length === 0 ? (
                       <p className="empty-state">当前版本尚无分析记录。</p>
                     ) : null}
                     {selectedAnalysis ? (
                       <article className="requirement-version-detail">
                         <h4>分析修订 {selectedAnalysis.revision_no}</h4>
-                        <p>状态：{selectedAnalysis.status === "queued" ? "排队中" : selectedAnalysis.status === "running" ? "分析中" : selectedAnalysis.status === "succeeded" ? "已完成" : selectedAnalysis.status === "failed" ? "失败" : "已取消"}</p>
-                        {selectedAnalysis.status === "succeeded" && selectedAnalysis.analysis_result ? (
+                        <p>
+                          状态：
+                          {selectedAnalysis.status === "queued"
+                            ? "排队中"
+                            : selectedAnalysis.status === "running"
+                              ? "分析中"
+                              : selectedAnalysis.status === "succeeded"
+                                ? "已完成"
+                                : selectedAnalysis.status === "failed"
+                                  ? "失败"
+                                  : "已取消"}
+                        </p>
+                        {selectedAnalysis.status === "succeeded" &&
+                        selectedAnalysis.analysis_result ? (
                           <pre className="requirement-version-content">
-                            {JSON.stringify(selectedAnalysis.analysis_result, null, 2)}
+                            {JSON.stringify(
+                              selectedAnalysis.analysis_result,
+                              null,
+                              2,
+                            )}
                           </pre>
                         ) : null}
                         {selectedAnalysis.status === "failed" ? (
-                          <p className="form-error">本次分析未成功。请检查任务记录后重新发起分析。</p>
+                          <p className="form-error">
+                            本次分析未成功。请检查任务记录后重新发起分析。
+                          </p>
                         ) : null}
                         <div className="requirement-version-hash">
                           <span>来源版本 SHA-256</span>
