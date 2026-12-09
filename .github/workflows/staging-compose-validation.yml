@@ -47,7 +47,7 @@ jobs:
           docker compose --env-file .env.staging -f docker-compose.staging.yml config --quiet
           services=$(docker compose --env-file .env.staging -f docker-compose.staging.yml config --services)
           printf '%s\n' "$services"
-          for inactive_service in ingress migrate db-preflight db-provision runtime-acl; do
+          for inactive_service in ingress migrate db-bootstrap-admin db-preflight db-provision runtime-acl; do
             ! printf '%s\n' "$services" | grep -qx "$inactive_service"
           done
           docker compose --env-file .env.staging -f docker-compose.staging.yml --profile ingress config --quiet
@@ -110,26 +110,33 @@ jobs:
           }
           compose up --wait -d postgres
 
+          # Create and verify a separate DBA over TCP, transfer database/schema ownership,
+          # then disable the image-created bootstrap login before any routine ops.
+          export POSTGRES_ADMIN_PASSWORD="$(openssl rand -hex 32)"
+          compose --profile ops run --rm db-bootstrap-admin
+          compose exec -T postgres sh -ec 'PGPASSWORD="$POSTGRES_ADMIN_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_ADMIN_USER" -d postgres -Atc "SELECT 1" | grep -Fx 1'
+          compose exec -T postgres psql -X -w -U gametest_staging_admin -d postgres -Atc "SELECT rolcanlogin FROM pg_roles WHERE rolname='gametest_bootstrap'" | grep -Fx f
+
           # Prove preflight fails closed for unexpected schemas.
-          compose exec -T postgres psql -U gametest_bootstrap -d gametest_ai_staging \
+          compose exec -T postgres psql -U gametest_staging_admin -d gametest_ai_staging \
             -v ON_ERROR_STOP=1 -c "CREATE SCHEMA preflight_should_reject"
           if compose --profile ops run --rm db-preflight >/tmp/preflight-schema.log 2>&1; then
             echo "Preflight unexpectedly accepted an extra schema." >&2
             exit 1
           fi
           grep -F "Target database contains an unexpected user schema" /tmp/preflight-schema.log
-          compose exec -T postgres psql -U gametest_bootstrap -d gametest_ai_staging \
+          compose exec -T postgres psql -U gametest_staging_admin -d gametest_ai_staging \
             -v ON_ERROR_STOP=1 -c "DROP SCHEMA preflight_should_reject"
 
           # Prove preflight rejects objects inside public, not only tables.
-          compose exec -T postgres psql -U gametest_bootstrap -d gametest_ai_staging \
+          compose exec -T postgres psql -U gametest_staging_admin -d gametest_ai_staging \
             -v ON_ERROR_STOP=1 -c "CREATE FUNCTION public.preflight_should_reject() RETURNS integer LANGUAGE sql AS 'SELECT 1'"
           if compose --profile ops run --rm db-preflight >/tmp/preflight-object.log 2>&1; then
             echo "Preflight unexpectedly accepted an object in public." >&2
             exit 1
           fi
           grep -F "Target public schema contains existing objects" /tmp/preflight-object.log
-          compose exec -T postgres psql -U gametest_bootstrap -d gametest_ai_staging \
+          compose exec -T postgres psql -U gametest_staging_admin -d gametest_ai_staging \
             -v ON_ERROR_STOP=1 -c "DROP FUNCTION public.preflight_should_reject()"
 
           compose --profile ops run --rm db-preflight
