@@ -16,7 +16,7 @@ BEGIN
   IF current_database() <> current_setting('app.expected_db')
      OR session_user <> admin_role
      OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=admin_role AND rolsuper) THEN
-    RAISE EXCEPTION 'Database configuration requires bootstrap superuser on gametest_ai_staging';
+    RAISE EXCEPTION 'Database configuration requires controlled DBA superuser on gametest_ai_staging';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=owner_role AND NOT rolcanlogin AND NOT rolsuper) THEN
     RAISE EXCEPTION 'Staging Owner role missing or unsafe';
