@@ -107,6 +107,29 @@ jobs:
             docker compose --env-file .env.staging -f docker-compose.staging.yml "$@"
           }
           compose up -d postgres
+
+          # Prove preflight fails closed for unexpected schemas.
+          compose exec -T postgres psql -U gametest_bootstrap -d gametest_ai_staging \
+            -v ON_ERROR_STOP=1 -c "CREATE SCHEMA preflight_should_reject"
+          if compose --profile ops run --rm db-preflight >/tmp/preflight-schema.log 2>&1; then
+            echo "Preflight unexpectedly accepted an extra schema." >&2
+            exit 1
+          fi
+          grep -F "Target database contains an unexpected user schema" /tmp/preflight-schema.log
+          compose exec -T postgres psql -U gametest_bootstrap -d gametest_ai_staging \
+            -v ON_ERROR_STOP=1 -c "DROP SCHEMA preflight_should_reject"
+
+          # Prove preflight rejects objects inside public, not only tables.
+          compose exec -T postgres psql -U gametest_bootstrap -d gametest_ai_staging \
+            -v ON_ERROR_STOP=1 -c "CREATE FUNCTION public.preflight_should_reject() RETURNS integer LANGUAGE sql AS 'SELECT 1'"
+          if compose --profile ops run --rm db-preflight >/tmp/preflight-object.log 2>&1; then
+            echo "Preflight unexpectedly accepted an object in public." >&2
+            exit 1
+          fi
+          grep -F "Target public schema contains existing objects" /tmp/preflight-object.log
+          compose exec -T postgres psql -U gametest_bootstrap -d gametest_ai_staging \
+            -v ON_ERROR_STOP=1 -c "DROP FUNCTION public.preflight_should_reject()"
+
           compose --profile ops run --rm db-preflight
           compose --profile ops run --rm db-provision
           compose --profile ops run --rm migrate
