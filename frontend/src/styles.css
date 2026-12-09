@@ -714,7 +714,8 @@ header select {
 body {
   background: var(--gt-bg);
   color: var(--gt-text);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Microsoft YaHei", sans-serif;
 }
 .frame {
   grid-template-columns: 248px minmax(0, 1fr);
@@ -725,7 +726,11 @@ body {
   top: 0;
   height: 100vh;
   padding: 26px 18px 18px;
-  background: linear-gradient(180deg, var(--sidebar) 0%, var(--gt-sidebar-end) 100%);
+  background: linear-gradient(
+    180deg,
+    var(--sidebar) 0%,
+    var(--gt-sidebar-end) 100%
+  );
   border-right: 1px solid rgba(255, 255, 255, 0.06);
 }
 .sidebar-brand {
@@ -959,7 +964,10 @@ body {
   color: inherit;
   text-decoration: none;
   box-shadow: var(--gt-shadow-sm);
-  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
 }
 .workflow-card:hover {
   transform: translateY(-2px);
