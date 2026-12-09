@@ -17,7 +17,7 @@ BEGIN
     RAISE EXCEPTION 'Run catalog verification as separately authenticated cluster administrator';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gametest_bootstrap' AND rolsuper AND rolcanlogin) THEN
-    RAISE EXCEPTION 'Bootstrap superuser gametest_bootstrap must remain SUPERUSER but be NOLOGIN';
+    RAISE EXCEPTION 'Bootstrap superuser gametest_bootstrap must remain a login-enabled SUPERUSER used only by ops';
   END IF;
   IF EXISTS (
     SELECT 1 FROM pg_auth_members
