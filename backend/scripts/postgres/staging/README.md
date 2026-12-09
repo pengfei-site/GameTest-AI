@@ -60,7 +60,7 @@ argument):
 ```bash
 docker compose --env-file .env.staging -f docker-compose.staging.yml exec postgres \
   psql -X -U gametest_bootstrap -d postgres
-``
+```
 
 At the psql prompt:
 
