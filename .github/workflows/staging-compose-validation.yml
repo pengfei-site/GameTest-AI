@@ -2,7 +2,7 @@ name: Staging Compose Validation
 
 on:
   push:
-    branches: [refactor/v2.0.0-architecture]
+    branches: [refactor/v2.0.0-architecture, feat/g8-05-staging-backup-restore]
     paths:
       - "docker-compose.staging.yml"
       - ".env.staging.example"
@@ -10,9 +10,10 @@ on:
       - "backend/**"
       - "frontend/**"
       - "deploy/caddy/**"
+      - "scripts/deploy/**"
       - ".github/workflows/staging-compose-validation.yml"
   pull_request:
-    branches: [refactor/v2.0.0-architecture, feat/g8-02-production-web-container, feat/g8-03-https-ingress-trusted-proxy]
+    branches: [refactor/v2.0.0-architecture, feat/g8-02-production-web-container, feat/g8-03-https-ingress-trusted-proxy, feat/g8-04-staging-db-roles-acl]
     paths:
       - "docker-compose.staging.yml"
       - ".env.staging.example"
@@ -20,6 +21,7 @@ on:
       - "backend/**"
       - "frontend/**"
       - "deploy/caddy/**"
+      - "scripts/deploy/**"
       - ".github/workflows/staging-compose-validation.yml"
   workflow_dispatch:
 
@@ -134,6 +136,19 @@ jobs:
           compose --profile ops run --rm db-provision
           compose --profile ops run --rm migrate
           compose --profile ops run --rm runtime-acl
+
+      - name: Exercise Staging database and file-volume backup / isolated restore
+        run: |
+          docker volume create gametest-ai-staging-files >/dev/null
+          docker run --rm --volume gametest-ai-staging-files:/source alpine:3.22 sh -ec 'mkdir -p /source/backup-restore-ci && printf "backup-restore-ci\\n" > /source/backup-restore-ci/sentinel.txt'
+          bash scripts/deploy/backup-staging.sh --confirm-quiesced --output-root /tmp/gametest-staging-backups
+          backup_dir=$(find /tmp/gametest-staging-backups -mindepth 1 -maxdepth 1 -type d -name 'gametest_ai_staging-*' | head -n 1)
+          test -n "$backup_dir"
+          bash scripts/deploy/verify-staging-backup.sh --backup-dir "$backup_dir"
+          bash scripts/deploy/restore-staging-backup.sh \
+            --backup-dir "$backup_dir" \
+            --restore-db "gametest_ai_staging_restore_ci_${GITHUB_RUN_ID}" \
+            --restore-files-volume "gametest-ai-staging-files-restore-ci-${GITHUB_RUN_ID}"
 
       - name: Run hardened Web container smoke test
         run: |
