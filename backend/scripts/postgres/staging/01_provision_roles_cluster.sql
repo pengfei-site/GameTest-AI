@@ -21,7 +21,7 @@ BEGIN
   IF current_database() <> 'postgres'
      OR session_user <> admin_role
      OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=admin_role AND rolsuper AND rolcanlogin) THEN
-    RAISE EXCEPTION 'Provisioning requires the authenticated bootstrap superuser on postgres';
+    RAISE EXCEPTION 'Provisioning requires the authenticated controlled DBA superuser on postgres';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_database d JOIN pg_roles r ON r.oid=d.datdba
