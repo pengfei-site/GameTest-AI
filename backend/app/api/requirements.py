@@ -72,7 +72,9 @@ async def _project_scope(
 ) -> UUID:
     result = await session.execute(
         select(Project.organization_id).where(
-            Project.id == project_id, Project.deleted_at.is_(None)
+            Project.id == project_id,
+            Project.deleted_at.is_(None),
+            Project.status == "active",
         )
     )
     organization_id = result.scalar_one_or_none()
