@@ -1,8 +1,8 @@
 name: gametest-ai-staging
 
 # VPS / Ubuntu deployment baseline.
-# This file intentionally does not publish PostgreSQL, API, or Worker ports.
-# HTTPS ingress and the production web container are added in G8-02 / G8-03.
+# PostgreSQL, API, Worker and Web remain internal-only; no host ports are published.
+# G8-02 adds the production Web container. Public HTTPS ingress remains G8-03.
 services:
   postgres:
     image: postgres:16-alpine
@@ -105,6 +105,42 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  web:
+    image: gametest-ai-staging-web:ci
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+    expose:
+      - "8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    user: "101:101"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+    cap_drop:
+      - ALL
+    pids_limit: 100
+    mem_limit: 128m
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1:8080/_web/health
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
