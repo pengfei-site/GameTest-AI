@@ -27,9 +27,11 @@
 
 ## 4. 当前验证状态
 
-- GitHub Actions 将在一次性 PostgreSQL 16 容器执行完整链：角色与迁移初始化 → 备份 → archive / checksum 验证 → 隔离数据库恢复 → ACL / ownership / row-count / 文件 SHA256 对比。
-- 代码和文档已提交至 `feat/g8-05-staging-backup-restore`；CI 结果待本 PR 创建后实际运行。
-- 未宣称真实 Staging 备份或恢复成功；未访问真实 VPS，未触碰真实 named volumes。
+- [Staging Compose Validation #48239200924](https://github.com/pengfei-site/GameTest-AI/actions/runs/48239200924)，验证代码 HEAD `3beb0fee36d99e2baa4b4ab6649967b0f0fe8c2f`：Success。
+- [Shell Script Line Endings #48239201017](https://github.com/pengfei-site/GameTest-AI/actions/runs/48239201017)：Success。
+- Disposable PostgreSQL 16.16 完整执行 G8-04 preflight / role provisioning / Alembic upgrade / Runtime ACL 后，G8-05 依次输出 `STAGING_BACKUP_CREATED_PASS`、`STAGING_BACKUP_ARCHIVE_VERIFICATION_PASS`、`STAGING_BACKUP_RESTORE_VERIFICATION_PASS`；隔离恢复库与文件卷创建成功，ACL / ownership、Alembic revision、33 张业务表 row counts、文件卷 SHA256 比较全部通过。
+- 首次 CI 暴露空文件卷清单校验及脚本执行权限问题，已修复：空 volume manifest 允许零条目，恢复脚本通过 POSIX shell 显式调用验证脚本；第二次完整 CI 通过。
+- 以上是 disposable CI PostgreSQL 16.16 / named volume 验收，不代表真实 Staging 备份或恢复成功；未访问真实 VPS，未触碰真实 named volumes。
 
 ## 5. 验收门槛与未完成项
 
