@@ -31,7 +31,7 @@ BEGIN
       AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
       AND NOT rolinherit AND NOT rolreplication AND NOT rolbypassrls
   ) THEN
-    RAISE EXCEPTION 'Dev role attributes do not match expected provisioning state';
+    RAISE EXCEPTION 'Staging role attributes do not match expected provisioning state';
   END IF;
   IF NOT pg_has_role('gametest_staging_migrator','gametest_staging_owner','SET') THEN
     RAISE EXCEPTION 'Migrator cannot SET ROLE Owner';
