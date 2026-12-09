@@ -1,6 +1,6 @@
 # PR-08 Slice 03 — HTTPS Staging 联合验收运行手册
 
-> 状态（2026-12-09）：目标部署形态为 **VPS / 客户自有服务器 + Docker Compose**。G8-02 Web 容器与 G8-03 Caddy ingress 配置资产已在独立 Draft PR 中交付并通过 CI；首轮入口采用 VPS 公网 IP + Caddy Local CA，不需要购买域名、DNS 或 ICP 备案。尚未访问 VPS、启动 ingress、导出 / 安装 Local CA 根证书、执行备份或数据库迁移。本文不是部署成功记录。
+> 状态（2026-12-09）：目标部署形态为 **VPS / 客户自有服务器 + Docker Compose**。Slice 03 的 Compose、Web、Caddy Local CA ingress、Staging PostgreSQL 独立 DBA / Bootstrap NOLOGIN、备份与隔离恢复已有 disposable CI 验收。真实 VPS 尚未部署或访问，Local CA 根证书尚未导出 / 安装，真实 PostgreSQL 迁移和 HTTPS 浏览器验收尚未执行。首轮入口采用 VPS 公网 IP + Caddy Local CA，不需要购买域名、DNS 或 ICP 备案。本文不是部署成功记录。
 
 ## 1. 目标与范围
 
@@ -8,11 +8,13 @@
 
 代码验收基线：
 - 分支：`refactor/v2.0.0-architecture`
-- 本次核对主线 HEAD：`b95635fc138a3333337974a7685acfedb9dff261`（文档同步前）
-- Slice 03 代码验收 HEAD：`d35532416d24c2f43bcb4580d37923d90e0cc8d8`
-- Backend CI：[#47689383180](https://github.com/pengfei-site/GameTest-AI/actions/runs/47689383180)
-- Frontend CI：[#47689383108](https://github.com/pengfei-site/GameTest-AI/actions/runs/47689383108)
-- OpenAPI Contract CI：[#47689383137](https://github.com/pengfei-site/GameTest-AI/actions/runs/47689383137)
+- 当前主线 HEAD（本轮开始前）：`470da60b734172710db7eaf14d41dffd85284301`
+- Slice 03 代码验收基线包含 Refresh Session 持久化与项目生命周期模块；本次部署应使用主线当前 HEAD，不得回退到旧 Slice 分支。
+- Staging Compose Validation：[#48283430158](https://github.com/pengfei-site/GameTest-AI/actions/runs/48283430158)
+- Shell Script Line Endings：[#48283430241](https://github.com/pengfei-site/GameTest-AI/actions/runs/48283430241)
+- Backend CI：[#48283151291](https://github.com/pengfei-site/GameTest-AI/actions/runs/48283151291)
+
+Frontend CI 的 Chromium smoke 当前通过 `page.route` 模拟 API，属于前端认证流程模拟验收；不得将其描述为真实 Staging API / PostgreSQL 联合浏览器验收。
 
 CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Staging 已部署或真实浏览器已联调。
 
@@ -46,9 +48,9 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 - `.env.staging.example` 非 Secret 模板及部署运行手册。
 
 **仍待建设 / 验收：**
-- G8-04 Staging DB role / ACL 已具备 disposable PostgreSQL 16 CI 验收路径。主线已补齐独立 DBA 生命周期：首次使用 gametest_bootstrap 创建 gametest_staging_admin，验证新 TCP 登录，转移数据库与 public Schema Owner，最后禁用 Bootstrap；后续 preflight / provisioning / ACL / backup / restore 全部改用 DBA。本次 Staging Compose Validation #48283430158、Shell Script Line Endings #48283430241 均通过；Backend CI #48283151291 通过。真实 VPS 尚未执行。
-- 数据库与文件备份、隔离恢复和正式部署准入门禁。
-- 真实 VPS 网络冲突检查、部署 / 迁移 / 健康检查 / 回滚实操。
+- G8-04 Staging DB role / ACL、独立 DBA 生命周期、Bootstrap NOLOGIN、备份与隔离恢复已在 disposable PostgreSQL 16 Staging Compose Validation #48283430158 全流程通过；Shell Script Line Endings #48283430241 与 Backend CI #48283151291 通过。
+- 真实 VPS 网络冲突检查、部署 / 备份 / 迁移 / 健康检查 / 回滚实操尚未执行。
+- 真实浏览器对 Staging API 的 AUTH / PRJ / ACL 联合验收尚未执行。
 - 真实域名、ICP备案及接入要求、DNS、ACME 证书签发 / 续期与公网浏览器验收（当前按用户决定暂挂）。
 
 本机 E2E Compose 与 named volume `gametest-ai-local-e2e-pgdata` 完全独立；任何 Staging 工作不得复用、清空或修改该卷。
@@ -142,4 +144,4 @@ Slice 03 关闭前必须补齐：
 - AUTH-01～05、PRJ-01～04、ACL-01～02 的逐项结果和可追溯证据。
 - 未通过项、风险、修复提交和复验结果。
 
-**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 初始化、只读 preflight、事务化 provisioning、ACL / catalog、Bootstrap NOLOGIN / 独立 DBA、备份与隔离恢复已在 disposable PostgreSQL 16 Staging Compose Validation #48283430158 全流程通过（代码 HEAD：a7322f598da6e4c5684c8f6df1b8aed674c44f76）。Shell Script Line Endings #48283430241 与 Backend CI #48283151291 通过。真实 VPS 部署、Local CA 根证书信任安装与 HTTPS 浏览器验收尚未执行；公共 CA 域名 / ICP / DNS / ACME 属于第二阶段。真实 VPS IP 部署、Local CA 根证书信任安装与 HTTPS 浏览器验收尚未执行；公共 CA 域名 / ICP / DNS / ACME 属于第二阶段。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
+**当前阻塞项：**主线 HEAD `470da60b734172710db7eaf14d41dffd85284301` 已包含 Slice 03 所需的 Compose、Web、Caddy ingress 与 Staging DB 安全资产；disposable CI 已覆盖独立 DBA、Bootstrap NOLOGIN、角色 / ACL、迁移、备份及隔离恢复。尚缺真实 VPS 地址 / 部署环境、真实 Staging 备份与迁移记录、Caddy Local CA 根证书信任、真实 HTTPS 浏览器对实际 API / PostgreSQL 的 AUTH-01～05、PRJ-01～04、ACL-01～02 验收。Frontend CI 的 mocked API Chromium smoke 仅是前端流程测试，不能替代上述真实验收。公共 CA 域名 / ICP / DNS / ACME 属于第二阶段。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
