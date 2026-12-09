@@ -31,7 +31,7 @@ function errorMessage(error: unknown) {
       return "登录状态已失效，请重新登录。";
     }
     if (error.status === 403) {
-      return "当前账号没有管理此项目需求的权限。";
+      return "当前账号没有读取需求或组织 AI 配置的权限。";
     }
     if (error.status === 404) {
       return "项目或需求文档不存在，或你没有访问权限。";
