@@ -28,6 +28,13 @@ BEGIN
   END IF;
 
   IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname='gametest_bootstrap' AND rolsuper AND NOT rolcanlogin
+  ) THEN
+    RAISE EXCEPTION 'Initial bootstrap role must remain SUPERUSER NOLOGIN';
+  END IF;
+
+  IF NOT EXISTS (
     SELECT 1 FROM pg_roles WHERE rolname='gametest_staging_owner'
       AND NOT rolcanlogin AND NOT rolsuper AND NOT rolcreatedb
       AND NOT rolcreaterole AND NOT rolinherit AND NOT rolreplication
