@@ -52,6 +52,9 @@ describe("application shell", () => {
     expect(
       screen.getByRole("navigation", { name: "工作区导航" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /工作台/ }),
+    ).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("tester@example.com")).toBeInTheDocument();
   });
 
