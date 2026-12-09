@@ -111,6 +111,7 @@ services:
       - staging_files:/app/var/files
     networks:
       - app_internal
+      - worker_egress
     depends_on:
       postgres:
         condition: service_healthy
@@ -194,6 +195,7 @@ services:
 networks:
   app_internal:
     internal: true
+  worker_egress: {}
   api_web:
     internal: true
     ipam:
