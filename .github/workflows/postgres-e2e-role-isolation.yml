@@ -16,6 +16,11 @@ on:
       - ".env.local-e2e.example"
       - "backend/pyproject.toml"
       - "backend/uv.lock"
+      - "backend/app/api/requirements.py"
+      - "backend/app/files/**"
+      - "backend/app/requirements/**"
+      - "backend/tests/test_requirements.py"
+      - "backend/tests/test_requirement_parser.py"
 
   pull_request:
     branches: [refactor/v2.0.0-architecture]
