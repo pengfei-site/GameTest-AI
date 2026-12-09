@@ -88,7 +88,7 @@ services:
     environment: &backend-runtime-environment
       APP_ENV: ${APP_ENV:-test}
       APP_NAME: ${APP_NAME:-GameTest AI}
-      DATABASE_URL: ${APP_RUNTIME_DATABASE_URL:-postgresql+asyncpg://gametest_e2e:unset@postgres:5432/gametest_ai_e2e}
+      DATABASE_URL: ${APP_RUNTIME_DATABASE_URL:-postgresql+asyncpg://${LOCAL_E2E_POSTGRES_USER:-gametest_e2e}:${LOCAL_E2E_POSTGRES_PASSWORD:?Set LOCAL_E2E_POSTGRES_PASSWORD in .env.local-e2e}@postgres:5432/${LOCAL_E2E_POSTGRES_DB:-gametest_ai_e2e}}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
       DB_POOL_TIMEOUT_SECONDS: ${DB_POOL_TIMEOUT_SECONDS:-30}
