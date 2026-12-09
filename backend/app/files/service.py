@@ -113,18 +113,11 @@ class StoredFileService:
         await self.session.refresh(record)
         return record
 
-    async def discard_upload(self, organization_id: UUID, file_id: UUID) -> None:
+    async def discard_upload(self, file_id: UUID) -> None:
         """Compensate an object upload if its immutable document version cannot be created."""
-        result = await self.session.execute(
-            select(StoredFile).where(
-                StoredFile.organization_id == organization_id,
-                StoredFile.id == file_id,
-                StoredFile.status == "available",
-            )
-        )
-        record = result.scalar_one_or_none()
+        record = await self.session.get(StoredFile, file_id)
         if record is None:
-            return
+            raise RuntimeError("Uploaded file disappeared before compensation")
         record.status = "deleted"
         record.deleted_at = datetime.now(UTC)
         await self.session.commit()

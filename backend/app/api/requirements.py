@@ -241,6 +241,7 @@ async def upload_document_version(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.update")
+    await RequirementService(session).get_document(organization_id, project_id, document_id)
     filename = file.filename or ""
     content = await file.read(25 * 1024 * 1024 + 1)
     parsed = parse_requirement_file(filename, file.content_type, content)
@@ -270,7 +271,7 @@ async def upload_document_version(
     except BaseException:
         await session.rollback()
         try:
-            await StoredFileService(session, storage).discard_upload(organization_id, stored.id)
+            await StoredFileService(session, storage).discard_upload(stored.id)
         except Exception:
             pass
         raise

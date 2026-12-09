@@ -580,7 +580,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
 
 
 @pytest.mark.asyncio
-async def test_requirement_api_document_analysis_and_clarification_flow(tmp_path) -> None:
+async def test_requirement_api_document_analysis_and_clarification_flow(tmp_path, monkeypatch) -> None:
     """验证需求文档 API、异步分析任务及澄清确认流程的端到端行为。"""
     settings = _settings().model_copy(update={"file_storage_local_root": tmp_path})
     engine = create_engine(settings)
@@ -730,27 +730,39 @@ async def test_requirement_api_document_analysis_and_clarification_flow(tmp_path
                     files={"file": ("cross-project.txt", b"must not attach", "text/plain")},
                 )
                 assert cross_project_upload.status_code == 404
+
+                original_create_version = RequirementService.create_version
+
+                async def fail_version_creation(self, *args, **kwargs):
+                    raise HTTPException(status_code=409, detail="Simulated version write failure")
+
+                monkeypatch.setattr(RequirementService, "create_version", fail_version_creation)
+                failed_version_response = await client.post(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/upload",
+                    headers=headers,
+                    files={"file": ("forced-failure.txt", b"cleanup this object", "text/plain")},
+                )
+                monkeypatch.setattr(RequirementService, "create_version", original_create_version)
+                assert failed_version_response.status_code == 409
                 async with factory() as verify_session:
-                    failed_uploads = (
-                        (
-                            await verify_session.execute(
-                                select(StoredFile).where(
-                                    StoredFile.project_id.in_([project_id, other_project_id]),
-                                    StoredFile.original_filename.in_(
-                                        ["orphan.txt", "cross-project.txt"]
-                                    ),
-                                )
+                    failed_file = (
+                        await verify_session.execute(
+                            select(StoredFile).where(
+                                StoredFile.project_id == project_id,
+                                StoredFile.original_filename == "forced-failure.txt",
                             )
                         )
-                        .scalars()
-                        .all()
-                    )
-                    assert {item.original_filename: item.status for item in failed_uploads} == {
-                        "orphan.txt": "deleted",
-                        "cross-project.txt": "deleted",
-                    }
-                    for failed_file in failed_uploads:
-                        assert not (tmp_path / failed_file.bucket / failed_file.object_key).exists()
+                    ).scalar_one()
+                    assert failed_file.status == "deleted"
+                    assert not (tmp_path / failed_file.bucket / failed_file.object_key).exists()
+                    invalid_target_files = (
+                        await verify_session.execute(
+                            select(StoredFile).where(
+                                StoredFile.original_filename.in_(["orphan.txt", "cross-project.txt"])
+                            )
+                        )
+                    ).scalars().all()
+                    assert invalid_target_files == []
 
                 missing_version = await client.get(
                     f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{uuid4()}",
