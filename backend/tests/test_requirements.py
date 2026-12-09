@@ -136,6 +136,28 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             )
             assert sorted(concurrent_version_numbers) == [2, 3]
 
+
+            # Owner-level test connection must still be stopped by the database trigger,
+            # independently of the Runtime role's table ACL denying UPDATE / DELETE.
+            with pytest.raises(DBAPIError):
+                await session.execute(
+                    text(
+                        "UPDATE requirement_document_versions "
+                        "SET extracted_text = 'tampered' WHERE id = :id"
+                    ).bindparams(id=version_id)
+                )
+            await session.rollback()
+            with pytest.raises(DBAPIError):
+                await session.execute(
+                    text("DELETE FROM requirement_document_versions WHERE id = :id").bindparams(
+                        id=version_id
+                    )
+                )
+            await session.rollback()
+            await session.refresh(version)
+            assert version.extracted_text == "Refund may be retried."
+            assert version.content_sha256 is not None
+
             result = {"summary": "Refund flow"}
             questions = [
                 {"question_key": "Q-01", "question_text": "Can a refund be submitted twice?"}

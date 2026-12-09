@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -8,7 +9,9 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
+
+import asyncpg
 
 
 BASE_URL = "http://127.0.0.1:8000/api/v1"
@@ -51,6 +54,84 @@ class Api:
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise RuntimeError(message)
+
+
+
+
+async def verify_runtime_database_guards(
+    env: dict[str, str], version_id: str, original_text: str, expected_hash: str
+) -> None:
+    """Verify the live Runtime DB ACL and immutable-version trigger without changing data."""
+    password = env.get("LOCAL_E2E_POSTGRES_PASSWORD", "")
+    require(bool(password), "LOCAL_E2E_POSTGRES_PASSWORD must be configured locally.")
+    connection = await asyncpg.connect(
+        host="127.0.0.1",
+        port=int(env.get("LOCAL_E2E_POSTGRES_PORT", "55432")),
+        database=env.get("LOCAL_E2E_POSTGRES_DB", "gametest_ai_e2e"),
+        user=env.get("LOCAL_E2E_POSTGRES_USER", "gametest_e2e"),
+        password=password,
+        timeout=10,
+    )
+    try:
+        privileges = await connection.fetchrow(
+            """
+            SELECT
+                has_table_privilege(current_user, 'public.requirement_document_versions', 'UPDATE') AS can_update,
+                has_table_privilege(current_user, 'public.requirement_document_versions', 'DELETE') AS can_delete
+            """
+        )
+        require(
+            privileges is not None and not privileges["can_update"] and not privileges["can_delete"],
+            "Runtime role unexpectedly has UPDATE or DELETE privilege on requirement_document_versions.",
+        )
+        trigger = await connection.fetchrow(
+            """
+            SELECT tgname, tgenabled
+            FROM pg_trigger
+            WHERE tgrelid = 'public.requirement_document_versions'::regclass
+              AND NOT tgisinternal
+              AND tgname = 'trg_requirement_document_versions_immutable'
+            """
+        )
+        require(
+            trigger is not None and trigger["tgenabled"] in ("O", "A"),
+            "Requirement version immutable trigger is missing or disabled.",
+        )
+        print("RUNTIME_DB_APPEND_ONLY_ACL_AND_TRIGGER_PRESENT_PASS")
+
+        for operation, statement in (
+            (
+                "UPDATE",
+                "UPDATE public.requirement_document_versions SET extracted_text=$1 WHERE id=$2",
+            ),
+            ("DELETE", "DELETE FROM public.requirement_document_versions WHERE id=$1"),
+        ):
+            try:
+                if operation == "UPDATE":
+                    await connection.execute(statement, "tampered by runtime SQL", UUID(version_id))
+                else:
+                    await connection.execute(statement, UUID(version_id))
+            except asyncpg.InsufficientPrivilegeError:
+                continue
+            raise RuntimeError(f"Runtime SQL {operation} unexpectedly succeeded.")
+
+        unchanged = await connection.fetchrow(
+            """
+            SELECT extracted_text, content_sha256
+            FROM public.requirement_document_versions
+            WHERE id=$1
+            """,
+            UUID(version_id),
+        )
+        require(
+            unchanged is not None
+            and unchanged["extracted_text"] == original_text
+            and unchanged["content_sha256"] == expected_hash,
+            "Runtime SQL mutation attempt changed or removed the original requirement version.",
+        )
+        print("RUNTIME_DB_DIRECT_UPDATE_DELETE_DENIED_PASS")
+    finally:
+        await connection.close()
 
 
 def main() -> int:
@@ -185,6 +266,8 @@ def main() -> int:
                 f"Version mutation route unexpectedly responded HTTP {mutation_status}.",
             )
         print("VERSION_MUTATION_API_REJECTED_PASS")
+
+        asyncio.run(verify_runtime_database_guards(env, first_id, original_text, expected_hash))
 
         # The same document ID must not be usable through a different project scope.
         isolation_status, _ = api.request(
