@@ -10,7 +10,7 @@
 
 - `backend/scripts/postgres/staging/06_capture_acl_manifest.sql`：只读采集数据库 Owner / ACL、四个 Staging 角色属性及 memberships、public schema、relations、functions 和 default privileges。
 - `backend/scripts/postgres/staging/07_capture_data_manifest.sql`：只读采集 Alembic revision 与 33 张业务表 row counts；固定要求 `gametest_bootstrap` SUPERUSER。
-- `scripts/deploy/backup-staging.sh`：要求显式 `--confirm-quiesced`，检查 API / Worker / Web / Ingress 已停止、PostgreSQL 仍运行且无其它数据库连接；生成 PostgreSQL custom dump、archive TOC、ACL manifest、业务行数清单、文件 named volume tar 与 SHA256 manifest；如 Caddy state volumes 已存在也会归档。
+- `scripts/deploy/backup-staging.sh`：要求显式 `--confirm-quiesced`，检查 API / Worker / Web / Ingress 及 ops profile 的迁移 / preflight / provisioning / ACL 任务均已停止、PostgreSQL 健康且集群内无其它 client backend；生成 PostgreSQL custom dump、archive TOC、ACL manifest、业务行数清单、文件 named volume tar 与 SHA256 manifest；如 Caddy state volumes 已存在也会归档。
 - `scripts/deploy/verify-staging-backup.sh`：检查 SHA256、归档非空、文件 tar 可读及 PostgreSQL archive TOC。
 - `scripts/deploy/restore-staging-backup.sh`：只恢复到调用者指定的全新隔离数据库和文件卷；预先拒绝已存在目标，恢复后比较 ACL / ownership、Alembic revision、33 张业务表行数和文件 SHA256；可选恢复 Caddy state 到独立命名卷。
 - `scripts/deploy/README-staging-backup-restore.md`：维护窗口、命令、加密、异地副本和恢复安全说明。
@@ -27,11 +27,12 @@
 
 ## 4. 当前验证状态
 
-- [Staging Compose Validation #48239200924](https://github.com/pengfei-site/GameTest-AI/actions/runs/48239200924)，验证代码 HEAD `3beb0fee36d99e2baa4b4ab6649967b0f0fe8c2f`：Success。
-- [Shell Script Line Endings #48239201017](https://github.com/pengfei-site/GameTest-AI/actions/runs/48239201017)：Success。
+- [此前 Staging Compose Validation #48239200924](https://github.com/pengfei-site/GameTest-AI/actions/runs/48239200924)，验证代码 HEAD `3beb0fee36d99e2baa4b4ab6649967b0f0fe8c2f`：Success。
+- [此前 Shell Script Line Endings #48239201017](https://github.com/pengfei-site/GameTest-AI/actions/runs/48239201017)：Success。
 - Disposable PostgreSQL 16.16 完整执行 G8-04 preflight / role provisioning / Alembic upgrade / Runtime ACL 后，G8-05 依次输出 `STAGING_BACKUP_CREATED_PASS`、`STAGING_BACKUP_ARCHIVE_VERIFICATION_PASS`、`STAGING_BACKUP_RESTORE_VERIFICATION_PASS`；隔离恢复库与文件卷创建成功，ACL / ownership、Alembic revision、33 张业务表 row counts、文件卷 SHA256 比较全部通过。
 - 首次 CI 暴露空文件卷清单校验及脚本执行权限问题，已修复：空 volume manifest 允许零条目，恢复脚本通过 POSIX shell 显式调用验证脚本；第二次完整 CI 通过。
-- 以上是 disposable CI PostgreSQL 16.16 / named volume 验收，不代表真实 Staging 备份或恢复成功；未访问真实 VPS，未触碰真实 named volumes。
+- 后续将备份 / 恢复脚本强化为同时检查 `ingress` 与 `ops` profiles 下的服务，并核对 PostgreSQL 全集群 client backend；同时同步 G8-03 Local CA 与 G8-04 最新 preflight / 事务化 provisioning。以上增量须由当前 PR #9 HEAD 的 CI 重新验收。
+- 以上既有结果是 disposable CI PostgreSQL 16.16 / named volume 验收，不代表真实 Staging 备份或恢复成功；未访问真实 VPS，未触碰真实 named volumes。
 
 ## 5. 验收门槛与未完成项
 
