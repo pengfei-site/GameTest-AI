@@ -37,6 +37,14 @@ existing_db=$(compose exec -T postgres psql -X -w -U gametest_bootstrap -d postg
 docker volume inspect "$RESTORE_FILES_VOLUME" >/dev/null 2>&1 && {
   echo "Restore file volume already exists; refusing overwrite." >&2; exit 1;
 }
+restore_suffix=${RESTORE_DB#gametest_ai_staging_restore_}
+for entry in "caddy-data.tar.gz:gametest-ai-staging-caddy-data-restore-$restore_suffix" "caddy-config.tar.gz:gametest-ai-staging-caddy-config-restore-$restore_suffix"; do
+  archive=${entry%%:*}
+  volume=${entry#*:}
+  if [ -f "$BACKUP_DIR/$archive" ] && docker volume inspect "$volume" >/dev/null 2>&1; then
+    echo "Caddy restore volume already exists: $volume" >&2; exit 1
+  fi
+done
 
 compose exec -T postgres createdb -U gametest_bootstrap -O gametest_staging_owner "$RESTORE_DB"
 compose exec -T postgres psql -X -w -U gametest_bootstrap -d postgres \
