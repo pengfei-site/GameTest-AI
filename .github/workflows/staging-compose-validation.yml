@@ -9,9 +9,10 @@ on:
       - "backend/Dockerfile"
       - "backend/**"
       - "frontend/**"
+      - "deploy/caddy/**"
       - ".github/workflows/staging-compose-validation.yml"
   pull_request:
-    branches: [refactor/v2.0.0-architecture]
+    branches: [refactor/v2.0.0-architecture, feat/g8-02-production-web-container]
     paths:
       - "docker-compose.staging.yml"
       - ".env.staging.example"
@@ -38,10 +39,24 @@ jobs:
       - name: Prepare non-secret validation environment
         run: cp .env.staging.example .env.staging
 
-      - name: Validate Docker Compose model
+      - name: Validate Docker Compose model and opt-in ingress profile
         run: |
           docker compose --env-file .env.staging -f docker-compose.staging.yml config --quiet
           docker compose --env-file .env.staging -f docker-compose.staging.yml config --services
+          docker compose --env-file .env.staging -f docker-compose.staging.yml --profile ingress config --quiet
+          docker compose --env-file .env.staging -f docker-compose.staging.yml config > /tmp/staging-compose.yml
+          grep -F -- '--forwarded-allow-ips=172.30.240.10' /tmp/staging-compose.yml
+
+      - name: Validate Caddy HTTPS ingress configuration
+        run: |
+          docker run --rm \
+            --volume "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            --env STAGING_DOMAIN=staging.example.invalid \
+            --env ACME_EMAIL=ops@example.invalid \
+            caddy:2.10-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          grep -F 'X-Forwarded-Proto {scheme}' deploy/caddy/Caddyfile
+          grep -F 'X-Forwarded-Host {host}' deploy/caddy/Caddyfile
 
       - name: Build backend and production web images
         run: docker compose --env-file .env.staging -f docker-compose.staging.yml build api worker migrate web
