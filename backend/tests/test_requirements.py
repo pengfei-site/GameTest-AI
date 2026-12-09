@@ -719,6 +719,19 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 assert unsupported_upload.status_code == 415
 
+                oversized_upload = await client.post(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
+                    headers=headers,
+                    files={
+                        "file": (
+                            "oversized.txt",
+                            b"x" * (25 * 1024 * 1024 + 1),
+                            "text/plain",
+                        )
+                    },
+                )
+                assert oversized_upload.status_code == 413
+
                 missing_document_upload = await client.post(
                     f"/api/v1/projects/{project_id}/requirement-documents/{uuid4()}/versions",
                     headers=headers,
