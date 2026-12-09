@@ -13,7 +13,7 @@ on:
       - "scripts/deploy/**"
       - ".github/workflows/staging-compose-validation.yml"
   pull_request:
-    branches: [refactor/v2.0.0-architecture, feat/g8-02-production-web-container, feat/g8-03-https-ingress-trusted-proxy]
+    branches: [refactor/v2.0.0-architecture, feat/g8-02-production-web-container, feat/g8-03-https-ingress-trusted-proxy, feat/g8-04-staging-db-roles-acl]
     paths:
       - "docker-compose.staging.yml"
       - ".env.staging.example"
