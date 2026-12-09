@@ -43,6 +43,22 @@ describe("API client", () => {
     } satisfies Partial<ApiError>);
   });
 
+  it("preserves the browser-generated multipart content type boundary", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const body = new FormData();
+    body.append("file", new File(["requirements"], "requirements.txt", { type: "text/plain" }));
+    await apiRequest("/projects/project-1/requirement-documents/document-1/versions/upload", {
+      method: "POST",
+      body,
+    });
+    const request = fetchMock.mock.calls[0]?.[1];
+    expect(request?.body).toBe(body);
+    expect(new Headers(request?.headers).has("Content-Type")).toBe(false);
+  });
+
   it("uses cookie credentials without embedding authorization secrets", async () => {
     const fetchMock = vi
       .fn()

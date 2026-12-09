@@ -6,6 +6,7 @@ import { listProjects } from "./projectApi";
 import {
   createRequirementDocument,
   createRequirementVersion,
+  uploadRequirementVersion,
   listRequirementDocuments,
   listRequirementVersions,
   type RequirementDocument,
@@ -62,6 +63,7 @@ export function RequirementsPage() {
   const [description, setDescription] = useState("");
   const [versionText, setVersionText] = useState("");
   const [filename, setFilename] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   useEffect(() => {
     setProjectId("");
@@ -72,6 +74,7 @@ export function RequirementsPage() {
     setDescription("");
     setVersionText("");
     setFilename("");
+    setSelectedFile(null);
   }, [organizationId]);
 
   const projectsQuery = useQuery({
@@ -92,6 +95,7 @@ export function RequirementsPage() {
     setSelectedVersionId("");
     setVersionText("");
     setFilename("");
+    setSelectedFile(null);
   }, [projectId]);
 
   const documentsQuery = useQuery({
@@ -152,6 +156,25 @@ export function RequirementsPage() {
       setVersionText("");
       setFilename("");
       setSelectedVersionId("");
+    },
+  });
+
+  const uploadVersionMutation = useMutation({
+    mutationFn: () => {
+      if (!selectedFile) throw new Error("请先选择要上传的需求文件。");
+      return uploadRequirementVersion(projectId, documentId, selectedFile);
+    },
+    onSuccess: async (response) => {
+      await queryClient.invalidateQueries({
+        queryKey: [
+          "requirement-versions",
+          organizationId,
+          projectId,
+          documentId,
+        ],
+      });
+      setSelectedVersionId(response.data.id);
+      setSelectedFile(null);
     },
   });
 
@@ -502,6 +525,41 @@ export function RequirementsPage() {
                 }
               >
                 {createVersionMutation.isPending ? "正在保存…" : "保存为新版本"}
+              </button>
+            </div>
+          </form>
+          <form
+            className="project-form"
+            aria-label="上传需求文件"
+            onSubmit={(event) => {
+              event.preventDefault();
+              uploadVersionMutation.mutate();
+            }}
+          >
+            <h3>上传需求文件并解析</h3>
+            <p>支持 PDF、DOCX、TXT 和 Markdown，单个文件最大 25 MiB。</p>
+            <label>
+              选择文件
+              <input
+                key={selectedFile?.name ?? "empty-file-selection"}
+                type="file"
+                accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
+                required
+                onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+              />
+            </label>
+            {uploadVersionMutation.isError ? (
+              <p className="form-error" role="alert">
+                {errorMessage(uploadVersionMutation.error)}
+              </p>
+            ) : null}
+            <div className="form-actions">
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={uploadVersionMutation.isPending || !selectedFile}
+              >
+                {uploadVersionMutation.isPending ? "正在上传并解析…" : "上传并创建版本"}
               </button>
             </div>
           </form>

@@ -1,12 +1,15 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Path, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.identity import AuthenticatedPrincipal, get_current_principal
+from app.core.config import Settings, get_settings
+from app.files.service import StoredFileService
+from app.files.storage import LocalFilesystemStorage
 from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 from app.projects.models import Project
@@ -16,6 +19,7 @@ from app.requirements.models import (
     RequirementDocument,
     RequirementDocumentVersion,
 )
+from app.requirements.parser import parse_requirement_file
 from app.requirements.service import RequirementService
 
 router = APIRouter(tags=["Requirements"])
@@ -220,6 +224,56 @@ async def create_version(
         parser_version=payload.parser_version,
         parse_metadata=payload.parse_metadata,
     )
+    return {"data": _version(item), "meta": _meta(request)}
+
+
+@router.post(
+    "/projects/{project_id}/requirement-documents/{document_id}/versions/upload",
+    status_code=201,
+)
+async def upload_document_version(
+    project_id: UUID,
+    document_id: UUID,
+    request: Request,
+    file: Annotated[UploadFile, File()],
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    organization_id = await _project_scope(project_id, principal, session, "requirement.update")
+    filename = file.filename or ""
+    content = await file.read(25 * 1024 * 1024 + 1)
+    parsed = parse_requirement_file(filename, file.content_type, content)
+    storage = LocalFilesystemStorage(settings.file_storage_local_root)
+    stored = await StoredFileService(session, storage).upload(
+        organization_id,
+        principal.user.id,
+        filename=filename,
+        content_type=parsed.content_type,
+        content=content,
+        project_id=project_id,
+    )
+    try:
+        item = await RequirementService(session).create_version(
+            organization_id,
+            project_id,
+            document_id,
+            principal.user.id,
+            extracted_text=parsed.extracted_text,
+            stored_file_id=stored.id,
+            original_filename=stored.original_filename,
+            content_type=parsed.content_type,
+            parser_name=parsed.parser_name,
+            parser_version=parsed.parser_version,
+            parse_metadata=parsed.parse_metadata,
+        )
+    except BaseException:
+        await session.rollback()
+        try:
+            await StoredFileService(session, storage).discard_upload(organization_id, stored.id)
+        except Exception:
+            pass
+        raise
     return {"data": _version(item), "meta": _meta(request)}
 
 

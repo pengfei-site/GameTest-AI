@@ -507,6 +507,36 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/SingleDocumentEnvelope"}
         "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/requirement-documents/{document_id}/versions/upload:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/DocumentId"}
+    post:
+      tags: [Requirements]
+      operationId: uploadRequirementDocumentVersion
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Uploaded, parsed, and linked immutable document version
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleDocumentVersionEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "413":
+          description: File or extracted text exceeds the configured limit
+        "415":
+          description: Unsupported format or mismatched content type
+        "422": {$ref: "#/components/responses/ValidationError"}
   /projects/{project_id}/requirement-documents/{document_id}/versions:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}

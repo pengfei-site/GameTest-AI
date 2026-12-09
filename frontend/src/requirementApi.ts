@@ -66,3 +66,16 @@ export function createRequirementVersion(
     { method: "POST", body: JSON.stringify(input) },
   );
 }
+
+export function uploadRequirementVersion(
+  projectId: string,
+  documentId: string,
+  file: File,
+) {
+  const body = new FormData();
+  body.append("file", file);
+  return apiRequest<ApiEnvelope<RequirementDocumentVersion>>(
+    `/projects/${projectId}/requirement-documents/${documentId}/versions/upload`,
+    { method: "POST", body },
+  );
+}

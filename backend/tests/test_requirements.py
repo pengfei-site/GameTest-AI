@@ -1,5 +1,6 @@
 import asyncio
 from datetime import UTC, datetime
+import shutil
 from uuid import uuid4
 
 import pytest
@@ -23,6 +24,7 @@ from app.ai_platform.models import (
 )
 from app.ai_platform.task_service import AITaskService
 from app.ai_platform.worker import AITaskWorker
+from app.files.models import StoredFile
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Role, User, UserSession
 from app.identity.service import hash_password
@@ -578,9 +580,9 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
 
 
 @pytest.mark.asyncio
-async def test_requirement_api_document_analysis_and_clarification_flow() -> None:
+async def test_requirement_api_document_analysis_and_clarification_flow(tmp_path) -> None:
     """验证需求文档 API、异步分析任务及澄清确认流程的端到端行为。"""
-    settings = _settings()
+    settings = _settings().model_copy(update={"file_storage_local_root": tmp_path})
     engine = create_engine(settings)
     factory = create_session_factory(engine)
     user = User(
@@ -605,6 +607,13 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 created_by=user.id,
             )
             session.add(project)
+            other_project = Project(
+                organization_id=org.id,
+                name="Cross-project upload target",
+                key=f"OTHER{uuid4().hex[:6].upper()}",
+                created_by=user.id,
+            )
+            session.add(other_project)
             owner_role = (
                 await session.execute(
                     select(Role).where(Role.code == "owner", Role.organization_id.is_(None))
@@ -621,6 +630,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
             )
             await session.commit()
             project_id = project.id
+            other_project_id = other_project.id
 
         app = create_app(settings)
         async with app.router.lifespan_context(app):
@@ -672,6 +682,71 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 assert version_detail.json()["data"]["extracted_text"] == (
                     "Refund requests must be idempotent."
                 )
+
+                uploaded_version = await client.post(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/upload",
+                    headers=headers,
+                    files={
+                        "file": (
+                            "refund-policy.md",
+                            b"# Refund policy\nRefund requests must be idempotent.",
+                            "text/markdown",
+                        )
+                    },
+                )
+                assert uploaded_version.status_code == 201
+                uploaded_data = uploaded_version.json()["data"]
+                assert uploaded_data["version_no"] == 2
+                assert uploaded_data["stored_file_id"]
+                assert uploaded_data["parser_name"] == "utf8-text"
+                assert uploaded_data["content_type"] == "text/markdown"
+                assert uploaded_data["extracted_text"] == (
+                    "# Refund policy\nRefund requests must be idempotent."
+                )
+
+                unsupported_upload = await client.post(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/upload",
+                    headers=headers,
+                    files={
+                        "file": (
+                            "payload.exe",
+                            b"not a requirement document",
+                            "application/octet-stream",
+                        )
+                    },
+                )
+                assert unsupported_upload.status_code == 415
+
+                missing_document_upload = await client.post(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{uuid4()}/versions/upload",
+                    headers=headers,
+                    files={"file": ("orphan.txt", b"orphan content", "text/plain")},
+                )
+                assert missing_document_upload.status_code == 404
+
+                cross_project_upload = await client.post(
+                    f"/api/v1/projects/{other_project_id}/requirement-documents/{document_id}/versions/upload",
+                    headers=headers,
+                    files={"file": ("cross-project.txt", b"must not attach", "text/plain")},
+                )
+                assert cross_project_upload.status_code == 404
+                async with factory() as verify_session:
+                    failed_uploads = (
+                        await verify_session.execute(
+                            select(StoredFile).where(
+                                StoredFile.project_id.in_([project_id, other_project_id]),
+                                StoredFile.original_filename.in_(["orphan.txt", "cross-project.txt"]),
+                            )
+                        )
+                    ).scalars().all()
+                    assert {item.original_filename: item.status for item in failed_uploads} == {
+                        "orphan.txt": "deleted",
+                        "cross-project.txt": "deleted",
+                    }
+                    for failed_file in failed_uploads:
+                        assert not (
+                            tmp_path / failed_file.bucket / failed_file.object_key
+                        ).exists()
 
                 missing_version = await client.get(
                     f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{uuid4()}",
@@ -917,10 +992,18 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 await session.execute(text("ALTER TABLE ai_task_events ENABLE TRIGGER USER"))
                 await session.execute(text("ALTER TABLE prompt_versions ENABLE TRIGGER USER"))
             if project_id is not None:
-                await session.execute(delete(Project).where(Project.id == project_id))
+                await session.execute(
+                    delete(StoredFile).where(
+                        StoredFile.project_id.in_([project_id, other_project_id])
+                    )
+                )
+                await session.execute(
+                    delete(Project).where(Project.id.in_([project_id, other_project_id]))
+                )
             await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
             await session.execute(delete(Membership).where(Membership.user_id == user.id))
             await session.execute(delete(Organization).where(Organization.id == org.id))
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
+        shutil.rmtree(tmp_path, ignore_errors=True)

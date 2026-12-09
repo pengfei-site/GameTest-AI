@@ -113,6 +113,28 @@ class StoredFileService:
         await self.session.refresh(record)
         return record
 
+    async def discard_upload(self, organization_id: UUID, file_id: UUID) -> None:
+        """Compensate an object upload if its immutable document version cannot be created."""
+        result = await self.session.execute(
+            select(StoredFile).where(
+                StoredFile.organization_id == organization_id,
+                StoredFile.id == file_id,
+                StoredFile.status == "available",
+            )
+        )
+        record = result.scalar_one_or_none()
+        if record is None:
+            return
+        record.status = "deleted"
+        record.deleted_at = datetime.now(UTC)
+        await self.session.commit()
+        # A failed physical delete is safe: the row is no longer available and can be
+        # retried by the existing retention cleanup path.
+        try:
+            await self.storage.delete(record.bucket, record.object_key)
+        except OSError:
+            return
+
     async def mark_deleted(
         self, organization_id: UUID, actor_user_id: UUID, file_id: UUID
     ) -> StoredFile:
