@@ -32,8 +32,8 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 - `docker-compose.staging.yml`：G8-01 / G8-02 / G8-03 已形成 VPS Compose 基线，含 PostgreSQL、API、Worker、Migration、Web 和默认关闭的 Caddy `ingress` profile；CI 已验证 Compose model 与镜像构建。
 - `backend/alembic/`：包含 0001～0016 迁移；Slice 03 目标 revision 为 `0016_auth_refresh_sessions`。
 - 后端 Settings 支持 `APP_ENV=staging`，`AUTH_COOKIE_SECURE` 未显式设置时，Staging / Production 自动启用 Secure Cookie。
-- `backend/scripts/docker/apply-runtime-acl.sh`：当前仅接受 `development` 与 `test`；尚无 Staging / Production 专用数据库角色预检、迁移授权与 Runtime ACL 初始化流程。
-- `backend/scripts/docker/preflight-database.sh`：预检逻辑硬编码本地角色名 `gametest_admin`，目前不能直接作为生产 Staging 通用预检脚本。
+- `backend/scripts/docker/apply-runtime-acl.sh` 与 `preflight-database.sh`：仅供 Dev / E2E，保留其环境边界，不直接用于 Staging。
+- `backend/scripts/postgres/staging/`：G8-04 新增 Staging 专用只读 preflight、首次角色 provisioning、Migrator SET ROLE 验证、Runtime 精确 ACL 与 catalog 验证脚本；CI 将在一次性 PostgreSQL 16 空库中实际执行全流程。
 - `frontend/vite.config.ts`：其中代理只用于 Vite 开发服务器，目标为 `127.0.0.1:8000)，不是生产反向代理配置。
 - `docs/development/文件存储与对象存储边界.md`：当前 LocalFilesystemStorage 明确仅用于开发 / 测试；生产 S3 / MinIO 适配器尚待实现。
 
@@ -46,7 +46,7 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 - `.env.staging.example` 非 Secret 模板及部署运行手册。
 
 **仍待建设 / 验收：**
-- Staging 数据库角色初始化、只读预检、Migrator / Owner 授权和 Runtime ACL 流程（G8-04）。
+- G8-04 Staging DB role / ACL 脚本已在独立分支实现，待 PostgreSQL 16 CI 集成验收；真实 VPS 尚未执行。
 - 数据库与文件备份、隔离恢复和正式部署准入门禁。
 - 真实 VPS 网络冲突检查、部署 / 迁移 / 健康检查 / 回滚实操。
 - 真实域名、ICP备案及接入要求、DNS、ACME 证书签发 / 续期与公网浏览器验收（当前按用户决定暂挂）。
@@ -142,4 +142,4 @@ Slice 03 关闭前必须补齐：
 - AUTH-01～05、PRJ-01～04、ACL-01～02 的逐项结果和可追溯证据。
 - 未通过项、风险、修复提交和复验结果。
 
-**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 角色初始化、只读 preflight、ACL / catalog 验证和备份恢复准入仍未交付。真实 VPS、域名 / ICP / DNS / 证书、公网部署与 HTTPS 浏览器验收按当前决定暂挂。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
+**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 初始化、只读 preflight、ACL / catalog 脚本已实现，待真实 PostgreSQL 16 CI 验收；备份恢复准入仍需独立交付。真实 VPS、域名 / ICP / DNS / 证书、公网部署与 HTTPS 浏览器验收按当前决定暂挂。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
