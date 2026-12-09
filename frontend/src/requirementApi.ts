@@ -80,7 +80,6 @@ export function uploadRequirementVersion(
   );
 }
 
-
 export type AIProviderConfig = {
   id: string;
   status: "active" | "disabled";
@@ -154,7 +153,10 @@ export function listPromptTemplates(organizationId: string) {
   );
 }
 
-export function listPromptVersions(organizationId: string, promptTemplateId: string) {
+export function listPromptVersions(
+  organizationId: string,
+  promptTemplateId: string,
+) {
   return apiRequest<ApiEnvelope<PromptVersion[]>>(
     `/organizations/${organizationId}/prompts/${promptTemplateId}/versions`,
   );
