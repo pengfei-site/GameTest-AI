@@ -69,17 +69,21 @@ At the psql prompt:
 \q
 ```
 
-Open a **new** connection as the DBA and disable the original bootstrap login:
+Verify the DBA password over a fresh TCP connection, then use that
+same authenticated connection to disable the original bootstrap login:
 
 ```bash
-docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T postgres \
-  psql -X -w -U gametest_staging_admin -d postgres \
-  < backend/scripts/postgres/staging/00_protect_bootstrap.sql
+read -rsp "Staging DBA password: " STAGING_ADMIN_PASSWORD
+printf '\n'
+docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T \
+  -e PGPASSWORD="$STAGING_ADMIN_PASSWORD" postgres \
+  psql -X -w -h 127.0.0.1 -U gametest_staging_admin -d postgres \
+  -f - < backend/scripts/postgres/staging/00_protect_bootstrap.sql
+unset STAGING_ADMIN_PASSWORD
 ```
 
-The SQL uses the container's local socket; the initial bootstrap login is
-thereafter NOLOGIN. The independent DBA remains available for controlled
-provisioning and catalog verification only.
+The initial bootstrap login is thereafter NOLOGIN. The independent DBA remains
+available for controlled provisioning and catalog verification only.
 
 ## 3. Read-only preflight, create roles and database
 
