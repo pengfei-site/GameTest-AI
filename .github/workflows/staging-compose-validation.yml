@@ -68,6 +68,15 @@ jobs:
       - name: Build backend and production web images
         run: docker compose --env-file .env.staging -f docker-compose.staging.yml build api worker migrate web
 
+      - name: Exercise Staging PostgreSQL roles, migrations and ACL on disposable CI database
+        run: |
+          compose="docker compose --env-file .env.staging -f docker-compose.staging.yml"
+          $compose up -d postgres
+          $compose --profile ops run --rm db-preflight
+          $compose --profile ops run --rm db-provision
+          $compose --profile ops run --rm migrate
+          $compose --profile ops run --rm runtime-acl
+
       - name: Run hardened Web container smoke test
         run: |
           docker run --detach --rm --name gametest-web-smoke \
