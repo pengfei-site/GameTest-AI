@@ -17,6 +17,7 @@ on:
       - ".env.staging.example"
       - "backend/Dockerfile"
       - "backend/**"
+      - "frontend/**"
       - ".github/workflows/staging-compose-validation.yml"
   workflow_dispatch:
 
