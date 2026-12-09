@@ -127,7 +127,8 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 
 ### 9.2 网络与可信代理边界
 
-- `app_internal` 仅连接 PostgreSQL、Migration、API、Worker；数据库和 Worker 不加入 Web / ingress 网络。
+- `app_internal` 是 internal network，仅连接 PostgreSQL、Migration、API、Worker；数据库和 API 不获得公网出站路径。
+- `worker_egress` 仅连接 Worker，为调用外部 AI Provider 提供出站访问；Worker 不加入 Web / ingress 网络，也不发布入站端口。
 - `api_web` 是 internal network，API 与 Web 通过该网络通信。Web 固定地址为 `172.30.240.10`；API 的 Uvicorn 仅信任该地址的 Forwarded Headers，不使用 `*`。
 - `ingress` 网络只连接 Caddy 与 Web。Caddy 清除客户端传入的 Forwarded / Real-IP 头，再以实际连接信息重建 Host、X-Forwarded-Host、X-Forwarded-Proto、X-Forwarded-For 和 X-Real-IP。
 - Nginx 将 Caddy 已清洗的转发头传递给 API，不再追加 Caddy 容器地址。API 不对宿主机发布端口。
