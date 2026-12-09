@@ -580,7 +580,9 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
 
 
 @pytest.mark.asyncio
-async def test_requirement_api_document_analysis_and_clarification_flow(tmp_path, monkeypatch) -> None:
+async def test_requirement_api_document_analysis_and_clarification_flow(
+    tmp_path, monkeypatch
+) -> None:
     """验证需求文档 API、异步分析任务及澄清确认流程的端到端行为。"""
     settings = _settings().model_copy(update={"file_storage_local_root": tmp_path})
     engine = create_engine(settings)
@@ -756,12 +758,18 @@ async def test_requirement_api_document_analysis_and_clarification_flow(tmp_path
                     assert failed_file.status == "deleted"
                     assert not (tmp_path / failed_file.bucket / failed_file.object_key).exists()
                     invalid_target_files = (
-                        await verify_session.execute(
-                            select(StoredFile).where(
-                                StoredFile.original_filename.in_(["orphan.txt", "cross-project.txt"])
+                        (
+                            await verify_session.execute(
+                                select(StoredFile).where(
+                                    StoredFile.original_filename.in_(
+                                        ["orphan.txt", "cross-project.txt"]
+                                    )
+                                )
                             )
                         )
-                    ).scalars().all()
+                        .scalars()
+                        .all()
+                    )
                     assert invalid_target_files == []
 
                 missing_version = await client.get(
