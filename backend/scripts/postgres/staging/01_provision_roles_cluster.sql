@@ -2,6 +2,8 @@
 \getenv migrator_password APP_MIGRATOR_PASSWORD
 \getenv runtime_password APP_RUNTIME_PASSWORD
 
+BEGIN;
+
 SELECT set_config('app.expected_admin', :'admin_user', false);
 SELECT set_config('app.expected_db', :'db_name', false);
 SELECT set_config('app.expected_owner', :'owner_role', false);
@@ -52,3 +54,5 @@ REVOKE ALL PRIVILEGES ON DATABASE :"db_name" FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"db_name" TO :"migrator_role", :"runtime_role";
 
 SELECT 'STAGING_ROLES_CREATED_PASS' AS result;
+
+COMMIT;
