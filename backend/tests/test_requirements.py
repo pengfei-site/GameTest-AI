@@ -1,6 +1,6 @@
 import asyncio
-from datetime import UTC, datetime
 import shutil
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -24,8 +24,8 @@ from app.ai_platform.models import (
 )
 from app.ai_platform.task_service import AITaskService
 from app.ai_platform.worker import AITaskWorker
-from app.files.models import StoredFile
 from app.core.config import Settings
+from app.files.models import StoredFile
 from app.identity.models import Membership, Organization, Role, User, UserSession
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
@@ -732,21 +732,25 @@ async def test_requirement_api_document_analysis_and_clarification_flow(tmp_path
                 assert cross_project_upload.status_code == 404
                 async with factory() as verify_session:
                     failed_uploads = (
-                        await verify_session.execute(
-                            select(StoredFile).where(
-                                StoredFile.project_id.in_([project_id, other_project_id]),
-                                StoredFile.original_filename.in_(["orphan.txt", "cross-project.txt"]),
+                        (
+                            await verify_session.execute(
+                                select(StoredFile).where(
+                                    StoredFile.project_id.in_([project_id, other_project_id]),
+                                    StoredFile.original_filename.in_(
+                                        ["orphan.txt", "cross-project.txt"]
+                                    ),
+                                )
                             )
                         )
-                    ).scalars().all()
+                        .scalars()
+                        .all()
+                    )
                     assert {item.original_filename: item.status for item in failed_uploads} == {
                         "orphan.txt": "deleted",
                         "cross-project.txt": "deleted",
                     }
                     for failed_file in failed_uploads:
-                        assert not (
-                            tmp_path / failed_file.bucket / failed_file.object_key
-                        ).exists()
+                        assert not (tmp_path / failed_file.bucket / failed_file.object_key).exists()
 
                 missing_version = await client.get(
                     f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{uuid4()}",

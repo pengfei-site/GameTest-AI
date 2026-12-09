@@ -35,10 +35,7 @@ def _package_version(distribution: str) -> str:
 
 
 def _normalize_text(value: str) -> str:
-    lines = [
-        line.rstrip()
-        for line in value.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    ]
+    lines = [line.rstrip() for line in value.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
     return "\n".join(lines).strip()
 
 
@@ -47,16 +44,22 @@ def _validate_docx_archive(content: bytes) -> None:
         with ZipFile(BytesIO(content)) as archive:
             entries = archive.infolist()
             if len(entries) > MAX_DOCX_ENTRIES:
-                raise HTTPException(status_code=413, detail="DOCX contains too many archive entries")
+                raise HTTPException(
+                    status_code=413, detail="DOCX contains too many archive entries"
+                )
             total_size = sum(entry.file_size for entry in entries)
             if total_size > MAX_DOCX_UNCOMPRESSED_BYTES:
-                raise HTTPException(status_code=413, detail="DOCX expands beyond the permitted size")
+                raise HTTPException(
+                    status_code=413, detail="DOCX expands beyond the permitted size"
+                )
             if any(
                 entry.file_size > 0
                 and (entry.compress_size == 0 or entry.file_size / entry.compress_size > 200)
                 for entry in entries
             ):
-                raise HTTPException(status_code=413, detail="DOCX compression ratio is not permitted")
+                raise HTTPException(
+                    status_code=413, detail="DOCX compression ratio is not permitted"
+                )
             names = set(archive.namelist())
             if "[Content_Types].xml" not in names or "word/document.xml" not in names:
                 raise HTTPException(status_code=422, detail="The uploaded DOCX package is invalid")
@@ -86,7 +89,9 @@ def parse_requirement_file(
     if suffix == ".md":
         allowed_types.add("text/plain")
     if supplied_type and supplied_type not in allowed_types:
-        raise HTTPException(status_code=415, detail="Filename extension and content type do not match")
+        raise HTTPException(
+            status_code=415, detail="Filename extension and content type do not match"
+        )
 
     metadata: dict[str, object] = {"format": suffix[1:]}
     try:
@@ -127,15 +132,23 @@ def parse_requirement_file(
     except HTTPException:
         raise
     except UnicodeDecodeError as exc:
-        raise HTTPException(status_code=422, detail="TXT and Markdown files must use UTF-8 encoding") from exc
+        raise HTTPException(
+            status_code=422, detail="TXT and Markdown files must use UTF-8 encoding"
+        ) from exc
     except Exception as exc:
-        raise HTTPException(status_code=422, detail="The uploaded document could not be parsed") from exc
+        raise HTTPException(
+            status_code=422, detail="The uploaded document could not be parsed"
+        ) from exc
 
     extracted_text = _normalize_text(extracted)
     if not extracted_text:
-        raise HTTPException(status_code=422, detail="No readable text was found in the uploaded document")
+        raise HTTPException(
+            status_code=422, detail="No readable text was found in the uploaded document"
+        )
     if len(extracted_text) > MAX_EXTRACTED_CHARACTERS:
-        raise HTTPException(status_code=413, detail="Extracted text exceeds the 5-million-character limit")
+        raise HTTPException(
+            status_code=413, detail="Extracted text exceeds the 5-million-character limit"
+        )
     metadata["character_count"] = len(extracted_text)
     return ParsedRequirementFile(
         extracted_text=extracted_text,
