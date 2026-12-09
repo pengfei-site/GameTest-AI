@@ -14,9 +14,13 @@ BACKUP_DIR=$(CDPATH= cd -- "$BACKUP_DIR" && pwd)
   cd "$BACKUP_DIR"
   sha256sum -c SHA256SUMS
 )
-for file in database.dump database.toc.txt acl-manifest.json data-manifest.json files.tar.gz files-manifest.sha256 metadata.txt; do
+for file in database.dump database.toc.txt acl-manifest.json data-manifest.json files.tar.gz metadata.txt; do
   test -s "$BACKUP_DIR/$file" || { echo "Backup file missing or empty: $file" >&2; exit 1; }
 done
+# An empty application volume is valid; its manifest must exist but may contain zero entries.
+test -f "$BACKUP_DIR/files-manifest.sha256" || {
+  echo "Backup file missing: files-manifest.sha256" >&2; exit 1;
+}
 tar -tzf "$BACKUP_DIR/files.tar.gz" >/dev/null
 for archive in caddy-data.tar.gz caddy-config.tar.gz; do
   if [ -f "$BACKUP_DIR/$archive" ]; then tar -tzf "$BACKUP_DIR/$archive" >/dev/null; fi
