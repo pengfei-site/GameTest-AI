@@ -92,7 +92,7 @@ async def verify_runtime_database_guards(
             """
         )
         require(
-            trigger is not None and trigger["tgenabled"] in ("O", "A"),
+            trigger is not None and trigger["tgenabled"] in (b"O", b"A", "O", "A"),
             "Requirement version immutable trigger is missing or disabled.",
         )
         print("RUNTIME_DB_APPEND_ONLY_ACL_AND_TRIGGER_PRESENT_PASS")
