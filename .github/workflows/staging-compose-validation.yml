@@ -12,7 +12,7 @@ on:
       - "deploy/caddy/**"
       - ".github/workflows/staging-compose-validation.yml"
   pull_request:
-    branches: [refactor/v2.0.0-architecture, feat/g8-02-production-web-container]
+    branches: [refactor/v2.0.0-architecture, feat/g8-02-production-web-container, feat/g8-03-https-ingress-trusted-proxy]
     paths:
       - "docker-compose.staging.yml"
       - ".env.staging.example"
@@ -45,8 +45,11 @@ jobs:
           docker compose --env-file .env.staging -f docker-compose.staging.yml config --quiet
           services=$(docker compose --env-file .env.staging -f docker-compose.staging.yml config --services)
           printf '%s\n' "$services"
-          ! printf '%s\n' "$services" | grep -qx ingress
+          for inactive_service in ingress migrate db-preflight db-provision runtime-acl; do
+            ! printf '%s\n' "$services" | grep -qx "$inactive_service"
+          done
           docker compose --env-file .env.staging -f docker-compose.staging.yml --profile ingress config --quiet
+          docker compose --env-file .env.staging -f docker-compose.staging.yml --profile ops config --quiet
           docker compose --env-file .env.staging -f docker-compose.staging.yml config > /tmp/staging-compose.yml
           grep -F -- '--forwarded-allow-ips=172.30.240.10' /tmp/staging-compose.yml
 
@@ -70,12 +73,14 @@ jobs:
 
       - name: Exercise Staging PostgreSQL roles, migrations and ACL on disposable CI database
         run: |
-          compose="docker compose --env-file .env.staging -f docker-compose.staging.yml"
-          $compose up -d postgres
-          $compose --profile ops run --rm db-preflight
-          $compose --profile ops run --rm db-provision
-          $compose --profile ops run --rm migrate
-          $compose --profile ops run --rm runtime-acl
+          compose() {
+            docker compose --env-file .env.staging -f docker-compose.staging.yml "$@"
+          }
+          compose up -d postgres
+          compose --profile ops run --rm db-preflight
+          compose --profile ops run --rm db-provision
+          compose --profile ops run --rm migrate
+          compose --profile ops run --rm runtime-acl
 
       - name: Run hardened Web container smoke test
         run: |
