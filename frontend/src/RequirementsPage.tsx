@@ -543,7 +543,7 @@ export function RequirementsPage() {
               <input
                 key={selectedFile?.name ?? "empty-file-selection"}
                 type="file"
-                accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
+                accept=".pdf,.docx,.txt,.md"
                 required
                 onChange={(event) =>
                   setSelectedFile(event.target.files?.[0] ?? null)
