@@ -17,9 +17,12 @@ BEGIN
   IF current_setting('server_version_num')::integer / 10000 <> 16 THEN
     RAISE EXCEPTION 'Expected PostgreSQL major version 16';
   END IF;
-  IF session_user <> 'gametest_bootstrap'
-     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=session_user AND rolsuper) THEN
-    RAISE EXCEPTION 'Capture ACL manifest using gametest_bootstrap superuser';
+  IF session_user <> 'gametest_staging_admin'
+     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=session_user AND rolsuper AND rolcanlogin) THEN
+    RAISE EXCEPTION 'Capture ACL manifest using authenticated gametest_staging_admin';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gametest_bootstrap' AND rolsuper AND NOT rolcanlogin) THEN
+    RAISE EXCEPTION 'Initial bootstrap role must remain SUPERUSER NOLOGIN';
   END IF;
 END
 $$;
@@ -57,7 +60,7 @@ SELECT jsonb_pretty(jsonb_build_object(
     ) ORDER BY r.rolname)
     FROM pg_roles r
     WHERE r.rolname IN (
-      'gametest_bootstrap','gametest_staging_runtime',
+      'gametest_bootstrap','gametest_staging_admin','gametest_staging_runtime',
       'gametest_staging_owner','gametest_staging_migrator'
     )
   ), '[]'::jsonb),
@@ -75,11 +78,11 @@ SELECT jsonb_pretty(jsonb_build_object(
     JOIN pg_roles member ON member.oid=m.member
     JOIN pg_roles grantor ON grantor.oid=m.grantor
     WHERE parent.rolname IN (
-      'gametest_bootstrap','gametest_staging_runtime',
+      'gametest_bootstrap','gametest_staging_admin','gametest_staging_runtime',
       'gametest_staging_owner','gametest_staging_migrator'
     )
        OR member.rolname IN (
-      'gametest_bootstrap','gametest_staging_runtime',
+      'gametest_bootstrap','gametest_staging_admin','gametest_staging_runtime',
       'gametest_staging_owner','gametest_staging_migrator'
     )
   ), '[]'::jsonb),
