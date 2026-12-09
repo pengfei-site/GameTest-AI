@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
@@ -64,6 +64,7 @@ export function RequirementsPage() {
   const [versionText, setVersionText] = useState("");
   const [filename, setFilename] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setProjectId("");
@@ -175,11 +176,12 @@ export function RequirementsPage() {
       });
       setSelectedVersionId(response.data.id);
       setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     },
   });
 
   function handleUploadFileChange(event: ChangeEvent<HTMLInputElement>) {
-    setSelectedFile(event.target.files?.[0] ?? null);
+    setSelectedFile(event.currentTarget.files?.[0] ?? null);
   }
 
   function submitDocument(event: FormEvent<HTMLFormElement>) {
@@ -545,13 +547,16 @@ export function RequirementsPage() {
             <label>
               选择文件
               <input
-                key={selectedFile?.name ?? "empty-file-selection"}
+                ref={fileInputRef}
                 type="file"
                 accept=".pdf,.docx,.txt,.md"
                 required
                 onChange={handleUploadFileChange}
               />
             </label>
+            <p className="selected-upload-filename" role="status" aria-live="polite">
+              {selectedFile ? `已选择文件：${selectedFile.name}` : "尚未选择文件"}
+            </p>
             {uploadVersionMutation.isError ? (
               <p className="form-error" role="alert">
                 {errorMessage(uploadVersionMutation.error)}
