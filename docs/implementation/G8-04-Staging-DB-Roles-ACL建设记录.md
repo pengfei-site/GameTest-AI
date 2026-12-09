@@ -54,8 +54,12 @@ ACL 验收延续已通过的 PostgreSQL E2E catalog 基线：
 
 ## 6. 验证状态
 
-- PR 创建后由 GitHub Actions 在一次性 PostgreSQL 16 容器执行完整脚本链；结果与 commit SHA 将在 CI 完成后补录。
-- 本记录创建时不预先宣称 SQL / Migration / ACL PASS。
+- Staging Compose Validation [#48235220968](https://github.com/pengfei-site/GameTest-AI/actions/runs/48235220968)，代码 HEAD `1b0610ebf31103688415d311bea413b32635419b`：Success。
+- Shell Script Line Endings [#48235220972](https://github.com/pengfei-site/GameTest-AI/actions/runs/48235220972)：Success。
+- CI disposable PostgreSQL 16.16 完整执行 preflight → provisioning → Alembic upgrade（空库升级至 `0016_auth_refresh_sessions`）→ Runtime ACL → Migrator / Runtime fresh TCP 登录 → read-only catalog verifier。
+- 日志确认 `STAGING_DATABASE_PREFLIGHT_PASS`、`STAGING_ROLES_CREATED_PASS`、`STAGING_DATABASE_OWNER_CONFIGURED_PASS`、`STAGING_ROLE_PROVISIONING_PASS`、`MIGRATOR_SET_ROLE_PASS`、`RUNTIME_LOGIN_PASS`、`RUNTIME_ACL_CATALOG_PASS`、`STAGING_RUNTIME_ACL_AND_CATALOG_VERIFICATION_PASS` 全部出现。
+- Catalog 实测：数据库 / schema Owner 为 `gametest_staging_owner`；Runtime 可 SELECT `users`，不能访问 `alembic_version`，无 DB CREATE / TEMP 和 schema CREATE；34 张 relation（含 Alembic version）、11 个函数、13 个启用业务 Trigger、75 个 validated FK；ACL 矩阵 33 张业务表全部通过。
+- 以上是一次性 CI PostgreSQL 16.16 空库验收，不代表真实 VPS / Staging 数据库已初始化或迁移。
 - 未连接真实 Staging、未执行真实 migration、未读取 Secret、未修改 PostgreSQL / 文件 named volumes。
 
 ## 7. 后续依赖
