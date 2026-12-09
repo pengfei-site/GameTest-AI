@@ -24,18 +24,18 @@ done
 printf '%s\n' "$running_services" | grep -qx postgres || {
   echo "PostgreSQL service must be running." >&2; exit 1;
 }
-compose exec -T postgres pg_isready -U "$POSTGRES_ADMIN_USER" -d gametest_ai_staging >/dev/null || {
+compose exec -T postgres pg_isready -U "gametest_staging_admin" -d gametest_ai_staging >/dev/null || {
   echo "PostgreSQL is not accepting connections." >&2; exit 1;
 }
-other_sessions=$(compose exec -T postgres psql -X -w -U "$POSTGRES_ADMIN_USER" -d gametest_ai_staging -Atc "SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend' AND pid <> pg_backend_pid()")
+other_sessions=$(compose exec -T postgres psql -X -w -U "gametest_staging_admin" -d gametest_ai_staging -Atc "SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend' AND pid <> pg_backend_pid()")
 [ "$other_sessions" = "0" ] || {
   echo "Refusing backup: $other_sessions other PostgreSQL client session(s) remain." >&2; exit 1;
 }
 
 db_revision=$(compose exec -T postgres sh -ec \
-  'psql -X -w -U "$POSTGRES_ADMIN_USER" -d "$POSTGRES_DB" -Atc "SELECT version_num FROM public.alembic_version"')
+  'psql -X -w -U "gametest_staging_admin" -d "$POSTGRES_DB" -Atc "SELECT version_num FROM public.alembic_version"')
 db_version=$(compose exec -T postgres sh -ec \
-  'psql -X -w -U "$POSTGRES_ADMIN_USER" -d "$POSTGRES_DB" -Atc "SHOW server_version"')
+  'psql -X -w -U "gametest_staging_admin" -d "$POSTGRES_DB" -Atc "SHOW server_version"')
 
 mkdir -p "$OUTPUT_ROOT"
 OUTPUT_ROOT=$(CDPATH= cd -- "$OUTPUT_ROOT" && pwd)
@@ -47,16 +47,16 @@ backup_dir="$OUTPUT_ROOT/gametest_ai_staging-$timestamp"
 mkdir -m 700 "$backup_dir"
 
 compose exec -T postgres sh -ec \
-  'pg_dump -Fc -U "$POSTGRES_ADMIN_USER" -d "$POSTGRES_DB"' \
+  'pg_dump -Fc -U "gametest_staging_admin" -d "$POSTGRES_DB"' \
   > "$backup_dir/database.dump"
 compose exec -T postgres pg_restore --list \
   < "$backup_dir/database.dump" > "$backup_dir/database.toc.txt"
 test -s "$backup_dir/database.toc.txt"
 
-compose exec -T postgres psql -X -w -U "$POSTGRES_ADMIN_USER" -d gametest_ai_staging \
+compose exec -T postgres psql -X -w -U "gametest_staging_admin" -d gametest_ai_staging \
   < backend/scripts/postgres/staging/06_capture_acl_manifest.sql \
   > "$backup_dir/acl-manifest.json"
-compose exec -T postgres psql -X -w -U "$POSTGRES_ADMIN_USER" -d gametest_ai_staging \
+compose exec -T postgres psql -X -w -U "gametest_staging_admin" -d gametest_ai_staging \
   < backend/scripts/postgres/staging/07_capture_data_manifest.sql \
   > "$backup_dir/data-manifest.json"
 
