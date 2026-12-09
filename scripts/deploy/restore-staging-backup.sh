@@ -77,10 +77,10 @@ docker run --rm \
 cmp "$BACKUP_DIR/files-manifest.sha256" /tmp/gametest-staging-restore-files.$$
 rm -f /tmp/gametest-staging-restore-files.$$
 
-restore_suffix=\${RESTORE_DB#gametest_ai_staging_restore_}
+restore_suffix=${RESTORE_DB#gametest_ai_staging_restore_}
 for entry in "caddy-data.tar.gz:gametest-ai-staging-caddy-data-restore-$restore_suffix" "caddy-config.tar.gz:gametest-ai-staging-caddy-config-restore-$restore_suffix"; do
-  archive=\${entry%%:*}
-  volume=\${entry#*:}
+  archive=${entry%%:*}
+  volume=${entry#*:}
   if [ -f "$BACKUP_DIR/$archive" ]; then
     docker volume inspect "$volume" >/dev/null 2>&1 && {
       echo "Caddy restore volume already exists: $volume" >&2; exit 1;
