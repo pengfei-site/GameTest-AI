@@ -713,8 +713,13 @@ header select {
 body {
   background: var(--gt-bg);
   color: var(--gt-text);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    "Microsoft YaHei", sans-serif;
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    "Microsoft YaHei",
+    sans-serif;
 }
 .frame {
   grid-template-columns: 248px minmax(0, 1fr);
