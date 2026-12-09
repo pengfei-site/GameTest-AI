@@ -85,7 +85,7 @@ def main() -> int:
 
         suffix = uuid4().hex[:8].upper()
         project_ids: list[str] = []
-        for index, org_id in enumerate(dict.fromkeys([primary_org, secondary_org])):
+        for index, org_id in enumerate([primary_org, secondary_org]):
             status, result = api.request(
                 "POST",
                 f"/organizations/{org_id}/projects",
