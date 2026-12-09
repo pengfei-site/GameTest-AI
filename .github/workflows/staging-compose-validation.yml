@@ -8,6 +8,8 @@ on:
       - ".env.staging.example"
       - "backend/Dockerfile"
       - "backend/**"
+      - "frontend/**"
+      - "deploy/staging/**"
       - ".github/workflows/staging-compose-validation.yml"
   pull_request:
     branches: [refactor/v2.0.0-architecture]
@@ -43,3 +45,12 @@ jobs:
 
       - name: Build backend image used by API, Worker and migration job
         run: docker compose --env-file .env.staging -f docker-compose.staging.yml build api worker migrate
+
+      - name: Validate Caddy HTTPS ingress configuration
+        run: |
+          docker run --rm \
+            -v "$PWD/deploy/staging/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -e STAGING_DOMAIN=staging.example.test \
+            -e ACME_EMAIL=ops@example.test \
+            caddy:2.10-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
