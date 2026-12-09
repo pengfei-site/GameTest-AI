@@ -64,6 +64,8 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:8080/ | tee /tmp/web-index.html | grep -q '<title>GameTest AI</title>'
           curl --fail --silent http://127.0.0.1:8080/projects | grep -q '<title>GameTest AI</title>'
+          hidden_status=$(curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:8080/.env.staging)
+          test "$hidden_status" = "403"
           asset_path=$(grep -oE '/assets/[^"]+\.js' /tmp/web-index.html | head -n 1)
           test -n "$asset_path"
           curl --fail --silent --output /dev/null "http://127.0.0.1:8080$asset_path"
