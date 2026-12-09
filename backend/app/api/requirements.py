@@ -236,9 +236,7 @@ async def list_versions(
     return {"data": [_version(x) for x in items], "meta": _meta(request)}
 
 
-@router.get(
-    "/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}"
-)
+@router.get("/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}")
 async def get_version(
     project_id: UUID,
     document_id: UUID,
