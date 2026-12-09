@@ -239,7 +239,11 @@ export function RequirementsPage() {
       ) : null}
 
       {projects.length > 0 ? (
-        <div className="project-panel requirement-context-panel">
+        <div
+          className="project-panel requirement-context-panel"
+          role="group"
+          aria-label="需求项目上下文"
+        >
           <label>
             当前项目
             <select
@@ -341,7 +345,11 @@ export function RequirementsPage() {
       ) : null}
 
       {documents.length > 0 ? (
-        <div className="project-panel requirement-document-context">
+        <div
+          className="project-panel requirement-document-context"
+          role="group"
+          aria-label="需求文档选择"
+        >
           <label>
             需求文档
             <select
@@ -369,7 +377,11 @@ export function RequirementsPage() {
       ) : null}
 
       {selectedDocument ? (
-        <div className="project-panel requirement-detail-panel">
+        <div
+          className="project-panel requirement-detail-panel"
+          role="region"
+          aria-label="需求文档版本与内容"
+        >
           <div className="page-heading">
             <div>
               <h2>文档版本</h2>
