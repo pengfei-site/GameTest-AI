@@ -126,7 +126,9 @@ function Shell() {
     <div className="frame">
       <aside className="sidebar" aria-label="主导航">
         <div className="sidebar-brand">
-          <div className="logo" aria-hidden="true">GT</div>
+          <div className="logo" aria-hidden="true">
+            GT
+          </div>
           <strong>GameTest AI</strong>
           <small>AI 驱动的智能游戏测试平台</small>
         </div>
@@ -143,13 +145,16 @@ function Shell() {
           </NavLink>
           <div className="sidebar-nav-caption">测试资产</div>
           <span aria-disabled="true">
-            <span>◎ 测试点中心</span><small>建设中</small>
+            <span>◎ 测试点中心</span>
+            <small>建设中</small>
           </span>
           <span aria-disabled="true">
-            <span>☷ 测试用例中心</span><small>建设中</small>
+            <span>☷ 测试用例中心</span>
+            <small>建设中</small>
           </span>
           <span aria-disabled="true">
-            <span>✧ AI 任务中心</span><small>建设中</small>
+            <span>✧ AI 任务中心</span>
+            <small>建设中</small>
           </span>
         </nav>
         <footer>GameTest AI · V2.0.0</footer>
@@ -205,7 +210,8 @@ function Shell() {
         <main>
           {location.pathname !== "/" ? (
             <div className="page-context" aria-label="页面位置">
-              <span>工作空间</span><span>{pageTitle}</span>
+              <span>工作空间</span>
+              <span>{pageTitle}</span>
             </div>
           ) : null}
           <Outlet />
