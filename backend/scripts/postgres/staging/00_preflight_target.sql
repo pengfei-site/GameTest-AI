@@ -26,7 +26,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_namespace
     WHERE nspname NOT IN ('pg_catalog','information_schema','public')
-      AND nspname NOT LIKE 'pg\\_%' ESCAPE '\\'
+      AND nspname !~ '^pg_'
   ) THEN
     RAISE EXCEPTION 'Target database contains an unexpected user schema';
   END IF;
