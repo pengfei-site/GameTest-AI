@@ -19,6 +19,7 @@ on:
       - "backend/Dockerfile"
       - "backend/**"
       - "frontend/**"
+      - "deploy/caddy/**"
       - ".github/workflows/staging-compose-validation.yml"
   workflow_dispatch:
 
