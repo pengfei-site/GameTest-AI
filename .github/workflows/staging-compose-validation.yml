@@ -87,6 +87,7 @@ jobs:
       - name: Exercise Staging database and file-volume backup / isolated restore
         run: |
           docker volume create gametest-ai-staging-files >/dev/null
+          docker run --rm --volume gametest-ai-staging-files:/source alpine:3.22 sh -ec 'mkdir -p /source/backup-restore-ci && printf "backup-restore-ci\\n" > /source/backup-restore-ci/sentinel.txt'
           bash scripts/deploy/backup-staging.sh --confirm-quiesced --output-root /tmp/gametest-staging-backups
           backup_dir=$(find /tmp/gametest-staging-backups -mindepth 1 -maxdepth 1 -type d -name 'gametest_ai_staging-*' | head -n 1)
           test -n "$backup_dir"
