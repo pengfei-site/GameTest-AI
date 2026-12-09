@@ -11,6 +11,7 @@ on:
       - "frontend/**"
       - "deploy/caddy/**"
       - "scripts/deploy/**"
+      - "scripts/deploy/**"
       - ".github/workflows/staging-compose-validation.yml"
   pull_request:
     branches: [refactor/v2.0.0-architecture, feat/g8-02-production-web-container, feat/g8-03-https-ingress-trusted-proxy, feat/g8-04-staging-db-roles-acl]
@@ -21,6 +22,7 @@ on:
       - "backend/**"
       - "frontend/**"
       - "deploy/caddy/**"
+      - "scripts/deploy/**"
       - ".github/workflows/staging-compose-validation.yml"
   workflow_dispatch:
 
