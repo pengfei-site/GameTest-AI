@@ -1,14 +1,14 @@
 #!/bin/sh
 set -eu
 
-: "${PGPASSWORD:?Bootstrap database password is required}"
-: "${APP_DB_ADMIN_USER:?Bootstrap database user is required}"
+: "${PGPASSWORD:?Controlled DBA password is required}"
+: "${APP_DB_ADMIN_USER:?Controlled DBA user is required}"
 : "${APP_DB_NAME:?Target database is required}"
 : "${APP_DB_OWNER:?Expected Owner role is required}"
 : "${APP_MIGRATOR_USER:?Expected Migrator role is required}"
 : "${APP_RUNTIME_USER:?Expected Runtime role is required}"
 
-[ "$APP_DB_ADMIN_USER" = "gametest_bootstrap" ] || { echo "Unexpected bootstrap role." >&2; exit 1; }
+[ "$APP_DB_ADMIN_USER" = "gametest_staging_admin" ] || { echo "Unexpected controlled DBA role." >&2; exit 1; }
 [ "$APP_DB_NAME" = "gametest_ai_staging" ] || { echo "Unexpected staging database." >&2; exit 1; }
 
 psql -X -w -h postgres -U "$APP_DB_ADMIN_USER" -d postgres \
