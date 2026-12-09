@@ -1,6 +1,6 @@
 # PR-08 Slice 03 — HTTPS Staging 联合验收运行手册
 
-> 状态（2026-12-09）：目标部署形态为 **VPS / 客户自有服务器 + Docker Compose**。G8-02 Web 容器与 G8-03 Caddy ingress 配置资产已在独立 Draft PR 中交付并通过 CI；域名 / ICP 处理由用户暂时挂起。尚未访问 VPS、启动 ingress、申请证书、执行备份或数据库迁移。本文不是部署成功记录。
+> 状态（2026-12-09）：目标部署形态为 **VPS / 客户自有服务器 + Docker Compose**。G8-02 Web 容器与 G8-03 Caddy ingress 配置资产已在独立 Draft PR 中交付并通过 CI；首轮入口已调整为 VPS 公网 IP + Caddy Local CA，不要求购买域名 / DNS / ICP 备案；尚未访问 VPS、启动 ingress、导出并安装 Local CA 根证书、执行备份或数据库迁移。本文不是部署成功记录。
 
 ## 1. 目标与范围
 
@@ -49,7 +49,8 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 - Staging 数据库角色初始化、只读预检、Migrator / Owner 授权和 Runtime ACL 流程（G8-04）。
 - 数据库与文件备份、隔离恢复和正式部署准入门禁。
 - 真实 VPS 网络冲突检查、部署 / 迁移 / 健康检查 / 回滚实操。
-- 真实域名、ICP备案及接入要求、DNS、ACME 证书签发 / 续期与公网浏览器验收（当前按用户决定暂挂）。
+- 真实 VPS IP 部署、Local CA 根证书安全导出与客户端信任安装、HTTPS 浏览器验收。
+- 公共 CA 域名 / DNS / ICP / ACME 属于未来第二阶段，不阻塞首轮 IP + Local CA Staging。
 
 本机 E2E Compose 与 named volume `gametest-ai-local-e2e-pgdata` 完全独立；任何 Staging 工作不得复用、清空或修改该卷。
 
@@ -58,7 +59,7 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 由环境负责人在部署平台中确认以下信息；不要把密码、Token、私钥或完整数据库连接串粘贴到聊天或提交到仓库。
 
 1. **VPS 入口**：确认 VPS 的非敏感主机标识 / SSH 登录用户名、系统发行版与版本、Docker Engine / Compose Plugin 版本，以及当前是否已有反向代理或其他站点占用 80 / 443。不要在聊天中发送私钥或密码。
-2. **访问入口**：前端 HTTPS 域名、API 对外路径（优先同源 `/api/v1`）及证书终止位置。
+2. **访问入口**：首轮使用 VPS 公网 IP 作为 HTTPS 入口、API 对外路径优先同源 `/api/v1`，TLS 在 Caddy 终止。
 3. **数据库**：既有 Staging PostgreSQL 的实例、数据库名、当前 Alembic revision、Owner / Migrator / Runtime 身份；确认这是 Staging 数据库而非 Dev / E2E / Test。
 4. **持久化资源**：文件存储挂载 / 对象存储配置、备份范围和保留策略。
 5. **Secrets**：通过部署平台 Secret 管理器注入数据库凭据、JWT 密钥、AI Secret 加密密钥；禁止写入镜像、前端 `VITE_*` 变量、普通配置文件或日志。
@@ -142,4 +143,4 @@ Slice 03 关闭前必须补齐：
 - AUTH-01～05、PRJ-01～04、ACL-01～02 的逐项结果和可追溯证据。
 - 未通过项、风险、修复提交和复验结果。
 
-**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 角色初始化、只读 preflight、ACL / catalog 验证和备份恢复准入仍未交付。真实 VPS、域名 / ICP / DNS / 证书、公网部署与 HTTPS 浏览器验收按当前决定暂挂。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
+**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 角色初始化、只读 preflight、ACL / catalog 验证和备份恢复准入仍未交付。真实 VPS IP 部署、Local CA 根证书受控导出 / 客户端信任安装、HTTPS 浏览器验收尚未执行。公共 CA 域名 / ICP / DNS / ACME 作为第二阶段暂挂，不阻塞首轮 IP + Local CA。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
