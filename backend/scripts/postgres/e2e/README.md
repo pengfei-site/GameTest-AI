@@ -47,7 +47,7 @@
 4. 只有在停写条件已满足、且当前阶段允许执行备份时，才运行：
 
    ```powershell
-   .\\backend\\scripts\\postgres\\e2e\\create_verified_backup.ps1 -ConfirmQuiesced
+   .\backend\scripts\postgres\e2e\create_verified_backup.ps1 -ConfirmQuiesced
    ```
 
 `-ConfirmQuiesced` 是操作者对停写状态的明确确认；脚本的数据库连接检查不能替代对外部写入方的运维确认。
@@ -72,7 +72,7 @@
 示例：
 
 ```powershell
-.\\backend\\scripts\\postgres\\e2e\\verify_backup_restore.ps1 -BackupFile ".\\artifacts\\postgres-e2e\\backups\\gametest_ai_e2e-<timestamp>.dump" -AclManifestFile ".\\artifacts\\postgres-e2e\\backups\\gametest_ai_e2e-<timestamp>.acl.json" -RestoreDatabase "gametest_ai_e2e_restore_acl_<unique_suffix>"
+.\backend\scripts\postgres\e2e\verify_backup_restore.ps1 -BackupFile ".\artifacts\postgres-e2e\backups\gametest_ai_e2e-<timestamp>.dump" -AclManifestFile ".\artifacts\postgres-e2e\backups\gametest_ai_e2e-<timestamp>.acl.json" -RestoreDatabase "gametest_ai_e2e_restore_acl_<unique_suffix>"
 ```
 
 恢复脚本会验证 Manifest SHA256，并比较恢复库与源库 Manifest 的完整 JSON。数据库名称不进入 Manifest，但数据库 Owner / ACL 仍参与比较。由于 per-database `pg_dump -Fc` 不备份数据库本身的 Owner / ACL，数据库级 CONNECT ACL 由恢复脚本按 E2E CONNECT allowlist 显式重建。
@@ -84,7 +84,7 @@
 运行：
 
 ```powershell
-.\\backend\\scripts\\postgres\\e2e\\inspect_restore_runtime.ps1
+.\backend\scripts\postgres\e2e\inspect_restore_runtime.ps1
 ```
 
 该脚本只读取 Compose 服务状态、解析生效配置中的 API / Worker 数据库目标（不输出密码）、检查 PostgreSQL 容器状态，并查询源库与恢复库的 Owner、Runtime / Migrator 数据库权限能力及活动连接。它不会启动或停止服务，不会修改数据库、角色、ACL、卷或备份。
@@ -101,8 +101,8 @@
 当前 Dev / E2E 环境统一通过仓库环境切换脚本管理，不要照搬历史阶段的手工 Compose 启动命令：
 
 ```powershell
-.\\backend\\scripts\\switch-environment.ps1 -Environment dev
-.\\backend\\scripts\\switch-environment.ps1 -Environment e2e
+.\backend\scripts\switch-environment.ps1 -Environment dev
+.\backend\scripts\switch-environment.ps1 -Environment e2e
 ```
 
 具体执行顺序、迁移行为、ACL 检查、API Ready 和 Worker heartbeat 验收要求，以权威实施记录及环境切换脚本当前实现为准。启动服务前，先检查 Task / Attempt / Outbox 状态及当前阶段的运行态安全 Gate。
