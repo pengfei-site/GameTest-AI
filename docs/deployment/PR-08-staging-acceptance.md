@@ -1,6 +1,6 @@
 # PR-08 Slice 03 — HTTPS Staging 联合验收运行手册
 
-> 状态（2026-12-09）：目标部署形态为 **VPS / 客户自有服务器 + Docker Compose**。G8-02 Web 容器与 G8-03 Caddy ingress 配置资产已在独立 Draft PR 中交付并通过 CI；域名 / ICP 处理由用户暂时挂起。尚未访问 VPS、启动 ingress、申请证书、执行备份或数据库迁移。本文不是部署成功记录。
+> 状态（2026-12-09）：目标部署形态为 **VPS / 客户自有服务器 + Docker Compose**。G8-02 Web 容器与 G8-03 Caddy ingress 配置资产已在独立 Draft PR 中交付并通过 CI；首轮入口采用 VPS 公网 IP + Caddy Local CA，不需要购买域名、DNS 或 ICP 备案。尚未访问 VPS、启动 ingress、导出 / 安装 Local CA 根证书、执行备份或数据库迁移。本文不是部署成功记录。
 
 ## 1. 目标与范围
 
@@ -142,4 +142,4 @@ Slice 03 关闭前必须补齐：
 - AUTH-01～05、PRJ-01～04、ACL-01～02 的逐项结果和可追溯证据。
 - 未通过项、风险、修复提交和复验结果。
 
-**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 初始化、只读 preflight、ACL / catalog 脚本已实现，待真实 PostgreSQL 16 CI 验收；备份恢复准入仍需独立交付。真实 VPS、域名 / ICP / DNS / 证书、公网部署与 HTTPS 浏览器验收按当前决定暂挂。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
+**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 初始化、只读 preflight、ACL / catalog 脚本已实现；此前 disposable PostgreSQL 16 CI 通过，后续事务性修订与 G8-03 Local CA 堆叠同步后须重新验收。备份恢复准入仍需独立交付。真实 VPS IP 部署、Local CA 根证书信任安装与 HTTPS 浏览器验收尚未执行；公共 CA 域名 / ICP / DNS / ACME 属于第二阶段。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
