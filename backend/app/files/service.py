@@ -3,7 +3,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.files.models import StoredFile
@@ -118,13 +118,17 @@ class StoredFileService:
         record = await self.session.get(StoredFile, file_id)
         if record is None:
             raise RuntimeError("Uploaded file disappeared before compensation")
-        record.status = "deleted"
-        record.deleted_at = datetime.now(UTC)
+        bucket, object_key = record.bucket, record.object_key
+        await self.session.execute(
+            update(StoredFile)
+            .where(StoredFile.id == file_id, StoredFile.status == "available")
+            .values(status="deleted", deleted_at=datetime.now(UTC))
+        )
         await self.session.commit()
         # A failed physical delete is safe: the row is no longer available and can be
         # retried by the existing retention cleanup path.
         try:
-            await self.storage.delete(record.bucket, record.object_key)
+            await self.storage.delete(bucket, object_key)
         except OSError:
             return
 

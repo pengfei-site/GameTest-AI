@@ -270,10 +270,7 @@ async def upload_document_version(
         )
     except BaseException:
         await session.rollback()
-        try:
-            await StoredFileService(session, storage).discard_upload(stored.id)
-        except Exception:
-            pass
+        await StoredFileService(session, storage).discard_upload(stored.id)
         raise
     return {"data": _version(item), "meta": _meta(request)}
 
