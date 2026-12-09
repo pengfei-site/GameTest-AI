@@ -112,6 +112,51 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             )
             assert version.version_no == 1
             version_id = version.id
+
+            async def append_concurrent_version(suffix: str) -> int:
+                async with factory() as concurrent_session:
+                    appended = await RequirementService(concurrent_session).create_version(
+                        organization_id,
+                        project_id,
+                        document.id,
+                        user_id,
+                        extracted_text=f"Concurrent requirement revision {suffix}.",
+                        stored_file_id=None,
+                        original_filename=f"concurrent-{suffix}.txt",
+                        content_type="text/plain",
+                        parser_name="plain",
+                        parser_version="1",
+                        parse_metadata={},
+                    )
+                    return appended.version_no
+
+            concurrent_version_numbers = await asyncio.gather(
+                append_concurrent_version("A"),
+                append_concurrent_version("B"),
+            )
+            assert sorted(concurrent_version_numbers) == [2, 3]
+
+            # Owner-level test connection must still be stopped by the database trigger,
+            # independently of the Runtime role's table ACL denying UPDATE / DELETE.
+            with pytest.raises(DBAPIError):
+                await session.execute(
+                    text(
+                        "UPDATE requirement_document_versions "
+                        "SET extracted_text = 'tampered' WHERE id = :id"
+                    ).bindparams(id=version_id)
+                )
+            await session.rollback()
+            with pytest.raises(DBAPIError):
+                await session.execute(
+                    text("DELETE FROM requirement_document_versions WHERE id = :id").bindparams(
+                        id=version_id
+                    )
+                )
+            await session.rollback()
+            await session.refresh(version)
+            assert version.extracted_text == "Refund may be retried."
+            assert version.content_sha256 is not None
+
             result = {"summary": "Refund flow"}
             questions = [
                 {"question_key": "Q-01", "question_text": "Can a refund be submitted twice?"}
@@ -119,8 +164,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             analysis_a = await service.create_analysis(
                 organization_id,
                 project_id,
-                document.id,
-                version.id,
+                document_id,
+                version_id,
                 user_id,
                 analysis_result=result,
                 questions=questions,
@@ -197,8 +242,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             analysis_b = await service.create_analysis(
                 organization_id,
                 project_id,
-                document.id,
-                version.id,
+                document_id,
+                version_id,
                 user_id,
                 analysis_result=result,
                 questions=questions,
@@ -599,6 +644,13 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 assert document_response.status_code == 201
                 document_id = document_response.json()["data"]["id"]
 
+                document_detail = await client.get(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}",
+                    headers=headers,
+                )
+                assert document_detail.status_code == 200
+                assert document_detail.json()["data"]["title"] == "Refund API requirements"
+
                 version_response = await client.post(
                     f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
                     headers=headers,
@@ -610,6 +662,22 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 )
                 assert version_response.status_code == 201
                 version_id = version_response.json()["data"]["id"]
+
+                version_detail = await client.get(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}",
+                    headers=headers,
+                )
+                assert version_detail.status_code == 200
+                assert version_detail.json()["data"]["version_no"] == 1
+                assert version_detail.json()["data"]["extracted_text"] == (
+                    "Refund requests must be idempotent."
+                )
+
+                missing_version = await client.get(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{uuid4()}",
+                    headers=headers,
+                )
+                assert missing_version.status_code == 404
 
                 analysis_response = await client.post(
                     f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analyses",
@@ -755,6 +823,29 @@ async def test_requirement_api_document_analysis_and_clarification_flow() -> Non
                 assert stream_response.headers["content-type"].startswith("text/event-stream")
                 assert "id: 1\nevent: task.queued\n" in stream_response.text
                 assert "id: 2\nevent: task.cancelled\n" in stream_response.text
+
+                # Archived projects must be inaccessible to requirements routes.
+                async with factory() as session:
+                    archived_project = await session.get(Project, project_id)
+                    assert archived_project is not None
+                    archived_project.status = "archived"
+                    await session.commit()
+                archived_document = await client.get(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}",
+                    headers=headers,
+                )
+                assert archived_document.status_code == 404
+                archived_version = await client.get(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}",
+                    headers=headers,
+                )
+                assert archived_version.status_code == 404
+                rejected_new_version = await client.post(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
+                    headers=headers,
+                    json={"extracted_text": "Must not append to archived project."},
+                )
+                assert rejected_new_version.status_code == 404
     finally:
         async with factory() as session:
             if document_id is not None:
