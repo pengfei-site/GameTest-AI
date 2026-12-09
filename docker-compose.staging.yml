@@ -2,7 +2,7 @@ name: gametest-ai-staging
 
 # VPS / Ubuntu deployment baseline.
 # This file intentionally does not publish PostgreSQL, API, or Worker ports.
-# HTTPS ingress and the production web container are added in G8-02 / G8-03.
+# Production web container and Caddy HTTPS ingress are isolated from API / Worker ports.
 services:
   postgres:
     image: postgres:16-alpine
@@ -109,8 +109,60 @@ services:
     security_opt:
       - no-new-privileges:true
 
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1/healthz
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  ingress:
+    image: caddy:2.10-alpine
+    environment:
+      STAGING_DOMAIN: ${STAGING_DOMAIN:?Set STAGING_DOMAIN in .env.staging}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env.staging}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/staging/Caddyfile:/etc/caddy/Caddyfile:ro
+      - staging_caddy_data:/data
+      - staging_caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   staging_pgdata:
     name: gametest-ai-staging-pgdata
   staging_files:
     name: gametest-ai-staging-files
+  staging_caddy_data:
+    name: gametest-ai-staging-caddy-data
+  staging_caddy_config:
+    name: gametest-ai-staging-caddy-config
