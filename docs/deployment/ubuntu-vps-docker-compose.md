@@ -88,7 +88,7 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 ## 6. 当前已知限制 / 阻塞
 
 1. **G8-02 Web 镜像构建与容器冒烟 CI 已通过**（Staging Compose Validation #48231578690，HEAD `6b6b433c001bdb340de86297feb82decc80bd9f6`）；真实 VPS 部署仍未执行：`frontend/Dockerfile`、`frontend/nginx.conf`、Compose `web` 服务；服务仅 `expose: 8080`，无宿主机端口映射。
-2. **G8-03 配置资产与 CI 验证已完成，真实域名与公网验收挂起**：`deploy/caddy/Caddyfile`、可选 `ingress` profile、Caddy 数据/配置持久化卷、隔离网络与 Uvicorn 可信代理 IP 已加入；Staging Compose Validation #48232943860 与 Shell Script Line Endings #48232943983 均 Success（代码 HEAD `7a403c46a6d4e0a85534d75d5c60a43bfc26e27e`）。CI 不申请证书、不绑定公网端口、不启动 ingress。
+2. **G8-03 配置资产与 CI 验证已完成，真实 VPS IP / Local CA 与浏览器验收待执行**：`deploy/caddy/Caddyfile`、可选 `ingress` profile、Caddy 数据/配置持久化卷、隔离网络与 Uvicorn 可信代理 IP 已加入；Staging Compose Validation #48232943860 与 Shell Script Line Endings #48232943983 均 Success（代码 HEAD `7a403c46a6d4e0a85534d75d5c60a43bfc26e27e`）。CI 只在隔离容器中验证 Local CA 根证书生成与 IP SAN 签发；不绑定真实 VPS 公网端口、不启动真实 Staging ingress。
 3. G8-04 尚需交付 Staging PostgreSQL Owner / Migrator / Runtime 角色初始化、只读 preflight、ACL 与 catalog 验证。现有 `apply-runtime-acl.sh` 不支持 staging，禁止绕过。
 4. 当前文件适配器只有 `LocalFilesystemStorage`，代码注释明确其为 Development adapter。Staging 文件上传 / 下载不能因 Compose named volume 存在就视为生产级存储已验收；需要在后续存储阶段交付 S3 兼容适配器，或明确批准单机持久化的临时验收边界。
 5. 本文件和 Compose 尚未在真实 Ubuntu 主机执行；真实 VPS 部署、备份恢复与 HTTPS 浏览器验收均未宣称通过。
@@ -113,7 +113,7 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 - `/api/v1` 同源代理至 API；代理关闭 buffering 并设置足够读取超时，避免 SSE 事件被代理缓冲。
 - 返回 CSP、nosniff、frame、referrer 与 permissions 等安全响应头；HTML 不长期缓存，hash 静态资源可长期缓存。
 - CI 必须构建 Web 镜像并在只读 / drop-capabilities 容器约束下执行 HTTP 冒烟测试。
-- 本阶段不开放公网端口、不配置 HTTPS / HSTS / 域名 / 证书；这些属于 G8-03。
+- G8-02 本身不开放公网端口；G8-03 已提供默认关闭的 Caddy HTTPS ingress 与 IP + Local CA 配置。只有 G8-04 数据库准入、备份恢复门禁、VPS 网络冲突检查和运维批准完成后，才可显式启用 ingress。真实 VPS 与浏览器验收另行记录。
 
 
 ## 9. G8-03 HTTPS ingress 与可信代理
