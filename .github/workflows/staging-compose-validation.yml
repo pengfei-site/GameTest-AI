@@ -43,7 +43,9 @@ jobs:
       - name: Validate Docker Compose model and opt-in ingress profile
         run: |
           docker compose --env-file .env.staging -f docker-compose.staging.yml config --quiet
-          docker compose --env-file .env.staging -f docker-compose.staging.yml config --services
+          services=$(docker compose --env-file .env.staging -f docker-compose.staging.yml config --services)
+          printf '%s\\n' "$services"
+          ! printf '%s\\n' "$services" | grep -qx ingress
           docker compose --env-file .env.staging -f docker-compose.staging.yml --profile ingress config --quiet
           docker compose --env-file .env.staging -f docker-compose.staging.yml config > /tmp/staging-compose.yml
           grep -F -- '--forwarded-allow-ips=172.30.240.10' /tmp/staging-compose.yml
@@ -58,6 +60,10 @@ jobs:
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           grep -F 'X-Forwarded-Proto {scheme}' deploy/caddy/Caddyfile
           grep -F 'X-Forwarded-Host {host}' deploy/caddy/Caddyfile
+          grep -F 'X-Forwarded-For {remote_host}' deploy/caddy/Caddyfile
+          grep -F 'worker_egress' /tmp/staging-compose.yml
+          grep -F 'proxy_set_header X-Forwarded-For $http_x_forwarded_for;' frontend/nginx.conf
+          ! grep -F 'proxy_add_x_forwarded_for' frontend/nginx.conf
 
       - name: Build backend and production web images
         run: docker compose --env-file .env.staging -f docker-compose.staging.yml build api worker migrate web
