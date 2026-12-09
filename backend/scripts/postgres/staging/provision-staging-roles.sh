@@ -24,6 +24,7 @@ psql -X -w -h postgres -U "$APP_DB_ADMIN_USER" -d postgres \\
 psql -X -w -h postgres -U "$APP_DB_ADMIN_USER" -d "$APP_DB_NAME" \\
   -v ON_ERROR_STOP=1 \\
   -v admin_user="$APP_DB_ADMIN_USER" \\
+  -v db_name="$APP_DB_NAME" \\
   -v owner_role="$APP_DB_OWNER" \\
   -v migrator_role="$APP_MIGRATOR_USER" \\
   -v runtime_role="$APP_RUNTIME_USER" \\
