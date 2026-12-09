@@ -34,6 +34,7 @@ API / Worker 仅使用 Runtime 密码；Migration 仅使用 Migrator 密码，�
 
 - 首次 preflight 是只读的；拒绝数据库 owner 不匹配、目标角色已存在、public schema 非空或 PostgreSQL 主版本不是 16 的情况。
 - `db-provision` 非幂等；只允许全新空库。失败后保留现场，人工审查；不得 DROP DATABASE、删除角色或卷后重试。
+- `01_provision_roles_cluster.sql` 与 `02_configure_database.sql` 各自在自身 PostgreSQL 连接内使用 `BEGIN / COMMIT`，避免单阶段中途失败留下部分 DDL；两阶段跨数据库连接，不构成分布式原子事务。若角色阶段已提交而 schema 配置阶段失败，必须保留现场并人工恢复，不得直接重跑。
 - 密码由 psql `\\getenv` 从容器环境读取，不放在 psql 命令行参数中。
 - ACL apply 只允许 `gametest_ai_staging` 和 `gametest_bootstrap`，拒绝其它数据库或 Bootstrap 名称。
 - Bootstrap 仅在 ops job 中使用；API / Worker 的 `DATABASE_URL` 只构造为 Runtime，Migration URL 只构造为 Migrator。
@@ -60,6 +61,7 @@ ACL 验收延续已通过的 PostgreSQL E2E catalog 基线：
 - 日志确认 `STAGING_DATABASE_PREFLIGHT_PASS`、`STAGING_ROLES_CREATED_PASS`、`STAGING_DATABASE_OWNER_CONFIGURED_PASS`、`STAGING_ROLE_PROVISIONING_PASS`、`MIGRATOR_SET_ROLE_PASS`、`RUNTIME_LOGIN_PASS`、`RUNTIME_ACL_CATALOG_PASS`、`STAGING_RUNTIME_ACL_AND_CATALOG_VERIFICATION_PASS` 全部出现。
 - Catalog 实测：数据库 / schema Owner 为 `gametest_staging_owner`；Runtime 可 SELECT `users`，不能访问 `alembic_version`，无 DB CREATE / TEMP 和 schema CREATE；34 张 relation（含 Alembic version）、11 个函数、13 个启用业务 Trigger、75 个 validated FK；ACL 矩阵 33 张业务表全部通过。
 - 以上是一次性 CI PostgreSQL 16.16 空库验收，不代表真实 VPS / Staging 数据库已初始化或迁移。
+- 上述既有 CI 结果对应早期代码 HEAD；后续新增角色 / schema 配置事务边界，并将 G8-03 IP + Local CA 堆叠同步至本分支，须等待最新 HEAD 的 CI 重新执行后，才能确认这些增量。
 - 未连接真实 Staging、未执行真实 migration、未读取 Secret、未修改 PostgreSQL / 文件 named volumes。
 
 ## 7. 后续依赖
