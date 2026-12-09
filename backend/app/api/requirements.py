@@ -163,6 +163,19 @@ async def list_documents(
     return {"data": [_document(x) for x in items], "meta": _meta(request)}
 
 
+@router.get("/projects/{project_id}/requirement-documents/{document_id}")
+async def get_document(
+    project_id: UUID,
+    document_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_scope(project_id, principal, session, "requirement.read")
+    item = await RequirementService(session).get_document(organization_id, project_id, document_id)
+    return {"data": _document(item), "meta": _meta(request)}
+
+
 @router.post("/projects/{project_id}/requirement-documents", status_code=201)
 async def create_document(
     project_id: Annotated[UUID, Path()],
@@ -221,6 +234,24 @@ async def list_versions(
         organization_id, project_id, document_id
     )
     return {"data": [_version(x) for x in items], "meta": _meta(request)}
+
+
+@router.get(
+    "/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}"
+)
+async def get_version(
+    project_id: UUID,
+    document_id: UUID,
+    version_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_scope(project_id, principal, session, "requirement.read")
+    item = await RequirementService(session).get_version(
+        organization_id, project_id, document_id, version_id
+    )
+    return {"data": _version(item), "meta": _meta(request)}
 
 
 @router.post(
