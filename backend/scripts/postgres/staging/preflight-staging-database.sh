@@ -8,6 +8,9 @@ set -eu
 : "${APP_MIGRATOR_USER:?Expected Migrator role is required}"
 : "${APP_RUNTIME_USER:?Expected Runtime role is required}"
 
+[ "$APP_DB_ADMIN_USER" = "gametest_bootstrap" ] || { echo "Unexpected bootstrap role." >&2; exit 1; }
+[ "$APP_DB_NAME" = "gametest_ai_staging" ] || { echo "Unexpected staging database." >&2; exit 1; }
+
 psql -X -w -h postgres -U "$APP_DB_ADMIN_USER" -d postgres \
   -v ON_ERROR_STOP=1 \
   -v admin_user="$APP_DB_ADMIN_USER" \
