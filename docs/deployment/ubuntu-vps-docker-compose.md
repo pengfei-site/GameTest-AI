@@ -76,7 +76,15 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml up -d --bui
 docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 ```
 
-当前 Compose 已包含 Web / Caddy ingress；在 G8-04 数据库准入完成、真实 VPS DNS / 防火墙 / TLS 配置完成前，仍不能作为可供浏览器访问的 Staging 部署。
+当前 Compose 已包含 Web / Caddy ingress；在 G8-04 数据库准入完成、真实 VPS 公网 IP / 防火墙 / TLS 信任配置完成前，仍不能作为可供浏览器访问的 Staging 部署。
+
+若使用 IP + Caddy Local CA，启动 ingress 后从 Caddy 数据卷导出公开根证书，并导入测试设备的受信任根证书存储：
+
+```bash
+docker compose --env-file .env.staging -f docker-compose.staging.yml cp ingress:/data/caddy/pki/authorities/local/root.crt ./caddy-staging-root.crt
+```
+
+只导出 `root.crt` 公钥证书，严禁导出或分发 CA 私钥；测试设备完成验收后可移除该根证书。Caddy Local CA 只在安装该根证书的设备上受信任。
 
 ## 5. 卷与恢复安全
 
@@ -90,7 +98,7 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 
 1. G8-02 / G8-03 代码资产已在独立分支新增：前端生产镜像、Nginx SPA 静态服务、Caddy HTTPS ingress、同源 API 代理及 Compose 服务；对应 CI 尚待执行结果。
 2. 真实 VPS 仍需确认公网 IP、80 / 443 防火墙和所选 TLS 信任模式（IP + Local CA 或域名 + 公共 ACME）；必须验证 HTTPS 下 Cookie 和 Host / Origin，而不能以 Caddyfile 静态校验代替。
-3. G8-04 尚需交付 Staging PostgreSQL Owner / Migrator / Runtime 角色初始化、只读 preflight、ACL 与 catalog 验证。现有 `apply-runtime-acl.sh` 不支持 staging，`preflight-database.sh` 仍硬编码本机管理员身份，禁止绕过。
+3. G8-04 Staging PostgreSQL 专用脚本已在 `backend/scripts/postgres/staging/` 建立，并通过独立 PostgreSQL 16 Role / ACL Contract CI；真实 VPS 上仍需在新建且专用的 Staging 数据库环境执行准入、备份 / 空库确认、迁移与 catalog / Runtime TCP 验证。通用 `apply-runtime-acl.sh` 不支持 staging，`preflight-database.sh` 仍硬编码本机管理员身份，禁止绕过或复用。
 4. 当前文件适配器只有 `LocalFilesystemStorage`，代码注释明确其为 Development adapter。Staging 文件上传 / 下载不能因 Compose named volume 存在就视为生产级存储已验收；需要在后续存储阶段交付 S3 兼容适配器，或明确批准单机持久化的临时验收边界。
 5. 本文件和 Compose 尚未在真实 Ubuntu 主机执行；`docker compose config`、镜像构建、容器健康、备份恢复与真实 HTTPS 浏览器验收均未宣称通过。
 
