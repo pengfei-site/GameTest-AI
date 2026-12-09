@@ -192,9 +192,7 @@ describe("requirement document management", () => {
       await screen.findByText("新版正文：支持邮箱与密码登录。"),
     ).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /版本 1/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /版本 1/ }));
 
     expect(
       await screen.findByText("旧版正文：仅支持密码登录。"),
