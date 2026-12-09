@@ -213,6 +213,12 @@ describe("requirement document management", () => {
       await screen.findByRole("heading", { name: "登录需求" }),
     ).toBeInTheDocument();
     expect(await screen.findByText("版本 1")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("需求所属项目").closest(".requirement-context-panel"),
+    ).not.toBeNull();
+    expect(
+      screen.getByLabelText("当前需求文档").closest(".requirement-document-context"),
+    ).not.toBeNull();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(fetchMock.mock.calls[1]?.[0]).toContain(
       `/projects/${projectId}/requirement-documents`,
