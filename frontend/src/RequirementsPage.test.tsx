@@ -234,4 +234,46 @@ describe("requirement document management", () => {
       `/projects/${projectId}/requirement-documents/${documentId}/versions`,
     );
   });
+
+  it("uploads a requirement file and selects the newly created immutable version", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(response([project]))
+      .mockResolvedValueOnce(response([document]))
+      .mockResolvedValueOnce(response([version]))
+      .mockResolvedValueOnce(response(latestVersion, 201))
+      .mockResolvedValueOnce(response([latestVersion, version]));
+
+    renderPage();
+    await screen.findByText("用户可以使用邮箱登录。");
+
+    const file = new File(
+      ["# Login requirements\\nUsers can sign in."],
+      "login-requirements.md",
+      { type: "text/markdown" },
+    );
+    fireEvent.change(screen.getByLabelText("选择文件"), {
+      target: { files: [file] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "上传并创建版本" }));
+
+    await screen.findByText("新版正文：支持邮箱与密码登录。");
+    expect(
+      screen.getByRole("button", { name: /版本 2/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    const uploadCall = fetchMock.mock.calls.find(
+      (call) =>
+        call[1]?.method === "POST" &&
+        String(call[0]).endsWith(
+          `/projects/${projectId}/requirement-documents/${documentId}/versions`,
+        ),
+    );
+    expect(uploadCall).toBeDefined();
+    expect(uploadCall?.[1]?.body).toBeInstanceOf(FormData);
+    expect((uploadCall?.[1]?.body as FormData).get("file")).toBe(file);
+    expect(
+      new Headers(uploadCall?.[1]?.headers).has("Content-Type"),
+    ).toBe(false);
+  });
 });
