@@ -10,7 +10,7 @@
 - API：独立容器，仅加入 Compose 内部网络；不直接发布公网端口。
 - Worker：独立容器，与 API 使用相同 Runtime 数据库身份和加密密钥。
 - Migration：仅通过 `ops` profile 显式启动的一次性任务，使用专用 Migrator 身份；API / Worker 不执行自动迁移。
-- Web / HTTPS ingress：由 G8-02 / G8-03 增加生产前端镜像和反向代理；当前基线不暴露 HTTP 入口。
+- Web / HTTPS ingress：`web` 使用 `frontend/Dockerfile` 构建 Nginx 静态镜像；`ingress` 使用 Caddy 自动签发 / 续期 HTTPS 证书，并将同源 `/api/v1` 转发到 API。仅 ingress 发布 80 / 443。
 
 Worker 继续使用 PostgreSQL Outbox、LISTEN/NOTIFY 和 Polling；本部署不引入 Redis。
 
@@ -35,6 +35,8 @@ docker compose version
 cp .env.staging.example .env.staging
 chmod 600 .env.staging
 ```
+
+将 `STAGING_DOMAIN` 替换为 DNS A / AAAA 记录已指向该 VPS 的真实域名；`ACME_EMAIL` 使用运维联系邮箱。Caddy 需要公网可达的 80 / 443 完成 ACME 验证和证书续期。示例域名 `staging.example.com` 不可直接用于部署。
 
 填入独立生成的数据库密码、JWT Secret 和 AI Secret 加密密钥。数据库连接密码中的 URL 保留字符必须进行 URL 编码。不要复用 Dev / E2E / Test 的数据库账号或密钥。
 
@@ -67,14 +69,14 @@ Migration 必须由运维人员在确认目标数据库、身份和备份后显�
 docker compose --env-file .env.staging -f docker-compose.staging.yml --profile ops run --rm migrate
 ```
 
-完成 G8-04 门禁后，才启动 API / Worker：
+完成 G8-04 门禁后，才启动 API / Worker / Web / HTTPS ingress：
 
 ```bash
-docker compose --env-file .env.staging -f docker-compose.staging.yml up -d --build api worker
+docker compose --env-file .env.staging -f docker-compose.staging.yml up -d --build api worker web ingress
 docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 ```
 
-当前 G8-01 基线没有公开端口；在 G8-02 / G8-03 完成前，不能作为可供浏览器访问的 Staging 部署。
+当前 Compose 已包含 Web / Caddy ingress；在 G8-04 数据库准入完成、真实 VPS DNS / 防火墙 / TLS 配置完成前，仍不能作为可供浏览器访问的 Staging 部署。
 
 ## 5. 卷与恢复安全
 
@@ -86,9 +88,9 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 
 ## 6. 当前已知限制 / 阻塞
 
-1. G8-02 尚需交付前端生产镜像与 Web 静态资源服务。
-2. G8-03 尚需交付 HTTPS 反向代理、域名与证书配置、Host / Origin 透传及防火墙步骤。
-3. G8-04 尚需交付 Staging PostgreSQL Owner / Migrator / Runtime 角色初始化、只读 preflight、ACL 与 catalog 验证。现有 `apply-runtime-acl.sh` 不支持 staging，禁止绕过。
+1. G8-02 / G8-03 代码资产已在独立分支新增：前端生产镜像、Nginx SPA 静态服务、Caddy HTTPS ingress、同源 API 代理及 Compose 服务；对应 CI 尚待执行结果。
+2. 真实 VPS 仍需配置 DNS A / AAAA、80 / 443 防火墙、ACME 邮箱与证书；必须验证 HTTPS 下 Cookie 和 Host / Origin，而不能以 Caddyfile 静态校验代替。
+3. G8-04 尚需交付 Staging PostgreSQL Owner / Migrator / Runtime 角色初始化、只读 preflight、ACL 与 catalog 验证。现有 `apply-runtime-acl.sh` 不支持 staging，`preflight-database.sh` 仍硬编码本机管理员身份，禁止绕过。
 4. 当前文件适配器只有 `LocalFilesystemStorage`，代码注释明确其为 Development adapter。Staging 文件上传 / 下载不能因 Compose named volume 存在就视为生产级存储已验收；需要在后续存储阶段交付 S3 兼容适配器，或明确批准单机持久化的临时验收边界。
 5. 本文件和 Compose 尚未在真实 Ubuntu 主机执行；`docker compose config`、镜像构建、容器健康、备份恢复与真实 HTTPS 浏览器验收均未宣称通过。
 
