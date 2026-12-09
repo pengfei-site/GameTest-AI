@@ -92,6 +92,13 @@ function AuthBootstrap() {
   );
 }
 
+function getPageTitle(pathname: string) {
+  if (pathname.startsWith("/projects/")) return "项目详情";
+  if (pathname.startsWith("/projects")) return "项目中心";
+  if (pathname.startsWith("/requirements")) return "需求中心";
+  return "工作台";
+}
+
 function Shell() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -103,13 +110,7 @@ function Shell() {
   const selectOrganization = useAuthStore((s) => s.selectOrganization);
   const clearAuth = useAuthStore((s) => s.clear);
 
-  const pageTitle = location.pathname.startsWith("/projects/")
-    ? "项目详情"
-    : location.pathname.startsWith("/projects")
-      ? "项目中心"
-      : location.pathname.startsWith("/requirements")
-        ? "需求中心"
-        : "工作台";
+  const pageTitle = getPageTitle(location.pathname);
 
   async function handleLogout() {
     try {
@@ -126,9 +127,7 @@ function Shell() {
     <div className="frame">
       <aside className="sidebar" aria-label="主导航">
         <div className="sidebar-brand">
-          <div className="logo" aria-hidden="true">
-            GT
-          </div>
+          <div className="logo" aria-hidden="true">GT</div>
           <strong>GameTest AI</strong>
           <small>AI 驱动的智能游戏测试平台</small>
         </div>
