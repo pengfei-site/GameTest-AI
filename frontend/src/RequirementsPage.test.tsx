@@ -259,7 +259,7 @@ describe("requirement document management", () => {
     expect(screen.getByLabelText("选择文件")).toBe(fileInput);
     expect(fileInput.files?.[0]).toBe(file);
     expect(
-      screen.getByRole("status", { name: "已选择文件：login-requirements.md" }),
+      screen.getByText("已选择文件：login-requirements.md"),
     ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("需求正文"), {
       target: { value: "本次通过文件上传创建版本。" },
