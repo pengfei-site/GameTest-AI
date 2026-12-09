@@ -1,5 +1,7 @@
 \set ON_ERROR_STOP on
 
+BEGIN;
+
 SELECT set_config('app.expected_admin', :'admin_user', false);
 SELECT set_config('app.expected_db', :'db_name', false);
 SELECT set_config('app.expected_owner', :'owner_role', false);
@@ -37,3 +39,5 @@ ALTER DEFAULT PRIVILEGES FOR ROLE :"owner_role"
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
 SELECT 'STAGING_DATABASE_OWNER_CONFIGURED_PASS' AS result;
+
+COMMIT;
