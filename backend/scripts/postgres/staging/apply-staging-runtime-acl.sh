@@ -9,6 +9,11 @@ set -eu
 : "${APP_RUNTIME_USER:?Runtime role is required}"
 : "${APP_RUNTIME_PASSWORD:?Runtime password is required}"
 
+[ "$APP_DB_ADMIN_USER" = "gametest_bootstrap" ] || {
+  echo "Refusing unexpected bootstrap role." >&2
+  exit 1
+}
+
 [ "$APP_DB_NAME" = "gametest_ai_staging" ] || {
   echo "Refusing Runtime ACL operation against unexpected database." >&2
   exit 1
