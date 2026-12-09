@@ -43,7 +43,7 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 - `frontend/nginx.staging.conf`：SPA fallback、health endpoint、隐藏文件拒绝和基础安全响应头。
 - `deploy/staging/Caddyfile`：Caddy 自动 HTTPS、同源 `/api/v1` 反向代理、Web fallback 和安全响应头。
 - `docker-compose.staging.yml`：增加 `web` / `ingress` 服务、80 / 443 TCP + 443 UDP 入口和独立 Caddy 持久化卷；PostgreSQL、API、Worker 仍不发布宿主机端口。
-- `.env.staging.example`：增加 `STAGING_DOMAIN` 与 `ACME_EMAIL`，均为模板值，部署前必须替换。
+- `.env.staging.example`：增加 `STAGING_DOMAIN`，可填 VPS 公网 IP（Caddy Local CA）或已解析域名（公共 ACME），部署前必须替换。
 - Staging Compose CI：构建生产 Web 镜像并验证 Caddyfile。
 
 仍未交付 / 未验收：
@@ -142,4 +142,4 @@ Slice 03 关闭前必须补齐：
 - AUTH-01～05、PRJ-01～04、ACL-01～02 的逐项结果和可追溯证据。
 - 未通过项、风险、修复提交和复验结果。
 
-**当前阻塞项：**本分支已补充生产 Web 镜像、Caddy HTTPS ingress 和 Compose / CI 集成，但尚未取得 CI 结果；G8-04 Staging DB Owner / Migrator / Runtime 角色初始化与 ACL 门禁仍未实现。真实部署还需要 VPS 非敏感入口、Docker / Ubuntu 版本、指向 VPS 的 HTTPS 域名、ACME 联系邮箱、现有 Staging DB 身份与可恢复备份证据。缺少这些信息时不得运行迁移或启动 Runtime。Slice 03 在真实部署与浏览器证据全部通过前保持“代码已合并、自动化代码门禁通过、Staging 待验收”。
+**当前阻塞项：**本分支已补充生产 Web 镜像、Caddy HTTPS ingress 和 Compose / CI 集成，但尚未取得 CI 结果；G8-04 Staging DB Owner / Migrator / Runtime 角色初始化与 ACL 门禁仍未实现。真实部署还需要 VPS 非敏感入口、Docker / Ubuntu 版本、公网 IP、现有 Staging DB 身份与可恢复备份证据。首轮可使用 IP + Caddy Local CA，不要求先购买域名或备案；需将公开根证书导入测试浏览器设备。缺少这些信息时不得运行迁移或启动 Runtime。Slice 03 在真实部署与浏览器证据全部通过前保持“代码已合并、自动化代码门禁通过、Staging 待验收”。
