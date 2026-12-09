@@ -11,7 +11,7 @@
 - Worker：独立容器，与 API 使用相同 Runtime 数据库身份和加密密钥。
 - Migration：仅通过 `ops` profile 显式启动的一次性任务，使用专用 Migrator 身份；API / Worker 不执行自动迁移。
 - Web：G8-02 生产镜像提供静态 SPA 与同源 `/api/v1` 反向代理，仅暴露 Compose 内部 8080 端口，不发布宿主机端口。
-- HTTPS ingress：G8-03 后续增加公网反向代理、证书与 Host / Origin 透传；当前不开放 HTTP/HTTPS 公网入口。
+- HTTPS ingress：G8-03 提供 Caddy 自动 HTTPS 模板，作为 `ingress` profile 可选服务；默认不启动、不绑定宿主机端口。只有域名解析、ICP备案/合规前置条件、80/443 防火墙和 G8-04 / 备份门禁均完成后才可显式启用。
 
 Worker 继续使用 PostgreSQL Outbox、LISTEN/NOTIFY 和 Polling；本部署不引入 Redis。
 
@@ -75,7 +75,7 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml up -d --bui
 docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 ```
 
-当前 Web 容器只在 Compose 内部网络提供服务，未映射宿主机端口。G8-03 HTTPS ingress、G8-04 数据库准入和备份门禁完成前，不能作为可供公网浏览器访问的 Staging 部署。
+当前 Web 容器只在 Compose 内部网络提供服务，未映射宿主机端口。Caddy `ingress` profile 默认关闭；G8-04 数据库准入和备份门禁完成前，不能启动完整公网 Staging。
 
 ## 5. 卷与恢复安全
 
@@ -88,7 +88,7 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 ## 6. 当前已知限制 / 阻塞
 
 1. **G8-02 Web 镜像构建与容器冒烟 CI 已通过**（Staging Compose Validation #48231578690，HEAD `6b6b433c001bdb340de86297feb82decc80bd9f6`）；真实 VPS 部署仍未执行：`frontend/Dockerfile`、`frontend/nginx.conf`、Compose `web` 服务；服务仅 `expose: 8080`，无宿主机端口映射。
-2. G8-03 尚需交付 HTTPS 反向代理、域名与证书配置、可信 Host / Origin / X-Forwarded-* 透传及防火墙步骤；当前不开放公网入口。
+2. **G8-03 配置资产已交付，真实域名与公网验收挂起**：`deploy/caddy/Caddyfile`、可选 `ingress` profile、Caddy 数据/配置持久化卷、隔离网络与 Uvicorn 可信代理 IP 已加入。CI 只验证配置，不申请证书、不绑定公网端口、不启动 ingress。
 3. G8-04 尚需交付 Staging PostgreSQL Owner / Migrator / Runtime 角色初始化、只读 preflight、ACL 与 catalog 验证。现有 `apply-runtime-acl.sh` 不支持 staging，禁止绕过。
 4. 当前文件适配器只有 `LocalFilesystemStorage`，代码注释明确其为 Development adapter。Staging 文件上传 / 下载不能因 Compose named volume 存在就视为生产级存储已验收；需要在后续存储阶段交付 S3 兼容适配器，或明确批准单机持久化的临时验收边界。
 5. 本文件和 Compose 尚未在真实 Ubuntu 主机执行；真实 VPS 部署、备份恢复与 HTTPS 浏览器验收均未宣称通过。
@@ -114,3 +114,46 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 - 返回 CSP、nosniff、frame、referrer 与 permissions 等安全响应头；HTML 不长期缓存，hash 静态资源可长期缓存。
 - CI 必须构建 Web 镜像并在只读 / drop-capabilities 容器约束下执行 HTTP 冒烟测试。
 - 本阶段不开放公网端口、不配置 HTTPS / HSTS / 域名 / 证书；这些属于 G8-03。
+
+
+## 9. G8-03 HTTPS ingress 与可信代理
+
+### 9.1 默认安全状态
+
+- Caddy 服务位于 Compose profile `ingress`；普通 `docker compose up` 不启动它，因而不会绑定宿主机 80 / 443。
+- `.env.staging.example` 中的 `staging.example.invalid` 与 `ops@example.invalid` 仅是不可用于真实签发的占位符。不得在占位值下启用 ingress。
+- 不要为了本地/CI 验收开放防火墙、配置 DNS、申请证书或启动公网入口。
+- `AUTH_COOKIE_SECURE=true` 保持不变；禁止通过关闭 Secure Cookie 绕过 HTTPS 前置条件。
+
+### 9.2 网络与可信代理边界
+
+- `app_internal` 仅连接 PostgreSQL、Migration、API、Worker；数据库和 Worker 不加入 Web / ingress 网络。
+- `api_web` 是 internal network，API 与 Web 通过该网络通信。Web 固定地址为 `172.30.240.10`；API 的 Uvicorn 仅信任该地址的 Forwarded Headers，不使用 `*`。
+- `ingress` 网络只连接 Caddy 与 Web。Caddy 清除客户端传入的 Forwarded / Real-IP 头，再以实际连接信息重建 Host、X-Forwarded-Host、X-Forwarded-Proto、X-Forwarded-For 和 X-Real-IP。
+- Nginx 将 Caddy 已清洗的转发头传递给 API，不再追加 Caddy 容器地址。API 不对宿主机发布端口。
+- `api_web` 使用固定子网 `172.30.240.0/24`；部署前必须检查 VPS / Docker 网络无重叠，冲突时应统一修改 Compose 子网、Web 静态地址和 Uvicorn allowlist，并同步 CI。
+
+### 9.3 TLS 与证书
+
+- Caddy 根据 `STAGING_DOMAIN` 自动申请和续期公信 CA 证书，`ACME_EMAIL` 用于 ACME 联系信息。
+- `gametest-ai-staging-caddy-data` 与 `gametest-ai-staging-caddy-config` 保存证书及运行状态；备份策略必须覆盖这两个卷，但不得将其与 PostgreSQL 数据备份混为一谈。
+- Caddy 自动将 HTTP 请求重定向到 HTTPS；HTTPS 响应添加 HSTS `max-age=31536000`，未启用 `includeSubDomains`。
+- 只有在域名真实解析到该 VPS、备案及接入商要求满足、80/443 入站可达且运维已批准后，才考虑启用。
+
+### 9.4 仅在所有部署门禁通过后执行
+
+先替换私有 `.env.staging` 中的占位域名和 ACME 邮箱，确认配置与网络：
+
+```bash
+docker compose --env-file .env.staging -f docker-compose.staging.yml --profile ingress config --quiet
+```
+
+只有 G8-04 数据库准入、备份恢复门禁、DNS / ICP 合规、证书签发前置条件全部完成并经批准后，才可执行：
+
+```bash
+docker compose --env-file .env.staging -f docker-compose.staging.yml --profile ingress up -d --build ingress
+
+docker compose --env-file .env.staging -f docker-compose.staging.yml ps
+```
+
+该命令会通过 `depends_on` 启动 Web、API 与 PostgreSQL 依赖；不得在当前无域名 / 无备案准入状态下执行。首次公网验收需检查 HTTP→HTTPS、证书链与续期、Host / Origin、Forwarded headers、Secure / HttpOnly / SameSite Cookie、登录刷新与退出。
