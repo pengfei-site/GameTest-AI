@@ -170,15 +170,19 @@ export function RequirementsPage() {
   );
   const documents = documentsQuery.data?.data ?? [];
   const selectedDocument = documents.find((item) => item.id === documentId);
-  const versions = versionsQuery.data?.data ?? [];
+  const versions = versionsQuery.data?.data;
+  const firstVersion = versions?.[0];
   const selectedVersion =
-    versions.find((item) => item.id === selectedVersionId) ?? versions[0];
+    versions?.find((item) => item.id === selectedVersionId) ?? firstVersion;
 
   useEffect(() => {
-    if (versions.length > 0 && !versions.some((item) => item.id === selectedVersionId)) {
-      setSelectedVersionId(versions[0].id);
+    if (
+      firstVersion &&
+      !versions?.some((item) => item.id === selectedVersionId)
+    ) {
+      setSelectedVersionId(firstVersion.id);
     }
-  }, [versions, selectedVersionId]);
+  }, [firstVersion, selectedVersionId, versions]);
 
   return (
     <section className="projects-page">
@@ -390,7 +394,7 @@ export function RequirementsPage() {
           (versionsQuery.data?.data.length ?? 0) === 0 ? (
             <p className="empty-state">尚无内容版本，请添加第一个版本。</p>
           ) : null}
-          {versions.length > 0 ? (
+          {versions && versions.length > 0 ? (
             <div className="requirement-version-layout">
               <div className="requirement-version-list" aria-label="版本历史">
                 {versions.map((version) => (
