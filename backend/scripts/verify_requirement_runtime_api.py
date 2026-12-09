@@ -56,8 +56,6 @@ def require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
-
-
 async def verify_runtime_database_guards(
     env: dict[str, str], version_id: str, original_text: str, expected_hash: str
 ) -> None:

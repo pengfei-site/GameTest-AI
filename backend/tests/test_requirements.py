@@ -136,7 +136,6 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             )
             assert sorted(concurrent_version_numbers) == [2, 3]
 
-
             # Owner-level test connection must still be stopped by the database trigger,
             # independently of the Runtime role's table ACL denying UPDATE / DELETE.
             with pytest.raises(DBAPIError):
