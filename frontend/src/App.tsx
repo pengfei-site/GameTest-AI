@@ -10,6 +10,7 @@ import {
   Route,
   Routes,
   useNavigate,
+  useLocation,
 } from "react-router-dom";
 import { LoginPage } from "./LoginPage";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
@@ -93,6 +94,7 @@ function AuthBootstrap() {
 
 function Shell() {
   const navigate = useNavigate();
+  const location = useLocation();
   const mode = useThemeStore((s) => s.mode);
   const setMode = useThemeStore((s) => s.setMode);
   const user = useAuthStore((s) => s.user);
@@ -100,6 +102,14 @@ function Shell() {
   const activeOrganizationId = useAuthStore((s) => s.activeOrganizationId);
   const selectOrganization = useAuthStore((s) => s.selectOrganization);
   const clearAuth = useAuthStore((s) => s.clear);
+
+  const pageTitle = location.pathname.startsWith("/projects/")
+    ? "项目详情"
+    : location.pathname.startsWith("/projects")
+      ? "项目中心"
+      : location.pathname.startsWith("/requirements")
+        ? "需求中心"
+        : "工作台";
 
   async function handleLogout() {
     try {
@@ -115,26 +125,40 @@ function Shell() {
   return (
     <div className="frame">
       <aside className="sidebar" aria-label="主导航">
-        <div className="logo">GT</div>
-        <strong>GameTest AI</strong>
-        <small>测试工程工作台</small>
+        <div className="sidebar-brand">
+          <div className="logo" aria-hidden="true">GT</div>
+          <strong>GameTest AI</strong>
+          <small>AI 驱动的智能游戏测试平台</small>
+        </div>
         <nav aria-label="工作区导航">
+          <div className="sidebar-nav-caption">工作空间</div>
           <NavLink to="/" end>
-            ⌂ 工作台
+            <span aria-hidden="true">⌂</span> 工作台
           </NavLink>
-          <NavLink to="/projects">▤ 项目</NavLink>
-          <NavLink to="/requirements">◇ 需求</NavLink>
-          <span>
-            ✓ 测试资产 <small>即将开放</small>
+          <NavLink to="/projects">
+            <span aria-hidden="true">▤</span> 项目中心
+          </NavLink>
+          <NavLink to="/requirements">
+            <span aria-hidden="true">▧</span> 需求中心
+          </NavLink>
+          <div className="sidebar-nav-caption">测试资产</div>
+          <span aria-disabled="true">
+            <span>◎ 测试点中心</span><small>建设中</small>
+          </span>
+          <span aria-disabled="true">
+            <span>☷ 测试用例中心</span><small>建设中</small>
+          </span>
+          <span aria-disabled="true">
+            <span>✧ AI 任务中心</span><small>建设中</small>
           </span>
         </nav>
-        <footer>V2.0 · Preview</footer>
+        <footer>GameTest AI · V2.0.0</footer>
       </aside>
       <div className="main">
         <header>
           <div>
             <small>GAME TESTING PLATFORM</small>
-            <strong>工作区</strong>
+            <strong>{pageTitle}</strong>
           </div>
           <div className="account-controls">
             <label>
@@ -157,13 +181,6 @@ function Shell() {
               </select>
             </label>
             <span className="account-email">{user?.email}</span>
-            <button
-              type="button"
-              className="logout-button"
-              onClick={handleLogout}
-            >
-              退出登录
-            </button>
             <label>
               主题
               <select
@@ -176,9 +193,21 @@ function Shell() {
                 <option value="dark">深色</option>
               </select>
             </label>
+            <button
+              type="button"
+              className="logout-button"
+              onClick={handleLogout}
+            >
+              退出登录
+            </button>
           </div>
         </header>
         <main>
+          {location.pathname !== "/" ? (
+            <div className="page-context" aria-label="页面位置">
+              <span>工作空间</span><span>{pageTitle}</span>
+            </div>
+          ) : null}
           <Outlet />
         </main>
       </div>
@@ -188,15 +217,60 @@ function Shell() {
 
 function Home() {
   return (
-    <section className="welcome">
-      <small>YOUR QUALITY WORKSPACE</small>
-      <h1>让测试工作更清晰、更可靠。</h1>
-      <p>从需求理解到测试资产管理，逐步构建可追溯的 AI 测试工作流。</p>
-      <div className="status">
-        <i />
-        身份认证已接入 · 业务模块正在分阶段开放
-      </div>
-    </section>
+    <div className="dashboard-page">
+      <section className="welcome">
+        <small>YOUR QUALITY WORKSPACE</small>
+        <h1>让测试工作更清晰、更可靠。</h1>
+        <p>
+          从项目管理、需求理解到测试资产沉淀，逐步构建可追溯的 AI
+          游戏测试工作流。
+        </p>
+        <div className="status">
+          <i />
+          基础工作区已就绪 · 业务能力按模块逐步开放
+        </div>
+      </section>
+
+      <section className="dashboard-section" aria-labelledby="workflow-title">
+        <div className="dashboard-section-heading">
+          <div>
+            <h2 id="workflow-title">核心工作流程</h2>
+            <p>从项目开始，逐步建立需求与测试资产之间的关联。</p>
+          </div>
+        </div>
+        <div className="workflow-grid">
+          <Link className="workflow-card" to="/projects">
+            <span className="workflow-card-icon" aria-hidden="true">▤</span>
+            <span className="workflow-card-copy">
+              <strong>项目中心</strong>
+              <small>创建和管理项目，维护项目状态与基本信息。</small>
+            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">›</span>
+          </Link>
+          <Link className="workflow-card" to="/requirements">
+            <span className="workflow-card-icon" aria-hidden="true">▧</span>
+            <span className="workflow-card-copy">
+              <strong>需求中心</strong>
+              <small>维护需求文档与不可覆盖的历史版本。</small>
+            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">›</span>
+          </Link>
+        </div>
+      </section>
+
+      <section className="dashboard-section" aria-labelledby="coming-title">
+        <div className="dashboard-section-heading">
+          <div>
+            <h2 id="coming-title">后续建设模块</h2>
+            <p>这些模块会在业务接口和完整交互验收后逐步开放。</p>
+          </div>
+        </div>
+        <div className="dashboard-note">
+          测试点中心、测试用例中心与 AI 任务中心正在按 V2.0 业务契约建设。
+          当前不展示虚构统计数据，也不会开放尚未完成的操作入口。
+        </div>
+      </section>
+    </div>
   );
 }
 
