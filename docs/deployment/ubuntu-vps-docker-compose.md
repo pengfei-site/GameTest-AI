@@ -102,3 +102,15 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml ps
 - API Ready healthcheck 存在；Worker 与 API 分离运行。
 - 不依赖 Redis；不在应用启动时自动迁移。
 - 配置校验、镜像构建及真实 VPS 验收结果必须单独记录，未运行不得标记 PASS。
+
+
+## 8. G8-02 Web 容器验收标准
+
+- 前端镜像使用 Node 26 + `npm ci` 构建，运行阶段只包含 Nginx 与静态产物。
+- Nginx 以非 root UID 运行，监听 8080；Compose 只声明内部 `expose`，不得配置宿主机 `ports`。
+- Web 根文件系统只读，丢弃全部 Linux capabilities，使用临时 `/tmp` 和 `no-new-privileges`。
+- `/_web/health` 返回成功；SPA history 路由可回退到 `index.html`；带 hash 的静态资源可访问。
+- `/api/v1` 同源代理至 API；代理关闭 buffering 并设置足够读取超时，避免 SSE 事件被代理缓冲。
+- 返回 CSP、nosniff、frame、referrer 与 permissions 等安全响应头；HTML 不长期缓存，hash 静态资源可长期缓存。
+- CI 必须构建 Web 镜像并在只读 / drop-capabilities 容器约束下执行 HTTP 冒烟测试。
+- 本阶段不开放公网端口、不配置 HTTPS / HSTS / 域名 / 证书；这些属于 G8-03。
