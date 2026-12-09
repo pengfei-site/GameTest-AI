@@ -1,4 +1,5 @@
 {$STAGING_DOMAIN} {
+    # Public DNS names receive ACME certificates; IP hosts use Caddy's local CA.
     encode zstd gzip
 
     @api path /api/v1/*
