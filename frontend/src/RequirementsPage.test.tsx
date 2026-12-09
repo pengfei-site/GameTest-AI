@@ -255,6 +255,9 @@ describe("requirement document management", () => {
     fireEvent.change(screen.getByLabelText("选择文件"), {
       target: { files: [file] },
     });
+    fireEvent.change(screen.getByLabelText("需求正文"), {
+      target: { value: "本次通过文件上传创建版本。" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "上传并创建版本" }));
 
     await screen.findByText("新版正文：支持邮箱与密码登录。");
