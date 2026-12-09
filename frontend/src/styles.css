@@ -1253,3 +1253,118 @@ body {
     padding: 17px;
   }
 }
+
+
+/* Login and requirement workspace finishing touches. */
+.login-page {
+  background:
+    radial-gradient(
+      circle at 12% 8%,
+      color-mix(in srgb, var(--accent) 12%, transparent),
+      transparent 34%
+    ),
+    var(--gt-bg);
+}
+.login-card {
+  width: min(100%, 440px);
+  gap: 14px;
+  padding: 40px;
+  border-color: var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 18px 55px rgba(20, 30, 60, 0.09);
+}
+.login-card h1 {
+  color: var(--gt-text);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+.login-card > p {
+  line-height: 1.75;
+}
+.login-card input {
+  min-height: 44px;
+  border-color: var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--gt-text);
+}
+.login-card input:focus {
+  border-color: var(--accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.login-card button {
+  min-height: 44px;
+  border-radius: 8px;
+  background: var(--accent);
+  font-weight: 650;
+}
+.login-card button:hover {
+  background: var(--gt-primary-hover);
+}
+.requirement-context-panel,
+.requirement-document-context {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.requirement-context-panel label,
+.requirement-document-context > label {
+  display: grid;
+  grid-template-columns: auto minmax(220px, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 620px);
+}
+.requirement-context-panel select,
+.requirement-document-context select {
+  width: 100%;
+  min-height: 40px;
+}
+.requirement-document-context {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.requirement-document-context .project-summary {
+  flex: 1;
+  min-width: 240px;
+  margin: 0;
+  padding: 0 0 0 20px;
+  border-top: 0;
+  border-left: 1px solid var(--border);
+}
+.requirement-detail-panel {
+  display: grid;
+  gap: 20px;
+}
+.requirement-detail-panel > .page-heading {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.requirement-detail-panel > .project-form {
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 760px) {
+  .login-card {
+    padding: 28px 22px;
+  }
+  .requirement-context-panel,
+  .requirement-document-context {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .requirement-context-panel label,
+  .requirement-document-context > label {
+    grid-template-columns: 1fr;
+    width: 100%;
+    gap: 8px;
+  }
+  .requirement-document-context .project-summary {
+    min-width: 0;
+    padding: 14px 0 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+}
