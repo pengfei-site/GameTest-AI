@@ -24,12 +24,21 @@ BACKUP_DIR=$(CDPATH= cd -- "$BACKUP_DIR" && pwd)
 compose() { docker compose --env-file .env.staging -f docker-compose.staging.yml "$@"; }
 sh "$(dirname "$0")/verify-staging-backup.sh" --backup-dir "$BACKUP_DIR"
 
-running_services=$(compose --profile ingress ps --services --status running || true)
-for service in api worker web ingress; do
+running_services=$(compose --profile ingress --profile ops ps --services --status running || true)
+for service in api worker web ingress migrate db-preflight db-provision runtime-acl; do
   if printf '%s\n' "$running_services" | grep -qx "$service"; then
     echo "Refusing restore drill while service '$service' is running." >&2; exit 1
   fi
 done
+
+compose exec -T postgres pg_isready -U gametest_bootstrap -d gametest_ai_staging >/dev/null || {
+  echo "PostgreSQL is not accepting connections." >&2; exit 1;
+}
+other_sessions=$(compose exec -T postgres sh -ec \
+  'psql -X -w -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT count(*) FROM pg_stat_activity WHERE backend_type=\'\'client backend\'\' AND pid <> pg_backend_pid()"')
+[ "$other_sessions" = "0" ] || {
+  echo "Refusing restore drill: $other_sessions other PostgreSQL client session(s) remain." >&2; exit 1;
+}
 
 existing_db=$(compose exec -T postgres psql -X -w -U gametest_bootstrap -d postgres -Atc \
   "SELECT count(*) FROM pg_database WHERE datname='$RESTORE_DB'")
