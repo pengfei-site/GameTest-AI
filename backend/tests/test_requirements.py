@@ -686,7 +686,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
 
                 uploaded_version = await client.post(
-                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/upload",
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
                     headers=headers,
                     files={
                         "file": (
@@ -707,7 +707,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
 
                 unsupported_upload = await client.post(
-                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/upload",
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
                     headers=headers,
                     files={
                         "file": (
@@ -720,14 +720,14 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 assert unsupported_upload.status_code == 415
 
                 missing_document_upload = await client.post(
-                    f"/api/v1/projects/{project_id}/requirement-documents/{uuid4()}/versions/upload",
+                    f"/api/v1/projects/{project_id}/requirement-documents/{uuid4()}/versions",
                     headers=headers,
                     files={"file": ("orphan.txt", b"orphan content", "text/plain")},
                 )
                 assert missing_document_upload.status_code == 404
 
                 cross_project_upload = await client.post(
-                    f"/api/v1/projects/{other_project_id}/requirement-documents/{document_id}/versions/upload",
+                    f"/api/v1/projects/{other_project_id}/requirement-documents/{document_id}/versions",
                     headers=headers,
                     files={"file": ("cross-project.txt", b"must not attach", "text/plain")},
                 )
@@ -740,7 +740,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
 
                 monkeypatch.setattr(RequirementService, "create_version", fail_version_creation)
                 failed_version_response = await client.post(
-                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/upload",
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
                     headers=headers,
                     files={"file": ("forced-failure.txt", b"cleanup this object", "text/plain")},
                 )
@@ -771,6 +771,39 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                         .all()
                     )
                     assert invalid_target_files == []
+
+                async def persist_then_fail(self, *args, **kwargs):
+                    await original_create_version(self, *args, **kwargs)
+                    raise HTTPException(
+                        status_code=502,
+                        detail="Simulated post-commit response failure",
+                    )
+
+                monkeypatch.setattr(RequirementService, "create_version", persist_then_fail)
+                committed_version_response = await client.post(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
+                    headers=headers,
+                    files={
+                        "file": (
+                            "committed-then-failed.txt",
+                            b"keep this referenced object",
+                            "text/plain",
+                        )
+                    },
+                )
+                monkeypatch.setattr(RequirementService, "create_version", original_create_version)
+                assert committed_version_response.status_code == 502
+                async with factory() as verify_session:
+                    committed_file = (
+                        await verify_session.execute(
+                            select(StoredFile).where(
+                                StoredFile.project_id == project_id,
+                                StoredFile.original_filename == "committed-then-failed.txt",
+                            )
+                        )
+                    ).scalar_one()
+                    assert committed_file.status == "available"
+                    assert (tmp_path / committed_file.bucket / committed_file.object_key).exists()
 
                 missing_version = await client.get(
                     f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{uuid4()}",

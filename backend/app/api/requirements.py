@@ -1,8 +1,9 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Path, Request, UploadFile
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -205,75 +206,90 @@ async def create_document(
 async def create_version(
     project_id: UUID,
     document_id: UUID,
-    payload: VersionCreateRequest,
     request: Request,
-    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
-    session: Annotated[AsyncSession, Depends(get_session)],
-) -> dict[str, object]:
-    organization_id = await _project_scope(project_id, principal, session, "requirement.update")
-    item = await RequirementService(session).create_version(
-        organization_id,
-        project_id,
-        document_id,
-        principal.user.id,
-        extracted_text=payload.extracted_text,
-        stored_file_id=payload.stored_file_id,
-        original_filename=payload.original_filename,
-        content_type=payload.content_type,
-        parser_name=payload.parser_name,
-        parser_version=payload.parser_version,
-        parse_metadata=payload.parse_metadata,
-    )
-    return {"data": _version(item), "meta": _meta(request)}
-
-
-@router.post(
-    "/projects/{project_id}/requirement-documents/{document_id}/versions/upload",
-    status_code=201,
-)
-async def upload_document_version(
-    project_id: UUID,
-    document_id: UUID,
-    request: Request,
-    file: Annotated[UploadFile, File()],
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.update")
-    await RequirementService(session).get_document(organization_id, project_id, document_id)
-    filename = file.filename or ""
-    content = await file.read(25 * 1024 * 1024 + 1)
-    parsed = parse_requirement_file(filename, file.content_type, content)
-    storage = LocalFilesystemStorage(settings.file_storage_local_root)
-    stored = await StoredFileService(session, storage).upload(
-        organization_id,
-        principal.user.id,
-        filename=filename,
-        content_type=parsed.content_type,
-        content=content,
-        project_id=project_id,
-    )
-    stored_file_id = stored.id
-    stored_filename = stored.original_filename
-    try:
+    request_content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+
+    if request_content_type == "multipart/form-data":
+        await RequirementService(session).get_document(organization_id, project_id, document_id)
+        form = await request.form(max_files=1, max_fields=0)
+        try:
+            uploaded_file = form.get("file")
+            if not isinstance(uploaded_file, StarletteUploadFile):
+                raise HTTPException(status_code=422, detail="A requirement file is required")
+            filename = uploaded_file.filename or ""
+            content = await uploaded_file.read(25 * 1024 * 1024 + 1)
+            parsed = parse_requirement_file(filename, uploaded_file.content_type, content)
+        finally:
+            await form.close()
+
+        storage = LocalFilesystemStorage(settings.file_storage_local_root)
+        stored = await StoredFileService(session, storage).upload(
+            organization_id,
+            principal.user.id,
+            filename=filename,
+            content_type=parsed.content_type,
+            content=content,
+            project_id=project_id,
+        )
+        stored_file_id = stored.id
+        stored_filename = stored.original_filename
+        try:
+            item = await RequirementService(session).create_version(
+                organization_id,
+                project_id,
+                document_id,
+                principal.user.id,
+                extracted_text=parsed.extracted_text,
+                stored_file_id=stored_file_id,
+                original_filename=stored_filename,
+                content_type=parsed.content_type,
+                parser_name=parsed.parser_name,
+                parser_version=parsed.parser_version,
+                parse_metadata=parsed.parse_metadata,
+            )
+        except BaseException:
+            await session.rollback()
+            try:
+                persisted_version_id = await session.scalar(
+                    select(RequirementDocumentVersion.id).where(
+                        RequirementDocumentVersion.organization_id == organization_id,
+                        RequirementDocumentVersion.project_id == project_id,
+                        RequirementDocumentVersion.requirement_document_id == document_id,
+                        RequirementDocumentVersion.stored_file_id == stored_file_id,
+                    )
+                )
+            except Exception:
+                # If commit outcome cannot be queried, keep the object rather than
+                # risk deleting a file referenced by an already committed version.
+                persisted_version_id = stored_file_id
+            if persisted_version_id is None:
+                await StoredFileService(session, storage).discard_upload(stored_file_id)
+            raise
+    elif request_content_type == "application/json" or request_content_type.endswith("+json"):
+        try:
+            payload = VersionCreateRequest.model_validate(await request.json())
+        except (ValidationError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="Invalid requirement version payload") from exc
         item = await RequirementService(session).create_version(
             organization_id,
             project_id,
             document_id,
             principal.user.id,
-            extracted_text=parsed.extracted_text,
-            stored_file_id=stored_file_id,
-            original_filename=stored_filename,
-            content_type=parsed.content_type,
-            parser_name=parsed.parser_name,
-            parser_version=parsed.parser_version,
-            parse_metadata=parsed.parse_metadata,
+            extracted_text=payload.extracted_text,
+            stored_file_id=payload.stored_file_id,
+            original_filename=payload.original_filename,
+            content_type=payload.content_type,
+            parser_name=payload.parser_name,
+            parser_version=payload.parser_version,
+            parse_metadata=payload.parse_metadata,
         )
-    except BaseException:
-        await session.rollback()
-        await StoredFileService(session, storage).discard_upload(stored_file_id)
-        raise
+    else:
+        raise HTTPException(status_code=415, detail="Use application/json or multipart/form-data")
     return {"data": _version(item), "meta": _meta(request)}
 
 

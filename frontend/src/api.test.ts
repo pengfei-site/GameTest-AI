@@ -54,7 +54,7 @@ describe("API client", () => {
       new File(["requirements"], "requirements.txt", { type: "text/plain" }),
     );
     await apiRequest(
-      "/projects/project-1/requirement-documents/document-1/versions/upload",
+      "/projects/project-1/requirement-documents/document-1/versions",
       {
         method: "POST",
         body,

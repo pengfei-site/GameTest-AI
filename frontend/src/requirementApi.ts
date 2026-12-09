@@ -75,7 +75,7 @@ export function uploadRequirementVersion(
   const body = new FormData();
   body.append("file", file);
   return apiRequest<ApiEnvelope<RequirementDocumentVersion>>(
-    `/projects/${projectId}/requirement-documents/${documentId}/versions/upload`,
+    `/projects/${projectId}/requirement-documents/${documentId}/versions`,
     { method: "POST", body },
   );
 }
