@@ -18,6 +18,8 @@ on:
       - ".env.staging.example"
       - "backend/Dockerfile"
       - "backend/**"
+      - "frontend/**"
+      - "deploy/staging/**"
       - ".github/workflows/staging-compose-validation.yml"
   workflow_dispatch:
 
@@ -29,7 +31,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  compose-config-and-backend-image:
+  compose-config-and-application-images:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,8 +45,8 @@ jobs:
           docker compose --env-file .env.staging -f docker-compose.staging.yml config --quiet
           docker compose --env-file .env.staging -f docker-compose.staging.yml config --services
 
-      - name: Build backend image used by API, Worker and migration job
-        run: docker compose --env-file .env.staging -f docker-compose.staging.yml build api worker migrate
+      - name: Build API, Worker, migration and production Web images
+        run: docker compose --env-file .env.staging -f docker-compose.staging.yml build api worker migrate web
 
       - name: Validate Caddy HTTPS ingress configuration
         run: |
