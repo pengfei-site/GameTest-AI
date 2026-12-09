@@ -563,7 +563,9 @@ export function RequirementsPage() {
                 className="primary-button"
                 disabled={uploadVersionMutation.isPending || !selectedFile}
               >
-                {uploadVersionMutation.isPending ? "正在上传并解析…" : "上传并创建版本"}
+                {uploadVersionMutation.isPending
+                  ? "正在上传并解析…"
+                  : "上传并创建版本"}
               </button>
             </div>
           </form>
