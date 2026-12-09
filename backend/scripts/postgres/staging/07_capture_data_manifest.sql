@@ -14,11 +14,12 @@ BEGIN
   IF current_setting('server_version_num')::integer / 10000 <> 16 THEN
     RAISE EXCEPTION 'Expected PostgreSQL major version 16';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_roles
-    WHERE rolname=session_user AND rolsuper
-  ) THEN
-    RAISE EXCEPTION 'Capture Staging data manifest using Bootstrap SUPERUSER';
+  IF session_user <> 'gametest_bootstrap'
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_roles
+       WHERE rolname=session_user AND rolsuper
+     ) THEN
+    RAISE EXCEPTION 'Capture Staging data manifest using gametest_bootstrap SUPERUSER';
   END IF;
 END
 $$;
