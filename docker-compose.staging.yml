@@ -164,7 +164,6 @@ services:
     profiles: ["ingress"]
     environment:
       STAGING_DOMAIN: ${STAGING_DOMAIN:?Set STAGING_DOMAIN in .env.staging before enabling ingress}
-      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env.staging before enabling ingress}
     ports:
       - "80:80"
       - "443:443"
