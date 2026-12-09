@@ -55,6 +55,21 @@ describe("application shell", () => {
     expect(screen.getByText("tester@example.com")).toBeInTheDocument();
   });
 
+  it("shows real workflow entry points without fabricated dashboard metrics", async () => {
+    window.history.pushState({}, "", "/");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { name: "核心工作流程" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /项目中心.*创建和管理项目/ }),
+    ).toHaveAttribute("href", "/projects");
+    expect(
+      screen.getByRole("link", { name: /需求中心.*维护需求文档/ }),
+    ).toHaveAttribute("href", "/requirements");
+    expect(screen.getByText(/不展示虚构统计数据/)).toBeInTheDocument();
+  });
+
   it("provides route fallback", async () => {
     window.history.pushState({}, "", "/not-found");
     render(<App />);
