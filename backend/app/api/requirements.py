@@ -254,6 +254,8 @@ async def upload_document_version(
         content=content,
         project_id=project_id,
     )
+    stored_file_id = stored.id
+    stored_filename = stored.original_filename
     try:
         item = await RequirementService(session).create_version(
             organization_id,
@@ -261,8 +263,8 @@ async def upload_document_version(
             document_id,
             principal.user.id,
             extracted_text=parsed.extracted_text,
-            stored_file_id=stored.id,
-            original_filename=stored.original_filename,
+            stored_file_id=stored_file_id,
+            original_filename=stored_filename,
             content_type=parsed.content_type,
             parser_name=parsed.parser_name,
             parser_version=parsed.parser_version,
@@ -270,7 +272,7 @@ async def upload_document_version(
         )
     except BaseException:
         await session.rollback()
-        await StoredFileService(session, storage).discard_upload(stored.id)
+        await StoredFileService(session, storage).discard_upload(stored_file_id)
         raise
     return {"data": _version(item), "meta": _meta(request)}
 

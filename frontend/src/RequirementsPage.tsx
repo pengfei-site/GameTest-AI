@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
@@ -177,6 +177,10 @@ export function RequirementsPage() {
       setSelectedFile(null);
     },
   });
+
+  function handleUploadFileChange(event: ChangeEvent<HTMLInputElement>) {
+    setSelectedFile(event.target.files?.[0] ?? null);
+  }
 
   function submitDocument(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -545,9 +549,7 @@ export function RequirementsPage() {
                 type="file"
                 accept=".pdf,.docx,.txt,.md"
                 required
-                onChange={(event) =>
-                  setSelectedFile(event.target.files?.[0] ?? null)
-                }
+                onChange={handleUploadFileChange}
               />
             </label>
             {uploadVersionMutation.isError ? (
