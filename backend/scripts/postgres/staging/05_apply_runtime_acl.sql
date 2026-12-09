@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 -- WRITE: run only after Alembic has completed successfully at revision 0016.
--- Connect to gametest_ai_staging as gametest_admin.
+-- Connect to gametest_ai_staging as gametest_staging_admin.
 BEGIN;
 
 DO $$
@@ -12,8 +12,8 @@ BEGIN
     RAISE EXCEPTION 'Connect to gametest_ai_staging';
   END IF;
   SELECT rolsuper INTO admin_is_super FROM pg_roles WHERE rolname=session_user;
-  IF session_user <> 'gametest_admin' OR admin_is_super IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'Expected gametest_admin superuser session';
+  IF session_user <> 'gametest_staging_admin' OR admin_is_super IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Expected gametest_staging_admin superuser session';
   END IF;
   IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database())
        <> 'gametest_staging_owner' THEN
