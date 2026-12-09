@@ -38,7 +38,9 @@ Staging Compose Validation 新增：
 - 检查 Caddy 代理配置重建 X-Forwarded-Proto / X-Forwarded-Host。
 - 保留 G8-02 Web 镜像构建与容器 HTTP 冒烟测试。
 
-CI 结果以本 PR 实际 Actions run 为准；创建记录时尚未预先宣称通过。
+- Staging Compose Validation [#48232943860](https://github.com/pengfei-site/GameTest-AI/actions/runs/48232943860)，代码 HEAD `7a403c46a6d4e0a85534d75d5c60a43bfc26e27e`：Success。默认 Compose 与 ingress profile 配置校验、默认服务列表不含 ingress、Caddyfile adapter validation、精确 Uvicorn allowlist / Worker egress / Nginx sanitized forwarding 断言、API / Worker / Migration / Web 镜像构建及 Web 容器冒烟均通过。
+- Shell Script Line Endings [#48232943983](https://github.com/pengfei-site/GameTest-AI/actions/runs/48232943983)：Success。
+- CI 仅证明 Compose/Caddy 配置可解析、镜像可构建和 Web 容器行为；不代表 ACME 证书、DNS、真实 HTTPS、VPS、备案或浏览器验收通过。
 
 ## 5. 未完成与后续
 
