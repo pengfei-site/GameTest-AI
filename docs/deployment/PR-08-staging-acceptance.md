@@ -142,4 +142,4 @@ Slice 03 关闭前必须补齐：
 - AUTH-01～05、PRJ-01～04、ACL-01～02 的逐项结果和可追溯证据。
 - 未通过项、风险、修复提交和复验结果。
 
-**当前阻塞项：**本分支已补充生产 Web 镜像、Caddy HTTPS ingress 和 Compose / CI 集成，但尚未取得 CI 结果；G8-04 Staging DB Owner / Migrator / Runtime 角色初始化与 ACL 门禁仍未实现。真实部署还需要 VPS 非敏感入口、Docker / Ubuntu 版本、公网 IP、现有 Staging DB 身份与可恢复备份证据。首轮可使用 IP + Caddy Local CA，不要求先购买域名或备案；需将公开根证书导入测试浏览器设备。G8-04 SQL / ACL 流程已有隔离 CI 证据，但尚未在真实 VPS 数据库执行。缺少这些信息时不得运行迁移或启动 Runtime。Slice 03 在真实部署与浏览器证据全部通过前保持“代码已合并、自动化代码门禁通过、Staging 待验收”。
+**当前阻塞项：**独立 Draft PR #10 已补充生产 Web 镜像、Caddy HTTPS ingress、Staging Compose 与 G8-04 Staging PostgreSQL 角色 / ACL 执行文件。代码 HEAD `0d43d922232b18d0295f7a189d81685c4dbdca6e` 的 Staging Compose Validation #48252554331、Staging PostgreSQL Role and ACL Contract #48252554432、Frontend CI #48252554388、Shell Script Line Endings #48252554507 均 Success。尚未连接或部署真实 VPS，也未在真实 Staging 卷上运行任何迁移 / ACL 脚本。真实部署还需要 VPS 非敏感入口、Docker / Ubuntu 版本、公网 IP、Staging 数据库是新空卷还是既有数据卷的明确身份、以及可恢复备份证据。首轮可使用 IP + Caddy Local CA，不要求先购买域名或备案；需将公开根证书导入测试浏览器设备。缺少环境确认时不得运行迁移或启动 Runtime。Slice 03 在真实部署与浏览器证据全部通过前保持“代码已合并、自动化代码门禁通过、Staging 待验收”。
