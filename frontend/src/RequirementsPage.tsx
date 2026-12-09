@@ -15,7 +15,14 @@ import {
   uploadRequirementVersion,
   listRequirementDocuments,
   listRequirementVersions,
+  listAIProviders,
+  listAIModels,
+  listPromptTemplates,
+  listPromptVersions,
+  listRequirementAnalyses,
+  createRequirementAnalysisTask,
   type RequirementDocument,
+  type RequirementAnalysis,
 } from "./requirementApi";
 
 function errorMessage(error: unknown) {
@@ -70,6 +77,11 @@ export function RequirementsPage() {
   const [versionText, setVersionText] = useState("");
   const [filename, setFilename] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [modelConfigId, setModelConfigId] = useState("");
+  const [promptTemplateId, setPromptTemplateId] = useState("");
+  const [promptVersionId, setPromptVersionId] = useState("");
+  const [selectedAnalysisId, setSelectedAnalysisId] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -82,6 +94,11 @@ export function RequirementsPage() {
     setVersionText("");
     setFilename("");
     setSelectedFile(null);
+    setShowAnalysis(false);
+    setModelConfigId("");
+    setPromptTemplateId("");
+    setPromptVersionId("");
+    setSelectedAnalysisId("");
   }, [organizationId]);
 
   const projectsQuery = useQuery({
@@ -103,6 +120,8 @@ export function RequirementsPage() {
     setVersionText("");
     setFilename("");
     setSelectedFile(null);
+    setShowAnalysis(false);
+    setSelectedAnalysisId("");
   }, [projectId]);
 
   const documentsQuery = useQuery({
@@ -209,6 +228,130 @@ export function RequirementsPage() {
   const firstVersion = versions?.[0];
   const selectedVersion =
     versions?.find((item) => item.id === selectedVersionId) ?? firstVersion;
+
+  useEffect(() => {
+    setShowAnalysis(false);
+    setSelectedAnalysisId("");
+  }, [documentId, selectedVersion?.id]);
+
+  const analysisWorkspaceEnabled =
+    showAnalysis &&
+    Boolean(
+      organizationId &&
+        projectId &&
+        documentId &&
+        selectedVersion?.parse_status === "succeeded",
+    );
+
+  const analysisProvidersQuery = useQuery({
+    queryKey: ["ai-providers", organizationId, "requirement-analysis"],
+    queryFn: () => listAIProviders(organizationId!),
+    enabled: analysisWorkspaceEnabled && Boolean(organizationId),
+  });
+  const analysisModelsQuery = useQuery({
+    queryKey: ["ai-models", organizationId, "requirement-analysis"],
+    queryFn: () => listAIModels(organizationId!),
+    enabled: analysisWorkspaceEnabled && Boolean(organizationId),
+  });
+  const analysisPromptsQuery = useQuery({
+    queryKey: ["ai-prompts", organizationId, "requirement-analysis"],
+    queryFn: () => listPromptTemplates(organizationId!),
+    enabled: analysisWorkspaceEnabled && Boolean(organizationId),
+  });
+  const promptVersionsQuery = useQuery({
+    queryKey: ["ai-prompt-versions", organizationId, promptTemplateId],
+    queryFn: () => listPromptVersions(organizationId!, promptTemplateId),
+    enabled:
+      analysisWorkspaceEnabled &&
+      Boolean(organizationId && promptTemplateId),
+  });
+  const analysesQuery = useQuery({
+    queryKey: [
+      "requirement-analyses",
+      organizationId,
+      projectId,
+      documentId,
+    ],
+    queryFn: () => listRequirementAnalyses(projectId, documentId),
+    enabled: analysisWorkspaceEnabled,
+    refetchInterval: (query) =>
+      query.state.data?.data.some(
+        (analysis) => analysis.status === "queued" || analysis.status === "running",
+      )
+        ? 2000
+        : false,
+  });
+
+  const activeProviders = (analysisProvidersQuery.data?.data ?? []).filter(
+    (provider) => provider.status === "active" && provider.credential_configured,
+  );
+  const availableModels = (analysisModelsQuery.data?.data ?? []).filter(
+    (model) =>
+      model.is_enabled &&
+      activeProviders.some((provider) => provider.id === model.provider_config_id),
+  );
+  const availablePrompts = (analysisPromptsQuery.data?.data ?? []).filter(
+    (prompt) =>
+      prompt.is_enabled && prompt.business_type === "requirement_analysis",
+  );
+
+  useEffect(() => {
+    if (!availableModels.some((model) => model.id === modelConfigId)) {
+      setModelConfigId(availableModels[0]?.id ?? "");
+    }
+  }, [availableModels, modelConfigId]);
+
+  useEffect(() => {
+    if (!availablePrompts.some((prompt) => prompt.id === promptTemplateId)) {
+      setPromptTemplateId(availablePrompts[0]?.id ?? "");
+      setPromptVersionId("");
+    }
+  }, [availablePrompts, promptTemplateId]);
+
+  useEffect(() => {
+    const promptVersions = promptVersionsQuery.data?.data ?? [];
+    if (!promptVersions.some((version) => version.id === promptVersionId)) {
+      setPromptVersionId(promptVersions[0]?.id ?? "");
+    }
+  }, [promptVersionsQuery.data, promptVersionId]);
+
+  const createAnalysisMutation = useMutation({
+    mutationFn: () => {
+      if (!selectedVersion || !modelConfigId || !promptVersionId) {
+        throw new Error("请先选择可用的 AI 模型和需求分析 Prompt 版本。");
+      }
+      if (!globalThis.crypto?.randomUUID) {
+        throw new Error("当前浏览器不支持安全的幂等请求标识，请升级浏览器后重试。");
+      }
+      return createRequirementAnalysisTask(
+        projectId,
+        documentId,
+        selectedVersion.id,
+        {
+          model_config_id: modelConfigId,
+          prompt_version_id: promptVersionId,
+          analysis_schema_version: "1.0",
+        },
+        globalThis.crypto.randomUUID(),
+      );
+    },
+    onSuccess: async (response) => {
+      setSelectedAnalysisId(response.data.analysis.id);
+      await queryClient.invalidateQueries({
+        queryKey: [
+          "requirement-analyses",
+          organizationId,
+          projectId,
+          documentId,
+        ],
+      });
+    },
+  });
+
+  const analyses = analysesQuery.data?.data ?? [];
+  const selectedAnalysis: RequirementAnalysis | undefined =
+    analyses.find((analysis) => analysis.id === selectedAnalysisId) ??
+    analyses[0];
 
   useEffect(() => {
     if (
@@ -586,6 +729,177 @@ export function RequirementsPage() {
               </button>
             </div>
           </form>
+          {selectedVersion?.parse_status === "succeeded" ? (
+            <section className="project-form requirement-analysis-workspace" aria-label="需求分析工作区">
+              <div className="page-heading">
+                <div>
+                  <h3>AI 需求分析</h3>
+                  <p>基于当前选中的不可变需求版本创建分析任务，并查看分析修订结果。</p>
+                </div>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  aria-expanded={showAnalysis}
+                  onClick={() => setShowAnalysis((visible) => !visible)}
+                >
+                  {showAnalysis ? "收起分析工作区" : "打开分析工作区"}
+                </button>
+              </div>
+              {showAnalysis ? (
+                <>
+                  {analysisProvidersQuery.isError ||
+                  analysisModelsQuery.isError ||
+                  analysisPromptsQuery.isError ? (
+                    <p className="form-error" role="alert">
+                      {errorMessage(
+                        analysisProvidersQuery.error ??
+                          analysisModelsQuery.error ??
+                          analysisPromptsQuery.error,
+                      )}
+                    </p>
+                  ) : null}
+                  {analysisProvidersQuery.isPending ||
+                  analysisModelsQuery.isPending ||
+                  analysisPromptsQuery.isPending ? (
+                    <p role="status">正在加载组织 AI 配置…</p>
+                  ) : null}
+                  {!analysisProvidersQuery.isPending &&
+                  !analysisModelsQuery.isPending &&
+                  !analysisPromptsQuery.isPending &&
+                  availableModels.length === 0 ? (
+                    <p className="empty-state">
+                      当前组织没有可用的 AI 模型。请先配置启用状态正常且凭据已配置的 Provider 和 Model。
+                    </p>
+                  ) : null}
+                  {!analysisPromptsQuery.isPending &&
+                  !analysisPromptsQuery.isError &&
+                  availablePrompts.length === 0 ? (
+                    <p className="empty-state">
+                      当前组织没有启用的需求分析 Prompt 模板，暂时不能发起分析。
+                    </p>
+                  ) : null}
+                  {availableModels.length > 0 &&
+                  availablePrompts.length > 0 ? (
+                    <div className="form-grid">
+                      <label>
+                        AI 模型
+                        <select
+                          aria-label="需求分析 AI 模型"
+                          value={modelConfigId}
+                          onChange={(event) => setModelConfigId(event.target.value)}
+                        >
+                          {availableModels.map((model) => (
+                            <option key={model.id} value={model.id}>
+                              {model.display_name}（{model.model_code}）
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        需求分析 Prompt
+                        <select
+                          aria-label="需求分析 Prompt 模板"
+                          value={promptTemplateId}
+                          onChange={(event) => setPromptTemplateId(event.target.value)}
+                        >
+                          {availablePrompts.map((prompt) => (
+                            <option key={prompt.id} value={prompt.id}>
+                              {prompt.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Prompt 版本
+                        <select
+                          aria-label="需求分析 Prompt 版本"
+                          value={promptVersionId}
+                          onChange={(event) => setPromptVersionId(event.target.value)}
+                          disabled={promptVersionsQuery.isPending || !promptVersionsQuery.data?.data.length}
+                        >
+                          {(promptVersionsQuery.data?.data ?? []).map((version) => (
+                            <option key={version.id} value={version.id}>
+                              V{version.version_no}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {promptVersionsQuery.isError ? (
+                        <p className="form-error" role="alert">
+                          {errorMessage(promptVersionsQuery.error)}
+                        </p>
+                      ) : null}
+                      {promptVersionsQuery.data?.data.length === 0 ? (
+                        <p className="empty-state">该 Prompt 模板尚无可用版本。</p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {createAnalysisMutation.isError ? (
+                    <p className="form-error" role="alert">
+                      {errorMessage(createAnalysisMutation.error)}
+                    </p>
+                  ) : null}
+                  <div className="form-actions">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={
+                        createAnalysisMutation.isPending ||
+                        !modelConfigId ||
+                        !promptVersionId ||
+                        availableModels.length === 0 ||
+                        availablePrompts.length === 0
+                      }
+                      onClick={() => createAnalysisMutation.mutate()}
+                    >
+                      {createAnalysisMutation.isPending ? "正在创建分析任务…" : "开始分析当前版本"}
+                    </button>
+                  </div>
+                  <div className="requirement-analysis-history">
+                    <h4>分析修订历史</h4>
+                    {analysesQuery.isPending ? <p role="status">正在加载分析记录…</p> : null}
+                    {analysesQuery.isError ? (
+                      <p className="form-error" role="alert">{errorMessage(analysesQuery.error)}</p>
+                    ) : null}
+                    {analyses.map((analysis) => (
+                      <button
+                        type="button"
+                        key={analysis.id}
+                        className="requirement-version-item"
+                        aria-pressed={selectedAnalysis?.id === analysis.id}
+                        onClick={() => setSelectedAnalysisId(analysis.id)}
+                      >
+                        <strong>分析修订 {analysis.revision_no}</strong>
+                        <span>{analysis.status === "queued" ? "排队中" : analysis.status === "running" ? "分析中" : analysis.status === "succeeded" ? "已完成" : analysis.status === "failed" ? "失败" : "已取消"}</span>
+                        <small>{formatDate(analysis.created_at)}</small>
+                      </button>
+                    ))}
+                    {!analysesQuery.isPending && !analysesQuery.isError && analyses.length === 0 ? (
+                      <p className="empty-state">当前版本尚无分析记录。</p>
+                    ) : null}
+                    {selectedAnalysis ? (
+                      <article className="requirement-version-detail">
+                        <h4>分析修订 {selectedAnalysis.revision_no}</h4>
+                        <p>状态：{selectedAnalysis.status === "queued" ? "排队中" : selectedAnalysis.status === "running" ? "分析中" : selectedAnalysis.status === "succeeded" ? "已完成" : selectedAnalysis.status === "failed" ? "失败" : "已取消"}</p>
+                        {selectedAnalysis.status === "succeeded" && selectedAnalysis.analysis_result ? (
+                          <pre className="requirement-version-content">
+                            {JSON.stringify(selectedAnalysis.analysis_result, null, 2)}
+                          </pre>
+                        ) : null}
+                        {selectedAnalysis.status === "failed" ? (
+                          <p className="form-error">本次分析未成功。请检查任务记录后重新发起分析。</p>
+                        ) : null}
+                        <div className="requirement-version-hash">
+                          <span>来源版本 SHA-256</span>
+                          <code>{selectedAnalysis.source_content_sha256}</code>
+                        </div>
+                      </article>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
+            </section>
+          ) : null}
         </div>
       ) : null}
     </section>
