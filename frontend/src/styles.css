@@ -675,3 +675,426 @@ header select {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* PR-08 Design Foundation: legacy-v1 visual language, implemented for React. */
+:root {
+  --surface: #ffffff;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --accent: #3b82f6;
+  --soft: #eff6ff;
+  --sidebar: #172033;
+  --gt-sidebar-end: #1e293b;
+  --gt-bg: #f3f5f9;
+  --gt-text: #1e293b;
+  --gt-primary-hover: #2563eb;
+  --gt-border-strong: #cbd5e1;
+  --gt-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
+  --gt-shadow-md: 0 5px 18px rgba(15, 23, 42, 0.06);
+  --gt-radius-sm: 8px;
+  --gt-radius-md: 12px;
+  --gt-radius-lg: 16px;
+}
+:root[data-theme="dark"] {
+  --surface: #141d2d;
+  --muted: #9aa9bd;
+  --border: #293449;
+  --accent: #75a7ff;
+  --soft: #1b3152;
+  --sidebar: #111827;
+  --gt-sidebar-end: #172033;
+  --gt-bg: #0c1220;
+  --gt-text: #e7ebf4;
+  --gt-primary-hover: #91b8ff;
+  --gt-border-strong: #3a4962;
+  --gt-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.18);
+  --gt-shadow-md: 0 5px 18px rgba(0, 0, 0, 0.24);
+}
+body {
+  background: var(--gt-bg);
+  color: var(--gt-text);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+.frame {
+  grid-template-columns: 248px minmax(0, 1fr);
+  background: var(--gt-bg);
+}
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  padding: 26px 18px 18px;
+  background: linear-gradient(180deg, var(--sidebar) 0%, var(--gt-sidebar-end) 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+.sidebar-brand {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 11px;
+  padding: 4px 4px 22px;
+}
+.sidebar-brand .logo {
+  grid-row: span 2;
+  width: 42px;
+  height: 42px;
+  margin: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #60a5fa, #2563eb);
+  box-shadow: 0 5px 14px rgba(37, 99, 235, 0.24);
+}
+.sidebar-brand strong {
+  align-self: end;
+  color: #f8fafc;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.sidebar-brand small {
+  align-self: start;
+  margin: 3px 0 0;
+  color: #a9b7cb;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.sidebar nav {
+  gap: 5px;
+  margin-top: 12px;
+}
+.sidebar-nav-caption {
+  margin: 15px 10px 7px;
+  color: #8292aa;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.sidebar nav a,
+.sidebar nav span {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #c3cede;
+  font-size: 13px;
+  font-weight: 550;
+  transition: background 160ms ease, color 160ms ease;
+}
+.sidebar nav a:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.sidebar nav a.active {
+  background: rgba(59, 130, 246, 0.24);
+  color: #fff;
+  box-shadow: inset 3px 0 0 #60a5fa;
+}
+.sidebar nav span {
+  justify-content: space-between;
+  color: #8c9ab0;
+}
+.sidebar nav span small {
+  float: none;
+  font-size: 10px;
+}
+.sidebar footer {
+  padding: 16px 8px 2px;
+  border-top-color: rgba(255, 255, 255, 0.12);
+  color: #8493a9;
+}
+.main {
+  min-width: 0;
+  background: var(--gt-bg);
+}
+.main > header {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  min-height: 72px;
+  height: auto;
+  padding: 12px 36px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(12px);
+}
+.main > header > div:first-child {
+  gap: 5px;
+}
+.main > header small {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+.main > header strong {
+  color: var(--gt-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+.account-controls {
+  gap: 12px;
+}
+.account-controls label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.account-controls select {
+  max-width: 190px;
+  margin: 0;
+  padding: 8px 30px 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--gt-text);
+  font-size: 12px;
+}
+.logout-button {
+  padding: 8px 11px;
+  border-color: var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--gt-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.logout-button:hover {
+  border-color: var(--gt-border-strong);
+  background: var(--soft);
+}
+.main > main {
+  width: min(100%, 1500px);
+  margin: 0 auto;
+  padding: 34px 36px 48px;
+}
+.page-context {
+  margin-bottom: 22px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+.page-context span + span::before {
+  content: "/";
+  margin: 0 9px;
+  color: var(--gt-border-strong);
+}
+.welcome {
+  min-height: 0;
+  justify-content: flex-start;
+  padding: 34px;
+  border-color: var(--border);
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 92% 5%, var(--soft), transparent 34%),
+    var(--surface);
+  box-shadow: var(--gt-shadow-sm);
+}
+.welcome > small {
+  color: var(--accent);
+}
+.welcome h1 {
+  max-width: 720px;
+  margin: 16px 0 10px;
+  color: var(--gt-text);
+  font-size: clamp(28px, 3vw, 36px);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+.welcome > p {
+  max-width: 660px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.status {
+  margin-top: 24px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+}
+.dashboard-section {
+  display: grid;
+  gap: 14px;
+  margin-top: 26px;
+}
+.dashboard-section-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dashboard-section-heading h2 {
+  margin: 0;
+  color: var(--gt-text);
+  font-size: 17px;
+  font-weight: 750;
+}
+.dashboard-section-heading p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.workflow-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.workflow-card {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 14px;
+  min-height: 112px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  box-shadow: var(--gt-shadow-sm);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+.workflow-card:hover {
+  transform: translateY(-2px);
+  border-color: #bfdbfe;
+  box-shadow: var(--gt-shadow-md);
+}
+.workflow-card-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 19px;
+}
+.workflow-card-copy {
+  display: grid;
+  gap: 5px;
+}
+.workflow-card-copy strong {
+  color: var(--gt-text);
+  font-size: 14px;
+}
+.workflow-card-copy small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.workflow-card-arrow {
+  color: var(--muted);
+  font-size: 18px;
+}
+.dashboard-note {
+  padding: 16px 18px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.primary-button {
+  background: var(--accent);
+}
+.primary-button:hover {
+  background: var(--gt-primary-hover);
+}
+.project-panel,
+.project-card,
+.requirement-version-detail,
+.requirement-version-item {
+  box-shadow: var(--gt-shadow-sm);
+}
+.project-panel {
+  border-radius: 13px;
+}
+.project-card {
+  border-radius: 13px;
+}
+.project-card:hover {
+  border-color: #bfdbfe;
+  box-shadow: var(--gt-shadow-md);
+}
+.project-status {
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+}
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  outline-offset: 2px;
+}
+@media (max-width: 1024px) {
+  .main > header {
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+  .main > main {
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+}
+@media (max-width: 760px) {
+  .frame {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    position: relative;
+    height: auto;
+    padding: 13px 16px;
+  }
+  .sidebar-brand {
+    padding: 0 2px 8px;
+  }
+  .sidebar nav {
+    gap: 5px;
+    margin-top: 8px;
+  }
+  .sidebar-nav-caption {
+    display: none;
+  }
+  .sidebar nav a,
+  .sidebar nav span {
+    min-height: 38px;
+    padding: 9px 11px;
+  }
+  .sidebar footer {
+    display: none;
+  }
+  .main > header {
+    position: relative;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+  .account-controls {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .main > main {
+    padding: 22px 16px 32px;
+  }
+  .workflow-grid {
+    grid-template-columns: 1fr;
+  }
+  .welcome {
+    padding: 25px 21px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
