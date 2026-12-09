@@ -1,4 +1,6 @@
 \set ON_ERROR_STOP on
+\getenv migrator_password APP_MIGRATOR_PASSWORD
+\getenv runtime_password APP_RUNTIME_PASSWORD
 
 SELECT set_config('app.expected_admin', :'admin_user', false);
 SELECT set_config('app.expected_db', :'db_name', false);
