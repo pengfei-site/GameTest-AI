@@ -31,15 +31,15 @@ for service in api worker web ingress migrate db-preflight db-provision runtime-
   fi
 done
 
-compose exec -T postgres pg_isready -U "$POSTGRES_ADMIN_USER" -d gametest_ai_staging >/dev/null || {
+compose exec -T postgres pg_isready -U "gametest_staging_admin" -d gametest_ai_staging >/dev/null || {
   echo "PostgreSQL is not accepting connections." >&2; exit 1;
 }
-other_sessions=$(compose exec -T postgres psql -X -w -U "$POSTGRES_ADMIN_USER" -d gametest_ai_staging -Atc "SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend' AND pid <> pg_backend_pid()")
+other_sessions=$(compose exec -T postgres psql -X -w -U "gametest_staging_admin" -d gametest_ai_staging -Atc "SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend' AND pid <> pg_backend_pid()")
 [ "$other_sessions" = "0" ] || {
   echo "Refusing restore drill: $other_sessions other PostgreSQL client session(s) remain." >&2; exit 1;
 }
 
-existing_db=$(compose exec -T postgres psql -X -w -U "$POSTGRES_ADMIN_USER" -d postgres -Atc \
+existing_db=$(compose exec -T postgres psql -X -w -U "gametest_staging_admin" -d postgres -Atc \
   "SELECT count(*) FROM pg_database WHERE datname='$RESTORE_DB'")
 [ "$existing_db" = "0" ] || { echo "Restore database already exists; refusing overwrite." >&2; exit 1; }
 docker volume inspect "$RESTORE_FILES_VOLUME" >/dev/null 2>&1 && {
@@ -54,8 +54,8 @@ for entry in "caddy-data.tar.gz:gametest-ai-staging-caddy-data-restore-$restore_
   fi
 done
 
-compose exec -T postgres createdb -U "$POSTGRES_ADMIN_USER" -O gametest_staging_owner "$RESTORE_DB"
-compose exec -T postgres psql -X -w -U "$POSTGRES_ADMIN_USER" -d postgres \
+compose exec -T postgres createdb -U "gametest_staging_admin" -O gametest_staging_owner "$RESTORE_DB"
+compose exec -T postgres psql -X -w -U "gametest_staging_admin" -d postgres \
   -v restore_db="$RESTORE_DB" <<'SQL'
 \set ON_ERROR_STOP on
 REVOKE ALL PRIVILEGES ON DATABASE :"restore_db" FROM PUBLIC;
@@ -64,7 +64,7 @@ GRANT CONNECT ON DATABASE :"restore_db"
 SQL
 
 compose exec -T postgres pg_restore --exit-on-error \
-  -U "$POSTGRES_ADMIN_USER" --dbname "$RESTORE_DB" \
+  -U "gametest_staging_admin" --dbname "$RESTORE_DB" \
   < "$BACKUP_DIR/database.dump"
 
 docker volume create "$RESTORE_FILES_VOLUME" >/dev/null
@@ -73,13 +73,13 @@ docker run --rm \
   --volume "$BACKUP_DIR:/backup:ro" \
   alpine:3.22 tar -xzf /backup/files.tar.gz -C /restore
 
-compose exec -T postgres psql -X -w -U "$POSTGRES_ADMIN_USER" -d "$RESTORE_DB" \
+compose exec -T postgres psql -X -w -U "gametest_staging_admin" -d "$RESTORE_DB" \
   < backend/scripts/postgres/staging/06_capture_acl_manifest.sql \
   > /tmp/gametest-staging-restore-acl.$$
 cmp "$BACKUP_DIR/acl-manifest.json" /tmp/gametest-staging-restore-acl.$$
 rm -f /tmp/gametest-staging-restore-acl.$$
 
-compose exec -T postgres psql -X -w -U "$POSTGRES_ADMIN_USER" -d "$RESTORE_DB" \
+compose exec -T postgres psql -X -w -U "gametest_staging_admin" -d "$RESTORE_DB" \
   < backend/scripts/postgres/staging/07_capture_data_manifest.sql \
   > /tmp/gametest-staging-restore-data.$$
 cmp "$BACKUP_DIR/data-manifest.json" /tmp/gametest-staging-restore-data.$$
