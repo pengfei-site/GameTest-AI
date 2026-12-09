@@ -40,7 +40,7 @@ chmod 600 .env.staging
 
 填入独立生成的数据库密码、JWT Secret 和 AI Secret 加密密钥。数据库连接密码中的 URL 保留字符必须进行 URL 编码。不要复用 Dev / E2E / Test 的数据库账号或密钥。
 
-数据库角色名称是 G8-04 的契约预留值。当前 Compose 不会自动创建 Owner / Migrator / Runtime 角色；在 G8-04 的只读准入和初始化脚本交付前，不得把 API / Worker 配置为 Bootstrap 超级用户，也不得运行迁移任务。
+G8-04 Staging 专用角色 / ACL SQL 已交付于 `backend/scripts/postgres/staging/`，并通过独立 PostgreSQL 16 Contract CI。它们只允许在新建且专用的 Staging 数据库卷上按运行手册执行；不得直接套用到已有数据库卷。API / Worker 绝不能使用 Bootstrap 或 DBA 超级用户身份。
 
 ## 4. Compose 基线
 
