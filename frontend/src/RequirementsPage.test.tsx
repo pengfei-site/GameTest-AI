@@ -223,6 +223,9 @@ describe("requirement document management", () => {
         .getByLabelText("当前需求文档")
         .closest(".requirement-document-context"),
     ).not.toBeNull();
+    expect(
+      screen.getByRole("region", { name: "需求文档版本与内容" }),
+    ).toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(fetchMock.mock.calls[1]?.[0]).toContain(
       `/projects/${projectId}/requirement-documents`,
