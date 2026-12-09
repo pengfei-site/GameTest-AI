@@ -8,7 +8,7 @@
 
 1. 先确认 .env.staging、Compose 项目名、数据库身份和当前 Alembic revision。
 2. 在维护窗口有序停止 API、Worker、Web 与可选 Ingress；脚本只检查，不替操作者 stop 服务。
-3. 确认没有其他 PostgreSQL client sessions。
+3. 确认 `ingress` 与 `ops` profiles 下的应用 / 迁移 / preflight / provisioning / ACL 任务均已停止，并确认 PostgreSQL 全集群没有其它 client backend。
 4. 确认应用文件卷 gametest-ai-staging-files 存在。
 5. 为备份选择仓库外、权限受控的输出目录；备份包括数据库 dump、ACL / ownership manifest、33 张业务表 row-count manifest、文件卷 tar 与文件 SHA256 manifest。若 Caddy volumes 已存在，也会一并归档。
 
