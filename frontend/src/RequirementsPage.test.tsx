@@ -48,6 +48,24 @@ const version = {
   created_at: "2026-12-01T00:00:00Z",
 };
 
+const previousVersion = {
+  ...version,
+  id: "version-00000000-0000-4000-8000-000000000000",
+  version_no: 1,
+  original_filename: "login-requirements-v1.txt",
+  extracted_text: "旧版正文：仅支持密码登录。",
+  content_sha256: "b".repeat(64),
+};
+
+const latestVersion = {
+  ...version,
+  id: "version-00000000-0000-4000-8000-000000000002",
+  version_no: 2,
+  original_filename: "login-requirements-v2.txt",
+  extracted_text: "新版正文：支持邮箱与密码登录。",
+  content_sha256: "c".repeat(64),
+};
+
 function response(data: unknown, status = 200) {
   return new Response(
     JSON.stringify({ data, meta: { request_id: "req-test" } }),
@@ -160,6 +178,28 @@ describe("requirement document management", () => {
       parser_version: "1",
       parse_metadata: { source: "web-editor" },
     });
+  });
+
+  it("previews the newest immutable version and allows reading older versions", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(response([project]))
+      .mockResolvedValueOnce(response([document]))
+      .mockResolvedValueOnce(response([latestVersion, previousVersion]));
+
+    renderPage();
+
+    expect(
+      await screen.findByText("新版正文：支持邮箱与密码登录。"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /版本 1/ }),
+    );
+
+    expect(
+      await screen.findByText("旧版正文：仅支持密码登录。"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("b".repeat(64))).toBeInTheDocument();
   });
 
   it("loads project-scoped requirement documents and their version history", async () => {
