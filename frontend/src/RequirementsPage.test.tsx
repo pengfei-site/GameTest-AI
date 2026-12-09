@@ -113,6 +113,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   useAuthStore.getState().clear();
+  vi.unstubAllGlobals();
 });
 
 describe("requirement document management", () => {
@@ -233,6 +234,154 @@ describe("requirement document management", () => {
     expect(fetchMock.mock.calls[2]?.[0]).toContain(
       `/projects/${projectId}/requirement-documents/${documentId}/versions`,
     );
+  });
+
+
+
+  it("creates an idempotent analysis task for the selected parsed version", async () => {
+    const promptId = "prompt-00000000-0000-4000-8000-000000000001";
+    const promptVersionId = "prompt-version-00000000-0000-4000-8000-000000000001";
+    const modelId = "model-00000000-0000-4000-8000-000000000001";
+    const analysisId = "analysis-00000000-0000-4000-8000-000000000001";
+    const analysis = {
+      id: analysisId,
+      document_version_id: version.id,
+      revision_no: 1,
+      is_current: true,
+      status: "queued",
+      analysis_schema_version: "1.0",
+      analysis_result: null,
+      analysis_sha256: null,
+      source_content_sha256: version.content_sha256,
+      clarification_revision: 0,
+      created_at: "2026-12-09T00:00:00Z",
+      finished_at: null,
+    };
+    let analyses: typeof analysis[] = [];
+
+    vi.stubGlobal("crypto", {
+      randomUUID: () => "analysis-idempotency-key",
+    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url.includes(`/organizations/${organizationId}/projects?`)) {
+          return response([project]);
+        }
+        if (url.endsWith(`/projects/${projectId}/requirement-documents`)) {
+          return response([document]);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/requirement-documents/${documentId}/versions`,
+          ) &&
+          init?.method !== "POST"
+        ) {
+          return response([version]);
+        }
+        if (url.endsWith(`/organizations/${organizationId}/ai/providers`)) {
+          return response([
+            { id: "provider-1", status: "active", credential_configured: true },
+          ]);
+        }
+        if (url.endsWith(`/organizations/${organizationId}/ai/models`)) {
+          return response([
+            {
+              id: modelId,
+              provider_config_id: "provider-1",
+              model_code: "test-model",
+              display_name: "测试模型",
+              is_enabled: true,
+            },
+          ]);
+        }
+        if (url.endsWith(`/organizations/${organizationId}/prompts`)) {
+          return response([
+            {
+              id: promptId,
+              code: "requirement-analysis",
+              name: "需求分析模板",
+              business_type: "requirement_analysis",
+              is_enabled: true,
+            },
+          ]);
+        }
+        if (
+          url.endsWith(
+            `/organizations/${organizationId}/prompts/${promptId}/versions`,
+          )
+        ) {
+          return response([
+            {
+              id: promptVersionId,
+              prompt_template_id: promptId,
+              version_no: 1,
+            },
+          ]);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/requirement-documents/${documentId}/analyses`,
+          )
+        ) {
+          return response(analyses);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/requirement-documents/${documentId}/versions/${version.id}/analysis-tasks`,
+          ) &&
+          init?.method === "POST"
+        ) {
+          analyses = [analysis];
+          return response(
+            {
+              analysis,
+              task: {
+                id: "task-1",
+                task_type: "requirement_analysis",
+                status: "queued",
+                business_type: "requirement_analysis",
+                business_id: analysisId,
+                created_at: analysis.created_at,
+              },
+            },
+            202,
+          );
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      });
+
+    renderPage();
+    await screen.findByText("用户可以使用邮箱登录。");
+    fireEvent.click(screen.getByRole("button", { name: "打开分析工作区" }));
+
+    expect(await screen.findByLabelText("需求分析 AI 模型")).toHaveValue(
+      modelId,
+    );
+    expect(await screen.findByLabelText("需求分析 Prompt 模板")).toHaveValue(
+      promptId,
+    );
+    expect(await screen.findByLabelText("需求分析 Prompt 版本")).toHaveValue(
+      promptVersionId,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "开始分析当前版本" }));
+    expect(await screen.findByText("分析修订 1")).toBeInTheDocument();
+
+    const createAnalysisCall = fetchMock.mock.calls.find(
+      (call) =>
+        call[1]?.method === "POST" &&
+        String(call[0]).endsWith("/analysis-tasks"),
+    );
+    expect(createAnalysisCall).toBeDefined();
+    expect(new Headers(createAnalysisCall?.[1]?.headers).get("Idempotency-Key"))
+      .toBe("analysis-idempotency-key");
+    expect(JSON.parse(String(createAnalysisCall?.[1]?.body))).toEqual({
+      model_config_id: modelId,
+      prompt_version_id: promptVersionId,
+      analysis_schema_version: "1.0",
+    });
   });
 
   it("uploads a requirement file and selects the newly created immutable version", async () => {
