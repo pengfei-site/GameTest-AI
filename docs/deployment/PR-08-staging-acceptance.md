@@ -46,7 +46,7 @@ CI 通过只证明该代码验收 HEAD 的自动化门禁通过，不证明 Stag
 - `.env.staging.example` 非 Secret 模板及部署运行手册。
 
 **仍待建设 / 验收：**
-- G8-04 Staging DB role / ACL 脚本已在独立分支实现，待 PostgreSQL 16 CI 集成验收；真实 VPS 尚未执行。
+- G8-04 Staging DB role / ACL 脚本已在独立分支实现，Staging Compose Validation #48235220968 已在 disposable PostgreSQL 16.16 中完成 preflight、角色创建、Alembic 升级至 0016、Runtime ACL、Migrator / Runtime 登录及 catalog 验证；真实 VPS 尚未执行。
 - 数据库与文件备份、隔离恢复和正式部署准入门禁。
 - 真实 VPS 网络冲突检查、部署 / 迁移 / 健康检查 / 回滚实操。
 - 真实域名、ICP备案及接入要求、DNS、ACME 证书签发 / 续期与公网浏览器验收（当前按用户决定暂挂）。
