@@ -65,6 +65,7 @@ def test_reject_empty_upload() -> None:
 
     assert error.value.status_code == 422
 
+
 def _pdf_bytes(*, pages: int = 1, encrypted: bool = False) -> bytes:
     from pypdf import PdfWriter
 
@@ -178,4 +179,3 @@ def test_reject_mismatched_docx_content_type() -> None:
         parse_requirement_file("requirements.docx", "application/pdf", b"PK\\x03\\x04")
 
     assert error.value.status_code == 415
-
