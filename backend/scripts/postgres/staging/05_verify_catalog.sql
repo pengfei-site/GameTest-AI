@@ -27,6 +27,22 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_roles
+    WHERE rolname='gametest_staging_owner' AND NOT rolcanlogin
+      AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
+      AND NOT rolreplication AND NOT rolbypassrls
+  ) THEN
+    RAISE EXCEPTION 'Owner role must be non-login and least-privilege';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname='gametest_staging_migrator' AND rolcanlogin
+      AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
+      AND NOT rolreplication AND NOT rolbypassrls AND NOT rolinherit
+  ) THEN
+    RAISE EXCEPTION 'Migrator role must be login-enabled and least-privilege';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
     WHERE rolname='gametest_staging_runtime' AND rolcanlogin
       AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
       AND NOT rolreplication AND NOT rolbypassrls
