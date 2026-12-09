@@ -27,7 +27,7 @@ and invalidate the ownership gate.
   credentials and do not run the create scripts; inventory it first.
 - Create `.env.staging` from the template and set permissions to 600.
 - Generate unique secrets. Set Migrator / Runtime passwords interactively with
-  psql `\\password`; never place them in SQL, shell history, CI logs, or chat.
+  psql `\password`; never place them in SQL, shell history, CI logs, or chat.
 - Do not connect this Compose project to Dev / E2E / Test PostgreSQL.
 - Do not use `docker compose down -v`, volume prune, DROP DATABASE, or
   destructive reset commands.
@@ -65,8 +65,8 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml exec postgr
 At the psql prompt:
 
 ```sql
-\\password gametest_staging_admin
-\\q
+\password gametest_staging_admin
+\q
 ```
 
 Open a **new** connection as the DBA and disable the original bootstrap login:
@@ -110,9 +110,9 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml exec postgr
 At the psql prompt:
 
 ```sql
-\\password gametest_staging_migrator
-\\password gametest_staging_runtime
-\\q
+\password gametest_staging_migrator
+\password gametest_staging_runtime
+\q
 ```
 
 Create the application database under the NOLOGIN Owner:
@@ -176,7 +176,7 @@ not echo it or save it to a file:
 
 ```bash
 read -rsp "Staging Runtime password: " STAGING_RUNTIME_PASSWORD
-printf '\\n'
+printf '\n'
 docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T \
   -e PGPASSWORD="$STAGING_RUNTIME_PASSWORD" postgres \
   psql -X -w -h 127.0.0.1 -U gametest_staging_runtime -d gametest_ai_staging \
