@@ -142,4 +142,4 @@ Slice 03 关闭前必须补齐：
 - AUTH-01～05、PRJ-01～04、ACL-01～02 的逐项结果和可追溯证据。
 - 未通过项、风险、修复提交和复验结果。
 
-**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 初始化、只读 preflight、ACL / catalog 脚本已实现；此前 disposable PostgreSQL 16 CI 通过，后续事务性修订与 G8-03 Local CA 堆叠同步后须重新验收。备份恢复准入仍需独立交付。真实 VPS IP 部署、Local CA 根证书信任安装与 HTTPS 浏览器验收尚未执行；公共 CA 域名 / ICP / DNS / ACME 属于第二阶段。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
+**当前阻塞项：**G8-02 Web 镜像和 G8-03 ingress 配置资产已交付并通过 CI；G8-04 Staging DB Owner / Migrator / Runtime 初始化、只读 preflight、事务化 provisioning、ACL / catalog 脚本已在 disposable PostgreSQL 16.16 CI 通过（HEAD `fc86b5d09bfa11785734676a0c1be225ce74a19a`）；备份恢复准入仍需独立交付。真实 VPS IP 部署、Local CA 根证书信任安装与 HTTPS 浏览器验收尚未执行；公共 CA 域名 / ICP / DNS / ACME 属于第二阶段。Slice 03 在真实部署与浏览器证据全部通过前保持未验收，不得将 CI 结果写成 Staging PASS。
