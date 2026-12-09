@@ -1,7 +1,8 @@
 # Staging PostgreSQL 16 role provisioning
 
 This directory provisions a **new, empty Staging PostgreSQL 16 cluster** for
-`gametest_ai_staging`. It is not a Dev / E2E / Test repair script and must not
+`gametest_ai_staging`. The same full provisioning path is exercised by the
+`Staging PostgreSQL Role and ACL Contract` GitHub Actions workflow. It is not a Dev / E2E / Test repair script and must not
 be run against an existing database volume without a separate reviewed plan.
 
 ## Fixed identities
