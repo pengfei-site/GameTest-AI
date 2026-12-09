@@ -1,16 +1,16 @@
 #!/bin/sh
 set -eu
 
-: "${PGPASSWORD:?Bootstrap database password is required}"
-: "${APP_DB_ADMIN_USER:?Bootstrap database user is required}"
+: "${PGPASSWORD:?Controlled DBA password is required}"
+: "${APP_DB_ADMIN_USER:?Controlled DBA user is required}"
 : "${APP_DB_NAME:?Target database is required}"
 : "${APP_MIGRATOR_USER:?Migrator role is required}"
 : "${APP_MIGRATOR_PASSWORD:?Migrator password is required}"
 : "${APP_RUNTIME_USER:?Runtime role is required}"
 : "${APP_RUNTIME_PASSWORD:?Runtime password is required}"
 
-[ "$APP_DB_ADMIN_USER" = "gametest_bootstrap" ] || {
-  echo "Refusing unexpected bootstrap role." >&2
+[ "$APP_DB_ADMIN_USER" = "gametest_staging_admin" ] || {
+  echo "Refusing unexpected controlled DBA role." >&2
   exit 1
 }
 
