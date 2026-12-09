@@ -69,6 +69,7 @@ jobs:
       - name: Verify Caddy issues an IP certificate from its Local CA
         run: |
           mkdir -p /tmp/caddy-local-data
+          chmod 777 /tmp/caddy-local-data
           docker run --detach --rm --name gametest-caddy-ca-smoke \
             --publish 127.0.0.1:8443:443 \
             --volume /tmp/caddy-local-data:/data \
