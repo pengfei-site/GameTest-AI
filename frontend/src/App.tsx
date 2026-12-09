@@ -127,7 +127,9 @@ function Shell() {
     <div className="frame">
       <aside className="sidebar" aria-label="主导航">
         <div className="sidebar-brand">
-          <div className="logo" aria-hidden="true">GT</div>
+          <div className="logo" aria-hidden="true">
+            GT
+          </div>
           <strong>GameTest AI</strong>
           <small>AI 驱动的智能游戏测试平台</small>
         </div>
@@ -245,20 +247,28 @@ function Home() {
         </div>
         <div className="workflow-grid">
           <Link className="workflow-card" to="/projects">
-            <span className="workflow-card-icon" aria-hidden="true">▤</span>
+            <span className="workflow-card-icon" aria-hidden="true">
+              ▤
+            </span>
             <span className="workflow-card-copy">
               <strong>项目中心</strong>
               <small>创建和管理项目，维护项目状态与基本信息。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">›</span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              ›
+            </span>
           </Link>
           <Link className="workflow-card" to="/requirements">
-            <span className="workflow-card-icon" aria-hidden="true">▧</span>
+            <span className="workflow-card-icon" aria-hidden="true">
+              ▧
+            </span>
             <span className="workflow-card-copy">
               <strong>需求中心</strong>
               <small>维护需求文档与不可覆盖的历史版本。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">›</span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              ›
+            </span>
           </Link>
         </div>
       </section>

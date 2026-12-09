@@ -788,7 +788,9 @@ body {
   color: #c3cede;
   font-size: 13px;
   font-weight: 550;
-  transition: background 160ms ease, color 160ms ease;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
 }
 .sidebar nav a:hover {
   background: rgba(255, 255, 255, 0.08);
@@ -1194,7 +1196,9 @@ body {
   border-radius: 8px;
   background: var(--surface);
   color: var(--gt-text);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
 }
 .project-panel select:focus,
 .project-form input:focus,
