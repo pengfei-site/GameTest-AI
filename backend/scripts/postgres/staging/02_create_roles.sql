@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
--- WRITE: create Dev-only roles atomically. Connect to postgres as gametest_admin.
+-- WRITE: create Staging-only roles atomically. Connect to postgres as gametest_staging_admin.
 BEGIN;
 
 DO $$
@@ -10,8 +10,8 @@ BEGIN
     RAISE EXCEPTION 'Connect to maintenance database postgres';
   END IF;
   SELECT rolsuper INTO admin_is_super FROM pg_roles WHERE rolname=session_user;
-  IF session_user <> 'gametest_admin' OR admin_is_super IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'Expected gametest_admin superuser session';
+  IF session_user <> 'gametest_staging_admin' OR admin_is_super IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Expected gametest_staging_admin superuser session';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_database WHERE datname='gametest_ai_staging') THEN
     RAISE EXCEPTION 'gametest_ai_staging already exists; refusing role provisioning';
@@ -20,14 +20,7 @@ BEGIN
     SELECT 1 FROM pg_roles
     WHERE rolname IN ('gametest_staging_owner','gametest_staging_migrator','gametest_staging_runtime')
   ) THEN
-    RAISE EXCEPTION 'A Dev role already exists; inspect manually, do not rerun';
-  END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_database d
-    JOIN pg_roles r ON r.oid=d.datdba
-    WHERE d.datname='gametest_ai_e2e' AND r.rolname='gametest_e2e_owner'
-  ) THEN
-    RAISE EXCEPTION 'E2E database owner precondition failed';
+    RAISE EXCEPTION 'A Staging role already exists; inspect manually, do not rerun';
   END IF;
 END $$;
 
