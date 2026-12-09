@@ -27,8 +27,7 @@ printf '%s\n' "$running_services" | grep -qx postgres || {
 compose exec -T postgres pg_isready -U gametest_bootstrap -d gametest_ai_staging >/dev/null || {
   echo "PostgreSQL is not accepting connections." >&2; exit 1;
 }
-other_sessions=$(compose exec -T postgres sh -ec \
-  'psql -X -w -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend' AND pid <> pg_backend_pid()"')
+other_sessions=$(compose exec -T postgres psql -X -w -U gametest_bootstrap -d gametest_ai_staging -Atc "SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend' AND pid <> pg_backend_pid()")
 [ "$other_sessions" = "0" ] || {
   echo "Refusing backup: $other_sessions other PostgreSQL client session(s) remain." >&2; exit 1;
 }
