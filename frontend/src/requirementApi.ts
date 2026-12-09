@@ -79,3 +79,110 @@ export function uploadRequirementVersion(
     { method: "POST", body },
   );
 }
+
+
+export type AIProviderConfig = {
+  id: string;
+  status: "active" | "disabled";
+  credential_configured: boolean;
+};
+
+export type AIModelConfig = {
+  id: string;
+  provider_config_id: string;
+  model_code: string;
+  display_name: string;
+  is_enabled: boolean;
+};
+
+export type PromptTemplate = {
+  id: string;
+  code: string;
+  name: string;
+  business_type: string;
+  is_enabled: boolean;
+};
+
+export type PromptVersion = {
+  id: string;
+  prompt_template_id: string;
+  version_no: number;
+};
+
+export type RequirementAnalysis = {
+  id: string;
+  document_version_id: string;
+  revision_no: number;
+  is_current: boolean;
+  status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  analysis_schema_version: string;
+  analysis_result: Record<string, unknown> | null;
+  analysis_sha256: string | null;
+  source_content_sha256: string;
+  clarification_revision: number;
+  created_at: string;
+  finished_at: string | null;
+};
+
+export type RequirementAnalysisTask = {
+  analysis: RequirementAnalysis;
+  task: {
+    id: string;
+    task_type: string;
+    status: string;
+    business_type: string;
+    business_id: string;
+    created_at: string;
+  };
+};
+
+export function listAIProviders(organizationId: string) {
+  return apiRequest<ApiEnvelope<AIProviderConfig[]>>(
+    `/organizations/${organizationId}/ai/providers`,
+  );
+}
+
+export function listAIModels(organizationId: string) {
+  return apiRequest<ApiEnvelope<AIModelConfig[]>>(
+    `/organizations/${organizationId}/ai/models`,
+  );
+}
+
+export function listPromptTemplates(organizationId: string) {
+  return apiRequest<ApiEnvelope<PromptTemplate[]>>(
+    `/organizations/${organizationId}/prompts`,
+  );
+}
+
+export function listPromptVersions(organizationId: string, promptTemplateId: string) {
+  return apiRequest<ApiEnvelope<PromptVersion[]>>(
+    `/organizations/${organizationId}/prompts/${promptTemplateId}/versions`,
+  );
+}
+
+export function listRequirementAnalyses(projectId: string, documentId: string) {
+  return apiRequest<ApiEnvelope<RequirementAnalysis[]>>(
+    `/projects/${projectId}/requirement-documents/${documentId}/analyses`,
+  );
+}
+
+export function createRequirementAnalysisTask(
+  projectId: string,
+  documentId: string,
+  versionId: string,
+  input: {
+    model_config_id: string;
+    prompt_version_id: string;
+    analysis_schema_version?: string;
+  },
+  idempotencyKey: string,
+) {
+  return apiRequest<ApiEnvelope<RequirementAnalysisTask>>(
+    `/projects/${projectId}/requirement-documents/${documentId}/versions/${versionId}/analysis-tasks`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(input),
+    },
+  );
+}
