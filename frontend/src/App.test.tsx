@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { useAuthStore } from "./authStore";
@@ -79,8 +85,12 @@ describe("application shell", () => {
     render(<App />);
     await screen.findByRole("heading", { name: /让测试工作更清晰/ });
     const navigation = screen.getByRole("navigation", { name: "工作区导航" });
-    fireEvent.click(within(navigation).getByRole("link", { name: /测试点中心/ }));
-    expect(await screen.findByRole("heading", { name: "测试点中心" })).toBeInTheDocument();
+    fireEvent.click(
+      within(navigation).getByRole("link", { name: /测试点中心/ }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "测试点中心" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("尚未选择组织")).toBeInTheDocument();
   });
 

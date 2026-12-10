@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { useAuthStore } from "./authStore";
@@ -65,15 +71,24 @@ function renderPage() {
 
 /** 为测试点工作区准备组织、项目、需求文档和分析修订的 API 响应。 */
 function setupBaseQueries() {
-  mocks.listProjects.mockResolvedValue(envelope([
-    { id: projectId, name: "移动端重构", key: "MOBILE", organization_id: organizationId },
-  ]));
-  mocks.listRequirementDocuments.mockResolvedValue(envelope([
-    { id: documentId, title: "登录需求", status: "active" },
-  ]));
-  mocks.listRequirementAnalyses.mockResolvedValue(envelope([
-    { id: analysisId, revision_no: 3, is_current: true, status: "succeeded" },
-  ]));
+  mocks.listProjects.mockResolvedValue(
+    envelope([
+      {
+        id: projectId,
+        name: "移动端重构",
+        key: "MOBILE",
+        organization_id: organizationId,
+      },
+    ]),
+  );
+  mocks.listRequirementDocuments.mockResolvedValue(
+    envelope([{ id: documentId, title: "登录需求", status: "active" }]),
+  );
+  mocks.listRequirementAnalyses.mockResolvedValue(
+    envelope([
+      { id: analysisId, revision_no: 3, is_current: true, status: "succeeded" },
+    ]),
+  );
   mocks.listTestPointGenerationBatches.mockResolvedValue(envelope([]));
   mocks.listTestPoints.mockResolvedValue(envelope([]));
   mocks.listTestPointVersions.mockResolvedValue(envelope([]));
@@ -81,7 +96,9 @@ function setupBaseQueries() {
 
 /** 选择项目、需求文档和分析修订，使页面进入指定分析的生成准入状态。 */
 async function selectAnalysis() {
-  const projectOption = await screen.findByRole("option", { name: /移动端重构/ });
+  const projectOption = await screen.findByRole("option", {
+    name: /移动端重构/,
+  });
   fireEvent.change(screen.getByRole("combobox", { name: "项目" }), {
     target: { value: projectOption.getAttribute("value") },
   });
@@ -97,10 +114,20 @@ async function selectAnalysis() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useAuthStore.getState().setIdentity(
-    { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-    [{ id: organizationId, name: "测试组织", slug: "test-org", status: "active", created_at: "2026-12-01T00:00:00Z" }],
-  );
+  useAuthStore
+    .getState()
+    .setIdentity(
+      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+      [
+        {
+          id: organizationId,
+          name: "测试组织",
+          slug: "test-org",
+          status: "active",
+          created_at: "2026-12-01T00:00:00Z",
+        },
+      ],
+    );
   setupBaseQueries();
 });
 
@@ -112,16 +139,21 @@ afterEach(() => {
 describe("TestPointsPage", () => {
   /** 未解决问题时展示服务端门禁原因，并禁止发起测试点生成。 */
   async function blocksGenerationUntilQuestionsAreResolved() {
-    mocks.getTestPointReadiness.mockResolvedValue(envelope({
-      analysis_id: analysisId,
-      can_generate_test_points: false,
-      blockers: [{
-        code: "UNRESOLVED_QUESTIONS",
-        message: "All clarification questions must be resolved before TestPoint generation",
-        question_ids: ["question-1"],
-      }],
-      clarification_revision: 7,
-    }));
+    mocks.getTestPointReadiness.mockResolvedValue(
+      envelope({
+        analysis_id: analysisId,
+        can_generate_test_points: false,
+        blockers: [
+          {
+            code: "UNRESOLVED_QUESTIONS",
+            message:
+              "All clarification questions must be resolved before TestPoint generation",
+            question_ids: ["question-1"],
+          },
+        ],
+        clarification_revision: 7,
+      }),
+    );
     renderPage();
     await selectAnalysis();
     expect(await screen.findByText("UNRESOLVED_QUESTIONS")).toBeInTheDocument();
@@ -132,44 +164,55 @@ describe("TestPointsPage", () => {
 
   /** 门禁通过时以当前聚合 revision 和安全幂等键提交生成任务。 */
   async function submitsGenerationWithRevisionAndIdempotencyKey() {
-    mocks.getTestPointReadiness.mockResolvedValue(envelope({
-      analysis_id: analysisId,
-      can_generate_test_points: true,
-      blockers: [],
-      clarification_revision: 9,
-    }));
-    mocks.createTestPointGenerationBatch.mockResolvedValue(envelope({
-      task_id: "task-1",
-      resource_type: "test_point_generation_batch",
-      resource_id: batchId,
-      status: "queued",
-      status_url: "/api/v1/ai-tasks/task-1",
-      events_url: "/api/v1/ai-tasks/task-1/events",
-    }));
-    mocks.getTestPointGenerationBatch.mockResolvedValue(envelope({
-      id: batchId,
-      project_id: projectId,
-      ai_task_id: "task-1",
-      batch_no: 1,
-      status: "queued",
-      clarification_revision: 9,
-      context_sha256: "a".repeat(64),
-      result_summary: {},
-      created_at: "2026-12-11T00:00:00Z",
-    }));
-    mocks.getProjectTask.mockResolvedValue(envelope({
-      id: "task-1",
-      status: "queued",
-      progress: { current: 0, total: 1 },
-    }));
+    mocks.getTestPointReadiness.mockResolvedValue(
+      envelope({
+        analysis_id: analysisId,
+        can_generate_test_points: true,
+        blockers: [],
+        clarification_revision: 9,
+      }),
+    );
+    mocks.createTestPointGenerationBatch.mockResolvedValue(
+      envelope({
+        task_id: "task-1",
+        resource_type: "test_point_generation_batch",
+        resource_id: batchId,
+        status: "queued",
+        status_url: "/api/v1/ai-tasks/task-1",
+        events_url: "/api/v1/ai-tasks/task-1/events",
+      }),
+    );
+    mocks.getTestPointGenerationBatch.mockResolvedValue(
+      envelope({
+        id: batchId,
+        project_id: projectId,
+        ai_task_id: "task-1",
+        batch_no: 1,
+        status: "queued",
+        clarification_revision: 9,
+        context_sha256: "a".repeat(64),
+        result_summary: {},
+        created_at: "2026-12-11T00:00:00Z",
+      }),
+    );
+    mocks.getProjectTask.mockResolvedValue(
+      envelope({
+        id: "task-1",
+        status: "queued",
+        progress: { current: 0, total: 1 },
+      }),
+    );
     renderPage();
     await selectAnalysis();
     fireEvent.click(await screen.findByRole("button", { name: "生成测试点" }));
-    await waitFor(() => expect(mocks.createTestPointGenerationBatch).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(mocks.createTestPointGenerationBatch).toHaveBeenCalledOnce(),
+    );
     const generationCall = mocks.createTestPointGenerationBatch.mock.calls[0];
     expect(generationCall).toBeDefined();
     if (!generationCall) throw new Error("生成请求未记录调用参数");
-    const [sentProjectId, sentAnalysisId, payload, idempotencyKey] = generationCall;
+    const [sentProjectId, sentAnalysisId, payload, idempotencyKey] =
+      generationCall;
     expect(sentProjectId).toBe(projectId);
     expect(sentAnalysisId).toBe(analysisId);
     expect(payload).toMatchObject({
@@ -177,10 +220,20 @@ describe("TestPointsPage", () => {
       expected_clarification_revision: 9,
       options: { include_boundary_cases: true, include_negative_cases: true },
     });
-    expect(idempotencyKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-    expect(await screen.findByText("生成任务正在执行，页面会自动刷新批次状态。")).toBeInTheDocument();
+    expect(idempotencyKey).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+    expect(
+      await screen.findByText("生成任务正在执行，页面会自动刷新批次状态。"),
+    ).toBeInTheDocument();
   }
 
-  it("blocks generation until clarification questions are resolved", blocksGenerationUntilQuestionsAreResolved);
-  it("submits generation with the current revision and a secure idempotency key", submitsGenerationWithRevisionAndIdempotencyKey);
+  it(
+    "blocks generation until clarification questions are resolved",
+    blocksGenerationUntilQuestionsAreResolved,
+  );
+  it(
+    "submits generation with the current revision and a secure idempotency key",
+    submitsGenerationWithRevisionAndIdempotencyKey,
+  );
 });
