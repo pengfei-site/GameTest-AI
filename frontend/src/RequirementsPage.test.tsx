@@ -626,7 +626,7 @@ describe("requirement document management", () => {
       await screen.findByRole("heading", { name: "分析修订 1" }),
     ).toBeInTheDocument();
     fireEvent.click(
-      screen.getAllByRole("button", { name: "查看澄清记录与操作" })[0],
+      screen.getAllByRole("button", { name: "查看澄清记录与操作" })[0]!,
     );
 
     fireEvent.change(screen.getByLabelText("确认结论"), {
@@ -650,7 +650,7 @@ describe("requirement document management", () => {
     expect(screen.getByText(/待澄清/)).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getAllByRole("button", { name: "查看澄清记录与操作" })[1],
+      screen.getAllByRole("button", { name: "查看澄清记录与操作" })[1]!,
     );
     fireEvent.change(screen.getByLabelText("确认结论"), {
       target: { value: "连续失败 5 次后独立锁定 10 分钟。" },
