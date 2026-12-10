@@ -27,7 +27,11 @@ def _database_url(database_name: str) -> str:
 
 
 async def _connect(database_name: str) -> asyncpg.Connection:
-    connection = await asyncpg.connect(_database_url(database_name))
+    connection = await asyncpg.connect(
+        BASE_URL.set(drivername="postgresql", database=database_name).render_as_string(
+            hide_password=False
+        )
+    )
     await connection.set_type_codec(
         "jsonb", schema="pg_catalog", encoder=json.dumps, decoder=json.loads, format="text"
     )
