@@ -29,7 +29,7 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
-from app.requirements.prompt_v2 import SYSTEM_PROMPT_V2
+from app.requirements.prompt_v2 import SYSTEM_PROMPT_VERSION_V2
 
 
 class RequirementAnalysisTaskExecutor:
@@ -161,15 +161,25 @@ class RequirementAnalysisTaskExecutor:
                 retryable=False,
             )
         rendered_prompt = self._render_prompt(prompt_text, requirement_text)
-        system_prompt = (
-            SYSTEM_PROMPT_V2
-            if analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION
-            else (
+        if analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
+            system_prompt = execution_snapshot.get("system_prompt_text")
+            system_prompt_version = execution_snapshot.get("system_prompt_version")
+            if (
+                not isinstance(system_prompt, str)
+                or not system_prompt.strip()
+                or system_prompt_version != SYSTEM_PROMPT_VERSION_V2
+            ):
+                raise ProviderExecutionError(
+                    "AI_PROMPT_SNAPSHOT_INVALID",
+                    "V2 system prompt snapshot is missing or unsupported",
+                    retryable=False,
+                )
+        else:
+            system_prompt = (
                 "You are a senior software requirements analyst. Return only a JSON object "
                 "with analysis_result (object) and questions (array). Each question must "
                 "include question_text and may include question_key and source_text."
             )
-        )
         messages: list[dict[str, object]] = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": rendered_prompt},
