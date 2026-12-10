@@ -472,6 +472,10 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                             "question_key": "Q-AI-01",
                             "question_text": "What happens when a refund times out?",
                             "source_text": "Refund timeout handling",
+                            "question_type": "missing_information",
+                            "related_rule_ids": ["R001"],
+                            "impact": "high",
+                            "suggested_resolution": "Define retry and final-state behavior.",
                         }
                     ],
                     "usage": {"total_tokens": 42},
@@ -500,6 +504,13 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             )
             assert len(questions) == 1
             assert questions[0]["question_key"] == "Q-AI-01"
+            assert questions[0]["question_type"] == "missing_information"
+            assert questions[0]["related_rule_ids"] == ["R001"]
+            assert questions[0]["impact"] == "high"
+            assert (
+                questions[0]["suggested_resolution"]
+                == "Define retry and final-state behavior."
+            )
             assert questions[0]["current_status"] == "pending"
 
         async with factory() as session:

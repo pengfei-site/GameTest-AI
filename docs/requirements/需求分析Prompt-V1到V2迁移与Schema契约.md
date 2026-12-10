@@ -6,7 +6,12 @@
 - 适用仓库：`pengfei-site/GameTest-AI`
 - 基线分支：`refactor/v2.0.0-architecture`
 - 实施分支：`feature/requirement-analysis-v2-contract`
+- 架构决策：[ADR-022：需求分析 Prompt V1 → V2 契约、兼容与启用策略](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)
 - V1 依据：`legacy-v1/core/requirement_analyzer.py`、`legacy-v1/core/schemas.py`
+
+## 文档职责
+
+本文是需求分析领域规格，负责字段映射、对象结构、枚举、校验和历史数据处理细节。V1/V2 的架构决策、兼容策略、跨层数据保真要求及启用门禁以 [ADR-022](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) 为准；本文件不重复定义架构决策。
 
 ## 1. 目标与边界
 
@@ -224,3 +229,16 @@ System Prompt、User Prompt、变量 Schema 和启用前置条件见 [需求分�
 5. 评估并实施问题元数据数据库迁移及 API 契约升级。
 6. 执行 V1/V2 同样本对比、后端回归和真实模型验收。
 7. 验收通过后再注册并启用 V2 Prompt Version。
+
+## Executor / ResultWriter 阶段补充约束
+
+V2 运行链路已开始按 analysis_schema_version 分流：
+
+- 1.0 继续执行现有 V1 解析和持久化兼容逻辑。
+- 2.0 必须通过 V2 Pydantic 严格模型和原文证据校验；未知版本直接拒绝。
+- V2 问题的 question_id 在当前关系模型中映射为 question_key；其余问题字段均保真持久化/读取：question_text、question_type、related_rule_ids、source_text、impact、suggested_resolution。
+- 数据库迁移 0017_requirement_question_v2 为旧记录保留兼容默认值，不批量重写历史分析 JSON。
+- 创建 V2 异步任务时，Prompt Version 的用户模板、变量 Schema 和输出 JSON Schema 必须与 V2 契约一致；否则返回契约不匹配错误。
+- ResultWriter 是第二道校验边界，不能只依赖 Executor 的模型响应校验。
+
+本阶段仍不是 V2 发布启用：V1 仍为默认版本；尚未注册/激活 V2 Prompt Version，前端 Question API 类型与只读展示已纳入本阶段；澄清事件编辑交互、真实样本对比、Backend CI、真实 PostgreSQL 迁移和真实模型验收仍是后续门禁。详细决策以 ADR-022（../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md）为准。
