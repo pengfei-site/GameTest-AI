@@ -238,7 +238,10 @@ def test_committed_json_schema_matches_pydantic_contract_structure() -> None:
 
     for definition_name, generated_definition in generated_schema["$defs"].items():
         committed_definition = committed_schema["$defs"][definition_name]
-        assert committed_definition["properties"].keys() == generated_definition["properties"].keys()
+        assert (
+            committed_definition["properties"].keys()
+            == generated_definition["properties"].keys()
+        )
         assert committed_definition["required"] == generated_definition["required"]
 
     assert (
