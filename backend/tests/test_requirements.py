@@ -1051,7 +1051,10 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 assert question["current_status"] == "pending"
 
                 v2_api_analysis = await client.post(
-                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{uploaded_data['id']}/analyses",
+                    (
+                        f"/api/v1/projects/{project_id}/requirement-documents/"
+                        f"{document_id}/versions/{uploaded_data['id']}/analyses"
+                    ),
                     headers=headers,
                     json={
                         "analysis_schema_version": "2.0",
