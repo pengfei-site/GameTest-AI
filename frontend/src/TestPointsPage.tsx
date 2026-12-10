@@ -87,6 +87,7 @@ export function TestPointsPage() {
     null,
   );
   const [profile, setProfile] = useState("default");
+  const [generationKey, setGenerationKey] = useState<string | null>(null);
   const [includeBoundary, setIncludeBoundary] = useState(true);
   const [includeNegative, setIncludeNegative] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -190,8 +191,12 @@ export function TestPointsPage() {
     }
   }, [pointQuery.data]);
 
+  useEffect(() => {
+    setGenerationKey(null);
+  }, [projectId, analysisId, profile, includeBoundary, includeNegative, readinessQuery.data?.data.clarification_revision]);
+
   const generateMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (idempotencyKey: string) => {
       const readiness = readinessQuery.data?.data;
       if (!readiness) throw new Error("尚未取得测试点生成准入状态。");
       return createTestPointGenerationBatch(
@@ -205,10 +210,11 @@ export function TestPointsPage() {
             include_negative_cases: includeNegative,
           },
         },
-        createSecureIdempotencyKey(),
+        idempotencyKey,
       );
     },
     onSuccess: async (result) => {
+      setGenerationKey(null);
       setBatchId(result.data.resource_id);
       setPointId("");
       await queryClient.invalidateQueries({
@@ -217,6 +223,7 @@ export function TestPointsPage() {
     },
     onError: async (error) => {
       if (error instanceof ApiError && error.status === 409) {
+        setGenerationKey(null);
         await queryClient.invalidateQueries({
           queryKey: ["test-point-readiness", projectId, analysisId],
         });
@@ -442,7 +449,11 @@ export function TestPointsPage() {
                     !readiness.can_generate_test_points ||
                     generateMutation.isPending
                   }
-                  onClick={() => generateMutation.mutate()}
+                  onClick={() => {
+                    const key = generationKey ?? createSecureIdempotencyKey();
+                    setGenerationKey(key);
+                    generateMutation.mutate(key);
+                  }}
                 >
                   {generateMutation.isPending ? "正在提交…" : "生成测试点"}
                 </button>
