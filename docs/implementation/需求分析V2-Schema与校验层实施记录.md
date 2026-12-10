@@ -16,13 +16,13 @@
 - [x] 原文证据片段校验器。
 - [x] Draft 2020-12 JSON Schema。
 - [x] Schema / Pydantic 结构一致性测试。
-- [x] 负向测试覆盖非法字段、引用、范围和虚构证据。
+- [x] 负向测试覆盖非法字段、引用、范围和虚构证据。\n- [x] 编写 V2 System Prompt / User Prompt 常量及变量契约（未启用）。\n- [x] 增加 Prompt 文本和输出 Schema 一致性测试。
 
 ## 变更文件
 
 - `backend/app/requirements/analysis_schema_v2.py`
 - `backend/app/requirements/schemas/requirement-analysis-v2.schema.json`
-- `backend/tests/test_requirement_analysis_v2_schema.py`
+- `backend/tests/test_requirement_analysis_v2_schema.py`\n- `backend/app/requirements/prompt_v2.py`\n- `backend/tests/test_requirement_analysis_v2_prompt.py`\n- `docs/requirements/需求分析Prompt-V2文本与变量契约.md`
 - `docs/requirements/需求分析Prompt-V1到V2迁移与Schema契约.md`
 - `docs/implementation/需求分析V2-Schema与校验层实施记录.md`
 
@@ -44,9 +44,9 @@
 - Backend CI：本次未触发。仓库 Backend CI 的 push 触发分支限定为 `refactor/v2.0.0-architecture`，pull_request 触发要求目标分支为该主线；本次按项目约定只提交工作分支，未擅自创建 PR。
 - Ruff format、Ruff、Mypy、完整 pytest：尚未获得仓库 CI 结果，不标记为通过。
 
-## 未完成范围
+## Prompt V2 资产说明\n\nV2 Prompt 文本和变量 Schema 已形成代码资产，但未接入现有 Executor，也未创建/启用数据库 Prompt Version。V1 的测试文件仅包含 Schema 示例数据，没有完整原始需求文本，不能作为质量对比样本。真实 V1/V2 对比必须等待取得保留原文的真实需求样本。\n\n## 未完成范围
 
-- V2 System Prompt / User Prompt。
+- Executor 与 ResultWriter V2 集成。
 - Executor 与 ResultWriter V2 集成。
 - RequirementQuestion 元数据持久化与 API 输出升级。
 - 真实模型同样本 V1/V2 对比。
