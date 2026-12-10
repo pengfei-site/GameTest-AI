@@ -55,7 +55,8 @@ def _arguments() -> argparse.Namespace:
         return args
     if not args.model_config_id or not args.input_file or not args.output_file:
         parser.error(
-            "--model-config-id, --input-file, and --output-file are required unless --list-models is used"
+            "--model-config-id, --input-file, and --output-file are required "
+            "unless --list-models is used"
         )
     if not args.confirm_send:
         parser.error(
