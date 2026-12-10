@@ -627,7 +627,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
         broken_v2_snapshot.pop("system_prompt_text")
         with pytest.raises(ProviderExecutionError, match="system prompt snapshot"):
             await RequirementAnalysisTaskExecutor(
-                factory, object()  # type: ignore[arg-type]
+                factory,
+                object(),  # type: ignore[arg-type]
             ).execute(
                 organization_id=organization_id,
                 execution_snapshot=broken_v2_snapshot,
