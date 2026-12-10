@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { useAuthStore } from "./authStore";
@@ -72,6 +72,15 @@ describe("application shell", () => {
       screen.getByRole("link", { name: /需求中心.*维护需求文档/ }),
     ).toHaveAttribute("href", "/requirements");
     expect(screen.getByText(/不展示虚构统计数据/)).toBeInTheDocument();
+  });
+
+  it("opens the TestPoint workspace from the business navigation", async () => {
+    window.history.pushState({}, "", "/");
+    render(<App />);
+    const navigation = screen.getByRole("navigation", { name: "工作区导航" });
+    fireEvent.click(within(navigation).getByRole("link", { name: /测试点中心/ }));
+    expect(await screen.findByRole("heading", { name: "测试点中心" })).toBeInTheDocument();
+    expect(screen.getByText("尚未选择组织")).toBeInTheDocument();
   });
 
   it("provides route fallback", async () => {
