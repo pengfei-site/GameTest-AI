@@ -21,6 +21,7 @@ BASE_URL = make_url(os.environ["DATABASE_URL"])
 REVISION_0016 = "0016_auth_refresh_sessions"
 REVISION_0017 = "0017_requirement_question_v2"
 REVISION_0018 = "0018_question_clarify_rev"
+REVISION_0018 = "0018_question_clarify_rev"
 
 
 def _database_url(database_name: str) -> str:
@@ -220,6 +221,152 @@ async def main() -> None:
             assert v2["impact"] == "high"
             assert v2["suggested_resolution"] == "Confirm the expected behavior."
             print("PASS: valid V2 metadata persisted in PostgreSQL")
+        finally:
+            await connection.close()
+
+        # Exercise migration 0018 against legacy analysis-wide event revisions.
+        connection = await _connect(database_name)
+        try:
+            analysis_id = "40000000-0000-4000-8000-000000000001"
+            question_a_id = "10000000-0000-4000-8000-000000000001"
+            question_b_id = "10000000-0000-4000-8000-000000000002"
+            await connection.execute(
+                """
+                INSERT INTO requirement_questions (
+                    id, organization_id, project_id, analysis_id,
+                    question_no, question_key, question_text, source_text,
+                    question_fingerprint
+                ) VALUES (
+                    $1, '20000000-0000-4000-8000-000000000001',
+                    '30000000-0000-4000-8000-000000000001', $2,
+                    2, 'legacy-question-2', 'Second legacy question',
+                    'Second source evidence', repeat('b', 64)
+                )
+                """,
+                question_b_id,
+                analysis_id,
+            )
+            await connection.execute(
+                """
+                CREATE TABLE requirement_analyses (
+                    id UUID PRIMARY KEY,
+                    clarification_revision INTEGER NOT NULL DEFAULT 0,
+                    CONSTRAINT ck_requirement_analyses_clarification_revision_nonnegative
+                        CHECK (clarification_revision >= 0)
+                )
+                """
+            )
+            await connection.execute(
+                "INSERT INTO requirement_analyses (id, clarification_revision) VALUES ($1, 4)",
+                analysis_id,
+            )
+            await connection.execute(
+                """
+                CREATE TABLE question_resolution_events (
+                    id UUID PRIMARY KEY,
+                    analysis_id UUID NOT NULL,
+                    question_id UUID NOT NULL,
+                    revision_no INTEGER NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL,
+                    CONSTRAINT uq_question_resolution_events_analysis_revision
+                        UNIQUE (analysis_id, revision_no)
+                )
+                """
+            )
+            await connection.execute(
+                """
+                CREATE INDEX ix_question_resolution_events_question_revision
+                    ON question_resolution_events (question_id, revision_no)
+                """
+            )
+            await connection.execute(
+                """
+                CREATE FUNCTION reject_requirement_history_mutation() RETURNS trigger
+                LANGUAGE plpgsql AS $
+                BEGIN
+                    RAISE EXCEPTION 'requirement history rows are immutable'
+                        USING ERRCODE = '55000';
+                END;
+                $
+                """
+            )
+            await connection.execute(
+                """
+                CREATE TRIGGER trg_question_resolution_events_immutable
+                BEFORE UPDATE OR DELETE ON question_resolution_events
+                FOR EACH ROW EXECUTE FUNCTION reject_requirement_history_mutation()
+                """
+            )
+            await connection.execute(
+                """
+                INSERT INTO question_resolution_events
+                    (id, analysis_id, question_id, revision_no, created_at)
+                VALUES
+                    ('50000000-0000-4000-8000-000000000001', $1, $2, 1, '2026-01-01T00:00:01Z'),
+                    ('50000000-0000-4000-8000-000000000002', $1, $3, 2, '2026-01-01T00:00:02Z'),
+                    ('50000000-0000-4000-8000-000000000003', $1, $2, 3, '2026-01-01T00:00:03Z'),
+                    ('50000000-0000-4000-8000-000000000004', $1, $3, 4, '2026-01-01T00:00:04Z')
+                """,
+                analysis_id,
+                question_a_id,
+                question_b_id,
+            )
+        finally:
+            await connection.close()
+
+        _run_alembic(database_name, "upgrade", "head")
+        connection = await _connect(database_name)
+        try:
+            revision = await connection.fetchval("SELECT version_num FROM alembic_version")
+            assert revision == REVISION_0018, revision
+            question_revisions = await connection.fetch(
+                """
+                SELECT question_id, array_agg(revision_no ORDER BY revision_no) AS revisions
+                  FROM question_resolution_events
+                 GROUP BY question_id
+                 ORDER BY question_id
+                """
+            )
+            actual_revisions = {
+                str(row["question_id"]): row["revisions"] for row in question_revisions
+            }
+            assert actual_revisions == {
+                question_a_id: [1, 2],
+                question_b_id: [1, 2],
+            }, actual_revisions
+            aggregate_epoch = await connection.fetchval(
+                "SELECT clarification_revision FROM requirement_analyses WHERE id = $1",
+                analysis_id,
+            )
+            assert aggregate_epoch == 4, aggregate_epoch
+            print(
+                "PASS: 0018 backfilled independent per-question revisions "
+                "and preserved the analysis aggregate epoch"
+            )
+            await _assert_rejected(
+                connection,
+                "UPDATE question_resolution_events SET revision_no = 9 "
+                "WHERE id = '50000000-0000-4000-8000-000000000001'",
+                asyncpg.RaiseError,
+                "mutation of migrated append-only clarification history",
+            )
+        finally:
+            await connection.close()
+
+        _run_alembic(database_name, "downgrade", REVISION_0017)
+        connection = await _connect(database_name)
+        try:
+            revision = await connection.fetchval("SELECT version_num FROM alembic_version")
+            assert revision == REVISION_0017, revision
+            global_revisions = await connection.fetch(
+                """
+                SELECT revision_no
+                  FROM question_resolution_events
+                 ORDER BY created_at, revision_no, id
+                """
+            )
+            assert [row["revision_no"] for row in global_revisions] == [1, 2, 3, 4]
+            print("PASS: 0018 downgrade restored the analysis-wide event sequence")
         finally:
             await connection.close()
 
