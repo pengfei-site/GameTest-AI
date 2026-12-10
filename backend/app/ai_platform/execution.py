@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Protocol, cast
 from uuid import UUID
 
 from sqlalchemy import select
@@ -19,7 +19,16 @@ from app.ai_platform.provider_adapters import (
     ProviderResponseError,
 )
 from app.ai_platform.secrets import SecretStore
-from app.requirements.models import RequirementAnalysis, RequirementQuestion
+from app.requirements.analysis_schema_v2 import (
+    REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
+    RequirementAnalysisV2Payload,
+    validate_requirement_analysis_v2_evidence,
+)
+from app.requirements.models import (
+    RequirementAnalysis,
+    RequirementDocumentVersion,
+    RequirementQuestion,
+)
 
 
 class RequirementAnalysisTaskExecutor:
@@ -53,25 +62,61 @@ class RequirementAnalysisTaskExecutor:
         return rendered
 
     @staticmethod
-    def _parse_completion(completion: ProviderCompletion) -> dict[str, object]:
+    def _parse_completion(
+        completion: ProviderCompletion,
+        *,
+        analysis_schema_version: str = "1.0",
+        requirement_text: str = "",
+    ) -> dict[str, object]:
         try:
             payload = json.loads(completion.content)
         except (json.JSONDecodeError, TypeError):
             raise ProviderResponseError("AI model response is not valid JSON") from None
         if not isinstance(payload, dict):
             raise ProviderResponseError("AI model response must be a JSON object")
+        if analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
+            try:
+                validated = RequirementAnalysisV2Payload.model_validate(payload)
+                validate_requirement_analysis_v2_evidence(validated, requirement_text)
+            except (ValueError, TypeError) as exc:
+                raise ProviderResponseError(
+                    f"AI model response does not match requirement analysis V2: {exc}"
+                ) from None
+            normalized_v2_questions: list[dict[str, object]] = []
+            for question in validated.questions:
+                normalized_v2_questions.append(
+                    {
+                        "question_key": question.question_id,
+                        "question_text": question.question_text,
+                        "question_type": question.question_type,
+                        "related_rule_ids": question.related_rule_ids,
+                        "source_text": question.source_text,
+                        "impact": question.impact,
+                        "suggested_resolution": question.suggested_resolution,
+                    }
+                )
+            return {
+                "analysis_result": validated.analysis_result.model_dump(mode="json"),
+                "questions": normalized_v2_questions,
+                "analysis_schema_version": REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
+                "usage": completion.usage,
+                "provider_request_id": completion.request_id,
+                "finish_reason": completion.finish_reason,
+            }
+        if analysis_schema_version != "1.0":
+            raise ProviderResponseError("Unsupported requirement analysis schema version")
         analysis_result = payload.get("analysis_result")
         questions = payload.get("questions", [])
         if not isinstance(analysis_result, dict) or not isinstance(questions, list):
             raise ProviderResponseError("AI model response does not match the analysis contract")
-        normalized_questions: list[dict[str, str]] = []
+        normalized_questions: list[dict[str, object]] = []
         for question in questions:
             if not isinstance(question, dict):
                 raise ProviderResponseError("AI model returned an invalid clarification question")
             question_text = question.get("question_text")
             if not isinstance(question_text, str) or not question_text.strip():
                 raise ProviderResponseError("AI model returned a question without question_text")
-            item = {"question_text": question_text.strip()}
+            item: dict[str, object] = {"question_text": question_text.strip()}
             question_key = question.get("question_key")
             source_text = question.get("source_text")
             if isinstance(question_key, str) and question_key.strip():
@@ -101,16 +146,42 @@ class RequirementAnalysisTaskExecutor:
                 "Task prompt or requirement content is missing",
                 retryable=False,
             )
+        analysis_schema_version = execution_snapshot.get("analysis_schema_version", "1.0")
+        if not isinstance(analysis_schema_version, str):
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Analysis schema version is invalid",
+                retryable=False,
+            )
+        if analysis_schema_version not in {"1.0", REQUIREMENT_ANALYSIS_SCHEMA_VERSION}:
+            raise ProviderExecutionError(
+                "AI_ANALYSIS_SCHEMA_UNSUPPORTED",
+                "Unsupported requirement analysis schema version",
+                retryable=False,
+            )
         rendered_prompt = self._render_prompt(prompt_text, requirement_text)
+        if analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
+            system_prompt = execution_snapshot.get("system_prompt_text")
+            system_prompt_version = execution_snapshot.get("system_prompt_version")
+            if (
+                not isinstance(system_prompt, str)
+                or not system_prompt.strip()
+                or not isinstance(system_prompt_version, str)
+                or not system_prompt_version.strip()
+            ):
+                raise ProviderExecutionError(
+                    "AI_PROMPT_SNAPSHOT_INVALID",
+                    "V2 system prompt snapshot is missing or unsupported",
+                    retryable=False,
+                )
+        else:
+            system_prompt = (
+                "You are a senior software requirements analyst. Return only a JSON object "
+                "with analysis_result (object) and questions (array). Each question must "
+                "include question_text and may include question_key and source_text."
+            )
         messages: list[dict[str, object]] = [
-            {
-                "role": "system",
-                "content": (
-                    "You are a senior software requirements analyst. Return only a JSON object "
-                    "with analysis_result (object) and questions (array). Each question must "
-                    "include question_text and may include question_key and source_text."
-                ),
-            },
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": rendered_prompt},
         ]
         async with self.session_factory() as session:
@@ -121,7 +192,11 @@ class RequirementAnalysisTaskExecutor:
                 execution_snapshot=execution_snapshot,
                 messages=messages,
             )
-        return self._parse_completion(completion)
+        return self._parse_completion(
+            completion,
+            analysis_schema_version=analysis_schema_version,
+            requirement_text=requirement_text,
+        )
 
 
 class TaskResultWriter(Protocol):
@@ -165,8 +240,50 @@ class RequirementAnalysisResultWriter:
             questions = result.get("questions", [])
             if not isinstance(analysis_result, dict) or not isinstance(questions, list):
                 raise RuntimeError("Requirement analysis result payload is invalid")
+            if analysis.analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
+                if result.get("analysis_schema_version") != REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
+                    raise RuntimeError(
+                        "Requirement analysis schema version does not match its snapshot"
+                    )
+                source_version = await session.scalar(
+                    select(RequirementDocumentVersion).where(
+                        RequirementDocumentVersion.id == analysis.document_version_id,
+                        RequirementDocumentVersion.organization_id == analysis.organization_id,
+                        RequirementDocumentVersion.project_id == analysis.project_id,
+                    )
+                )
+                if source_version is None:
+                    raise RuntimeError("Requirement analysis source version was not found")
+                try:
+                    validated_v2 = RequirementAnalysisV2Payload.model_validate(
+                        {
+                            "analysis_result": analysis_result,
+                            "questions": [
+                                {
+                                    "question_id": question.get("question_key"),
+                                    "question_text": question.get("question_text"),
+                                    "question_type": question.get("question_type"),
+                                    "related_rule_ids": question.get("related_rule_ids", []),
+                                    "source_text": question.get("source_text", ""),
+                                    "impact": question.get("impact"),
+                                    "suggested_resolution": question.get("suggested_resolution"),
+                                }
+                                for question in questions
+                                if isinstance(question, dict)
+                            ],
+                        }
+                    )
+                    validate_requirement_analysis_v2_evidence(
+                        validated_v2, source_version.extracted_text
+                    )
+                except (ValueError, TypeError) as exc:
+                    raise RuntimeError(
+                        f"Requirement analysis V2 result failed validation: {exc}"
+                    ) from exc
+            elif analysis.analysis_schema_version != "1.0":
+                raise RuntimeError("Unsupported requirement analysis schema version")
             seen_keys: set[str] = set()
-            normalized: list[tuple[int, str, str, str | None]] = []
+            normalized: list[dict[str, object]] = []
             for index, question in enumerate(questions, start=1):
                 if not isinstance(question, dict):
                     raise RuntimeError("Requirement analysis question payload is invalid")
@@ -180,13 +297,31 @@ class RequirementAnalysisResultWriter:
                     raise RuntimeError("Requirement analysis question keys are not unique")
                 seen_keys.add(key)
                 source_text = question.get("source_text")
+                question_type = question.get("question_type")
+                related_rule_ids = question.get("related_rule_ids", [])
+                impact = question.get("impact")
+                suggested_resolution = question.get("suggested_resolution")
+                if question_type is not None and not isinstance(question_type, str):
+                    raise RuntimeError("Requirement analysis question_type is invalid")
+                if not isinstance(related_rule_ids, list) or not all(
+                    isinstance(rule_id, str) for rule_id in related_rule_ids
+                ):
+                    raise RuntimeError("Requirement analysis related_rule_ids are invalid")
+                if impact is not None and not isinstance(impact, str):
+                    raise RuntimeError("Requirement analysis impact is invalid")
+                if suggested_resolution is not None and not isinstance(suggested_resolution, str):
+                    raise RuntimeError("Requirement analysis suggested_resolution is invalid")
                 normalized.append(
-                    (
-                        index,
-                        key,
-                        question_text.strip(),
-                        source_text if isinstance(source_text, str) else None,
-                    )
+                    {
+                        "question_no": index,
+                        "question_key": key,
+                        "question_text": question_text.strip(),
+                        "source_text": source_text if isinstance(source_text, str) else None,
+                        "question_type": question_type,
+                        "related_rule_ids": related_rule_ids,
+                        "impact": impact,
+                        "suggested_resolution": suggested_resolution,
+                    }
                 )
             encoded = json.dumps(
                 analysis_result, ensure_ascii=False, sort_keys=True, separators=(",", ":")
@@ -195,16 +330,24 @@ class RequirementAnalysisResultWriter:
             analysis.analysis_sha256 = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
             analysis.status = "succeeded"
             analysis.finished_at = now
-            for index, key, question_text, source_text in normalized:
+            for question in normalized:
+                question_no = question.get("question_no")
+                if not isinstance(question_no, int):
+                    raise RuntimeError("Requirement analysis question_no is invalid")
+                question_text = str(question["question_text"])
                 session.add(
                     RequirementQuestion(
                         organization_id=analysis.organization_id,
                         project_id=analysis.project_id,
                         analysis_id=analysis.id,
-                        question_no=index,
-                        question_key=key,
+                        question_no=question_no,
+                        question_key=str(question["question_key"]),
                         question_text=question_text,
-                        source_text=source_text,
+                        source_text=cast(str | None, question["source_text"]),
+                        question_type=cast(str | None, question["question_type"]),
+                        related_rule_ids=cast(list[str], question["related_rule_ids"]),
+                        impact=cast(str | None, question["impact"]),
+                        suggested_resolution=cast(str | None, question["suggested_resolution"]),
                         question_fingerprint=hashlib.sha256(
                             question_text.encode("utf-8")
                         ).hexdigest(),

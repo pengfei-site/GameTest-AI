@@ -1,0 +1,81 @@
+# ADR-022：需求分析 Prompt V1 → V2 契约、兼容与启用策略
+
+- 状态：已接受（V2 运行链路尚未启用）
+- 日期：2026-12-10
+- 适用范围：PR-04 Requirement Analysis、PR-05 AI Platform、需求分析 Prompt / Schema / Executor / ResultWriter / API
+- 关联决策：[ADR-019：PR-04 需求分析隔离与澄清并发模型](./ADR-019-PR04需求分析与澄清并发模型.md)、[ADR-020：PR-05 AI Platform 与异步任务执行边界](./ADR-020-PR05-AI平台与异步任务执行边界.md)
+- 详细规格：[V1 → V2 字段迁移与 Schema 契约](../requirements/需求分析Prompt-V1到V2迁移与Schema契约.md)、[Prompt V2 文本与变量契约](../requirements/需求分析Prompt-V2文本与变量契约.md)
+
+## 背景
+
+V1 需求分析结构来自 Legacy V1 的 RequirementAnalysis 模型与 Prompt。V2 需要提高结构化程度、原文证据可追溯性和跨字段校验能力，同时必须兼容 V2 当前已经建立的 PR-04 / PR-05 数据边界。若仅在 Prompt 文本或 Schema 文件中记录这些要求，后续 Executor、ResultWriter、数据库和 API 实现可能各自解释，造成字段丢失、版本错配或过早启用。
+
+本 ADR 冻结 V1 → V2 的架构级决策。具体字段、枚举、JSON Schema 和 Prompt 完整文本仍由关联 requirements 规格文档维护，实施状态由 implementation 记录维护。
+
+## 决策
+
+### D01：分析 Schema 版本显式隔离
+
+- RequirementAnalysis 使用既有 `analysis_schema_version` 标识结果结构版本；V1 与 V2 必须按版本选择对应的解析、校验和展示逻辑。
+- V2 Schema 版本为 `2.0`。不得将 V1 历史 JSON 原地批量改写为 V2，也不得仅因字段形状相似就将 V1 结果标记为 V2。
+- 有原始需求文本的历史记录，如需 V2 结果，应使用 V2 契约重新分析；只有 V1 结构化结果而无原文时，保留原版本，不伪造证据或自动提升确认状态。
+- V1 执行路径在 V2 完成集成和验收前保持可用。
+
+### D02：沿用现有分析结果与问题集合边界
+
+- 模型响应顶层保持 `{analysis_result, questions}`。
+- `analysis_result` 保存结构化需求分析快照；`questions` 表示本次分析独立产生的待确认问题集合。
+- V1 的 `open_questions` 迁移到独立 `questions`，不得将问题仅作为分析 JSON 内的普通字符串列表保存。
+- 本 ADR 不改变 ADR-019 定义的 analysis 隔离、澄清 revision、QuestionResolutionEvent 追加式语义及生成门禁。
+
+### D03：V2 问题元数据必须端到端保真
+
+V2 Question 至少包含以下契约字段：`question_id`、`question_text`、`question_type`、`related_rule_ids`、`source_text`、`impact`、`suggested_resolution`。
+
+- `question_id` 在持久化边界映射到现有 Question 标识字段时，必须保持稳定且可追溯。
+- Executor、ResultWriter、RequirementQuestion 持久化模型、API DTO / Response 和前端读取必须共同支持这些字段。
+- 若数据库采用 JSONB 或其他等价方式承载扩展元数据，必须明确 Schema、索引/查询需求和 API 映射，并经迁移评审。
+- 任何层都不得静默丢弃不认识的 V2 字段；不支持完整 V2 契约的运行链路必须拒绝以 V2 模式执行，而不是降级保存部分结果。
+
+### D04：Prompt、Schema 与 Analysis 版本必须一致
+
+- V2 Prompt 版本、输出 Schema 版本及 RequirementAnalysis.analysis_schema_version 必须形成可审计的一致关系。
+- Prompt Version 发布后遵循 ADR-020 的不可变版本原则；修改 Prompt 内容必须创建新 Prompt Version。
+- Prompt 的唯一权威文本分别为代码中的版本化常量及其注册时保存的精确 Prompt Version 快照；文档负责说明和引用，不维护另一份可独立漂移的运行时副本。
+- 注册数据库 Prompt Version 时，必须记录其输出 Schema 版本和变量契约元数据。
+
+### D05：V2 启用采用完整链路门禁
+
+在以下条件全部满足前，V2 仅作为候选代码与规格资产，不得注册为活动 Prompt Version，不得替换当前 V1 执行配置：
+
+1. Executor 能按 Schema 版本选择 V2 System Prompt、User Prompt 和响应解析器。
+2. Pydantic 与 Draft 2020-12 JSON Schema 校验通过，原文证据校验接入执行结果验收。
+3. ResultWriter 和 RequirementQuestion 持久化完整保存所有 V2 Question 元数据。
+4. API / 前端可读取并正确呈现新增字段；未知或不兼容版本有明确失败语义。
+5. 有保留原始需求文本和 V1 输出的真实样本，完成 V1/V2 同样本对比；不得用反向编造的原文替代。
+6. Backend CI、集成测试及真实模型执行验收通过。
+7. 启用动作经过明确的发布确认，并保留切回 V1 的配置路径。
+
+### D06：职责与文档归档边界
+
+- 本 ADR 是 V1 → V2 架构决策的权威记录，维护决策、理由、兼容性、约束及启用门禁。
+- `docs/requirements/` 维护领域规格：字段映射、对象结构、枚举、校验规则、Prompt 文本和变量契约。
+- `docs/implementation/` 维护代码交付范围、文件清单、测试证据、实施偏差和未完成事项。
+- 详细规格不得复制 ADR 全文；应链接本 ADR。ADR 不复制完整 Prompt 或 JSON Schema。
+- 本 ADR 不替代 ADR-019 的需求分析/澄清生命周期决策，也不替代 ADR-020 的 Prompt Version / AITask 执行快照与任务边界。
+
+## 后果与权衡
+
+- 显式版本隔离使 V1 历史数据和当前执行路径保持稳定，但短期需要维护版本化解析与展示逻辑。
+- Question 元数据端到端保真会增加数据库、ResultWriter、API 和前端改造范围；这是避免分析语义在持久化边界丢失的必要成本。
+- V2 启用门禁延后了 Prompt 发布，但能避免模型输出结构领先于实际存储和消费能力。
+- 将 ADR、领域规格和实施记录分层，减少重复文本和相互矛盾的文档副本。
+
+## 验收要求
+
+1. V1 与 V2 结果可依据 `analysis_schema_version` 正确解析，历史数据不被静默改写。
+2. V2 保持 `analysis_result` 与独立 `questions` 顶层结构。
+3. Question 全部扩展字段从模型响应到数据库、API 和前端均可追溯，无静默丢弃。
+4. Prompt Version、Schema 版本和 Analysis Schema 版本可审计且一致。
+5. 未满足 D05 前，V1 仍是当前执行版本，V2 不得被激活。
+6. requirements 与 implementation 文档按 D06 分工，并链接本 ADR。

@@ -476,7 +476,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                 model_config_id=model_id,
                 prompt_version_id=prompt_id,
                 idempotency_key=f"docker-worker-recovery-{suffix}",
-                analysis_schema_version="v1",
+                analysis_schema_version="1.0",
                 task_id=task_id,
             )
             task_id = task.id

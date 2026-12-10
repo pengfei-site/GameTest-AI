@@ -72,6 +72,30 @@ function Invoke-Compose([string[]]$Arguments, [string]$FailureMessage) {
     & docker @Arguments
     if ($LASTEXITCODE -ne 0) { throw $FailureMessage }
 }
+function Invoke-ComposeOutput([string[]]$Arguments, [string]$FailureMessage) {
+    # Windows PowerShell can surface Docker's native stderr as ErrorRecord objects.
+    # With the script-wide ErrorActionPreference=Stop, even harmless Compose status
+    # lines (for example "Container ... Running") can abort the command. Temporarily
+    # make native stderr non-terminating, capture both streams, and trust the process
+    # exit code to determine success or failure.
+    $previousErrorActionPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $output = @(& docker @Arguments 2>&1)
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
+
+    $outputLines = @($output | ForEach-Object { [string]$_ })
+    foreach ($line in $outputLines) { Write-Host $line }
+    $outputText = [string]::Join("`n", $outputLines)
+    if ($exitCode -ne 0) {
+        throw "$FailureMessage`n$outputText"
+    }
+    return $outputText
+}
 
 function Get-PostgresUriParts([string]$ConnectionString) {
     $match = [regex]::Match(
@@ -218,7 +242,31 @@ try {
     if (-not $healthy) { throw "Timed out waiting for PostgreSQL healthcheck." }
 
     Invoke-Compose ($composeArguments + @("--profile", "migration", "run", "--rm", "db-preflight")) "Database preflight failed; API/Worker remain stopped."
+
+    # Build the migration image before inspecting its revision graph. "docker compose run"
+    # does not build by default, so without --build it can silently run a stale Alembic image.
+    $headsArguments = $composeArguments + @("--profile", "migration", "run", "--build", "--rm", "migrate", "alembic", "heads")
+    $headsOutput = Invoke-ComposeOutput $headsArguments "Could not build the migration image or inspect its Alembic heads; API/Worker remain stopped."
+    $headMatches = [regex]::Matches($headsOutput, '(?m)^\s*(?<revision>[A-Za-z0-9_]+)\s+\(head\)\s*$' )
+    if ($headMatches.Count -ne 1) {
+        throw "Expected exactly one Alembic head in the freshly built migration image; found $($headMatches.Count). Output: $headsOutput"
+    }
+    $expectedMigrationHead = $headMatches[0].Groups["revision"].Value
+    Write-Host "Expected Alembic database revision: $expectedMigrationHead"
+
     Invoke-Compose ($composeArguments + @("--profile", "migration", "run", "--rm", "migrate")) "Alembic migration failed; API/Worker remain stopped."
+
+    # Verify the actual database revision as the DB administrator. Runtime ACL checks
+    # intentionally deny the application Runtime role access to alembic_version.
+    $versionQuery = "SELECT version_num FROM public.alembic_version;"
+    $versionArguments = $composeArguments + @("--profile", "migration", "exec", "-T", "postgres", "psql", "-X", "-w", "-U", "gametest_admin", "-d", $database, "-At", "-v", "ON_ERROR_STOP=1", "-c", $versionQuery)
+    $versionOutput = Invoke-ComposeOutput $versionArguments "Could not verify the database Alembic revision; API/Worker remain stopped."
+    $actualMigrationHead = $versionOutput.Trim()
+    if ($actualMigrationHead -ne $expectedMigrationHead) {
+        throw "Database migration verification failed: expected '$expectedMigrationHead', found '$actualMigrationHead'. API/Worker remain stopped."
+    }
+    Write-Host "ALEMBIC_DATABASE_HEAD_VERIFIED:$actualMigrationHead"
+
     Invoke-Compose ($composeArguments + @("--profile", "migration", "run", "--rm", "runtime-acl")) "Runtime ACL/catalog verification failed; API/Worker remain stopped."
 
     Invoke-Compose ($composeArguments + @("--profile", "runtime", "up", "-d", "--build", "--force-recreate", "api", "worker")) "API/Worker containers failed to start."

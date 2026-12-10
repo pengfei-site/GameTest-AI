@@ -392,6 +392,100 @@ describe("requirement document management", () => {
     });
   });
 
+  it("renders V2 clarification question metadata and evidence", async () => {
+    const analysisId = "analysis-00000000-0000-4000-8000-000000000002";
+    const analysis = {
+      id: analysisId,
+      document_version_id: version.id,
+      revision_no: 2,
+      is_current: true,
+      status: "succeeded",
+      analysis_schema_version: "2.0",
+      analysis_result: {
+        module: "登录系统",
+        summary: "支持邮箱登录。",
+      },
+      analysis_sha256: "d".repeat(64),
+      source_content_sha256: version.content_sha256,
+      clarification_revision: 0,
+      created_at: "2026-12-09T00:00:00Z",
+      finished_at: "2026-12-09T00:01:00Z",
+    };
+    const question = {
+      id: "question-00000000-0000-4000-8000-000000000001",
+      analysis_id: analysisId,
+      question_no: 1,
+      question_id: "Q001",
+      question_key: "Q001",
+      question_text: "登录失败后是否允许立即重试？",
+      source_text: "用户可以使用邮箱登录。",
+      question_type: "missing_information",
+      related_rule_ids: ["R001"],
+      impact: "high",
+      suggested_resolution: "明确重试限制和锁定策略。",
+      current_status: "pending",
+      latest_event: null,
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes(`/organizations/${organizationId}/projects?`)) {
+        return response([project]);
+      }
+      if (url.endsWith(`/projects/${projectId}/requirement-documents`)) {
+        return response([document]);
+      }
+      if (
+        url.endsWith(
+          `/projects/${projectId}/requirement-documents/${documentId}/versions`,
+        )
+      ) {
+        return response([version]);
+      }
+      if (url.endsWith(`/organizations/${organizationId}/ai/providers`)) {
+        return response([]);
+      }
+      if (url.endsWith(`/organizations/${organizationId}/ai/models`)) {
+        return response([]);
+      }
+      if (url.endsWith(`/organizations/${organizationId}/prompts`)) {
+        return response([]);
+      }
+      if (
+        url.endsWith(
+          `/projects/${projectId}/requirement-documents/${documentId}/analyses`,
+        )
+      ) {
+        return response([analysis]);
+      }
+      if (
+        url.endsWith(`/projects/${projectId}/analyses/${analysisId}/questions`)
+      ) {
+        return response([question]);
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    renderPage();
+    await screen.findByText("用户可以使用邮箱登录。");
+    fireEvent.click(screen.getByRole("button", { name: "打开分析工作区" }));
+
+    expect(
+      await screen.findByRole("heading", {
+        name: /登录失败后是否允许立即重试？/,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/类型：missing_information/)).toBeInTheDocument();
+    expect(screen.getByText(/影响：high/)).toBeInTheDocument();
+    expect(screen.getByText("关联规则：R001")).toBeInTheDocument();
+    expect(
+      screen.getByText("原文依据：用户可以使用邮箱登录。"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("建议确认方向：明确重试限制和锁定策略。"),
+    ).toBeInTheDocument();
+  });
+
   it("uploads a requirement file and selects the newly created immutable version", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
