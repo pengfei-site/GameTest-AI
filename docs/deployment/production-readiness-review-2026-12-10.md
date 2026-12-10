@@ -75,7 +75,7 @@ Frontend CI 对应 SHA 与主要后端 CI SHA 不同。Compare `033af9f3...aab4e
 | VPS + Docker Compose 部署资产 | `docker-compose.staging.yml`、`ubuntu-vps-docker-compose.md`、镜像构建 CI | 尚未在真实 Ubuntu VPS 执行部署 |
 | HTTPS ingress / Caddy Local CA | Caddy 配置和 CI 容器内 IP 证书签发通过 | 真实 VPS 网络检查、证书导出 / 客户端信任安装、真实浏览器 HTTPS 验收 |
 | PostgreSQL 生产角色与最小 ACL | PostgreSQL 16.16 disposable CI 前向 / 回滚演练通过 | 真实 Staging 空库身份核验、首次角色初始化、真实 catalog / ACL 核验 |
-| 数据库迁移 | 0001–0016 Alembic 迁移存在；空库升级和非空迁移矩阵通过 | 真实 Staging 备份后执行迁移并核验实际 revision |
+| 数据库迁移 | 0001–0017 Alembic 迁移存在；空库升级、0017 专项 PostgreSQL 升级/降级和非空迁移矩阵通过 | 真实 Staging 备份后执行迁移并核验实际 revision |
 | 备份与隔离恢复 | G8-05 脚本、校验和 CI disposable DB / volume 恢复通过 | 真实环境备份、加密异地副本、独立故障域恢复演练、RPO / RTO |
 | 文件存储 | 本地文件存储和浏览器上传验收路径存在 | 生产 S3 / MinIO 适配、恶意文件扫描、内容识别与生产对象存储恢复尚未完成 |
 | Worker / Outbox 生产运营 | Worker 恢复、Soak 和 CI 有较多证据 | G5 阶段仍未关闭；需按 PR-05 遗留清单完成边界核对，不能把通用 Worker E2E 等同于所有业务专项 Soak |
@@ -103,7 +103,7 @@ Frontend CI 对应 SHA 与主要后端 CI SHA 不同。Compare `033af9f3...aab4e
 3. **数据库只读 preflight**：确认真实目标库是否为空、当前对象 / schema / role / revision；任何与首次空库假设不符的情况都必须停止并单独审查。
 4. **备份准入**：执行真实数据库与文件卷备份，验证 SHA256、归档可读性，并按既定流程验证隔离恢复。
 5. **角色与 ACL**：按 VPS 手册创建 Owner / Migrator / Runtime；Migration 使用 Migrator + SET ROLE Owner，API / Worker 只使用 Runtime；完成 catalog 验收。
-6. **迁移**：在备份与角色门禁通过后执行 Alembic upgrade head，并确认 revision 为当前代码的 `0016_auth_refresh_sessions`。
+6. **迁移**：在备份与角色门禁通过后执行 Alembic upgrade head，并确认 revision 为当前代码的 `0017_requirement_question_v2`。
 7. **HTTPS**：首轮可按既定决策采用 VPS IP + Caddy Local CA，不要求先购买域名或处理 ICP；必须受控导出 Local CA 根证书并安装到测试客户端信任库，不能导出 root.key。
 8. **真实浏览器联合验收**：验证 HTTPS 登录、Refresh Cookie 属性、Token 失效后的 refresh / retry、logout、项目生命周期、文件上传、真实 API / PostgreSQL 访问及组织 / 项目 ACL。
 9. **运维交接**：明确备份频率、异地副本、恢复责任人、日志留存、告警、故障处理与回滚 / 向前修复流程。
