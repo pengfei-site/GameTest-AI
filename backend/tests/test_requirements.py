@@ -45,8 +45,8 @@ from app.requirements.models import (
     RequirementQuestion,
 )
 from app.requirements.prompt_v2 import (
-    SYSTEM_PROMPT_V2,
     PROMPT_VARIABLES_SCHEMA_V2,
+    SYSTEM_PROMPT_V2,
     USER_PROMPT_TEMPLATE_V2,
     prompt_output_schema_v2,
 )
