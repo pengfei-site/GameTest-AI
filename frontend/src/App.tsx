@@ -284,15 +284,20 @@ function Home() {
         </div>
         <div className="workflow-grid">
           <Link className="workflow-card" to="/test-points">
-            <span className="workflow-card-icon" aria-hidden="true">◎</span>
+            <span className="workflow-card-icon" aria-hidden="true">
+              ◎
+            </span>
             <span className="workflow-card-copy">
               <strong>测试点中心</strong>
               <small>检查需求澄清准入，生成并维护可追溯的测试点。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">›</span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              ›
+            </span>
           </Link>
           <div className="dashboard-note">
-            测试用例中心与 AI 任务中心仍在建设中；当前不展示虚构统计数据，也不会开放尚未实现的操作入口。
+            测试用例中心与 AI
+            任务中心仍在建设中；当前不展示虚构统计数据，也不会开放尚未实现的操作入口。
           </div>
         </div>
       </section>
