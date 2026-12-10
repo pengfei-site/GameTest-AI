@@ -647,7 +647,7 @@ describe("requirement document management", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "重新打开问题" }));
     expect(await screen.findByText(/修订 #3/)).toBeInTheDocument();
-    expect(screen.getByText(/待澄清/)).toBeInTheDocument();
+    expect(screen.getAllByText(/待澄清/)).toHaveLength(2);
 
     fireEvent.click(
       screen.getAllByRole("button", { name: "查看澄清记录与操作" })[1]!,
