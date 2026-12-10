@@ -397,7 +397,9 @@ export function RequirementsPage() {
   });
 
   const selectedQuestion: RequirementQuestion | undefined =
-    questionsQuery.data?.data.find((question) => question.id === selectedQuestionId);
+    questionsQuery.data?.data.find(
+      (question) => question.id === selectedQuestionId,
+    );
 
   const questionEventsQuery = useQuery({
     queryKey: [
@@ -415,8 +417,8 @@ export function RequirementsPage() {
       ),
     enabled: Boolean(
       analysisWorkspaceEnabled &&
-        selectedAnalysis?.status === "succeeded" &&
-        selectedQuestionId,
+      selectedAnalysis?.status === "succeeded" &&
+      selectedQuestionId,
     ),
   });
 
@@ -444,8 +446,7 @@ export function RequirementsPage() {
         selectedQuestion.id,
         {
           action,
-          resolution_text:
-            action === "reopened" ? null : resolutionText.trim(),
+          resolution_text: action === "reopened" ? null : resolutionText.trim(),
           comment: resolutionComment.trim() || null,
           expected_clarification_revision:
             selectedAnalysis.clarification_revision,
@@ -1161,13 +1162,17 @@ export function RequirementsPage() {
                                     <p>
                                       最近操作：{question.latest_event.action}
                                       {" · "}
-                                      {formatDate(question.latest_event.created_at)}
+                                      {formatDate(
+                                        question.latest_event.created_at,
+                                      )}
                                     </p>
                                   ) : null}
                                   <button
                                     type="button"
                                     className="secondary-button"
-                                    aria-pressed={selectedQuestionId === question.id}
+                                    aria-pressed={
+                                      selectedQuestionId === question.id
+                                    }
                                     onClick={() => {
                                       setSelectedQuestionId(question.id);
                                       setClarificationError("");
@@ -1229,13 +1234,15 @@ export function RequirementsPage() {
                                 )}
                                 {!questionEventsQuery.isPending &&
                                 !questionEventsQuery.isError &&
-                                (questionEventsQuery.data?.data.length ?? 0) === 0 ? (
+                                (questionEventsQuery.data?.data.length ?? 0) ===
+                                  0 ? (
                                   <p className="empty-state">
                                     尚无澄清事件。确认后会在此保留完整历史。
                                   </p>
                                 ) : null}
                                 <label>
-                                  {selectedQuestion.current_status === "confirmed"
+                                  {selectedQuestion.current_status ===
+                                  "confirmed"
                                     ? "修订后的确认结论"
                                     : "确认结论"}
                                   <textarea
@@ -1266,7 +1273,8 @@ export function RequirementsPage() {
                                   </p>
                                 ) : null}
                                 <div className="form-actions">
-                                  {selectedQuestion.current_status === "pending" ? (
+                                  {selectedQuestion.current_status ===
+                                  "pending" ? (
                                     <button
                                       type="button"
                                       className="primary-button"
@@ -1290,7 +1298,9 @@ export function RequirementsPage() {
                                           !resolutionText.trim()
                                         }
                                         onClick={() =>
-                                          clarificationMutation.mutate("revised")
+                                          clarificationMutation.mutate(
+                                            "revised",
+                                          )
                                         }
                                       >
                                         修订确认结论
@@ -1298,9 +1308,13 @@ export function RequirementsPage() {
                                       <button
                                         type="button"
                                         className="secondary-button"
-                                        disabled={clarificationMutation.isPending}
+                                        disabled={
+                                          clarificationMutation.isPending
+                                        }
                                         onClick={() =>
-                                          clarificationMutation.mutate("reopened")
+                                          clarificationMutation.mutate(
+                                            "reopened",
+                                          )
                                         }
                                       >
                                         重新打开问题
