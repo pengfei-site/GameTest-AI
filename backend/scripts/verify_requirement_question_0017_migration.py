@@ -7,6 +7,7 @@ table and row, then exercises the actual Alembic revision and PostgreSQL DDL.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 import uuid
@@ -26,7 +27,7 @@ def _database_url(database_name: str) -> str:
 
 
 async def _connect(database_name: str) -> asyncpg.Connection:
-    connection = await _connect(database_name)
+    connection = await asyncpg.connect(_database_url(database_name))
     await connection.set_type_codec(
         "jsonb", schema="pg_catalog", encoder=json.dumps, decoder=json.loads, format="text"
     )
