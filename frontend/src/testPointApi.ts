@@ -2,12 +2,7 @@ import { apiRequest } from "./api";
 import type { ApiEnvelope } from "./projectApi";
 
 export type TestPointGenerationStatus =
-  | "queued"
-  | "running"
-  | "succeeded"
-  | "partial"
-  | "failed"
-  | "cancelled";
+  "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
 
 export type TestPointReadiness = {
   analysis_id: string;
@@ -126,7 +121,10 @@ export function listTestPointGenerationBatches(projectId: string) {
   );
 }
 
-export function getTestPointGenerationBatch(projectId: string, batchId: string) {
+export function getTestPointGenerationBatch(
+  projectId: string,
+  batchId: string,
+) {
   return apiRequest<ApiEnvelope<TestPointGenerationBatch>>(
     `/projects/${projectId}/test-point-generation-batches/${batchId}`,
   );
