@@ -20,6 +20,7 @@ import {
   listPromptTemplates,
   listPromptVersions,
   listRequirementAnalyses,
+  listRequirementQuestions,
   createRequirementAnalysisTask,
   type RequirementDocument,
   type RequirementAnalysis,
@@ -373,6 +374,18 @@ export function RequirementsPage() {
   const selectedAnalysis: RequirementAnalysis | undefined =
     analyses.find((analysis) => analysis.id === selectedAnalysisId) ??
     analyses[0];
+
+  const questionsQuery = useQuery({
+    queryKey: [
+      "requirement-analysis-questions",
+      organizationId,
+      projectId,
+      selectedAnalysis?.id,
+    ],
+    queryFn: () => listRequirementQuestions(projectId, selectedAnalysis!.id),
+    enabled:
+      analysisWorkspaceEnabled && selectedAnalysis?.status === "succeeded",
+  });
 
   useEffect(() => {
     if (
@@ -959,6 +972,58 @@ export function RequirementsPage() {
                               2,
                             )}
                           </pre>
+                        ) : null}
+                        {selectedAnalysis.status === "succeeded" ? (
+                          <section
+                            className="requirement-analysis-questions"
+                            aria-label="需求澄清问题"
+                          >
+                            <h4>需求澄清问题</h4>
+                            {questionsQuery.isPending ? (
+                              <p role="status">正在加载澄清问题…</p>
+                            ) : null}
+                            {questionsQuery.isError ? (
+                              <p className="form-error" role="alert">
+                                {errorMessage(questionsQuery.error)}
+                              </p>
+                            ) : null}
+                            {(questionsQuery.data?.data ?? []).map((question) => (
+                              <article
+                                className="requirement-version-detail"
+                                key={question.id}
+                              >
+                                <h5>
+                                  {question.question_id} · {question.question_text}
+                                </h5>
+                                <p>
+                                  类型：{question.question_type ?? "未分类"}
+                                  {" · "}
+                                  影响：{question.impact ?? "未评估"}
+                                  {" · "}
+                                  状态：
+                                  {question.current_status === "confirmed"
+                                    ? "已确认"
+                                    : "待澄清"}
+                                </p>
+                                {question.related_rule_ids.length > 0 ? (
+                                  <p>
+                                    关联规则：{question.related_rule_ids.join("、")}
+                                  </p>
+                                ) : null}
+                                {question.source_text ? (
+                                  <p>原文依据：{question.source_text}</p>
+                                ) : null}
+                                {question.suggested_resolution ? (
+                                  <p>建议确认方向：{question.suggested_resolution}</p>
+                                ) : null}
+                              </article>
+                            ))}
+                            {!questionsQuery.isPending &&
+                            !questionsQuery.isError &&
+                            (questionsQuery.data?.data.length ?? 0) === 0 ? (
+                              <p className="empty-state">本次分析没有待澄清问题。</p>
+                            ) : null}
+                          </section>
                         ) : null}
                         {selectedAnalysis.status === "failed" ? (
                           <p className="form-error">

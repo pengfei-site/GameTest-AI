@@ -253,6 +253,19 @@ class RequirementQuestion(Base):
             "length(question_fingerprint) = 64 AND question_fingerprint !~ '[^0-9a-f]'",
             name="question_fingerprint_format",
         ),
+        CheckConstraint(
+            "question_type IS NULL OR question_type IN "
+            "('ambiguity', 'missing_information', 'conflict', 'unverifiable', 'dependency')",
+            name="question_type",
+        ),
+        CheckConstraint(
+            "impact IS NULL OR impact IN ('high', 'medium', 'low', 'unknown')",
+            name="impact",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(related_rule_ids) = 'array'",
+            name="related_rule_ids_array",
+        ),
         Index("ix_requirement_questions_analysis", "analysis_id", "question_no"),
     )
 
@@ -264,6 +277,12 @@ class RequirementQuestion(Base):
     question_key: Mapped[str] = mapped_column(String(100), nullable=False)
     question_text: Mapped[str] = mapped_column(Text, nullable=False)
     source_text: Mapped[str | None] = mapped_column(Text)
+    question_type: Mapped[str | None] = mapped_column(String(40))
+    related_rule_ids: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    impact: Mapped[str | None] = mapped_column(String(20))
+    suggested_resolution: Mapped[str | None] = mapped_column(Text)
     question_fingerprint: Mapped[str] = mapped_column(CHAR(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

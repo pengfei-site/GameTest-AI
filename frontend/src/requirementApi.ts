@@ -123,6 +123,37 @@ export type RequirementAnalysis = {
   finished_at: string | null;
 };
 
+export type RequirementQuestion = {
+  id: string;
+  analysis_id: string;
+  question_no: number;
+  question_id: string;
+  question_key: string;
+  question_text: string;
+  source_text: string | null;
+  question_type:
+    | "ambiguity"
+    | "missing_information"
+    | "conflict"
+    | "unverifiable"
+    | "dependency"
+    | null;
+  related_rule_ids: string[];
+  impact: "high" | "medium" | "low" | "unknown" | null;
+  suggested_resolution: string | null;
+  current_status: "pending" | "confirmed";
+  latest_event: Record<string, unknown> | null;
+};
+
+export function listRequirementQuestions(
+  projectId: string,
+  analysisId: string,
+) {
+  return apiRequest<ApiEnvelope<RequirementQuestion[]>>(
+    `/projects/${projectId}/analyses/${analysisId}/questions`,
+  );
+}
+
 export type RequirementAnalysisTask = {
   analysis: RequirementAnalysis;
   task: {
