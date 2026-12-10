@@ -114,3 +114,18 @@
 - DB-14 非空 PostgreSQL 迁移矩阵首轮执行到最后的 revision 断言时，确认脚本 `backend/scripts/verify_db14_migration_matrix.py` 仍将升级终点固定为 `0016_auth_refresh_sessions`。该矩阵实际执行 `alembic upgrade head`，因此现已将预期终点与注释同步到 `0017_requirement_question_v2`；历史数据有效升级、无效来源链拒绝与事务回滚断言均保留，待 CI 复验。
 
 - Backend CI 最后一项 Docker Worker 容器重启恢复 E2E 失败，根因为测试夹具仍传入已废弃的 `analysis_schema_version="v1"`，而当前契约要求 `1.0`。已将夹具修正为正式 V1 版本标识；Worker 恢复、Outbox 重放及 Attempt lease 超时断言未作修改，待 CI 复验。
+
+
+## PR-11 首轮 CI 失败修复：最终验收结果
+
+最终验收提交：`cfc3bbede5126d126fc65d102bdac956101184d6`。以下五项工作流均针对该提交完成，结论全部为 success：
+
+- Backend CI：`48482702885`。Ruff format（104 files）、Ruff、Mypy（66 source files）、Alembic 空数据库升级均通过；单元/API 测试 `199 passed, 2 skipped`；DB-14 非空 PostgreSQL 迁移矩阵通过（有效历史升级成功、无效来源链拒绝且回滚）；Docker Worker 容器重启恢复 E2E `4 passed`，并完成额外恢复验收 `1 passed`。
+- Frontend CI：`48482702874`。Lint、Typecheck、Vitest、Prettier、生产构建、Vite smoke test、真实 Chromium authentication lifecycle smoke 全部通过。
+- PostgreSQL 16.16 E2E Role Isolation Drill：`48482702868`，forward / rollback 全流程通过。
+- Staging Compose Validation：`48482702862`。Compose/Caddy 验证、镜像构建、Staging PostgreSQL roles/migrations/ACL、数据库与文件卷备份及隔离恢复、Web 容器 smoke test 全部通过。
+- Shell Script Line Endings：`48482702872`，通过。
+
+### 最终状态与边界
+
+PR #11 仍为 Draft、未合并；feature 分支相对 `refactor/v2.0.0-architecture` ahead 21 / behind 0。临时 Frontend CI push 分支过滤已恢复为仅架构主线。V1 仍为默认 Schema，V2 尚未启用；未执行生产数据库迁移、未激活 V2 Prompt Version，也未合并到架构主线。
