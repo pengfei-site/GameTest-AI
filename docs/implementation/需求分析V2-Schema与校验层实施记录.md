@@ -1,10 +1,11 @@
-# 需求分析 V2 Schema 与校验层实施记录
+# 需求分析 V2 Schema 与 Prompt 校验层实施记录
 
 - 状态：代码与文档已提交；等待 Backend CI 验证
 - 工作分支：`feature/requirement-analysis-v2-contract`
 - 基线分支：`refactor/v2.0.0-architecture`
 - Schema 版本：`2.0`
 - 设计文档：[需求分析 Prompt V1 → V2 字段迁移与 Schema 契约](../requirements/需求分析Prompt-V1到V2迁移与Schema契约.md)
+- Prompt 文档：[需求分析 Prompt V2 正式文本与变量契约](../requirements/需求分析Prompt-V2文本与变量契约.md)
 
 ## 本次交付
 
@@ -16,39 +17,51 @@
 - [x] 原文证据片段校验器。
 - [x] Draft 2020-12 JSON Schema。
 - [x] Schema / Pydantic 结构一致性测试。
-- [x] 负向测试覆盖非法字段、引用、范围和虚构证据。\n- [x] 编写 V2 System Prompt / User Prompt 常量及变量契约（未启用）。\n- [x] 增加 Prompt 文本和输出 Schema 一致性测试。
+- [x] 负向测试覆盖非法字段、引用、范围和虚构证据。
+- [x] 编写 V2 System Prompt / User Prompt 常量及变量契约（未启用）。
+- [x] 增加 Prompt 文本和输出 Schema 一致性测试。
 
 ## 变更文件
 
 - `backend/app/requirements/analysis_schema_v2.py`
 - `backend/app/requirements/schemas/requirement-analysis-v2.schema.json`
-- `backend/tests/test_requirement_analysis_v2_schema.py`\n- `backend/app/requirements/prompt_v2.py`\n- `backend/tests/test_requirement_analysis_v2_prompt.py`\n- `docs/requirements/需求分析Prompt-V2文本与变量契约.md`
+- `backend/tests/test_requirement_analysis_v2_schema.py`
+- `backend/app/requirements/prompt_v2.py`
+- `backend/tests/test_requirement_analysis_v2_prompt.py`
 - `docs/requirements/需求分析Prompt-V1到V2迁移与Schema契约.md`
+- `docs/requirements/需求分析Prompt-V2文本与变量契约.md`
 - `docs/implementation/需求分析V2-Schema与校验层实施记录.md`
 
 ## 关键实现说明
 
-1. 只新增独立 V2 契约模块，不修改 V1 文件。
-2. 不修改当前 RequirementAnalysisTaskExecutor、RequirementAnalysisResultWriter、Prompt 数据库记录或现有 API。
+1. 只新增独立 V2 契约和 Prompt 模块，不修改 V1 文件。
+2. 不修改当前 RequirementAnalysisTaskExecutor、RequirementAnalysisResultWriter、数据库 Prompt 记录或现有 API。
 3. `analysis_result` 和 `questions` 保持当前后端外层响应结构。
 4. V2 问题对象新增的分类、关联、影响和建议字段尚未接入数据库持久化；后续集成必须升级 ResultWriter 和问题元数据存储，不得丢弃。
 5. 证据校验只做归一化空白后的原文子串检查，不以语义相似度替代证据。
 6. JSON Schema 由 Pydantic 生成，再补充 range/operator 条件；上下界大小关系由 Pydantic 业务校验。
 7. JSON Schema 与 Pydantic 测试比较字段集合、必需字段及关键条件，不做完整文本字节比较，以避免 Pydantic 锁定版本变更造成无关的标题/元数据差异。
+8. V2 Prompt 常量和变量契约已经编写，但没有接入现有 Executor，也没有创建或启用数据库 Prompt Version。
 
 ## 验证记录
 
-- 已对模型规则执行隔离验证：有效 payload、额外字段、必需集合、重复编号、无效引用、数值范围、异常确认状态、虚构证据等核心场景。
+- Pydantic 模型规则已在隔离 Python 环境执行核心场景验证：有效 payload、额外字段、必需集合、重复编号、无效引用、数值范围、异常确认状态和虚构证据。
 - JSON Schema Draft 2020-12 结构检查及有效 payload 验证通过（隔离 Python 环境）。
-- GitHub Shell Script Line Endings：通过，Run <https://github.com/pengfei-site/GameTest-AI/actions/runs/48464457976>。
+- 已增加 12 个 Schema / Pydantic 契约测试和 4 个 Prompt 资产测试；尚未在仓库 Backend CI 中执行。
+- GitHub Shell Script Line Endings：通过，Run <https://github.com/pengfei-site/GameTest-AI/actions/runs/48465886069>。
 - Backend CI：本次未触发。仓库 Backend CI 的 push 触发分支限定为 `refactor/v2.0.0-architecture`，pull_request 触发要求目标分支为该主线；本次按项目约定只提交工作分支，未擅自创建 PR。
 - Ruff format、Ruff、Mypy、完整 pytest：尚未获得仓库 CI 结果，不标记为通过。
 
-## Prompt V2 资产说明\n\nV2 Prompt 文本和变量 Schema 已形成代码资产，但未接入现有 Executor，也未创建/启用数据库 Prompt Version。V1 的测试文件仅包含 Schema 示例数据，没有完整原始需求文本，不能作为质量对比样本。真实 V1/V2 对比必须等待取得保留原文的真实需求样本。\n\n## 未完成范围
+## Prompt V2 资产说明
 
-- Executor 与 ResultWriter V2 集成。
+V2 Prompt 文本和变量 Schema 已形成代码资产，但未接入现有 Executor，也未创建或启用数据库 Prompt Version。
+
+Legacy V1 的 `legacy-v1/tests/test_requirement_schema.py` 仅包含 Schema 示例数据，没有完整原始需求文本，不能作为质量对比样本。真实 V1/V2 对比必须等待取得保留原文的真实需求样本，不得根据 V1 输出反向编造原始需求。
+
+## 未完成范围
+
 - Executor 与 ResultWriter V2 集成。
 - RequirementQuestion 元数据持久化与 API 输出升级。
-- 真实模型同样本 V1/V2 对比。
+- 真实需求样本集建设和 V1/V2 同样本对比。
+- 真实模型验收。
 - 数据库 Prompt Version 注册和启用。
-
