@@ -110,3 +110,5 @@
 - Backend Ruff lint 复验确认 V2 Schema 模块存在一个未使用的 `re` 导入（F401），已移除；此前 Prompt 长行 E501 已清除。下一轮 CI 将继续验证 Mypy、Alembic 与 pytest。
 
 - Backend Mypy 首轮复验发现 `execution.py` 中 V1 问题映射的局部字典推断过窄，以及 ResultWriter 对 `question_no` 的 `object` 值直接转整数。已为 V1 局部字典声明统一值类型，并在持久化前执行整数类型校验；待 CI 复验。
+
+- DB-14 非空 PostgreSQL 迁移矩阵首轮执行到最后的 revision 断言时，确认脚本 `backend/scripts/verify_db14_migration_matrix.py` 仍将升级终点固定为 `0016_auth_refresh_sessions`。该矩阵实际执行 `alembic upgrade head`，因此现已将预期终点与注释同步到 `0017_requirement_question_v2`；历史数据有效升级、无效来源链拒绝与事务回滚断言均保留，待 CI 复验。
