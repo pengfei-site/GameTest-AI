@@ -53,6 +53,30 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
+function createSecureIdempotencyKey() {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.randomUUID) {
+    return cryptoApi.randomUUID();
+  }
+  if (!cryptoApi?.getRandomValues) {
+    throw new Error(
+      "当前环境无法生成安全的幂等请求标识，请在支持安全随机数的浏览器环境中重试。",
+    );
+  }
+
+  const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0"));
+  return [
+    hex.slice(0, 4).join(""),
+    hex.slice(4, 6).join(""),
+    hex.slice(6, 8).join(""),
+    hex.slice(8, 10).join(""),
+    hex.slice(10, 16).join(""),
+  ].join("-");
+}
+
 function RequirementStatus({
   status,
 }: {
@@ -318,11 +342,6 @@ export function RequirementsPage() {
       if (!selectedVersion || !modelConfigId || !promptVersionId) {
         throw new Error("请先选择可用的 AI 模型和需求分析 Prompt 版本。");
       }
-      if (!globalThis.crypto?.randomUUID) {
-        throw new Error(
-          "当前浏览器不支持安全的幂等请求标识，请升级浏览器后重试。",
-        );
-      }
       return createRequirementAnalysisTask(
         projectId,
         documentId,
@@ -332,7 +351,7 @@ export function RequirementsPage() {
           prompt_version_id: promptVersionId,
           analysis_schema_version: "1.0",
         },
-        globalThis.crypto.randomUUID(),
+        createSecureIdempotencyKey(),
       );
     },
     onSuccess: async (response) => {
