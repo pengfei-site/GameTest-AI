@@ -41,6 +41,23 @@ class RequirementService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    async def _lock_analysis_version(self, version_id: UUID) -> None:
+        # Requirement document versions are immutable for Runtime: its ACL grants
+        # SELECT/INSERT only. Serialize analysis revision allocation through a
+        # transaction-scoped advisory lock instead of SELECT ... FOR UPDATE.
+        # hashtext collisions can only add serialization; they cannot weaken
+        # isolation or permit cross-version writes.
+        await self.session.execute(
+            text(
+                "SELECT pg_advisory_xact_lock("
+                "hashtext(:lock_namespace), hashtext(:version_id))"
+            ),
+            {
+                "lock_namespace": "gametest.requirement-analysis-version",
+                "version_id": str(version_id),
+            },
+        )
+
     async def _project(self, organization_id: UUID, project_id: UUID) -> Project:
         result = await self.session.execute(
             select(Project).where(
@@ -221,6 +238,7 @@ class RequirementService:
         analysis_schema_version: str,
     ) -> RequirementAnalysis:
         await self._project(organization_id, project_id)
+        await self._lock_analysis_version(version_id)
         version_result = await self.session.execute(
             select(RequirementDocumentVersion)
             .where(
@@ -230,7 +248,6 @@ class RequirementService:
                 RequirementDocumentVersion.project_id == project_id,
                 RequirementDocumentVersion.parse_status == "succeeded",
             )
-            .with_for_update()
         )
         version = version_result.scalar_one_or_none()
         if version is None:
@@ -339,6 +356,7 @@ class RequirementService:
                 )
             return analysis, existing
 
+        await self._lock_analysis_version(version_id)
         version_result = await self.session.execute(
             select(RequirementDocumentVersion)
             .where(
@@ -348,7 +366,6 @@ class RequirementService:
                 RequirementDocumentVersion.project_id == project_id,
                 RequirementDocumentVersion.parse_status == "succeeded",
             )
-            .with_for_update()
         )
         version = version_result.scalar_one_or_none()
         if version is None:
