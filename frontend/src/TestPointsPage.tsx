@@ -83,7 +83,9 @@ export function TestPointsPage() {
   const [analysisId, setAnalysisId] = useState("");
   const [batchId, setBatchId] = useState("");
   const [pointId, setPointId] = useState("");
-  const [selectedVersionNo, setSelectedVersionNo] = useState<number | null>(null);
+  const [selectedVersionNo, setSelectedVersionNo] = useState<number | null>(
+    null,
+  );
   const [profile, setProfile] = useState("default");
   const [includeBoundary, setIncludeBoundary] = useState(true);
   const [includeNegative, setIncludeNegative] = useState(true);
@@ -289,7 +291,9 @@ export function TestPointsPage() {
   const points = pointsQuery.data?.data ?? [];
   const point = pointQuery.data?.data;
   const versions = versionsQuery.data?.data ?? [];
-  const selectedVersion = versions.find((item) => item.version_no === selectedVersionNo);
+  const selectedVersion = versions.find(
+    (item) => item.version_no === selectedVersionNo,
+  );
 
   return (
     <section className="projects-page test-points-page">
@@ -697,22 +701,38 @@ export function TestPointsPage() {
                                 <button
                                   type="button"
                                   key={version.id}
-                                  className={selectedVersionNo === version.version_no ? "test-point-version-row selected" : "test-point-version-row"}
-                                  aria-pressed={selectedVersionNo === version.version_no}
-                                  onClick={() => setSelectedVersionNo(version.version_no)}
+                                  className={
+                                    selectedVersionNo === version.version_no
+                                      ? "test-point-version-row selected"
+                                      : "test-point-version-row"
+                                  }
+                                  aria-pressed={
+                                    selectedVersionNo === version.version_no
+                                  }
+                                  onClick={() =>
+                                    setSelectedVersionNo(version.version_no)
+                                  }
                                 >
                                   <strong>V{version.version_no}</strong>
-                                  <span>{statusLabel(version.change_source)}</span>
+                                  <span>
+                                    {statusLabel(version.change_source)}
+                                  </span>
                                   <small>
                                     {version.change_summary || "无修订说明"} ·{" "}
                                     {formatDate(version.created_at)}
                                   </small>
-                                  <small>SHA-256：{version.content_sha256}</small>
+                                  <small>
+                                    SHA-256：{version.content_sha256}
+                                  </small>
                                 </button>
                               ))}
                               {selectedVersion ? (
                                 <pre className="test-point-version-content">
-                                  {JSON.stringify(selectedVersion.content, null, 2)}
+                                  {JSON.stringify(
+                                    selectedVersion.content,
+                                    null,
+                                    2,
+                                  )}
                                 </pre>
                               ) : null}
                             </div>
