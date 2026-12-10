@@ -1,0 +1,222 @@
+# 需求分析 Prompt V1 → V2 字段迁移与 Schema 契约
+
+- 文档状态：V2 契约实施稿（Schema 版本冻结候选）
+- Schema 版本：`2.0`
+- JSON Schema：Draft 2020-12
+- 适用仓库：`pengfei-site/GameTest-AI`
+- 基线分支：`refactor/v2.0.0-architecture`
+- 实施分支：`feature/requirement-analysis-v2-contract`
+- V1 依据：`legacy-v1/core/requirement_analyzer.py`、`legacy-v1/core/schemas.py`
+
+## 1. 目标与边界
+
+V1 的核心原则继续有效：原始需求是业务事实来源；禁止把经验推测写成已确认规则；明确规则标记 `confirmed`；歧义或缺失信息标记 `needs_confirmation`；保留原文证据；数值约束不得擅自改写。
+
+V2 将需求分析结果升级为可追溯、可校验、可供测试设计消费的结构化契约。本次实施只交付：
+1. V1 → V2 字段迁移规范；
+2. Pydantic V2 数据模型与跨字段校验；
+3. Draft 2020-12 JSON Schema；
+4. 证据片段校验器；
+5. 自动化契约测试与本文件。
+
+本次不修改 V1，不替换现有 AI 执行器，不修改数据库 Prompt，不创建数据库迁移，也不启用 V2 运行链路。
+
+## 2. 与现有 V2 后端执行契约的对齐
+
+当前 `RequirementAnalysisTaskExecutor` 的模型响应外层结构为：
+- `analysis_result`：结构化分析对象，写入 `requirement_analyses.analysis_result`；
+- `questions`：独立问题数组，写入 `requirement_questions`。
+
+因此 V2 沿用这一外层 envelope，而不是把问题全部塞入 `analysis_result`。这保持 PR-04 的分析快照与问题实体边界，不改变 API 和数据库行为。
+
+`analysis_schema_version` 已存在于分析记录中；V2 使用值 `2.0`。当前执行器和 ResultWriter 仍按现有问题字段读取/持久化，本次不把 V2 问题元数据接入运行时。后续 Prompt/执行链路集成必须同步升级解析器、ResultWriter 和问题元数据持久化，不能静默丢弃 `question_type`、`related_rule_ids`、`impact`、`suggested_resolution`。
+
+## 3. V1 → V2 顶层字段迁移表
+
+| V1 字段 | V1 类型 | V2 位置 | V2 类型 | 策略 |
+|---|---|---|---|---|
+| `module` | string | `analysis_result.module` | string | 保留 |
+| `summary` | string | `analysis_result.summary` | string | 保留 |
+| `business_rules` | object[] | `analysis_result.business_rules` | object[] | 保留并维持证据/状态 |
+| `preconditions` | string[] | `analysis_result.preconditions` | object[] | 结构化 |
+| `states` | string[] | `analysis_result.states` | object[] | 结构化 |
+| `numeric_constraints` | object[] | `analysis_result.numeric_constraints` | object[] | 增加编号、运算符和范围 |
+| `exception_cases` | string[] | `analysis_result.exception_cases` | object[] | 结构化 |
+| `open_questions` | string[] | `questions` | object[] | 映射至现有独立问题集合 |
+| 不存在 | — | `analysis_result.non_functional_requirements` | object[] | 新增 |
+| 不存在 | — | `analysis_result.analysis_warnings` | object[] | 新增 |
+| 不存在 | — | 顶层 `questions` | object[] | V2 问题对象 |
+
+## 4. 对象字段迁移表
+
+### 4.1 BusinessRule
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `rule_id` | string | `R001` 起，单次分析内唯一 |
+| `rule_text` | string | 非空规则描述 |
+| `source_text` | string | 必须来自原始需求 |
+| `status` | enum | `confirmed` / `needs_confirmation` |
+
+V1 字段全部保留；编号格式规范化为至少三位数字。
+
+### 4.2 Precondition
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `condition_id` | string | `PC001` 起 |
+| `description` | string | 非空前置条件 |
+| `source_text` | string | 原始需求证据 |
+| `status` | enum | 统一确认状态 |
+
+### 4.3 State
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `state_id` | string | `S001` 起 |
+| `state_name` | string | 非空状态名称 |
+| `description` | string | 状态含义 |
+| `source_text` | string | 原始需求证据 |
+| `status` | enum | 统一确认状态 |
+
+### 4.4 NumericConstraint
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `constraint_id` | string | `NC001` 起 |
+| `name` | string | 约束名称 |
+| `value` | string / number / range object | 保留原始表达；范围使用对象 |
+| `unit` | string | 无单位使用空字符串 |
+| `operator` | enum | 比较关系；无法判断时为 `unknown` |
+| `description` | string | 说明 |
+| `source_text` | string | 原始需求证据 |
+
+运算符：`equal`、`not_equal`、`greater_than`、`greater_than_or_equal`、`less_than`、`less_than_or_equal`、`range`、`unknown`。
+
+当 operator 为 `range` 时，value 必须为：
+```json
+{
+  "min": 10,
+  "max": 20,
+  "min_inclusive": true,
+  "max_inclusive": false
+}
+```
+范围上下界必须为数字，且 min 不得大于 max。非 range 运算符不得使用范围对象。边界是否包含必须显式表达。
+
+### 4.5 ExceptionCase
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `exception_id` | string | `E001` 起 |
+| `description` | string | 非空异常描述 |
+| `trigger_condition` | string | 触发条件；未明确时可为空 |
+| `expected_behavior` | string | 预期行为；未明确时可为空 |
+| `source_text` | string | 原始需求证据 |
+| `status` | enum | 统一确认状态 |
+
+若 status 为 `confirmed`，trigger_condition 与 expected_behavior 都必须非空。未明确的异常处理不能被补写成已确认行为。
+
+### 4.6 Question（独立问题集合）
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `question_id` | string | `Q001` 起 |
+| `question_text` | string | 非空问题 |
+| `question_type` | enum | ambiguity / missing_information / conflict / unverifiable / dependency |
+| `related_rule_ids` | string[] | 只能引用本次分析中存在的 R 编号 |
+| `source_text` | string | 引发疑问的原文；没有直接原文时为空字符串 |
+| `impact` | enum | high / medium / low / unknown |
+| `suggested_resolution` | string | 建议确认方向；没有建议时为空字符串 |
+
+问题继续由现有 `requirement_questions` 独立持久化。当前表仅存 question_key、question_text、source_text；V2 扩展字段的持久化属于后续集成范围。集成时将 question_id 映射为 question_key，并通过数据库迁移增加需要持久化的元数据字段或采用经评审的等价存储方案。
+
+### 4.7 NonFunctionalRequirement
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `requirement_id` | string | `NFR001` 起 |
+| `category` | enum | performance / security / stability / compatibility / usability / scalability / data_consistency / other |
+| `description` | string | 非空描述 |
+| `acceptance_criteria` | string | 原文明确给出时填写；缺失时为空字符串 |
+| `source_text` | string | 原始需求证据 |
+| `status` | enum | 统一确认状态 |
+
+不得因为某类非功能需求常见，就自动补充性能、安全或兼容性要求。
+
+### 4.8 AnalysisWarning
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `warning_id` | string | `W001` 起 |
+| `category` | enum | contradiction / insufficient_evidence / unsupported_assumption / incomplete_rule / other |
+| `description` | string | 非空风险说明 |
+| `related_ids` | string[] | 引用本次输出中存在的对象编号 |
+| `source_text` | string | 相关原文；没有直接原文时为空字符串 |
+| `severity` | enum | high / medium / low |
+
+`questions` 用于向需求责任人提问；`analysis_warnings` 用于标记分析产物的质量风险。二者不可混用。
+
+## 5. 通用数据规则
+
+1. 所有模型禁止额外字段（`extra=forbid`），并启用严格类型校验。
+2. 所有集合字段必须显式出现；没有数据时返回空数组，不省略字段或返回 null。
+3. 同类对象编号在单次分析中唯一。
+4. 所有业务事实对象都必须带非空 source_text。
+5. 问题和警告的 source_text 可以为空字符串，但不得伪造引用。
+6. confirmed 表示原始需求明确支持；逻辑推导、经验推测、缺少依据的内容只能 needs_confirmation 或形成 question/warning。
+7. `related_rule_ids` 必须指向本次输出中真实存在的业务规则；warning.related_ids 必须指向本次输出中存在的对象。
+8. 数值范围上下界由 Pydantic 校验顺序；JSON Schema 负责描述结构和 operator/value 组合。
+9. 原始需求文本作为证据校验输入，不进入模型输出 JSON。
+
+## 6. 证据校验
+
+`validate_requirement_analysis_v2_evidence(payload, requirement_text)` 对所有事实对象的 source_text 执行原文包含校验。比较前仅将连续空白折叠为一个空格，以容忍换行和缩进差异；不改写证据内容、不做语义相似度匹配。
+
+因此：
+- 引用不存在于原始需求中的句子会失败；
+- 不能通过 Pydantic 字段类型校验来证明业务事实真实；
+- 证据校验不能替代人工确认，也不能证明 AI 没有遗漏需求。
+
+## 7. V1 历史数据迁移
+
+| 历史数据情况 | 处理策略 |
+|---|---|
+| V1 结果 + 原始需求文本仍在 | 使用 V2 Prompt 对原文重新分析；V1 仅作为对照 |
+| 仅有 V1 结构化结果，无原文 | 保留 V1 Schema 和版本标识，不伪造 source_text |
+| V1 字符串数组有原文可追溯 | 可以作为迁移参考，但正式 V2 结果仍应通过 V2 分析及证据校验 |
+| V1 结果缺少依据 | 不得自动提升为 confirmed |
+| 历史 V1 分析需要展示 | 按 analysis_schema_version 选择对应版本解析 |
+
+禁止对所有历史 JSON 执行无差别字段改写。数据库已有 `analysis_schema_version`，用于区分不同契约版本。
+
+## 8. 版本与兼容性
+
+- 当前 V1 执行链路保持不变。
+- V2 契约版本为 `2.0`，记录在 RequirementAnalysis.analysis_schema_version。
+- V2 不修改 PR-04 文档版本、澄清 revision、追加式事件和问题隔离语义。
+- V2 Prompt 激活前，必须同步升级 Executor 的响应解析、ResultWriter、问题元数据持久化和前端/API 读取。
+- V2 Schema 与 Pydantic 模型必须通过测试保证一致；JSON Schema 由模型生成并添加跨字段条件约束。
+
+## 9. 验收标准
+
+- [ ] V2 payload 严格通过 Pydantic 校验。
+- [ ] 顶层和嵌套对象均拒绝额外字段。
+- [ ] 必需集合字段缺失时失败；空数组合法。
+- [ ] 编号格式、集合内唯一性和引用完整性通过测试。
+- [ ] range 运算符与范围对象一致，min <= max。
+- [ ] confirmed 异常必须有触发条件和预期行为。
+- [ ] 原文证据校验拒绝虚构 source_text。
+- [ ] 提交的 JSON Schema 与 Pydantic 导出结果一致。
+- [ ] 现有 V1 执行、PR-04 API 和数据库行为不受影响。
+- [ ] 后续 V2 执行链路集成补齐问题元数据持久化和端到端回归。
+
+## 10. 后续实施顺序
+
+1. 完成本契约和 Pydantic 校验层。
+2. 在真实游戏需求样本上验证 V2 结构的可表达性。
+3. 编写 V2 System Prompt / User Prompt。
+4. 升级 Executor 和 ResultWriter，确保 questions 扩展字段不丢失。
+5. 评估并实施问题元数据数据库迁移及 API 契约升级。
+6. 执行 V1/V2 同样本对比、后端回归和真实模型验收。
+7. 验收通过后再注册并启用 V2 Prompt Version。
