@@ -1,91 +1,82 @@
-# 需求分析 V2 Schema 与 Prompt 校验层实施记录
+# 需求分析 V2 Schema 与运行链路实施记录
 
-- 状态：代码与文档已提交；等待 Backend CI 验证
+- 当前状态：V2 运行链路已提交工作分支；G1 数据库迁移静态审查完成，等待真实 PostgreSQL 升级/降级验收
 - 工作分支：`feature/requirement-analysis-v2-contract`
 - 基线分支：`refactor/v2.0.0-architecture`
-- Schema 版本：`2.0`
+- 当前生产默认 Schema：`1.0`
+- V2 候选 Schema：`2.0`（未启用）
+- 最新已知实现提交：`8ebdcabb34158ae60898356c7290a116d666f866`
 - 设计文档：[需求分析 Prompt V1 → V2 字段迁移与 Schema 契约](../requirements/需求分析Prompt-V1到V2迁移与Schema契约.md)
 - 架构决策：[ADR-022：需求分析 Prompt V1 → V2 契约、兼容与启用策略](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)
 - Prompt 文档：[需求分析 Prompt V2 正式文本与变量契约](../requirements/需求分析Prompt-V2文本与变量契约.md)
 
 ## 文档职责与决策依据
 
-本文件记录实现范围、文件清单、验证证据和未完成事项；架构级兼容策略、Question 元数据保真要求及 V2 启用门禁以 [ADR-022](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) 为准。字段和 Prompt 细节分别由 requirements 下两份规格维护，避免在实施记录中复制规格正文。
+本文件记录实现范围、文件清单、验证证据和未完成事项；架构级兼容策略、Question 元数据保真要求及 V2 启用门禁以 ADR-022 为准。字段和 Prompt 细节分别由 requirements 下两份规格维护。
 
-## 本次交付
+## 已完成实现
+
+### V2 Schema 与 Prompt 资产
 
 - [x] V1 → V2 字段迁移对照表。
-- [x] V2 Pydantic 严格模型。
-- [x] 顶层问题集合与现有 PR-04 数据边界对齐。
+- [x] V2 Pydantic 严格模型和 Draft 2020-12 JSON Schema。
 - [x] 数值范围与 operator 一致性校验。
 - [x] 编号唯一性、问题规则引用、警告对象引用校验。
 - [x] 原文证据片段校验器。
-- [x] Draft 2020-12 JSON Schema。
-- [x] Schema / Pydantic 结构一致性测试。
-- [x] 负向测试覆盖非法字段、引用、范围和虚构证据。
-- [x] 编写 V2 System Prompt / User Prompt 常量及变量契约（未启用）。
-- [x] 增加 Prompt 文本和输出 Schema 一致性测试。
+- [x] Schema / Pydantic 结构一致性测试及非法字段、引用、范围、虚构证据等负向测试。
+- [x] V2 System Prompt / User Prompt 常量、变量契约及 Prompt 资产测试。
 
-## 变更文件
+### Executor、ResultWriter 与 Question 元数据保真
 
-- `backend/app/requirements/analysis_schema_v2.py`
-- `backend/app/requirements/schemas/requirement-analysis-v2.schema.json`
-- `backend/tests/test_requirement_analysis_v2_schema.py`
-- `backend/app/requirements/prompt_v2.py`
-- `backend/tests/test_requirement_analysis_v2_prompt.py`
-- `docs/requirements/需求分析Prompt-V1到V2迁移与Schema契约.md`
-- `docs/requirements/需求分析Prompt-V2文本与变量契约.md`
-- `docs/implementation/需求分析V2-Schema与校验层实施记录.md`
+- [x] RequirementAnalysisTaskExecutor 根据冻结执行快照中的 `analysis_schema_version` 分流；`1.0` 保持 V1 解析行为，`2.0` 使用 V2 Prompt、严格 Schema 校验和原文证据校验；未知版本拒绝执行。
+- [x] V2 的 `question_id` 映射到现有业务字段 `question_key`，并保留 `question_type`、`related_rule_ids`、`source_text`、`impact`、`suggested_resolution`。
+- [x] ResultWriter 在持久化边界再次校验 V2 Schema、问题结构和原文证据，并写入全部问题元数据。
+- [x] RequirementQuestion ORM、RequirementService、Requirements API 与前端只读展示已扩展对应字段。
+- [x] 新增 Alembic revision `0017_requirement_question_v2`，为历史问题记录增加兼容字段。
+- [x] 新增 Executor 映射/证据拒绝测试、ResultWriter 元数据持久化测试和前端展示测试。
 
-## 关键实现说明
+## G1：数据库迁移静态审查
 
-1. 只新增独立 V2 契约和 Prompt 模块，不修改 V1 文件。
-2. 不修改当前 RequirementAnalysisTaskExecutor、RequirementAnalysisResultWriter、数据库 Prompt 记录或现有 API。
-3. `analysis_result` 和 `questions` 保持当前后端外层响应结构。
-4. V2 问题对象新增的分类、关联、影响和建议字段尚未接入数据库持久化；后续集成必须升级 ResultWriter 和问题元数据存储，不得丢弃。
-5. 证据校验只做归一化空白后的原文子串检查，不以语义相似度替代证据。
-6. JSON Schema 由 Pydantic 生成，再补充 range/operator 条件；上下界大小关系由 Pydantic 业务校验。
-7. JSON Schema 与 Pydantic 测试比较字段集合、必需字段及关键条件，不做完整文本字节比较，以避免 Pydantic 锁定版本变更造成无关的标题/元数据差异。
-8. V2 Prompt 常量和变量契约已经编写，但没有接入现有 Executor，也没有创建或启用数据库 Prompt Version。
+审查对象：`backend/alembic/versions/0017_requirement_question_v2_metadata.py`、`0016_auth_refresh_sessions.py`、`0015_project_restore_state.py`、`RequirementQuestion` ORM 模型、`Base.metadata` 命名约定及 Backend 测试目录。
 
-## 验证记录
+### 静态审查结果
 
-- Pydantic 模型规则已在隔离 Python 环境执行核心场景验证：有效 payload、额外字段、必需集合、重复编号、无效引用、数值范围、异常确认状态和虚构证据。
-- JSON Schema Draft 2020-12 结构检查及有效 payload 验证通过（隔离 Python 环境）。
-- 已增加 12 个 Schema / Pydantic 契约测试和 4 个 Prompt 资产测试；尚未在仓库 Backend CI 中执行。
-- GitHub Shell Script Line Endings：通过，Run <https://github.com/pengfei-site/GameTest-AI/actions/runs/48465886069>。
-- Backend CI：本次未触发。仓库 Backend CI 的 push 触发分支限定为 `refactor/v2.0.0-architecture`，pull_request 触发要求目标分支为该主线；本次按项目约定只提交工作分支，未擅自创建 PR。
-- Ruff format、Ruff、Mypy、完整 pytest：尚未获得仓库 CI 结果，不标记为通过。
+- [x] **迁移链关系**：`0017_requirement_question_v2` 的 `down_revision` 指向 `0016_auth_refresh_sessions`；`0016` 指向 `0015_project_restore_state`；`0015` 指向 `0014_test_cases`。静态文件检查未发现该链新增分支或第二个 head 的迹象；仍需在本地执行 Alembic history/heads 命令确认完整图。
+- [x] **字段映射**：新增 `question_type`（VARCHAR(40), nullable）、`related_rule_ids`（JSONB, NOT NULL, 默认空数组）、`impact`（VARCHAR(20), nullable）、`suggested_resolution`（TEXT, nullable），与 ORM 列定义一致。
+- [x] **历史数据兼容**：三个描述性元数据列允许 NULL；`related_rule_ids` 添加时提供 `'[]'::jsonb` server default，使既有记录可获得空数组，不要求伪造分类、影响或建议值。
+- [x] **约束命名**：ORM 的 `Base.metadata` 使用 `ck_%(table_name)s_%(constraint_name)s` 命名规则；0017 显式创建的三个 CHECK constraint 名称与 ORM 最终名称一致。
+- [x] **约束语义**：分类和影响值域与 ORM 一致；JSONB 列要求顶层类型为 array。数组元素的字符串类型由 V2 Pydantic 契约校验，数据库约束本身不逐项校验数组元素类型。
+- [x] **降级顺序**：先删除 CHECK constraints，再删除列；静态顺序正确。
+- [ ] **Alembic 实际图验证**：尚未执行 `alembic history` / `alembic heads`。
+- [ ] **PostgreSQL 升级/降级验证**：尚未在隔离 PostgreSQL 测试库执行。
+- [ ] **迁移专属测试**：当前 Backend 测试目录未发现专门覆盖 revision 0017 升级、降级及历史行默认值的迁移测试；需要在后续数据库验收阶段补齐。
+- [ ] **降级数据影响确认**：降级会删除四个新列，因此一旦产生 V2 问题元数据，执行 downgrade 将永久丢弃这些元数据。该行为是当前迁移的结构性回滚结果，生产环境不得把 downgrade 当作无损回滚。
 
-## Prompt V2 资产说明
+### G1 结论
 
-V2 Prompt 文本和变量 Schema 已形成代码资产，但未接入现有 Executor，也未创建或启用数据库 Prompt Version。
+<PRIVATE_PERSON>审查未发现 0017 的字段定义、历史数据默认值、约束命名或降级操作顺序存在静态阻断问题。G1 仅表示静态代码审查通过，不代表 PostgreSQL 执行通过；在完成隔离数据库升级、数据兼容断言、降级及再次升级验证前，不得将迁移标记为运行验收通过。
 
-Legacy V1 的 `legacy-v1/tests/test_requirement_schema.py` 仅包含 Schema 示例数据，没有完整原始需求文本，不能作为质量对比样本。真实 V1/V2 对比必须等待取得保留原文的真实需求样本，不得根据 V1 输出反向编造原始需求。
+## 验证记录与限制
 
-## 未完成范围
+- 已有 V2 Schema / Prompt 单元测试，以及 Executor/ResultWriter 的 V2 链路测试；这些测试尚不能替代真实数据库迁移测试。
+- GitHub 上已确认实现提交存在；该提交关联的 Push Workflow 仅有 Shell Script Line Endings 成功记录，不能作为 Backend、Frontend 或 PostgreSQL 验收证据。
+- 本工作分支未触发 Backend CI：仓库 Backend CI 的 push 触发分支限定为 `refactor/v2.0.0-architecture`，pull_request 触发要求目标分支为该主线；当前尚未创建 PR。
+- Ruff、Mypy、完整 pytest、Frontend Vitest/TypeScript build 均需以实际执行结果为准；未取得结果前不标记通过。
+- 尚未执行真实模型调用，也未使用可追溯的真实需求原文完成 V1/V2 同样本质量对比。Legacy V1 测试中的 Schema 示例不能替代原始需求样本。
 
-- Executor 与 ResultWriter V2 集成。
-- RequirementQuestion 元数据持久化与 API 输出升级。
-- 真实需求样本集建设和 V1/V2 同样本对比。
-- 真实模型验收。
-- 数据库 Prompt Version 注册和启用。
+## V2 启用边界
 
-## 后续实施：Executor、ResultWriter 与 Question 元数据保真
+- V1 默认版本保持 `1.0`，不得替换或改变现有 V1 执行路径。
+- V2 当前只是候选能力；只有请求明确指定 `analysis_schema_version=2.0` 且 Prompt 文本、变量契约、输出 JSON Schema 完全匹配时才允许创建对应任务。
+- 当前没有注册或激活新的数据库 Prompt Version；在 Backend/Frontend 测试、真实 PostgreSQL 迁移、运行链路和真实样本验收完成前，不启用 V2。
+- 前端当前仅支持读取和展示 V2 问题元数据；澄清事件编辑交互不属于本次交付。
 
-本次在既有 V2 Schema 候选资产基础上，完成第一段运行链路改造：
+## 后续验收顺序
 
-- RequirementAnalysisTaskExecutor 根据冻结执行快照中的 analysis_schema_version 分流；1.0 保持既有 V1 解析行为，2.0 使用 V2 System Prompt、Pydantic 严格校验和原文证据校验。未知版本拒绝执行。
-- V2 的 question_id 映射到现有业务主键字段 question_key，同时保留 question_type、related_rule_ids、source_text、impact、suggested_resolution。
-- ResultWriter 在持久化边界再次校验 V2 Schema 版本、问题结构和原文证据；并将全部问题元数据写入 requirement_questions。
-- 新增 Alembic 0017_requirement_question_v2，扩展问题元数据列；既有记录通过 nullable 字段和空数组默认值保持兼容。
-- RequirementService 与 Requirements API 已扩展问题元数据读写；异步任务创建在 V2 下要求 Prompt 文本、变量契约和输出 JSON Schema 与 V2 候选契约完全一致，防止错误 Prompt 与 Schema 版本组合。
-- 新增 Executor V2 映射/证据拒绝测试，并扩展 ResultWriter 集成测试覆盖问题元数据持久化。
+1. G2：Backend Ruff、Mypy、相关测试与完整 pytest。
+2. G3：Frontend Vitest 与 TypeScript build。
+3. G4：隔离 PostgreSQL 执行 Alembic 升级、历史数据兼容断言、降级、再次升级，并补充迁移专属测试。
+4. G5：验证 V1/V2 Executor → ResultWriter → ORM → API → 前端的数据保真。
+5. G6：真实需求样本与模型验收、文档最终同步；之后再评估 V2 Prompt Version 注册和启用。
 
-### 本阶段边界与验收状态
-
-- V1 默认版本仍为 1.0，现有 V1 Prompt 和执行路径未被替换。
-- V2 仅在请求明确指定 analysis_schema_version=2.0 且 Prompt 契约匹配时才允许进入任务创建；当前没有注册或激活新的数据库 Prompt Version。
-- 本次代码与测试已提交到功能分支；尚未在项目 Backend CI、完整 pytest、真实 PostgreSQL 迁移环境或真实模型上执行。不能据此认定运行验收通过。
-- 前端 Requirement API 类型与需求分析页已支持读取/展示 question_id、question_type、related_rule_ids、impact、source_text、suggested_resolution；新增页面测试覆盖 V2 问题与证据展示。当前仅完成只读展示，澄清事件编辑交互未在本阶段扩展。真实 V1/V2 同原文样本回归仍待提供可追溯的原始策划需求和 V1 输出。
-- 关联架构决策：ADR-022（../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md）。
+任何阶段均不得在未获得真实执行证据时标记通过。
