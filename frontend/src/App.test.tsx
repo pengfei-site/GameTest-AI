@@ -77,6 +77,7 @@ describe("application shell", () => {
   it("opens the TestPoint workspace from the business navigation", async () => {
     window.history.pushState({}, "", "/");
     render(<App />);
+    await screen.findByRole("heading", { name: /让测试工作更清晰/ });
     const navigation = screen.getByRole("navigation", { name: "工作区导航" });
     fireEvent.click(within(navigation).getByRole("link", { name: /测试点中心/ }));
     expect(await screen.findByRole("heading", { name: "测试点中心" })).toBeInTheDocument();
