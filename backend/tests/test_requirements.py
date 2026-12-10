@@ -27,7 +27,7 @@ from app.ai_platform.models import (
     PromptTemplate,
     PromptVersion,
 )
-from app.ai_platform.provider_adapters import ProviderCompletion
+from app.ai_platform.provider_adapters import ProviderCompletion, ProviderExecutionError
 from app.ai_platform.task_service import AITaskService
 from app.ai_platform.worker import AITaskWorker
 from app.core.config import Settings
@@ -45,6 +45,7 @@ from app.requirements.models import (
     RequirementQuestion,
 )
 from app.requirements.prompt_v2 import (
+    SYSTEM_PROMPT_V2,
     PROMPT_VARIABLES_SCHEMA_V2,
     USER_PROMPT_TEMPLATE_V2,
     prompt_output_schema_v2,
@@ -567,6 +568,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert v2_analysis.analysis_schema_version == "2.0"
             assert v2_task.execution_snapshot["analysis_schema_version"] == "2.0"
             assert v2_task.execution_snapshot["prompt_text"] == USER_PROMPT_TEMPLATE_V2
+            assert v2_task.execution_snapshot["system_prompt_version"] == "2"
+            assert v2_task.execution_snapshot["system_prompt_text"] == SYSTEM_PROMPT_V2
             v2_analysis_id = v2_analysis.id
             v2_task_id = v2_task.id
             v2_snapshot = dict(v2_task.execution_snapshot)
@@ -611,13 +614,23 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             messages: list[dict[str, object]],
         ) -> ProviderCompletion:
             assert execution_snapshot["analysis_schema_version"] == "2.0"
-            assert messages[0]["content"]
+            assert messages[0]["content"] == SYSTEM_PROMPT_V2
             assert "Refund may be retried." in str(messages[1]["content"])
             return ProviderCompletion(
                 content=json.dumps(v2_model_payload, ensure_ascii=False),
                 usage={"total_tokens": 24},
                 request_id="g3-v2-integration",
                 finish_reason="stop",
+            )
+
+        broken_v2_snapshot = dict(v2_snapshot)
+        broken_v2_snapshot.pop("system_prompt_text")
+        with pytest.raises(ProviderExecutionError, match="system prompt snapshot"):
+            await RequirementAnalysisTaskExecutor(
+                factory, object()  # type: ignore[arg-type]
+            ).execute(
+                organization_id=organization_id,
+                execution_snapshot=broken_v2_snapshot,
             )
 
         monkeypatch.setattr(AIModelExecutionService, "complete_snapshot", fake_complete_snapshot)
