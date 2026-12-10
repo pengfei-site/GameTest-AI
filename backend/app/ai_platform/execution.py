@@ -29,7 +29,6 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
-from app.requirements.prompt_v2 import SYSTEM_PROMPT_VERSION_V2
 
 
 class RequirementAnalysisTaskExecutor:
@@ -167,7 +166,8 @@ class RequirementAnalysisTaskExecutor:
             if (
                 not isinstance(system_prompt, str)
                 or not system_prompt.strip()
-                or system_prompt_version != SYSTEM_PROMPT_VERSION_V2
+                or not isinstance(system_prompt_version, str)
+                or not system_prompt_version.strip()
             ):
                 raise ProviderExecutionError(
                     "AI_PROMPT_SNAPSHOT_INVALID",
