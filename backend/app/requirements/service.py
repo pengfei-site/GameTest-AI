@@ -30,7 +30,12 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
-from app.requirements.prompt_v2 import USER_PROMPT_TEMPLATE_V2, prompt_output_schema_v2
+from app.requirements.prompt_v2 import (
+    SYSTEM_PROMPT_V2,
+    SYSTEM_PROMPT_VERSION_V2,
+    USER_PROMPT_TEMPLATE_V2,
+    prompt_output_schema_v2,
+)
 
 
 def _sha256(value: str) -> str:
@@ -577,6 +582,14 @@ class RequirementService:
             "prompt_text": prompt.template_text,
             "prompt_variables_schema": dict(prompt.variables_schema or {}),
             "prompt_output_schema": dict(prompt.output_schema or {}),
+            **(
+                {
+                    "system_prompt_version": SYSTEM_PROMPT_VERSION_V2,
+                    "system_prompt_text": SYSTEM_PROMPT_V2,
+                }
+                if analysis_schema_version == "2.0"
+                else {}
+            ),
         }
         try:
             task = await task_service.create_task(
