@@ -9,7 +9,6 @@ import {
 } from "./requirementApi";
 import {
   createTestPointGenerationBatch,
-  getProjectTask,
   getTestPoint,
   getTestPointGenerationBatch,
   getTestPointReadiness,
@@ -156,20 +155,6 @@ export function TestPointsPage() {
     queryFn: () => listTestPointVersions(projectId, pointId),
     enabled: Boolean(projectId && pointId),
   });
-  const taskQuery = useQuery({
-    queryKey: ["project-task", projectId, batch?.ai_task_id],
-    queryFn: () => getProjectTask(projectId, batch!.ai_task_id),
-    enabled: Boolean(
-      projectId &&
-      batch?.ai_task_id &&
-      ["queued", "running"].includes(batch.status),
-    ),
-    refetchInterval: (query) => {
-      const status = query.state.data?.data.status;
-      return status === "queued" || status === "running" ? 2000 : false;
-    },
-  });
-
   useEffect(() => {
     setDocumentId("");
     setAnalysisId("");
@@ -536,18 +521,10 @@ export function TestPointsPage() {
                 </div>
                 <small>上下文 SHA-256：{batch.context_sha256}</small>
               </div>
-              {taskQuery.data ? (
-                <p className="task-progress" role="status">
-                  任务状态：{statusLabel(taskQuery.data.data.status)} · 进度{" "}
-                  {taskQuery.data.data.progress.current}/
-                  {taskQuery.data.data.progress.total}
-                </p>
-              ) : null}
               {batch.status === "failed" ? (
                 <p className="form-error" role="alert">
                   {String(
                     batch.result_summary.error_message ??
-                      taskQuery.data?.data.error_message ??
                       "测试点生成失败，请检查任务状态后重试。",
                   )}
                 </p>
