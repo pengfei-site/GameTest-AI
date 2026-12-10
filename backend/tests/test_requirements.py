@@ -1,4 +1,5 @@
 import asyncio
+import json
 import shutil
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -613,7 +614,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert messages[0]["content"]
             assert "Refund may be retried." in str(messages[1]["content"])
             return ProviderCompletion(
-                content=__import__("json").dumps(v2_model_payload, ensure_ascii=False),
+                content=json.dumps(v2_model_payload, ensure_ascii=False),
                 usage={"total_tokens": 24},
                 request_id="g3-v2-integration",
                 finish_reason="stop",
