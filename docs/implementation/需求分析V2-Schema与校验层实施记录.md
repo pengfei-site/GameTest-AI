@@ -129,3 +129,31 @@
 ### 最终状态与边界
 
 PR #11 仍为 Draft、未合并；feature 分支相对 `refactor/v2.0.0-architecture` ahead 21 / behind 0。临时 Frontend CI push 分支过滤已恢复为仅架构主线。V1 仍为默认 Schema，V2 尚未启用；未执行生产数据库迁移、未激活 V2 Prompt Version，也未合并到架构主线。
+
+
+## G2：0017 Alembic Migration 真实 PostgreSQL 专项验收
+
+状态：**专项验收脚本与 CI 入口已提交，等待本轮 GitHub Actions 实际执行；当前不得标记 G2 通过。**
+
+### 本轮新增
+
+- 新增 `backend/scripts/verify_requirement_question_0017_migration.py`，使用 CI 提供的 PostgreSQL 连接配置创建独立临时数据库（名称带 `gametest_ai_0017_` 前缀），不复用、不清空 Backend CI 主数据库。
+- 在临时数据库中建立 revision `0016_auth_refresh_sessions` 对应的最小历史 Question 表结构，并插入一条升级前已存在的历史问题记录；随后通过真实 Alembic 命令执行 `upgrade head`，不是 mock migration 或 SQLite 测试。
+- 验证升级后 revision、四个字段、旧字段/旧记录保留，以及 `related_rule_ids` 的 JSONB 空数组默认值；验证三个描述性字段保持 NULL。
+- 验证 PostgreSQL 拒绝非法 `question_type`、非法 `impact`、非数组 JSONB 和 NULL 的 `related_rule_ids`；并验证合法 V2 元数据可正常写入。
+- 验证 `downgrade 0016_auth_refresh_sessions` 后四个 V2 字段被删除、旧 Question 字段与记录仍保留；再次升级后旧记录的 V2 元数据回到 NULL / 空数组默认值。
+- 临时数据库在脚本退出时终止连接并删除；不触碰生产数据库或 Staging 数据库。
+- Backend CI 新增独立步骤执行该脚本，作为 0017 的真实 PostgreSQL 验收入口。
+
+### 验收边界
+
+该专项测试有意隔离 0017 的迁移增量：历史表采用与 0016 中 `requirement_questions` 旧列一致的最小结构，避免为测试构造整套组织、项目、用户和需求分析业务种子数据。它能验证 0017 的真实 PostgreSQL DDL、约束、默认值、历史行兼容及 downgrade/re-upgrade 行为；它不替代 Backend CI 已有的完整 Alembic 空库升级，也不声称验证了生产数据库中的真实历史数据分布。
+
+降级会永久删除四个 V2 元数据列及其值。专项脚本明确验证此数据损失边界；因此生产环境不能把 0017 downgrade 作为无损回滚方案。
+
+### G2 待完成项
+
+- [ ] 本轮 Backend CI 的 Migration 0017 专项步骤实际成功。
+- [ ] 检查该步骤日志，确认临时数据库创建、Alembic upgrade/downgrade/re-upgrade、约束负向断言及清理全部执行。
+- [ ] 复核同一提交的 Backend CI 其余步骤，确保新增脚本没有引入 Ruff、Mypy 或现有测试回归。
+- [ ] 记录最终 CI Run ID、Head SHA 和结果后，才可将 G2 标记为通过。
