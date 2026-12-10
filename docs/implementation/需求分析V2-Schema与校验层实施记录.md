@@ -103,3 +103,6 @@
 - PR 复验的 PostgreSQL 16.16 E2E Role Isolation Drill 已通过，证明 `0017_requirement_question_v2` 作为当前基线 head 的修正有效。
 - Backend Ruff 复验仅剩 `tests/test_requirement_analysis_v2_schema.py` 一处断言换行格式差异，按 Ruff 输出修正；随后继续观察 Mypy、Alembic 与 pytest 结果。
 - 临时为 feature 分支开放 Frontend CI push 触发的配置现已恢复为仅在架构主线 push 时运行；不会保留临时分支触发规则。
+
+
+- Backend CI 复验的 Ruff format 已通过；Ruff lint 新发现 V2 Prompt 多行字符串中 14 处 E501（Unicode 显示宽度导致的长行）。已仅调整 Prompt 段落换行，保持语句、字段、约束和指令内容不变；待新 CI 复验 Ruff/Mypy/pytest。
