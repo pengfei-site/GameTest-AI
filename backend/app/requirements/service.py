@@ -830,9 +830,7 @@ class RequirementService:
         await self.session.execute(
             update(RequirementAnalysis)
             .where(RequirementAnalysis.id == analysis_id)
-            .values(
-                clarification_revision=RequirementAnalysis.clarification_revision + 1
-            )
+            .values(clarification_revision=RequirementAnalysis.clarification_revision + 1)
             .execution_options(synchronize_session=False)
         )
         try:
