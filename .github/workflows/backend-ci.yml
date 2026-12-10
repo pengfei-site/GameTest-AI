@@ -105,6 +105,10 @@ jobs:
           diff -u /tmp/requirements-dev.body /tmp/dev-export.body
       - name: Install locked backend dependencies
         run: uv sync --locked --all-extras
+      - name: Validate G4 real-provider runner entry point
+        run: |
+          uv run python -m py_compile scripts/run_requirement_analysis_g4_sample.py
+          uv run python -m scripts.run_requirement_analysis_g4_sample --help
       - name: Format and autofix Python sources (branch pushes only)
         if: github.event_name == 'push'
         run: |
