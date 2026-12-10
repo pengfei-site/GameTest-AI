@@ -176,7 +176,6 @@ class RequirementAnalysis(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint("revision_no >= 1", name="revision_positive"),
-        CheckConstraint("clarification_revision >= 0", name="clarification_revision_nonnegative"),
         CheckConstraint(
             "status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')",
             name="status",
@@ -216,7 +215,6 @@ class RequirementAnalysis(Base):
     prompt_version_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     model_config_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     ai_task_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), unique=True)
-    clarification_revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_by: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
