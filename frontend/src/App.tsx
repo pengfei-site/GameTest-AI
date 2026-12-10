@@ -15,6 +15,7 @@ import {
 import { LoginPage } from "./LoginPage";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
 import { RequirementsPage } from "./RequirementsPage";
+import { TestPointsPage } from "./TestPointsPage";
 import { useAuthStore } from "./authStore";
 import { restoreSession } from "./api";
 import { getAccessToken } from "./authToken";
@@ -86,6 +87,7 @@ function AuthBootstrap() {
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/:projectId" element={<ProjectDetailPage />} />
         <Route path="requirements" element={<RequirementsPage />} />
+        <Route path="test-points" element={<TestPointsPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -96,6 +98,7 @@ function getPageTitle(pathname: string) {
   if (pathname.startsWith("/projects/")) return "项目详情";
   if (pathname.startsWith("/projects")) return "项目中心";
   if (pathname.startsWith("/requirements")) return "需求中心";
+  if (pathname.startsWith("/test-points")) return "测试点中心";
   return "工作台";
 }
 
@@ -145,10 +148,9 @@ function Shell() {
             <span aria-hidden="true">▧</span> 需求中心
           </NavLink>
           <div className="sidebar-nav-caption">测试资产</div>
-          <span aria-disabled="true">
-            <span>◎ 测试点中心</span>
-            <small>建设中</small>
-          </span>
+          <NavLink to="/test-points">
+            <span aria-hidden="true">◎</span> 测试点中心
+          </NavLink>
           <span aria-disabled="true">
             <span>☷ 测试用例中心</span>
             <small>建设中</small>
@@ -280,9 +282,18 @@ function Home() {
             <p>这些模块会在业务接口和完整交互验收后逐步开放。</p>
           </div>
         </div>
-        <div className="dashboard-note">
-          测试点中心、测试用例中心与 AI 任务中心正在按 V2.0 业务契约建设。
-          当前不展示虚构统计数据，也不会开放尚未完成的操作入口。
+        <div className="workflow-grid">
+          <Link className="workflow-card" to="/test-points">
+            <span className="workflow-card-icon" aria-hidden="true">◎</span>
+            <span className="workflow-card-copy">
+              <strong>测试点中心</strong>
+              <small>检查需求澄清准入，生成并维护可追溯的测试点。</small>
+            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">›</span>
+          </Link>
+          <div className="dashboard-note">
+            测试用例中心与 AI 任务中心仍在建设中；当前不展示虚构统计数据，也不会开放尚未实现的操作入口。
+          </div>
         </div>
       </section>
     </div>
