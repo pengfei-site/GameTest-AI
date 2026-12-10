@@ -80,3 +80,18 @@
 5. G6：真实需求样本与模型验收、文档最终同步；之后再评估 V2 Prompt Version 注册和启用。
 
 任何阶段均不得在未获得真实执行证据时标记通过。
+
+
+## PR-11：首轮 CI 失败定位与修复记录
+
+首轮 GitHub Actions 运行：`48479443520`（Backend CI）、`48479443559`（Frontend CI）、`48479443587`（PostgreSQL 16.16 E2E Role Isolation Drill）。Staging Compose Validation（`48479443534`）与 Shell Script Line Endings（`48479443646`）通过。
+
+### 已确认根因与本轮修复
+
+- Backend CI：Ruff format 检查指出 6 个 Python 文件存在纯格式差异；按 Ruff 输出逐项修正，不改动业务逻辑。首轮因此未执行后续 Ruff、Mypy、Alembic 与 pytest；修复后必须以新 CI 结果确认。
+- Frontend CI：V2 问题文本与编号 `Q001 ·` 位于同一标题节点，原测试使用完整纯文本精确匹配，导致 Testing Library 无法匹配。改为按标题角色和问题文本正则匹配，验证真实可访问标题，不更改页面行为。
+- PostgreSQL Role Isolation：工作流在 PR 分支执行 `alembic upgrade head`，当前分支 head 已包含 `0017_requirement_question_v2`，但基线及回滚断言仍固定要求 `0016_auth_refresh_sessions`。34 张表、11 个函数、13 个触发器、75 个外键等对象清单断言均已通过。将两个 revision 断言更新为当前分支真实 head `0017_requirement_question_v2`，不放宽其他对象和权限断言。
+
+### 修复提交后的验收状态
+
+以上变更仅完成代码修复与工作流断言对齐；在新一轮 GitHub Actions 完成前，不标记 Backend、Frontend 或 PostgreSQL 验收通过。V2 仍未启用，PR 不合并，生产数据库不执行迁移。

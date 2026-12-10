@@ -101,7 +101,6 @@ def test_executor_rejects_unsupported_analysis_schema_version() -> None:
         )
 
 
-
 @pytest.mark.asyncio
 async def test_v2_result_writer_persists_all_question_metadata() -> None:
     organization_id = uuid4()

@@ -507,10 +507,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert questions[0]["question_type"] == "missing_information"
             assert questions[0]["related_rule_ids"] == ["R001"]
             assert questions[0]["impact"] == "high"
-            assert (
-                questions[0]["suggested_resolution"]
-                == "Define retry and final-state behavior."
-            )
+            assert questions[0]["suggested_resolution"] == "Define retry and final-state behavior."
             assert questions[0]["current_status"] == "pending"
 
         async with factory() as session:

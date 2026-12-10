@@ -334,9 +334,7 @@ class RequirementAnalysisResultWriter:
                         question_type=cast(str | None, question["question_type"]),
                         related_rule_ids=cast(list[str], question["related_rule_ids"]),
                         impact=cast(str | None, question["impact"]),
-                        suggested_resolution=cast(
-                            str | None, question["suggested_resolution"]
-                        ),
+                        suggested_resolution=cast(str | None, question["suggested_resolution"]),
                         question_fingerprint=hashlib.sha256(
                             question_text.encode("utf-8")
                         ).hexdigest(),

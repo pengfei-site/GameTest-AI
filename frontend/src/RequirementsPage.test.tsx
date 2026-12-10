@@ -469,7 +469,9 @@ describe("requirement document management", () => {
     fireEvent.click(screen.getByRole("button", { name: "打开分析工作区" }));
 
     expect(
-      await screen.findByText("登录失败后是否允许立即重试？"),
+      await screen.findByRole("heading", {
+        name: /登录失败后是否允许立即重试？/,
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText(/类型：missing_information/)).toBeInTheDocument();
     expect(screen.getByText(/影响：high/)).toBeInTheDocument();

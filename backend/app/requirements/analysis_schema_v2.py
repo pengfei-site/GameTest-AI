@@ -100,9 +100,7 @@ class ExceptionCaseV2(StatusMixin):
         if self.status == "confirmed" and (
             not self.trigger_condition.strip() or not self.expected_behavior.strip()
         ):
-            raise ValueError(
-                "confirmed exception requires trigger_condition and expected_behavior"
-            )
+            raise ValueError("confirmed exception requires trigger_condition and expected_behavior")
         return self
 
 
@@ -203,8 +201,7 @@ class RequirementAnalysisV2Payload(StrictModel):
             unknown_ids = set(warning.related_ids) - known_ids
             if unknown_ids:
                 raise ValueError(
-                    f"warning {warning.warning_id} references unknown ids: "
-                    f"{sorted(unknown_ids)}"
+                    f"warning {warning.warning_id} references unknown ids: {sorted(unknown_ids)}"
                 )
         return self
 
