@@ -25,7 +25,7 @@ from app.ai_platform.secrets import create_secret_store
 from app.core.config import get_settings
 from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
-from app.requirements.execution import RequirementAnalysisTaskExecutor
+from app.ai_platform.execution import RequirementAnalysisTaskExecutor
 from app.requirements.parser import parse_requirement_file
 from app.requirements.prompt_v2 import SYSTEM_PROMPT_V2, USER_PROMPT_TEMPLATE_V2
 
