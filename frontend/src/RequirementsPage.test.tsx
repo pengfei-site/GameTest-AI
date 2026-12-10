@@ -649,9 +649,7 @@ describe("requirement document management", () => {
     expect(await screen.findByText(/修订 #3/)).toBeInTheDocument();
     expect(screen.getAllByText(/待澄清/)).toHaveLength(2);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "查看澄清记录与操作" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "查看澄清记录与操作" }));
     fireEvent.change(screen.getByLabelText("确认结论"), {
       target: { value: "连续失败 5 次后独立锁定 10 分钟。" },
     });
