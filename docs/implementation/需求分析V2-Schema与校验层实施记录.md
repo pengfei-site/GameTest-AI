@@ -133,7 +133,7 @@ PR #11 仍为 Draft、未合并；feature 分支相对 `refactor/v2.0.0-architec
 
 ## G2：0017 Alembic Migration 真实 PostgreSQL 专项验收
 
-状态：**专项验收脚本与 CI 入口已提交，等待本轮 GitHub Actions 实际执行；当前不得标记 G2 通过。**
+状态：**G2 通过。** 真实 PostgreSQL 专项脚本及同一提交的全部五项 GitHub Actions 工作流均已完成，结论全部为 success。
 
 ### 本轮新增
 
@@ -151,9 +151,20 @@ PR #11 仍为 Draft、未合并；feature 分支相对 `refactor/v2.0.0-architec
 
 降级会永久删除四个 V2 元数据列及其值。专项脚本明确验证此数据损失边界；因此生产环境不能把 0017 downgrade 作为无损回滚方案。
 
-### G2 待完成项
+### G2 最终验收结果
 
-- [ ] 本轮 Backend CI 的 Migration 0017 专项步骤实际成功。
-- [ ] 检查该步骤日志，确认临时数据库创建、Alembic upgrade/downgrade/re-upgrade、约束负向断言及清理全部执行。
-- [ ] 复核同一提交的 Backend CI 其余步骤，确保新增脚本没有引入 Ruff、Mypy 或现有测试回归。
-- [ ] 记录最终 CI Run ID、Head SHA 和结果后，才可将 G2 标记为通过。
+最终验收 Head：`2ff9a03d71a20b849355e3646d523f107ece1b11`。
+
+- Backend CI：`48485134302`，completed / success。Ruff format、Ruff、Mypy、Alembic 空库升级、Migration 0017 真实 PostgreSQL 专项验收、Unit/API 测试、DB-14 非空迁移矩阵、Docker Worker 镜像构建、隔离数据库准备、Docker Worker 容器重启恢复 E2E，以及 Job 清理步骤全部成功。
+- Frontend CI：`48485134280`，completed / success。
+- PostgreSQL 16.16 E2E Role Isolation Drill：`48485134300`，completed / success。
+- Staging Compose Validation：`48485134273`，completed / success。
+- Shell Script Line Endings：`48485134393`，completed / success。
+
+Migration 0017 专项步骤在 Backend CI Job 第 14 步成功；其后的 Unit/API 测试、DB-14 迁移矩阵、Docker Worker E2E 及容器清理均继续完成并成功。Backend CI 整体 Job 与 PowerShell runtime parse Job 均为 success。五项工作流全部针对上述同一 Head SHA。
+
+**G2 验收结论：通过。** 本结论限于隔离 PostgreSQL 中 0017 migration 的 DDL、约束、默认值、历史行兼容和 downgrade/re-upgrade 行为，不等同于生产数据库迁移授权，也不证明生产数据已完成迁移。
+
+### 最终状态与边界
+
+PR #11 仍为 Draft、未合并；V1 仍为默认 Schema，V2 尚未启用；未激活 V2 Prompt Version，未执行生产数据库迁移。downgrade 会删除 V2 元数据列和值，不能作为无损回滚。
