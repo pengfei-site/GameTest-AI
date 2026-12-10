@@ -519,8 +519,9 @@ describe("requirement document management", () => {
       latest_event: null as null | Record<string, unknown>,
     };
     const events: Array<Record<string, unknown>> = [];
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
-      async (input, init) => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
         const url = String(input);
         if (url.includes(`/organizations/${organizationId}/projects?`)) {
           return response([project]);
@@ -599,8 +600,7 @@ describe("requirement document management", () => {
           return response(event, 201);
         }
         throw new Error(`Unexpected request: ${url}`);
-      },
-    );
+      });
 
     renderPage();
     await screen.findByText("用户可以使用邮箱登录。");
@@ -620,9 +620,7 @@ describe("requirement document management", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "确认问题" }));
     expect(await screen.findByText(/修订 #1/)).toBeInTheDocument();
-    expect(
-      await screen.findByText(/已确认/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/已确认/)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("修订后的确认结论"), {
       target: { value: "连续失败 3 次后锁定 15 分钟。" },
@@ -640,9 +638,7 @@ describe("requirement document management", () => {
         String(call[0]).endsWith("/resolution-events"),
     );
     expect(writes).toHaveLength(3);
-    expect(
-      writes.map((call) => JSON.parse(String(call[1]?.body))),
-    ).toEqual([
+    expect(writes.map((call) => JSON.parse(String(call[1]?.body)))).toEqual([
       {
         action: "resolved",
         resolution_text: "连续失败 5 次后锁定 10 分钟。",
