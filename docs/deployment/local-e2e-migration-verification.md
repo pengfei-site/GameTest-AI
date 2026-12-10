@@ -48,4 +48,20 @@ The two outputs must identify the same revision before the API/Worker runtime ca
 The environment switch prints `ALEMBIC_DATABASE_HEAD_VERIFIED:<revision>` only after the database revision matches the freshly built migration image's single Alembic head. The overall environment success message is emitted only after API readiness and the active Worker heartbeat are also verified.
 ## PowerShell native stderr handling
 
-The switch script captures stdout from the `alembic heads` command for revision parsing, while redirecting Docker Compose stderr to a temporary file and printing it separately. Do not merge native stderr into the PowerShell success pipeline with `2>&1` under `$ErrorActionPreference = "Stop"`: Compose status/progress lines (for example, `Container ... Running`) can be surfaced as PowerShell errors even when the Docker command itself succeeds.
+Windows PowerShell may surface Docker's native stderr as error records. Under the script-wide `$ErrorActionPreference = "Stop"`, harmless Compose status/progress lines (for example, `Container ... Running`) can therefore abort a successful command.
+
+`Invoke-ComposeOutput` temporarily changes `$ErrorActionPreference` to `Continue`, captures both output streams, restores the original preference in a `finally` block, and uses the native process exit code—not the presence of stderr text—to determine success. Keep this behavior when modifying the output-capturing helper.
+
+## Real local E2E acceptance record
+
+**2026-12-10 — accepted on `feature/requirement-analysis-v2-contract`.**
+
+The operator ran the official command `.\scripts\switch-environment.ps1 -Environment e2e`. The captured successful run established:
+
+- The applied database revision is `0017_requirement_question_v2`.
+- Runtime database permission/catalog checks emitted `RUNTIME_ACL_AND_CATALOG_VERIFICATION_PASS`.
+- The API and Worker containers were built and started successfully.
+- The script ended with `Environment 'e2e' is active.`
+- The script reported the API environment switch as successful and explicitly reported `local-provider-e2e-worker (active heartbeat verified)`.
+
+This is a real local Docker Compose E2E environment-switch acceptance, not a substitute for the separate requirement-analysis model-quality acceptance in G4. The PostgreSQL named volume remains protected by the environment-switch workflow; do not delete or recreate it as a troubleshooting step.
