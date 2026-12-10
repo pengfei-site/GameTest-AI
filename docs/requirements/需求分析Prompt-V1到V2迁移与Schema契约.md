@@ -37,7 +37,7 @@ V1 既有行为保持兼容；V2 仅作为显式指定版本的候选执行路�
 
 因此 V2 沿用这一外层 envelope，而不是把问题全部塞入 `analysis_result`。这保持 PR-04 的分析快照与问题实体边界。
 
-`analysis_schema_version` 已存在于分析记录中；V2 使用值 `2.0`。Executor 按该版本选择 V2 System Prompt、User Prompt 和严格解析器；ResultWriter 在持久化前再次执行 V2 Schema 与原文证据校验。Question 元数据通过 0017 migration、ORM、Service、API 和前端只读展示完整保真，不能静默丢弃 `question_type`、`related_rule_ids`、`impact`、`suggested_resolution`。
+`analysis_schema_version` 已存在于分析记录中；V2 使用值 `2.0`。Executor 按该版本选择 V2 System Prompt、User Prompt 和严格解析器；完整 System Prompt 正文及版本号与 User Prompt、变量 Schema、输出 Schema 一并冻结到 AITask execution_snapshot，Worker 只使用任务快照。ResultWriter 在持久化前再次执行 V2 Schema 与原文证据校验。Question 元数据通过 0017 migration、ORM、Service、API 和前端只读展示完整保真，不能静默丢弃 `question_type`、`related_rule_ids`、`impact`、`suggested_resolution`。
 
 ## 3. V1 → V2 顶层字段迁移表
 
@@ -203,7 +203,7 @@ V1 字段全部保留；编号格式规范化为至少三位数字。
 - 当前 V1 执行链路保持不变。
 - V2 契约版本为 `2.0`，记录在 RequirementAnalysis.analysis_schema_version。
 - V2 不修改 PR-04 文档版本、澄清 revision、追加式事件和问题隔离语义。
-- V2 Prompt 激活前，必须同步升级 Executor 的响应解析、ResultWriter、问题元数据持久化和前端/API 读取。
+- V2 的 Executor 响应解析、ResultWriter、问题元数据持久化和前端/API 读取已完成 G3 集成验收；V2 默认激活仍须等待真实样本与模型质量验收及明确发布确认。
 - V2 Schema 与 Pydantic 模型必须通过测试保证字段集合、必需字段及关键条件一致；测试不做完整文本字节比较，以避免 Pydantic 锁定版本变化带来无关元数据差异。JSON Schema 由模型生成并添加跨字段条件约束。
 
 ## 9. Prompt V2 文本与变量契约
@@ -212,26 +212,25 @@ System Prompt、User Prompt、变量 Schema 和启用前置条件见 [需求分�
 
 ## 10. 验收标准
 
-- [ ] V2 payload 严格通过 Pydantic 校验。
-- [ ] 顶层和嵌套对象均拒绝额外字段。
-- [ ] 必需集合字段缺失时失败；空数组合法。
-- [ ] 编号格式、集合内唯一性和引用完整性通过测试。
-- [ ] range 运算符与范围对象一致，min <= max。
-- [ ] confirmed 异常必须有触发条件和预期行为。
-- [ ] 原文证据校验拒绝虚构 source_text。
-- [ ] 提交的 JSON Schema 与 Pydantic 导出结果一致。
-- [ ] 现有 V1 执行、PR-04 API 和数据库行为不受影响。
-- [ ] 后续 V2 执行链路集成补齐问题元数据持久化和端到端回归。
+- [x] V2 payload 严格通过 Pydantic 校验。
+- [x] 顶层和嵌套对象均拒绝额外字段。
+- [x] 必需集合字段缺失时失败；空数组合法。
+- [x] 编号格式、集合内唯一性和引用完整性通过测试。
+- [x] range 运算符与范围对象一致，min <= max。
+- [x] confirmed 异常必须有触发条件和预期行为。
+- [x] 原文证据校验拒绝虚构 source_text。
+- [x] 提交的 JSON Schema 与 Pydantic 导出结果一致。
+- [x] 现有 V1 执行、PR-04 API 和数据库行为不受影响。
+- [x] V2 Executor / ResultWriter / Question 元数据 / API / 前端集成链路通过 G3 验收。
 
 ## 11. 后续实施顺序
 
-1. 完成本契约和 Pydantic 校验层。
-2. 在真实游戏需求样本上验证 V2 结构的可表达性。
-3. 编写 V2 System Prompt / User Prompt。
-4. 升级 Executor 和 ResultWriter，确保 questions 扩展字段不丢失。
-5. 评估并实施问题元数据数据库迁移及 API 契约升级。
-6. 执行 V1/V2 同样本对比、后端回归和真实模型验收。
-7. 验收通过后再注册并启用 V2 Prompt Version。
+1. 契约、Pydantic、JSON Schema 和 Prompt 资产（已完成）。
+2. Executor / ResultWriter / Question 元数据 / API / 前端集成（G3 已通过）。
+3. 0017 PostgreSQL 升级、历史数据兼容、降级及再次升级（G2 已通过）。
+4. 取得真实游戏策划需求原文及对应 V1 输出，验证 V2 结构可表达性并完成同样本对比（待 G4）。
+5. 使用经批准的真实模型配置完成 V2 调用、证据和输出质量验收（待 G4）。
+6. 根据 G4 结果评估是否提出 Prompt Version 注册/启用方案；必须另行获得明确发布确认。
 
 ## Executor / ResultWriter 阶段补充约束
 
@@ -245,4 +244,4 @@ V2 运行链路已按 analysis_schema_version 分流并通过 G3 集成验收：
 - 创建 V2 异步任务时，Prompt Version 的用户模板、变量 Schema 和输出 JSON Schema 必须与 V2 契约一致；否则返回契约不匹配错误。
 - ResultWriter 是第二道校验边界，不能只依赖 Executor 的模型响应校验。
 
-本阶段仍不是 V2 发布启用：V1 仍为默认版本；尚未注册/激活 V2 Prompt Version，前端 Question API 类型与只读展示已纳入本阶段；澄清事件编辑交互、真实样本对比、Backend CI、真实 PostgreSQL 迁移和真实模型验收仍是后续门禁。详细决策以 ADR-022（../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md）为准。
+本阶段仍不是 V2 发布启用：V1 仍为默认版本；尚未注册/激活 V2 Prompt Version。G1 静态审查、G2 真实 PostgreSQL 迁移验收和 G3 合同/业务链路集成验收均已通过；Backend CI、Frontend CI、PostgreSQL Role Isolation、Staging Compose 和 Shell Script Line Endings 均已成功。真实样本对比、真实模型验收及发布确认仍是后续门禁；澄清事件编辑交互不属于本次只读展示交付。详细决策以 ADR-022（../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md）为准。
