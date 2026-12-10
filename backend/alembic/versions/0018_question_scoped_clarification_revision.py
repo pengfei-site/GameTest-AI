@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0018_question_clarification_revision"
+revision: str = "0018_question_clarify_rev"
 down_revision: str | None = "0017_requirement_question_v2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | None = None
