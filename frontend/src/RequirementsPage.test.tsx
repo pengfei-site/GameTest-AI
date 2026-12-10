@@ -458,7 +458,9 @@ describe("requirement document management", () => {
       ) {
         return response([analysis]);
       }
-      if (url.endsWith(`/projects/${projectId}/analyses/${analysisId}/questions`)) {
+      if (
+        url.endsWith(`/projects/${projectId}/analyses/${analysisId}/questions`)
+      ) {
         return response([question]);
       }
       throw new Error(`Unexpected request: ${url}`);
