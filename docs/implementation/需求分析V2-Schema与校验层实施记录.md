@@ -95,3 +95,11 @@
 ### 修复提交后的验收状态
 
 以上变更仅完成代码修复与工作流断言对齐；在新一轮 GitHub Actions 完成前，不标记 Backend、Frontend 或 PostgreSQL 验收通过。V2 仍未启用，PR 不合并，生产数据库不执行迁移。
+
+
+### CI 复验补充
+
+- GitHub Actions 自动格式化提交 `cc4cece82cecedeaa0bdc4fbc26fcbc1da255520` 已按仓库现有 Prettier 配置格式化 `frontend/src/RequirementsPage.test.tsx` 与 `frontend/src/RequirementsPage.tsx`。对应 Push Frontend CI 的 lint、typecheck、Vitest、Prettier、build 和开发服务器 smoke test 均通过；Chromium 浏览器验收结果以该运行最终结论为准。
+- PR 复验的 PostgreSQL 16.16 E2E Role Isolation Drill 已通过，证明 `0017_requirement_question_v2` 作为当前基线 head 的修正有效。
+- Backend Ruff 复验仅剩 `tests/test_requirement_analysis_v2_schema.py` 一处断言换行格式差异，按 Ruff 输出修正；随后继续观察 Mypy、Alembic 与 pytest 结果。
+- 临时为 feature 分支开放 Frontend CI push 触发的配置现已恢复为仅在架构主线 push 时运行；不会保留临时分支触发规则。
