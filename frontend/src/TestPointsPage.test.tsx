@@ -81,13 +81,16 @@ function setupBaseQueries() {
 
 /** 选择项目、需求文档和分析修订，使页面进入指定分析的生成准入状态。 */
 async function selectAnalysis() {
-  fireEvent.change(await screen.findByRole("combobox", { name: "项目" }), {
-    target: { value: projectId },
+  const projectOption = await screen.findByRole("option", { name: /移动端重构/ });
+  fireEvent.change(screen.getByRole("combobox", { name: "项目" }), {
+    target: { value: projectOption.getAttribute("value") },
   });
-  fireEvent.change(await screen.findByRole("combobox", { name: "需求文档" }), {
+  await screen.findByRole("option", { name: "登录需求" });
+  fireEvent.change(screen.getByRole("combobox", { name: "需求文档" }), {
     target: { value: documentId },
   });
-  fireEvent.change(await screen.findByRole("combobox", { name: "需求分析" }), {
+  await screen.findByRole("option", { name: /修订 3/ });
+  fireEvent.change(screen.getByRole("combobox", { name: "需求分析" }), {
     target: { value: analysisId },
   });
 }
