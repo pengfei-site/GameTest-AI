@@ -660,6 +660,151 @@ describe("requirement document management", () => {
     ]);
   });
 
+  it("refreshes clarification state and event history after a revision conflict", async () => {
+    const analysisId = "analysis-00000000-0000-4000-8000-000000000004";
+    const questionId = "question-00000000-0000-4000-8000-000000000004";
+    const analysis = {
+      id: analysisId,
+      document_version_id: version.id,
+      revision_no: 1,
+      is_current: true,
+      status: "succeeded",
+      analysis_schema_version: "2.0",
+      analysis_result: { summary: "需要确认会话过期策略。" },
+      analysis_sha256: "f".repeat(64),
+      source_content_sha256: version.content_sha256,
+      clarification_revision: 0,
+      created_at: "2026-12-09T00:00:00Z",
+      finished_at: "2026-12-09T00:01:00Z",
+    };
+    const question = {
+      id: questionId,
+      analysis_id: analysisId,
+      question_no: 1,
+      question_id: "Q004",
+      question_key: "Q004",
+      question_text: "会话过期后是否自动跳转登录页？",
+      source_text: "用户可以使用邮箱登录。",
+      question_type: "ambiguity",
+      related_rule_ids: ["R004"],
+      impact: "medium",
+      suggested_resolution: "明确过期后的页面行为。",
+      current_status: "pending" as "pending" | "confirmed",
+      latest_event: null as null | Record<string, unknown>,
+    };
+    const events: Array<Record<string, unknown>> = [];
+    const externalEvent = {
+      id: "external-event-1",
+      question_id: questionId,
+      analysis_id: analysisId,
+      revision_no: 1,
+      action: "resolved",
+      resolution_text: "会话过期后跳转登录页。",
+      comment: "另一位成员已先行确认。",
+      actor_user_id: "user-2",
+      created_at: "2026-12-09T00:03:00Z",
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input, init) => {
+        const url = String(input);
+        if (url.includes(`/organizations/${organizationId}/projects?`)) {
+          return response([project]);
+        }
+        if (url.endsWith(`/projects/${projectId}/requirement-documents`)) {
+          return response([document]);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/requirement-documents/${documentId}/versions`,
+          )
+        ) {
+          return response([version]);
+        }
+        if (url.endsWith(`/organizations/${organizationId}/ai/providers`)) {
+          return response([]);
+        }
+        if (url.endsWith(`/organizations/${organizationId}/ai/models`)) {
+          return response([]);
+        }
+        if (url.endsWith(`/organizations/${organizationId}/prompts`)) {
+          return response([]);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/requirement-documents/${documentId}/analyses`,
+          )
+        ) {
+          return response([analysis]);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/analyses/${analysisId}/questions`,
+          )
+        ) {
+          return response([question]);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/analyses/${analysisId}/questions/${questionId}/events`,
+          )
+        ) {
+          return response(events);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/analyses/${analysisId}/questions/${questionId}/resolution-events`,
+          ) &&
+          init?.method === "POST"
+        ) {
+          analysis.clarification_revision = 1;
+          question.current_status = "confirmed";
+          question.latest_event = externalEvent;
+          events.push(externalEvent);
+          return response(
+            {
+              detail: {
+                code: "CLARIFICATION_REVISION_CONFLICT",
+                message: "Clarification revision changed; refresh and retry",
+              },
+            },
+            409,
+          );
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      },
+    );
+
+    renderPage();
+    await screen.findByText("用户可以使用邮箱登录。");
+    fireEvent.click(screen.getByRole("button", { name: "打开分析工作区" }));
+    await screen.findByRole("heading", { name: "分析修订 1" });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "查看澄清记录与操作" }),
+    );
+    fireEvent.change(screen.getByLabelText("确认结论"), {
+      target: { value: "会话过期后停留在原页面。" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "确认问题" }));
+
+    expect(
+      await screen.findByText(
+        "问题状态或澄清修订号已被其他操作更新。已刷新最新状态，请核对事件历史后重新提交。",
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/修订 #1/)).toBeInTheDocument();
+    expect(
+      await screen.findByText("会话过期后跳转登录页。"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/已确认/)).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter(
+        (call) =>
+          call[1]?.method === "POST" &&
+          String(call[0]).endsWith("/resolution-events"),
+      ),
+    ).toHaveLength(1);
+  });
+
   it("uploads a requirement file and selects the newly created immutable version", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
