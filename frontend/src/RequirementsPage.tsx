@@ -21,9 +21,14 @@ import {
   listPromptVersions,
   listRequirementAnalyses,
   listRequirementQuestions,
+  listRequirementQuestionEvents,
+  appendRequirementResolutionEvent,
   createRequirementAnalysisTask,
   type RequirementDocument,
   type RequirementAnalysis,
+  type RequirementQuestion,
+  type RequirementResolutionEvent,
+  type RequirementResolutionEventInput,
 } from "./requirementApi";
 
 function errorMessage(error: unknown) {
@@ -107,6 +112,10 @@ export function RequirementsPage() {
   const [promptTemplateId, setPromptTemplateId] = useState("");
   const [promptVersionId, setPromptVersionId] = useState("");
   const [selectedAnalysisId, setSelectedAnalysisId] = useState("");
+  const [selectedQuestionId, setSelectedQuestionId] = useState("");
+  const [resolutionText, setResolutionText] = useState("");
+  const [resolutionComment, setResolutionComment] = useState("");
+  const [clarificationError, setClarificationError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -385,6 +394,132 @@ export function RequirementsPage() {
     queryFn: () => listRequirementQuestions(projectId, selectedAnalysis!.id),
     enabled:
       analysisWorkspaceEnabled && selectedAnalysis?.status === "succeeded",
+  });
+
+  const selectedQuestion: RequirementQuestion | undefined =
+    questionsQuery.data?.data.find((question) => question.id === selectedQuestionId);
+
+  const questionEventsQuery = useQuery({
+    queryKey: [
+      "requirement-question-events",
+      organizationId,
+      projectId,
+      selectedAnalysis?.id,
+      selectedQuestionId,
+    ],
+    queryFn: () =>
+      listRequirementQuestionEvents(
+        projectId,
+        selectedAnalysis!.id,
+        selectedQuestionId,
+      ),
+    enabled: Boolean(
+      analysisWorkspaceEnabled &&
+        selectedAnalysis?.status === "succeeded" &&
+        selectedQuestionId,
+    ),
+  });
+
+  useEffect(() => {
+    setSelectedQuestionId("");
+    setResolutionText("");
+    setResolutionComment("");
+    setClarificationError("");
+  }, [selectedAnalysis?.id]);
+
+  const clarificationMutation = useMutation({
+    mutationFn: (action: RequirementResolutionEventInput["action"]) => {
+      if (!selectedAnalysis || !selectedQuestion) {
+        throw new Error("请先选择需要澄清的问题。");
+      }
+      if (
+        (action === "resolved" || action === "revised") &&
+        !resolutionText.trim()
+      ) {
+        throw new Error("请填写本次确认结论。");
+      }
+      return appendRequirementResolutionEvent(
+        projectId,
+        selectedAnalysis.id,
+        selectedQuestion.id,
+        {
+          action,
+          resolution_text:
+            action === "reopened" ? null : resolutionText.trim(),
+          comment: resolutionComment.trim() || null,
+          expected_clarification_revision:
+            selectedAnalysis.clarification_revision,
+        },
+      );
+    },
+    onSuccess: async () => {
+      setResolutionText("");
+      setResolutionComment("");
+      setClarificationError("");
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: [
+            "requirement-analysis-questions",
+            organizationId,
+            projectId,
+            selectedAnalysis?.id,
+          ],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: [
+            "requirement-analyses",
+            organizationId,
+            projectId,
+            documentId,
+          ],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: [
+            "requirement-question-events",
+            organizationId,
+            projectId,
+            selectedAnalysis?.id,
+            selectedQuestionId,
+          ],
+        }),
+      ]);
+    },
+    onError: async (error: unknown) => {
+      if (error instanceof ApiError && error.status === 409) {
+        setClarificationError(
+          "问题状态或澄清修订号已被其他操作更新。已刷新最新状态，请核对事件历史后重新提交。",
+        );
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: [
+              "requirement-analysis-questions",
+              organizationId,
+              projectId,
+              selectedAnalysis?.id,
+            ],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: [
+              "requirement-analyses",
+              organizationId,
+              projectId,
+              documentId,
+            ],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: [
+              "requirement-question-events",
+              organizationId,
+              projectId,
+              selectedAnalysis?.id,
+              selectedQuestionId,
+            ],
+          }),
+        ]);
+        return;
+      }
+      setClarificationError(errorMessage(error));
+    },
   });
 
   useEffect(() => {
@@ -1022,9 +1157,159 @@ export function RequirementsPage() {
                                       {question.suggested_resolution}
                                     </p>
                                   ) : null}
+                                  {question.latest_event ? (
+                                    <p>
+                                      最近操作：{question.latest_event.action}
+                                      {" · "}
+                                      {formatDate(question.latest_event.created_at)}
+                                    </p>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    className="secondary-button"
+                                    aria-pressed={selectedQuestionId === question.id}
+                                    onClick={() => {
+                                      setSelectedQuestionId(question.id);
+                                      setClarificationError("");
+                                    }}
+                                  >
+                                    {selectedQuestionId === question.id
+                                      ? "正在查看澄清记录"
+                                      : "查看澄清记录与操作"}
+                                  </button>
                                 </article>
                               ),
                             )}
+                            {selectedQuestion ? (
+                              <section
+                                className="requirement-version-detail clarification-workspace"
+                                aria-label={`${selectedQuestion.question_id} 澄清工作区`}
+                              >
+                                <h5>
+                                  {selectedQuestion.question_id} · 澄清工作区
+                                </h5>
+                                <p>
+                                  当前澄清修订号：
+                                  {selectedAnalysis.clarification_revision}
+                                </p>
+                                <h6>追加式事件历史</h6>
+                                {questionEventsQuery.isPending ? (
+                                  <p role="status">正在加载事件历史…</p>
+                                ) : null}
+                                {questionEventsQuery.isError ? (
+                                  <p className="form-error" role="alert">
+                                    {errorMessage(questionEventsQuery.error)}
+                                  </p>
+                                ) : null}
+                                {(questionEventsQuery.data?.data ?? []).map(
+                                  (event: RequirementResolutionEvent) => (
+                                    <div
+                                      className="requirement-clarification-event"
+                                      key={event.id}
+                                    >
+                                      <p>
+                                        修订 #{event.revision_no} ·{" "}
+                                        {event.action === "resolved"
+                                          ? "确认"
+                                          : event.action === "revised"
+                                            ? "修订"
+                                            : "重新打开"}
+                                        {" · "}
+                                        {formatDate(event.created_at)}
+                                      </p>
+                                      {event.resolution_text ? (
+                                        <p>结论：{event.resolution_text}</p>
+                                      ) : null}
+                                      {event.comment ? (
+                                        <p>备注：{event.comment}</p>
+                                      ) : null}
+                                      <p>操作人：{event.actor_user_id}</p>
+                                    </div>
+                                  ),
+                                )}
+                                {!questionEventsQuery.isPending &&
+                                !questionEventsQuery.isError &&
+                                (questionEventsQuery.data?.data.length ?? 0) === 0 ? (
+                                  <p className="empty-state">
+                                    尚无澄清事件。确认后会在此保留完整历史。
+                                  </p>
+                                ) : null}
+                                <label>
+                                  {selectedQuestion.current_status === "confirmed"
+                                    ? "修订后的确认结论"
+                                    : "确认结论"}
+                                  <textarea
+                                    rows={3}
+                                    value={resolutionText}
+                                    onChange={(event) =>
+                                      setResolutionText(event.target.value)
+                                    }
+                                    placeholder="记录业务方确认的明确结论"
+                                    disabled={clarificationMutation.isPending}
+                                  />
+                                </label>
+                                <label>
+                                  操作备注（选填）
+                                  <textarea
+                                    rows={2}
+                                    value={resolutionComment}
+                                    onChange={(event) =>
+                                      setResolutionComment(event.target.value)
+                                    }
+                                    placeholder="补充本次澄清的背景或说明"
+                                    disabled={clarificationMutation.isPending}
+                                  />
+                                </label>
+                                {clarificationError ? (
+                                  <p className="form-error" role="alert">
+                                    {clarificationError}
+                                  </p>
+                                ) : null}
+                                <div className="form-actions">
+                                  {selectedQuestion.current_status === "pending" ? (
+                                    <button
+                                      type="button"
+                                      className="primary-button"
+                                      disabled={
+                                        clarificationMutation.isPending ||
+                                        !resolutionText.trim()
+                                      }
+                                      onClick={() =>
+                                        clarificationMutation.mutate("resolved")
+                                      }
+                                    >
+                                      确认问题
+                                    </button>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="primary-button"
+                                        disabled={
+                                          clarificationMutation.isPending ||
+                                          !resolutionText.trim()
+                                        }
+                                        onClick={() =>
+                                          clarificationMutation.mutate("revised")
+                                        }
+                                      >
+                                        修订确认结论
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="secondary-button"
+                                        disabled={clarificationMutation.isPending}
+                                        onClick={() =>
+                                          clarificationMutation.mutate("reopened")
+                                        }
+                                      >
+                                        重新打开问题
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </section>
+                            ) : null}
                             {!questionsQuery.isPending &&
                             !questionsQuery.isError &&
                             (questionsQuery.data?.data.length ?? 0) === 0 ? (
