@@ -6,7 +6,12 @@
 - 适用仓库：`pengfei-site/GameTest-AI`
 - 基线分支：`refactor/v2.0.0-architecture`
 - 实施分支：`feature/requirement-analysis-v2-contract`
+- 架构决策：[ADR-022：需求分析 Prompt V1 → V2 契约、兼容与启用策略](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)
 - V1 依据：`legacy-v1/core/requirement_analyzer.py`、`legacy-v1/core/schemas.py`
+
+## 文档职责
+
+本文是需求分析领域规格，负责字段映射、对象结构、枚举、校验和历史数据处理细节。V1/V2 的架构决策、兼容策略、跨层数据保真要求及启用门禁以 [ADR-022](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) 为准；本文件不重复定义架构决策。
 
 ## 1. 目标与边界
 

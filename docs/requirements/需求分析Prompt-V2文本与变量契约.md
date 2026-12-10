@@ -5,7 +5,12 @@
 - 状态：已编写，尚未注册或启用
 - 对应代码：`backend/app/requirements/prompt_v2.py`
 - 对应 Schema：[requirement-analysis-v2.schema.json](../../backend/app/requirements/schemas/requirement-analysis-v2.schema.json)
+- 架构决策：[ADR-022：需求分析 Prompt V1 → V2 契约、兼容与启用策略](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)
 - 主契约：[V1 → V2 字段迁移与 Schema 契约](./需求分析Prompt-V1到V2迁移与Schema契约.md)
+
+## 文档职责
+
+本文维护 Prompt 的具体文本、变量及输出约定。V1/V2 兼容、版本一致性、Question 元数据端到端保真和启用门禁以 [ADR-022](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) 为准；本文不另行定义架构决策。
 
 ## 1. 生效边界
 

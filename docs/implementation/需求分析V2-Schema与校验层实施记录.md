@@ -5,7 +5,12 @@
 - 基线分支：`refactor/v2.0.0-architecture`
 - Schema 版本：`2.0`
 - 设计文档：[需求分析 Prompt V1 → V2 字段迁移与 Schema 契约](../requirements/需求分析Prompt-V1到V2迁移与Schema契约.md)
+- 架构决策：[ADR-022：需求分析 Prompt V1 → V2 契约、兼容与启用策略](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)
 - Prompt 文档：[需求分析 Prompt V2 正式文本与变量契约](../requirements/需求分析Prompt-V2文本与变量契约.md)
+
+## 文档职责与决策依据
+
+本文件记录实现范围、文件清单、验证证据和未完成事项；架构级兼容策略、Question 元数据保真要求及 V2 启用门禁以 [ADR-022](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) 为准。字段和 Prompt 细节分别由 requirements 下两份规格维护，避免在实施记录中复制规格正文。
 
 ## 本次交付
 
