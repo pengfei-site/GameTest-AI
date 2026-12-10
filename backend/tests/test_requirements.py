@@ -390,6 +390,30 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             )
             assert concurrent_results[0] == concurrent_results[1]
 
+            async def create_distinct_concurrent_analysis(key: str) -> tuple[int, str]:
+                async with factory() as concurrent_session:
+                    analysis_item, task_item = await RequirementService(
+                        concurrent_session
+                    ).create_analysis_task(
+                        organization_id,
+                        project_id,
+                        document_id,
+                        concurrent_version_id,
+                        user_id,
+                        model_config_id=model_config_id,
+                        prompt_version_id=prompt_version_id,
+                        idempotency_key=key,
+                        analysis_schema_version="1.0",
+                    )
+                    return analysis_item.revision_no, str(analysis_item.id)
+
+            distinct_results = await asyncio.gather(
+                create_distinct_concurrent_analysis("analysis-request-concurrent-002"),
+                create_distinct_concurrent_analysis("analysis-request-concurrent-003"),
+            )
+            assert sorted(item[0] for item in distinct_results) == [2, 3]
+            assert len({item[1] for item in distinct_results}) == 2
+
             with pytest.raises(HTTPException) as reused_key:
                 await RequirementService(session).create_analysis_task(
                     organization_id,
