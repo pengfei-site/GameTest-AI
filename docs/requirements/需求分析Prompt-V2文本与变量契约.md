@@ -14,7 +14,7 @@
 
 ## 1. 生效边界
 
-本文件和 Python 常量定义 V2 Prompt 的候选正式文本，但当前不替换数据库中的 V1 Prompt Version，不修改现有 RequirementAnalysisTaskExecutor 的 System Prompt，也不改变线上/本地 E2E 当前执行行为。
+本文件和 Python 常量定义 V2 Prompt 的候选正式文本。当前数据库中的 V1 Prompt Version 与默认执行配置保持不变；只有明确指定 Schema 版本 2.0 且 Prompt 合同完全匹配时，才进入候选 V2 执行路径。该路径尚未注册或启用为默认版本。
 
 Prompt 只有在后续完成 Executor、ResultWriter、问题元数据持久化、API 契约和真实样本回归后，才允许注册为新的 Prompt Version 并启用。
 
@@ -37,7 +37,7 @@ System Prompt 的唯一权威实现位于：
 - 编号和关联完整性；
 - 严格 JSON 输出协议。
 
-不得在数据库 Prompt 文本、Executor 硬编码文本和本文档中维护三个互不一致的 Prompt 副本。注册 Prompt Version 时，应从代码常量复制并保存精确版本快照。
+不得在数据库 Prompt 文本、Executor 硬编码文本和本文档中维护多个互不一致的 Prompt 副本。创建 V2 AITask 时，Executor 所需的 System Prompt 正文及版本号必须随 User Prompt、变量 Schema 和输出 Schema 一并冻结到任务 execution_snapshot；Worker 只读取该快照，不得在执行时回退读取当前代码常量。注册数据库 Prompt Version 时，仍须从代码常量复制并保存精确版本快照。
 
 ## 4. User Prompt 与变量
 
@@ -91,13 +91,14 @@ User Prompt 模板：
 
 ## 8. 启用前置条件
 
-- [ ] V2 Pydantic 与 JSON Schema CI 全部通过。
-- [ ] Executor 使用 SYSTEM_PROMPT_V2，且解析完整 V2 envelope。
-- [ ] ResultWriter 不丢弃 question_type、related_rule_ids、impact、suggested_resolution。
-- [ ] RequirementQuestion 的持久化和 API 读取支持扩展问题字段。
-- [ ] analysis_schema_version 与 Prompt Version 快照一致。
+- [x] V2 Pydantic 与 JSON Schema CI 全部通过。
+- [x] Executor 使用任务快照中的 V2 System Prompt，且解析完整 V2 envelope。
+- [x] ResultWriter 不丢弃 question_type、related_rule_ids、impact、suggested_resolution。
+- [x] RequirementQuestion 的持久化和 API 读取支持扩展问题字段。
+- [x] analysis_schema_version、Prompt 合同与 AITask execution_snapshot 保持一致。
 - [ ] 真实需求样本完成 V1/V2 同样本对比。
-- [ ] 原文证据、规则引用、空数组、异常和数值边界验收通过。
+- [x] 原文证据、规则引用、空数组、异常和数值边界自动化验收通过。
+- [ ] 真实模型调用与输出质量验收。
 - [ ] 用户确认后再创建数据库 Prompt Version 并启用。
 
 ## 9. 样本数据限制

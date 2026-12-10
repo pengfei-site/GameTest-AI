@@ -1,11 +1,11 @@
 # 需求分析 V2 Schema 与运行链路实施记录
 
-- 当前状态：V2 运行链路已提交工作分支；G1 数据库迁移静态审查完成，等待真实 PostgreSQL 升级/降级验收
+- 当前状态：G1 静态审查、G2 真实 PostgreSQL 迁移验收、G3 合同与业务链路集成验收均已通过；V2 仍为候选版本，未启用
 - 工作分支：`feature/requirement-analysis-v2-contract`
 - 基线分支：`refactor/v2.0.0-architecture`
 - 当前生产默认 Schema：`1.0`
 - V2 候选 Schema：`2.0`（未启用）
-- 最新已知实现提交：`8ebdcabb34158ae60898356c7290a116d666f866`
+- G3 代码验收 Head：`9dacd829d2b6b13228b4ae05665da6646433b7ef`
 - 设计文档：[需求分析 Prompt V1 → V2 字段迁移与 Schema 契约](../requirements/需求分析Prompt-V1到V2迁移与Schema契约.md)
 - 架构决策：[ADR-022：需求分析 Prompt V1 → V2 契约、兼容与启用策略](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)
 - Prompt 文档：[需求分析 Prompt V2 正式文本与变量契约](../requirements/需求分析Prompt-V2文本与变量契约.md)
@@ -47,10 +47,10 @@
 - [x] **约束命名**：ORM 的 `Base.metadata` 使用 `ck_%(table_name)s_%(constraint_name)s` 命名规则；0017 显式创建的三个 CHECK constraint 名称与 ORM 最终名称一致。
 - [x] **约束语义**：分类和影响值域与 ORM 一致；JSONB 列要求顶层类型为 array。数组元素的字符串类型由 V2 Pydantic 契约校验，数据库约束本身不逐项校验数组元素类型。
 - [x] **降级顺序**：先删除 CHECK constraints，再删除列；静态顺序正确。
-- [ ] **Alembic 实际图验证**：尚未执行 `alembic history` / `alembic heads`。
-- [ ] **PostgreSQL 升级/降级验证**：尚未在隔离 PostgreSQL 测试库执行。
-- [ ] **迁移专属测试**：当前 Backend 测试目录未发现专门覆盖 revision 0017 升级、降级及历史行默认值的迁移测试；需要在后续数据库验收阶段补齐。
-- [ ] **降级数据影响确认**：降级会删除四个新列，因此一旦产生 V2 问题元数据，执行 downgrade 将永久丢弃这些元数据。该行为是当前迁移的结构性回滚结果，生产环境不得把 downgrade 当作无损回滚。
+- [x] **Alembic 实际升级验证**：Backend CI 的 Alembic 空库 `upgrade head` 成功，迁移专项脚本验证 revision 到达 `0017_requirement_question_v2`。
+- [x] **PostgreSQL 升级/降级验证**：G2 在独立临时 PostgreSQL 数据库完成 upgrade、历史行兼容、downgrade、再次 upgrade。
+- [x] **迁移专属测试**：`backend/scripts/verify_requirement_question_0017_migration.py` 覆盖 revision 0017 的真实 PostgreSQL 升级、约束、默认值、历史记录及降级/再升级。
+- [x] **降级数据影响确认**：已通过真实 PostgreSQL 验证 downgrade 删除四个 V2 元数据列及其值；生产环境不得把 downgrade 当作无损回滚。
 
 ### G1 结论
 
@@ -58,11 +58,10 @@
 
 ## 验证记录与限制
 
-- 已有 V2 Schema / Prompt 单元测试，以及 Executor/ResultWriter 的 V2 链路测试；这些测试尚不能替代真实数据库迁移测试。
-- GitHub 上已确认实现提交存在；该提交关联的 Push Workflow 仅有 Shell Script Line Endings 成功记录，不能作为 Backend、Frontend 或 PostgreSQL 验收证据。
-- 本工作分支未触发 Backend CI：仓库 Backend CI 的 push 触发分支限定为 `refactor/v2.0.0-architecture`，pull_request 触发要求目标分支为该主线；当前尚未创建 PR。
-- Ruff、Mypy、完整 pytest、Frontend Vitest/TypeScript build 均需以实际执行结果为准；未取得结果前不标记通过。
-- 尚未执行真实模型调用，也未使用可追溯的真实需求原文完成 V1/V2 同样本质量对比。Legacy V1 测试中的 Schema 示例不能替代原始需求样本。
+- G2 的真实 PostgreSQL 迁移专项、G3 的 Executor / Worker / ResultWriter / PostgreSQL / Service / API 集成验收均已通过；对应代码 Head 为 `9dacd829d2b6b13228b4ae05665da6646433b7ef`。
+- Backend CI、Frontend CI、PostgreSQL 16.16 E2E Role Isolation Drill、Staging Compose Validation、Shell Script Line Endings 五项工作流均针对该 Head completed / success。
+- Backend CI 中 Ruff format、Ruff、Mypy、Alembic 空库升级、Migration 0017 专项、Unit/API 测试、DB-14 非空迁移矩阵、Docker Worker 容器重启恢复 E2E 均通过。
+- G3 的模型响应由测试替身提供；没有调用真实外部模型，也没有使用可追溯的真实需求样本完成 V1/V2 同样本质量对比。Legacy V1 测试中的 Schema 示例不能替代真实需求样本。
 
 ## V2 启用边界
 
@@ -73,11 +72,11 @@
 
 ## 后续验收顺序
 
-1. G2：Backend Ruff、Mypy、相关测试与完整 pytest。
-2. G3：Frontend Vitest 与 TypeScript build。
-3. G4：隔离 PostgreSQL 执行 Alembic 升级、历史数据兼容断言、降级、再次升级，并补充迁移专属测试。
-4. G5：验证 V1/V2 Executor → ResultWriter → ORM → API → 前端的数据保真。
-5. G6：真实需求样本与模型验收、文档最终同步；之后再评估 V2 Prompt Version 注册和启用。
+1. G1：V2 字段合同与迁移静态审查（已通过）。
+2. G2：0017 真实 PostgreSQL 升级、历史数据兼容、降级与再次升级（已通过）。
+3. G3：V2 Prompt / Schema / Executor / Worker / ResultWriter / ORM / Service / API / 前端集成验收（已通过）。
+4. G4：取得真实策划需求原文与 V1 输出，完成 V1/V2 同样本对比及真实模型调用验收。
+5. G5：根据 G4 结果评估是否提交 V2 Prompt Version 注册/启用方案；该动作须另行获得明确发布确认。
 
 任何阶段均不得在未获得真实执行证据时标记通过。
 
@@ -168,3 +167,35 @@ Migration 0017 专项步骤在 Backend CI Job 第 14 步成功；其后的 Unit/
 ### 最终状态与边界
 
 PR #11 仍为 Draft、未合并；V1 仍为默认 Schema，V2 尚未启用；未激活 V2 Prompt Version，未执行生产数据库迁移。downgrade 会删除 V2 元数据列和值，不能作为无损回滚。
+
+
+## G3：需求分析 V2 合同与业务链路集成验收
+
+状态：**G3 通过。** 验收代码 Head：`9dacd829d2b6b13228b4ae05665da6646433b7ef`。
+
+### 本轮实现与验证
+
+- [x] **Prompt 合同门禁**：创建 `analysis_schema_version=2.0` 任务时，错误的 V1 Prompt 合同返回 422；只有 User Prompt、变量 Schema 和输出 JSON Schema 与 V2 契约完全匹配时才允许创建任务。
+- [x] **System Prompt 快照冻结**：创建 V2 任务时，将 `system_prompt_version` 与完整 `system_prompt_text` 一并写入 AITask `execution_snapshot`。Worker 执行时只使用任务快照，不回退读取当前代码常量；快照缺失或版本元数据无效时明确拒绝执行。
+- [x] **Executor 集成**：通过模拟 Provider Completion 执行真实 Executor 路径，验证 System Prompt 快照、User Prompt 变量渲染、V2 Pydantic 校验及原文证据校验。
+- [x] **Worker / ResultWriter / PostgreSQL**：真实创建 V2 AITask，由 Worker claim/finish；ResultWriter 再次校验结果并将 analysis_result 与 Question 全部扩展元数据写入 PostgreSQL。
+- [x] **Service 读取**：从 RequirementService 读取已持久化 V2 Question，确认 question_key、question_type、related_rule_ids、source_text、impact、suggested_resolution 均保真。
+- [x] **HTTP API**：新增 V2 手动分析 API 集成断言，验证 POST 创建、GET Analysis 版本号，以及 GET Questions 的全部扩展字段。
+- [x] **V1 回归**：原有 V1 异步任务、ResultWriter、API 和澄清事件流程继续通过。
+- [x] **前端展示**：既有 Vitest 覆盖 V2 Question 元数据和原文证据的只读展示。
+
+### G3 GitHub Actions 证据
+
+以下五项工作流均针对同一验收 Head `9dacd829d2b6b13228b4ae05665da6646433b7ef`，状态全部 completed / success：
+
+- Backend CI：`48494873682`，包含 Ruff format、Ruff、Mypy、Alembic 空库升级、Migration 0017 真实 PostgreSQL 专项、Unit/API 测试、DB-14 非空迁移矩阵及 Docker Worker 容器重启恢复 E2E。
+- Frontend CI：`48494873575`。
+- PostgreSQL 16.16 E2E Role Isolation Drill：`48494873560`。
+- Staging Compose Validation：`48494873780`。
+- Shell Script Line Endings：`48494873587`。
+
+### G3 验收边界
+
+G3 使用测试替身模拟模型 Provider 返回，不代表真实外部模型调用成功，也不代表模型分析质量已完成评估。真实需求样本、V1/V2 同样本对比和真实模型验收仍属于 G4。G3 通过不构成 V2 发布或启用授权。
+
+PR #11 继续保持 Draft，未合并；V1 仍为默认 Schema；未注册或激活 V2 Prompt Version；未执行生产数据库迁移。

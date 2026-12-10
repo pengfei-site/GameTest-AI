@@ -17,14 +17,17 @@
 
 V1 的核心原则继续有效：原始需求是业务事实来源；禁止把经验推测写成已确认规则；明确规则标记 `confirmed`；歧义或缺失信息标记 `needs_confirmation`；保留原文证据；数值约束不得擅自改写。
 
-V2 将需求分析结果升级为可追溯、可校验、可供测试设计消费的结构化契约。本次实施只交付：
+V2 将需求分析结果升级为可追溯、可校验、可供测试设计消费的结构化契约。本次实施交付：
 1. V1 → V2 字段迁移规范；
 2. Pydantic V2 数据模型与跨字段校验；
 3. Draft 2020-12 JSON Schema；
 4. 证据片段校验器；
-5. 自动化契约测试与本文件。
+5. V2 System Prompt / User Prompt 与变量合同；
+6. Executor / ResultWriter 版本分流与二次校验；
+7. Question 元数据迁移、持久化、API 和前端只读展示；
+8. 自动化契约测试、真实 PostgreSQL 迁移验收及业务链路集成测试。
 
-本次不修改 V1，不替换现有 AI 执行器，不修改数据库 Prompt，不创建数据库迁移，也不启用 V2 运行链路。
+V1 既有行为保持兼容；V2 仅作为显式指定版本的候选执行路径，尚未注册为默认 Prompt Version 或启用。
 
 ## 2. 与现有 V2 后端执行契约的对齐
 
@@ -32,9 +35,9 @@ V2 将需求分析结果升级为可追溯、可校验、可供测试设计消�
 - `analysis_result`：结构化分析对象，写入 `requirement_analyses.analysis_result`；
 - `questions`：独立问题数组，写入 `requirement_questions`。
 
-因此 V2 沿用这一外层 envelope，而不是把问题全部塞入 `analysis_result`。这保持 PR-04 的分析快照与问题实体边界，不改变 API 和数据库行为。
+因此 V2 沿用这一外层 envelope，而不是把问题全部塞入 `analysis_result`。这保持 PR-04 的分析快照与问题实体边界。
 
-`analysis_schema_version` 已存在于分析记录中；V2 使用值 `2.0`。当前执行器和 ResultWriter 仍按现有问题字段读取/持久化，本次不把 V2 问题元数据接入运行时。后续 Prompt/执行链路集成必须同步升级解析器、ResultWriter 和问题元数据持久化，不能静默丢弃 `question_type`、`related_rule_ids`、`impact`、`suggested_resolution`。
+`analysis_schema_version` 已存在于分析记录中；V2 使用值 `2.0`。Executor 按该版本选择 V2 System Prompt、User Prompt 和严格解析器；ResultWriter 在持久化前再次执行 V2 Schema 与原文证据校验。Question 元数据通过 0017 migration、ORM、Service、API 和前端只读展示完整保真，不能静默丢弃 `question_type`、`related_rule_ids`、`impact`、`suggested_resolution`。
 
 ## 3. V1 → V2 顶层字段迁移表
 
@@ -134,7 +137,7 @@ V1 字段全部保留；编号格式规范化为至少三位数字。
 | `impact` | enum | high / medium / low / unknown |
 | `suggested_resolution` | string | 建议确认方向；没有建议时为空字符串 |
 
-问题继续由现有 `requirement_questions` 独立持久化。当前表仅存 question_key、question_text、source_text；V2 扩展字段的持久化属于后续集成范围。集成时将 question_id 映射为 question_key，并通过数据库迁移增加需要持久化的元数据字段或采用经评审的等价存储方案。
+问题继续由现有 `requirement_questions` 独立持久化。迁移 0017 已增加 question_type、related_rule_ids、impact、suggested_resolution；question_id 映射为 question_key，source_text 沿用原字段。
 
 ### 4.7 NonFunctionalRequirement
 
@@ -232,11 +235,12 @@ System Prompt、User Prompt、变量 Schema 和启用前置条件见 [需求分�
 
 ## Executor / ResultWriter 阶段补充约束
 
-V2 运行链路已开始按 analysis_schema_version 分流：
+V2 运行链路已按 analysis_schema_version 分流并通过 G3 集成验收：
 
 - 1.0 继续执行现有 V1 解析和持久化兼容逻辑。
 - 2.0 必须通过 V2 Pydantic 严格模型和原文证据校验；未知版本直接拒绝。
 - V2 问题的 question_id 在当前关系模型中映射为 question_key；其余问题字段均保真持久化/读取：question_text、question_type、related_rule_ids、source_text、impact、suggested_resolution。
+- 创建 V2 AITask 时，完整 System Prompt 正文和 system_prompt_version 与 User Prompt、变量 Schema、输出 Schema 一并冻结在 execution_snapshot；Worker 只使用快照，不回退读取当前代码常量。
 - 数据库迁移 0017_requirement_question_v2 为旧记录保留兼容默认值，不批量重写历史分析 JSON。
 - 创建 V2 异步任务时，Prompt Version 的用户模板、变量 Schema 和输出 JSON Schema 必须与 V2 契约一致；否则返回契约不匹配错误。
 - ResultWriter 是第二道校验边界，不能只依赖 Executor 的模型响应校验。
