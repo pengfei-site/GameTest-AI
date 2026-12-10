@@ -221,6 +221,10 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 expected_clarification_revision=0,
             )
             assert event_b.revision_no == 1
+            question_revisions = await service.list_questions(
+                organization_id, project_id, analysis_a.id
+            )
+            assert [item["clarification_revision"] for item in question_revisions] == [1, 1]
 
             async def concurrent_revision() -> QuestionResolutionEvent:
                 async with factory() as concurrent_session:
@@ -262,6 +266,10 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 expected_clarification_revision=2,
             )
             assert reopen.revision_no == 3
+            final_question_revisions = await service.list_questions(
+                organization_id, project_id, analysis_a.id
+            )
+            assert [item["clarification_revision"] for item in final_question_revisions] == [3, 1]
 
             with pytest.raises(HTTPException) as conflict:
                 await service.append_resolution_event(
@@ -1123,6 +1131,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 assert v2_detail.status_code == 200
                 assert v2_detail.json()["data"]["analysis_schema_version"] == "2.0"
+                assert "clarification_revision" not in v2_detail.json()["data"]
                 v2_questions = await client.get(
                     f"/api/v1/projects/{project_id}/analyses/{v2_api_analysis_id}/questions",
                     headers=headers,
@@ -1154,7 +1163,9 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions",
                     headers=headers,
                 )
+                first_question = refreshed_questions.json()["data"][0]
                 second_question = refreshed_questions.json()["data"][1]
+                assert first_question["clarification_revision"] == 1
                 assert second_question["clarification_revision"] == 0
                 second_question_event = await client.post(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/"
@@ -1168,6 +1179,14 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 assert second_question_event.status_code == 201
                 assert second_question_event.json()["data"]["revision_no"] == 1
+                latest_questions = await client.get(
+                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions",
+                    headers=headers,
+                )
+                assert [
+                    item["clarification_revision"]
+                    for item in latest_questions.json()["data"]
+                ] == [1, 1]
 
                 stale = await client.post(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",
