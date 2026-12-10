@@ -219,7 +219,7 @@ def test_evidence_validator_rejects_fabricated_source_excerpt() -> None:
         validate_requirement_analysis_v2_evidence(parsed, "每天可以领取一次签到奖励。")
 
 
-def test_committed_json_schema_matches_pydantic_contract() -> None:
+def test_committed_json_schema_matches_pydantic_contract_structure() -> None:
     schema_path = (
         Path(__file__).parents[1]
         / "app"
@@ -228,8 +228,20 @@ def test_committed_json_schema_matches_pydantic_contract() -> None:
         / "requirement-analysis-v2.schema.json"
     )
     committed_schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    generated_schema = requirement_analysis_v2_json_schema()
 
-    assert committed_schema == requirement_analysis_v2_json_schema()
     assert committed_schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
     assert committed_schema["additionalProperties"] is False
-    assert committed_schema["required"] == ["analysis_result", "questions"]
+    assert committed_schema["properties"].keys() == generated_schema["properties"].keys()
+    assert committed_schema["required"] == generated_schema["required"]
+    assert committed_schema["$defs"].keys() == generated_schema["$defs"].keys()
+
+    for definition_name, generated_definition in generated_schema["$defs"].items():
+        committed_definition = committed_schema["$defs"][definition_name]
+        assert committed_definition["properties"].keys() == generated_definition["properties"].keys()
+        assert committed_definition["required"] == generated_definition["required"]
+
+    assert (
+        committed_schema["$defs"]["NumericConstraintV2"]["allOf"]
+        == generated_schema["$defs"]["NumericConstraintV2"]["allOf"]
+    )

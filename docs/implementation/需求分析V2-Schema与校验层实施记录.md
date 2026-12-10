@@ -1,6 +1,6 @@
 # 需求分析 V2 Schema 与校验层实施记录
 
-- 状态：代码与文档已提交；等待 CI 验证
+- 状态：代码与文档已提交；等待 Backend CI 验证
 - 工作分支：`feature/requirement-analysis-v2-contract`
 - 基线分支：`refactor/v2.0.0-architecture`
 - Schema 版本：`2.0`
@@ -15,7 +15,7 @@
 - [x] 编号唯一性、问题规则引用、警告对象引用校验。
 - [x] 原文证据片段校验器。
 - [x] Draft 2020-12 JSON Schema。
-- [x] Schema / Pydantic 契约一致性测试。
+- [x] Schema / Pydantic 结构一致性测试。
 - [x] 负向测试覆盖非法字段、引用、范围和虚构证据。
 
 ## 变更文件
@@ -34,12 +34,15 @@
 4. V2 问题对象新增的分类、关联、影响和建议字段尚未接入数据库持久化；后续集成必须升级 ResultWriter 和问题元数据存储，不得丢弃。
 5. 证据校验只做归一化空白后的原文子串检查，不以语义相似度替代证据。
 6. JSON Schema 由 Pydantic 生成，再补充 range/operator 条件；上下界大小关系由 Pydantic 业务校验。
+7. JSON Schema 与 Pydantic 测试比较字段集合、必需字段及关键条件，不做完整文本字节比较，以避免 Pydantic 锁定版本变更造成无关的标题/元数据差异。
 
 ## 验证记录
 
-- 本地项目 pytest / Ruff / Mypy：尚未执行。
-- GitHub CI：等待本分支提交后触发。
-- 只有 CI 全部通过后，才将本记录状态更新为已验收。
+- 已对模型规则执行隔离验证：有效 payload、额外字段、必需集合、重复编号、无效引用、数值范围、异常确认状态、虚构证据等核心场景。
+- JSON Schema Draft 2020-12 结构检查及有效 payload 验证通过（隔离 Python 环境）。
+- GitHub Shell Script Line Endings：通过，Run <https://github.com/pengfei-site/GameTest-AI/actions/runs/48464457976>。
+- Backend CI：本次未触发。仓库 Backend CI 的 push 触发分支限定为 `refactor/v2.0.0-architecture`，pull_request 触发要求目标分支为该主线；本次按项目约定只提交工作分支，未擅自创建 PR。
+- Ruff format、Ruff、Mypy、完整 pytest：尚未获得仓库 CI 结果，不标记为通过。
 
 ## 未完成范围
 
@@ -48,3 +51,4 @@
 - RequirementQuestion 元数据持久化与 API 输出升级。
 - 真实模型同样本 V1/V2 对比。
 - 数据库 Prompt Version 注册和启用。
+
