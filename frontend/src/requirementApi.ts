@@ -123,6 +123,18 @@ export type RequirementAnalysis = {
   finished_at: string | null;
 };
 
+export type RequirementResolutionEvent = {
+  id: string;
+  question_id: string;
+  analysis_id: string;
+  revision_no: number;
+  action: "resolved" | "revised" | "reopened";
+  resolution_text: string | null;
+  comment: string | null;
+  actor_user_id: string;
+  created_at: string;
+};
+
 export type RequirementQuestion = {
   id: string;
   analysis_id: string;
@@ -142,7 +154,14 @@ export type RequirementQuestion = {
   impact: "high" | "medium" | "low" | "unknown" | null;
   suggested_resolution: string | null;
   current_status: "pending" | "confirmed";
-  latest_event: Record<string, unknown> | null;
+  latest_event: RequirementResolutionEvent | null;
+};
+
+export type RequirementResolutionEventInput = {
+  action: "resolved" | "revised" | "reopened";
+  resolution_text?: string | null;
+  comment?: string | null;
+  expected_clarification_revision: number;
 };
 
 export function listRequirementQuestions(
@@ -151,6 +170,28 @@ export function listRequirementQuestions(
 ) {
   return apiRequest<ApiEnvelope<RequirementQuestion[]>>(
     `/projects/${projectId}/analyses/${analysisId}/questions`,
+  );
+}
+
+export function listRequirementQuestionEvents(
+  projectId: string,
+  analysisId: string,
+  questionId: string,
+) {
+  return apiRequest<ApiEnvelope<RequirementResolutionEvent[]>>(
+    `/projects/${projectId}/analyses/${analysisId}/questions/${questionId}/events`,
+  );
+}
+
+export function appendRequirementResolutionEvent(
+  projectId: string,
+  analysisId: string,
+  questionId: string,
+  input: RequirementResolutionEventInput,
+) {
+  return apiRequest<ApiEnvelope<RequirementResolutionEvent>>(
+    `/projects/${projectId}/analyses/${analysisId}/questions/${questionId}/resolution-events`,
+    { method: "POST", body: JSON.stringify(input) },
   );
 }
 
