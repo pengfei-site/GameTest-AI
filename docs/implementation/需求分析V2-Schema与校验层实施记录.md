@@ -75,7 +75,7 @@
 1. G1：V2 字段合同与迁移静态审查（已通过）。
 2. G2：0017 真实 PostgreSQL 升级、历史数据兼容、降级与再次升级（已通过）。
 3. G3：V2 Prompt / Schema / Executor / Worker / ResultWriter / ORM / Service / API / 前端集成验收（已通过）。
-4. G4：取得真实策划需求原文与 V1 输出，完成 V1/V2 同样本对比及真实模型调用验收。
+4. G4：真实策划样本与用户提供的历史 V1 JSON 已取得；首轮人工核对已完成，真实 Provider 调用与 V1/V2 量化对比进行中。
 5. G5：根据 G4 结果评估是否提交 V2 Prompt Version 注册/启用方案；该动作须另行获得明确发布确认。
 
 任何阶段均不得在未获得真实执行证据时标记通过。
@@ -199,3 +199,41 @@ PR #11 仍为 Draft、未合并；V1 仍为默认 Schema，V2 尚未启用；未
 G3 使用测试替身模拟模型 Provider 返回，不代表真实外部模型调用成功，也不代表模型分析质量已完成评估。真实需求样本、V1/V2 同样本对比和真实模型验收仍属于 G4。G3 通过不构成 V2 发布或启用授权。
 
 PR #11 继续保持 Draft，未合并；V1 仍为默认 Schema；未注册或激活 V2 Prompt Version；未执行生产数据库迁移。
+
+
+## G4：真实需求样本与模型质量验收（进行中）
+
+G4 专项记录：[G4 真实需求样本与模型质量验收记录](./G4-真实需求样本与模型质量验收记录.md)。
+
+### 当前进展
+
+- [x] 取得用户提供的真实策划需求 DOCX。
+- [x] 取得用户明确标识为该样本历史 V1 生成结果的 JSON。
+- [x] 保留原始文件 SHA-256；原始 DOCX、历史 JSON 和完整模型输出不提交到公开仓库。
+- [x] 核对当前 Legacy V1 Prompt 与 Pydantic Schema。
+- [x] 核对 V2 Prompt、Pydantic Schema、原文证据校验器及真实 Provider Adapter。
+- [x] 完成 V1 首轮语义覆盖与过度推断审查。
+- [x] 记录历史 JSON 与当前仓库 Legacy V1 Schema 不兼容；历史生成版本未知，不改写历史 JSON。
+- [x] 新增本地 G4 真实 Provider 评测入口：`backend/scripts/run_requirement_analysis_g4_sample.py`。
+- [ ] 在用户环境列出现有组织启用模型配置。
+- [ ] 使用现有 Provider 对原始样本执行 V2 真实调用。
+- [ ] 人工核对 V2 全量输出、source_text 和未决事项。
+- [ ] 完成 V1/V2 量化对比与最终 G4 结论。
+
+### 评测入口边界
+
+新增脚本使用项目现有加密 Provider 凭据、`AIModelExecutionService.complete_snapshot`、OpenAI-compatible Adapter、项目 DOCX 解析器及 V2 Pydantic / 证据校验。脚本必须显式指定 `--confirm-send`，确认原文将发送给所选外部 Provider。
+
+该脚本只读取现有模型配置并执行一次真实 Provider 请求；结果写入用户指定的本地文件。它不创建 AITask、不写业务分析记录、不注册数据库 Prompt Version、不改变默认 V1 配置。该路径是 G4 模型质量评测入口，不替代 Worker / Outbox / ResultWriter 的端到端验收。
+
+### 当前发现
+
+- V1 历史结果覆盖了主要业务主题，但把原文明确列为待确认的日期时区问题同时写成了确定约束。
+- V1 还将奖励账户要求扩大为排他渠道限制，并将部分实现层推论写成确定约束。
+- 历史 JSON 的字段结构与当前仓库 Legacy V1 Schema 不一致；由于缺少历史 Prompt / Schema / Provider 元数据，不能推断历史 JSON 由当前仓库版本生成。
+- 历史 JSON 不具备逐条原文证据字段，因此 V1 证据准确率无法仅凭该 JSON 计算。
+- 尚未执行真实 Provider 调用；G3 测试替身结果不能替代 G4 真实模型质量验收。
+
+### G4 发布边界
+
+G4 尚未通过，也未判定失败。PR #11 保持 Draft、未合并；V1 仍为默认 Schema；V2 仍未注册或激活数据库 Prompt Version；不执行生产数据库迁移。真实样本原文、历史 JSON 和完整模型输出不进入公开仓库。
