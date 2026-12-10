@@ -46,3 +46,6 @@ The two outputs must identify the same revision before the API/Worker runtime ca
 ## Acceptance signal
 
 The environment switch prints `ALEMBIC_DATABASE_HEAD_VERIFIED:<revision>` only after the database revision matches the freshly built migration image's single Alembic head. The overall environment success message is emitted only after API readiness and the active Worker heartbeat are also verified.
+## PowerShell native stderr handling
+
+The switch script captures stdout from the `alembic heads` command for revision parsing, while redirecting Docker Compose stderr to a temporary file and printing it separately. Do not merge native stderr into the PowerShell success pipeline with `2>&1` under `$ErrorActionPreference = "Stop"`: Compose status/progress lines (for example, `Container ... Running`) can be surfaced as PowerShell errors even when the Docker command itself succeeds.
