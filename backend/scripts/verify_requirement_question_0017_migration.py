@@ -282,12 +282,10 @@ async def main() -> None:
             await connection.execute(
                 """
                 CREATE FUNCTION reject_requirement_history_mutation() RETURNS trigger
-                LANGUAGE plpgsql AS $
-                BEGIN
-                    RAISE EXCEPTION 'requirement history rows are immutable'
-                        USING ERRCODE = '55000';
-                END;
-                $
+                LANGUAGE plpgsql AS 'BEGIN
+                    RAISE EXCEPTION ''requirement history rows are immutable''
+                        USING ERRCODE = ''55000'';
+                END;'
                 """
             )
             await connection.execute(
