@@ -1184,8 +1184,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                     headers=headers,
                 )
                 assert [
-                    item["clarification_revision"]
-                    for item in latest_questions.json()["data"]
+                    item["clarification_revision"] for item in latest_questions.json()["data"]
                 ] == [1, 1]
 
                 stale = await client.post(
