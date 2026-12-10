@@ -90,7 +90,7 @@ async def main() -> None:
     try:
         await admin.execute(f'CREATE DATABASE "{database_name}"')
         created = True
-        connection = await asyncpg.connect(_database_url(database_name))
+        connection = await _connect(database_name)
         try:
             # A legacy schema at 0016 with one pre-existing question row.
             await connection.execute(
@@ -141,7 +141,7 @@ async def main() -> None:
         _run_alembic(database_name, "upgrade", "head")
         _run_alembic(database_name, "upgrade", "head")
 
-        connection = await asyncpg.connect(_database_url(database_name))
+        connection = await _connect(database_name)
         try:
             revision = await connection.fetchval("SELECT version_num FROM alembic_version")
             assert revision == REVISION_0017, revision
@@ -219,7 +219,7 @@ async def main() -> None:
             await connection.close()
 
         _run_alembic(database_name, "downgrade", REVISION_0016)
-        connection = await asyncpg.connect(_database_url(database_name))
+        connection = await _connect(database_name)
         try:
             revision = await connection.fetchval("SELECT version_num FROM alembic_version")
             assert revision == REVISION_0016, revision
@@ -239,7 +239,7 @@ async def main() -> None:
             await connection.close()
 
         _run_alembic(database_name, "upgrade", "head")
-        connection = await asyncpg.connect(_database_url(database_name))
+        connection = await _connect(database_name)
         try:
             revision = await connection.fetchval("SELECT version_num FROM alembic_version")
             assert revision == REVISION_0017, revision
