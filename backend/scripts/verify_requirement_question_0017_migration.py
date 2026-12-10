@@ -25,6 +25,14 @@ def _database_url(database_name: str) -> str:
     return BASE_URL.set(database=database_name).render_as_string(hide_password=False)
 
 
+async def _connect(database_name: str) -> asyncpg.Connection:
+    connection = await _connect(database_name)
+    await connection.set_type_codec(
+        "jsonb", schema="pg_catalog", encoder=json.dumps, decoder=json.loads, format="text"
+    )
+    return connection
+
+
 def _run_alembic(database_name: str, *arguments: str) -> str:
     environment = os.environ.copy()
     environment["DATABASE_URL"] = _database_url(database_name)
