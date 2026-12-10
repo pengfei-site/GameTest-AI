@@ -48,10 +48,7 @@ class RequirementService:
         # hashtext collisions can only add serialization; they cannot weaken
         # isolation or permit cross-version writes.
         await self.session.execute(
-            text(
-                "SELECT pg_advisory_xact_lock("
-                "hashtext(:lock_namespace), hashtext(:version_id))"
-            ),
+            text("SELECT pg_advisory_xact_lock(hashtext(:lock_namespace), hashtext(:version_id))"),
             {
                 "lock_namespace": "gametest.requirement-analysis-version",
                 "version_id": str(version_id),
@@ -240,8 +237,7 @@ class RequirementService:
         await self._project(organization_id, project_id)
         await self._lock_analysis_version(version_id)
         version_result = await self.session.execute(
-            select(RequirementDocumentVersion)
-            .where(
+            select(RequirementDocumentVersion).where(
                 RequirementDocumentVersion.id == version_id,
                 RequirementDocumentVersion.requirement_document_id == document_id,
                 RequirementDocumentVersion.organization_id == organization_id,
@@ -358,8 +354,7 @@ class RequirementService:
 
         await self._lock_analysis_version(version_id)
         version_result = await self.session.execute(
-            select(RequirementDocumentVersion)
-            .where(
+            select(RequirementDocumentVersion).where(
                 RequirementDocumentVersion.id == version_id,
                 RequirementDocumentVersion.requirement_document_id == document_id,
                 RequirementDocumentVersion.organization_id == organization_id,
