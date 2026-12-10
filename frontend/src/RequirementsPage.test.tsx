@@ -259,7 +259,10 @@ describe("requirement document management", () => {
     let analyses: (typeof analysis)[] = [];
 
     vi.stubGlobal("crypto", {
-      randomUUID: () => "analysis-idempotency-key",
+      getRandomValues: (bytes: Uint8Array) => {
+        bytes.fill(1);
+        return bytes;
+      },
     });
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
@@ -381,7 +384,7 @@ describe("requirement document management", () => {
     expect(createAnalysisCall).toBeDefined();
     expect(
       new Headers(createAnalysisCall?.[1]?.headers).get("Idempotency-Key"),
-    ).toBe("analysis-idempotency-key");
+    ).toBe("01010101-0101-4101-8101-010101010101");
     expect(JSON.parse(String(createAnalysisCall?.[1]?.body))).toEqual({
       model_config_id: modelId,
       prompt_version_id: promptVersionId,
