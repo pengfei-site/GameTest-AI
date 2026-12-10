@@ -1,6 +1,6 @@
 """Scope clarification event revisions to individual questions.
 
-Revision ID: 0018_question_clarification_revision
+Revision ID: 0018_question_clarify_rev
 Revises: 0017_requirement_question_v2
 """
 
