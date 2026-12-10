@@ -19,13 +19,13 @@ from uuid import UUID
 
 from sqlalchemy import select
 
+from app.ai_platform.execution import RequirementAnalysisTaskExecutor
 from app.ai_platform.models import AIModelConfig, AIProviderCatalog, AIProviderConfig
 from app.ai_platform.provider_adapters import AIModelExecutionService, ProviderExecutionError
 from app.ai_platform.secrets import create_secret_store
 from app.core.config import get_settings
 from app.infrastructure.db import models as _models  # noqa: F401
 from app.infrastructure.db.session import create_engine, create_session_factory
-from app.ai_platform.execution import RequirementAnalysisTaskExecutor
 from app.requirements.parser import parse_requirement_file
 from app.requirements.prompt_v2 import SYSTEM_PROMPT_V2, USER_PROMPT_TEMPLATE_V2
 
@@ -87,7 +87,6 @@ async def _load_model_rows(session, organization_id: UUID):
 
 async def _run(args: argparse.Namespace) -> int:
     settings = get_settings()
-    secret_store = create_secret_store(settings)
     engine = create_engine(settings)
     session_factory = create_session_factory(engine)
     try:
@@ -146,6 +145,7 @@ async def _run(args: argparse.Namespace) -> int:
                 "model_capabilities": dict(model.capabilities or {}),
             }
 
+            secret_store = create_secret_store(settings)
             started_at = datetime.now(UTC)
             started = time.perf_counter()
             completion = await AIModelExecutionService(
