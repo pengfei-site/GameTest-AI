@@ -345,7 +345,7 @@ async def main() -> None:
                 connection,
                 "UPDATE question_resolution_events SET revision_no = 9 "
                 "WHERE id = '50000000-0000-4000-8000-000000000001'",
-                asyncpg.RaiseError,
+                asyncpg.PostgresError,
                 "mutation of migrated append-only clarification history",
             )
         finally:
