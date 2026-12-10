@@ -1050,6 +1050,66 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 question = questions.json()["data"][0]
                 assert question["current_status"] == "pending"
 
+                v2_api_analysis = await client.post(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{uploaded_data['id']}/analyses",
+                    headers=headers,
+                    json={
+                        "analysis_schema_version": "2.0",
+                        "analysis_result": {
+                            "module": "Refund",
+                            "summary": "Refund requests must be idempotent.",
+                            "business_rules": [
+                                {
+                                    "status": "confirmed",
+                                    "rule_id": "R001",
+                                    "rule_text": "Refund requests must be idempotent.",
+                                    "source_text": "Refund requests must be idempotent.",
+                                }
+                            ],
+                            "preconditions": [],
+                            "states": [],
+                            "numeric_constraints": [],
+                            "exception_cases": [],
+                            "non_functional_requirements": [],
+                            "analysis_warnings": [],
+                        },
+                        "questions": [
+                            {
+                                "question_id": "Q001",
+                                "question_text": "How should duplicate refund requests be handled?",
+                                "question_type": "missing_information",
+                                "related_rule_ids": ["R001"],
+                                "source_text": "Refund requests must be idempotent.",
+                                "impact": "medium",
+                                "suggested_resolution": "Specify the duplicate request response.",
+                            }
+                        ],
+                    },
+                )
+                assert v2_api_analysis.status_code == 201
+                v2_api_analysis_id = v2_api_analysis.json()["data"]["id"]
+                v2_detail = await client.get(
+                    f"/api/v1/projects/{project_id}/analyses/{v2_api_analysis_id}",
+                    headers=headers,
+                )
+                assert v2_detail.status_code == 200
+                assert v2_detail.json()["data"]["analysis_schema_version"] == "2.0"
+                v2_questions = await client.get(
+                    f"/api/v1/projects/{project_id}/analyses/{v2_api_analysis_id}/questions",
+                    headers=headers,
+                )
+                assert v2_questions.status_code == 200
+                v2_question = v2_questions.json()["data"][0]
+                assert v2_question["question_id"] == "Q001"
+                assert v2_question["question_type"] == "missing_information"
+                assert v2_question["related_rule_ids"] == ["R001"]
+                assert v2_question["source_text"] == "Refund requests must be idempotent."
+                assert v2_question["impact"] == "medium"
+                assert (
+                    v2_question["suggested_resolution"]
+                    == "Specify the duplicate request response."
+                )
+
                 event_response = await client.post(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",
                     headers=headers,
