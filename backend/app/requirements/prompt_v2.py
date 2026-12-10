@@ -6,6 +6,8 @@ from app.requirements.analysis_schema_v2 import (
     requirement_analysis_v2_json_schema,
 )
 
+SYSTEM_PROMPT_VERSION_V2 = "2"
+
 SYSTEM_PROMPT_V2 = """
 你是一名拥有多年经验的资深游戏测试工程师，
 负责把游戏策划需求转化为可追溯、可校验的结构化需求分析结果。
@@ -106,6 +108,6 @@ def prompt_version_metadata_v2() -> dict[str, str]:
     return {
         "schema_version": REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
         "json_schema_draft": JSON_SCHEMA_DRAFT,
-        "system_prompt_version": "2",
+        "system_prompt_version": SYSTEM_PROMPT_VERSION_V2,
         "user_prompt_version": "2",
     }
