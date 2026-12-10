@@ -97,9 +97,15 @@ async def main() -> None:
                 """
                 CREATE TABLE alembic_version (
                     version_num VARCHAR(32) NOT NULL PRIMARY KEY
-                );
-                INSERT INTO alembic_version (version_num) VALUES ($1);
-
+                )
+                """
+            )
+            await connection.execute(
+                "INSERT INTO alembic_version (version_num) VALUES ($1)",
+                REVISION_0016,
+            )
+            await connection.execute(
+                """
                 CREATE TABLE requirement_questions (
                     id UUID PRIMARY KEY,
                     organization_id UUID NOT NULL,
@@ -124,8 +130,23 @@ async def main() -> None:
                     1, 'legacy-question-1', 'Legacy question text',
                     'Legacy source evidence', repeat('a', 64)
                 )
-                """,
-                REVISION_0016,
+                """
+            )
+            await connection.execute(
+                """
+                INSERT INTO requirement_questions (
+                    id, organization_id, project_id, analysis_id,
+                    question_no, question_key, question_text, source_text,
+                    question_fingerprint
+                ) VALUES (
+                    '10000000-0000-4000-8000-000000000001',
+                    '20000000-0000-4000-8000-000000000001',
+                    '30000000-0000-4000-8000-000000000001',
+                    '40000000-0000-4000-8000-000000000001',
+                    1, 'legacy-question-1', 'Legacy question text',
+                    'Legacy source evidence', repeat('a', 64)
+                )
+                """
             )
         finally:
             await connection.close()
