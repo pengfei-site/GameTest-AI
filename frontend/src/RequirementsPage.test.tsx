@@ -486,6 +486,180 @@ describe("requirement document management", () => {
     ).toBeInTheDocument();
   });
 
+  it("appends clarification events, preserves history, and advances the optimistic revision", async () => {
+    const analysisId = "analysis-00000000-0000-4000-8000-000000000003";
+    const questionId = "question-00000000-0000-4000-8000-000000000003";
+    const analysis = {
+      id: analysisId,
+      document_version_id: version.id,
+      revision_no: 1,
+      is_current: true,
+      status: "succeeded",
+      analysis_schema_version: "2.0",
+      analysis_result: { summary: "需要确认重试策略。" },
+      analysis_sha256: "e".repeat(64),
+      source_content_sha256: version.content_sha256,
+      clarification_revision: 0,
+      created_at: "2026-12-09T00:00:00Z",
+      finished_at: "2026-12-09T00:01:00Z",
+    };
+    const question = {
+      id: questionId,
+      analysis_id: analysisId,
+      question_no: 1,
+      question_id: "Q003",
+      question_key: "Q003",
+      question_text: "登录失败后是否允许立即重试？",
+      source_text: "用户可以使用邮箱登录。",
+      question_type: "missing_information",
+      related_rule_ids: ["R003"],
+      impact: "high",
+      suggested_resolution: "明确重试限制。",
+      current_status: "pending" as "pending" | "confirmed",
+      latest_event: null as null | Record<string, unknown>,
+    };
+    const events: Array<Record<string, unknown>> = [];
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url.includes(`/organizations/${organizationId}/projects?`)) {
+          return response([project]);
+        }
+        if (url.endsWith(`/projects/${projectId}/requirement-documents`)) {
+          return response([document]);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/requirement-documents/${documentId}/versions`,
+          )
+        ) {
+          return response([version]);
+        }
+        if (url.endsWith(`/organizations/${organizationId}/ai/providers`)) {
+          return response([]);
+        }
+        if (url.endsWith(`/organizations/${organizationId}/ai/models`)) {
+          return response([]);
+        }
+        if (url.endsWith(`/organizations/${organizationId}/prompts`)) {
+          return response([]);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/requirement-documents/${documentId}/analyses`,
+          )
+        ) {
+          return response([analysis]);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/analyses/${analysisId}/questions`,
+          )
+        ) {
+          return response([question]);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/analyses/${analysisId}/questions/${questionId}/events`,
+          )
+        ) {
+          return response(events);
+        }
+        if (
+          url.endsWith(
+            `/projects/${projectId}/analyses/${analysisId}/questions/${questionId}/resolution-events`,
+          ) &&
+          init?.method === "POST"
+        ) {
+          const body = JSON.parse(String(init.body)) as {
+            action: "resolved" | "revised" | "reopened";
+            resolution_text: string | null;
+            comment: string | null;
+            expected_clarification_revision: number;
+          };
+          expect(body.expected_clarification_revision).toBe(
+            analysis.clarification_revision,
+          );
+          const event = {
+            id: `event-${events.length + 1}`,
+            question_id: questionId,
+            analysis_id: analysisId,
+            revision_no: analysis.clarification_revision + 1,
+            action: body.action,
+            resolution_text: body.resolution_text,
+            comment: body.comment,
+            actor_user_id: "user-1",
+            created_at: `2026-12-09T00:0${events.length + 2}:00Z`,
+          };
+          events.push(event);
+          analysis.clarification_revision += 1;
+          question.current_status =
+            body.action === "reopened" ? "pending" : "confirmed";
+          question.latest_event = event;
+          return response(event, 201);
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      });
+
+    renderPage();
+    await screen.findByText("用户可以使用邮箱登录。");
+    fireEvent.click(screen.getByRole("button", { name: "打开分析工作区" }));
+    expect(
+      await screen.findByRole("heading", { name: "分析修订 1" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "查看澄清记录与操作" }),
+    );
+
+    fireEvent.change(screen.getByLabelText("确认结论"), {
+      target: { value: "连续失败 5 次后锁定 10 分钟。" },
+    });
+    fireEvent.change(screen.getByLabelText("操作备注（选填）"), {
+      target: { value: "产品负责人确认。" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "确认问题" }));
+    expect(await screen.findByText(/修订 #1/)).toBeInTheDocument();
+    expect(await screen.findByText(/已确认/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("修订后的确认结论"), {
+      target: { value: "连续失败 3 次后锁定 15 分钟。" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "修订确认结论" }));
+    expect(await screen.findByText(/修订 #2/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "重新打开问题" }));
+    expect(await screen.findByText(/修订 #3/)).toBeInTheDocument();
+    expect(screen.getByText(/待澄清/)).toBeInTheDocument();
+
+    const writes = fetchMock.mock.calls.filter(
+      (call) =>
+        call[1]?.method === "POST" &&
+        String(call[0]).endsWith("/resolution-events"),
+    );
+    expect(writes).toHaveLength(3);
+    expect(writes.map((call) => JSON.parse(String(call[1]?.body)))).toEqual([
+      {
+        action: "resolved",
+        resolution_text: "连续失败 5 次后锁定 10 分钟。",
+        comment: "产品负责人确认。",
+        expected_clarification_revision: 0,
+      },
+      {
+        action: "revised",
+        resolution_text: "连续失败 3 次后锁定 15 分钟。",
+        comment: null,
+        expected_clarification_revision: 1,
+      },
+      {
+        action: "reopened",
+        resolution_text: null,
+        comment: null,
+        expected_clarification_revision: 2,
+      },
+    ]);
+  });
+
   it("uploads a requirement file and selects the newly created immutable version", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
