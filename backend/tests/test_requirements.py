@@ -524,9 +524,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert questions[0]["suggested_resolution"] == "Define retry and final-state behavior."
             assert questions[0]["current_status"] == "pending"
 
-
         # G3: V2 must use the exact immutable prompt contract, then survive the
-        # real task/worker/ResultWriter/PostgreSQL/API-service read path.
+        # real task/worker/ResultWriter/PostgreSQL/service read path.
         async with factory() as session:
             with pytest.raises(HTTPException) as prompt_mismatch:
                 await RequirementService(session).create_analysis_task(
@@ -621,11 +620,10 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 finish_reason="stop",
             )
 
-        monkeypatch.setattr(
-            AIModelExecutionService, "complete_snapshot", fake_complete_snapshot
-        )
+        monkeypatch.setattr(AIModelExecutionService, "complete_snapshot", fake_complete_snapshot)
         v2_result = await RequirementAnalysisTaskExecutor(
-            factory, object()  # type: ignore[arg-type]
+            factory,
+            object(),  # type: ignore[arg-type]
         ).execute(
             organization_id=organization_id,
             execution_snapshot=v2_snapshot,
@@ -660,10 +658,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert persisted_v2_questions[0]["related_rule_ids"] == ["R001"]
             assert persisted_v2_questions[0]["source_text"] == ""
             assert persisted_v2_questions[0]["impact"] == "medium"
-            assert (
-                persisted_v2_questions[0]["suggested_resolution"]
-                == "Define the retry limit."
-            )
+            assert persisted_v2_questions[0]["suggested_resolution"] == "Define the retry limit."
 
         async with factory() as session:
             cancelled_analysis, cancelled_task = await RequirementService(
