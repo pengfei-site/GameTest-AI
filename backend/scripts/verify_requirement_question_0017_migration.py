@@ -20,6 +20,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 BASE_URL = make_url(os.environ["DATABASE_URL"])
 REVISION_0016 = "0016_auth_refresh_sessions"
 REVISION_0017 = "0017_requirement_question_v2"
+REVISION_0018 = "0018_question_clarify_rev"
 
 
 def _database_url(database_name: str) -> str:
@@ -260,12 +261,169 @@ async def main() -> None:
             assert legacy["impact"] is None
             assert legacy["suggested_resolution"] is None
             print("PASS: re-upgrade reapplied defaults; downgraded V2 metadata is not recoverable")
+
+            await connection.execute(
+                """
+                CREATE TABLE question_resolution_events (
+                    id uuid PRIMARY KEY,
+                    analysis_id uuid NOT NULL,
+                    question_id uuid NOT NULL,
+                    revision_no integer NOT NULL,
+                    created_at timestamptz NOT NULL,
+                    CONSTRAINT uq_question_resolution_events_analysis_revision
+                        UNIQUE (analysis_id, revision_no)
+                )
+                """
+            )
+            await connection.execute(
+                """
+                CREATE INDEX ix_question_resolution_events_question_revision
+                    ON question_resolution_events (question_id, revision_no)
+                """
+            )
+            await connection.execute(
+                """
+                CREATE FUNCTION reject_requirement_history_mutation() RETURNS trigger
+                LANGUAGE plpgsql AS $
+                BEGIN
+                    RAISE EXCEPTION 'requirement history rows are immutable'
+                        USING ERRCODE = '55000';
+                END;
+                $
+                """
+            )
+            await connection.execute(
+                """
+                CREATE TRIGGER trg_question_resolution_events_immutable
+                BEFORE UPDATE OR DELETE ON question_resolution_events
+                FOR EACH ROW EXECUTE FUNCTION reject_requirement_history_mutation()
+                """
+            )
+            analysis_id = uuid.UUID("50000000-0000-4000-8000-000000000001")
+            question_a = uuid.UUID("60000000-0000-4000-8000-000000000001")
+            question_b = uuid.UUID("60000000-0000-4000-8000-000000000002")
+            await connection.executemany(
+                """
+                INSERT INTO question_resolution_events (
+                    id, analysis_id, question_id, revision_no, created_at
+                ) VALUES ($1, $2, $3, $4, $5)
+                """,
+                [
+                    (
+                        uuid.UUID("70000000-0000-4000-8000-000000000001"),
+                        analysis_id,
+                        question_a,
+                        1,
+                        "2026-12-10T00:00:01Z",
+                    ),
+                    (
+                        uuid.UUID("70000000-0000-4000-8000-000000000002"),
+                        analysis_id,
+                        question_b,
+                        2,
+                        "2026-12-10T00:00:02Z",
+                    ),
+                    (
+                        uuid.UUID("70000000-0000-4000-8000-000000000003"),
+                        analysis_id,
+                        question_a,
+                        3,
+                        "2026-12-10T00:00:03Z",
+                    ),
+                    (
+                        uuid.UUID("70000000-0000-4000-8000-000000000004"),
+                        analysis_id,
+                        question_b,
+                        4,
+                        "2026-12-10T00:00:04Z",
+                    ),
+                ],
+            )
+        finally:
+            await connection.close()
+
+        _run_alembic(database_name, "upgrade", REVISION_0018)
+        connection = await _connect(database_name)
+        try:
+            revision = await connection.fetchval("SELECT version_num FROM alembic_version")
+            assert revision == REVISION_0018, revision
+            revisions_a = await connection.fetch(
+                """
+                SELECT revision_no FROM question_resolution_events
+                 WHERE question_id = $1 ORDER BY revision_no
+                """,
+                question_a,
+            )
+            revisions_b = await connection.fetch(
+                """
+                SELECT revision_no FROM question_resolution_events
+                 WHERE question_id = $1 ORDER BY revision_no
+                """,
+                question_b,
+            )
+            assert [row["revision_no"] for row in revisions_a] == [1, 2]
+            assert [row["revision_no"] for row in revisions_b] == [1, 2]
+            unique_constraint = await connection.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_constraint
+                     WHERE conrelid = 'question_resolution_events'::regclass
+                       AND conname = 'uq_question_resolution_events_question_revision'
+                )
+                """
+            )
+            assert unique_constraint is True
+            trigger_exists = await connection.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_trigger
+                     WHERE tgrelid = 'question_resolution_events'::regclass
+                       AND tgname = 'trg_question_resolution_events_immutable'
+                       AND NOT tgisinternal
+                )
+                """
+            )
+            assert trigger_exists is True
+            await _assert_rejected(
+                connection,
+                """
+                UPDATE question_resolution_events
+                   SET revision_no = revision_no
+                 WHERE question_id = '60000000-0000-4000-8000-000000000001'
+                """,
+                asyncpg.RaiseError,
+                "event mutation after 0018 upgrade",
+            )
+            print("PASS: 0018 normalized historical revisions independently per question")
+        finally:
+            await connection.close()
+
+        _run_alembic(database_name, "downgrade", REVISION_0017)
+        connection = await _connect(database_name)
+        try:
+            revision = await connection.fetchval("SELECT version_num FROM alembic_version")
+            assert revision == REVISION_0017, revision
+            global_revisions = await connection.fetch(
+                "SELECT revision_no FROM question_resolution_events ORDER BY revision_no"
+            )
+            assert [row["revision_no"] for row in global_revisions] == [1, 2, 3, 4]
+            legacy_constraint = await connection.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_constraint
+                     WHERE conrelid = 'question_resolution_events'::regclass
+                       AND conname = 'uq_question_resolution_events_analysis_revision'
+                )
+                """
+            )
+            assert legacy_constraint is True
+            print("PASS: 0018 downgrade restored the legacy analysis-wide sequence")
         finally:
             await connection.close()
 
         print(
-            "G2 migration 0017 PostgreSQL acceptance PASSED "
-            "(upgrade, historical row compatibility, constraints, downgrade, re-upgrade)."
+            "G2 migrations 0017/0018 PostgreSQL acceptance PASSED "
+            "(legacy row compatibility, per-question backfill, trigger preservation, downgrade)."
         )
     finally:
         if created:
