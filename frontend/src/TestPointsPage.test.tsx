@@ -96,7 +96,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useAuthStore.getState().setIdentity(
     { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-    [{ id: organizationId, name: "测试组织", slug: "test-org" }],
+    [{ id: organizationId, name: "测试组织", slug: "test-org", status: "active", created_at: "2026-12-01T00:00:00Z" }],
   );
   setupBaseQueries();
 });
@@ -163,8 +163,10 @@ describe("TestPointsPage", () => {
     await selectAnalysis();
     fireEvent.click(await screen.findByRole("button", { name: "生成测试点" }));
     await waitFor(() => expect(mocks.createTestPointGenerationBatch).toHaveBeenCalledOnce());
-    const [sentProjectId, sentAnalysisId, payload, idempotencyKey] =
-      mocks.createTestPointGenerationBatch.mock.calls[0];
+    const generationCall = mocks.createTestPointGenerationBatch.mock.calls[0];
+    expect(generationCall).toBeDefined();
+    if (!generationCall) throw new Error("生成请求未记录调用参数");
+    const [sentProjectId, sentAnalysisId, payload, idempotencyKey] = generationCall;
     expect(sentProjectId).toBe(projectId);
     expect(sentAnalysisId).toBe(analysisId);
     expect(payload).toMatchObject({
