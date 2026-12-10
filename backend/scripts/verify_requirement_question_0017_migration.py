@@ -142,8 +142,8 @@ async def main() -> None:
         finally:
             await connection.close()
 
-        _run_alembic(database_name, "upgrade", "head")
-        _run_alembic(database_name, "upgrade", "head")
+        _run_alembic(database_name, "upgrade", REVISION_0017)
+        _run_alembic(database_name, "upgrade", REVISION_0017)
 
         connection = await _connect(database_name)
         try:
@@ -242,7 +242,7 @@ async def main() -> None:
         finally:
             await connection.close()
 
-        _run_alembic(database_name, "upgrade", "head")
+        _run_alembic(database_name, "upgrade", REVISION_0017)
         connection = await _connect(database_name)
         try:
             revision = await connection.fetchval("SELECT version_num FROM alembic_version")
