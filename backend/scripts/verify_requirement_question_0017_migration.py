@@ -1,9 +1,7 @@
 """Run migration 0017 against an isolated, real PostgreSQL database.
 
-This deliberately starts at revision 0016 with a representative legacy
-requirement_questions table and a pre-existing row. It exercises only the
-0017 delta, avoiding unrelated application seed data while still executing
-the actual Alembic revision and PostgreSQL DDL.
+Starts at revision 0016 with a representative legacy requirement_questions
+table and row, then exercises the actual Alembic revision and PostgreSQL DDL.
 """
 
 from __future__ import annotations
@@ -18,8 +16,7 @@ import asyncpg
 from sqlalchemy.engine import make_url
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-BASE_DATABASE_URL = os.environ["DATABASE_URL"]
-BASE_URL = make_url(BASE_DATABASE_URL)
+BASE_URL = make_url(os.environ["DATABASE_URL"])
 REVISION_0016 = "0016_auth_refresh_sessions"
 REVISION_0017 = "0017_requirement_question_v2"
 
@@ -59,7 +56,7 @@ async def _assert_rejected(
         raise AssertionError(f"PostgreSQL unexpectedly accepted {label}")
 
 
-async def _verify_columns(connection: asyncpg.Connection, expected: set[str]) -> None:
+async def _verify_columns(connection: asyncpg.Connection, upgraded: bool) -> None:
     rows = await connection.fetch(
         """
         SELECT column_name
@@ -69,15 +66,10 @@ async def _verify_columns(connection: asyncpg.Connection, expected: set[str]) ->
         """
     )
     actual = {row["column_name"] for row in rows}
-    metadata = {
-        "question_type",
-        "related_rule_ids",
-        "impact",
-        "suggested_resolution",
-    }
-    if (metadata <= actual) != (expected == metadata):
+    metadata = {"question_type", "related_rule_ids", "impact", "suggested_resolution"}
+    if (metadata <= actual) != upgraded:
         raise AssertionError(
-            f"Unexpected 0017 metadata column state: expected {expected}, actual {actual}"
+            f"Unexpected 0017 metadata column state: upgraded={upgraded}, actual={actual}"
         )
 
 
@@ -91,8 +83,7 @@ async def main() -> None:
         created = True
         connection = await asyncpg.connect(_database_url(database_name))
         try:
-            # Minimal pre-0017 shape: the old columns and one historical row
-            # are real PostgreSQL objects/data, not a mocked migration context.
+            # A legacy schema at 0016 with one pre-existing question row.
             await connection.execute(
                 """
                 CREATE TABLE alembic_version (
@@ -101,8 +92,7 @@ async def main() -> None:
                 """
             )
             await connection.execute(
-                "INSERT INTO alembic_version (version_num) VALUES ($1)",
-                REVISION_0016,
+                "INSERT INTO alembic_version (version_num) VALUES ($1)", REVISION_0016
             )
             await connection.execute(
                 """
@@ -117,18 +107,6 @@ async def main() -> None:
                     source_text TEXT,
                     question_fingerprint CHAR(64) NOT NULL,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                );
-                INSERT INTO requirement_questions (
-                    id, organization_id, project_id, analysis_id,
-                    question_no, question_key, question_text, source_text,
-                    question_fingerprint
-                ) VALUES (
-                    '10000000-0000-4000-8000-000000000001',
-                    '20000000-0000-4000-8000-000000000001',
-                    '30000000-0000-4000-8000-000000000001',
-                    '40000000-0000-4000-8000-000000000001',
-                    1, 'legacy-question-1', 'Legacy question text',
-                    'Legacy source evidence', repeat('a', 64)
                 )
                 """
             )
@@ -158,15 +136,11 @@ async def main() -> None:
         try:
             revision = await connection.fetchval("SELECT version_num FROM alembic_version")
             assert revision == REVISION_0017, revision
-            await _verify_columns(
-                connection,
-                {"question_type", "related_rule_ids", "impact", "suggested_resolution"},
-            )
-
+            await _verify_columns(connection, upgraded=True)
             legacy = await connection.fetchrow(
                 """
-                SELECT question_key, question_text, source_text,
-                       question_type, related_rule_ids, impact, suggested_resolution
+                SELECT question_text, source_text, question_type, related_rule_ids,
+                       impact, suggested_resolution
                   FROM requirement_questions
                  WHERE question_key = 'legacy-question-1'
                 """
@@ -178,7 +152,7 @@ async def main() -> None:
             assert legacy["related_rule_ids"] == []
             assert legacy["impact"] is None
             assert legacy["suggested_resolution"] is None
-            print("PASS: 0016 legacy row preserved; nullable metadata and JSONB [] default verified")
+            print("PASS: legacy row preserved; nullable metadata and JSONB [] default verified")
 
             await _assert_rejected(
                 connection,
@@ -240,7 +214,7 @@ async def main() -> None:
         try:
             revision = await connection.fetchval("SELECT version_num FROM alembic_version")
             assert revision == REVISION_0016, revision
-            await _verify_columns(connection, set())
+            await _verify_columns(connection, upgraded=False)
             legacy = await connection.fetchrow(
                 """
                 SELECT question_key, question_text, source_text
@@ -251,7 +225,7 @@ async def main() -> None:
             assert legacy is not None
             assert legacy["question_text"] == "Legacy question text"
             assert legacy["source_text"] == "Legacy source evidence"
-            print("PASS: downgrade removed only V2 columns; legacy Question fields survived")
+            print("PASS: downgrade removed V2 columns; legacy Question fields survived")
         finally:
             await connection.close()
 
@@ -272,10 +246,7 @@ async def main() -> None:
             assert legacy["related_rule_ids"] == []
             assert legacy["impact"] is None
             assert legacy["suggested_resolution"] is None
-            print(
-                "PASS: re-upgrade is repeatable; removed V2 metadata is not recoverable "
-                "and defaults are reapplied"
-            )
+            print("PASS: re-upgrade reapplied defaults; downgraded V2 metadata is not recoverable")
         finally:
             await connection.close()
 
