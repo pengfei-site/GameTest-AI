@@ -118,7 +118,6 @@ export type RequirementAnalysis = {
   analysis_result: Record<string, unknown> | null;
   analysis_sha256: string | null;
   source_content_sha256: string;
-  clarification_revision: number;
   created_at: string;
   finished_at: string | null;
 };
@@ -154,6 +153,7 @@ export type RequirementQuestion = {
   impact: "high" | "medium" | "low" | "unknown" | null;
   suggested_resolution: string | null;
   current_status: "pending" | "confirmed";
+  clarification_revision: number;
   latest_event: RequirementResolutionEvent | null;
 };
 

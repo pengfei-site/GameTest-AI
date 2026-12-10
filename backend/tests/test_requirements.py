@@ -175,7 +175,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
 
             result = {"summary": "Refund flow"}
             questions = [
-                {"question_key": "Q-01", "question_text": "Can a refund be submitted twice?"}
+                {"question_key": "Q-01", "question_text": "Can a refund be submitted twice?"},
+                {"question_key": "Q-02", "question_text": "How should duplicate requests be reported?"},
             ]
             analysis_a = await service.create_analysis(
                 organization_id,
@@ -187,11 +188,16 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 questions=questions,
                 analysis_schema_version="1.0",
             )
+            analysis_questions = await service.list_questions(
+                organization_id, project_id, analysis_a.id
+            )
+            question_a_id = analysis_questions[0]["id"]
+            question_b_id = analysis_questions[1]["id"]
             event = await service.append_resolution_event(
                 organization_id,
                 project_id,
                 analysis_a.id,
-                (await service.list_questions(organization_id, project_id, analysis_a.id))[0]["id"],
+                question_a_id,
                 user_id,
                 action="resolved",
                 resolution_text="Idempotency key prevents duplicate refunds.",
@@ -199,6 +205,19 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 expected_clarification_revision=0,
             )
             assert event.revision_no == 1
+
+            event_b = await service.append_resolution_event(
+                organization_id,
+                project_id,
+                analysis_a.id,
+                question_b_id,
+                user_id,
+                action="resolved",
+                resolution_text="Duplicate requests return the original result.",
+                comment=None,
+                expected_clarification_revision=0,
+            )
+            assert event_b.revision_no == 1
 
             async def concurrent_revision() -> QuestionResolutionEvent:
                 async with factory() as concurrent_session:
@@ -1029,7 +1048,11 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                             {
                                 "question_key": "Q-API-01",
                                 "question_text": "Can a refund be submitted twice?",
-                            }
+                            },
+                            {
+                                "question_key": "Q-API-02",
+                                "question_text": "How should a duplicate refund be reported?",
+                            },
                         ],
                     },
                 )
@@ -1123,6 +1146,25 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 assert event_response.status_code == 201
                 assert event_response.json()["data"]["revision_no"] == 1
+
+                refreshed_questions = await client.get(
+                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions",
+                    headers=headers,
+                )
+                second_question = refreshed_questions.json()["data"][1]
+                assert second_question["clarification_revision"] == 0
+                second_question_event = await client.post(
+                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/"
+                    f"{second_question['id']}/resolution-events",
+                    headers=headers,
+                    json={
+                        "action": "resolved",
+                        "resolution_text": "Duplicate requests return the original result.",
+                        "expected_clarification_revision": 0,
+                    },
+                )
+                assert second_question_event.status_code == 201
+                assert second_question_event.json()["data"]["revision_no"] == 1
 
                 stale = await client.post(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",

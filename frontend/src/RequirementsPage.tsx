@@ -449,7 +449,7 @@ export function RequirementsPage() {
           resolution_text: action === "reopened" ? null : resolutionText.trim(),
           comment: resolutionComment.trim() || null,
           expected_clarification_revision:
-            selectedAnalysis.clarification_revision,
+            selectedQuestion.clarification_revision,
         },
       );
     },
@@ -1195,7 +1195,7 @@ export function RequirementsPage() {
                                 </h5>
                                 <p>
                                   当前澄清修订号：
-                                  {selectedAnalysis.clarification_revision}
+                                  {selectedQuestion.clarification_revision}
                                 </p>
                                 <h6>追加式事件历史</h6>
                                 {questionEventsQuery.isPending ? (

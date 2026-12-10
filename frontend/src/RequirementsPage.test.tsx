@@ -516,9 +516,25 @@ describe("requirement document management", () => {
       impact: "high",
       suggested_resolution: "明确重试限制。",
       current_status: "pending" as "pending" | "confirmed",
+      clarification_revision: 0,
       latest_event: null as null | Record<string, unknown>,
     };
-    const events: Array<Record<string, unknown>> = [];
+    const secondQuestionId = "question-00000000-0000-4000-8000-000000000013";
+    const secondQuestion = {
+      ...question,
+      id: secondQuestionId,
+      question_no: 2,
+      question_id: "Q013",
+      question_key: "Q013",
+      question_text: "密码登录连续失败后是否应独立锁定？",
+      source_text: "密码登录失败达到阈值后应锁定。",
+      clarification_revision: 0,
+      latest_event: null as null | Record<string, unknown>,
+    };
+    const questionEvents = new Map<string, Array<Record<string, unknown>>>([
+      [questionId, []],
+      [secondQuestionId, []],
+    ]);
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input, init) => {
@@ -557,21 +573,22 @@ describe("requirement document management", () => {
             `/projects/${projectId}/analyses/${analysisId}/questions`,
           )
         ) {
-          return response([question]);
+          return response([question, secondQuestion]);
         }
-        if (
-          url.endsWith(
-            `/projects/${projectId}/analyses/${analysisId}/questions/${questionId}/events`,
-          )
-        ) {
-          return response(events);
+        const eventHistoryQuestionId = url.endsWith("/events")
+          ? url.split("/questions/")[1]?.split("/")[0]
+          : undefined;
+        if (eventHistoryQuestionId) {
+          return response(questionEvents.get(eventHistoryQuestionId) ?? []);
         }
-        if (
-          url.endsWith(
-            `/projects/${projectId}/analyses/${analysisId}/questions/${questionId}/resolution-events`,
-          ) &&
-          init?.method === "POST"
-        ) {
+        const eventWriteQuestionId = url.endsWith("/resolution-events")
+          ? url.split("/questions/")[1]?.split("/")[0]
+          : undefined;
+        if (eventWriteQuestionId && init?.method === "POST") {
+          const activeQuestion = [question, secondQuestion].find(
+            (item) => item.id === eventWriteQuestionId,
+          );
+          if (!activeQuestion) throw new Error("Unknown question event target");
           const body = JSON.parse(String(init.body)) as {
             action: "resolved" | "revised" | "reopened";
             resolution_text: string | null;
@@ -579,24 +596,24 @@ describe("requirement document management", () => {
             expected_clarification_revision: number;
           };
           expect(body.expected_clarification_revision).toBe(
-            analysis.clarification_revision,
+            activeQuestion.clarification_revision,
           );
           const event = {
-            id: `event-${events.length + 1}`,
-            question_id: questionId,
+            id: `event-${questionEvents.get(activeQuestion.id)!.length + 1}`,
+            question_id: activeQuestion.id,
             analysis_id: analysisId,
-            revision_no: analysis.clarification_revision + 1,
+            revision_no: activeQuestion.clarification_revision + 1,
             action: body.action,
             resolution_text: body.resolution_text,
             comment: body.comment,
             actor_user_id: "user-1",
-            created_at: `2026-12-09T00:0${events.length + 2}:00Z`,
+            created_at: `2026-12-09T00:0${questionEvents.get(activeQuestion.id)!.length + 2}:00Z`,
           };
-          events.push(event);
-          analysis.clarification_revision += 1;
-          question.current_status =
+          questionEvents.get(activeQuestion.id)!.push(event);
+          activeQuestion.clarification_revision += 1;
+          activeQuestion.current_status =
             body.action === "reopened" ? "pending" : "confirmed";
-          question.latest_event = event;
+          activeQuestion.latest_event = event;
           return response(event, 201);
         }
         throw new Error(`Unexpected request: ${url}`);
@@ -609,7 +626,7 @@ describe("requirement document management", () => {
       await screen.findByRole("heading", { name: "分析修订 1" }),
     ).toBeInTheDocument();
     fireEvent.click(
-      await screen.findByRole("button", { name: "查看澄清记录与操作" }),
+      screen.getAllByRole("button", { name: "查看澄清记录与操作" })[0],
     );
 
     fireEvent.change(screen.getByLabelText("确认结论"), {
@@ -632,12 +649,23 @@ describe("requirement document management", () => {
     expect(await screen.findByText(/修订 #3/)).toBeInTheDocument();
     expect(screen.getByText(/待澄清/)).toBeInTheDocument();
 
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "查看澄清记录与操作" })[1],
+    );
+    fireEvent.change(screen.getByLabelText("确认结论"), {
+      target: { value: "连续失败 5 次后独立锁定 10 分钟。" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "确认问题" }));
+    expect(await screen.findByText(/修订 #1/)).toBeInTheDocument();
+    expect(question.clarification_revision).toBe(3);
+    expect(secondQuestion.clarification_revision).toBe(1);
+
     const writes = fetchMock.mock.calls.filter(
       (call) =>
         call[1]?.method === "POST" &&
         String(call[0]).endsWith("/resolution-events"),
     );
-    expect(writes).toHaveLength(3);
+    expect(writes).toHaveLength(4);
     expect(writes.map((call) => JSON.parse(String(call[1]?.body)))).toEqual([
       {
         action: "resolved",
@@ -656,6 +684,12 @@ describe("requirement document management", () => {
         resolution_text: null,
         comment: null,
         expected_clarification_revision: 2,
+      },
+      {
+        action: "resolved",
+        resolution_text: "连续失败 5 次后独立锁定 10 分钟。",
+        comment: null,
+        expected_clarification_revision: 0,
       },
     ]);
   });
@@ -690,6 +724,7 @@ describe("requirement document management", () => {
       impact: "medium",
       suggested_resolution: "明确过期后的页面行为。",
       current_status: "pending" as "pending" | "confirmed",
+      clarification_revision: 0,
       latest_event: null as null | Record<string, unknown>,
     };
     const events: Array<Record<string, unknown>> = [];
@@ -757,7 +792,7 @@ describe("requirement document management", () => {
           ) &&
           init?.method === "POST"
         ) {
-          analysis.clarification_revision = 1;
+          question.clarification_revision = 1;
           question.current_status = "confirmed";
           question.latest_event = externalEvent;
           events.push(externalEvent);

@@ -145,7 +145,6 @@ def _analysis(item: RequirementAnalysis) -> dict[str, object]:
         "analysis_result": item.analysis_result,
         "analysis_sha256": item.analysis_sha256,
         "source_content_sha256": item.source_content_sha256,
-        "clarification_revision": item.clarification_revision,
         "created_at": item.created_at,
         "finished_at": item.finished_at,
     }

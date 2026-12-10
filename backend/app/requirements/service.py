@@ -700,6 +700,7 @@ class RequirementService:
                 "current_status": "pending"
                 if latest.get(q.id) is None or latest[q.id].action == "reopened"
                 else "confirmed",
+                "clarification_revision": latest[q.id].revision_no if latest.get(q.id) else 0,
                 "latest_event": latest.get(q.id),
             }
             for q in questions
@@ -744,14 +745,11 @@ class RequirementService:
     ) -> QuestionResolutionEvent:
         await self._project(organization_id, project_id)
         analysis_result = await self.session.execute(
-            select(RequirementAnalysis)
-            .where(
+            select(RequirementAnalysis).where(
                 RequirementAnalysis.id == analysis_id,
                 RequirementAnalysis.organization_id == organization_id,
                 RequirementAnalysis.project_id == project_id,
             )
-            .with_for_update()
-            .execution_options(populate_existing=True)
         )
         analysis = analysis_result.scalar_one_or_none()
         if analysis is None:
@@ -762,14 +760,6 @@ class RequirementService:
                 detail={
                     "code": "ANALYSIS_NOT_READY",
                     "message": "Analysis is not ready for clarification",
-                },
-            )
-        if analysis.clarification_revision != expected_clarification_revision:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "code": "CLARIFICATION_REVISION_CONFLICT",
-                    "message": "Clarification revision changed; refresh and retry",
                 },
             )
         question_result = await self.session.execute(
@@ -783,6 +773,19 @@ class RequirementService:
         question = question_result.scalar_one_or_none()
         if question is None:
             raise HTTPException(status_code=404, detail="Requirement question not found")
+
+        # Revisions belong to one question. The question row is immutable, so
+        # serialize writes with a transaction-scoped advisory lock instead.
+        await self.session.execute(
+            text(
+                "SELECT pg_advisory_xact_lock("
+                "hashtext(:lock_namespace), hashtext(:question_id))"
+            ),
+            {
+                "lock_namespace": "gametest.requirement-question-clarification",
+                "question_id": str(question_id),
+            },
+        )
         latest_result = await self.session.execute(
             select(QuestionResolutionEvent)
             .where(QuestionResolutionEvent.question_id == question_id)
@@ -790,17 +793,34 @@ class RequirementService:
             .limit(1)
         )
         latest = latest_result.scalar_one_or_none()
-        current_status = "pending" if latest is None or latest.action == "reopened" else "confirmed"
+        current_revision = latest.revision_no if latest is not None else 0
+        if current_revision != expected_clarification_revision:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "CLARIFICATION_REVISION_CONFLICT",
+                    "message": "Question clarification revision changed; refresh and retry",
+                },
+            )
+        current_status = (
+            "pending" if latest is None or latest.action == "reopened" else "confirmed"
+        )
         if action == "resolved" and current_status != "pending":
             raise HTTPException(
                 status_code=409, detail="Question is already confirmed; use revised"
             )
         if action == "revised" and current_status != "confirmed":
-            raise HTTPException(status_code=409, detail="Only a confirmed question can be revised")
+            raise HTTPException(
+                status_code=409, detail="Only a confirmed question can be revised"
+            )
         if action == "reopened" and current_status != "confirmed":
-            raise HTTPException(status_code=409, detail="Only a confirmed question can be reopened")
+            raise HTTPException(
+                status_code=409, detail="Only a confirmed question can be reopened"
+            )
         if action not in {"resolved", "revised", "reopened"}:
-            raise HTTPException(status_code=422, detail="Unsupported clarification event action")
+            raise HTTPException(
+                status_code=422, detail="Unsupported clarification event action"
+            )
         if action in {"resolved", "revised"} and not (resolution_text and resolution_text.strip()):
             raise HTTPException(status_code=422, detail="Resolution text is required")
         event = QuestionResolutionEvent(
@@ -808,13 +828,12 @@ class RequirementService:
             project_id=project_id,
             analysis_id=analysis_id,
             question_id=question_id,
-            revision_no=analysis.clarification_revision + 1,
+            revision_no=current_revision + 1,
             action=action,
             resolution_text=resolution_text.strip() if resolution_text else None,
             comment=comment.strip() if comment else None,
             actor_user_id=actor_user_id,
         )
-        analysis.clarification_revision += 1
         self.session.add(event)
         try:
             await self.session.commit()
@@ -824,7 +843,7 @@ class RequirementService:
                 status_code=409,
                 detail={
                     "code": "CLARIFICATION_REVISION_CONFLICT",
-                    "message": "Clarification revision changed; refresh and retry",
+                    "message": "Question clarification revision changed; refresh and retry",
                 },
             ) from exc
         await self.session.refresh(event)

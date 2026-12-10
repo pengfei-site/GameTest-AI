@@ -293,7 +293,7 @@ class QuestionResolutionEvent(Base):
     __tablename__ = "question_resolution_events"
     __table_args__ = (
         UniqueConstraint(
-            "analysis_id", "revision_no", name="uq_question_resolution_events_analysis_revision"
+            "question_id", "revision_no", name="uq_question_resolution_events_question_revision"
         ),
         ForeignKeyConstraint(
             ["question_id", "analysis_id", "organization_id", "project_id"],
@@ -314,7 +314,6 @@ class QuestionResolutionEvent(Base):
             "OR action = 'reopened'",
             name="resolution_required",
         ),
-        Index("ix_question_resolution_events_question_revision", "question_id", "revision_no"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
