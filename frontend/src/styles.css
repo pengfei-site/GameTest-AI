@@ -1599,3 +1599,29 @@ body {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.test-point-version-row {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.test-point-version-row.selected {
+  color: var(--accent);
+}
+.test-point-version-content {
+  max-height: 280px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
