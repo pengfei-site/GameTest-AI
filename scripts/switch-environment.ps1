@@ -73,25 +73,28 @@ function Invoke-Compose([string[]]$Arguments, [string]$FailureMessage) {
     if ($LASTEXITCODE -ne 0) { throw $FailureMessage }
 }
 function Invoke-ComposeOutput([string[]]$Arguments, [string]$FailureMessage) {
-    # Docker Compose writes progress/status messages to stderr. Do not merge native
-    # stderr into the PowerShell success pipeline while ErrorActionPreference=Stop:
-    # PowerShell can promote lines such as "Container ... Running" to terminating errors.
-    $stderrPath = [System.IO.Path]::GetTempFileName()
+    # Windows PowerShell can surface Docker's native stderr as ErrorRecord objects.
+    # With the script-wide ErrorActionPreference=Stop, even harmless Compose status
+    # lines (for example "Container ... Running") can abort the command. Temporarily
+    # make native stderr non-terminating, capture both streams, and trust the process
+    # exit code to determine success or failure.
+    $previousErrorActionPreference = $ErrorActionPreference
     try {
-        $stdout = @(& docker @Arguments 2> $stderrPath)
+        $ErrorActionPreference = "Continue"
+        $output = @(& docker @Arguments 2>&1)
         $exitCode = $LASTEXITCODE
-        if (Test-Path -LiteralPath $stderrPath) {
-            Get-Content -LiteralPath $stderrPath | ForEach-Object { Write-Host $_ }
-        }
-        if ($exitCode -ne 0) {
-            $stderr = if (Test-Path -LiteralPath $stderrPath) { Get-Content -LiteralPath $stderrPath -Raw } else { "" }
-            throw "$FailureMessage`n$stderr"
-        }
-        return ($stdout -join "`n")
     }
     finally {
-        Remove-Item -LiteralPath $stderrPath -Force -ErrorAction SilentlyContinue
+        $ErrorActionPreference = $previousErrorActionPreference
     }
+
+    $outputLines = @($output | ForEach-Object { [string]$_ })
+    foreach ($line in $outputLines) { Write-Host $line }
+    $outputText = [string]::Join("`n", $outputLines)
+    if ($exitCode -ne 0) {
+        throw "$FailureMessage`n$outputText"
+    }
+    return $outputText
 }
 
 function Get-PostgresUriParts([string]$ConnectionString) {
