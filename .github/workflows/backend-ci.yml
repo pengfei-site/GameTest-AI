@@ -133,7 +133,7 @@ jobs:
           uv run alembic upgrade head
           uv run alembic upgrade head
           uv run alembic check
-      - name: Migration 0017 real PostgreSQL upgrade and downgrade acceptance
+      - name: Migrations 0017/0018 real PostgreSQL upgrade and downgrade acceptance
         run: uv run python scripts/verify_requirement_question_0017_migration.py
       - name: Prepare isolated PostgreSQL test database
         env:

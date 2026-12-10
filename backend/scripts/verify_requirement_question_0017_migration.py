@@ -1,7 +1,7 @@
-"""Run migration 0017 against an isolated, real PostgreSQL database.
+"""Run migrations 0017 and 0018 against an isolated, real PostgreSQL database.
 
 Starts at revision 0016 with a representative legacy requirement_questions
-table and row, then exercises the actual Alembic revision and PostgreSQL DDL.
+table and row, then exercises both actual Alembic revisions and their PostgreSQL DDL.
 """
 
 from __future__ import annotations
