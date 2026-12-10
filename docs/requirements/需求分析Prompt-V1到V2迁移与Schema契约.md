@@ -196,7 +196,7 @@ V1 字段全部保留；编号格式规范化为至少三位数字。
 - V2 契约版本为 `2.0`，记录在 RequirementAnalysis.analysis_schema_version。
 - V2 不修改 PR-04 文档版本、澄清 revision、追加式事件和问题隔离语义。
 - V2 Prompt 激活前，必须同步升级 Executor 的响应解析、ResultWriter、问题元数据持久化和前端/API 读取。
-- V2 Schema 与 Pydantic 模型必须通过测试保证一致；JSON Schema 由模型生成并添加跨字段条件约束。
+- V2 Schema 与 Pydantic 模型必须通过测试保证字段集合、必需字段及关键条件一致；测试不做完整文本字节比较，以避免 Pydantic 锁定版本变化带来无关元数据差异。JSON Schema 由模型生成并添加跨字段条件约束。
 
 ## 9. 验收标准
 
