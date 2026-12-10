@@ -704,8 +704,9 @@ describe("requirement document management", () => {
       actor_user_id: "user-2",
       created_at: "2026-12-09T00:03:00Z",
     };
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
-      async (input, init) => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
         const url = String(input);
         if (url.includes(`/organizations/${organizationId}/projects?`)) {
           return response([project]);
@@ -771,8 +772,7 @@ describe("requirement document management", () => {
           );
         }
         throw new Error(`Unexpected request: ${url}`);
-      },
-    );
+      });
 
     renderPage();
     await screen.findByText("用户可以使用邮箱登录。");
@@ -792,9 +792,7 @@ describe("requirement document management", () => {
       ),
     ).toBeInTheDocument();
     expect(await screen.findByText(/修订 #1/)).toBeInTheDocument();
-    expect(
-      await screen.findByText(/会话过期后跳转登录页/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/会话过期后跳转登录页/)).toBeInTheDocument();
     expect(screen.getByText(/已确认/)).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.filter(
