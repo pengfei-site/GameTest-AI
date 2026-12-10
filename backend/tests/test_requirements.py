@@ -1109,8 +1109,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 assert v2_question["source_text"] == "Refund requests must be idempotent."
                 assert v2_question["impact"] == "medium"
                 assert (
-                    v2_question["suggested_resolution"]
-                    == "Specify the duplicate request response."
+                    v2_question["suggested_resolution"] == "Specify the duplicate request response."
                 )
 
                 event_response = await client.post(
