@@ -73,11 +73,25 @@ function Invoke-Compose([string[]]$Arguments, [string]$FailureMessage) {
     if ($LASTEXITCODE -ne 0) { throw $FailureMessage }
 }
 function Invoke-ComposeOutput([string[]]$Arguments, [string]$FailureMessage) {
-    $output = @(& docker @Arguments 2>&1)
-    $exitCode = $LASTEXITCODE
-    $output | ForEach-Object { Write-Host $_ }
-    if ($exitCode -ne 0) { throw $FailureMessage }
-    return ($output -join "`n")
+    # Docker Compose writes progress/status messages to stderr. Do not merge native
+    # stderr into the PowerShell success pipeline while ErrorActionPreference=Stop:
+    # PowerShell can promote lines such as "Container ... Running" to terminating errors.
+    $stderrPath = [System.IO.Path]::GetTempFileName()
+    try {
+        $stdout = @(& docker @Arguments 2> $stderrPath)
+        $exitCode = $LASTEXITCODE
+        if (Test-Path -LiteralPath $stderrPath) {
+            Get-Content -LiteralPath $stderrPath | ForEach-Object { Write-Host $_ }
+        }
+        if ($exitCode -ne 0) {
+            $stderr = if (Test-Path -LiteralPath $stderrPath) { Get-Content -LiteralPath $stderrPath -Raw } else { "" }
+            throw "$FailureMessage`n$stderr"
+        }
+        return ($stdout -join "`n")
+    }
+    finally {
+        Remove-Item -LiteralPath $stderrPath -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Get-PostgresUriParts([string]$ConnectionString) {
