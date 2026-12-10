@@ -198,7 +198,11 @@ V1 字段全部保留；编号格式规范化为至少三位数字。
 - V2 Prompt 激活前，必须同步升级 Executor 的响应解析、ResultWriter、问题元数据持久化和前端/API 读取。
 - V2 Schema 与 Pydantic 模型必须通过测试保证字段集合、必需字段及关键条件一致；测试不做完整文本字节比较，以避免 Pydantic 锁定版本变化带来无关元数据差异。JSON Schema 由模型生成并添加跨字段条件约束。
 
-## 9. Prompt V2 文本与变量契约\n\nSystem Prompt、User Prompt、变量 Schema 和启用前置条件见 [需求分析 Prompt V2 正式文本与变量契约](./需求分析Prompt-V2文本与变量契约.md)。该 Prompt 当前仅作为版本化候选资产，不替换现有数据库 Prompt。\n\n## 10. 验收标准
+## 9. Prompt V2 文本与变量契约
+
+System Prompt、User Prompt、变量 Schema 和启用前置条件见 [需求分析 Prompt V2 正式文本与变量契约](./需求分析Prompt-V2文本与变量契约.md)。该 Prompt 当前仅作为版本化候选资产，不替换现有数据库 Prompt。
+
+## 10. 验收标准
 
 - [ ] V2 payload 严格通过 Pydantic 校验。
 - [ ] 顶层和嵌套对象均拒绝额外字段。
