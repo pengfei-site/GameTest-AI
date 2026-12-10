@@ -172,16 +172,18 @@ describe("TestPointsPage", () => {
         clarification_revision: 9,
       }),
     );
-    mocks.createTestPointGenerationBatch.mockResolvedValue(
-      envelope({
-        task_id: "task-1",
-        resource_type: "test_point_generation_batch",
-        resource_id: batchId,
-        status: "queued",
-        status_url: "/api/v1/ai-tasks/task-1",
-        events_url: "/api/v1/ai-tasks/task-1/events",
-      }),
-    );
+    mocks.createTestPointGenerationBatch
+      .mockRejectedValueOnce(new Error("network error"))
+      .mockResolvedValueOnce(
+        envelope({
+          task_id: "task-1",
+          resource_type: "test_point_generation_batch",
+          resource_id: batchId,
+          status: "queued",
+          status_url: "/api/v1/ai-tasks/task-1",
+          events_url: "/api/v1/ai-tasks/task-1/events",
+        }),
+      );
     mocks.getTestPointGenerationBatch.mockResolvedValue(
       envelope({
         id: batchId,
@@ -204,15 +206,20 @@ describe("TestPointsPage", () => {
     );
     renderPage();
     await selectAnalysis();
-    fireEvent.click(await screen.findByRole("button", { name: "生成测试点" }));
+    const generateButton = await screen.findByRole("button", { name: "生成测试点" });
+    fireEvent.click(generateButton);
+    expect(await screen.findByText("network error")).toBeInTheDocument();
+    fireEvent.click(generateButton);
     await waitFor(() =>
-      expect(mocks.createTestPointGenerationBatch).toHaveBeenCalledOnce(),
+      expect(mocks.createTestPointGenerationBatch).toHaveBeenCalledTimes(2),
     );
-    const generationCall = mocks.createTestPointGenerationBatch.mock.calls[0];
-    expect(generationCall).toBeDefined();
-    if (!generationCall) throw new Error("生成请求未记录调用参数");
-    const [sentProjectId, sentAnalysisId, payload, idempotencyKey] =
-      generationCall;
+    const firstCall = mocks.createTestPointGenerationBatch.mock.calls[0];
+    const retryCall = mocks.createTestPointGenerationBatch.mock.calls[1];
+    expect(firstCall).toBeDefined();
+    expect(retryCall).toBeDefined();
+    if (!firstCall || !retryCall) throw new Error("生成请求未记录完整调用参数");
+    const [sentProjectId, sentAnalysisId, payload, idempotencyKey] = firstCall;
+    expect(retryCall[3]).toBe(idempotencyKey);
     expect(sentProjectId).toBe(projectId);
     expect(sentAnalysisId).toBe(analysisId);
     expect(payload).toMatchObject({
