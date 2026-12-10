@@ -193,7 +193,14 @@ export function TestPointsPage() {
 
   useEffect(() => {
     setGenerationKey(null);
-  }, [projectId, analysisId, profile, includeBoundary, includeNegative, readinessQuery.data?.data.clarification_revision]);
+  }, [
+    projectId,
+    analysisId,
+    profile,
+    includeBoundary,
+    includeNegative,
+    readinessQuery.data?.data.clarification_revision,
+  ]);
 
   const generateMutation = useMutation({
     mutationFn: async (idempotencyKey: string) => {

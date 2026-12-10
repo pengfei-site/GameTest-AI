@@ -206,7 +206,9 @@ describe("TestPointsPage", () => {
     );
     renderPage();
     await selectAnalysis();
-    const generateButton = await screen.findByRole("button", { name: "生成测试点" });
+    const generateButton = await screen.findByRole("button", {
+      name: "生成测试点",
+    });
     fireEvent.click(generateButton);
     expect(await screen.findByText("network error")).toBeInTheDocument();
     fireEvent.click(generateButton);
