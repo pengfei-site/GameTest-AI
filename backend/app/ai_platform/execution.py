@@ -117,7 +117,7 @@ class RequirementAnalysisTaskExecutor:
             question_text = question.get("question_text")
             if not isinstance(question_text, str) or not question_text.strip():
                 raise ProviderResponseError("AI model returned a question without question_text")
-            item = {"question_text": question_text.strip()}
+            item: dict[str, object] = {"question_text": question_text.strip()}
             question_key = question.get("question_key")
             source_text = question.get("source_text")
             if isinstance(question_key, str) and question_key.strip():
@@ -321,13 +321,16 @@ class RequirementAnalysisResultWriter:
             analysis.status = "succeeded"
             analysis.finished_at = now
             for question in normalized:
+                question_no = question.get("question_no")
+                if not isinstance(question_no, int):
+                    raise RuntimeError("Requirement analysis question_no is invalid")
                 question_text = str(question["question_text"])
                 session.add(
                     RequirementQuestion(
                         organization_id=analysis.organization_id,
                         project_id=analysis.project_id,
                         analysis_id=analysis.id,
-                        question_no=int(question["question_no"]),
+                        question_no=question_no,
                         question_key=str(question["question_key"]),
                         question_text=question_text,
                         source_text=cast(str | None, question["source_text"]),
