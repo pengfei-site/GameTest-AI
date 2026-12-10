@@ -133,7 +133,7 @@ jobs:
             IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f') <> 11 THEN RAISE EXCEPTION 'Expected 11 functions'; END IF;
             IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) <> 13 THEN RAISE EXCEPTION 'Expected 13 user triggers'; END IF;
             IF (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 75 THEN RAISE EXCEPTION 'Expected 75 validated FKs'; END IF;
-            IF (SELECT version_num FROM public.alembic_version) <> '0016_auth_refresh_sessions' THEN RAISE EXCEPTION 'Unexpected Alembic revision'; END IF;
+            IF (SELECT version_num FROM public.alembic_version) <> '0017_requirement_question_v2' THEN RAISE EXCEPTION 'Unexpected Alembic revision'; END IF;
             IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()  ) <> 'gametest_e2e' THEN RAISE EXCEPTION 'Unexpected database owner'; END IF;
             IF (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public') <> 'pg_database_owner' THEN RAISE EXCEPTION 'Unexpected public schema owner'; END IF;
           END $$;
@@ -296,7 +296,7 @@ jobs:
             IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relowner <> 'postgres'::regrole) THEN RAISE EXCEPTION 'Table owner not restored'; END IF;
             IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f' AND p.proowner <> 'postgres'::regrole) THEN RAISE EXCEPTION 'Function owner not restored'; END IF;
             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='postgres' AND rolsuper AND rolcreatedb AND rolcreaterole AND rolcanlogin AND rolinherit AND rolreplication AND rolbypassrls) THEN RAISE EXCEPTION 'Bootstrap role attributes not restored'; END IF;
-            IF (SELECT version_num FROM public.alembic_version) <> '0016_auth_refresh_sessions' THEN RAISE EXCEPTION 'Alembic revision changed'; END IF;
+            IF (SELECT version_num FROM public.alembic_version) <> '0017_requirement_question_v2' THEN RAISE EXCEPTION 'Alembic revision changed'; END IF;
             IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl) a WHERE n.nspname='public' AND c.relkind='r') THEN RAISE EXCEPTION 'Explicit table ACL remains'; END IF;
             IF EXISTS (
               SELECT 1

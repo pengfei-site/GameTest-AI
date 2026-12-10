@@ -19,12 +19,22 @@ from app.ai_platform.models import (
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.files.models import StoredFile
 from app.projects.models import Project
+from app.requirements.analysis_schema_v2 import (
+    RequirementAnalysisV2Payload,
+    validate_requirement_analysis_v2_evidence,
+)
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
     RequirementDocument,
     RequirementDocumentVersion,
     RequirementQuestion,
+)
+from app.requirements.prompt_v2 import (
+    SYSTEM_PROMPT_V2,
+    SYSTEM_PROMPT_VERSION_V2,
+    USER_PROMPT_TEMPLATE_V2,
+    prompt_output_schema_v2,
 )
 
 
@@ -231,7 +241,7 @@ class RequirementService:
         actor_user_id: UUID,
         *,
         analysis_result: dict[str, object],
-        questions: list[dict[str, str]],
+        questions: list[dict[str, object]],
         analysis_schema_version: str,
     ) -> RequirementAnalysis:
         await self._project(organization_id, project_id)
@@ -248,6 +258,58 @@ class RequirementService:
         version = version_result.scalar_one_or_none()
         if version is None:
             raise HTTPException(status_code=404, detail="Parsed requirement version not found")
+        if analysis_schema_version == "2.0":
+            try:
+                v2_payload = RequirementAnalysisV2Payload.model_validate(
+                    {
+                        "analysis_result": analysis_result,
+                        "questions": [
+                            {
+                                "question_id": (
+                                    item.get("question_id")
+                                    or item.get("question_key")
+                                    or f"Q{index:03d}"
+                                ),
+                                "question_text": item.get("question_text"),
+                                "question_type": item.get("question_type"),
+                                "related_rule_ids": item.get("related_rule_ids", []),
+                                "source_text": (
+                                    item.get("source_text")
+                                    if isinstance(item.get("source_text"), str)
+                                    else ""
+                                ),
+                                "impact": item.get("impact"),
+                                "suggested_resolution": item.get("suggested_resolution"),
+                            }
+                            for index, item in enumerate(questions, start=1)
+                        ],
+                    }
+                )
+                validate_requirement_analysis_v2_evidence(v2_payload, version.extracted_text)
+            except (ValueError, TypeError) as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "code": "REQUIREMENT_ANALYSIS_V2_INVALID",
+                        "message": str(exc),
+                    },
+                ) from exc
+            questions = [
+                {
+                    "question_key": item.question_id,
+                    "question_text": item.question_text,
+                    "question_type": item.question_type,
+                    "related_rule_ids": item.related_rule_ids,
+                    "source_text": item.source_text,
+                    "impact": item.impact,
+                    "suggested_resolution": item.suggested_resolution,
+                }
+                for item in v2_payload.questions
+            ]
+        elif analysis_schema_version != "1.0":
+            raise HTTPException(
+                status_code=422, detail="Unsupported requirement analysis schema version"
+            )
         previous = await self.session.execute(
             select(RequirementAnalysis)
             .where(
@@ -283,13 +345,25 @@ class RequirementService:
         await self.session.flush()
         seen_keys: set[str] = set()
         for index, item in enumerate(questions, start=1):
-            key = item.get("question_key") or f"Q-{index:03d}"
+            raw_key = item.get("question_id") or item.get("question_key")
+            key = raw_key if isinstance(raw_key, str) and raw_key.strip() else f"Q-{index:03d}"
+            if (
+                item.get("question_id")
+                and item.get("question_key")
+                and item.get("question_id") != item.get("question_key")
+            ):
+                raise HTTPException(
+                    status_code=422, detail="question_id and question_key must match"
+                )
             if key in seen_keys:
                 raise HTTPException(
                     status_code=422, detail="Question keys must be unique within an analysis"
                 )
             seen_keys.add(key)
-            question_text = item["question_text"].strip()
+            raw_question_text = item.get("question_text")
+            if not isinstance(raw_question_text, str) or not raw_question_text.strip():
+                raise HTTPException(status_code=422, detail="Question text is required")
+            question_text = raw_question_text.strip()
             self.session.add(
                 RequirementQuestion(
                     organization_id=organization_id,
@@ -298,7 +372,27 @@ class RequirementService:
                     question_no=index,
                     question_key=key,
                     question_text=question_text,
-                    source_text=item.get("source_text"),
+                    source_text=(
+                        item.get("source_text")
+                        if isinstance(item.get("source_text"), str)
+                        else None
+                    ),
+                    question_type=(
+                        item.get("question_type")
+                        if isinstance(item.get("question_type"), str)
+                        else None
+                    ),
+                    related_rule_ids=(
+                        item.get("related_rule_ids", [])
+                        if isinstance(item.get("related_rule_ids", []), list)
+                        else []
+                    ),
+                    impact=item.get("impact") if isinstance(item.get("impact"), str) else None,
+                    suggested_resolution=(
+                        item.get("suggested_resolution")
+                        if isinstance(item.get("suggested_resolution"), str)
+                        else None
+                    ),
                     question_fingerprint=_sha256(question_text),
                 )
             )
@@ -403,6 +497,31 @@ class RequirementService:
         if prompt_row is None:
             raise HTTPException(status_code=422, detail="Enabled prompt version not found")
         prompt, template = prompt_row
+        if analysis_schema_version == "2.0" and (
+            prompt.output_schema != prompt_output_schema_v2()
+            or prompt.variables_schema
+            != {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["requirement"],
+                "properties": {"requirement": {"type": "string", "minLength": 1}},
+            }
+            or prompt.template_text != USER_PROMPT_TEMPLATE_V2
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "REQUIREMENT_ANALYSIS_PROMPT_SCHEMA_MISMATCH",
+                    "message": (
+                        "V2 execution requires the immutable V2 prompt text, variables "
+                        "contract, and output schema to match schema version 2.0"
+                    ),
+                },
+            )
+        if analysis_schema_version not in {"1.0", "2.0"}:
+            raise HTTPException(
+                status_code=422, detail="Unsupported requirement analysis schema version"
+            )
 
         previous = await self.session.execute(
             select(RequirementAnalysis)
@@ -463,6 +582,14 @@ class RequirementService:
             "prompt_text": prompt.template_text,
             "prompt_variables_schema": dict(prompt.variables_schema or {}),
             "prompt_output_schema": dict(prompt.output_schema or {}),
+            **(
+                {
+                    "system_prompt_version": SYSTEM_PROMPT_VERSION_V2,
+                    "system_prompt_text": SYSTEM_PROMPT_V2,
+                }
+                if analysis_schema_version == "2.0"
+                else {}
+            ),
         }
         try:
             task = await task_service.create_task(
@@ -562,9 +689,14 @@ class RequirementService:
                 "id": q.id,
                 "analysis_id": q.analysis_id,
                 "question_no": q.question_no,
+                "question_id": q.question_key,
                 "question_key": q.question_key,
                 "question_text": q.question_text,
                 "source_text": q.source_text,
+                "question_type": q.question_type,
+                "related_rule_ids": q.related_rule_ids,
+                "impact": q.impact,
+                "suggested_resolution": q.suggested_resolution,
                 "current_status": "pending"
                 if latest.get(q.id) is None or latest[q.id].action == "reopened"
                 else "confirmed",

@@ -2,7 +2,7 @@
 
 The source database is the fully migrated CI database after the integration
 suite has inserted valid G6 history. Two isolated clones are downgraded to
-0013: one must upgrade through 0016, including the legacy deleted-project
+0013: one must upgrade through 0017, including the legacy deleted-project
 fallback; the other receives a mismatched legacy source reference and must
 fail the DB-14 preflight transactionally.
 """
@@ -237,7 +237,7 @@ async def main() -> None:
             await valid_connection.close()
 
         _run_alembic(valid_database, "upgrade", "head")
-        await _verify_database_state(valid_database, "0016_auth_refresh_sessions")
+        await _verify_database_state(valid_database, "0017_requirement_question_v2")
         await _verify_legacy_deleted_project_default(valid_database, legacy_project_id)
 
         await _seed_invalid_legacy_chain(invalid_database)

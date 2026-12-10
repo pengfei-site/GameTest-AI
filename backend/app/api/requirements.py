@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
@@ -45,9 +45,16 @@ class VersionCreateRequest(BaseModel):
 
 class QuestionInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    question_id: str | None = Field(default=None, max_length=100)
     question_key: str | None = Field(default=None, max_length=100)
     question_text: str = Field(min_length=1)
     source_text: str | None = None
+    question_type: (
+        Literal["ambiguity", "missing_information", "conflict", "unverifiable", "dependency"] | None
+    ) = None
+    related_rule_ids: list[str] = Field(default_factory=list)
+    impact: Literal["high", "medium", "low", "unknown"] | None = None
+    suggested_resolution: str | None = None
 
 
 class AnalysisCreateRequest(BaseModel):
