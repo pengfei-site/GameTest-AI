@@ -122,6 +122,10 @@ async def _run(args: argparse.Namespace) -> int:
                 )
             model, provider, catalog = selected
 
+            if args.output_file.exists():
+                raise FileExistsError(
+                    "Output file already exists; choose a new path to preserve prior evidence."
+                )
             source_bytes = args.input_file.read_bytes()
             parsed = parse_requirement_file(
                 args.input_file.name,
