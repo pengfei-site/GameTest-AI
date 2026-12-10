@@ -106,3 +106,5 @@
 
 
 - Backend CI 复验的 Ruff format 已通过；Ruff lint 新发现 V2 Prompt 多行字符串中 14 处 E501（Unicode 显示宽度导致的长行）。已仅调整 Prompt 段落换行，保持语句、字段、约束和指令内容不变；待新 CI 复验 Ruff/Mypy/pytest。
+
+- Backend Ruff lint 复验确认 V2 Schema 模块存在一个未使用的 `re` 导入（F401），已移除；此前 Prompt 长行 E501 已清除。下一轮 CI 将继续验证 Mypy、Alembic 与 pytest。
