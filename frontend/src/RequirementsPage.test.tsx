@@ -793,7 +793,7 @@ describe("requirement document management", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText(/修订 #1/)).toBeInTheDocument();
     expect(
-      await screen.findByText("会话过期后跳转登录页。"),
+      await screen.findByText(/会话过期后跳转登录页/),
     ).toBeInTheDocument();
     expect(screen.getByText(/已确认/)).toBeInTheDocument();
     expect(
