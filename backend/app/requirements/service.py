@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -824,6 +824,17 @@ class RequirementService:
             actor_user_id=actor_user_id,
         )
         self.session.add(event)
+        # Keep the analysis-wide epoch as an aggregate invalidation token for
+        # TestPoint generation snapshots. It is deliberately separate from the
+        # per-question event revision used for this question's optimistic lock.
+        await self.session.execute(
+            update(RequirementAnalysis)
+            .where(RequirementAnalysis.id == analysis_id)
+            .values(
+                clarification_revision=RequirementAnalysis.clarification_revision + 1
+            )
+            .execution_options(synchronize_session=False)
+        )
         try:
             await self.session.commit()
         except IntegrityError as exc:

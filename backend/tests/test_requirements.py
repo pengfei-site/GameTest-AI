@@ -270,6 +270,12 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 organization_id, project_id, analysis_a.id
             )
             assert [item["clarification_revision"] for item in final_question_revisions] == [3, 1]
+            analysis_revision_epoch = await session.scalar(
+                select(RequirementAnalysis.clarification_revision).where(
+                    RequirementAnalysis.id == analysis_a.id
+                )
+            )
+            assert analysis_revision_epoch == 4
 
             with pytest.raises(HTTPException) as conflict:
                 await service.append_resolution_event(
