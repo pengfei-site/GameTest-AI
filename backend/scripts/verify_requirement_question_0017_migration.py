@@ -460,7 +460,7 @@ async def main() -> None:
                    SET revision_no = revision_no
                  WHERE question_id = '60000000-0000-4000-8000-000000000001'
                 """,
-                asyncpg.RaiseError,
+                asyncpg.PostgresError,
                 "event mutation after 0018 upgrade",
             )
             print("PASS: 0018 normalized historical revisions independently per question")
