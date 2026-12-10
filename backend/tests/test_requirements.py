@@ -176,7 +176,10 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             result = {"summary": "Refund flow"}
             questions = [
                 {"question_key": "Q-01", "question_text": "Can a refund be submitted twice?"},
-                {"question_key": "Q-02", "question_text": "How should duplicate requests be reported?"},
+                {
+                    "question_key": "Q-02",
+                    "question_text": "How should duplicate requests be reported?",
+                },
             ]
             analysis_a = await service.create_analysis(
                 organization_id,

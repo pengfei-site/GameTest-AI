@@ -777,10 +777,7 @@ class RequirementService:
         # Revisions belong to one question. The question row is immutable, so
         # serialize writes with a transaction-scoped advisory lock instead.
         await self.session.execute(
-            text(
-                "SELECT pg_advisory_xact_lock("
-                "hashtext(:lock_namespace), hashtext(:question_id))"
-            ),
+            text("SELECT pg_advisory_xact_lock(hashtext(:lock_namespace), hashtext(:question_id))"),
             {
                 "lock_namespace": "gametest.requirement-question-clarification",
                 "question_id": str(question_id),
@@ -802,25 +799,17 @@ class RequirementService:
                     "message": "Question clarification revision changed; refresh and retry",
                 },
             )
-        current_status = (
-            "pending" if latest is None or latest.action == "reopened" else "confirmed"
-        )
+        current_status = "pending" if latest is None or latest.action == "reopened" else "confirmed"
         if action == "resolved" and current_status != "pending":
             raise HTTPException(
                 status_code=409, detail="Question is already confirmed; use revised"
             )
         if action == "revised" and current_status != "confirmed":
-            raise HTTPException(
-                status_code=409, detail="Only a confirmed question can be revised"
-            )
+            raise HTTPException(status_code=409, detail="Only a confirmed question can be revised")
         if action == "reopened" and current_status != "confirmed":
-            raise HTTPException(
-                status_code=409, detail="Only a confirmed question can be reopened"
-            )
+            raise HTTPException(status_code=409, detail="Only a confirmed question can be reopened")
         if action not in {"resolved", "revised", "reopened"}:
-            raise HTTPException(
-                status_code=422, detail="Unsupported clarification event action"
-            )
+            raise HTTPException(status_code=422, detail="Unsupported clarification event action")
         if action in {"resolved", "revised"} and not (resolution_text and resolution_text.strip()):
             raise HTTPException(status_code=422, detail="Resolution text is required")
         event = QuestionResolutionEvent(
