@@ -15,7 +15,6 @@ from app.ai_platform.execution import (
     RequirementAnalysisResultWriter,
     RequirementAnalysisTaskExecutor,
 )
-from app.ai_platform.provider_adapters import ProviderCompletion
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
@@ -28,6 +27,7 @@ from app.ai_platform.models import (
     PromptTemplate,
     PromptVersion,
 )
+from app.ai_platform.provider_adapters import ProviderCompletion
 from app.ai_platform.task_service import AITaskService
 from app.ai_platform.worker import AITaskWorker
 from app.core.config import Settings
@@ -37,17 +37,17 @@ from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
 from app.projects.models import Project
-from app.requirements.prompt_v2 import (
-    PROMPT_VARIABLES_SCHEMA_V2,
-    USER_PROMPT_TEMPLATE_V2,
-    prompt_output_schema_v2,
-)
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
     RequirementDocument,
     RequirementDocumentVersion,
     RequirementQuestion,
+)
+from app.requirements.prompt_v2 import (
+    PROMPT_VARIABLES_SCHEMA_V2,
+    USER_PROMPT_TEMPLATE_V2,
+    prompt_output_schema_v2,
 )
 from app.requirements.service import RequirementService
 from db_config import get_test_database_url
@@ -327,6 +327,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             session.add(prompt)
             await session.flush()
             prompt_version_id = prompt.id
+            prompt_template_id = template.id
 
             queued_analysis, queued_task = await RequirementService(session).create_analysis_task(
                 organization_id,
@@ -544,7 +545,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
 
             v2_prompt = PromptVersion(
                 organization_id=organization_id,
-                prompt_template_id=template.id,
+                prompt_template_id=prompt_template_id,
                 version_no=2,
                 template_text=USER_PROMPT_TEMPLATE_V2,
                 variables_schema=PROMPT_VARIABLES_SCHEMA_V2,
