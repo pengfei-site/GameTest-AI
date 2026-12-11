@@ -152,9 +152,7 @@ async def get_generation_readiness(
                 analysis=analysis,
             )
         except HTTPException as exc:
-            detail: dict[str, object] = (
-                exc.detail if isinstance(exc.detail, dict) else {}
-            )
+            detail: dict[str, object] = exc.detail if isinstance(exc.detail, dict) else {}
             blockers.append(
                 {
                     "code": detail.get("code", "GENERATION_NOT_READY"),
