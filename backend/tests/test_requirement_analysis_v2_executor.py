@@ -74,7 +74,7 @@ def test_v2_executor_preserves_complete_question_metadata() -> None:
 
 def test_v2_executor_reports_safe_json_parse_diagnostics_without_response_content() -> None:
     completion = ProviderCompletion(
-        content='\u0060\u0060\u0060json\\n{"analysis_result": ',
+        content='```json\n{"analysis_result": ',
         usage={"completion_tokens": 4000},
         request_id="request-v2-invalid-json",
         finish_reason="length",
