@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,18 +22,16 @@ from app.ai_platform.models import (
     PromptTemplate,
     PromptVersion,
 )
+from app.requirements.analysis_schema_v2 import (
+    REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
+    RequirementAnalysisV2Payload,
+    validate_requirement_analysis_v2_evidence,
+)
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
     RequirementDocumentVersion,
     RequirementQuestion,
-)
-from pydantic import ValidationError
-
-from app.requirements.analysis_schema_v2 import (
-    REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
-    RequirementAnalysisV2Payload,
-    validate_requirement_analysis_v2_evidence,
 )
 from app.test_points.models import TestPointGenerationBatch
 

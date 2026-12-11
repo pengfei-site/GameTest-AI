@@ -10,11 +10,7 @@ from app.api.identity import AuthenticatedPrincipal, get_current_principal
 from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 from app.projects.models import Project
-from app.requirements.models import (
-    QuestionResolutionEvent,
-    RequirementAnalysis,
-    RequirementQuestion,
-)
+from app.requirements.models import RequirementAnalysis
 from app.test_points.assets import TestPointAssetService
 from app.test_points.models import TestPoint, TestPointGenerationBatch, TestPointVersion
 from app.test_points.service import TestPointGenerationService
