@@ -69,19 +69,24 @@ API 与 Worker 使用 `gametest_e2e` Runtime 身份、E2E 专属文件目录 `ba
 python scripts/local_provider_e2e.py
 ```
 
-脚本使用宿主机 Backend 虚拟环境初始化本地验收用户，再通过唯一 API 完成登录、组织/项目创建、Provider / Model / Prompt 配置、需求文档版本创建和 Analysis Task 提交。它只提交一个真实模型请求，并等待 Worker 完成。
+脚本使用宿主机 Backend 虚拟环境初始化本地验收用户，并从 Backend 包读取不可变的 Requirement Analysis V2 Prompt / JSON Schema 契约。随后通过唯一 API 完成登录、组织/项目创建、Provider / Model 配置、组织级 V2 Analysis Prompt 与 `default` TestPoint Generation Prompt 创建、需求文档版本创建、V2 Analysis Task 和 TestPoint Generation Task 提交。
+
+本脚本显式提交 `analysis_schema_version=2.0`，不修改全局 Prompt、默认分析版本或历史 V1 数据。TestPoint Prompt 以当前 E2E Organization 的 `generation_profile=default` 注册，不会成为其他组织的默认配置。若 V2 Analysis 产生任何澄清问题，脚本立即停止并要求先由需求责任人作出真实决策；不会自动回答或绕过 `UNRESOLVED_QUESTIONS` 门禁。
 
 自动验收：
 
-1. AITask 进入 `succeeded`
-2. RequirementAnalysis 结果及 source/result SHA-256 已持久化
-3. TaskEvent sequence_no 严格递增，且存在成功终态事件
-4. 恰好一个成功 AITaskAttempt
-5. 对应 OutboxEvent 全部进入 `dispatched`
-6. 对应 IdempotencyRecord 恰好一条
-7. Docker API / Worker 容器日志中未出现 DeepSeek API Key
+1. V2 RequirementAnalysis AITask 进入 `succeeded`，Analysis 的 schema version 为 `2.0`
+2. RequirementAnalysis 结果及 source/result SHA-256 与原始文档版本一致
+3. V2 Analysis 未产生未处理 Question，Readiness 明确允许生成
+4. TestPoint Generation AITask 与 Batch 均进入 `succeeded`
+5. Batch 冻结 `context_schema_version=2.0` 与 context SHA-256
+6. Validator 结果为 `passed` 或 `passed_with_warnings`，error_count 为 0
+7. 至少生成一个 TestPoint，且每条 confirmed business rule 均被生成结果覆盖
+8. 两条 Task 的 TaskEvent sequence_no 均严格递增，且各自存在成功终态事件
+9. 两条 Task 各有恰好一个成功 AITaskAttempt、全部 OutboxEvent 均为 `dispatched`，各自 IdempotencyRecord 恰好一条
+10. Docker API / Worker 容器日志中未出现 DeepSeek API Key
 
-脚本只打印资源 ID、状态和验收结论，不打印密钥或 Provider 原始响应。真实模型调用会产生费用；每次运行预算为一次模型请求。
+脚本只打印资源 ID、状态和验收结论，不打印密钥或 Provider 原始响应。真实模型调用会产生费用；每次运行预算为两次模型请求（一次 V2 需求分析、一次 TestPoint 生成）。
 
 ## 5. 停止 E2E API / Worker
 

@@ -72,6 +72,32 @@ def test_v2_executor_preserves_complete_question_metadata() -> None:
     }
 
 
+def test_v2_executor_reports_safe_json_parse_diagnostics_without_response_content() -> None:
+    completion = ProviderCompletion(
+        content='```json\n{"analysis_result": ',
+        usage={"completion_tokens": 4000},
+        request_id="request-v2-invalid-json",
+        finish_reason="length",
+    )
+
+    with pytest.raises(ProviderResponseError) as exc_info:
+        RequirementAnalysisTaskExecutor._parse_completion(
+            completion,
+            analysis_schema_version="2.0",
+            requirement_text="private requirement text",
+        )
+
+    message = str(exc_info.value)
+    assert "finish_reason=length" in message
+    assert "content_length=" in message
+    assert "completion_tokens=4000" in message
+    assert "json_error_line=1" in message
+    assert "starts_with_code_fence=True" in message
+    assert "content_sha256=" in message
+    assert "private requirement text" not in message
+    assert '{"analysis_result"' not in message
+
+
 def test_v2_executor_rejects_fabricated_evidence() -> None:
     payload = _payload()
     analysis_result = cast(dict[str, object], payload["analysis_result"])
