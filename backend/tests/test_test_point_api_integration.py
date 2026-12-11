@@ -202,6 +202,11 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
     document_id, document_version_id, analysis_id, question_id = uuid4(), uuid4(), uuid4(), uuid4()
     not_ready_analysis_id = uuid4()
     legacy_analysis_id = uuid4()
+    unconfirmed_analysis_id = uuid4()
+    invalid_evidence_analysis_id = uuid4()
+    empty_rules_analysis_id = uuid4()
+    unknown_schema_analysis_id = uuid4()
+    missing_schema_analysis_id = uuid4()
     provider_id, model_id, template_id, prompt_version_id = uuid4(), uuid4(), uuid4(), uuid4()
     task_id, batch_id, point_id, version_id = uuid4(), uuid4(), uuid4(), uuid4()
     try:
@@ -532,6 +537,155 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         ],
                     },
                     analysis_sha256="e" * 64,
+                    source_content_sha256="a" * 64,
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_version_id,
+                    clarification_revision=0,
+                    created_by=user_id,
+                    finished_at=now,
+                )
+            )
+            session.add(
+                RequirementAnalysis(
+                    id=unconfirmed_analysis_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    requirement_document_id=document_id,
+                    document_version_id=document_version_id,
+                    revision_no=4,
+                    is_current=False,
+                    status="succeeded",
+                    analysis_schema_version=2.0,
+                    analysis_result={
+                        "module": "Refund",
+                        "summary": "Unconfirmed refund rule",
+                        "business_rules": [
+                            {
+                                "rule_id": "R003",
+                                "rule_text": "A refund request can be submitted.",
+                                "source_text": "A refund request can be submitted.",
+                                "status": "needs_confirmation",
+                            }
+                        ],
+                        "preconditions": [],
+                        "states": [],
+                        "numeric_constraints": [],
+                        "exception_cases": [],
+                        "non_functional_requirements": [],
+                        "analysis_warnings": [],
+                    },
+                    analysis_sha256="e" * 64,
+                    source_content_sha256="a" * 64,
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_version_id,
+                    clarification_revision=0,
+                    created_by=user_id,
+                    finished_at=now,
+                )
+            )
+            session.add(
+                RequirementAnalysis(
+                    id=invalid_evidence_analysis_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    requirement_document_id=document_id,
+                    document_version_id=document_version_id,
+                    revision_no=5,
+                    is_current=False,
+                    status="succeeded",
+                    analysis_schema_version=2.0,
+                    analysis_result={
+                        "module": "Refund",
+                        "summary": "Refund rule with invalid evidence",
+                        "business_rules": [
+                            {
+                                "rule_id": "R004",
+                                "rule_text": "A refund request can be submitted.",
+                                "source_text": "This statement is absent from the source.",
+                                "status": "confirmed",
+                            }
+                        ],
+                        "preconditions": [],
+                        "states": [],
+                        "numeric_constraints": [],
+                        "exception_cases": [],
+                        "non_functional_requirements": [],
+                        "analysis_warnings": [],
+                    },
+                    analysis_sha256="f" * 64,
+                    source_content_sha256="a" * 64,
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_version_id,
+                    clarification_revision=0,
+                    created_by=user_id,
+                    finished_at=now,
+                )
+            )
+            session.add(
+                RequirementAnalysis(
+                    id=empty_rules_analysis_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    requirement_document_id=document_id,
+                    document_version_id=document_version_id,
+                    revision_no=6,
+                    is_current=False,
+                    status="succeeded",
+                    analysis_schema_version=2.0,
+                    analysis_result={
+                        "module": "Refund",
+                        "summary": "Refund analysis without business rules",
+                        "business_rules": [],
+                        "preconditions": [],
+                        "states": [],
+                        "numeric_constraints": [],
+                        "exception_cases": [],
+                        "non_functional_requirements": [],
+                        "analysis_warnings": [],
+                    },
+                    analysis_sha256="g" * 64,
+                    source_content_sha256="a" * 64,
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_version_id,
+                    clarification_revision=0,
+                    created_by=user_id,
+                    finished_at=now,
+                )
+            )
+            session.add(
+                RequirementAnalysis(
+                    id=unknown_schema_analysis_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    requirement_document_id=document_id,
+                    document_version_id=document_version_id,
+                    revision_no=7,
+                    is_current=False,
+                    status="succeeded",
+                    analysis_schema_version=9.9,
+                    analysis_result={},
+                    analysis_sha256="h" * 64,
+                    source_content_sha256="a" * 64,
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_version_id,
+                    clarification_revision=0,
+                    created_by=user_id,
+                    finished_at=now,
+                )
+            )
+            session.add(
+                RequirementAnalysis(
+                    id=missing_schema_analysis_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    requirement_document_id=document_id,
+                    document_version_id=document_version_id,
+                    revision_no=8,
+                    is_current=False,
+                    status="succeeded",
+                    analysis_schema_version="",
+                    analysis_result={},
+                    analysis_sha256="i" * 64,
                     source_content_sha256="a" * 64,
                     model_config_id=model_id,
                     prompt_version_id=prompt_version_id,
@@ -919,6 +1073,58 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     "ANALYSIS_SCHEMA_NOT_SUPPORTED_FOR_TEST_POINT_GENERATION"
                 )
                 await assert_no_generation_side_effects([legacy_analysis_key])
+
+                rule_gate_cases = [
+                    (unconfirmed_analysis_id, "all-unconfirmed"),
+                    (invalid_evidence_analysis_id, "invalid-evidence"),
+                    (empty_rules_analysis_id, "empty-rules"),
+                ]
+                for gated_analysis_id, case_name in rule_gate_cases:
+                    key = f"g6-s7-4-{case_name}-{suffix}"
+                    readiness_response = await client.get(
+                        f"/api/v1/projects/{project_id}/analyses/{gated_analysis_id}/generation-readiness",
+                        headers=headers,
+                    )
+                    assert readiness_response.status_code == 200
+                    assert readiness_response.json()["data"]["can_generate_test_points"] is False
+                    assert readiness_response.json()["data"]["blockers"][0]["code"] == (
+                        "REQUIREMENT_RULES_UNAVAILABLE"
+                    )
+                    generation_response = await client.post(
+                        f"/api/v1/projects/{project_id}/analyses/{gated_analysis_id}/test-point-generation-batches",
+                        headers={**headers, "Idempotency-Key": key},
+                        json={"expected_clarification_revision": 0},
+                    )
+                    assert generation_response.status_code == 409
+                    assert generation_response.json()["error"]["code"] == (
+                        "REQUIREMENT_RULES_UNAVAILABLE"
+                    )
+                    await assert_no_generation_side_effects([key])
+
+                for gated_analysis_id, case_name in [
+                    (unknown_schema_analysis_id, "unknown-schema"),
+                    (missing_schema_analysis_id, "missing-schema"),
+                ]:
+                    key = f"g6-s7-4-{case_name}-{suffix}"
+                    readiness_response = await client.get(
+                        f"/api/v1/projects/{project_id}/analyses/{gated_analysis_id}/generation-readiness",
+                        headers=headers,
+                    )
+                    assert readiness_response.status_code == 200
+                    assert readiness_response.json()["data"]["can_generate_test_points"] is False
+                    assert readiness_response.json()["data"]["blockers"][0]["code"] == (
+                        "ANALYSIS_SCHEMA_NOT_SUPPORTED_FOR_TEST_POINT_GENERATION"
+                    )
+                    generation_response = await client.post(
+                        f"/api/v1/projects/{project_id}/analyses/{gated_analysis_id}/test-point-generation-batches",
+                        headers={**headers, "Idempotency-Key": key},
+                        json={"expected_clarification_revision": 0},
+                    )
+                    assert generation_response.status_code == 409
+                    assert generation_response.json()["error"]["code"] == (
+                        "ANALYSIS_SCHEMA_NOT_SUPPORTED_FOR_TEST_POINT_GENERATION"
+                    )
+                    await assert_no_generation_side_effects([key])
 
                 missing_analysis_key = f"g6-s7-4-missing-analysis-{suffix}"
                 missing_analysis = await client.post(
