@@ -242,10 +242,8 @@ class TestPointGenerationService:
             )
 
         confirmed_rule_ids = [rule["rule_id"] for rule in confirmed_rules]
-        effective_analysis_result = {
-            **analysis_result,
-            "business_rules": confirmed_rules,
-        }
+        effective_analysis_result = payload.analysis_result.model_dump()
+        effective_analysis_result["business_rules"] = confirmed_rules
         resolved_questions: list[dict[str, object]] = []
         for question in questions:
             event = latest_events[question.id]
