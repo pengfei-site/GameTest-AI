@@ -555,7 +555,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     revision_no=4,
                     is_current=False,
                     status="succeeded",
-                    analysis_schema_version=2.0,
+                    analysis_schema_version="2.0",
                     analysis_result={
                         "module": "Refund",
                         "summary": "Unconfirmed refund rule",
@@ -593,7 +593,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     revision_no=5,
                     is_current=False,
                     status="succeeded",
-                    analysis_schema_version=2.0,
+                    analysis_schema_version="2.0",
                     analysis_result={
                         "module": "Refund",
                         "summary": "Refund rule with invalid evidence",
@@ -631,7 +631,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     revision_no=6,
                     is_current=False,
                     status="succeeded",
-                    analysis_schema_version=2.0,
+                    analysis_schema_version="2.0",
                     analysis_result={
                         "module": "Refund",
                         "summary": "Refund analysis without business rules",
@@ -662,7 +662,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     revision_no=7,
                     is_current=False,
                     status="succeeded",
-                    analysis_schema_version=9.9,
+                    analysis_schema_version="9.9",
                     analysis_result={},
                     analysis_sha256="c" * 64,
                     source_content_sha256="a" * 64,
