@@ -76,10 +76,13 @@ class RequirementAnalysisTaskExecutor:
             response_bytes = completion.content.encode("utf-8")
             stripped_content = completion.content.lstrip()
             completion_tokens = completion.usage.get("completion_tokens")
+            completion_token_label = (
+                str(completion_tokens) if completion_tokens is not None else "unknown"
+            )
             diagnostics = (
                 f"finish_reason={completion.finish_reason or 'unknown'}, "
                 f"content_length={len(completion.content)}, "
-                f"completion_tokens={completion_tokens if completion_tokens is not None else 'unknown'}, "
+                f"completion_tokens={completion_token_label}, "
                 f"json_error={exc.msg}, json_error_line={exc.lineno}, "
                 f"json_error_column={exc.colno}, "
                 f"starts_with_code_fence={stripped_content.startswith('```')}, "
