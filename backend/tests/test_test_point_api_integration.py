@@ -111,7 +111,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
         "points": [
             {
                 "point_id": "TP-G6-S74-001",
-                "requirement_id": "REQ-001",
+                "requirement_id": "R001",
                 "category": "positive",
                 "title": "Submit a valid refund",
                 "test_objective": "Verify a valid refund request is accepted",
@@ -201,6 +201,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
     same_org_other_project_id = uuid4()
     document_id, document_version_id, analysis_id, question_id = uuid4(), uuid4(), uuid4(), uuid4()
     not_ready_analysis_id = uuid4()
+    legacy_analysis_id = uuid4()
     provider_id, model_id, template_id, prompt_version_id = uuid4(), uuid4(), uuid4(), uuid4()
     task_id, batch_id, point_id, version_id = uuid4(), uuid4(), uuid4(), uuid4()
     try:
@@ -380,7 +381,10 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     project_id=project_id,
                     requirement_document_id=document_id,
                     version_no=1,
-                    extracted_text="A refund request can be submitted.",
+                    extracted_text=(
+                        "A refund request can be submitted. "
+                        "A refund request requires manager approval."
+                    ),
                     content_sha256="a" * 64,
                     parse_status="succeeded",
                     created_by=user_id,
@@ -473,17 +477,61 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     revision_no=1,
                     is_current=True,
                     status="succeeded",
-                    analysis_schema_version="1.0",
+                    analysis_schema_version="2.0",
                     analysis_result={
+                        "module": "Refund",
                         "summary": "Refund submission",
                         "business_rules": [
                             {
-                                "rule_id": "REQ-001",
+                                "rule_id": "R001",
+                                "rule_text": "A refund request can be submitted.",
+                                "source_text": "A refund request can be submitted.",
+                                "status": "confirmed",
+                            },
+                            {
+                                "rule_id": "R002",
+                                "rule_text": "A refund request requires manager approval.",
+                                "source_text": "A refund request requires manager approval.",
+                                "status": "needs_confirmation",
+                            },
+                        ],
+                        "preconditions": [],
+                        "states": [],
+                        "numeric_constraints": [],
+                        "exception_cases": [],
+                        "non_functional_requirements": [],
+                        "analysis_warnings": [],
+                    },
+                    analysis_sha256="b" * 64,
+                    source_content_sha256="a" * 64,
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_version_id,
+                    clarification_revision=0,
+                    created_by=user_id,
+                    finished_at=now,
+                )
+            )
+            session.add(
+                RequirementAnalysis(
+                    id=legacy_analysis_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    requirement_document_id=document_id,
+                    document_version_id=document_version_id,
+                    revision_no=3,
+                    is_current=False,
+                    status="succeeded",
+                    analysis_schema_version="1.0",
+                    analysis_result={
+                        "summary": "Legacy V1 analysis with coincidental business_rules",
+                        "business_rules": [
+                            {
+                                "rule_id": "R999",
                                 "rule_text": "A refund request can be submitted.",
                             }
                         ],
                     },
-                    analysis_sha256="b" * 64,
+                    analysis_sha256="e" * 64,
                     source_content_sha256="a" * 64,
                     model_config_id=model_id,
                     prompt_version_id=prompt_version_id,
@@ -549,8 +597,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         project_id=project_id,
                         analysis_id=analysis_id,
                         question_no=1,
-                        question_key="Q-001",
+                        question_key="Q001",
                         question_text="Can the same refund be submitted twice?",
+                        source_text="",
+                        question_type="ambiguity",
+                        related_rule_ids=["R001"],
+                        impact="medium",
+                        suggested_resolution="Confirm whether duplicate requests are allowed.",
                         question_fingerprint="c" * 64,
                     ),
                     AITask(
@@ -846,6 +899,27 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             == 0
                         )
 
+                legacy_analysis_key = f"g6-s7-4-legacy-v1-{suffix}"
+                legacy_readiness = await client.get(
+                    f"/api/v1/projects/{project_id}/analyses/{legacy_analysis_id}/generation-readiness",
+                    headers=headers,
+                )
+                assert legacy_readiness.status_code == 200
+                assert legacy_readiness.json()["data"]["can_generate_test_points"] is False
+                assert legacy_readiness.json()["data"]["blockers"][0]["code"] == (
+                    "ANALYSIS_SCHEMA_NOT_SUPPORTED_FOR_TEST_POINT_GENERATION"
+                )
+                legacy_rejected = await client.post(
+                    f"/api/v1/projects/{project_id}/analyses/{legacy_analysis_id}/test-point-generation-batches",
+                    headers={**headers, "Idempotency-Key": legacy_analysis_key},
+                    json={"expected_clarification_revision": 0},
+                )
+                assert legacy_rejected.status_code == 409
+                assert legacy_rejected.json()["error"]["code"] == (
+                    "ANALYSIS_SCHEMA_NOT_SUPPORTED_FOR_TEST_POINT_GENERATION"
+                )
+                await assert_no_generation_side_effects([legacy_analysis_key])
+
                 missing_analysis_key = f"g6-s7-4-missing-analysis-{suffix}"
                 missing_analysis = await client.post(
                     f"/api/v1/projects/{project_id}/analyses/{uuid4()}/test-point-generation-batches",
@@ -991,6 +1065,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert generated_batch.context_sha256
                     assert len(generated_batch.context_sha256) == 64
                     assert generated_batch.context_snapshot["clarification_revision"] == 1
+                    assert generated_batch.context_schema_version == "2.0"
+                    assert generated_batch.context_snapshot["analysis_schema_version"] == "2.0"
+                    assert generated_batch.context_snapshot["confirmed_rule_ids"] == ["R001"]
+                    assert [
+                        rule["rule_id"]
+                        for rule in generated_batch.context_snapshot["business_rules"]
+                    ] == ["R001"]
                     assert generated_batch.context_snapshot["resolved_questions"][0][
                         "resolution_event_id"
                     ] == str(resolution_event_id)

@@ -148,45 +148,38 @@ async def get_generation_readiness(
             }
         )
 
-    question_result = await session.scalars(
-        select(RequirementQuestion)
-        .where(
-            RequirementQuestion.analysis_id == analysis_id,
-            RequirementQuestion.organization_id == organization_id,
-            RequirementQuestion.project_id == project_id,
-        )
-        .order_by(RequirementQuestion.question_no)
-    )
-    questions = list(question_result)
-    event_result = await session.scalars(
-        select(QuestionResolutionEvent)
-        .where(
-            QuestionResolutionEvent.analysis_id == analysis_id,
-            QuestionResolutionEvent.organization_id == organization_id,
-            QuestionResolutionEvent.project_id == project_id,
-        )
-        .order_by(QuestionResolutionEvent.revision_no)
-    )
-    latest_events: dict[UUID, QuestionResolutionEvent] = {}
-    for event in event_result:
-        latest_events[event.question_id] = event
-    unresolved_ids = [
-        question.id
-        for question in questions
-        if latest_events.get(question.id) is None
-        or latest_events[question.id].action not in {"resolved", "revised"}
-        or not latest_events[question.id].resolution_text
-    ]
-    if unresolved_ids:
-        blockers.append(
-            {
-                "code": "UNRESOLVED_QUESTIONS",
-                "message": (
-                    "All clarification questions must be resolved before TestPoint generation"
-                ),
-                "question_ids": [str(question_id) for question_id in unresolved_ids],
-            }
-        )
+    if analysis.status == "succeeded":
+        try:
+            await TestPointGenerationService(session)._effective_context(
+                organization_id=organization_id,
+                project_id=project_id,
+                analysis=analysis,
+            )
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {}
+            blockers.append(
+                {
+                    "code": detail.get("code", "GENERATION_NOT_READY"),
+                    "message": detail.get(
+                        "message", "The analysis is not eligible for TestPoint generation"
+                    ),
+                    **(
+                        {"analysis_id": detail["analysis_id"]}
+                        if detail.get("analysis_id") is not None
+                        else {}
+                    ),
+                    **(
+                        {"analysis_schema_version": detail["analysis_schema_version"]}
+                        if "analysis_schema_version" in detail
+                        else {}
+                    ),
+                    **(
+                        {"question_ids": detail["question_ids"]}
+                        if "question_ids" in detail
+                        else {}
+                    ),
+                }
+            )
 
     return {
         "data": {

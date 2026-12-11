@@ -27,6 +27,13 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
+from pydantic import ValidationError
+
+from app.requirements.analysis_schema_v2 import (
+    REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
+    RequirementAnalysisV2Payload,
+    validate_requirement_analysis_v2_evidence,
+)
 from app.test_points.models import TestPointGenerationBatch
 
 
@@ -42,7 +49,7 @@ class TestPointGenerationService:
     """Builds immutable effective context and atomically creates a gated generation batch."""
 
     ENDPOINT_KEY = "test_points.generation_batches.create"
-    CONTEXT_SCHEMA_VERSION = "1.0"
+    CONTEXT_SCHEMA_VERSION = "2.0"
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -106,24 +113,6 @@ class TestPointGenerationService:
         project_id: UUID,
         analysis: RequirementAnalysis,
     ) -> dict[str, object]:
-        version = await self.session.scalar(
-            select(RequirementDocumentVersion).where(
-                RequirementDocumentVersion.id == analysis.document_version_id,
-                RequirementDocumentVersion.requirement_document_id
-                == analysis.requirement_document_id,
-                RequirementDocumentVersion.organization_id == organization_id,
-                RequirementDocumentVersion.project_id == project_id,
-                RequirementDocumentVersion.parse_status == "succeeded",
-            )
-        )
-        if version is None:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "code": "ANALYSIS_SOURCE_UNAVAILABLE",
-                    "message": "The source requirement version is unavailable",
-                },
-            )
         questions_result = await self.session.execute(
             select(RequirementQuestion)
             .where(
@@ -167,15 +156,93 @@ class TestPointGenerationService:
                 },
             )
 
-        analysis_result = analysis.analysis_result
-        if not isinstance(analysis_result, dict):
+        version = await self.session.scalar(
+            select(RequirementDocumentVersion).where(
+                RequirementDocumentVersion.id == analysis.document_version_id,
+                RequirementDocumentVersion.requirement_document_id
+                == analysis.requirement_document_id,
+                RequirementDocumentVersion.organization_id == organization_id,
+                RequirementDocumentVersion.project_id == project_id,
+                RequirementDocumentVersion.parse_status == "succeeded",
+            )
+        )
+        if version is None:
             raise HTTPException(
                 status_code=409,
                 detail={
-                    "code": "ANALYSIS_NOT_READY",
-                    "message": "The requirement analysis result is unavailable",
+                    "code": "ANALYSIS_SOURCE_UNAVAILABLE",
+                    "message": "The source requirement version is unavailable",
                 },
             )
+
+        analysis_schema_version = analysis.analysis_schema_version
+        if analysis_schema_version != REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "ANALYSIS_SCHEMA_NOT_SUPPORTED_FOR_TEST_POINT_GENERATION",
+                    "message": (
+                        "The requirement analysis schema version is not supported "
+                        "for TestPoint generation"
+                    ),
+                    "analysis_id": str(analysis.id),
+                    "analysis_schema_version": analysis_schema_version,
+                },
+            )
+
+        analysis_result = analysis.analysis_result
+        question_payload = [
+            {
+                "question_id": question.question_key,
+                "question_text": question.question_text,
+                "question_type": question.question_type,
+                "related_rule_ids": question.related_rule_ids,
+                "source_text": question.source_text,
+                "impact": question.impact,
+                "suggested_resolution": question.suggested_resolution,
+            }
+            for question in questions
+        ]
+        try:
+            payload = RequirementAnalysisV2Payload.model_validate(
+                {"analysis_result": analysis_result, "questions": question_payload}
+            )
+            validate_requirement_analysis_v2_evidence(payload, version.extracted_text)
+        except (ValidationError, ValueError, TypeError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "REQUIREMENT_RULES_UNAVAILABLE",
+                    "message": (
+                        "The V2 requirement analysis does not satisfy the "
+                        "TestPoint generation rule contract"
+                    ),
+                    "analysis_id": str(analysis.id),
+                    "analysis_schema_version": analysis_schema_version,
+                    "reason": str(exc),
+                },
+            ) from exc
+
+        confirmed_rules = [
+            rule.model_dump()
+            for rule in payload.analysis_result.business_rules
+            if rule.status == "confirmed"
+        ]
+        if not confirmed_rules:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "REQUIREMENT_RULES_UNAVAILABLE",
+                    "message": (
+                        "At least one evidence-backed confirmed business rule "
+                        "is required for TestPoint generation"
+                    ),
+                    "analysis_id": str(analysis.id),
+                    "analysis_schema_version": analysis_schema_version,
+                },
+            )
+
+        confirmed_rule_ids = [rule["rule_id"] for rule in confirmed_rules]
         resolved_questions: list[dict[str, object]] = []
         for question in questions:
             event = latest_events[question.id]
@@ -208,13 +275,15 @@ class TestPointGenerationService:
             "context_schema_version": self.CONTEXT_SCHEMA_VERSION,
             "analysis_id": str(analysis.id),
             "analysis_revision_no": analysis.revision_no,
+            "analysis_schema_version": analysis_schema_version,
             "analysis_sha256": analysis.analysis_sha256,
             "document_id": str(analysis.requirement_document_id),
             "document_version_id": str(version.id),
             "document_version_sha256": version.content_sha256,
             "clarification_revision": analysis.clarification_revision,
             "analysis_result": analysis_result,
-            "business_rules": analysis_result.get("business_rules", []),
+            "business_rules": confirmed_rules,
+            "confirmed_rule_ids": confirmed_rule_ids,
             "resolved_questions": resolved_questions,
         }
 
