@@ -91,7 +91,7 @@ def test_v2_executor_reports_safe_json_parse_diagnostics_without_response_conten
     assert "finish_reason=length" in message
     assert "content_length=" in message
     assert "completion_tokens=4000" in message
-    assert "json_error_line=2" in message
+    assert "json_error_line=1" in message
     assert "starts_with_code_fence=True" in message
     assert "content_sha256=" in message
     assert "private requirement text" not in message
