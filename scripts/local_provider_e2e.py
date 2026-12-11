@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run one real DeepSeek-backed requirement-analysis task against the local E2E stack."""
+"""Run V2 requirement analysis and TestPoint generation through the local real Provider stack."""
 
 from __future__ import annotations
 
@@ -401,7 +401,7 @@ def run(args: argparse.Namespace) -> None:
             "provider_config_id": provider_id,
             "model_code": "deepseek-flash",
             "display_name": "DeepSeek Flash (E2E)",
-            "parameters": {"temperature": 0.1, "max_tokens": 1800, "response_format": {"type": "json_object"}},
+            "parameters": {"temperature": 0.1, "max_tokens": 4000, "response_format": {"type": "json_object"}},
             "capabilities": {"json_mode": True},
         },
         expected=(201,),
