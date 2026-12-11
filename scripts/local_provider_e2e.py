@@ -604,6 +604,135 @@ def run(args: argparse.Namespace) -> None:
     ))
     if not isinstance(questions, list):
         raise RuntimeError("Requirement analysis questions endpoint returned an invalid payload")
+    if questions:
+        raise RuntimeError(
+            f"V2 analysis produced {len(questions)} clarification question(s); "
+            "resolve them with an authorized product decision before generation"
+        )
+    if analysis.get("analysis_schema_version") != "2.0":
+        raise RuntimeError("RequirementAnalysis was not persisted with schema version 2.0")
+
+    analysis_result = analysis.get("analysis_result")
+    if not isinstance(analysis_result, dict):
+        raise RuntimeError("V2 analysis_result is not an object")
+    raw_rules = analysis_result.get("business_rules")
+    if not isinstance(raw_rules, list):
+        raise RuntimeError("V2 analysis_result.business_rules is not an array")
+    confirmed_rules = [
+        rule
+        for rule in raw_rules
+        if isinstance(rule, dict) and rule.get("status") == "confirmed"
+    ]
+    confirmed_rule_ids = {
+        str(rule["rule_id"])
+        for rule in confirmed_rules
+        if isinstance(rule.get("rule_id"), str) and rule["rule_id"]
+    }
+    if not confirmed_rule_ids:
+        raise RuntimeError("V2 analysis produced no confirmed business rules")
+
+    readiness = data(api.request(
+        "GET",
+        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/generation-readiness",
+    ))
+    if readiness.get("can_generate_test_points") is not True:
+        blocker_codes = [
+            str(item.get("code", "unknown"))
+            for item in readiness.get("blockers", [])
+            if isinstance(item, dict)
+        ]
+        raise RuntimeError(
+            "TestPoint generation readiness is blocked: " + ", ".join(blocker_codes)
+        )
+
+    generation_idempotency_key = f"local-test-point-generation-{suffix}"
+    print("[验收] 提交第二次真实 DeepSeek 请求：TestPoint Generation")
+    generation_created = data(api.request(
+        "POST",
+        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
+        payload={
+            "generation_profile": "default",
+            "expected_clarification_revision": 0,
+            "options": {
+                "include_boundary_cases": True,
+                "include_negative_cases": True,
+            },
+        },
+        headers={"Idempotency-Key": generation_idempotency_key},
+        expected=(202,),
+    ))
+    generation_task_id = str(generation_created["task_id"])
+    batch_id = str(generation_created["resource_id"])
+    if generation_created.get("resource_type") != "test_point_generation_batch":
+        raise RuntimeError("Generation API returned an unexpected resource type")
+    generation_task = wait_for_task(
+        api, project_id, generation_task_id, timeout
+    )
+    if generation_task.get("status") != "succeeded":
+        error_code = generation_task.get("error_code") or "not_available"
+        raise RuntimeError(
+            "Real Provider TestPoint task did not succeed "
+            f"(status={generation_task.get('status')}, code={error_code})"
+        )
+
+    generation_events = data(api.request(
+        "GET",
+        f"/api/v1/projects/{project_id}/tasks/{generation_task_id}/events",
+    ))
+    generation_sequences = [
+        int(event["sequence_no"]) for event in generation_events
+    ]
+    if not generation_sequences or generation_sequences != sorted(
+        set(generation_sequences)
+    ):
+        raise RuntimeError(
+            "TestPoint TaskEvent sequence numbers are missing, duplicated, or not monotonic"
+        )
+    if not any(
+        "succeed" in str(event.get("event_type", "")).lower()
+        for event in generation_events
+    ):
+        raise RuntimeError("No successful terminal TestPoint TaskEvent was persisted")
+
+    batch = data(api.request(
+        "GET",
+        f"/api/v1/projects/{project_id}/test-point-generation-batches/{batch_id}",
+    ))
+    if batch.get("status") != "succeeded":
+        raise RuntimeError(
+            f"TestPoint generation batch did not succeed (status={batch.get('status')})"
+        )
+    if batch.get("context_schema_version") != "2.0" or not batch.get("context_sha256"):
+        raise RuntimeError("TestPoint batch context schema/hash snapshot is missing")
+    summary = batch.get("result_summary")
+    validation = summary.get("validation") if isinstance(summary, dict) else None
+    if not isinstance(validation, dict) or validation.get("result") not in {
+        "passed",
+        "passed_with_warnings",
+    }:
+        raise RuntimeError("Persisted TestPoint Validator summary is missing or unsuccessful")
+    if validation.get("error_count") != 0:
+        raise RuntimeError("Persisted TestPoint Validator summary contains errors")
+
+    generated_points = data(api.request(
+        "GET",
+        f"/api/v1/projects/{project_id}/test-point-generation-batches/{batch_id}/test-points",
+    ))
+    if not isinstance(generated_points, list) or not generated_points:
+        raise RuntimeError("Successful TestPoint batch contains no persisted TestPoints")
+    covered_rule_ids = {
+        str(point["content"]["requirement_id"])
+        for point in generated_points
+        if isinstance(point, dict)
+        and isinstance(point.get("content"), dict)
+        and isinstance(point["content"].get("requirement_id"), str)
+    }
+    missing_rule_ids = sorted(confirmed_rule_ids - covered_rule_ids)
+    if missing_rule_ids:
+        raise RuntimeError(
+            "Generated TestPoints do not cover every confirmed business rule: "
+            + ", ".join(missing_rule_ids)
+        )
 
     check_database_consistency(
         args,
@@ -611,14 +740,33 @@ def run(args: argparse.Namespace) -> None:
         task_id=task_id,
         idempotency_key=idempotency_key,
     )
+    check_database_consistency(
+        args,
+        organization_id=organization_id,
+        task_id=generation_task_id,
+        idempotency_key=generation_idempotency_key,
+        endpoint_key="test_points.generation_batches.create",
+    )
     check_worker_logs(api_key, args)
-    print("[验收] 真实 Provider E2E 通过")
+    print("[验收] 真实 Provider V2 需求分析 -> TestPoint Generation 完整链路通过")
     print(f"[结果] organization_id={organization_id}")
     print(f"[结果] project_id={project_id}")
     print(f"[结果] document_version_id={version_id}")
     print(f"[结果] analysis_id={analysis_id}")
-    print(f"[结果] task_id={task_id}")
-    print(f"[结果] task_events={len(events)}, questions={len(questions)}")
+    print(f"[结果] analysis_task_id={task_id}")
+    print(f"[结果] analysis_prompt_version_id={analysis_prompt_version_id}")
+    print(f"[结果] test_point_prompt_version_id={test_point_prompt_version_id}")
+    print(f"[结果] generation_batch_id={batch_id}")
+    print(f"[结果] generation_task_id={generation_task_id}")
+    print(
+        f"[结果] analysis_events={len(events)}, questions={len(questions)}, "
+        f"confirmed_rules={len(confirmed_rule_ids)}"
+    )
+    print(
+        f"[结果] generation_events={len(generation_events)}, "
+        f"test_points={len(generated_points)}, "
+        f"validator={validation.get('result')}"
+    )
     print("[说明] PostgreSQL 数据保留在 E2E named volume；文件数据位于 backend/var/files/local-e2e；不要使用 down -v 清理。")
 
 
