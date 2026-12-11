@@ -100,6 +100,58 @@ def required_env(name: str) -> str:
     return value
 
 
+def load_v2_requirement_prompt_contract() -> dict[str, Any]:
+    """Load the canonical V2 prompt contract from the backend package."""
+    python = ROOT / "backend" / ".venv" / "Scripts" / "python.exe"
+    if not python.is_file():
+        raise RuntimeError("Missing backend/.venv/Scripts/python.exe for V2 prompt contract")
+
+    source = """
+import json
+from app.requirements.prompt_v2 import (
+    PROMPT_VARIABLES_SCHEMA_V2,
+    USER_PROMPT_TEMPLATE_V2,
+    prompt_output_schema_v2,
+)
+print(json.dumps({
+    "template_text": USER_PROMPT_TEMPLATE_V2,
+    "variables_schema": PROMPT_VARIABLES_SCHEMA_V2,
+    "output_schema": prompt_output_schema_v2(),
+}, ensure_ascii=False))
+"""
+    env = os.environ.copy()
+    for name in ("DEEPSEEK_API_KEY", "E2E_PASSWORD", "LOCAL_E2E_ADMIN_PASSWORD"):
+        env.pop(name, None)
+    try:
+        result = subprocess.run(
+            [str(python), "-c", source],
+            cwd=ROOT / "backend",
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError("Could not load the canonical V2 requirement prompt contract") from None
+    if result.returncode != 0:
+        raise RuntimeError("Could not load the canonical V2 requirement prompt contract")
+    try:
+        contract = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError("Backend returned an invalid V2 requirement prompt contract") from None
+    if not isinstance(contract, dict) or not all(
+        isinstance(contract.get(key), expected)
+        for key, expected in (
+            ("template_text", str),
+            ("variables_schema", dict),
+            ("output_schema", dict),
+        )
+    ):
+        raise RuntimeError("Backend returned an incomplete V2 requirement prompt contract")
+    return contract
+
+
 def wait_for_task(api: API, project_id: str, task_id: str, timeout: int) -> dict[str, Any]:
     deadline = time.monotonic() + timeout
     last_status = "unknown"
@@ -159,6 +211,7 @@ def check_database_consistency(
     organization_id: str,
     task_id: str,
     idempotency_key: str,
+    endpoint_key: str = "requirements.analysis.create",
 ) -> None:
     attempt_rows = database_query(
         args,
@@ -180,7 +233,7 @@ def check_database_consistency(
         args,
         "SELECT count(*) FROM idempotency_records "
         f"WHERE organization_id = '{organization_id}'::uuid "
-        "AND endpoint_key = 'requirements.analysis.create' "
+        f"AND endpoint_key = '{endpoint_key}' "
         f"AND idempotency_key = '{idempotency_key}'",
     )
     if idempotency_count != "1":
@@ -354,34 +407,118 @@ def run(args: argparse.Namespace) -> None:
         expected=(201,),
     ))
 
-    prompt = data(api.request(
+    requirement_contract = load_v2_requirement_prompt_contract()
+    analysis_prompt = data(api.request(
         "POST", f"/api/v1/organizations/{organization_id}/prompts",
         payload={
-            "code": f"local_requirement_analysis_{suffix}",
-            "name": "Local E2E Requirement Analysis",
-            "description": "Temporary prompt created by the local real-provider acceptance script",
+            "code": f"local_requirement_analysis_v2_{suffix}",
+            "name": "Local E2E Requirement Analysis V2",
+            "description": "Temporary organization-scoped V2 prompt for explicit schema admission acceptance",
             "business_type": "requirement_analysis",
-            "template_text": (
-                "Analyze the following software requirement. Return a JSON object only, "
-                "with exactly these top-level keys: analysis_result (object) and questions (array). "
-                "analysis_result should contain a concise summary, key functional requirements, "
-                "and important constraints. questions should contain only genuine ambiguities; "
-                "if none exist, return an empty array.\n\nRequirement:\n{{requirement}}"
-            ),
-            "variables_schema": {"requirement": {"type": "string"}},
-            "output_schema": {
-                "type": "object",
-                "required": ["analysis_result", "questions"],
-                "properties": {
-                    "analysis_result": {"type": "object"},
-                    "questions": {"type": "array"},
-                },
-            },
-            "change_summary": "Created automatically for one local DeepSeek E2E run",
+            "template_text": requirement_contract["template_text"],
+            "variables_schema": requirement_contract["variables_schema"],
+            "output_schema": requirement_contract["output_schema"],
+            "change_summary": "Created automatically for one local V2-to-TestPoint E2E run",
         },
         expected=(201,),
     ))
-    prompt_version_id = str(prompt["initial_version"]["id"])
+    analysis_prompt_version_id = str(analysis_prompt["initial_version"]["id"])
+
+    test_point_prompt_text = """
+你是一名资深软件测试分析师。请依据冻结的 Effective Requirement Context 生成可追溯的 TestPointCollection。
+
+规则：
+1. 只使用 business_rules 中 status=confirmed 的规则；不得补充、推断或改写业务事实。
+2. 每个测试点的 requirement_id 必须精确等于对应 rule_id。
+3. 每个测试点的 source_rule 必须逐字等于对应 rule_text。
+4. 每条 confirmed 业务规则至少生成一个测试点；不得引用 needs_confirmation 规则。
+5. category 只能是 positive、negative、boundary、exception、state、data；priority 只能是 P0、P1、P2、P3。
+6. point_id 在本次集合内唯一。测试目标和覆盖描述必须具体、可执行，避免重复测试点。
+7. 只返回 JSON 对象，顶层且仅包含 module、points；不得输出 Markdown 或解释。
+
+冻结上下文：
+{{requirement_context}}
+
+上下文哈希：{{context_sha256}}
+生成配置：{{generation_profile}}
+生成选项：{{options}}
+批次 ID：{{batch_id}}
+分析 ID：{{analysis_id}}
+""".strip()
+    test_point_variables_schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "requirement_context",
+            "context_snapshot",
+            "analysis_result",
+            "business_rules",
+            "resolved_questions",
+            "options",
+            "generation_profile",
+            "context_sha256",
+            "batch_id",
+            "analysis_id",
+        ],
+        "properties": {
+            "requirement_context": {"type": "object"},
+            "context_snapshot": {"type": "object"},
+            "analysis_result": {"type": "object"},
+            "business_rules": {"type": "array", "items": {"type": "object"}},
+            "resolved_questions": {"type": "array"},
+            "options": {"type": "object"},
+            "generation_profile": {"type": "string"},
+            "context_sha256": {"type": "string", "minLength": 1},
+            "batch_id": {"type": "string", "minLength": 1},
+            "analysis_id": {"type": "string", "minLength": 1},
+        },
+    }
+    point_fields = {
+        "point_id": {"type": "string", "minLength": 1, "maxLength": 80},
+        "requirement_id": {"type": "string", "minLength": 1},
+        "category": {
+            "type": "string",
+            "enum": ["positive", "negative", "boundary", "exception", "state", "data"],
+        },
+        "title": {"type": "string", "minLength": 1},
+        "test_objective": {"type": "string", "minLength": 1},
+        "coverage_description": {"type": "string", "minLength": 1},
+        "priority": {"type": "string", "enum": ["P0", "P1", "P2", "P3"]},
+        "source_rule": {"type": "string", "minLength": 1},
+    }
+    test_point_output_schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["module", "points"],
+        "properties": {
+            "module": {"type": "string", "minLength": 1},
+            "points": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": list(point_fields),
+                    "properties": point_fields,
+                },
+            },
+        },
+    }
+    generation_prompt = data(api.request(
+        "POST", f"/api/v1/organizations/{organization_id}/prompts",
+        payload={
+            "code": "default",
+            "name": "Local E2E TestPoint Generation",
+            "description": "Organization-scoped default profile for real Provider TestPoint acceptance",
+            "business_type": "test_point_generation",
+            "template_text": test_point_prompt_text,
+            "variables_schema": test_point_variables_schema,
+            "output_schema": test_point_output_schema,
+            "change_summary": "Created automatically for one local V2-to-TestPoint E2E run",
+        },
+        expected=(201,),
+    ))
+    test_point_prompt_version_id = str(generation_prompt["initial_version"]["id"])
 
     document = data(api.request(
         "POST", f"/api/v1/projects/{project_id}/requirement-documents",
@@ -396,9 +533,11 @@ def run(args: argparse.Namespace) -> None:
         "POST", f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
         payload={
             "extracted_text": (
-                "The application shall allow a project administrator to invite a member by email. "
-                "The invitation must expire after 72 hours. An expired invitation cannot be accepted "
-                "and the administrator can issue a replacement invitation."
+                "The project administrator can create an invitation for a member by entering "
+                "the member's email address. The invitation is sent to that email address. The invitation "
+                "is valid for exactly 72 hours from its creation time and expires at the 72-hour boundary. "
+                "An invitation that has expired cannot be accepted. After an invitation expires, the "
+                "project administrator can create a replacement invitation for the same email address."
             ),
             "original_filename": "local-provider-e2e.txt",
             "content_type": "text/plain",
@@ -413,14 +552,14 @@ def run(args: argparse.Namespace) -> None:
         raise RuntimeError("Test requirement version was not created in succeeded parse state")
 
     idempotency_key = f"local-provider-e2e-{suffix}"
-    print("[验收] 提交唯一一次真实 DeepSeek 分析请求（预算：1 次模型调用）")
+    print("[验收] 提交真实 DeepSeek V2 需求分析与 TestPoint 生成请求（预算：2 次模型调用）")
     created = data(api.request(
         "POST",
         f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analysis-tasks",
         payload={
             "model_config_id": model["id"],
-            "prompt_version_id": prompt_version_id,
-            "analysis_schema_version": "1.0",
+            "prompt_version_id": analysis_prompt_version_id,
+            "analysis_schema_version": "2.0",
         },
         headers={"Idempotency-Key": idempotency_key},
         expected=(202,),
