@@ -149,6 +149,10 @@ print(json.dumps({
         )
     ):
         raise RuntimeError("Backend returned an incomplete V2 requirement prompt contract")
+    if "{{requirement}}" not in contract["template_text"]:
+        raise RuntimeError("Canonical V2 requirement prompt is missing the requirement variable")
+    if contract["variables_schema"].get("required") != ["requirement"]:
+        raise RuntimeError("Canonical V2 requirement prompt variables contract is invalid")
     return contract
 
 
