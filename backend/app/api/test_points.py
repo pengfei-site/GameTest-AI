@@ -174,9 +174,7 @@ async def get_generation_readiness(
                         else {}
                     ),
                     **(
-                        {"question_ids": detail["question_ids"]}
-                        if "question_ids" in detail
-                        else {}
+                        {"question_ids": detail["question_ids"]} if "question_ids" in detail else {}
                     ),
                 }
             )
