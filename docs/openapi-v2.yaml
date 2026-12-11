@@ -6,6 +6,7 @@ info:
     Frozen V2.0 API contract. Tenant and project scope are resolved by the server.
     Test point generation always rechecks unresolved questions transactionally.
     Stable business conflict codes include UNRESOLVED_QUESTIONS, ANALYSIS_NOT_READY,
+    ANALYSIS_SCHEMA_NOT_SUPPORTED_FOR_TEST_POINT_GENERATION, REQUIREMENT_RULES_UNAVAILABLE,
     CLARIFICATION_REVISION_CONFLICT, IDEMPOTENCY_KEY_REUSED, RESOURCE_VERSION_CONFLICT,
     SOURCE_BATCH_NOT_READY, NO_ELIGIBLE_TEST_POINTS, and TASK_NOT_CANCELLABLE. TestCaseValidationRun is P1 planned. Validation errors use VALIDATION_ERROR.
     No manual review or AI reviewer workflow is part of this version.
@@ -713,7 +714,7 @@ paths:
       operationId: getGenerationReadiness
       responses:
         "200":
-          description: Advisory UI state only; create endpoint always rechecks
+          description: Advisory UI state only; blockers include unresolved questions, unsupported analysis schema, or unavailable confirmed rules; create endpoint always rechecks
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ReadinessEnvelope"}
@@ -732,12 +733,12 @@ paths:
             schema: {$ref: "#/components/schemas/TestPointGenerationCreate"}
       responses:
         "202":
-          description: Accepted only after transactional unresolved-question gate passes
+          description: Accepted only after transactional clarification, analysis Schema 2.0, V2 evidence, and confirmed-rule admission gates pass
           content:
             application/json:
               schema: {$ref: "#/components/schemas/AsyncAcceptedEnvelope"}
         "409":
-          description: Unresolved questions, analysis not ready, or revision conflict
+          description: Unresolved questions, analysis not ready, unsupported analysis schema, unavailable confirmed rules, or revision conflict
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorEnvelope"}
