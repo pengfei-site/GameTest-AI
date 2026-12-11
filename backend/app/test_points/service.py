@@ -156,6 +156,21 @@ class TestPointGenerationService:
                 },
             )
 
+        analysis_schema_version = analysis.analysis_schema_version
+        if analysis_schema_version != REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "ANALYSIS_SCHEMA_NOT_SUPPORTED_FOR_TEST_POINT_GENERATION",
+                    "message": (
+                        "The requirement analysis schema version is not supported "
+                        "for TestPoint generation"
+                    ),
+                    "analysis_id": str(analysis.id),
+                    "analysis_schema_version": analysis_schema_version,
+                },
+            )
+
         version = await self.session.scalar(
             select(RequirementDocumentVersion).where(
                 RequirementDocumentVersion.id == analysis.document_version_id,
@@ -172,21 +187,6 @@ class TestPointGenerationService:
                 detail={
                     "code": "ANALYSIS_SOURCE_UNAVAILABLE",
                     "message": "The source requirement version is unavailable",
-                },
-            )
-
-        analysis_schema_version = analysis.analysis_schema_version
-        if analysis_schema_version != REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "code": "ANALYSIS_SCHEMA_NOT_SUPPORTED_FOR_TEST_POINT_GENERATION",
-                    "message": (
-                        "The requirement analysis schema version is not supported "
-                        "for TestPoint generation"
-                    ),
-                    "analysis_id": str(analysis.id),
-                    "analysis_schema_version": analysis_schema_version,
                 },
             )
 
@@ -243,6 +243,10 @@ class TestPointGenerationService:
             )
 
         confirmed_rule_ids = [rule["rule_id"] for rule in confirmed_rules]
+        effective_analysis_result = {
+            **analysis_result,
+            "business_rules": confirmed_rules,
+        }
         resolved_questions: list[dict[str, object]] = []
         for question in questions:
             event = latest_events[question.id]
@@ -281,7 +285,7 @@ class TestPointGenerationService:
             "document_version_id": str(version.id),
             "document_version_sha256": version.content_sha256,
             "clarification_revision": analysis.clarification_revision,
-            "analysis_result": analysis_result,
+            "analysis_result": effective_analysis_result,
             "business_rules": confirmed_rules,
             "confirmed_rule_ids": confirmed_rule_ids,
             "resolved_questions": resolved_questions,

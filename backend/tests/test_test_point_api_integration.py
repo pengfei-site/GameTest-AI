@@ -1072,6 +1072,12 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         rule["rule_id"]
                         for rule in generated_batch.context_snapshot["business_rules"]
                     ] == ["R001"]
+                    assert [
+                        rule["rule_id"]
+                        for rule in generated_batch.context_snapshot["analysis_result"][
+                            "business_rules"
+                        ]
+                    ] == ["R001"]
                     assert generated_batch.context_snapshot["resolved_questions"][0][
                         "resolution_event_id"
                     ] == str(resolution_event_id)
