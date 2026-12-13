@@ -79,7 +79,7 @@
 - [ADR-021：PR-07 TestCase 来源快照与版本契约](decisions/ADR-021-PR07-TestCase来源快照与版本契约.md)
 - [ADR-022：需求分析 Prompt V1 到 V2 契约兼容与启用策略](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)
 
-当前主线盘点记录为 ADR-018 至 ADR-022。ADR-023 是否存在于其他分支或 PR、其最终状态如何，仍需单独核实；本导航不将未核实的 ADR 列为主线正式决策。
+当前主线目录仍只有 ADR-018 至 ADR-022。ADR-023 已在 PR #12 的源分支 `feature/adr-023-requirement-analysis-testpoint-compat` 中新增，文件状态标注为“已接受；实现待 PR-06 后续切片完成”；但 PR #12 仍为 Draft / Open / 未合并，因此 ADR-023 尚不是当前主线正式决策。扫描时 PR 分支相对本分支已分叉（ahead 24 / behind 7），后续整合前必须先同步主线变更并重新审查差异，不能直接将 PR 分支文件视为主线文件。
 
 ## 7. 开发与工程规范
 
