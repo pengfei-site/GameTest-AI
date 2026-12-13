@@ -58,7 +58,6 @@
 
 - [需求分析 Prompt：V1 到 V2 迁移与 Schema 契约](requirements/需求分析Prompt-V1到V2迁移与Schema契约.md)
 - [需求分析 Prompt：V2 文本与变量契约](requirements/需求分析Prompt-V2文本与变量契约.md)
-- [AI 角色 Prompt 与 Schema 建设路线](requirements/AI角色Prompt与Schema建设路线.md)
 
 本目录中的正式规格定义需求分析的输入输出和兼容约束。实现状态应结合 ADR 与实施记录判断。
 
@@ -155,6 +154,6 @@
 - `frontend/README.md`：前端工程开发和运行说明。
 - `legacy-v1/README.md`：V1 历史工程说明。
 
-## 13. 后续整理状态
+## 13. 文档维护规则
 
 文档迁移已完成。本导航按当前实际路径维护；如后续新增、移动或重命名文档，必须同步修订本页并执行本地链接检查。
