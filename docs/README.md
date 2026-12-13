@@ -14,7 +14,7 @@
 |---|---|
 | 第一次了解项目 | [整体架构重建方案](GameTest-AI%20V2.0%20整体架构重建方案.md) → [实际建设总计划与交付管理规范](V2.0%20实际建设总计划与交付管理规范.md) |
 | 了解业务需求分析能力 | [V1 到 V2 迁移与 Schema 契约](requirements/需求分析Prompt-V1到V2迁移与Schema契约.md) → [V2 文本与变量契约](requirements/需求分析Prompt-V2文本与变量契约.md) → [ADR-022](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) |
-| 了解系统技术设计 | [领域模型与 PostgreSQL 数据库设计](V2.0%20领域模型与%20PostgreSQL数据库设计.md) → [字段级数据字典](V2.0%20字段级数据字典冻结.md) → [核心 API 契约与关键业务时序](V2.0%20核心%20API%20契约与关键业务时序设计.md) → [OpenAPI 契约](openapi-v2.yaml) |
+| 了解系统技术设计 | [领域模型与 PostgreSQL 数据库设计](V2.0%20领域模型与%20PostgreSQL%20数据库设计.md) → [字段级数据字典](V2.0%20字段级数据字典冻结.md) → [核心 API 契约与关键业务时序](V2.0%20核心%20API%20契约与关键业务时序设计.md) → [OpenAPI 契约](openapi-v2.yaml) |
 | 了解某项技术决策 | 先阅读对应 [ADR 决策记录](decisions/)，再阅读它引用的设计文档与实施记录 |
 | 搭建开发环境 | [本地开发环境](development/本地开发环境搭建.md)，Windows/WSL2 用户再看 [Windows/WSL2 专项指南](development/windows-wsl2-development-environment.md) |
 | 部署或排查环境 | 先看 [环境文件索引](deployment/environment-files.md)，再进入 [部署与运维文档](deployment/) 中对应环境的手册 |
@@ -62,7 +62,7 @@
 
 以下文件当前仍位于 `docs/` 根目录；本导航按职责归类展示，**不表示它们已经移动到目标目录**。
 
-- [V2.0 领域模型与 PostgreSQL 数据库设计](V2.0%20领域模型与PostgreSQL数据库设计.md)
+- [V2.0 领域模型与 PostgreSQL 数据库设计](V2.0%20领域模型与%20PostgreSQL%20数据库设计.md)
 - [V2.0 字段级数据字典冻结](V2.0%20字段级数据字典冻结.md)
 - [V2.0 SQLAlchemy 2、Alembic 与 FastAPI 项目骨架设计](V2.0%20SQLAlchemy%202、Alembic%20与%20FastAPI%20项目骨架设计.md)
 - [V2.0 ORM 与 Alembic 实施任务拆分](V2.0%20ORM%20与%20Alembic%20实施任务拆分.md)
