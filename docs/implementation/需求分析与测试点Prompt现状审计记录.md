@@ -1,0 +1,171 @@
+# 需求分析与测试点 Prompt 现状审计记录
+
+- 审计日期：2026-12-14
+- 审计分支：`refactor/v2.0.0-architecture`
+- 审计基线 HEAD：`f4d9ba90fc980433392f0c2cc126b4ff874df663`
+- 审计范围：需求分析 V1/V2 Prompt、Schema、任务执行与启用状态；G6 TestPoint Prompt 配置、执行器与确定性校验；相关 ADR 和实施记录。
+- 审计性质：只读代码与文档审计；本记录不启用 V2、不注册 Prompt Version、不修改业务执行行为。
+
+## 1. 结论摘要
+
+1. 需求分析 V2 已有正式候选 Prompt、变量契约、Draft 2020-12 JSON Schema、Pydantic 严格模型、原文证据校验，以及 Worker / ResultWriter / API / 前端的数据保真实现。
+2. V2 仍是候选能力：`analysis_schema_version=1.0` 仍是默认版本；V2 的数据库 Prompt Version 尚未注册或激活。G1、G2、G3 已完成，G4 真实 Provider 调用和 V1/V2 同样本质量对比仍未完成。
+3. 当前主线的 TestPoint 生成已接入 PromptTemplate / PromptVersion，但 Prompt 正文来自数据库配置；System Prompt 仍在 Executor 中硬编码。它是“测试点生成”执行能力，不等于已经建立完整的“测试点分析”角色规格。
+4. 当前链路是“需求分析与澄清 → TestPoint 生成”，尚无独立的“策划设计分析”业务类型、Prompt、Schema、数据模型或任务执行阶段。
+5. 因此，不能直接把新的策划设计分析 Prompt 塞进现有 TestPoint Prompt。应先明确角色职责、输入证据、输出合同和人工决策边界，再决定任务模型与流水线改造。
+
+## 2. 需求分析 V2：已实现内容
+
+### 2.1 Prompt 正式资产
+
+权威代码位于 `backend/app/requirements/prompt_v2.py`：
+
+- System Prompt：`SYSTEM_PROMPT_V2`，版本 `2`。
+- User Prompt：`USER_PROMPT_TEMPLATE_V2`，仅使用 `requirement` 一个变量。
+- 变量 Schema：`PROMPT_VARIABLES_SCHEMA_V2`，禁止额外变量。
+- 输出 Schema：由 `RequirementAnalysisV2Payload` 导出，并声明 JSON Schema Draft 2020-12。
+- Schema 版本：`2.0`。
+
+Prompt 的核心职责是把原始策划需求转换为可追溯的结构化需求模型。原始需求是业务事实来源；明确事实、待确认事项和分析警告分开表达；每条业务事实必须带可在原文中定位的 `source_text`。它不负责评估高投入玩家与普通玩家之间的养成收益，也不负责生成测试点。
+
+### 2.2 Schema 与运行校验
+
+权威实现位于：
+
+- `backend/app/requirements/analysis_schema_v2.py`
+- `backend/app/requirements/schemas/requirement-analysis-v2.schema.json`
+
+已实现：
+
+- Pydantic 严格类型与禁止额外字段。
+- 对象编号格式、集合内编号唯一性。
+- Question 对业务规则的引用检查。
+- Analysis Warning 对本次输出对象的引用检查。
+- Numeric Range 与 operator/value 的组合校验。
+- confirmed Exception 的触发条件和预期行为完整性。
+- 所有业务事实 `source_text` 必须存在于原始需求文本（仅归一化空白）。
+
+### 2.3 执行链路与版本门禁
+
+`RequirementService` 按 `analysis_schema_version` 区分 V1 与 V2：
+
+- `1.0`：继续现有 V1 解析路径。
+- `2.0`：要求 Prompt Version 的 User Prompt 文本、变量 Schema 和输出 JSON Schema 与 V2 契约完全匹配；不匹配时拒绝创建任务。
+- V2 System Prompt 正文和版本号会冻结到 AITask `execution_snapshot`；Worker 使用任务快照，不回读可变代码配置。
+- ResultWriter 再次校验 V2 结构与原文证据，避免仅依赖模型自觉遵守 Prompt。
+
+这条路径已经有 G3 集成验收，但不能据此推导 V2 已成为默认生产版本。
+
+## 3. 需求分析 V2：当前启用状态
+
+| 项目 | 当前状态 |
+|---|---|
+| V1 Schema | `1.0`，当前默认 |
+| V2 Schema | `2.0`，候选 |
+| V2 Prompt 代码常量 | 已存在 |
+| V2 Pydantic / JSON Schema | 已实现 |
+| V2 Executor / ResultWriter 集成 | G3 已通过 |
+| Question 元数据持久化与 API 读取 | 已实现 |
+| 数据库 V2 Prompt Version | 尚未注册 / 激活 |
+| 真实 Provider 样本调用 | 尚未执行 |
+| V1 / V2 同样本质量对比 | 未完成 |
+| V2 发布启用授权 | 未取得 |
+
+PR #11 已于 2026-12-10 合并到 `refactor/v2.0.0-architecture`，Merge Commit 为 `47cfd5b3d2094e2f1e78f6a4863c356c41d5085d`。PR 合并交付的是候选实现，不代表 G4 完成或 V2 获得启用授权。
+
+G4 真实样本评测入口为 `backend/scripts/run_requirement_analysis_g4_sample.py`。它通过用户已有模型配置调用真实 Provider，要求显式 `--confirm-send`，结果写入用户指定的本地文件；它不会创建 AITask、写业务分析记录、注册 Prompt Version 或修改默认 V1 配置。真实策划原文、历史 V1 JSON 和完整模型输出不得提交到公开仓库。
+
+## 4. 当前 TestPoint Prompt 与执行实现
+
+### 4.1 Prompt 配置方式
+
+`TestPointGenerationService._execution_configuration` 按以下条件查找数据库 Prompt：
+
+- `PromptTemplate.business_type = test_point_generation`。
+- `PromptTemplate.code = generation_profile`。
+- `PromptTemplate.is_enabled = true`。
+- 在组织模板与系统模板范围内选择匹配项，并取最高版本号。
+
+创建批次时，将 Prompt Template、Prompt Version、模板正文、变量 Schema、输出 Schema、Provider / Model 配置及有效需求上下文一起冻结到 AITask `execution_snapshot`。
+
+### 4.2 Executor 与 Validator
+
+- User Prompt 正文来自数据库 Prompt Version 的 `template_text`，按冻结的 Effective Requirement Context 渲染变量。
+- System Prompt 当前硬编码在 `backend/app/test_points/execution.py`，不是 PromptVersion 的独立字段。
+- Executor 解析 JSON 后先检查 `module` 与 `points` 的基本形状，再调用 `TestPointContentValidator`。
+- Validator 校验必需字段、category / priority 枚举、point_id 唯一性、requirement_id 是否存在、source_rule 是否与来源规则一致，并对疑似重复项给出 warning / parameterization candidate。
+- 当前 Validator 的主要追溯依据是 `business_rules`；它不是策划设计风险评估器，也不比较不同玩家群体的配置与收益。
+
+从当前执行代码看，Prompt Version 的 `output_schema` 会被纳入快照，但 TestPoint Executor 没有像需求分析 V2 那样执行完整 Pydantic / JSON Schema 合同校验；运行时主要依赖基本结构检查与确定性 Validator。这是后续完善 TestPoint Prompt / Schema 合同时需要单独处理的差异。
+
+### 4.3 缺失的策划设计分析能力
+
+当前仓库未发现独立的：
+
+- `design_analysis` Prompt business type / generation profile。
+- 策划设计分析 System / User Prompt 版本化资产。
+- 策划设计分析 JSON Schema / Pydantic 模型。
+- 设计分析任务、结果版本、API 或人工审核状态。
+- 高投入玩家与普通玩家的配置差异、养成收益差异及触发场景分析合同。
+
+AI 平台 PromptTemplate 当前允许的 business_type 为 `requirement_analysis`、`test_point_generation`、`test_case_generation`、`validation`；新增角色若需要独立任务类型，必须评估 DB Check Constraint、API Schema、Worker Executor / ResultWriter Router 和审计快照的完整改造范围。
+
+## 5. 角色边界与处理顺序建议
+
+建议将业务链路明确为：
+
+1. **需求分析**：回答“策划原文明确规定了什么、哪些内容尚未明确”。输出事实、规则、数值、状态、异常、问题和证据。
+2. **策划设计分析（新增）**：回答“不同玩家群体在给定配置下获得怎样的养成收益；哪些配置偏差会在什么条件下形成体验预期落差和设计风险”。输出对比、触发场景、影响点、证据、风险和待策划确认事项；不擅自判定策划设计错误，不修改原始需求事实。
+3. **测试点分析 / 生成（现有 G6 能力需升级）**：回答“哪些可验证测试目标能够覆盖已确认需求规则，以及经策划确认或明确要求验证的风险场景”。测试点必须保留来源规则或风险场景追溯关系；不能把设计风险自动提升为需求事实。
+4. **测试用例生成与审查**：按单个测试点形成可执行、可验证用例，再进行独立质量审查。
+
+策划设计分析必须位于测试点分析之前。测试点分析不能替代策划设计分析，也不能先生成测试点再让策划设计分析反向解释测试点。
+
+## 6. 策划设计分析的输入边界
+
+建议至少包括：
+
+- 指定版本的原始策划文档与需求分析快照。
+- 已确认的澄清结果及事件版本。
+- 高投入玩家、普通玩家等群体的定义与分层口径。
+- 对应群体的养成配置、资源投入、成长曲线、收益规则和关键参数。
+- 玩家预期或设计目标的来源（若未提供，必须标记未知）。
+- 数据来源、版本、时间范围、单位、统计口径和计算方法。
+
+若没有群体定义或可比较配置数据，角色只能列出缺失数据和需要确认的问题，不得臆造“高投入”阈值、收益比例、玩家预期或数值偏差。
+
+## 7. 策划设计分析的输出边界（待 Schema 设计冻结）
+
+建议输出对象至少覆盖：
+
+- `design_intent`：有来源依据的设计目标与意图。
+- `player_cohorts`：输入中明确给出的玩家分层口径。
+- `configuration_comparisons`：可追溯配置项、群体值、单位、数据来源及计算口径。
+- `divergence_findings`：配置差异及其可复算的数值结果。
+- `trigger_scenarios`：具体触发条件、玩家状态、行为、系统反馈和预期落差。
+- `impact_assessment`：受影响群体、成长收益、资源效率、体验或公平性影响；缺乏数据时标记未知。
+- `design_risks`：风险描述、证据、影响范围、严重度和置信度。
+- `questions`：需要策划或数据责任人确认的问题。
+- `review_recommendations`：可供策划评估的选项，不替策划作最终设计决定。
+
+上述是领域对象候选，不是已经冻结的 JSON Schema；具体字段、枚举、公式和来源引用格式需在下一阶段依据真实配置样本确定。
+
+## 8. 下一阶段工作顺序
+
+| 顺序 | 工作 | 交付物 / 门禁 |
+|---|---|---|
+| A | 完成 G4 真实 Provider 调用与 V1/V2 同样本对比 | 私有评测结果、脱敏结论；不自动启用 V2 |
+| B | 冻结策划设计分析角色输入、职责和输出对象 | 正式需求规格与示例样本 |
+| C | 设计策划设计分析 Prompt / JSON Schema / Pydantic | 版本化 Prompt 与严格 Schema 测试 |
+| D | 评估独立任务类型、数据模型、API、Worker / ResultWriter 接入 | ADR 与迁移/API 影响清单 |
+| E | 完善 TestPoint Prompt / Schema 与来源追溯 | 测试点分析角色规格和验证器增强方案 |
+| F | 用同一真实样本做角色链路验收 | 需求分析 → 策划设计分析 → 测试点分析的端到端质量证据 |
+
+A 与 B～E 可以并行准备；在 G4 完成之前，不得把需求分析 V2 标记为正式启用。新角色的规格设计也不应改变当前 V1 默认执行配置。
+
+## 9. 本次审计未做事项
+
+- 未注册、启用或切换任何 Prompt Version。
+- 未修改 Prompt 正文、JSON Schema、数据库迁移或 Worker 执行逻辑。
+- 未调用真实 Provider，未发送任何策划原文。
+- 未更改 V1 默认版本或 V2 候选状态。

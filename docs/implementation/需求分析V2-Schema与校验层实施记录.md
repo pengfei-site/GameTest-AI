@@ -127,7 +127,7 @@
 
 ### 最终状态与边界
 
-PR #11 仍为 Draft、未合并；feature 分支相对 `refactor/v2.0.0-architecture` ahead 21 / behind 0。临时 Frontend CI push 分支过滤已恢复为仅架构主线。V1 仍为默认 Schema，V2 尚未启用；未执行生产数据库迁移、未激活 V2 Prompt Version，也未合并到架构主线。
+PR #11 已于 2026-12-10 合并至 `refactor/v2.0.0-architecture`，Merge Commit：`47cfd5b3d2094e2f1e78f6a4863c356c41d5085d`。V1 仍为默认 Schema，V2 尚未注册/激活数据库 Prompt Version；生产环境迁移与 V2 发布启用仍受独立门禁约束。
 
 
 ## G2：0017 Alembic Migration 真实 PostgreSQL 专项验收
@@ -166,7 +166,7 @@ Migration 0017 专项步骤在 Backend CI Job 第 14 步成功；其后的 Unit/
 
 ### 最终状态与边界
 
-PR #11 仍为 Draft、未合并；V1 仍为默认 Schema，V2 尚未启用；未激活 V2 Prompt Version，未执行生产数据库迁移。downgrade 会删除 V2 元数据列和值，不能作为无损回滚。
+PR #11 已于 2026-12-10 合并至架构主线（Merge Commit：`47cfd5b3d2094e2f1e78f6a4863c356c41d5085d`）；V1 仍为默认 Schema，V2 尚未注册/激活数据库 Prompt Version。downgrade 会删除 V2 元数据列和值，不能作为无损回滚。
 
 
 ## G3：需求分析 V2 合同与业务链路集成验收
@@ -236,4 +236,4 @@ G4 专项记录：[G4 真实需求样本与模型质量验收记录](./G4-真实
 
 ### G4 发布边界
 
-G4 尚未通过，也未判定失败。PR #11 保持 Draft、未合并；V1 仍为默认 Schema；V2 仍未注册或激活数据库 Prompt Version；不执行生产数据库迁移。真实样本原文、历史 JSON 和完整模型输出不进入公开仓库。
+G4 尚未通过，也未判定失败。PR #11 已于 2026-12-10 合并至架构主线；V1 仍为默认 Schema；V2 仍未注册或激活数据库 Prompt Version；不执行生产数据库迁移。真实样本原文、历史 JSON 和完整模型输出不进入公开仓库。
