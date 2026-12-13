@@ -67,8 +67,8 @@
 
 - [V2.0 领域模型与 PostgreSQL 数据库设计](architecture/V2.0%20领域模型与%20PostgreSQL%20数据库设计.md)
 - [V2.0 字段级数据字典冻结](architecture/V2.0%20字段级数据字典冻结.md)
-- [V2.0 SQLAlchemy 2、Alembic 与 FastAPI 项目骨架设计](V2.0%20SQLAlchemy%202、Alembic%20与%20FastAPI%20项目骨架设计.md)
-- [V2.0 ORM 与 Alembic 实施任务拆分](V2.0%20ORM%20与%20Alembic%20实施任务拆分.md)
+- [V2.0 SQLAlchemy 2、Alembic 与 FastAPI 项目骨架设计](architecture/V2.0%20SQLAlchemy%202、Alembic%20与%20FastAPI%20项目骨架设计.md)
+- [V2.0 ORM 与 Alembic 实施任务拆分](architecture/V2.0%20ORM%20与%20Alembic%20实施任务拆分.md)
 - [V2.0 核心 API 契约与关键业务时序设计](architecture/api/V2.0%20核心%20API%20契约与关键业务时序设计.md)
 - [OpenAPI V2 机器可读契约](openapi-v2.yaml)
 
