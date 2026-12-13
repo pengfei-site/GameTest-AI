@@ -14,7 +14,7 @@
 |---|---|
 | 第一次了解项目 | [整体架构重建方案](overview/GameTest-AI%20V2.0%20整体架构重建方案.md) → [实际建设总计划与交付管理规范](overview/V2.0%20实际建设总计划与交付管理规范.md) |
 | 了解业务需求分析能力 | [V1 到 V2 迁移与 Schema 契约](requirements/需求分析Prompt-V1到V2迁移与Schema契约.md) → [V2 文本与变量契约](requirements/需求分析Prompt-V2文本与变量契约.md) → [ADR-022](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) |
-| 了解系统技术设计 | [领域模型与 PostgreSQL 数据库设计](architecture/V2.0%20领域模型与%20PostgreSQL%20数据库设计.md) → [字段级数据字典](architecture/V2.0%20字段级数据字典冻结.md) → [核心 API 契约与关键业务时序](architecture/api/V2.0%20核心%20API%20契约与关键业务时序设计.md) → [OpenAPI 契约](openapi-v2.yaml) |
+| 了解系统技术设计 | [领域模型与 PostgreSQL 数据库设计](architecture/V2.0%20领域模型与%20PostgreSQL%20数据库设计.md) → [字段级数据字典](architecture/V2.0%20字段级数据字典冻结.md) → [核心 API 契约与关键业务时序](architecture/api/V2.0%20核心%20API%20契约与关键业务时序设计.md) → [OpenAPI 契约](architecture/api/openapi-v2.yaml) |
 | 了解某项技术决策 | 先阅读对应 [ADR 决策记录](decisions/)，再阅读它引用的设计文档与实施记录 |
 | 搭建开发环境 | [本地开发环境](development/本地开发环境搭建.md)，Windows/WSL2 用户再看 [Windows/WSL2 专项指南](development/windows-wsl2-development-environment.md) |
 | 部署或排查环境 | 先看 [环境文件索引](deployment/environment-files.md)，再进入 [部署与运维文档](deployment/) 中对应环境的手册 |
@@ -30,7 +30,7 @@
 | 业务需求与 Prompt 契约 | [requirements/](requirements/) 下正式规格及其关联 ADR | 输入、输出、字段、变量、兼容和启用约束 | 代码是否已经完整实现 |
 | 技术设计基线 | 领域模型、数据字典、API 设计等架构文档 | 目标架构、实体边界、数据和接口约束 | 某个 PR 的实际完成情况 |
 | 技术决策 | [decisions/](decisions/) 下 ADR | 为什么选择该方案、考虑过哪些替代方案 | 实施步骤和验收结果 |
-| 机器可读契约 | [openapi-v2.yaml](openapi-v2.yaml) 等契约文件 | 机器可验证的接口结构 | 完整业务背景和设计论证 |
+| 机器可读契约 | [openapi-v2.yaml](architecture/api/openapi-v2.yaml) 等契约文件 | 机器可验证的接口结构 | 完整业务背景和设计论证 |
 | 工程操作规范 | [development/](development/) | 开发、配置、数据库和工程操作如何执行 | 项目阶段是否验收通过 |
 | 部署与运维手册 | [deployment/](deployment/) | 环境如何部署、运行、备份和排障 | 长期架构决策 |
 | 实施与验收证据 | [implementation/](implementation/) | 哪个 PR/Slice 做了什么、如何验证、结果如何 | 替代长期设计规范或 ADR |
@@ -70,7 +70,7 @@
 - [V2.0 SQLAlchemy 2、Alembic 与 FastAPI 项目骨架设计](architecture/V2.0%20SQLAlchemy%202、Alembic%20与%20FastAPI%20项目骨架设计.md)
 - [V2.0 ORM 与 Alembic 实施任务拆分](architecture/V2.0%20ORM%20与%20Alembic%20实施任务拆分.md)
 - [V2.0 核心 API 契约与关键业务时序设计](architecture/api/V2.0%20核心%20API%20契约与关键业务时序设计.md)
-- [OpenAPI V2 机器可读契约](openapi-v2.yaml)
+- [OpenAPI V2 机器可读契约](architecture/api/openapi-v2.yaml)
 
 领域模型、字段字典、API 设计与 OpenAPI 之间应保持一致；若发现差异，应明确记录并修订权威契约，不能只更新导航文字。
 

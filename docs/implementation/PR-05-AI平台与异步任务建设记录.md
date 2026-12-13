@@ -141,7 +141,7 @@
 - 新增 Migration `0009_ai_config_permissions`，为 Owner、Admin、Test Lead 分配 `ai_config.read` / `ai_config.manage`。
 - Provider credentials 只接受写入；通过 AES-256-GCM SecretStore 加密，AAD 绑定 organization_id、provider_config_id 和 credentials secret 名称。API 只返回 `credential_configured`，不返回密文或明文；无密钥时允许读取 catalog/config，但凭据写入 fail closed。Provider base_url 限制为绝对 HTTP(S) URL，拒绝 URL 内嵌用户名/密码。
 - 新增 `backend/tests/test_ai_configuration.py`，覆盖 Service、API 路由注册、凭据不泄露、AAD 绑定、组织数据隔离、跨租户 Model 创建拒绝、Prompt Version 递增和 Provider URL 校验。
-- 同步 `docs/openapi-v2.yaml` 的 Provider / Model / Prompt API 契约；第二批 Backend CI 和 OpenAPI Contract CI 已通过，具体证据见第 5 节。
+- 同步 `docs/architecture/api/openapi-v2.yaml` 的 Provider / Model / Prompt API 契约；第二批 Backend CI 和 OpenAPI Contract CI 已通过，具体证据见第 5 节。
 
 ### 4.5 Provider Adapter 与模型执行
 
@@ -372,7 +372,7 @@
 - 先前失败运行：[#46923348066](https://github.com/pengfei-site/GameTest-AI/actions/runs/46923348066)，实际测试提交为 `0efdd4a4ff8444eb718a65544204496534e1b529`，27 passed / 1 failed。失败点是测试直接读取 `app.routes` 中内部路由对象的 `.path` 属性，与 FastAPI 路由实现细节耦合，并非 API 路由未注册。
 - 修复提交：[`b606881e3d3fa32e27c788318572d39c6d41701a`](https://github.com/pengfei-site/GameTest-AI/commit/b606881e3d3fa32e27c788318572d39c6d41701a)，测试改为读取 `app.openapi()["paths"]`，仍断言四个项目任务 API 路径。
 - Backend CI：[#46925509638](https://github.com/pengfei-site/GameTest-AI/actions/runs/46925509638)，精确运行于 HEAD `b606881e3d3fa32e27c788318572d39c6d41701a`，结论 success；PostgreSQL 16 初始化、依赖锁一致性、Ruff format、Ruff、mypy、Alembic 空库升级/重复升级/check 与 pytest 全部通过，pytest 为 **28 passed**。
-- OpenAPI Contract CI：[#46922817912](https://github.com/pengfei-site/GameTest-AI/actions/runs/46922817912)，结论 success。该运行的 SHA 早于当前 HEAD；其后 compare 确认没有修改 `docs/openapi-v2.yaml` 或 OpenAPI workflow，因此合约文件仍有成功验收证据，但该 workflow 并非在 `b606881...` 上重新运行。
+- OpenAPI Contract CI：[#46922817912](https://github.com/pengfei-site/GameTest-AI/actions/runs/46922817912)，结论 success。该运行的 SHA 早于当前 HEAD；其后 compare 确认没有修改 `docs/architecture/api/openapi-v2.yaml` 或 OpenAPI workflow，因此合约文件仍有成功验收证据，但该 workflow 并非在 `b606881...` 上重新运行。
 
 ### Provider / Model / Prompt Service 与 API（第二批）CI
 
@@ -472,7 +472,7 @@
 - Soak Job 实际执行步骤包括 Apply database migrations、Build Worker runtime image、Run sustained multi-process multi-container soak、Upload soak metrics and resource samples。
 - Artifact ID `15726935447`，文件 `worker-docker-soak.json`；600 秒窗口内创建 2400 Task，6 个独立 Worker 容器均参与，2400 成功、0 失败、队列清空；运行中 SIGKILL 一个活动 Worker 并替换，1 个旧 Attempt 失败后新 Attempt 成功，最终 2401 Outbox 全部 dispatched。
 - P95 claim 196 ms、P99 247 ms、P95 end-to-end 579 ms、DB 连接峰值 25；资源采样最高 CPU 26.38%、单容器内存 69.56 MiB，未形成资源饱和。
-- **OpenAPI CI 状态：** 当前 HEAD 没有新的 OpenAPI Contract CI run；最新成功仍为 [#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。核对发现该 SHA 与当前 HEAD 的 `docs/openapi-v2.yaml` blob SHA 均为 `f060b62856c732cbf5f91b67dd8c3e96f110f813`，契约文件未变化；OpenAPI workflow 仅在该文件或 workflow 文件变化时触发，因此本次测试代码 HEAD 不会自动触发 OpenAPI CI。
+- **OpenAPI CI 状态：** 当前 HEAD 没有新的 OpenAPI Contract CI run；最新成功仍为 [#47085193961](https://github.com/pengfei-site/GameTest-AI/actions/runs/47085193961)，验证 SHA `4e4adc9e56a478551f0ea5a8800fbb77eed283cd`。核对发现该 SHA 与当前 HEAD 的 `docs/architecture/api/openapi-v2.yaml` blob SHA 均为 `f060b62856c732cbf5f91b67dd8c3e96f110f813`，契约文件未变化；OpenAPI workflow 仅在该文件或 workflow 文件变化时触发，因此本次测试代码 HEAD 不会自动触发 OpenAPI CI。
 - **边界：** Mock Provider、单 Worker 容器故障注入、10 分钟窗口；没有资源饱和、真实 Provider、生产集群或 Outbox lease 完整周期等待证据。
 
 ## 5.1 CPU / 内存资源饱和与故障窗口吞吐专项（2026-12-03）

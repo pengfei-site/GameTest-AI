@@ -19,7 +19,7 @@ npm run dev
 
 By default, Vite serves the app and proxies `/api/v1` requests to the local E2E API at `http://127.0.0.1:18000`. Override the proxy target with `VITE_API_PROXY_TARGET` in `.env.local` when the API listens elsewhere. This keeps browser requests same-origin during local development and avoids requiring permissive backend CORS configuration.
 
-Set `VITE_API_BASE_URL` only when the browser should call a different API path or origin directly. The default prefix `/api/v1` follows the frozen `docs/openapi-v2.yaml` server declaration.
+Set `VITE_API_BASE_URL` only when the browser should call a different API path or origin directly. The default prefix `/api/v1` follows the frozen `docs/architecture/api/openapi-v2.yaml` server declaration.
 
 Vite `VITE_*` variables are public browser configuration. Never put Provider keys, SecretStore values, passwords, or other server-side secrets in them.
 
