@@ -1,0 +1,165 @@
+# GameTest-AI V2.0 文档导航
+
+> 本页是仓库文档的统一入口。它负责告诉读者“应该先看什么、哪份文档对什么内容具有权威性、实施证据在哪里”，不替代具体设计文档、ADR、机器可读契约或运行手册。
+
+- 当前维护分支：`refactor/v2.0.0-architecture`
+- 导航状态：第一版
+- 整理状态：分类盘点与导航建设阶段；**尚未执行目录迁移**
+- 目录分类依据：[《文档分类与归属总表》](文档分类与归属总表.md)
+- 分类复核依据：[《文档分类方案第二轮审查》](文档分类方案第二轮审查.md)
+
+## 1. 从哪里开始阅读
+
+| 读者目的 | 建议阅读顺序 |
+|---|---|
+| 第一次了解项目 | [整体架构重建方案](GameTest-AI%20V2.0%20整体架构重建方案.md) → [实际建设总计划与交付管理规范](V2.0%20实际建设总计划与交付管理规范.md) |
+| 了解业务需求分析能力 | [V1 到 V2 迁移与 Schema 契约](requirements/需求分析Prompt-V1到V2迁移与Schema契约.md) → [V2 文本与变量契约](requirements/需求分析Prompt-V2文本与变量契约.md) → [ADR-022](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) |
+| 了解系统技术设计 | [领域模型与 PostgreSQL 数据库设计](V2.0%20领域模型与PostgreSQL数据库设计.md) → [字段级数据字典](V2.0%20字段级数据字典冻结.md) → [核心 API 契约与关键业务时序](V2.0%20核心API契约与关键业务时序设计.md) → [OpenAPI 契约](openapi-v2.yaml) |
+| 了解某项技术决策 | 先阅读对应 [ADR 决策记录](decisions/)，再阅读它引用的设计文档与实施记录 |
+| 搭建开发环境 | [本地开发环境](development/本地开发环境搭建.md)，Windows/WSL2 用户再看 [Windows/WSL2 专项指南](development/windows-wsl2-development-environment.md) |
+| 部署或排查环境 | 先看 [环境文件索引](deployment/environment-files.md)，再进入 [部署与运维文档](deployment/) 中对应环境的手册 |
+| 核实功能是否真正交付 | 阅读 [实际建设总计划](V2.0%20实际建设总计划与交付管理规范.md)，再查 [PR/G/Slice 实施记录](implementation/) 和对应验收证据 |
+
+## 2. 文档权威性与职责边界
+
+不同文档解决不同问题，发生信息不一致时，不应简单按“文件更新日期”判断权威性。
+
+| 文档类型 | 权威来源 | 负责回答的问题 | 不负责回答的问题 |
+|---|---|---|---|
+| 项目治理与建设计划 | [实际建设总计划](V2.0%20实际建设总计划与交付管理规范.md) | 当前建设顺序、阶段状态、交付管理要求 | 具体技术设计细节 |
+| 业务需求与 Prompt 契约 | [requirements/](requirements/) 下正式规格及其关联 ADR | 输入、输出、字段、变量、兼容和启用约束 | 代码是否已经完整实现 |
+| 技术设计基线 | 领域模型、数据字典、API 设计等架构文档 | 目标架构、实体边界、数据和接口约束 | 某个 PR 的实际完成情况 |
+| 技术决策 | [decisions/](decisions/) 下 ADR | 为什么选择该方案、考虑过哪些替代方案 | 实施步骤和验收结果 |
+| 机器可读契约 | [openapi-v2.yaml](openapi-v2.yaml) 等契约文件 | 机器可验证的接口结构 | 完整业务背景和设计论证 |
+| 工程操作规范 | [development/](development/) | 开发、配置、数据库和工程操作如何执行 | 项目阶段是否验收通过 |
+| 部署与运维手册 | [deployment/](deployment/) | 环境如何部署、运行、备份和排障 | 长期架构决策 |
+| 实施与验收证据 | [implementation/](implementation/) | 哪个 PR/Slice 做了什么、如何验证、结果如何 | 替代长期设计规范或 ADR |
+| 历史分析资料 | 历史文件自身，并须标明分析对象与基线 | 旧工程曾经是什么、当时发现了什么 | 当前 V2 的实际实现状态 |
+
+**冲突处理原则：**
+1. 先识别冲突涉及的是目标设计、已作出的决策、代码实现，还是某次验收事实。
+2. 设计选择以有效 ADR 和当前正式设计基线为依据；实现事实以当前代码与可复现的验收证据为依据。
+3. 阶段进度以建设总计划为统一汇总入口，详细事实回到对应实施记录核实。
+4. 发现正式规格与实现不一致时，记录差异并按项目流程处理，不通过静默改写历史文档消除差异。
+5. 历史报告只作为其明确分析基线的证据，不自动成为当前实现说明。
+
+## 3. 项目总览与治理
+
+- [GameTest-AI V2.0 整体架构重建方案](GameTest-AI%20V2.0%20整体架构重建方案.md)：项目定位、总体目标和架构重建方向。
+- [V2.0 实际建设总计划与交付管理规范](V2.0%20实际建设总计划与交付管理规范.md)：建设路线、阶段安排、交付管理和进度汇总。
+- [现有文档审查与整理方案](现有文档审查与整理方案.md)：文档治理背景与第一轮审查。
+- [文档分类与归属总表](文档分类与归属总表.md)：逐文件分类、职责、目标路径和处置建议。
+- [文档分类方案第二轮审查](文档分类方案第二轮审查.md)：分类复核、迁移前风险和后续步骤。
+
+## 4. 业务需求与需求分析规格
+
+- [需求分析 Prompt：V1 到 V2 迁移与 Schema 契约](requirements/需求分析Prompt-V1到V2迁移与Schema契约.md)
+- [需求分析 Prompt：V2 文本与变量契约](requirements/需求分析Prompt-V2文本与变量契约.md)
+
+本目录中的正式规格定义需求分析的输入输出和兼容约束。实现状态应结合 ADR 与实施记录判断。
+
+## 5. 架构与技术设计
+
+以下文件当前仍位于 `docs/` 根目录；本导航按职责归类展示，**不表示它们已经移动到目标目录**。
+
+- [V2.0 领域模型与 PostgreSQL 数据库设计](V2.0%20领域模型与PostgreSQL数据库设计.md)
+- [V2.0 字段级数据字典冻结](V2.0%20字段级数据字典冻结.md)
+- [V2.0 SQLAlchemy 2、Alembic 与 FastAPI 项目骨架设计](V2.0%20SQLAlchemy%202、Alembic%20与%20FastAPI%20项目骨架设计.md)
+- [V2.0 ORM 与 Alembic 实施任务拆分](V2.0%20ORM%20与%20Alembic%20实施任务拆分.md)
+- [V2.0 核心 API 契约与关键业务时序设计](V2.0%20核心%20API%20契约与关键业务时序设计.md)
+- [OpenAPI V2 机器可读契约](openapi-v2.yaml)
+
+领域模型、字段字典、API 设计与 OpenAPI 之间应保持一致；若发现差异，应明确记录并修订权威契约，不能只更新导航文字。
+
+## 6. 技术决策（ADR）
+
+- [ADR-018：PR-02 身份认证与组织初始化](decisions/ADR-018-PR02身份认证与组织初始化.md)
+- [ADR-019：PR-04 需求分析与澄清并发模型](decisions/ADR-019-PR04需求分析与澄清并发模型.md)
+- [ADR-020：PR-05 AI 平台与异步任务执行边界](decisions/ADR-020-PR05-AI平台与异步任务执行边界.md)
+- [ADR-021：PR-07 TestCase 来源快照与版本契约](decisions/ADR-021-PR07-TestCase来源快照与版本契约.md)
+- [ADR-022：需求分析 Prompt V1 到 V2 契约兼容与启用策略](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)
+
+当前主线盘点记录为 ADR-018 至 ADR-022。ADR-023 是否存在于其他分支或 PR、其最终状态如何，仍需单独核实；本导航不将未核实的 ADR 列为主线正式决策。
+
+## 7. 开发与工程规范
+
+- [本地开发环境搭建](development/本地开发环境搭建.md)
+- [Windows / WSL2 开发环境指南](development/windows-wsl2-development-environment.md)
+- [后端配置项说明](development/后端配置项说明.md)
+- [数据库连接与 Session 规范](development/数据库连接与Session规范.md)
+- [Alembic 迁移使用规范](development/Alembic迁移使用规范.md)
+- [AI Provider SecretStore 配置说明](development/AI%20Provider%20SecretStore%20配置说明.md)
+- [文件存储与对象存储边界](development/文件存储与对象存储边界.md)
+
+## 8. 前端设计规范
+
+- [PR-08 前端设计系统与交互规范](frontend/PR-08-前端设计系统与交互规范.md)
+
+该文档承担前端长期设计系统和交互规范职责；PR-08 的具体实施状态与验收结果见实施记录。
+
+## 9. 部署与运维
+
+- [环境文件索引](deployment/environment-files.md)
+- [Windows 本地 PostgreSQL 与 Docker 环境](deployment/local-windows-postgresql-docker-setup.md)
+- [PR-05 本地 Provider E2E](deployment/PR-05-local-provider-e2e.md)
+- [PR-05 Worker Runtime](deployment/PR-05-worker-runtime.md)
+- [本地 E2E Migration 核验](deployment/local-e2e-migration-verification.md)
+- [PR-08 Staging 验收手册](deployment/PR-08-staging-acceptance.md)
+- [Ubuntu VPS + Docker Compose 部署](deployment/ubuntu-vps-docker-compose.md)
+- [Production Readiness Review（2026-12-10）](deployment/production-readiness-review-2026-12-10.md)
+
+部署手册说明操作方法；特定日期的 readiness review 是时间点证据，不应当作持续更新的操作手册。
+
+## 10. 实施记录与交付证据
+
+- [PR-01 后端工程基础设施建设记录](implementation/PR-01-后端工程基础设施建设记录.md)
+- [PR-02 身份组织与访问控制建设记录](implementation/PR-02-身份组织与访问控制建设记录.md)
+- [PR-03 项目与文件存储边界建设记录](implementation/PR-03-项目与文件存储边界建设记录.md)
+- [PR-04 需求文档版本与澄清机制建设记录](implementation/PR-04-需求文档版本与澄清机制建设记录.md)
+- [PR-05 AI 平台与异步任务建设记录](implementation/PR-05-AI平台与异步任务建设记录.md)
+- [PR-06 测试点生成与质量校验建设记录](implementation/PR-06-测试点生成与质量校验建设记录.md)
+- [PR-07 测试用例建设记录](implementation/PR-07-测试用例建设记录.md)
+- [PR-08 前端基础工程与应用壳建设记录](implementation/PR-08-前端基础工程与应用壳建设记录.md)
+- [Dev API 业务数据库读写验收实施记录](implementation/Dev-API-业务数据库读写验收实施记录.md)
+- [E2E PostgreSQL Role Isolation 实施记录](implementation/E2E-PostgreSQL-Role-Isolation实施记录.md)
+- [G4 真实需求样本与模型质量验收记录](implementation/G4-真实需求样本与模型质量验收记录.md)
+- [需求分析 V2 Schema 与校验层实施记录](implementation/需求分析V2-Schema与校验层实施记录.md)
+- [G8-02 前端生产容器建设记录](implementation/G8-02-前端生产容器建设记录.md)
+- [G8-03 HTTPS Ingress 可信代理链建设记录](implementation/G8-03-HTTPS-Ingress-可信代理链建设记录.md)
+- [G8-04 Staging DB Roles / ACL 建设记录](implementation/G8-04-Staging-DB-Roles-ACL建设记录.md)
+- [G8-05 Staging Backup / Restore 建设记录](implementation/G8-05-Staging-Backup-Restore建设记录.md)
+
+实施记录用于追溯交付过程与验收证据；当前阶段状态以建设总计划为入口，并应回到最新记录核实。
+
+## 11. 历史分析资料（暂不迁移）
+
+以下两份报告被分类方案建议归入历史资料区，但建设总计划仍引用它们作为输入材料。迁移前必须先核实引用用途、分析基线和替代依据，因此当前路径保持不变：
+
+- [V2.0 核心业务深度分析报告](V2.0%20核心业务深度分析报告.md)
+- [V2.0 现有工程业务资产盘点报告](V2.0%20现有工程业务资产盘点报告.md)
+
+它们描述的是旧工程/历史源码分析，不应仅因文件名含 V2.0 就被视为当前 V2 实现说明。
+
+## 12. 工程目录内的操作说明
+
+以下 README 位于代码/工程目录，不计入 `docs/` 文档分类总表；它们仍是项目文档体系的一部分，应按具体任务直接阅读：
+
+- `backend/scripts/postgres/dev/README.md`：Dev PostgreSQL 脚本与操作说明。
+- `backend/scripts/postgres/e2e/README.md`：E2E PostgreSQL 脚本与操作说明。
+- `backend/scripts/postgres/staging/README.md`：Staging PostgreSQL 脚本与操作说明。
+- `frontend/README.md`：前端工程开发和运行说明。
+- `legacy-v1/README.md`：V1 历史工程说明。
+
+## 13. 后续整理状态
+
+本导航先解决“文档在哪里、应该看哪份”的问题，不代表分类迁移已经完成。
+
+后续按以下顺序推进：
+
+1. 完成全仓库文档引用扫描，形成来源路径、目标路径和修订要求清单。
+2. 核实 ADR-023 的分支、PR 和最终状态。
+3. 核实两份历史分析报告在建设总计划及其他文档中的引用用途和替代基线。
+4. 根据上述结果冻结逐文件迁移台账。
+5. 经确认后再迁移文件、修复链接，并执行全量链接与目录验收。
+
+**在迁移验收完成前，本文列出的链接以当前仓库实际路径为准；不得按规划中的目标目录提前改写链接。**
