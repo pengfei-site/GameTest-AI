@@ -121,6 +121,18 @@ python scripts/local_test_point_provider_e2e.py
 
 禁止使用 `docker compose down -v`、`docker volume prune` 或手工删除 `gametest-ai-local-e2e-pgdata`。不要通过 `down` 停止共享 PostgreSQL，因为 Dev 数据库也位于同一实例。
 
+## 真实 Provider JSON 响应失败诊断
+
+TestPoint Executor 在模型正文无法解析为 JSON 时，会将以下结构化诊断写入现有 AITask / AITaskAttempt 错误消息：
+
+- `finish_reason`：Provider 返回的结束原因；缺失时记录为 `unknown`。若值为 `length`，可作为输出达到长度上限的证据。
+- `response_chars`：模型正文字符数。
+- `json_error_pos`、`json_error_line`、`json_error_column`：JSON 解码器报告的错误位置。
+
+诊断不保存或输出模型原始正文、API Key 或完整请求内容，不新增数据库字段，也不改变任务重试策略。该信息用于区分输出截断与其他 JSON 格式错误；它本身不能证明 Prompt 或模型配置存在问题。
+
+自动化测试覆盖 `finish_reason=length`、响应长度和解析位置，并断言异常消息不包含模型正文。部署该改动后，只有新发生的解析失败会带有这些诊断；既有失败任务不会被回填，也不需要重跑真实模型请求。
+
 ## 安全边界
 
 - API / Worker 只使用 `gametest_e2e` Runtime 身份；迁移只使用 Migrator 并切换到 Owner；Admin / Bootstrap 凭据不得作为应用连接身份。
