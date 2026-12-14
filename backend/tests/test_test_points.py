@@ -341,7 +341,7 @@ async def _create_profile_selection_fixture(session, suffix: str) -> dict[str, o
     session.add(analysis)
     await session.flush()
 
-    def add_prompt(
+    async def add_prompt(
         *,
         code: str,
         organization_id,
@@ -358,7 +358,8 @@ async def _create_profile_selection_fixture(session, suffix: str) -> dict[str, o
             is_enabled=True,
         )
         session.add(template)
-        return template, PromptVersion(
+        await session.flush()
+        version = PromptVersion(
             organization_id=organization_id,
             prompt_template_id=template.id,
             version_no=version_no,
@@ -367,8 +368,9 @@ async def _create_profile_selection_fixture(session, suffix: str) -> dict[str, o
             output_schema=output_schema,
             created_by=user.id,
         )
+        return template, version
 
-    legacy_template, legacy_version = add_prompt(
+    legacy_template, legacy_version = await add_prompt(
         code="default",
         organization_id=None,
         name="Legacy Default",
@@ -376,7 +378,7 @@ async def _create_profile_selection_fixture(session, suffix: str) -> dict[str, o
         template_text="LEGACY DEFAULT {{ generation_profile }}",
         output_schema={"type": "object", "properties": {"module": {"type": "string"}}},
     )
-    global_v1_template, global_v1 = add_prompt(
+    global_v1_template, global_v1 = await add_prompt(
         code="test-point-generation-1",
         organization_id=None,
         name="Global Generation 1.0",
@@ -387,7 +389,7 @@ async def _create_profile_selection_fixture(session, suffix: str) -> dict[str, o
             "properties": {"schema_version": {"const": "1.0"}},
         },
     )
-    org_v1_template, org_v1 = add_prompt(
+    org_v1_template, org_v1 = await add_prompt(
         code="test-point-generation-1",
         organization_id=organization.id,
         name="Organization Generation 1.0",
