@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ENV_FILE = ROOT / ".env.local-e2e"
 DEFAULT_COMPOSE_FILE = ROOT / "docker-compose.local-e2e.yml"
@@ -112,19 +111,30 @@ def wait_for_task(api: API, project_id: str, task_id: str, timeout: int) -> dict
         if last_status in {"succeeded", "partial", "failed", "cancelled"}:
             return task
         time.sleep(2)
-    raise RuntimeError(f"AI Task did not reach a terminal state within {timeout}s (last={last_status})")
+    raise RuntimeError(
+        f"AI Task did not reach a terminal state within {timeout}s (last={last_status})"
+    )
 
 
 def check_worker_logs(api_key: str, args: argparse.Namespace) -> None:
     command = [
-        "docker", "compose", "--env-file", str(args.env_file),
-        "-f", str(args.compose_file), "--profile", "runtime",
-        "logs", "--no-color", "--tail", "2000", "api", "worker",
+        "docker",
+        "compose",
+        "--env-file",
+        str(args.env_file),
+        "-f",
+        str(args.compose_file),
+        "--profile",
+        "runtime",
+        "logs",
+        "--no-color",
+        "--tail",
+        "2000",
+        "api",
+        "worker",
     ]
     try:
-        result = subprocess.run(
-            command, capture_output=True, text=True, check=False, timeout=30
-        )
+        result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
         raise RuntimeError("Could not read Docker API/Worker container logs") from None
     if result.returncode != 0:
@@ -139,11 +149,23 @@ def check_worker_logs(api_key: str, args: argparse.Namespace) -> None:
 
 def database_query(args: argparse.Namespace, sql: str) -> str:
     command = [
-        "docker", "compose", "--env-file", str(args.env_file),
-        "-f", str(args.compose_file), "exec", "-T", "postgres",
-        "psql", "-U", os.environ.get("LOCAL_E2E_POSTGRES_USER", "gametest_e2e"),
-        "-d", os.environ.get("LOCAL_E2E_POSTGRES_DB", "gametest_ai_e2e"),
-        "-At", "-c", sql,
+        "docker",
+        "compose",
+        "--env-file",
+        str(args.env_file),
+        "-f",
+        str(args.compose_file),
+        "exec",
+        "-T",
+        "postgres",
+        "psql",
+        "-U",
+        os.environ.get("LOCAL_E2E_POSTGRES_USER", "gametest_e2e"),
+        "-d",
+        os.environ.get("LOCAL_E2E_POSTGRES_DB", "gametest_ai_e2e"),
+        "-At",
+        "-c",
+        sql,
     ]
     try:
         result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=20)
@@ -172,8 +194,7 @@ def check_database_consistency(
 
     outbox_rows = database_query(
         args,
-        "SELECT status FROM outbox_events "
-        f"WHERE task_id = '{task_id}'::uuid ORDER BY created_at",
+        f"SELECT status FROM outbox_events WHERE task_id = '{task_id}'::uuid ORDER BY created_at",
     ).splitlines()
     if not outbox_rows or any(status != "dispatched" for status in outbox_rows):
         raise RuntimeError(f"OutboxEvent rows are not all dispatched: {outbox_rows!r}")
@@ -260,19 +281,39 @@ asyncio.run(main())
 """
     env = os.environ.copy()
     for setting_name in (
-        "APP_ENV", "APP_NAME", "DATABASE_URL", "DATABASE_MIGRATION_ROLE",
-        "DB_POOL_SIZE", "DB_MAX_OVERFLOW", "DB_POOL_TIMEOUT_SECONDS", "LOG_LEVEL",
-        "AUTH_JWT_SECRET", "AUTH_JWT_ISSUER", "AUTH_JWT_AUDIENCE",
-        "AUTH_ACCESS_TOKEN_TTL_MINUTES", "AUTH_REFRESH_TOKEN_TTL_DAYS", "AUTH_COOKIE_SECURE",
-        "FILE_STORAGE_LOCAL_ROOT", "FILE_DELETED_RETENTION_DAYS",
-        "AI_SECRET_ENCRYPTION_KEY", "AI_SECRET_ENCRYPTION_KEYRING",
-        "AI_SECRET_ENCRYPTION_KEY_VERSION", "AI_WORKER_ID",
-        "AI_WORKER_POLL_INTERVAL_SECONDS", "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS",
-        "AI_WORKER_LEASE_SECONDS", "AI_WORKER_MAX_ATTEMPTS", "AI_OUTBOX_POLL_INTERVAL_SECONDS",
+        "APP_ENV",
+        "APP_NAME",
+        "DATABASE_URL",
+        "DATABASE_MIGRATION_ROLE",
+        "DB_POOL_SIZE",
+        "DB_MAX_OVERFLOW",
+        "DB_POOL_TIMEOUT_SECONDS",
+        "LOG_LEVEL",
+        "AUTH_JWT_SECRET",
+        "AUTH_JWT_ISSUER",
+        "AUTH_JWT_AUDIENCE",
+        "AUTH_ACCESS_TOKEN_TTL_MINUTES",
+        "AUTH_REFRESH_TOKEN_TTL_DAYS",
+        "AUTH_COOKIE_SECURE",
+        "FILE_STORAGE_LOCAL_ROOT",
+        "FILE_DELETED_RETENTION_DAYS",
+        "AI_SECRET_ENCRYPTION_KEY",
+        "AI_SECRET_ENCRYPTION_KEYRING",
+        "AI_SECRET_ENCRYPTION_KEY_VERSION",
+        "AI_WORKER_ID",
+        "AI_WORKER_POLL_INTERVAL_SECONDS",
+        "AI_WORKER_HEARTBEAT_INTERVAL_SECONDS",
+        "AI_WORKER_LEASE_SECONDS",
+        "AI_WORKER_MAX_ATTEMPTS",
+        "AI_OUTBOX_POLL_INTERVAL_SECONDS",
         "AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS",
-        "AI_WORKER_PROCESS_HEARTBEAT_STALE_SECONDS", "AI_METRICS_TOKEN",
-        "DEEPSEEK_API_KEY", "E2E_EMAIL", "E2E_PASSWORD",
-        "LOCAL_E2E_ADMIN_PASSWORD", "LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD",
+        "AI_WORKER_PROCESS_HEARTBEAT_STALE_SECONDS",
+        "AI_METRICS_TOKEN",
+        "DEEPSEEK_API_KEY",
+        "E2E_EMAIL",
+        "E2E_PASSWORD",
+        "LOCAL_E2E_ADMIN_PASSWORD",
+        "LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD",
         "LOCAL_E2E_MIGRATOR_PASSWORD",
     ):
         env.pop(setting_name, None)
@@ -379,31 +420,40 @@ def run(args: argparse.Namespace) -> None:
 
     bootstrap_local_test_user(args, email, password)
     anonymous = API(base_url)
-    login = data(anonymous.request(
-        "POST", "/api/v1/auth/login",
-        payload={"email": email, "password": password},
-    ))
+    login = data(
+        anonymous.request(
+            "POST",
+            "/api/v1/auth/login",
+            payload={"email": email, "password": password},
+        )
+    )
     token = login.get("access_token")
     if not isinstance(token, str) or not token:
         raise RuntimeError("Login succeeded but no access token was returned")
     api = API(base_url, token)
 
     suffix = uuid4().hex[:10]
-    organization = data(api.request(
-        "POST", "/api/v1/organizations",
-        payload={"name": f"Local Provider E2E {suffix}", "slug": f"provider-e2e-{suffix}"},
-        expected=(201,),
-    ))
+    organization = data(
+        api.request(
+            "POST",
+            "/api/v1/organizations",
+            payload={"name": f"Local Provider E2E {suffix}", "slug": f"provider-e2e-{suffix}"},
+            expected=(201,),
+        )
+    )
     organization_id = str(organization["id"])
-    project = data(api.request(
-        "POST", f"/api/v1/organizations/{organization_id}/projects",
-        payload={
-            "name": f"DeepSeek E2E {suffix}",
-            "key": f"E2E_{suffix[:8]}",
-            "description": "Disposable local real-provider acceptance project",
-        },
-        expected=(201,),
-    ))
+    project = data(
+        api.request(
+            "POST",
+            f"/api/v1/organizations/{organization_id}/projects",
+            payload={
+                "name": f"DeepSeek E2E {suffix}",
+                "key": f"E2E_{suffix[:8]}",
+                "description": "Disposable local real-provider acceptance project",
+            },
+            expected=(201,),
+        )
+    )
     project_id = str(project["id"])
 
     catalogs = data(api.request("GET", "/api/v1/ai/providers/catalog"))
@@ -411,137 +461,158 @@ def run(args: argparse.Namespace) -> None:
     if catalog is None:
         raise RuntimeError("Enabled openai_compatible provider catalog entry was not found")
 
-    provider = data(api.request(
-        "POST", f"/api/v1/organizations/{organization_id}/ai/providers",
-        payload={
-            "provider_catalog_id": catalog["id"],
-            "display_name": "DeepSeek Local E2E",
-            "base_url": "https://api.deepseek.com",
-            "credentials": {"api_key": api_key},
-        },
-        expected=(201,),
-    ))
+    provider = data(
+        api.request(
+            "POST",
+            f"/api/v1/organizations/{organization_id}/ai/providers",
+            payload={
+                "provider_catalog_id": catalog["id"],
+                "display_name": "DeepSeek Local E2E",
+                "base_url": "https://api.deepseek.com",
+                "credentials": {"api_key": api_key},
+            },
+            expected=(201,),
+        )
+    )
     if provider.get("credential_configured") is not True:
         raise RuntimeError("Provider credentials were not reported as configured")
     provider_id = str(provider["id"])
 
-    model = data(api.request(
-        "POST", f"/api/v1/organizations/{organization_id}/ai/models",
-        payload={
-            "provider_config_id": provider_id,
-            "model_code": "deepseek-flash",
-            "display_name": "DeepSeek Flash (E2E)",
-            "parameters": {"temperature": 0.1, "max_tokens": 1800, "response_format": {"type": "json_object"}},
-            "capabilities": {"json_mode": True},
-        },
-        expected=(201,),
-    ))
+    model = data(
+        api.request(
+            "POST",
+            f"/api/v1/organizations/{organization_id}/ai/models",
+            payload={
+                "provider_config_id": provider_id,
+                "model_code": "deepseek-flash",
+                "display_name": "DeepSeek Flash (E2E)",
+                "parameters": {
+                    "temperature": 0.1,
+                    "max_tokens": 1800,
+                    "response_format": {"type": "json_object"},
+                },
+                "capabilities": {"json_mode": True},
+            },
+            expected=(201,),
+        )
+    )
 
-    prompt = data(api.request(
-        "POST", f"/api/v1/organizations/{organization_id}/prompts",
-        payload={
-            "code": f"local_requirement_analysis_{suffix}",
-            "name": "Local E2E Requirement Analysis",
-            "description": (
-                "Temporary prompt created by the local real-provider acceptance script"
-            ),
-            "business_type": "requirement_analysis",
-            "template_text": (
-                "Analyze the following fully specified software requirement. Return JSON only "
-                "with top-level analysis_result and questions. analysis_result must contain "
-                "summary (string), business_rules (array), design_intents (array), and "
-                "design_risks (array). Each business_rules item must contain a stable rule_id "
-                "such as R001 and a rule_text copied faithfully from the requirement. "
-                "Use sequential R001-style IDs. Return design_intents=[] and design_risks=[] "
-                "when the requirement states no explicit design intent or design risk; do not "
-                "invent them. This requirement is complete, so questions should be []. "
-                "Do not add unsupported assumptions.\n\nRequirement:\n{{requirement}}"
-            ),
-            "variables_schema": {"requirement": {"type": "string"}},
-            "output_schema": {
-                "type": "object",
-                "required": ["analysis_result", "questions"],
-                "properties": {
-                    "analysis_result": {
-                        "type": "object",
-                        "required": [
-                            "summary",
-                            "business_rules",
-                            "design_intents",
-                            "design_risks",
-                        ],
-                        "properties": {
-                            "summary": {"type": "string"},
-                            "business_rules": {
-                                "type": "array",
-                                "items": {
-                                    "type": "object",
-                                    "required": ["rule_id", "rule_text"],
-                                    "properties": {
-                                        "rule_id": {
-                                            "type": "string",
-                                            "pattern": "^R[0-9]{3,}$",
+    prompt = data(
+        api.request(
+            "POST",
+            f"/api/v1/organizations/{organization_id}/prompts",
+            payload={
+                "code": f"local_requirement_analysis_{suffix}",
+                "name": "Local E2E Requirement Analysis",
+                "description": (
+                    "Temporary prompt created by the local real-provider acceptance script"
+                ),
+                "business_type": "requirement_analysis",
+                "template_text": (
+                    "Analyze the following fully specified software requirement. Return JSON only "
+                    "with top-level analysis_result and questions. analysis_result must contain "
+                    "summary (string), business_rules (array), design_intents (array), and "
+                    "design_risks (array). Each business_rules item must contain a stable rule_id "
+                    "such as R001 and a rule_text copied faithfully from the requirement. "
+                    "Use sequential R001-style IDs. Return design_intents=[] and design_risks=[] "
+                    "when the requirement states no explicit design intent or design risk; do not "
+                    "invent them. This requirement is complete, so questions should be []. "
+                    "Do not add unsupported assumptions.\n\nRequirement:\n{{requirement}}"
+                ),
+                "variables_schema": {"requirement": {"type": "string"}},
+                "output_schema": {
+                    "type": "object",
+                    "required": ["analysis_result", "questions"],
+                    "properties": {
+                        "analysis_result": {
+                            "type": "object",
+                            "required": [
+                                "summary",
+                                "business_rules",
+                                "design_intents",
+                                "design_risks",
+                            ],
+                            "properties": {
+                                "summary": {"type": "string"},
+                                "business_rules": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["rule_id", "rule_text"],
+                                        "properties": {
+                                            "rule_id": {
+                                                "type": "string",
+                                                "pattern": "^R[0-9]{3,}$",
+                                            },
+                                            "rule_text": {"type": "string"},
                                         },
-                                        "rule_text": {"type": "string"},
                                     },
                                 },
+                                "design_intents": {"type": "array"},
+                                "design_risks": {"type": "array"},
                             },
-                            "design_intents": {"type": "array"},
-                            "design_risks": {"type": "array"},
                         },
+                        "questions": {"type": "array"},
                     },
-                    "questions": {"type": "array"},
                 },
+                "change_summary": "Created automatically for one local DeepSeek E2E run",
             },
-            "change_summary": "Created automatically for one local DeepSeek E2E run",
-        },
-        expected=(201,),
-    ))
+            expected=(201,),
+        )
+    )
     prompt_version_id = str(prompt["initial_version"]["id"])
 
-    document = data(api.request(
-        "POST", f"/api/v1/projects/{project_id}/requirement-documents",
-        payload={
-            "title": f"Local DeepSeek acceptance requirement {suffix}",
-            "description": "Disposable test input; no production data",
-        },
-        expected=(201,),
-    ))
+    document = data(
+        api.request(
+            "POST",
+            f"/api/v1/projects/{project_id}/requirement-documents",
+            payload={
+                "title": f"Local DeepSeek acceptance requirement {suffix}",
+                "description": "Disposable test input; no production data",
+            },
+            expected=(201,),
+        )
+    )
     document_id = str(document["id"])
-    version = data(api.request(
-        "POST", f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
-        payload={
-            "extracted_text": (
-                "The application shall allow a project administrator to invite a "
-                "member by email. The invitation must expire after 72 hours. "
-                "An expired invitation cannot be accepted, and the administrator "
-                "can issue a replacement invitation."
-            ),
-            "original_filename": "local-provider-e2e.txt",
-            "content_type": "text/plain",
-            "parser_name": "local-e2e",
-            "parser_version": "1",
-            "parse_metadata": {"source": "local-provider-e2e"},
-        },
-        expected=(201,),
-    ))
+    version = data(
+        api.request(
+            "POST",
+            f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
+            payload={
+                "extracted_text": (
+                    "The application shall allow a project administrator to invite a "
+                    "member by email. The invitation must expire after 72 hours. "
+                    "An expired invitation cannot be accepted, and the administrator "
+                    "can issue a replacement invitation."
+                ),
+                "original_filename": "local-provider-e2e.txt",
+                "content_type": "text/plain",
+                "parser_name": "local-e2e",
+                "parser_version": "1",
+                "parse_metadata": {"source": "local-provider-e2e"},
+            },
+            expected=(201,),
+        )
+    )
     version_id = str(version["id"])
     if version.get("parse_status") != "succeeded":
         raise RuntimeError("Test requirement version was not created in succeeded parse state")
 
     idempotency_key = f"local-provider-e2e-{suffix}"
     print("[验收] 提交真实 DeepSeek 需求分析请求（总预算：2 次模型调用）")
-    created = data(api.request(
-        "POST",
-        f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analysis-tasks",
-        payload={
-            "model_config_id": model["id"],
-            "prompt_version_id": prompt_version_id,
-            "analysis_schema_version": "1.0",
-        },
-        headers={"Idempotency-Key": idempotency_key},
-        expected=(202,),
-    ))
+    created = data(
+        api.request(
+            "POST",
+            f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analysis-tasks",
+            payload={
+                "model_config_id": model["id"],
+                "prompt_version_id": prompt_version_id,
+                "analysis_schema_version": "1.0",
+            },
+            headers={"Idempotency-Key": idempotency_key},
+            expected=(202,),
+        )
+    )
     analysis_id = str(created["analysis"]["id"])
     task_id = str(created["task"]["id"])
     if str(created["task"].get("business_id")) != analysis_id:
@@ -550,7 +621,9 @@ def run(args: argparse.Namespace) -> None:
 
     if task.get("status") != "succeeded":
         error_code = task.get("error_code") or "not_available"
-        raise RuntimeError(f"Real Provider task did not succeed (status={task.get('status')}, code={error_code})")
+        raise RuntimeError(
+            f"Real Provider task did not succeed (status={task.get('status')}, code={error_code})"
+        )
 
     analysis = data(api.request("GET", f"/api/v1/projects/{project_id}/analyses/{analysis_id}"))
     if analysis.get("status") != "succeeded":
@@ -597,9 +670,9 @@ def run(args: argparse.Namespace) -> None:
         if not any("succeed" in str(event.get("event_type", "")).lower() for event in events):
             raise RuntimeError("No successful terminal TaskEvent was persisted")
 
-    questions = data(api.request(
-        "GET", f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions"
-    ))
+    questions = data(
+        api.request("GET", f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions")
+    )
     if not isinstance(questions, list):
         raise RuntimeError("Requirement analysis questions endpoint returned an invalid payload")
     if questions:
@@ -616,51 +689,59 @@ def run(args: argparse.Namespace) -> None:
 
     # Register and explicitly enable only the independent Generation 1.0 profile.
     prompt_assets = load_test_point_prompt_assets()
-    gen1_prompt = data(api.request(
-        "POST",
-        f"/api/v1/organizations/{organization_id}/prompts",
-        payload={
-            "code": "test-point-generation-1",
-            "name": "TestPoint Generation 1.0 Local E2E",
-            "description": "Isolated local real-provider acceptance profile",
-            "business_type": "test_point_generation",
-            "template_text": prompt_assets["template_text"],
-            "variables_schema": prompt_assets["variables_schema"],
-            "output_schema": prompt_assets["output_schema"],
-            "change_summary": "Created for one isolated local real-provider E2E run",
-        },
-        expected=(201,),
-    ))
+    gen1_prompt = data(
+        api.request(
+            "POST",
+            f"/api/v1/organizations/{organization_id}/prompts",
+            payload={
+                "code": "test-point-generation-1",
+                "name": "TestPoint Generation 1.0 Local E2E",
+                "description": "Isolated local real-provider acceptance profile",
+                "business_type": "test_point_generation",
+                "template_text": prompt_assets["template_text"],
+                "variables_schema": prompt_assets["variables_schema"],
+                "output_schema": prompt_assets["output_schema"],
+                "change_summary": "Created for one isolated local real-provider E2E run",
+            },
+            expected=(201,),
+        )
+    )
     template = gen1_prompt["template"]
     if template.get("is_enabled") is not False:
         raise RuntimeError("Generation 1.0 Prompt must be disabled immediately after registration")
     template_id = str(template["id"])
-    enabled = data(api.request(
-        "PATCH",
-        f"/api/v1/organizations/{organization_id}/prompts/{template_id}",
-        payload={"is_enabled": True},
-    ))
+    enabled = data(
+        api.request(
+            "PATCH",
+            f"/api/v1/organizations/{organization_id}/prompts/{template_id}",
+            payload={"is_enabled": True},
+        )
+    )
     if enabled.get("is_enabled") is not True:
         raise RuntimeError("Could not enable the isolated Generation 1.0 profile")
 
-    readiness = data(api.request(
-        "GET",
-        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/generation-readiness",
-    ))
+    readiness = data(
+        api.request(
+            "GET",
+            f"/api/v1/projects/{project_id}/analyses/{analysis_id}/generation-readiness",
+        )
+    )
     if readiness.get("can_generate_test_points") is not True:
         raise RuntimeError("Requirement analysis is not ready for TestPoint generation")
     generation_idempotency_key = f"local-test-point-e2e-{suffix}"
     print("[验收] 提交第二次真实 DeepSeek 请求：TestPoint Generation 1.0（总预算：2 次模型调用）")
-    generation = data(api.request(
-        "POST",
-        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
-        payload={
-            "generation_profile": "test-point-generation-1",
-            "expected_clarification_revision": int(readiness["clarification_revision"]),
-        },
-        headers={"Idempotency-Key": generation_idempotency_key},
-        expected=(202,),
-    ))
+    generation = data(
+        api.request(
+            "POST",
+            f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
+            payload={
+                "generation_profile": "test-point-generation-1",
+                "expected_clarification_revision": int(readiness["clarification_revision"]),
+            },
+            headers={"Idempotency-Key": generation_idempotency_key},
+            expected=(202,),
+        )
+    )
     generation_task_id = str(generation["task_id"])
     generation_batch_id = str(generation["resource_id"])
     if generation.get("resource_type") != "test_point_generation_batch":
@@ -673,19 +754,19 @@ def run(args: argparse.Namespace) -> None:
             f"(status={generation_task.get('status')}, code={error_code})"
         )
 
-    batch = data(api.request(
-        "GET",
-        f"/api/v1/projects/{project_id}/test-point-generation-batches/{generation_batch_id}",
-    ))
+    batch = data(
+        api.request(
+            "GET",
+            f"/api/v1/projects/{project_id}/test-point-generation-batches/{generation_batch_id}",
+        )
+    )
     if batch.get("status") != "succeeded":
         raise RuntimeError("TestPoint generation batch did not reach succeeded state")
     result_summary = batch.get("result_summary")
     if not isinstance(result_summary, dict) or result_summary.get("output_schema_version") != "1.0":
         raise RuntimeError("TestPoint batch did not preserve output_schema_version=1.0")
     collection = (
-        result_summary.get("test_point_collection")
-        if isinstance(result_summary, dict)
-        else None
+        result_summary.get("test_point_collection") if isinstance(result_summary, dict) else None
     )
     if (
         not isinstance(collection, dict)
@@ -698,13 +779,15 @@ def run(args: argparse.Namespace) -> None:
     ):
         raise RuntimeError("Persisted result does not match TestPoint Generation 1.0")
 
-    generated_points = data(api.request(
-        "GET",
-        (
-            f"/api/v1/projects/{project_id}/test-point-generation-batches/"
-            f"{generation_batch_id}/test-points"
-        ),
-    ))
+    generated_points = data(
+        api.request(
+            "GET",
+            (
+                f"/api/v1/projects/{project_id}/test-point-generation-batches/"
+                f"{generation_batch_id}/test-points"
+            ),
+        )
+    )
     expected_points = collection["test_points"]
     if len(generated_points) != len(expected_points):
         raise RuntimeError("Persisted TestPoint count does not match the batch collection")
@@ -712,25 +795,27 @@ def run(args: argparse.Namespace) -> None:
         if generated_point.get("content") != expected_point:
             raise RuntimeError("TestPoint API readback differs from the generated collection")
         point_id = str(generated_point["id"])
-        detail = data(api.request(
-            "GET", f"/api/v1/projects/{project_id}/test-points/{point_id}"
-        ))
+        detail = data(api.request("GET", f"/api/v1/projects/{project_id}/test-points/{point_id}"))
         if detail.get("content") != expected_point:
             raise RuntimeError("TestPoint detail API readback differs from the generated content")
-        versions = data(api.request(
-            "GET", f"/api/v1/projects/{project_id}/test-points/{point_id}/versions"
-        ))
+        versions = data(
+            api.request("GET", f"/api/v1/projects/{project_id}/test-points/{point_id}/versions")
+        )
         if not versions or versions[0].get("content") != expected_point:
             raise RuntimeError("TestPoint version history does not preserve generated content")
 
-    generation_events = data(api.request(
-        "GET",
-        f"/api/v1/projects/{project_id}/tasks/{generation_task_id}/events",
-    ))
+    generation_events = data(
+        api.request(
+            "GET",
+            f"/api/v1/projects/{project_id}/tasks/{generation_task_id}/events",
+        )
+    )
     generation_sequences = [int(event["sequence_no"]) for event in generation_events]
     if not generation_sequences or generation_sequences != sorted(set(generation_sequences)):
         raise RuntimeError("TestPoint TaskEvent sequence numbers are missing or not monotonic")
-    if not any("succeed" in str(event.get("event_type", "")).lower() for event in generation_events):
+    if not any(
+        "succeed" in str(event.get("event_type", "")).lower() for event in generation_events
+    ):
         raise RuntimeError("No successful terminal TestPoint TaskEvent was persisted")
 
     check_database_consistency(
