@@ -12,6 +12,7 @@ on:
     branches: [refactor/v2.0.0-architecture]
     paths:
       - "backend/**"
+      - "scripts/local_provider_e2e.py"
       - ".github/workflows/backend-ci.yml"
 
 permissions:
