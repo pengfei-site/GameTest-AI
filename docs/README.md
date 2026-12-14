@@ -78,6 +78,7 @@
 - [项目策略配置体系与 Prompt 注入架构](architecture/项目策略配置体系与Prompt注入架构.md)：项目策略实体归属、Prompt 组装、任务快照和实施边界。
 - [项目策略字段契约 v1.0](architecture/项目策略字段契约-v1.md)：项目策略正文、版本实体、角色投影与 AITask 快照字段。
 - [V2.0 产物版本写入与读取链路审查报告](architecture/V2.0产物版本写入与读取链路审查报告.md)：基于当前架构分支代码审查需求分析、测试点、测试用例和 AITask 的版本写入、编辑保存、来源快照与待补齐项。
+- [V2.0 数据库 ACL 与产物不可变性审查报告](architecture/V2.0数据库ACL与产物不可变性审查报告.md)：只读审查 Dev / E2E / Staging Runtime 授权矩阵、历史版本/来源快照不可变触发器，以及 AITask.execution_snapshot 的数据库写权限边界。
 
 领域模型、字段字典、API 设计与 OpenAPI 之间应保持一致；若发现差异，应明确记录并修订权威契约，不能只更新导航文字。
 
