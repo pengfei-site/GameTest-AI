@@ -90,10 +90,7 @@ class TestPointV2ContentValidator:
                 errors.append(
                     self._issue(
                         "UNKNOWN_COVERAGE_SOURCE",
-                        (
-                            f"coverage references unknown source "
-                            f"{coverage_key[0]}:{coverage_key[1]}"
-                        ),
+                        (f"coverage references unknown source {coverage_key[0]}:{coverage_key[1]}"),
                         source_type=coverage_key[0],
                         source_id=coverage_key[1],
                     )
