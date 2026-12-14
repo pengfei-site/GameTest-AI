@@ -50,7 +50,13 @@ def _output_schema_version(output_schema: dict[str, object]) -> str:
 
     version_field = properties["schema_version"]
     if not isinstance(version_field, dict):
-        raise ValueError("Prompt output_schema has an invalid schema_version declaration")
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "TEST_POINT_OUTPUT_SCHEMA_UNSUPPORTED",
+                "message": "Prompt output_schema has an invalid schema_version declaration",
+            },
+        )
 
     version = version_field.get("const")
     if version is None:
@@ -59,7 +65,13 @@ def _output_schema_version(output_schema: dict[str, object]) -> str:
             version = enum_values[0]
 
     if version != "1.0":
-        raise ValueError("Prompt output_schema declares an unsupported TestPoint schema version")
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "TEST_POINT_OUTPUT_SCHEMA_UNSUPPORTED",
+                "message": "Prompt output_schema declares an unsupported TestPoint schema version",
+            },
+        )
     return "1.0"
 
 
