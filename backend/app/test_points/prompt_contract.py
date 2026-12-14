@@ -48,6 +48,10 @@ def _output_schema_version(output_schema: dict[str, object]) -> str:
     return "1.0"
 
 
+def is_generation_1_0_prompt(output_schema: dict[str, object]) -> bool:
+    return _output_schema_version(output_schema) == "1.0"
+
+
 def validate_test_point_prompt_contract(
     *,
     code: str,
