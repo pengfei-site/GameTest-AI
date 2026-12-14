@@ -55,14 +55,17 @@ TO gametest_staging_runtime;
 GRANT SELECT,INSERT,UPDATE ON TABLE
   public.user_sessions, public.projects, public.requirement_analyses,
   public.ai_provider_configs, public.ai_model_configs, public.prompt_templates,
-  public.ai_tasks, public.ai_task_attempts, public.outbox_events,
+public.ai_task_attempts, public.outbox_events,
   public.ai_worker_heartbeats, public.stored_files,
   public.test_point_generation_batches, public.test_points,
   public.test_case_generation_batches, public.test_case_generation_items,
   public.test_cases
 TO gametest_staging_runtime;
 
-GRANT SELECT,INSERT,DELETE ON TABLE public.idempotency_records TO gametest_staging_runtime;
+GRANT SELECT, INSERT ON TABLE public.ai_tasks TO gametest_staging_runtime;
+GRANT UPDATE (status, progress_current, progress_total, cancel_requested_at, error_code, error_message, started_at, finished_at) ON TABLE public.ai_tasks TO gametest_staging_runtime;
+
+GRANT SELECT, INSERT, DELETE ON TABLE public.idempotency_records TO gametest_staging_runtime;
 
 -- PostgreSQL's default function EXECUTE is global. A per-schema REVOKE
 -- cannot subtract a global default privilege, so revoke it globally for Owner.
@@ -101,7 +104,7 @@ BEGIN
       ('ai_model_configs',true,true,true,false),
       ('prompt_templates',true,true,true,false),
       ('prompt_versions',true,true,false,false),
-      ('ai_tasks',true,true,true,false),
+      ('ai_tasks',true,true,false,false),
       ('ai_task_attempts',true,true,true,false),
       ('ai_task_events',true,true,false,false),
       ('outbox_events',true,true,true,false),
@@ -154,6 +157,25 @@ BEGIN
       RAISE EXCEPTION 'Runtime has unexpected direct table privilege on public.%',r.table_name;
     END IF;
   END LOOP;
+  IF has_table_privilege('gametest_staging_runtime','public.ai_tasks','UPDATE') THEN
+    RAISE EXCEPTION 'Runtime must not have table-level UPDATE on ai_tasks';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_attribute a
+    WHERE a.attrelid='public.ai_tasks'::regclass
+      AND a.attnum>0 AND NOT a.attisdropped
+      AND has_column_privilege('gametest_staging_runtime','public.ai_tasks',a.attname,'UPDATE')
+      AND a.attname NOT IN ('status','progress_current','progress_total','cancel_requested_at','error_code','error_message','started_at','finished_at')
+  ) THEN
+    RAISE EXCEPTION 'Runtime has unexpected column UPDATE privilege on ai_tasks';
+  END IF;
+  IF EXISTS (
+    SELECT allowed.column_name
+    FROM unnest(ARRAY['status','progress_current','progress_total','cancel_requested_at','error_code','error_message','started_at','finished_at']) AS allowed(column_name)
+    WHERE NOT has_column_privilege('gametest_staging_runtime','public.ai_tasks',allowed.column_name,'UPDATE')
+  ) THEN
+    RAISE EXCEPTION 'Runtime is missing an allowed ai_tasks column UPDATE privilege';
+  END IF;
 
   IF expected_count <> 33 THEN
     RAISE EXCEPTION 'Permission matrix row count changed: %',expected_count;
