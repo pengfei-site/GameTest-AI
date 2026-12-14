@@ -231,10 +231,7 @@ def test_system_prompt_snapshot_does_not_change_legacy_contract() -> None:
     assert _system_prompt_snapshot("legacy") == {}
 
 
-
-async def _create_profile_selection_fixture(
-    session: AsyncSession, suffix: str
-) -> dict[str, UUID]:
+async def _create_profile_selection_fixture(session: AsyncSession, suffix: str) -> dict[str, UUID]:
     """Create real PostgreSQL rows consumed by TestPointGenerationService."""
     from app.ai_platform.models import (
         AIModelConfig,
@@ -546,9 +543,7 @@ async def test_database_profile_selection_isolated_and_task_prompt_snapshot_is_f
                 await session.scalar(
                     select(func.count())
                     .select_from(PointGenerationBatch)
-                    .where(
-                        PointGenerationBatch.organization_id == fixture["organization_id"]
-                    )
+                    .where(PointGenerationBatch.organization_id == fixture["organization_id"])
                 )
                 == 2
             )
