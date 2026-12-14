@@ -373,3 +373,10 @@ User Prompt 使用以下六个变量，均由现有 Executor 的 `_render_prompt
 首次 Backend CI 在 Ruff 检查阶段发现 Prompt 多行字符串中的若干中文行超过 100 字符，且部分段落误包含字面量 `\\n`。已将长句按语义拆行，并将这些字面量换行为真实 Prompt 段落换行；不改变来源约束、字段要求、覆盖规则或输出协议。
 
 修复提交：`fdb4e64037c9fe89b47359d3ff58137e3a017f87`。该提交的 Backend CI 与 Staging Compose 验收结果待确认。
+
+
+### 17.6 第二轮 Ruff 行宽修正（2026-12-14）
+
+Backend CI 再次在 Ruff E501 检查中发现 3 行 Prompt 正文超过 100 字符，分别位于 expected_behavior 字段说明、source_coverage 的测试点引用说明，以及测试点重复性检查说明。已按语义拆行，未改变 Prompt 规则含义。
+
+修复提交：`5f62f04cb510871d613c201ab1de4abffadacc2e`。该提交的完整 Backend CI 与 Staging Compose 验收结果待确认。
