@@ -56,11 +56,42 @@ class TestPointTaskResultWriter:
             raise RuntimeError("TestPoint generation batch is already terminal")
 
     @staticmethod
+    def _output_schema_version(task: AITask) -> str:
+        snapshot = task.execution_snapshot
+        if not isinstance(snapshot, dict):
+            raise RuntimeError("TestPoint task execution snapshot is invalid")
+        version = snapshot.get("output_schema_version")
+        if version is not None:
+            if version in {"legacy", "1.0"}:
+                return str(version)
+            raise RuntimeError("TestPoint task declares an unsupported output schema version")
+
+        # Historical tasks may only be classified from their own frozen output schema.
+        output_schema = snapshot.get("prompt_output_schema")
+        if not isinstance(output_schema, dict):
+            raise RuntimeError("TestPoint task has no frozen output schema declaration")
+        properties = output_schema.get("properties")
+        if not isinstance(properties, dict) or "schema_version" not in properties:
+            return "legacy"
+        version_field = properties["schema_version"]
+        if not isinstance(version_field, dict):
+            raise RuntimeError("Frozen TestPoint output schema version declaration is invalid")
+        frozen_version = version_field.get("const")
+        if frozen_version is None:
+            enum_values = version_field.get("enum")
+            if isinstance(enum_values, list) and len(enum_values) == 1:
+                frozen_version = enum_values[0]
+        if frozen_version == "1.0":
+            return "1.0"
+        raise RuntimeError("Frozen TestPoint output schema declares an unsupported version")
+
+    @staticmethod
     def _successful_payload(
         batch: TestPointGenerationBatch,
         task: AITask,
         result: dict[str, object] | None,
-    ) -> tuple[dict[str, object], list[tuple[str, dict[str, object]]], dict[str, object]]:
+        output_schema_version: str,
+    ) -> tuple[list[tuple[str, dict[str, object]]], dict[str, object]]:
         if result is None:
             raise RuntimeError("Successful TestPoint task has no result payload")
         if result.get("batch_id") != str(batch.id) or task.business_id != batch.id:
@@ -78,35 +109,74 @@ class TestPointTaskResultWriter:
         }:
             raise RuntimeError("TestPoint result did not pass content validation")
 
-        module = collection.get("module")
-        raw_points = collection.get("points")
-        if not isinstance(module, str) or not module.strip():
-            raise RuntimeError("TestPoint collection module is invalid")
-        if not isinstance(raw_points, list) or not raw_points:
-            raise RuntimeError("TestPoint collection contains no points")
-
         normalized: list[tuple[str, dict[str, object]]] = []
         seen_point_ids: set[str] = set()
-        for index, raw_point in enumerate(raw_points, start=1):
-            if not isinstance(raw_point, dict):
-                raise RuntimeError("TestPoint collection contains an invalid point")
-            point_id = raw_point.get("point_id")
-            if not isinstance(point_id, str) or not point_id.strip() or len(point_id) > 80:
-                raise RuntimeError("TestPoint point_id must contain 1 to 80 characters")
-            normalized_point_id = point_id.strip()
-            if normalized_point_id in seen_point_ids:
-                raise RuntimeError("TestPoint collection contains duplicate point identifiers")
-            seen_point_ids.add(normalized_point_id)
-            # point_key is an internal batch-scoped identity and must not trust AI output.
-            point_key = f"TP-{index:04d}"
-            content = dict(raw_point)
-            content["point_id"] = normalized_point_id
-            content["module"] = module.strip()
-            # Fail before any inserts if the JSONB payload contains unsupported values.
-            json.loads(_canonical_json(content))
-            normalized.append((point_key, content))
+        if output_schema_version == "legacy":
+            module = collection.get("module")
+            raw_points = collection.get("points")
+            if not isinstance(module, str) or not module.strip():
+                raise RuntimeError("TestPoint collection module is invalid")
+            if not isinstance(raw_points, list) or not raw_points:
+                raise RuntimeError("TestPoint collection contains no points")
+            for index, raw_point in enumerate(raw_points, start=1):
+                if not isinstance(raw_point, dict):
+                    raise RuntimeError("TestPoint collection contains an invalid point")
+                point_id = raw_point.get("point_id")
+                if not isinstance(point_id, str) or not point_id.strip() or len(point_id) > 80:
+                    raise RuntimeError("TestPoint point_id must contain 1 to 80 characters")
+                normalized_point_id = point_id.strip()
+                if normalized_point_id in seen_point_ids:
+                    raise RuntimeError("TestPoint collection contains duplicate point identifiers")
+                seen_point_ids.add(normalized_point_id)
+                point_key = f"TP-{index:04d}"
+                content = dict(raw_point)
+                content["point_id"] = normalized_point_id
+                content["module"] = module.strip()
+                json.loads(_canonical_json(content))
+                normalized.append((point_key, content))
+        elif output_schema_version == "1.0":
+            if collection.get("schema_version") != "1.0":
+                raise RuntimeError("TestPoint collection schema_version does not match task snapshot")
+            modules = collection.get("modules")
+            raw_points = collection.get("test_points")
+            if not isinstance(modules, list) or not modules:
+                raise RuntimeError("TestPoint Generation 1.0 collection contains no modules")
+            if not isinstance(raw_points, list) or not raw_points:
+                raise RuntimeError("TestPoint Generation 1.0 collection contains no test points")
+
+            module_ids: set[str] = set()
+            for module in modules:
+                if not isinstance(module, dict):
+                    raise RuntimeError("TestPoint Generation 1.0 contains an invalid module")
+                module_id = module.get("module_id")
+                if not isinstance(module_id, str) or not module_id.strip():
+                    raise RuntimeError("TestPoint Generation 1.0 module_id is invalid")
+                if module_id in module_ids:
+                    raise RuntimeError("TestPoint Generation 1.0 contains duplicate module identifiers")
+                module_ids.add(module_id)
+            for index, raw_point in enumerate(raw_points, start=1):
+                if not isinstance(raw_point, dict):
+                    raise RuntimeError("TestPoint Generation 1.0 contains an invalid test point")
+                point_id = raw_point.get("point_id")
+                module_id = raw_point.get("module_id")
+                if not isinstance(point_id, str) or not point_id.strip() or len(point_id) > 80:
+                    raise RuntimeError("TestPoint point_id must contain 1 to 80 characters")
+                if not isinstance(module_id, str) or module_id not in module_ids:
+                    raise RuntimeError("TestPoint test point references an unknown module_id")
+                normalized_point_id = point_id.strip()
+                if normalized_point_id in seen_point_ids:
+                    raise RuntimeError("TestPoint collection contains duplicate point identifiers")
+                seen_point_ids.add(normalized_point_id)
+                point_key = f"TP-{index:04d}"
+                content = dict(raw_point)
+                content["point_id"] = normalized_point_id
+                json.loads(_canonical_json(content))
+                normalized.append((point_key, content))
+        else:
+            raise RuntimeError("Unsupported TestPoint output schema version")
 
         summary: dict[str, object] = {
+            "output_schema_version": output_schema_version,
             "generated_count": len(normalized),
             "context_sha256": batch.context_sha256,
             "validation": {
@@ -126,8 +196,11 @@ class TestPointTaskResultWriter:
             "prompt_version_id": str(batch.prompt_version_id),
             "model_config_id": str(batch.model_config_id),
         }
+        if output_schema_version == "1.0":
+            # Preserve modules and source coverage for lossless batch-level readback.
+            summary["test_point_collection"] = collection
         json.loads(_canonical_json(summary))
-        return collection, normalized, summary
+        return normalized, summary
 
     async def apply(
         self,
@@ -143,7 +216,10 @@ class TestPointTaskResultWriter:
 
         now = datetime.now(UTC)
         if outcome in {"succeeded", "partial"}:
-            _collection, points, summary = self._successful_payload(batch, task, result)
+            output_schema_version = self._output_schema_version(task)
+            points, summary = self._successful_payload(
+                batch, task, result, output_schema_version
+            )
             for point_key, content in points:
                 point_id = uuid4()
                 version_id = uuid4()
