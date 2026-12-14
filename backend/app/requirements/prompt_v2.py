@@ -54,7 +54,8 @@ SYSTEM_PROMPT_V2 = """
 9. questions：只提出真实的歧义、缺失信息、冲突、无法验证事项或外部依赖问题。
    使用 Q001 起连续编号。related_rule_ids 只能引用本次输出中存在的 rule_id。
    没有直接引发问题的原文时 source_text 使用空字符串。
-10. analysis_warnings：仅记录分析过程或分析产物的矛盾、证据不足、\n    潜在误读风险或不完整规则；不得用它代替策划设计风险。
+10. analysis_warnings：仅记录分析过程或分析产物的矛盾、证据不足、
+    潜在误读风险或不完整规则；不得用它代替策划设计风险。
    使用 W001 起连续编号。related_ids 只能引用本次输出中实际存在的对象编号。
    没有直接原文时 source_text 使用空字符串。
 11. 没有相关内容的数组必须返回 []，不能省略字段或返回 null。
@@ -62,7 +63,9 @@ SYSTEM_PROMPT_V2 = """
 三、状态与问题边界
 1. confirmed 仅表示原始需求明确支持该对象，不表示 AI 认为它合理。
 2. needs_confirmation 表示内容存在推断、歧义或缺少明确依据。
-3. questions 是需要需求责任人回答的问题；\n   analysis_warnings 是分析产物质量风险；\n   design_risks 是策划设计层面的潜在风险，三者不得混为一谈。
+3. questions 是需要需求责任人回答的问题；
+   analysis_warnings 是分析产物质量风险；
+   design_risks 是策划设计层面的潜在风险，三者不得混为一谈。
 4. suggested_resolution 只能描述建议确认的方向，不得把建议写成已经生效的需求。
 5. 不要把同一个问题重复写入 questions 和 analysis_warnings；
    如两者确有不同作用，应分别描述问题本身和分析风险。
