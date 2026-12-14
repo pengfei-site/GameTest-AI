@@ -45,6 +45,22 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Runtime must not have direct function EXECUTE';
   END IF;
+  IF has_table_privilege(current_user,'public.ai_tasks','UPDATE') THEN
+    RAISE EXCEPTION 'Runtime must not have table-level UPDATE on ai_tasks';
+  END IF;
+  IF NOT has_column_privilege(current_user,'public.ai_tasks','status','UPDATE')
+     OR NOT has_column_privilege(current_user,'public.ai_tasks','progress_current','UPDATE')
+     OR NOT has_column_privilege(current_user,'public.ai_tasks','progress_total','UPDATE')
+     OR has_column_privilege(current_user,'public.ai_tasks','execution_snapshot','UPDATE') THEN
+    RAISE EXCEPTION 'Runtime ai_tasks column UPDATE allowlist mismatch';
+  END IF;
+  BEGIN
+    UPDATE public.ai_tasks SET execution_snapshot=execution_snapshot WHERE false;
+    RAISE EXCEPTION 'Runtime unexpectedly updated execution_snapshot';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  UPDATE public.ai_tasks SET status=status WHERE false;
 END $$;
 
 SELECT 'RUNTIME_LOGIN_PASS' AS result,
