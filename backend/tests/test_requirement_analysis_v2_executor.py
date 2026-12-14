@@ -24,6 +24,8 @@ def _payload() -> dict[str, object]:
             "numeric_constraints": [],
             "exception_cases": [],
             "non_functional_requirements": [],
+            "design_intents": [],
+            "design_risks": [],
             "analysis_warnings": [],
         },
         "questions": [
