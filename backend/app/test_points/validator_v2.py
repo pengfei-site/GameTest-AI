@@ -82,28 +82,34 @@ class TestPointV2ContentValidator:
                     )
                 )
 
-        for key, coverage in coverage_map.items():
-            if source_reference_key not in source_map:
+        for coverage_key, coverage in coverage_map.items():
+            if coverage_key not in source_map:
                 errors.append(
                     self._issue(
                         "UNKNOWN_COVERAGE_SOURCE",
-                        f"coverage references unknown source {source_reference_key[0]}:{source_reference_key[1]}",
-                        source_type=source_reference_key[0],
-                        source_id=source_reference_key[1],
+                        (
+                            f"coverage references unknown source "
+                            f"{coverage_key[0]}:{coverage_key[1]}"
+                        ),
+                        source_type=coverage_key[0],
+                        source_id=coverage_key[1],
                     )
                 )
                 continue
 
-            expected_point_ids = referenced_sources.get(key, set())
+            expected_point_ids = referenced_sources.get(coverage_key, set())
             declared_point_ids = set(coverage.test_point_ids)
             unknown_points = declared_point_ids - set(point_map)
             if unknown_points:
                 errors.append(
                     self._issue(
                         "UNKNOWN_COVERAGE_TEST_POINT",
-                        f"coverage for {source_reference_key[0]}:{source_reference_key[1]} references unknown test points",
-                        source_type=source_reference_key[0],
-                        source_id=source_reference_key[1],
+                        (
+                            f"coverage for {coverage_key[0]}:{coverage_key[1]} "
+                            "references unknown test points"
+                        ),
+                        source_type=coverage_key[0],
+                        source_id=coverage_key[1],
                         point_ids=sorted(unknown_points),
                     )
                 )
@@ -114,11 +120,11 @@ class TestPointV2ContentValidator:
                     self._issue(
                         "COVERAGE_REFERENCE_MISMATCH",
                         (
-                            f"coverage for {source_reference_key[0]}:{source_reference_key[1]} lists test points "
-                            "that do not reference it"
+                            f"coverage for {coverage_key[0]}:{coverage_key[1]} "
+                            "lists test points that do not reference it"
                         ),
-                        source_type=source_reference_key[0],
-                        source_id=source_reference_key[1],
+                        source_type=coverage_key[0],
+                        source_id=coverage_key[1],
                         point_ids=sorted(not_referencing),
                     )
                 )
@@ -128,9 +134,12 @@ class TestPointV2ContentValidator:
                 errors.append(
                     self._issue(
                         "COVERAGE_OMITS_REFERENCING_TEST_POINT",
-                        f"coverage for {source_reference_key[0]}:{source_reference_key[1]} omits referencing test points",
-                        source_type=source_reference_key[0],
-                        source_id=source_reference_key[1],
+                        (
+                            f"coverage for {coverage_key[0]}:{coverage_key[1]} "
+                            "omits referencing test points"
+                        ),
+                        source_type=coverage_key[0],
+                        source_id=coverage_key[1],
                         point_ids=sorted(omitted_points),
                     )
                 )
