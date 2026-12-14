@@ -19,7 +19,7 @@ def test_v2_user_prompt_has_only_the_supported_requirement_variable() -> None:
 def test_v2_system_prompt_enforces_source_evidence_and_strict_response_envelope() -> None:
     assert "唯一业务事实来源" in SYSTEM_PROMPT_V2
     assert "source_text" in SYSTEM_PROMPT_V2
-    assert "analysis_warnings" in SYSTEM_PROMPT_V2
+    assert "analysis_warnings" in SYSTEM_PROMPT_V2\n    assert "design_intents" in SYSTEM_PROMPT_V2\n    assert "design_risks" in SYSTEM_PROMPT_V2\n    assert "related_source_ids" in SYSTEM_PROMPT_V2
     assert "顶层必须且只能包含 analysis_result 和 questions" in SYSTEM_PROMPT_V2
     assert "不得输出 Markdown" in SYSTEM_PROMPT_V2
 
