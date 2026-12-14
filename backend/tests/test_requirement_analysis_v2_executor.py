@@ -108,13 +108,18 @@ async def test_v2_result_writer_persists_all_question_metadata() -> None:
     organization_id = uuid4()
     project_id = uuid4()
     task_id = uuid4()
+    analysis_id = uuid4()
+    prompt_version_id = uuid4()
+    prompt_template_id = uuid4()
     analysis = SimpleNamespace(
-        id=uuid4(),
+        id=analysis_id,
         ai_task_id=task_id,
+        prompt_version_id=prompt_version_id,
         organization_id=organization_id,
         project_id=project_id,
         document_version_id=uuid4(),
         status="running",
+        analysis_contract_version=None,
         analysis_schema_version="2.0",
         analysis_result=None,
         analysis_sha256=None,
@@ -122,7 +127,7 @@ async def test_v2_result_writer_persists_all_question_metadata() -> None:
     )
     source_version = SimpleNamespace(extracted_text="玩家每日领取签到奖励。")
     session = SimpleNamespace(
-        scalar=AsyncMock(side_effect=[analysis, source_version]),
+        scalar=AsyncMock(side_effect=[analysis, prompt_template_id, source_version]),
         add=Mock(),
     )
     result = RequirementAnalysisTaskExecutor._parse_completion(
@@ -133,7 +138,19 @@ async def test_v2_result_writer_persists_all_question_metadata() -> None:
 
     await RequirementAnalysisResultWriter().apply(
         session,  # type: ignore[arg-type]
-        SimpleNamespace(id=task_id, organization_id=organization_id),  # type: ignore[arg-type]
+        SimpleNamespace(
+            id=task_id,
+            organization_id=organization_id,
+            business_id=analysis_id,
+            prompt_version_id=prompt_version_id,
+            execution_snapshot={
+                "analysis_id": str(analysis_id),
+                "analysis_contract_version": None,
+                "analysis_schema_version": "2.0",
+                "prompt_version_id": str(prompt_version_id),
+                "prompt_template_id": str(prompt_template_id),
+            },
+        ),  # type: ignore[arg-type]
         outcome="succeeded",
         result=result,
     )
