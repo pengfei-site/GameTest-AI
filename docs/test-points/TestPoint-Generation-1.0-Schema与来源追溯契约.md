@@ -1,6 +1,6 @@
 # TestPoint Generation 1.0 Schema 与来源追溯契约
 
-- 状态：Generation 1.0 数据契约、独立校验器、任务输出 Schema 版本冻结、Executor 与 ResultWriter 分流已实现；API 读回适配和 Prompt 尚未接入
+- 状态：Generation 1.0 数据契约、独立校验器、任务输出 Schema 版本冻结、Executor / ResultWriter 分流、API 读回适配及 Prompt 资产设计已完成；Prompt 尚未注册、System Prompt 尚未纳入任务快照，未启用
 - 版本：1.0
 - 日期：2026-12-14
 - 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
@@ -302,7 +302,7 @@ TestPoint 任务创建时，必须在 `AITask.execution_snapshot` 中冻结输�
 
 持久化前再次检查任务版本、批次标识、上下文哈希、Validator 通过状态、模块引用、测试点 ID 唯一性及 JSONB 可序列化性。未知输出版本、结构不匹配或模块引用错误均拒绝写入；不静默降级为 Legacy。
 
-本阶段没有新增数据库表或迁移。现有 `test_points.current_content`、`test_point_versions.content` 和 `test_point_generation_batches.result_summary` 均为 JSONB，足以保存 Generation 1.0 单点内容和完整批次集合。Legacy 与 Generation 1.0 的 API 读回展示仍需下一阶段核对和适配，因此本阶段完成后仍不得注册或启用 Generation 1.0 Prompt。
+本阶段没有新增数据库表或迁移。现有 `test_points.current_content`、`test_point_versions.content` 和 `test_point_generation_batches.result_summary` 均为 JSONB，足以保存 Generation 1.0 单点内容和完整批次集合。API 读回兼容性已在第 16 节完成核对。因此本阶段完成后仍不得注册或启用 Generation 1.0 Prompt，直到 Prompt 资产注册、System Prompt 快照和真实任务验收完成。
 
 
 ## 16. API 读回兼容性验收（2026-12-14）
@@ -315,3 +315,54 @@ TestPoint 任务创建时，必须在 `AITask.execution_snapshot` 中冻结输�
 - 新增序列化测试覆盖 Generation 1.0 批次集合、单点内容、版本内容，并验证 Legacy 内容仍按原样返回。现有 PostgreSQL API 集成测试继续覆盖 Legacy HTTP 读回及版本编辑流程。
 
 本阶段只验证 API 序列化契约，没有启用 Generation 1.0 Prompt，也没有改变生成 API 的请求结构或业务行为。Prompt 注册与启用仍须等待全链路验收完成。
+
+
+## 17. TestPoint Generation 1.0 Prompt 资产设计（2026-12-14）
+
+已新增正式 Prompt 资产模块：
+
+- `backend/app/test_points/prompt_v1.py`：包含 System Prompt、User Prompt 模板、变量 Schema、输出 Schema 提供函数和版本元数据。
+- `backend/tests/test_test_point_v1_prompt.py`：验证模板变量与 Executor 当前支持变量一致、关键来源语义约束存在、输出 Schema 固定为 Generation 1.0，以及 Prompt 修订版本与 Schema 版本独立。
+ 
+### 17.1 System Prompt 职责
+
+System Prompt 固定以下约束：
+
+1. 仅使用任务冻结的需求分析上下文，不补充未经证实的业务事实。
+2. 只允许引用真实存在的 business_rules、design_intents、design_risks。
+3. 对 `needs_confirmation` 来源保留待确认语义，不得将推断冒充确认事实。
+4. 不得虚构高投入玩家与普通玩家的收益差异、数值或配置。
+5. 测试点只描述验证目标、维度、条件和预期行为，不生成详细测试步骤。
+6. 按功能模块组织，使用固定五类 classification_tags。
+7. 对所有真实来源生成完整、双向一致的 source_coverage。
+8. 严格输出 Generation 1.0 Schema，不添加未声明字段。
+
+### 17.2 User Prompt 变量契约
+
+User Prompt 使用以下六个变量，均由现有 Executor 的 `_render_prompt()` 支持：
+
+| 变量 | 来源 | 类型 |
+|---|---|---|
+| `generation_profile` | 任务快照 | string |
+| `batch_id` | 任务快照 | string |
+| `analysis_id` | 任务快照 | string |
+| `context_sha256` | 任务快照 | string |
+| `options` | 任务快照 | JSON 序列化字符串 |
+| `requirement_context` | 完整 context_snapshot | JSON 序列化字符串 |
+
+`requirement_context` 包含 `analysis_result`、`business_rules`、`resolved_questions` 以及上下文版本、来源文档和哈希等冻结信息。设计意图和设计风险通过 `analysis_result.design_intents`、`analysis_result.design_risks` 读取，不再另造一份平行上下文。
+
+### 17.3 输出契约
+
+`prompt_output_schema_v1()` 直接返回 TestPoint Generation 1.0 Draft 2020-12 JSON Schema。Schema 的 `schema_version` 固定为 `1.0`；Prompt 版本元数据中的 System Prompt / User Prompt 修订号均为 `1`。Prompt 修订号不替代 Schema 版本号。
+
+### 17.4 当前边界与下一步
+
+本阶段只建立 Prompt 资产和自动化契约测试，尚未完成数据库 Prompt 注册或执行接入：
+
+- 现有 `PromptVersion` 仅保存 `template_text`、`variables_schema`、`output_schema`，没有 System Prompt 字段。
+- 当前 TestPoint Executor 的 Generation 1.0 System Prompt 仍是执行代码中的硬编码文本；新增 Prompt 资产模块尚未替换该路径。
+- 当前任务快照冻结了 User Prompt、变量 Schema、输出 Schema 和版本元数据，但尚未冻结独立 System Prompt 正文及其版本/哈希。
+- 因此不能仅凭本次 Prompt 资产文件就注册或启用 Generation 1.0。
+
+下一阶段应先设计最小的 System Prompt 冻结方案，使任务创建时将 System Prompt 正文、修订标识及哈希写入 `AITask.execution_snapshot`，Executor 只读取任务快照执行。随后再补齐注册契约校验、独立 Profile 注册和真实任务端到端验收。本阶段未修改数据库、默认 Profile、现有 Legacy Prompt 或 Worker 执行路径。
