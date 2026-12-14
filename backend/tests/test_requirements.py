@@ -378,11 +378,14 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 analysis_schema_version="1.0",
             )
             assert queued_analysis.status == "queued"
+            assert queued_analysis.analysis_contract_version is None
             assert queued_analysis.analysis_result is None
             assert queued_analysis.ai_task_id == queued_task.id
             assert queued_task.status == "queued"
             assert queued_task.business_id == queued_analysis.id
             assert queued_task.execution_snapshot["document_version_id"] == str(version_id)
+            assert queued_task.execution_snapshot["analysis_contract_version"] is None
+            assert queued_task.execution_snapshot["analysis_schema_version"] == "1.0"
             assert queued_task.execution_snapshot["prompt_version_id"] == str(prompt.id)
             assert "credential_secret_ref" not in queued_task.execution_snapshot
             queued_analysis_id = queued_analysis.id
@@ -601,7 +604,9 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 idempotency_key="analysis-v2-valid-prompt",
                 analysis_schema_version="2.0",
             )
+            assert v2_analysis.analysis_contract_version is None
             assert v2_analysis.analysis_schema_version == "2.0"
+            assert v2_task.execution_snapshot["analysis_contract_version"] is None
             assert v2_task.execution_snapshot["analysis_schema_version"] == "2.0"
             assert v2_task.execution_snapshot["prompt_text"] == USER_PROMPT_TEMPLATE_V2
             assert v2_task.execution_snapshot["system_prompt_version"] == "2"
