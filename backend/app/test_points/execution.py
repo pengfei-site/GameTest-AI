@@ -215,19 +215,31 @@ class TestPointTaskExecutor:
                 "Task prompt text is missing",
                 retryable=False,
             )
+        output_schema_version = self._output_schema_version(execution_snapshot)
         rendered_prompt = self._render_prompt(prompt_text, execution_snapshot)
+        if output_schema_version == "1.0":
+            system_prompt = (
+                "You are a senior game software test analyst. Generate TestPoint "
+                "Generation 1.0 as a JSON object with exactly these top-level fields: "
+                "schema_version, modules, test_points, coverage_summary. Set "
+                "schema_version to 1.0. Each test point must reference a declared module "
+                "and only real business_rule, design_intent, or design_risk IDs from the "
+                "supplied frozen analysis context. Include source_coverage for every "
+                "source in that context, with test_point_ids consistent with "
+                "test_points[].source_references. Use only the defined classification_tags. "
+                "Do not invent source IDs or business facts. Return JSON only."
+            )
+        else:
+            system_prompt = (
+                "You are a senior software test analyst. Generate a Legacy TestPoint "
+                "collection as a JSON object with exactly the top-level fields module "
+                "and points. Each point must include point_id, requirement_id, category, "
+                "title, test_objective, coverage_description, priority, and source_rule. "
+                "Use only requirement_id and source_rule values present in the supplied "
+                "business_rules. Return JSON only; do not include Markdown fences."
+            )
         messages: list[dict[str, object]] = [
-            {
-                "role": "system",
-                "content": (
-                    "You are a senior software test analyst. Generate a TestPointCollection "
-                    "as a JSON object with exactly the top-level fields module and points. "
-                    "Each point must include point_id, requirement_id, category, title, "
-                    "test_objective, coverage_description, priority, and source_rule. "
-                    "Use only requirement_id and source_rule values present in the supplied "
-                    "business_rules. Return JSON only; do not include Markdown fences."
-                ),
-            },
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": rendered_prompt},
         ]
 
@@ -240,10 +252,13 @@ class TestPointTaskExecutor:
                 messages=messages,
             )
 
-        parsed = self._parse_completion(completion)
+        parsed = self._parse_completion(completion, output_schema_version)
         collection = parsed["test_point_collection"]
         context = execution_snapshot["context_snapshot"]
-        validation = self.validator.validate(collection, context)
+        if output_schema_version == "1.0":
+            validation = self.validator_v1.validate(collection, context)
+        else:
+            validation = self.validator.validate(collection, context)
         if validation.get("passed") is not True:
             raise ProviderExecutionError(
                 "TEST_POINT_VALIDATION_FAILED",
