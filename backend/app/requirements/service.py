@@ -471,13 +471,22 @@ class RequirementService:
             "document_version_id": str(version_id),
             "model_config_id": str(model_config_id),
             "prompt_version_id": str(prompt_version_id),
+            "analysis_contract_version": analysis_contract_version,
             "analysis_schema_version": analysis_schema_version,
         }
-        # Preserve hashes written by the pre-contract implementation for
-        # legacy NULL identities; explicit identities are always hash-bound.
-        if analysis_contract_version is not None:
-            request_payload["analysis_contract_version"] = analysis_contract_version
         request_hash = canonical_request_hash(request_payload)
+        legacy_request_hash = (
+            canonical_request_hash(
+                {
+                    "document_version_id": str(version_id),
+                    "model_config_id": str(model_config_id),
+                    "prompt_version_id": str(prompt_version_id),
+                    "analysis_schema_version": analysis_schema_version,
+                }
+            )
+            if analysis_contract_version is None
+            else None
+        )
         endpoint_key = "requirements.analysis.create"
         task_service = AITaskService(self.session)
         existing = await task_service._existing_idempotency(
@@ -486,6 +495,7 @@ class RequirementService:
             endpoint_key=endpoint_key,
             idempotency_key=idempotency_key,
             request_hash=request_hash,
+            legacy_request_hash=legacy_request_hash,
         )
         if existing is not None:
             analysis = await self.session.scalar(
@@ -664,6 +674,7 @@ class RequirementService:
                 prompt_version_id=prompt.id,
                 execution_snapshot=execution_snapshot,
                 task_id=task_id,
+                legacy_request_hash=legacy_request_hash,
             )
         except HTTPException:
             await self.session.rollback()
