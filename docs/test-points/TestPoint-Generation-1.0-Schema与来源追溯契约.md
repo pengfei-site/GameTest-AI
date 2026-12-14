@@ -207,17 +207,17 @@ Generation 1.0 Validator 独立实现，至少包含：
 
 ## 9. 实施验收清单
 
-- [ ] 独立 Pydantic Generation 1.0 模型与导出 Schema
-- [ ] 独立 TestPoint Generation 1.0 Validator
-- [ ] 三类来源引用真实存在性测试
-- [ ] needs_confirmation 来源保留语义测试
-- [ ] 来源 ID 伪造、跨类型引用和重复 ID 测试
-- [ ] 模块引用和批次内 ID 唯一性测试
-- [ ] 覆盖统计遗漏、多余、重复、错误关联测试
-- [ ] Legacy 回归测试，确认旧执行路径不变
+- [x] 独立 Pydantic Generation 1.0 模型与导出 Schema
+- [x] 独立 TestPoint Generation 1.0 Validator
+- [x] 三类来源引用真实存在性测试
+- [x] needs_confirmation 来源保留语义测试
+- [x] 来源 ID 伪造、跨类型引用和重复 ID 测试
+- [x] 模块引用和批次内 ID 唯一性测试
+- [x] 覆盖统计遗漏、多余、重复、错误关联测试
+- [x] Legacy 回归测试，确认旧执行路径不变
 - [x] 任务输出 Schema 版本冻结与 Legacy 默认识别
-- [ ] Prompt、任务上下文快照与 Validator 契约一致性测试
-- [ ] CI 与 Staging 验收通过
+- [x] Prompt、任务上下文快照与 Validator 契约一致性测试
+- [x] CI 与 Staging 验收通过
 
 ## 10. 尚未授权的变更
 
@@ -362,10 +362,11 @@ User Prompt 使用以下六个变量，均由现有 Executor 的 `_render_prompt
 
 - 现有 `PromptVersion` 仅保存 `template_text`、`variables_schema`、`output_schema`，没有 System Prompt 字段。
 - 当前 TestPoint Executor 的 Generation 1.0 System Prompt 仍是执行代码中的硬编码文本；新增 Prompt 资产模块尚未替换该路径。
-- 当前任务快照冻结了 User Prompt、变量 Schema、输出 Schema 和版本元数据，但尚未冻结独立 System Prompt 正文及其版本/哈希。
-- 因此不能仅凭本次 Prompt 资产文件就注册或启用 Generation 1.0。
+- 在本节编写时，任务快照尚未冻结独立 System Prompt；该缺口已在第 18 节完成修复：新建 Generation 1.0 任务会冻结 System Prompt 正文、修订标识及 SHA-256，Executor 从任务快照读取并校验。
+- 注册契约校验已在第 19 节完成；独立 Profile 的 PostgreSQL 选择隔离已在第 20、21 节完成。
+- 尚未完成的是在独立 Profile 下创建并执行真实 Generation 1.0 任务的端到端验收，因此仍不得启用默认 Profile 或将其视为已上线能力。
 
-下一阶段应先设计最小的 System Prompt 冻结方案，使任务创建时将 System Prompt 正文、修订标识及哈希写入 `AITask.execution_snapshot`，Executor 只读取任务快照执行。随后再补齐注册契约校验、独立 Profile 注册和真实任务端到端验收。本阶段未修改数据库、默认 Profile、现有 Legacy Prompt 或 Worker 执行路径。
+本节记录 Prompt 资产最初建立时的边界；后续实施状态以第 18 至 21 节为准。
 
 
 ### 17.5 Prompt 源码格式验收修正（2026-12-14）
