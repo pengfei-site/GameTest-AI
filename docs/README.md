@@ -61,6 +61,7 @@
 
 - [需求分析 Prompt：V1 到 V2 迁移与 Schema 契约](requirements/需求分析Prompt-V1到V2迁移与Schema契约.md)
 - [需求分析 Prompt：V2 文本与变量契约](requirements/需求分析Prompt-V2文本与变量契约.md)
+- [Requirement Analysis 1.0 业务流程与领域规格](requirements/Requirement-Analysis-1.0-业务流程与领域规格.md)：正式业务契约职责、证据与确认状态、版本身份及历史兼容规则。
 
 本目录中的正式规格定义需求分析的输入输出和兼容约束。实现状态应结合 ADR 与实施记录判断。
 
@@ -88,7 +89,7 @@
 - [ADR-019：PR-04 需求分析与澄清并发模型](decisions/ADR-019-PR04需求分析与澄清并发模型.md)
 - [ADR-020：PR-05 AI 平台与异步任务执行边界](decisions/ADR-020-PR05-AI平台与异步任务执行边界.md)
 - [ADR-021：PR-07 TestCase 来源快照与版本契约](decisions/ADR-021-PR07-TestCase来源快照与版本契约.md)
-- [ADR-022：需求分析 Prompt V1 到 V2 契约兼容与启用策略](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)
+- [ADR-022：需求分析 Prompt V1 到 V2 契约兼容与启用策略](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)：补充业务契约身份、Schema 版本隔离、历史数据兼容及 ResultWriter 身份校验决策。
 - [ADR-024：全流程人工复核与产物版本依赖管理](decisions/ADR-024-全流程人工复核与产物版本依赖管理.md)：第一版不建设强制复核流程，采用生成、编辑、保存方式；明确版本留痕、任务输入快照和来源追溯原则（Proposed，待确认）。
 
 当前主线目录仍只有 ADR-018 至 ADR-022。ADR-023 已在 PR #12 的源分支 `feature/adr-023-requirement-analysis-testpoint-compat` 中新增，文件状态标注为“已接受；实现待 PR-06 后续切片完成”；但 PR #12 仍为 Draft / Open / 未合并，因此 ADR-023 尚不是当前主线正式决策。扫描时 PR 分支相对本分支已分叉（ahead 24 / behind 7），后续整合前必须先同步主线变更并重新审查差异，不能直接将 PR 分支文件视为主线文件。
