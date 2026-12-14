@@ -127,7 +127,7 @@ class SourceCoverageV2(StrictModel):
     ]
     coverage_status: CoverageStatus
     test_point_ids: Annotated[list[PointId], Field(max_length=500)]
-    reason: Annotated[str, StringConstraints(max_length=1000)] = ""
+    reason: Annotated[str, StringConstraints(max_length=1000)]
 
     @model_validator(mode="after")
     def validate_coverage_semantics(self) -> SourceCoverageV2:
