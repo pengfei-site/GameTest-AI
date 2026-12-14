@@ -442,7 +442,9 @@ def run(args: argparse.Namespace) -> None:
         payload={
             "code": f"local_requirement_analysis_{suffix}",
             "name": "Local E2E Requirement Analysis",
-            "description": "Temporary prompt created by the local real-provider acceptance script",
+            "description": (
+                "Temporary prompt created by the local real-provider acceptance script"
+            ),
             "business_type": "requirement_analysis",
             "template_text": (
                 "Analyze the following fully specified software requirement. Return JSON only "
@@ -510,9 +512,10 @@ def run(args: argparse.Namespace) -> None:
         "POST", f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions",
         payload={
             "extracted_text": (
-                "The application shall allow a project administrator to invite a member by email. "
-                "The invitation must expire after 72 hours. An expired invitation cannot be accepted "
-                "and the administrator can issue a replacement invitation."
+                "The application shall allow a project administrator to invite a "
+                "member by email. The invitation must expire after 72 hours. "
+                "An expired invitation cannot be accepted, and the administrator "
+                "can issue a replacement invitation."
             ),
             "original_filename": "local-provider-e2e.txt",
             "content_type": "text/plain",
