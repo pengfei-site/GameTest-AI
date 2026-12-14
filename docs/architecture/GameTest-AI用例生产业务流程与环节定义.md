@@ -489,3 +489,16 @@ flowchart TD
 4. 旧版 `positive`、`negative`、`state`、`data` 等 category 值不进入 V2 分类体系，也不作为第二套标签保留。正向/反向场景、状态和数据条件通过 `preconditions`、`input_conditions` 等语义字段表达。
 5. 旧版 `category` 字段不进入新 Schema。历史数据如需迁移，应另行制定显式映射规则；不得将旧值机械映射到新枚举。
 6. 本决策只冻结业务分类原则；JSON Schema、Prompt、Validator、API 和持久化字段的适配属于后续契约与工程实施工作。
+
+## 14. TestPoint V2 来源追溯契约（2026-12-14）
+
+TestPoint V2 的详细字段和校验规则以 [TestPoint V2 Schema 与来源追溯契约](../test-points/TestPoint-V2-Schema与来源追溯契约.md) 为准。本节冻结业务层面的来源追溯原则：
+
+1. 测试点以功能模块为主组织结构，顶层采用平铺的 `modules` 与 `test_points`，通过 `module_id` 关联。
+2. 每个测试点使用 `source_references` 追溯需求分析来源，首批仅允许 `business_rule`、`design_intent`、`design_risk` 三类，分别映射到需求分析 V2 的 `rule_id`、`intent_id`、`risk_id`。
+3. 测试点分类仅使用已冻结的 `classification_tags` 五类枚举，不恢复旧版 category 或第二套场景标签。
+4. `coverage_summary.source_coverage` 必须覆盖本次需求分析快照中的全部三类来源，并与测试点的来源引用双向核对；不得仅依赖模型自报覆盖状态。
+5. 来源 ID 必须由 Validator 对照本次任务冻结的需求分析上下文验证真实性，不得在执行时读取最新上游内容替代任务快照。
+6. `needs_confirmation` 的设计意图或风险允许被引用，但其待确认状态必须保留，不能转化为已确认策划结论。
+7. V1 与 V2 使用独立模型、Schema 和 Validator；本节不代表 V2 Prompt、API 或运行路径已经启用。
+
