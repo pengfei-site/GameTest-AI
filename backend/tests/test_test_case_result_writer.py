@@ -375,7 +375,6 @@ async def test_apply_replays_same_terminal_result_without_overwriting() -> None:
     assert sum(len(call.args[0]) for call in session.add_all.call_args_list) == inserted_count
 
 
-
 @pytest.mark.asyncio
 async def test_router_forwards_test_point_claim_and_result_to_test_point_writer() -> None:
     """Worker 使用的 G5 Router 必须将 TestPoint claim 和终态结果交给 G6 Writer。"""
