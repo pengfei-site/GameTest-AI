@@ -52,7 +52,7 @@ V1 既有行为保持兼容；V2 仅作为显式指定版本的候选执行路�
 | `exception_cases` | string[] | `analysis_result.exception_cases` | object[] | 结构化 |
 | `open_questions` | string[] | `questions` | object[] | 映射至现有独立问题集合 |
 | 不存在 | — | `analysis_result.non_functional_requirements` | object[] | 新增 |
-| 不存在 | — | `analysis_result.analysis_warnings` | object[] | 新增 |
+| 不存在 | — | `analysis_result.analysis_warnings` | object[] | 新增 |\n| 不存在 | — | `analysis_result.design_intents` | object[] | 新增策划设计意图 |\n| 不存在 | — | `analysis_result.design_risks` | object[] | 新增策划设计风险 |
 | 不存在 | — | 顶层 `questions` | object[] | V2 问题对象 |
 
 ## 4. 对象字段迁移表
@@ -152,7 +152,37 @@ V1 字段全部保留；编号格式规范化为至少三位数字。
 
 不得因为某类非功能需求常见，就自动补充性能、安全或兼容性要求。
 
-### 4.8 AnalysisWarning
+### 4.8 DesignIntent
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `intent_id` | string | `DI001` 起，单次分析内唯一 |
+| `description` | string | 非空，描述策划设计意图 |
+| `target_player_segments` | string[] | 目标玩家群体；没有明确依据时返回空数组 |
+| `intended_outcome` | string | 非空，描述希望实现的效果 |
+| `source_text` | string | 必须来自原始需求 |
+| `status` | enum | confirmed / needs_confirmation |
+
+设计意图用于表达需求背后的目标和预期，不是测试点，也不能把分析者的行业经验写成策划意图。
+
+### 4.9 DesignRisk
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `risk_id` | string | `DR001` 起，单次分析内唯一 |
+| `category` | enum | progression_value_gap / player_segment_imbalance / numerical_configuration / experience_deviation / rule_interaction / other |
+| `description` | string | 非空，描述潜在设计偏差 |
+| `trigger_condition` | string | 非空，说明风险触发条件 |
+| `affected_player_segments` | string[] | 受影响玩家群体；无依据时为空数组 |
+| `potential_impact` | string | 非空，描述潜在影响 |
+| `related_intent_ids` | string[] | 只能引用本次分析中存在的 DI 编号 |
+| `related_source_ids` | string[] | 只能引用本次分析中存在的业务规则、前置条件、状态、数值约束、异常或非功能需求编号 |
+| `source_text` | string | 必须来自原始需求，作为风险分析依据 |
+| `status` | enum | confirmed / needs_confirmation |
+
+设计风险是对设计目标、规则、数值配置和玩家体验之间潜在偏差的分析。除非原文明确描述该风险，否则必须标记 `needs_confirmation`。AI 不得在缺少玩家分层、配置或收益数据时虚构群体差异或收益计算。
+
+### 4.10 AnalysisWarning
 
 | 字段 | 类型 | 规则 |
 |---|---|---|
@@ -163,23 +193,23 @@ V1 字段全部保留；编号格式规范化为至少三位数字。
 | `source_text` | string | 相关原文；没有直接原文时为空字符串 |
 | `severity` | enum | high / medium / low |
 
-`questions` 用于向需求责任人提问；`analysis_warnings` 用于标记分析产物的质量风险。二者不可混用。
+`questions` 用于向需求责任人提问；`analysis_warnings` 仅用于标记分析过程或分析产物的质量风险；`design_risks` 用于记录策划设计层面的潜在风险。三者不可混用。
 
 ## 5. 通用数据规则
 
 1. 所有模型禁止额外字段（`extra=forbid`），并启用严格类型校验。
 2. 所有集合字段必须显式出现；没有数据时返回空数组，不省略字段或返回 null。
 3. 同类对象编号在单次分析中唯一。
-4. 所有业务事实对象都必须带非空 source_text。
+4. 所有业务事实对象、设计意图和设计风险都必须带非空 source_text。
 5. 问题和警告的 source_text 可以为空字符串，但不得伪造引用。
 6. confirmed 表示原始需求明确支持；逻辑推导、经验推测、缺少依据的内容只能 needs_confirmation 或形成 question/warning。
-7. `related_rule_ids` 必须指向本次输出中真实存在的业务规则；warning.related_ids 必须指向本次输出中存在的对象。
+7. `related_rule_ids` 必须指向本次输出中真实存在的业务规则；design_risks 的 related_intent_ids / related_source_ids 必须指向本次输出中存在的对象；warning.related_ids 必须指向本次输出中存在的对象。
 8. 数值范围上下界由 Pydantic 校验顺序；JSON Schema 负责描述结构和 operator/value 组合。
 9. 原始需求文本作为证据校验输入，不进入模型输出 JSON。
 
 ## 6. 证据校验
 
-`validate_requirement_analysis_v2_evidence(payload, requirement_text)` 对所有事实对象的 source_text 执行原文包含校验。比较前仅将连续空白折叠为一个空格，以容忍换行和缩进差异；不改写证据内容、不做语义相似度匹配。
+`validate_requirement_analysis_v2_evidence(payload, requirement_text)` 对所有事实对象、设计意图和设计风险的 source_text 执行原文包含校验。比较前仅将连续空白折叠为一个空格，以容忍换行和缩进差异；不改写证据内容、不做语义相似度匹配。
 
 因此：
 - 引用不存在于原始需求中的句子会失败；
@@ -217,7 +247,7 @@ System Prompt、User Prompt、变量 Schema 和启用前置条件见 [需求分�
 - [x] 必需集合字段缺失时失败；空数组合法。
 - [x] 编号格式、集合内唯一性和引用完整性通过测试。
 - [x] range 运算符与范围对象一致，min <= max。
-- [x] confirmed 异常必须有触发条件和预期行为。
+- [x] confirmed 异常必须有触发条件和预期行为。\n- [x] 设计意图、设计风险具有独立编号和严格字段结构。\n- [x] 设计风险只能引用真实存在的设计意图和需求事实来源。\n- [x] 设计意图与设计风险均执行原文证据校验。
 - [x] 原文证据校验拒绝虚构 source_text。
 - [x] 提交的 JSON Schema 与 Pydantic 导出结果一致。
 - [x] 现有 V1 执行、PR-04 API 和数据库行为不受影响。
