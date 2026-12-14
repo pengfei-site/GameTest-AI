@@ -191,7 +191,7 @@ A 与 B～E 可以并行准备；在 G4 完成之前，不得把需求分析 V2 
 
 ### 10.2 已冻结的目标兼容规则
 
-目标契约矩阵及身份约束以 [ADR-022 D07/D08](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) 和本目录的 Requirement Analysis 1.0 业务规格第 10 节为准：
+目标契约矩阵及身份约束以 [ADR-022 D07/D08](../decisions/ADR-022-需求分析业务契约版本治理与历史兼容策略.md) 和本目录的 Requirement Analysis 1.0 业务规格第 10 节为准：
 
 - NULL + Schema 1.0：历史/Legacy 宽松结构。
 - NULL + Schema 2.0：历史 V2 结构。
