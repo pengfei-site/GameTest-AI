@@ -187,6 +187,8 @@ class RequirementAnalysisV2Result(StrictModel):
     numeric_constraints: list[NumericConstraintV2]
     exception_cases: list[ExceptionCaseV2]
     non_functional_requirements: list[NonFunctionalRequirementV2]
+    design_intents: list[DesignIntentV2]
+    design_risks: list[DesignRiskV2]
     analysis_warnings: list[AnalysisWarningV2]
 
 
@@ -207,7 +209,9 @@ class RequirementAnalysisV2Payload(StrictModel):
             [item.exception_id for item in result.exception_cases],
             [item.requirement_id for item in result.non_functional_requirements],
             [item.question_id for item in self.questions],
-            [item.intent_id for item in result.design_intents],\n            [item.risk_id for item in result.design_risks],\n            [item.warning_id for item in result.analysis_warnings],
+            [item.intent_id for item in result.design_intents],
+            [item.risk_id for item in result.design_risks],
+            [item.warning_id for item in result.analysis_warnings],
         ]
         for identifiers in identifier_groups:
             if len(identifiers) != len(set(identifiers)):
@@ -278,6 +282,8 @@ def validate_requirement_analysis_v2_evidence(
         "numeric_constraints",
         "exception_cases",
         "non_functional_requirements",
+        "design_intents",
+        "design_risks",
     ):
         for index, item in enumerate(getattr(result, field_name)):
             evidence_items.append(
