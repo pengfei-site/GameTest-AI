@@ -133,6 +133,35 @@ TestPoint Executor 在模型正文无法解析为 JSON 时，会将以下结构�
 
 自动化测试覆盖 `finish_reason=length`、响应长度和解析位置，并断言异常消息不包含模型正文。部署该改动后，只有新发生的解析失败会带有这些诊断；既有失败任务不会被回填，也不需要重跑真实模型请求。
 
+## TestPoint Generation 1.0 工程定向验收记录
+
+### 2026-12-14：本地 PostgreSQL 定向测试
+
+在本地 `gametest_ai_test` 数据库、`gametest_test` 测试身份下，执行以下完整定向测试集合：
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest `
+    tests/test_test_point_executor.py `
+    tests/test_test_point_v1_validator.py `
+    tests/test_test_point_result_writer.py `
+    tests/test_test_point_api_integration.py `
+    -q -s
+```
+
+结果：**46 passed in 7.85s**。
+
+覆盖范围：
+- Executor：Prompt 模板变量替换、冻结上下文、Provider 响应解析、Generation 1.0 分流及安全 JSON 失败诊断；
+- Generation 1.0 Validator：来源引用、覆盖关系、冻结上下文完整性、重复/相似测试点处理；
+- ResultWriter：批次状态推进、测试点与版本写入、完整集合保存、失败/取消及非法结果拒绝；
+- PostgreSQL HTTP 集成：Readiness、Generation 1.0 生成链路、专属 Worker Runtime、Validator 聚合、结果读回及版本化编辑流程。
+
+本轮使用自动化测试中的 Mock Provider，不调用真实 DeepSeek，不产生真实模型请求费用。该结果证明当前定向工程测试集合通过，不代表真实 Provider 输出质量已验收。
+
+### 真实 Provider 问题状态
+
+2026-12-14 的真实 TestPoint Generation 1.0 请求曾返回 `PROVIDER_INVALID_RESPONSE`（模型正文不是合法 JSON）。后续已加入安全诊断字段（见上文“真实 Provider JSON 响应失败诊断”），但尚未通过新的真实请求取得 `finish_reason` 等现场诊断值。因此，JSON 失败的具体原因仍未确定；在明确原因前，不应仅凭推测修改 Prompt 或模型参数，也不应重复调用真实模型。
+
 ## 安全边界
 
 - API / Worker 只使用 `gametest_e2e` Runtime 身份；迁移只使用 Migrator 并切换到 Owner；Admin / Bootstrap 凭据不得作为应用连接身份。
