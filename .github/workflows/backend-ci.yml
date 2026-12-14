@@ -6,6 +6,7 @@ on:
     branches: [refactor/v2.0.0-architecture]
     paths:
       - "backend/**"
+      - "scripts/local_provider_e2e.py"
       - ".github/workflows/backend-ci.yml"
   pull_request:
     branches: [refactor/v2.0.0-architecture]
@@ -109,22 +110,27 @@ jobs:
         run: |
           uv run python -m py_compile scripts/run_requirement_analysis_g4_sample.py
           uv run python -m scripts.run_requirement_analysis_g4_sample --help
+      - name: Validate local Provider E2E runner entry point
+        run: |
+          uv run python -m py_compile ../scripts/local_provider_e2e.py
+          uv run ruff format --check ../scripts/local_provider_e2e.py
+          uv run ruff check ../scripts/local_provider_e2e.py
       - name: Format and autofix Python sources (branch pushes only)
         if: github.event_name == 'push'
         run: |
-          uv run ruff format app tests
-          uv run ruff check --fix app tests
-          if ! git diff --quiet -- app tests; then
+          uv run ruff format app tests ../scripts/local_provider_e2e.py
+          uv run ruff check --fix app tests ../scripts/local_provider_e2e.py
+          if ! git diff --quiet -- app tests ../scripts/local_provider_e2e.py; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add app tests
+            git add app tests ../scripts/local_provider_e2e.py
             git commit -m "style: format backend Python sources"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
       - name: Ruff format check
-        run: uv run ruff format --check app tests
+        run: uv run ruff format --check app tests ../scripts/local_provider_e2e.py
       - name: Ruff
-        run: uv run ruff check app tests
+        run: uv run ruff check app tests ../scripts/local_provider_e2e.py
       - name: Mypy
         run: uv run mypy app
       - name: Alembic empty database upgrade
