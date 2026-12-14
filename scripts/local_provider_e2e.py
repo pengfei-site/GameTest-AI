@@ -135,8 +135,13 @@ def check_worker_logs(api_key: str, args: argparse.Namespace) -> None:
     ]
     try:
         result = subprocess.run(
-            command, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            check=False, timeout=30,
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=30,
         )
     except (OSError, subprocess.TimeoutExpired):
         raise RuntimeError("Could not read Docker API/Worker container logs") from None
@@ -172,8 +177,13 @@ def database_query(args: argparse.Namespace, sql: str) -> str:
     ]
     try:
         result = subprocess.run(
-            command, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            check=False, timeout=20,
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=20,
         )
     except (OSError, subprocess.TimeoutExpired):
         raise RuntimeError("Could not query the isolated E2E PostgreSQL database") from None
