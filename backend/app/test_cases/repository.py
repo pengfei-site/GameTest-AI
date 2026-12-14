@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -141,6 +141,7 @@ class TestCaseGenerationRepository:
         *,
         test_case_generation_batch: TestCaseGenerationBatch,
         eligible_points: list[Any],
+        snapshot_ids: list[UUID] | None = None,
     ) -> list[TestPointSnapshot]:
         """Insert immutable source snapshots and flush without committing.
 
@@ -151,8 +152,11 @@ class TestCaseGenerationRepository:
         """
         if not eligible_points:
             return []
+        if snapshot_ids is not None and len(snapshot_ids) != len(eligible_points):
+            raise ValueError("snapshot_ids must match eligible_points length")
         snapshots = [
             TestPointSnapshot(
+                id=snapshot_ids[index] if snapshot_ids is not None else uuid4(),
                 organization_id=test_case_generation_batch.organization_id,
                 project_id=test_case_generation_batch.project_id,
                 test_case_generation_batch_id=test_case_generation_batch.id,
@@ -163,7 +167,7 @@ class TestCaseGenerationRepository:
                 content_snapshot=source.content_snapshot,
                 content_sha256=source.content_sha256,
             )
-            for source in eligible_points
+            for index, source in enumerate(eligible_points)
         ]
         self.session.add_all(snapshots)
         await self.session.flush()
