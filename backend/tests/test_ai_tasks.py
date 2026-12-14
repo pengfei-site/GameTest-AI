@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select, update
+from sqlalchemy.exc import DBAPIError
 
 from app.ai_platform.models import (
     AIModelConfig,
@@ -125,6 +126,24 @@ async def test_task_creation_idempotency_and_append_only_event_sequence() -> Non
                 execution_snapshot={"model_code": "test-model", "prompt_version": 1},
             )
             task_id = task.id
+
+        # The database trigger must reject snapshot mutation even when the
+        # statement is issued outside the task service.
+        async with factory() as session:
+            with pytest.raises(DBAPIError):
+                async with session.begin_nested():
+                    await session.execute(
+                        update(AITask)
+                        .where(AITask.id == task_id)
+                        .values(execution_snapshot={"tampered": True})
+                    )
+            persisted_snapshot = await session.scalar(
+                select(AITask.execution_snapshot).where(AITask.id == task_id)
+            )
+            assert persisted_snapshot == {
+                "model_code": "test-model",
+                "prompt_version": 1,
+            }
 
         async with factory() as session:
             repeated = await AITaskService(session).create_task(
