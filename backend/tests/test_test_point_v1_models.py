@@ -172,7 +172,7 @@ def test_duplicate_coverage_sources_are_rejected() -> None:
         TestPointV1Payload.model_validate(payload)
 
 
-def test_v1_fields_are_not_accepted_in_v1_point() -> None:
+def test_legacy_fields_are_not_accepted_in_v1_point() -> None:
     payload = valid_payload()
     point = payload["test_points"][0]  # type: ignore[index]
     point["category"] = "positive"  # type: ignore[index]
