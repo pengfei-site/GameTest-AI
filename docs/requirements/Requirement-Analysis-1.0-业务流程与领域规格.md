@@ -210,7 +210,7 @@ NULL 表示历史记录未标注独立业务契约身份，不代表一个可以
 
 ### 10.5 实施门禁
 
-实施顺序为：可空数据库字段与 ORM（**已完成：迁移 0020_analysis_contract_version，Backend CI 与 PostgreSQL 迁移验收通过**）→ 两个 API/Service 创建路径、快照与执行身份门禁（**代码已接入，待 CI 验收**）→ 专属 Schema / Validator / Prompt → Legacy / V2 / 正式 1.0 隔离测试 → API / OpenAPI / 前端兼容验证。新正式契约的专属 Schema、Validator 和 Prompt 必须先具备完整可测试合同，才能开放该契约创建。
+实施顺序为：可空数据库字段与 ORM（**已完成：迁移 0020_analysis_contract_version，Backend CI 与 PostgreSQL 迁移验收通过**）→ 两个 API/Service 创建路径、快照与执行身份门禁（**代码已接入，Backend CI、Staging Compose Validation、PostgreSQL E2E Role Isolation Drill 与 Shell Script Line Endings 均已通过**）→ 专属 Schema / Validator / Prompt → Legacy / V2 / 正式 1.0 隔离测试 → API / OpenAPI / 前端兼容验证。新正式契约的专属 Schema、Validator 和 Prompt 必须先具备完整可测试合同，才能开放该契约创建。
 
 当前 API 的业务契约字段默认 NULL，既有 Schema 默认值保持 1.0；新正式身份 `requirement-analysis-1.0` + Schema `1.0` 已加入识别矩阵，但因专属 Schema / Validator / Prompt 尚未完成，两个创建路径均 fail closed 并返回 422。Executor 和 ResultWriter 同样拒绝未启用的非空契约。历史 Legacy 1.0、历史 Schema 2.0 与新正式 Requirement Analysis 1.0 必须保持无歧义隔离。
 
@@ -231,13 +231,4 @@ NULL 表示历史记录未标注独立业务契约身份，不代表一个可以
 
 
 
-- [ ] 需求分析只有一个业务任务和一个统一分析产物。
-- [ ] 策划设计分析明确属于需求分析内部视角。
-- [ ] 六项内部分析职责及其输入/输出边界明确。
-- [ ] 能区分需求事实、项目背景、策划意图、分析推断和设计风险。
-- [ ] 能描述高投入与普通玩家等群体的配置/收益对比，但缺少证据时明确拒绝臆造。
-- [ ] 设计风险包含具体触发场景、影响、证据和待策划评估事项。
-- [ ] 策划保留最终设计决定权，决定保留设计时风险仍可追溯。
-- [ ] 人工修订后保存即持久化，不增加独立确认或审批步骤。
-- [ ] 测试点分析能够消费统一结果并保留来源及确认状态。
-- [ ] 历史 Legacy 1.0、历史 2.0 与新正式 1.0 的兼容识别方案明确。
+
