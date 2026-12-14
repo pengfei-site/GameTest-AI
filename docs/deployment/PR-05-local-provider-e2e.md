@@ -90,6 +90,27 @@ python scripts/local_provider_e2e.py
 
 脚本只打印资源 ID、状态和验收结论，不打印密钥或 Provider 原始响应。真实模型调用会产生费用；每次运行预算为两次模型请求。
 
+## 4.1 复用既有需求分析，只验收 TestPoint Generation 1.0
+
+如果 RequirementAnalysis 已经成功，但完整脚本在 TestPoint 阶段之前中断，不要重新运行完整脚本：完整脚本会再次创建组织、项目并提交新的需求分析模型请求。应使用单阶段续跑脚本：
+
+```powershell
+python scripts/local_test_point_provider_e2e.py
+```
+
+脚本默认指向本轮隔离 E2E 记录；也可以通过 `--organization-id`、`--project-id`、`--analysis-id` 和 `--template-id` 显式指定其他已存在记录。它使用 `.env.local-e2e` 中的 E2E 登录身份和 DeepSeek Key，不初始化或创建用户、组织、项目、Provider、Model、需求文档或 RequirementAnalysis。
+
+提交真实请求前，脚本会只读核验：
+1. RequirementAnalysis 及其 AITask 均成功，分析仍为当前版本，Schema 为 1.0，来源数组存在且包含业务规则；
+2. 原模型配置仍启用，Provider 状态为 active；
+3. 现有独立 Prompt 的模板正文、变量 Schema、输出 Schema 与当前正式代码资产完全一致，且 PromptVersion 为 1；
+4. 当前 Analysis 尚无 TestPoint Generation Batch；
+5. API 登录、需求分析哈希和 Generation Readiness 均通过。
+
+核验通过后，脚本只启用该组织的 `test-point-generation-1` Profile，创建一个批次并提交**一次**真实模型请求。它继续检查 Worker 终态、Attempt / Outbox / Idempotency、任务快照、TaskEvent、批次集合、单点内容、详情及版本历史 API 读回，并检查 API / Worker 日志没有泄漏 DeepSeek Key。若 Prompt 契约不一致、已有批次或任一前置条件不满足，脚本会停止，不提交模型请求。脚本不会修改 Legacy `default` Profile，也不会重新执行需求分析。
+
+真实模型请求会产生费用。单阶段脚本预算为一次请求；不要在同一 Analysis 上重复运行。若运行中断，先检查是否已经创建批次或任务，再决定后续处理，不要直接重跑。
+
 ## 5. 停止 E2E API / Worker
 
 只停止 API / Worker，保留 PostgreSQL、Dev / E2E 数据库和 named volume：
