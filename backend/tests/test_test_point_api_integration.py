@@ -76,7 +76,11 @@ from app.test_points.assets import TestPointAssetService as _TestPointAssetServi
 from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExecutor
 from app.test_points.models import (
     TestPoint as _TestPoint,
+)
+from app.test_points.models import (
     TestPointGenerationBatch as _TestPointGenerationBatch,
+)
+from app.test_points.models import (
     TestPointVersion as _TestPointVersion,
 )
 from app.test_points.prompt_v1 import (
@@ -138,9 +142,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 "module_id": "MOD001",
                 "title": "Submit a valid refund request",
                 "objective": "Verify that a valid refund request is accepted.",
-                "source_references": [
-                    {"source_type": "business_rule", "source_id": "R001"}
-                ],
+                "source_references": [{"source_type": "business_rule", "source_id": "R001"}],
                 "classification_tags": ["functional"],
                 "test_dimensions": ["Refund submission acceptance"],
                 "preconditions": [],
@@ -1572,7 +1574,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     ).hexdigest()
                     assert generated_version.content_sha256 == expected_version_hash
 
-
                     # Exercise the complete Generation 1.0 HTTP -> Outbox -> Worker ->
                     # Executor -> Validator -> ResultWriter -> API readback path.
                     prompt_response = await client.post(
@@ -1598,10 +1599,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert gen1_prompt_version["version_no"] == 1
 
                     enabled_prompt = await client.patch(
-                        (
-                            f"/api/v1/organizations/{organization_id}/prompts/"
-                            f"{gen1_template['id']}"
-                        ),
+                        (f"/api/v1/organizations/{organization_id}/prompts/{gen1_template['id']}"),
                         headers=headers,
                         json={"is_enabled": True},
                     )
@@ -1629,9 +1627,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     gen1_task_uuid = UUID(gen1_accepted_data["task_id"])
 
                     async with factory() as gen1_snapshot_session:
-                        gen1_task_snapshot = await gen1_snapshot_session.get(
-                            AITask, gen1_task_uuid
-                        )
+                        gen1_task_snapshot = await gen1_snapshot_session.get(AITask, gen1_task_uuid)
                         gen1_batch_snapshot = await gen1_snapshot_session.get(
                             _TestPointGenerationBatch, gen1_batch_uuid
                         )
@@ -1644,9 +1640,10 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert snapshot["prompt_version_id"] == gen1_prompt_version["id"]
                         assert snapshot["system_prompt_text"] == SYSTEM_PROMPT_V1
                         assert snapshot["system_prompt_version"] == "1"
-                        assert snapshot["system_prompt_sha256"] == hashlib.sha256(
-                            SYSTEM_PROMPT_V1.encode("utf-8")
-                        ).hexdigest()
+                        assert (
+                            snapshot["system_prompt_sha256"]
+                            == hashlib.sha256(SYSTEM_PROMPT_V1.encode("utf-8")).hexdigest()
+                        )
                         assert (
                             snapshot["context_snapshot"]["analysis_result"]["business_rules"][0][
                                 "rule_id"
@@ -1723,9 +1720,10 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert len(gen1_points) == 1
                         gen1_point = gen1_points[0]
                         assert gen1_point.point_key == "TP-0001"
-                        assert gen1_point.current_content == provider_generation_1_collection[
-                            "test_points"
-                        ][0]
+                        assert (
+                            gen1_point.current_content
+                            == provider_generation_1_collection["test_points"][0]
+                        )
                         assert "module" not in gen1_point.current_content
                         gen1_version = await gen1_result_session.scalar(
                             select(_TestPointVersion).where(
@@ -1750,7 +1748,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     )
                     assert gen1_batch_readback.status_code == 200
                     assert (
-                        gen1_batch_readback.json()["data"]["result_summary"]["test_point_collection"]
+                        gen1_batch_readback.json()["data"]["result_summary"][
+                            "test_point_collection"
+                        ]
                         == provider_generation_1_collection
                     )
                     gen1_points_readback = await client.get(
@@ -1762,16 +1762,18 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     )
                     assert gen1_points_readback.status_code == 200
                     gen1_point_readback = gen1_points_readback.json()["data"][0]
-                    assert gen1_point_readback["content"] == provider_generation_1_collection[
-                        "test_points"
-                    ][0]
+                    assert (
+                        gen1_point_readback["content"]
+                        == provider_generation_1_collection["test_points"][0]
+                    )
                     gen1_detail_readback = await client.get(
                         f"/api/v1/projects/{project_id}/test-points/{gen1_point_readback['id']}",
                         headers=headers,
                     )
                     assert gen1_detail_readback.status_code == 200
-                    assert gen1_detail_readback.json()["data"]["content"] == (
-                        provider_generation_1_collection["test_points"][0]
+                    assert (
+                        gen1_detail_readback.json()["data"]["content"]
+                        == (provider_generation_1_collection["test_points"][0])
                     )
                     gen1_versions_readback = await client.get(
                         (
@@ -1781,8 +1783,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         headers=headers,
                     )
                     assert gen1_versions_readback.status_code == 200
-                    assert gen1_versions_readback.json()["data"][0]["content"] == (
-                        provider_generation_1_collection["test_points"][0]
+                    assert (
+                        gen1_versions_readback.json()["data"][0]["content"]
+                        == (provider_generation_1_collection["test_points"][0])
                     )
 
                     gen1_provider_request = provider_requests[-1]["body"]
