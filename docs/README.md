@@ -15,7 +15,7 @@
 | 第一次了解项目 | [整体架构重建方案](overview/GameTest-AI%20V2.0%20整体架构重建方案.md) → [实际建设总计划与交付管理规范](overview/V2.0%20实际建设总计划与交付管理规范.md) |
 | 了解完整用例生产业务流程 | [用例生产业务流程与环节定义](architecture/GameTest-AI用例生产业务流程与环节定义.md) → [项目策略配置体系与 Prompt 注入架构](architecture/项目策略配置体系与Prompt注入架构.md) → [项目策略字段契约 v1.0](architecture/项目策略字段契约-v1.md) |
 | 了解项目策略与 Prompt 组装 | [项目策略配置体系与 Prompt 注入架构](architecture/项目策略配置体系与Prompt注入架构.md) → [项目策略字段契约 v1.0](architecture/项目策略字段契约-v1.md) |
-| 了解业务需求分析能力 | [V1 到 V2 迁移与 Schema 契约](requirements/需求分析-版本迁移与Schema契约.md) → [V2 文本与变量契约](requirements/需求分析-Prompt文本与变量契约.md) → [ADR-022](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) |
+| 了解业务需求分析能力 | [V1 到 V2 迁移与 Schema 契约](requirements/需求分析-版本迁移与Schema契约.md) → [V2 文本与变量契约](requirements/需求分析-Prompt文本与变量契约.md) → [ADR-022](decisions/ADR-022-需求分析业务契约版本治理与历史兼容策略.md) |
 | 了解系统技术设计 | [领域模型与 PostgreSQL 数据库设计](architecture/V2.0%20领域模型与%20PostgreSQL%20数据库设计.md) → [字段级数据字典](architecture/V2.0%20字段级数据字典冻结.md) → [核心 API 契约与关键业务时序](architecture/api/V2.0%20核心%20API%20契约与关键业务时序设计.md) → [OpenAPI 契约](architecture/api/openapi-v2.yaml) |
 | 了解某项技术决策 | 先阅读对应 [ADR 决策记录](decisions/)，再阅读它引用的设计文档与实施记录 |
 | 了解第一版编辑保存、版本留痕与任务快照策略 | [ADR-024：第一版产物编辑、版本留痕与任务输入快照策略](decisions/ADR-024-全流程人工复核与产物版本依赖管理.md) → [用例生产业务流程与环节定义](architecture/GameTest-AI用例生产业务流程与环节定义.md) |
@@ -89,7 +89,7 @@
 - [ADR-019：PR-04 需求分析与澄清并发模型](decisions/ADR-019-PR04需求分析与澄清并发模型.md)
 - [ADR-020：PR-05 AI 平台与异步任务执行边界](decisions/ADR-020-PR05-AI平台与异步任务执行边界.md)
 - [ADR-021：PR-07 TestCase 来源快照与版本契约](decisions/ADR-021-PR07-TestCase来源快照与版本契约.md)
-- [ADR-022：需求分析 Prompt V1 到 V2 契约兼容与启用策略](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)：补充业务契约身份、Schema 版本隔离、历史数据兼容及 ResultWriter 身份校验决策。
+- [ADR-022：需求分析 Prompt V1 到 V2 契约兼容与启用策略](decisions/ADR-022-需求分析业务契约版本治理与历史兼容策略.md)：补充业务契约身份、Schema 版本隔离、历史数据兼容及 ResultWriter 身份校验决策。
 - [ADR-024：全流程人工复核与产物版本依赖管理](decisions/ADR-024-全流程人工复核与产物版本依赖管理.md)：第一版不建设强制复核流程，采用生成、编辑、保存方式；明确版本留痕、任务输入快照和来源追溯原则（Proposed，待确认）。
 
 当前主线目录仍只有 ADR-018 至 ADR-022。ADR-023 已在 PR #12 的源分支 `feature/adr-023-requirement-analysis-testpoint-compat` 中新增，文件状态标注为“已接受；实现待 PR-06 后续切片完成”；但 PR #12 仍为 Draft / Open / 未合并，因此 ADR-023 尚不是当前主线正式决策。扫描时 PR 分支相对本分支已分叉（ahead 24 / behind 7），后续整合前必须先同步主线变更并重新审查差异，不能直接将 PR 分支文件视为主线文件。
