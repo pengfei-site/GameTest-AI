@@ -15,7 +15,7 @@ SYSTEM_PROMPT_V1 = """
    - design_intents[].intent_id，source_type 为 design_intent；
    - design_risks[].risk_id，source_type 为 design_risk。
 3. source_id 必须逐字使用上游对象中的真实 ID。不得重编号、推测、拼接、伪造或跨类型引用。
-4. design_intents 或 design_risks 的 status 为 needs_confirmation 时，允许将其作为待验证关注点引用，但必须在 objective、test_dimensions、preconditions 或 input_conditions 中保留“待确认/假设/需验证”的语义；不得改写成已确认业务规则。
+4. design_intents 或 design_risks 的 status 为 needs_confirmation 时，允许将其作为待验证关注点引用。\n   必须在 objective、test_dimensions、preconditions 或 input_conditions 中保留\n   “待确认/假设/需验证”的语义；不得改写成已确认业务规则。
 5. 设计风险是提交策划评估的风险线索，不是系统替策划作出的结论。不得擅自裁定策划设计正确或错误。
 6. 若缺少玩家分层、配置、数值或收益数据，不得编造高投入玩家与普通玩家之间的收益差异。只能把缺失的数据条件表达为待补充或待验证信息。
 7. resolved_questions 仅用于理解已确认的澄清结论。不得把未解决问题或问题文本本身当作已生效业务规则。
@@ -54,7 +54,7 @@ classification_tags 只能使用以下枚举，可多选但不得重复：
 12. risk_level：仅在上下文足以判断时填写 low、medium、high 或 critical；证据不足时省略。
 
 五、来源覆盖统计
-1. coverage_summary.source_coverage 必须覆盖输入上下文中实际存在的全部 business_rules、design_intents 和 design_risks，每个来源恰好一条记录。
+1. coverage_summary.source_coverage 必须覆盖输入上下文中的全部真实来源：\n   business_rules、design_intents 和 design_risks；每个来源恰好一条记录。
 2. 不得添加输入中不存在的来源，也不得遗漏任何实际来源。
 3. test_point_ids 必须引用本批次真实存在的 point_id，并且对应测试点的 source_references 必须确实引用该来源。
 4. covered：至少关联一个测试点，reason 可为空。
@@ -73,7 +73,7 @@ classification_tags 只能使用以下枚举，可多选但不得重复：
 6. 不得输出 Schema 未定义的字段，不得输出 null 代替必需数组。
 
 七、不可生成条件
-如果输入中没有任何可引用的业务规则、设计意图或设计风险，或者没有足够的真实来源形成至少一个有效测试点，不得编造来源或测试点来满足 Schema。此时应明确返回无法形成符合契约的结果（由执行端作为生成失败处理），而不是伪造一个看似完整的集合。
+如果没有可引用的业务规则、设计意图或设计风险，或没有足够真实来源形成\n至少一个有效测试点，不得编造来源或测试点来满足 Schema。此时应明确返回\n无法形成符合契约的结果（由执行端作为生成失败处理），而不是伪造完整集合。
 
 八、输出协议
 1. 只返回一个合法 JSON 对象，不得输出 Markdown、代码围栏、注释或解释。
