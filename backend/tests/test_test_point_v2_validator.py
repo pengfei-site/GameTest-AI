@@ -171,7 +171,8 @@ def test_coverage_cannot_list_test_point_that_does_not_reference_source() -> Non
 
 def test_coverage_cannot_reference_unknown_test_point() -> None:
     payload = valid_payload()
-    payload["coverage_summary"]["source_coverage"][0]["test_point_ids"] = ["TP999"]  # type: ignore[index]
+    coverage = payload["coverage_summary"]["source_coverage"][0]  # type: ignore[index]
+    coverage["test_point_ids"] = ["TP999"]
     report = validate(payload)
     assert "UNKNOWN_COVERAGE_TEST_POINT" in error_codes(report)
 
