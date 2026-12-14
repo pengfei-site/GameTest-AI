@@ -219,3 +219,16 @@ V2 Validator 独立实现，至少包含：
 ## 10. 尚未授权的变更
 
 本契约本身不授权数据库迁移、API 契约修改、Worker 编排修改或 V2 Prompt 启用。完成独立模型和 Validator 后，应先审查现有任务上下文快照及 ResultWriter 的接入方式，再决定是否需要更大范围的工程变更。
+
+## 11. 工程实施状态（2026-12-14）
+
+已提交到 `refactor/v2.0.0-architecture`：
+
+- `backend/app/test_points/models_v2.py`：独立 Pydantic V2 模型与 Draft 2020-12 Schema 生成函数。
+- `backend/app/test_points/schemas/test-point-v2.schema.json`：独立静态 JSON Schema。
+- `backend/app/test_points/validator_v2.py`：独立 V2 Validator，使用传入的冻结 `analysis_result` 快照验证三类来源，并核对来源覆盖记录与测试点引用的双向关系。
+- `backend/tests/test_test_point_v2_models.py`、`backend/tests/test_test_point_v2_validator.py`：模型与 Validator 测试。
+
+Validator 当前支持两种上下文包装：直接传入 `analysis_result` 对象，或传入包含 `analysis_result` 字段的快照对象。三个来源数组均必须存在；数组可以为空。Validator 不访问数据库，也不查询最新分析记录。
+
+本次实现仍未接入现有任务执行链路、Prompt 注册、API 或数据库。V1 Validator 未修改。CI 已由 GitHub Actions 启动，当前状态以对应提交的 Actions 结果为准；在 CI 全部完成前，不将本阶段标记为验收通过。
