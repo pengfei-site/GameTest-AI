@@ -163,9 +163,7 @@ class RequirementAnalysisTaskExecutor:
             )
         analysis_schema_version = execution_snapshot.get("analysis_schema_version", "1.0")
         analysis_contract_version = execution_snapshot.get("analysis_contract_version")
-        if analysis_contract_version is not None and not isinstance(
-            analysis_contract_version, str
-        ):
+        if analysis_contract_version is not None and not isinstance(analysis_contract_version, str):
             raise ProviderExecutionError(
                 "AI_EXECUTION_SNAPSHOT_INVALID",
                 "Analysis contract version is invalid",
