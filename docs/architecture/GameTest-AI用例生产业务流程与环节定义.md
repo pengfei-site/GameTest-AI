@@ -8,6 +8,7 @@
   - [项目策略字段契约 v1.0](项目策略字段契约-v1.md)
   - [需求分析 Prompt：V1 到 V2 迁移与 Schema 契约](../requirements/需求分析Prompt-V1到V2迁移与Schema契约.md)
   - [需求分析 Prompt：V2 文本与变量契约](../requirements/需求分析Prompt-V2文本与变量契约.md)
+  - [Requirement Analysis 1.0 业务流程与领域规格](../requirements/Requirement-Analysis-1.0-业务流程与领域规格.md)
 - 重要声明：本文定义目标业务流程和职责边界，不代表所有环节已经在当前代码中实现，也不授权直接修改数据库、API、Worker 或启用 Prompt。
 
 ## 1. 文档目标与设计原则
@@ -52,15 +53,13 @@
 ```mermaid
 flowchart TD
     A[项目初始化与项目策略] --> B[需求导入与需求分析]
-    B --> C[策划设计分析]
-    B --> D[测试点分析]
-    C --> D
-    D --> E[测试用例生成]
-    E --> F[测试用例检查与整理]
-    F --> G[用例交付与测试执行]
-    G --> H[测试反馈与资产沉淀]
-    H -.-> A
-    H -.-> B
+    B --> C[测试点分析]
+    C --> D[测试用例生成]
+    D --> E[测试用例检查与整理]
+    E --> F[用例交付与测试执行]
+    F --> G[测试反馈与资产沉淀]
+    G -.-> A
+    G -.-> B
 ```
 
 说明：

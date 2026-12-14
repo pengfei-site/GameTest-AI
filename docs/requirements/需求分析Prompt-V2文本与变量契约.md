@@ -1,3 +1,5 @@
+> **版本治理补充（2026-12-14）**：本文是既有 Prompt V2 候选资产说明，不是新正式 Requirement Analysis 1.0 的最终 Prompt 规格。新 1.0 的业务职责、分析边界和证据规则以 [Requirement Analysis 1.0 业务流程与领域规格](./Requirement-Analysis-1.0-业务流程与领域规格.md) 为准。后续应基于该业务规格重新整理正式 Prompt 1.0；不得仅将本文标题、Prompt 版本号或 Schema 版本号替换为 1.0，也不得在本轮文档治理中注册、启用或调用真实模型。
+
 # 需求分析 Prompt V2 正式文本与变量契约
 
 - Prompt 版本：2
