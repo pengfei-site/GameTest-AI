@@ -1,6 +1,6 @@
 # TestPoint Generation 1.0 Schema 与来源追溯契约
 
-- 状态：Generation 1.0 数据契约、独立校验器、任务输出 Schema 版本冻结、Executor / ResultWriter 分流、API 读回适配及 Prompt 资产设计已完成；Prompt 尚未注册、System Prompt 尚未纳入任务快照，未启用
+- 状态：Generation 1.0 数据契约、独立校验器、Executor / ResultWriter 分流、API 读回适配、Prompt 资产与注册契约、System Prompt 任务快照冻结及 Profile 隔离 PostgreSQL 验收已完成；Prompt 尚未在真实环境注册或启用，真实任务端到端验收尚未完成
 - 版本：1.0
 - 日期：2026-12-14
 - 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
@@ -448,3 +448,35 @@ Generation 1.0 Prompt 即使通过注册契约校验，首次创建的 PromptTem
 - 本次没有修改 Profile 查询规则、默认 Profile、数据库 Schema 或迁移。
 - 任务快照验证的是创建时配置被复制并持久化；不代表数据库对 `execution_snapshot` JSONB 建立了不可变触发器。
 - 本测试验证 Profile 的选择隔离和任务快照冻结，不代表 Generation 1.0 Prompt 已在生产注册或启用。
+
+
+## 21. Profile 隔离验收修正与 CI 结果（2026-12-14）
+
+第 20 节 PostgreSQL 集成测试已完成修正并通过 CI。测试直接执行真实数据库 Profile 选择逻辑，验证 Legacy 默认 Profile 与 Generation 1.0 独立 Profile 的隔离，以及任务创建时 Prompt 配置快照的冻结行为。
+
+### 21.1 测试修正说明
+
+首次 Backend CI 失败并非 Profile 查询逻辑错误，而是测试代码尝试更新已有 PromptVersion 的 `template_text`。数据库将 PromptVersion 作为不可变版本保护，因此该 UPDATE 被拒绝。
+
+已修正测试：不再修改已存在的 PromptVersion；改为断言已选版本正文保持不变，再追加 `version_no=3` 的新版本。PromptTemplate 可以被禁用，但 PromptVersion 通过新增版本演进。该修正遵守既有不可变版本约束，没有放宽数据库保护规则，也没有修改生产 Profile 选择逻辑。
+
+### 21.2 最终验收结果
+
+针对修正提交 `c3a8932a1d7ab30f14059ec26fbb49389c9f16d6`，GitHub Actions 以下工作流均已完成且结果为 success：
+
+| 工作流 | Run ID | 结果 |
+|---|---:|---|
+| Backend CI | `49263106374` | success |
+| Shell Script Line Endings | `49263106386` | success |
+| Staging Compose Validation | `49263106397` | success |
+
+### 21.3 验收结论与边界
+
+- 默认 `default` Profile 仍选择 Legacy Prompt。
+- 显式指定 `test-point-generation-1` 时选择独立 Generation 1.0 Profile；组织级配置优先于全局配置。
+- 同一组织级 Prompt Template 存在多个版本时选择最高 `version_no`。
+- 任务创建后禁用模板并追加新 PromptVersion，不会改变已创建任务快照中的 Prompt 正文、版本、输出 Schema 和 System Prompt 内容。
+- 不存在的 Profile 返回 `TEST_POINT_PROMPT_NOT_CONFIGURED`，且失败创建不产生额外业务记录。
+- 测试只在 CI PostgreSQL 测试数据库中构造配置；没有在真实环境注册或启用 Generation 1.0 Prompt，没有修改默认 Profile，也没有改变 Worker 执行行为。
+
+**本阶段结论：Profile 隔离及真实数据库选择逻辑验收通过。** 下一阶段可以进入独立 Profile 下的真实任务端到端验收，但在该验收完成前仍不得启用默认 Profile 或将 Generation 1.0 视为已上线能力。
