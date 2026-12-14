@@ -1652,6 +1652,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         )
                         assert gen1_batch_snapshot.status == "queued"
 
+                    gen1_outbox = None
                     for _ in range(5):
                         await dispatcher.dispatch_once(batch_size=1, task_id=gen1_task_uuid)
                         async with factory() as dispatch_check_session:
@@ -1788,8 +1789,11 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         == (provider_generation_1_collection["test_points"][0])
                     )
 
-                    gen1_provider_request = provider_requests[-1]["body"]
-                    gen1_messages = gen1_provider_request["messages"]
+                    gen1_provider_body = provider_requests[-1]["body"]
+                    assert isinstance(gen1_provider_body, dict)
+                    gen1_messages = gen1_provider_body.get("messages")
+                    assert isinstance(gen1_messages, list) and gen1_messages
+                    assert isinstance(gen1_messages[0], dict)
                     assert gen1_messages[0]["role"] == "system"
                     assert gen1_messages[0]["content"] == SYSTEM_PROMPT_V1
 
