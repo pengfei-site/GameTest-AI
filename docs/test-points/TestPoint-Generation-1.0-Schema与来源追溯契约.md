@@ -544,3 +544,21 @@ python scripts/local_provider_e2e.py
 ### 23.3 当前验收状态
 
 脚本与运行手册已更新，但尚未在用户本地隔离 E2E 环境执行。因此真实 DeepSeek Generation 1.0 任务结果仍为**待验收**；不得把脚本实现或 CI 通过等同于真实 Provider 成功。执行后应补录分支 / HEAD、Requirement Analysis Task ID、TestPoint Batch ID、TestPoint Task ID、终态、生成数量、来源覆盖、API 读回、快照哈希及日志脱敏结论。
+### 23.4 脚本静态检查与 CI
+
+已将 `scripts/local_provider_e2e.py` 纳入 Backend CI 的触发路径和 Python 检查范围：
+
+- `py_compile` 检查脚本语法。
+- Ruff format / Ruff 检查脚本格式与静态问题。
+- 脚本所需的正式 Prompt 资产通过 Backend 虚拟环境加载，不复制或维护第二份 Prompt / Schema。
+- CI 自动格式化后生成提交 `abf8eb2e24776455ea6f9bde98ee74a9f64965d8`。
+
+对应提交 `b43302e5dacec03932b36eb983df83fa344205e8` 的检查结果：
+
+| 工作流 | Run ID | 结果 |
+|---|---:|---|
+| Backend CI | `49268977851` | success |
+| Shell Script Line Endings | `49268977853` | success |
+| PostgreSQL 16.16 E2E Role Isolation Drill | `49268977864` | success |
+
+这些结果证明本地验收脚本通过语法、格式和静态检查，不代表脚本已连接本地 E2E 环境或已产生真实 DeepSeek 任务结果。
