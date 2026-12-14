@@ -1,6 +1,6 @@
 # TestPoint Generation 1.0 Schema 与来源追溯契约
 
-- 状态：Generation 1.0 数据契约、独立校验器与任务输出 Schema 版本冻结已实现；新 Executor、ResultWriter 和 Prompt 尚未接入
+- 状态：Generation 1.0 数据契约、独立校验器、任务输出 Schema 版本冻结与 Executor 分流已实现；ResultWriter、API 和 Prompt 尚未接入
 - 版本：1.0
 - 日期：2026-12-14
 - 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
@@ -275,3 +275,18 @@ TestPoint 任务创建时，必须在 `AITask.execution_snapshot` 中冻结输�
 - 历史任务若存在无法识别的显式版本声明，应作为不支持的任务契约处理，不得自动转换或猜测。
 
 本阶段仅完成任务创建时的版本冻结与版本解析测试。当前 Executor 和 ResultWriter 仍按 Legacy 结构运行；Generation 1.0 Prompt 尚未注册或启用。下一阶段再依据该冻结标识接入 Executor 分流。
+
+
+## 14. Executor 按冻结输出版本分流（2026-12-14）
+
+`TestPointTaskExecutor` 已按任务快照中的 `output_schema_version` 选择执行契约：
+
+- `legacy`：保留既有 Legacy system prompt、`module` / `points` 响应解析和 Legacy Validator。
+- `1.0`：使用 Generation 1.0 system prompt，解析 `schema_version`、`modules`、`test_points`、`coverage_summary)，并调用 `TestPointV1ContentValidator`。
+- 未知版本：以不可重试的 `AI_EXECUTION_SNAPSHOT_INVALID` 拒绝执行。
+
+对于早于显式版本冻结变更创建的任务，Executor 仅从该任务自身冻结的 `prompt_output_schema` 解析版本；没有版本声明时按 Legacy 处理，明确声明 Generation 1.0 时按 1.0 处理。缺少冻结 Schema 或声明不受支持时拒绝执行，不读取当前 Prompt 配置。
+
+两条路径均使用 `execution_snapshot.context_snapshot` 作为唯一验证上下文，不重新查询 RequirementAnalysis。Executor 仍将模型产物放在结果的 `test_point_collection` 字段中，以保持结果信封结构稳定；该字段在 Generation 1.0 路径中承载 Generation 1.0 payload。
+
+**当前边界：** Generation 1.0 ResultWriter 尚未接入。现有 `TestPointTaskResultWriter` 仍只识别 Legacy `module` / `points`。因此，即使 Executor 已具备 Generation 1.0 生成与校验能力，也不能注册或启用 Generation 1.0 Prompt；必须先完成 ResultWriter 的版本分流和持久化测试。API 与历史 Legacy 结果兼容也需在后续阶段验证。
