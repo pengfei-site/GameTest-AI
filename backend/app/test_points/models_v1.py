@@ -38,7 +38,7 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
-class TestPointModuleV2(StrictModel):
+class TestPointModuleV1(StrictModel):
     module_id: ModuleId
     module_name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
@@ -166,7 +166,7 @@ class CoverageSummaryV1(StrictModel):
 
 class TestPointV1Payload(StrictModel):
     schema_version: Literal["1.0"]
-    modules: Annotated[list[TestPointModuleV2], Field(min_length=1, max_length=50)]
+    modules: Annotated[list[TestPointModuleV1], Field(min_length=1, max_length=50)]
     test_points: Annotated[list[TestPointV1], Field(min_length=1, max_length=500)]
     coverage_summary: CoverageSummaryV1
 
