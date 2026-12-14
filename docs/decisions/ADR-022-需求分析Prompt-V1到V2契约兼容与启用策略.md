@@ -153,7 +153,7 @@ V2 Question 至少包含以下契约字段：`question_id`、`question_text`、`
 
 - 两个创建 DTO 增加可选 `analysis_contract_version`，默认 NULL；原有 `analysis_schema_version="1.0"` 默认值未改变。
 - 直接创建路径将契约身份写入 RequirementAnalysis；异步任务路径同时写入 RequirementAnalysis 与 AITask.execution_snapshot。
-- 新任务快照冻结契约身份和 Schema 身份。NULL Legacy 请求保留既有幂等哈希输入形状，以兼容有效期内的旧幂等记录；显式非空身份会被纳入哈希区分。
+- 新任务快照冻结契约身份和 Schema 身份。幂等哈希显式包含业务契约身份（包括 NULL）；为兼容有效期内的旧幂等记录，NULL 请求同时接受旧版哈希进行重放，新记录统一保存新版哈希。
 - Executor 在 Provider 调用前校验契约身份；ResultWriter 校验 Analysis / AITask / snapshot / PromptVersion / PromptTemplate 关联一致性。
 - 新正式身份 `requirement-analysis-1.0` + Schema `1.0` 已进入识别矩阵，但创建与执行仍 fail closed，返回明确错误，直至专属 Schema、Validator 和 Prompt 完成。
 - API Analysis 响应包含 `analysis_contract_version`；历史 NULL 数据与既有快照不回填、不改写。
