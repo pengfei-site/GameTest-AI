@@ -59,6 +59,7 @@ class QuestionInput(BaseModel):
 
 class AnalysisCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    analysis_contract_version: str | None = Field(default=None, min_length=1, max_length=80)
     analysis_schema_version: str = Field(default="1.0", min_length=1, max_length=40)
     analysis_result: dict[str, object]
     questions: list[QuestionInput] = Field(default_factory=list)
@@ -68,6 +69,7 @@ class AnalysisTaskCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     model_config_id: UUID
     prompt_version_id: UUID
+    analysis_contract_version: str | None = Field(default=None, min_length=1, max_length=80)
     analysis_schema_version: str = Field(default="1.0", min_length=1, max_length=40)
 
 
@@ -141,6 +143,7 @@ def _analysis(item: RequirementAnalysis) -> dict[str, object]:
         "revision_no": item.revision_no,
         "is_current": item.is_current,
         "status": item.status,
+        "analysis_contract_version": item.analysis_contract_version,
         "analysis_schema_version": item.analysis_schema_version,
         "analysis_result": item.analysis_result,
         "analysis_sha256": item.analysis_sha256,
@@ -354,6 +357,7 @@ async def create_analysis(
         principal.user.id,
         analysis_result=payload.analysis_result,
         questions=[q.model_dump(exclude_none=True) for q in payload.questions],
+        analysis_contract_version=payload.analysis_contract_version,
         analysis_schema_version=payload.analysis_schema_version,
     )
     return {"data": _analysis(item), "meta": _meta(request)}
@@ -383,6 +387,7 @@ async def create_analysis_task(
         model_config_id=payload.model_config_id,
         prompt_version_id=payload.prompt_version_id,
         idempotency_key=idempotency_key,
+        analysis_contract_version=payload.analysis_contract_version,
         analysis_schema_version=payload.analysis_schema_version,
     )
     return {
