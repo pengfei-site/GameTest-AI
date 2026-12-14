@@ -59,7 +59,7 @@ def test_generation_1_0_prompt_contract_rejects_invalid_template_expression() ->
     contract = _valid_contract()
     contract["template_text"] = USER_PROMPT_TEMPLATE_V1 + "\n{{broken"
     with pytest.raises(HTTPException) as error:
-        validate_test_point_prompt_contract(**contract)
+        _validate(contract)
     assert error.value.status_code == 422
 
 
