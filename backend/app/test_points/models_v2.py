@@ -186,7 +186,68 @@ class TestPointV2Payload(StrictModel):
 
 
 def test_point_v2_json_schema() -> dict[str, object]:
-    """Return the Draft 2020-12 JSON Schema for the TestPoint V2 payload."""
+    """Return the Draft 2020-12 contract, including conditional source/coverage rules."""
     schema = TestPointV2Payload.model_json_schema()
     schema["$schema"] = JSON_SCHEMA_DRAFT
+    definitions = schema["$defs"]
+
+    source_prefix_conditions = [
+        ("business_rule", r"^R[0-9]{3,}$"),
+        ("design_intent", r"^DI[0-9]{3,}$"),
+        ("design_risk", r"^DR[0-9]{3,}$"),
+    ]
+    for definition_name in ("SourceReferenceV2", "SourceCoverageV2"):
+        definition = definitions[definition_name]
+        definition["allOf"] = [
+            {
+                "if": {
+                    "properties": {"source_type": {"const": source_type}},
+                    "required": ["source_type"],
+                },
+                "then": {"properties": {"source_id": {"pattern": pattern}}},
+            }
+            for source_type, pattern in source_prefix_conditions
+        ]
+
+    coverage_schema = definitions["SourceCoverageV2"]
+    coverage_schema["allOf"].extend(
+        [
+            {
+                "if": {
+                    "properties": {
+                        "coverage_status": {"enum": ["covered", "partially_covered"]}
+                    },
+                    "required": ["coverage_status"],
+                },
+                "then": {"properties": {"test_point_ids": {"minItems": 1}}},
+            },
+            {
+                "if": {
+                    "properties": {
+                        "coverage_status": {"enum": ["not_covered", "not_applicable"]}
+                    },
+                    "required": ["coverage_status"],
+                },
+                "then": {
+                    "properties": {
+                        "test_point_ids": {"maxItems": 0},
+                        "reason": {"minLength": 1},
+                    }
+                },
+            },
+            {
+                "if": {
+                    "properties": {"coverage_status": {"const": "partially_covered"}},
+                    "required": ["coverage_status"],
+                },
+                "then": {"properties": {"reason": {"minLength": 1}}},
+            },
+        ]
+    )
+
+    point_schema = definitions["TestPointV2"]
+    point_schema["properties"]["classification_tags"]["uniqueItems"] = True
+    point_schema["properties"]["source_references"]["uniqueItems"] = True
+    coverage_schema["properties"]["test_point_ids"]["uniqueItems"] = True
+    definitions["CoverageSummaryV2"]["properties"]["source_coverage"]["uniqueItems"] = True
     return schema
