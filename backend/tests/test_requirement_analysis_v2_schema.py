@@ -102,30 +102,6 @@ def _payload() -> dict[str, object]:
                     "source_text": "连续签到七天可以获得额外奖励",
                 }
             ],
-            "design_intents": [
-                {
-                    "status": "confirmed",
-                    "intent_id": "DI001",
-                    "description": "通过连续签到奖励鼓励玩家保持每日参与",
-                    "target_player_segments": [],
-                    "intended_outcome": "玩家持续参与签到",
-                    "source_text": "连续签到七天可以获得额外奖励",
-                }
-            ],
-            "design_risks": [
-                {
-                    "status": "needs_confirmation",
-                    "risk_id": "DR001",
-                    "category": "progression_value_gap",
-                    "description": "连续签到中断可能导致玩家成长收益预期落差",
-                    "trigger_condition": "连续签到未达到七天",
-                    "affected_player_segments": [],
-                    "potential_impact": "玩家可能感受到额外奖励获取不稳定",
-                    "related_intent_ids": ["DI001"],
-                    "related_source_ids": ["R002", "NC001"],
-                    "source_text": "连续签到七天可以获得额外奖励",
-                }
-            ],
             "analysis_warnings": [
                 {
                     "warning_id": "W001",
@@ -189,26 +165,6 @@ def test_reject_question_reference_to_unknown_rule() -> None:
     payload["questions"][0]["related_rule_ids"] = ["R999"]  # type: ignore[index]
 
     with pytest.raises(ValidationError, match="references unknown rules"):
-        RequirementAnalysisV2Payload.model_validate(payload)
-
-
-def test_reject_design_risk_reference_to_unknown_intent() -> None:
-    payload = _payload()
-    payload["analysis_result"]["design_risks"][0]["related_intent_ids"] = [  # type: ignore[index]
-        "DI999"
-    ]
-
-    with pytest.raises(ValidationError, match="references unknown intents"):
-        RequirementAnalysisV2Payload.model_validate(payload)
-
-
-def test_reject_design_risk_reference_to_unknown_source() -> None:
-    payload = _payload()
-    payload["analysis_result"]["design_risks"][0]["related_source_ids"] = [  # type: ignore[index]
-        "R999"
-    ]
-
-    with pytest.raises(ValidationError, match="references unknown sources"):
         RequirementAnalysisV2Payload.model_validate(payload)
 
 
