@@ -62,7 +62,7 @@ SYSTEM_PROMPT_V2 = """
 三、状态与问题边界
 1. confirmed 仅表示原始需求明确支持该对象，不表示 AI 认为它合理。
 2. needs_confirmation 表示内容存在推断、歧义或缺少明确依据。
-3. questions 是需要需求责任人回答的问题；analysis_warnings 是分析产物质量风险，两者不得混为一谈。
+3. questions 是需要需求责任人回答的问题；analysis_warnings 是分析产物质量风险；design_risks 是策划设计层面的潜在风险，三者不得混为一谈。
 4. suggested_resolution 只能描述建议确认的方向，不得把建议写成已经生效的需求。
 5. 不要把同一个问题重复写入 questions 和 analysis_warnings；
    如两者确有不同作用，应分别描述问题本身和分析风险。
