@@ -190,7 +190,6 @@ def check_database_consistency(
     print("[验收] AITask / Attempt / Outbox / IdempotencyRecord 数据一致")
 
 
-
 def check_test_point_task_snapshot(
     args: argparse.Namespace,
     *,
@@ -309,13 +308,13 @@ asyncio.run(main())
     print("[验收] 本地 E2E 测试身份已就绪")
 
 
-
 def load_test_point_prompt_assets() -> dict[str, Any]:
     """Load the canonical Generation 1.0 prompt assets from the backend venv."""
     python = ROOT / "backend" / ".venv" / "Scripts" / "python.exe"
     if not python.is_file():
         raise RuntimeError("Missing backend/.venv/Scripts/python.exe for prompt asset loading")
     source = """
+import hashlib
 import json
 from app.test_points.prompt_v1 import (
     PROMPT_VARIABLES_SCHEMA_V1,
@@ -324,7 +323,6 @@ from app.test_points.prompt_v1 import (
     USER_PROMPT_TEMPLATE_V1,
     prompt_output_schema_v1,
 )
-import hashlib
 print(json.dumps({
     "template_text": USER_PROMPT_TEMPLATE_V1,
     "variables_schema": PROMPT_VARIABLES_SCHEMA_V1,
@@ -343,7 +341,9 @@ print(json.dumps({
             timeout=30,
         )
     except (OSError, subprocess.TimeoutExpired):
-        raise RuntimeError("Could not load canonical TestPoint Generation 1.0 prompt assets") from None
+        raise RuntimeError(
+            "Could not load canonical TestPoint Generation 1.0 prompt assets"
+        ) from None
     if result.returncode != 0:
         raise RuntimeError("Could not load canonical TestPoint Generation 1.0 prompt assets")
     try:
@@ -697,7 +697,10 @@ def run(args: argparse.Namespace) -> None:
 
     generated_points = data(api.request(
         "GET",
-        f"/api/v1/projects/{project_id}/test-point-generation-batches/{generation_batch_id}/test-points",
+        (
+            f"/api/v1/projects/{project_id}/test-point-generation-batches/"
+            f"{generation_batch_id}/test-points"
+        ),
     ))
     expected_points = collection["test_points"]
     if len(generated_points) != len(expected_points):
