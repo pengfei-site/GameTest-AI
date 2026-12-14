@@ -206,3 +206,24 @@ def test_output_schema_version_rejects_unknown_explicit_version() -> None:
         _output_schema_version(schema)
     assert exc_info.value.status_code == 422
     assert exc_info.value.detail["code"] == "TEST_POINT_OUTPUT_SCHEMA_UNSUPPORTED"
+
+
+def test_system_prompt_snapshot_freezes_generation_1_asset_and_hash() -> None:
+    import hashlib
+
+    from app.test_points.prompt_v1 import SYSTEM_PROMPT_V1, SYSTEM_PROMPT_VERSION_V1
+    from app.test_points.service import _system_prompt_snapshot
+
+    snapshot = _system_prompt_snapshot("1.0")
+
+    assert snapshot["system_prompt_text"] == SYSTEM_PROMPT_V1
+    assert snapshot["system_prompt_version"] == SYSTEM_PROMPT_VERSION_V1
+    assert snapshot["system_prompt_sha256"] == hashlib.sha256(
+        SYSTEM_PROMPT_V1.encode("utf-8")
+    ).hexdigest()
+
+
+def test_system_prompt_snapshot_does_not_change_legacy_contract() -> None:
+    from app.test_points.service import _system_prompt_snapshot
+
+    assert _system_prompt_snapshot("legacy") == {}
