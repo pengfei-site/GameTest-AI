@@ -40,8 +40,12 @@ class StrictModel(BaseModel):
 
 class TestPointModuleV2(StrictModel):
     module_id: ModuleId
-    module_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-    description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    module_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
+    description: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+    ]
 
 
 class SourceReferenceV2(StrictModel):
@@ -70,25 +74,35 @@ class TestPointV2(StrictModel):
     point_id: PointId
     module_id: ModuleId
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-    objective: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    objective: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
+    ]
     source_references: Annotated[list[SourceReferenceV2], Field(min_length=1, max_length=20)]
     classification_tags: Annotated[
         list[ClassificationTag],
         Field(min_length=1, max_length=5),
     ]
     test_dimensions: Annotated[
-        list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]],
+        list[
+            Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+        ],
         Field(min_length=1, max_length=20),
     ]
     preconditions: Annotated[
-        list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]],
+        list[
+            Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+        ],
         Field(max_length=20),
     ]
     input_conditions: Annotated[
-        list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]],
+        list[
+            Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+        ],
         Field(max_length=20),
     ]
-    expected_behavior: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    expected_behavior: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+    ]
     priority: Priority
     risk_level: RiskLevel | None = None
 
