@@ -63,6 +63,7 @@ def snapshot() -> dict[str, object]:
     }
     return {
         "business_type": "test_point_generation",
+        "output_schema_version": "legacy",
         "provider_config_id": str(uuid4()),
         "provider_adapter_key": "openai_compatible",
         "provider_base_url": "https://provider.example/v1",
@@ -225,3 +226,117 @@ async def test_execute_rejects_wrong_business_type(
 
     assert exc_info.value.code == "AI_EXECUTION_SNAPSHOT_INVALID"
     assert exc_info.value.retryable is False
+
+
+
+def _generation_1_payload() -> dict[str, object]:
+    return {
+        "schema_version": "1.0",
+        "modules": [
+            {
+                "module_id": "MOD001",
+                "module_name": "Daily reward",
+                "description": "Daily reward claim behavior",
+            }
+        ],
+        "test_points": [
+            {
+                "point_id": "TP001",
+                "module_id": "MOD001",
+                "title": "Claim daily reward once",
+                "objective": "Verify a player can claim one daily reward per day",
+                "source_references": [
+                    {"source_type": "business_rule", "source_id": "R001"}
+                ],
+                "classification_tags": ["functional"],
+                "test_dimensions": ["Daily claim limit"],
+                "preconditions": ["The player has not claimed today's reward"],
+                "input_conditions": ["The player submits a claim during the current day"],
+                "expected_behavior": "The reward is granted and the claim is recorded",
+                "priority": "P1",
+            }
+        ],
+        "coverage_summary": {
+            "source_coverage": [
+                {
+                    "source_type": "business_rule",
+                    "source_id": "R001",
+                    "coverage_status": "covered",
+                    "test_point_ids": ["TP001"],
+                    "reason": "",
+                }
+            ]
+        },
+    }
+
+
+def test_output_schema_version_uses_frozen_snapshot_value(
+    snapshot: dict[str, object],
+) -> None:
+    assert TestPointTaskExecutor._output_schema_version(snapshot) == "legacy"
+    snapshot["output_schema_version"] = "1.0"
+    assert TestPointTaskExecutor._output_schema_version(snapshot) == "1.0"
+
+
+def test_output_schema_version_resolves_older_snapshot_from_frozen_schema() -> None:
+    snapshot = {
+        "prompt_output_schema": {
+            "type": "object",
+            "properties": {"schema_version": {"const": "1.0"}},
+        }
+    }
+    assert TestPointTaskExecutor._output_schema_version(snapshot) == "1.0"
+
+
+def test_output_schema_version_rejects_unknown_frozen_version() -> None:
+    snapshot = {"output_schema_version": "2.0"}
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        TestPointTaskExecutor._output_schema_version(snapshot)
+    assert exc_info.value.code == "AI_EXECUTION_SNAPSHOT_INVALID"
+
+
+def test_parse_completion_accepts_generation_1_0_payload() -> None:
+    parsed = TestPointTaskExecutor._parse_completion(
+        _completion(_generation_1_payload()),
+        "1.0",
+    )
+    assert parsed["test_point_collection"] == _generation_1_payload()
+
+
+@pytest.mark.asyncio
+async def test_execute_dispatches_generation_1_0_validator(
+    monkeypatch: pytest.MonkeyPatch,
+    snapshot: dict[str, object],
+) -> None:
+    from app.test_points import execution
+
+    context = snapshot["context_snapshot"]
+    assert isinstance(context, dict)
+    context["analysis_result"] = {
+        "business_rules": [
+            {
+                "rule_id": "R001",
+                "rule_text": "A player can claim a daily reward once per day.",
+            }
+        ],
+        "design_intents": [],
+        "design_risks": [],
+    }
+    snapshot["output_schema_version"] = "1.0"
+    _CompletionService.completion = _completion(_generation_1_payload())
+    monkeypatch.setattr(execution, "AIModelExecutionService", _CompletionService)
+    executor = TestPointTaskExecutor(
+        cast(async_sessionmaker[AsyncSession], _SessionFactory()),
+        cast(SecretStore, object()),
+    )
+
+    result = await executor.execute(
+        organization_id=uuid4(),
+        execution_snapshot=snapshot,
+    )
+
+    assert result["test_point_collection"] == _generation_1_payload()
+    validation = result["validation"]
+    assert isinstance(validation, dict)
+    assert validation["validator_name"] == "test_point_content_v1"
+    assert validation["passed"] is True
