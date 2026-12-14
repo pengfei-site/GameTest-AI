@@ -136,7 +136,9 @@ class TestPointTaskResultWriter:
                 normalized.append((point_key, content))
         elif output_schema_version == "1.0":
             if collection.get("schema_version") != "1.0":
-                raise RuntimeError("TestPoint collection schema_version does not match task snapshot")
+                raise RuntimeError(
+                    "TestPoint collection schema_version does not match task snapshot"
+                )
             modules = collection.get("modules")
             raw_points = collection.get("test_points")
             if not isinstance(modules, list) or not modules:
@@ -152,7 +154,9 @@ class TestPointTaskResultWriter:
                 if not isinstance(module_id, str) or not module_id.strip():
                     raise RuntimeError("TestPoint Generation 1.0 module_id is invalid")
                 if module_id in module_ids:
-                    raise RuntimeError("TestPoint Generation 1.0 contains duplicate module identifiers")
+                    raise RuntimeError(
+                        "TestPoint Generation 1.0 contains duplicate module identifiers"
+                    )
                 module_ids.add(module_id)
             for index, raw_point in enumerate(raw_points, start=1):
                 if not isinstance(raw_point, dict):
@@ -217,9 +221,7 @@ class TestPointTaskResultWriter:
         now = datetime.now(UTC)
         if outcome in {"succeeded", "partial"}:
             output_schema_version = self._output_schema_version(task)
-            points, summary = self._successful_payload(
-                batch, task, result, output_schema_version
-            )
+            points, summary = self._successful_payload(batch, task, result, output_schema_version)
             for point_key, content in points:
                 point_id = uuid4()
                 version_id = uuid4()

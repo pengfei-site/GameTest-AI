@@ -247,9 +247,7 @@ async def test_apply_rejects_overlong_point_id_before_inserting() -> None:
 def _generation_1_0_collection() -> dict[str, object]:
     return {
         "schema_version": "1.0",
-        "modules": [
-            {"module_id": "MOD001", "module_name": "Refund", "description": "Refund flow"}
-        ],
+        "modules": [{"module_id": "MOD001", "module_name": "Refund", "description": "Refund flow"}],
         "test_points": [
             {
                 "point_id": "TP001",
