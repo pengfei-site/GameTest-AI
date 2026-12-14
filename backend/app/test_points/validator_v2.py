@@ -243,9 +243,7 @@ class TestPointV2ContentValidator:
                     + scores["input_conditions"] * 0.20
                 )
                 raw_scores = {
-                    field: self._similarity(
-                        point_a[field], point_b[field], remove_numbers=False
-                    )
+                    field: self._similarity(point_a[field], point_b[field], remove_numbers=False)
                     for field in ("title", "objective", "test_dimensions", "input_conditions")
                 }
                 raw_score = (
@@ -287,9 +285,7 @@ class TestPointV2ContentValidator:
         return re.sub(r"[\W_]+", "", normalized)
 
     @classmethod
-    def _similarity(
-        cls, text_a: str, text_b: str, *, remove_numbers: bool = True
-    ) -> float:
+    def _similarity(cls, text_a: str, text_b: str, *, remove_numbers: bool = True) -> float:
         normalized_a = cls._normalize_text(text_a, remove_numbers=remove_numbers)
         normalized_b = cls._normalize_text(text_b, remove_numbers=remove_numbers)
         if not normalized_a or not normalized_b:

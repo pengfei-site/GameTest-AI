@@ -8,7 +8,9 @@ from app.test_points.validator_v2 import TestPointV2ContentValidator
 def requirement_context() -> dict[str, object]:
     return {
         "analysis_result": {
-            "business_rules": [{"rule_id": "R001", "rule_text": "收益按配置计算", "status": "confirmed"}],
+            "business_rules": [
+                {"rule_id": "R001", "rule_text": "收益按配置计算", "status": "confirmed"}
+            ],
             "design_intents": [
                 {
                     "intent_id": "DI001",
