@@ -159,6 +159,7 @@ def test_parse_completion_reports_safe_json_failure_diagnostics() -> None:
     message = str(exc_info.value)
     assert exc_info.value.code == "PROVIDER_INVALID_RESPONSE"
     assert exc_info.value.retryable is False
+    assert "diagnostic_stage=model_content_invalid_json" in message
     assert "finish_reason=length" in message
     assert f"response_chars={len(private_content)}" in message
     assert f"json_error_pos={len(private_content)}" in message
