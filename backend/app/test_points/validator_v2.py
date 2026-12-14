@@ -113,7 +113,10 @@ class TestPointV2ContentValidator:
                 errors.append(
                     self._issue(
                         "COVERAGE_REFERENCE_MISMATCH",
-                        f"coverage for {key[0]}:{key[1]} lists test points that do not reference it",
+                        (
+                            f"coverage for {key[0]}:{key[1]} lists test points "
+                            "that do not reference it"
+                        ),
                         source_type=key[0],
                         source_id=key[1],
                         point_ids=sorted(not_referencing),
@@ -188,11 +191,16 @@ class TestPointV2ContentValidator:
                     )
                     continue
                 source_id = raw_item.get(id_field)
-                if not self._non_empty_string(source_id) or not pattern.fullmatch(source_id.strip()):
+                if not self._non_empty_string(source_id) or not pattern.fullmatch(
+                    source_id.strip()
+                ):
                     errors.append(
                         self._issue(
                             "REQUIREMENT_CONTEXT_INVALID",
-                            f"analysis_result.{field_name}[{index}].{id_field} has an invalid value",
+                            (
+                                f"analysis_result.{field_name}[{index}].{id_field} "
+                                "has an invalid value"
+                            ),
                             field=field_name,
                             index=index,
                         )
@@ -251,7 +259,10 @@ class TestPointV2ContentValidator:
                     warnings.append(
                         self._issue(
                             "POSSIBLE_DUPLICATE",
-                            f"{point_ids[0]} and {point_ids[1]} may be duplicates (similarity {score:.2f})",
+                            (
+                                f"{point_ids[0]} and {point_ids[1]} may be duplicates "
+                                f"(similarity {score:.2f})"
+                            ),
                             point_ids=point_ids,
                             similarity=round(score, 2),
                         )
