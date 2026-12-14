@@ -140,7 +140,10 @@ class TestPointTaskExecutor:
         )
 
     @staticmethod
-    def _parse_completion(completion: ProviderCompletion) -> dict[str, object]:
+    def _parse_completion(
+        completion: ProviderCompletion,
+        output_schema_version: str = "legacy",
+    ) -> dict[str, object]:
         try:
             payload = json.loads(completion.content)
         except (json.JSONDecodeError, TypeError):
@@ -153,11 +156,28 @@ class TestPointTaskExecutor:
             raise ProviderResponseError(
                 "AI model response must contain a TestPointCollection object"
             )
-        if not isinstance(collection.get("module"), str) or not isinstance(
-            collection.get("points"), list
-        ):
-            raise ProviderResponseError(
-                "AI model response does not match the TestPointCollection contract"
+        if output_schema_version == "legacy":
+            if not isinstance(collection.get("module"), str) or not isinstance(
+                collection.get("points"), list
+            ):
+                raise ProviderResponseError(
+                    "AI model response does not match the Legacy TestPoint contract"
+                )
+        elif output_schema_version == "1.0":
+            if (
+                collection.get("schema_version") != "1.0"
+                or not isinstance(collection.get("modules"), list)
+                or not isinstance(collection.get("test_points"), list)
+                or not isinstance(collection.get("coverage_summary"), dict)
+            ):
+                raise ProviderResponseError(
+                    "AI model response does not match TestPoint Generation 1.0"
+                )
+        else:
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Unsupported TestPoint output schema version",
+                retryable=False,
             )
         return {
             "test_point_collection": collection,
