@@ -163,3 +163,46 @@ async def test_v2_result_writer_persists_all_question_metadata() -> None:
     assert persisted_question.related_rule_ids == []
     assert persisted_question.impact == "medium"
     assert persisted_question.suggested_resolution == "确认签到日的时区和重置时间。"
+
+
+@pytest.mark.asyncio
+async def test_result_writer_rejects_contract_identity_mismatch_before_write() -> None:
+    organization_id = uuid4()
+    analysis_id = uuid4()
+    task_id = uuid4()
+    analysis = SimpleNamespace(
+        id=analysis_id,
+        ai_task_id=task_id,
+        organization_id=organization_id,
+        project_id=uuid4(),
+        document_version_id=uuid4(),
+        status="running",
+        analysis_contract_version=None,
+        analysis_schema_version="1.0",
+        prompt_version_id=uuid4(),
+        analysis_result=None,
+        analysis_sha256=None,
+        finished_at=None,
+    )
+    session = SimpleNamespace(scalar=AsyncMock(return_value=analysis), add=Mock())
+    task = SimpleNamespace(
+        id=task_id,
+        organization_id=organization_id,
+        business_id=analysis_id,
+        prompt_version_id=analysis.prompt_version_id,
+        execution_snapshot={
+            "analysis_id": str(analysis_id),
+            "analysis_contract_version": "unexpected-contract",
+            "analysis_schema_version": "1.0",
+            "prompt_version_id": str(analysis.prompt_version_id),
+            "prompt_template_id": str(uuid4()),
+        },
+    )
+
+    with pytest.raises(RuntimeError, match="contract identity"):
+        await RequirementAnalysisResultWriter().apply(
+            session,  # type: ignore[arg-type]
+            task,  # type: ignore[arg-type]
+            outcome="failed",
+            result=None,
+        )
