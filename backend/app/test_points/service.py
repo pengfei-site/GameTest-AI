@@ -38,6 +38,31 @@ def _sha256(value: object) -> str:
     return hashlib.sha256(_canonical_json(value).encode("utf-8")).hexdigest()
 
 
+def _output_schema_version(output_schema: dict[str, object]) -> str:
+    """Resolve the output contract from the frozen JSON Schema declaration.
+
+    Schemas without an explicit schema_version property are Legacy TestPoint
+    contracts. An explicit but unsupported declaration must never be guessed.
+    """
+    properties = output_schema.get("properties")
+    if not isinstance(properties, dict) or "schema_version" not in properties:
+        return "legacy"
+
+    version_field = properties["schema_version"]
+    if not isinstance(version_field, dict):
+        raise ValueError("Prompt output_schema has an invalid schema_version declaration")
+
+    version = version_field.get("const")
+    if version is None:
+        enum_values = version_field.get("enum")
+        if isinstance(enum_values, list) and len(enum_values) == 1:
+            version = enum_values[0]
+
+    if version != "1.0":
+        raise ValueError("Prompt output_schema declares an unsupported TestPoint schema version")
+    return "1.0"
+
+
 class TestPointGenerationService:
     """Builds immutable effective context and atomically creates a gated generation batch."""
 
@@ -442,6 +467,7 @@ class TestPointGenerationService:
             "prompt_text": prompt.template_text,
             "prompt_variables_schema": dict(prompt.variables_schema or {}),
             "prompt_output_schema": dict(prompt.output_schema or {}),
+            "output_schema_version": _output_schema_version(dict(prompt.output_schema or {})),
         }
         task = AITask(
             id=task_id,
