@@ -108,6 +108,36 @@ BEGIN
       RAISE EXCEPTION 'Effective Runtime privilege mismatch on public.%',r.table_name;
     END IF;
   END LOOP;
+  IF has_table_privilege('gametest_e2e','public.ai_tasks','UPDATE') THEN
+    RAISE EXCEPTION 'Runtime must not have table-level UPDATE on ai_tasks';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_attribute a
+    WHERE a.attrelid='public.ai_tasks'::regclass
+      AND a.attnum>0 AND NOT a.attisdropped
+      AND has_column_privilege('gametest_e2e','public.ai_tasks',a.attname,'UPDATE')
+      AND a.attname NOT IN ('status','progress_current','progress_total','cancel_requested_at','error_code','error_message','started_at','finished_at')
+  ) THEN
+    RAISE EXCEPTION 'Runtime has unexpected column UPDATE privilege on ai_tasks';
+  END IF;
+  IF EXISTS (
+    SELECT allowed.column_name
+    FROM unnest(ARRAY['status','progress_current','progress_total','cancel_requested_at','error_code','error_message','started_at','finished_at']) AS allowed(column_name)
+    WHERE NOT has_column_privilege('gametest_e2e','public.ai_tasks',allowed.column_name,'UPDATE')
+  ) THEN
+    RAISE EXCEPTION 'Runtime is missing an allowed ai_tasks column UPDATE privilege';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger t
+    JOIN pg_class c ON c.oid=t.tgrelid
+    JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname='ai_tasks'
+      AND t.tgname='trg_ai_tasks_execution_snapshot_immutable'
+      AND NOT t.tgisinternal AND t.tgenabled='O'
+  ) THEN
+    RAISE EXCEPTION 'AITask execution_snapshot immutability trigger is missing or disabled';
+  END IF;
+
   IF expected_count<>33 THEN
     RAISE EXCEPTION 'Expected 33 ORM tables, found %',expected_count;
   END IF;
