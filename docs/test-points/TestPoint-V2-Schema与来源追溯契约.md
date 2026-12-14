@@ -1,6 +1,6 @@
 # TestPoint V2 Schema 与来源追溯契约
 
-- 状态：契约设计稿（待工程实现与 CI 验收）
+- 状态：V2 契约与独立校验器已实现；Worker 现有 TestPoint 结果路由修复已提交，待 CI 验收
 - 版本：2.0
 - 日期：2026-12-14
 - 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
@@ -232,3 +232,15 @@ V2 Validator 独立实现，至少包含：
 Validator 当前支持两种上下文包装：直接传入 `analysis_result` 对象，或传入包含 `analysis_result` 字段的快照对象。三个来源数组均必须存在；数组可以为空。Validator 不访问数据库，也不查询最新分析记录。
 
 本次实现仍未接入现有任务执行链路、Prompt 注册、API 或数据库。V1 Validator 未修改。CI 已由 GitHub Actions 启动，当前状态以对应提交的 Actions 结果为准；在 CI 全部完成前，不将本阶段标记为验收通过。
+
+
+## 12. Worker TestPoint 结果路由修复（2026-12-14）
+
+本阶段核对发现：Worker 进程实际注入的是 `TestCaseTaskResultWriterRouter`（位于 `backend/app/test_cases/result_writer.py`）。该 Router 的 `on_claim()` 已将 `test_point_generation` 交给 `TestPointTaskResultWriter`，但 `apply()` 缺少对应分支，导致 TestPoint 任务结束时不会调用其业务结果持久化器。
+
+已修复：
+- 在 `TestCaseTaskResultWriterRouter.apply()` 中增加 `test_point_generation` 分支，转发到既有 `TestPointTaskResultWriter.apply()`。
+- 保留 `requirement_analysis` 和 `test_case_generation` 的原有分支及处理方式。
+- 在 `backend/tests/test_test_case_result_writer.py` 增加 Router 转发测试，验证 TestPoint 的 `on_claim` 与 `apply` 均被路由到 G6 Writer。
+
+本次修复仅恢复现有 V1 TestPoint 结果持久化路由，不代表 V2 Executor、V2 ResultWriter 或 V2 Prompt 已接入。数据库结构、API 契约和 Prompt 启用状态均未改变。下一阶段仍需设计并实现基于冻结版本契约的 V1/V2 执行与持久化分流。
