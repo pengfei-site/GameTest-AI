@@ -200,5 +200,7 @@ def test_output_schema_version_rejects_unknown_explicit_version() -> None:
         "type": "object",
         "properties": {"schema_version": {"const": "2.0"}},
     }
-    with pytest.raises(ValueError, match="unsupported TestPoint schema version"):
+    with pytest.raises(HTTPException) as exc_info:
         _output_schema_version(schema)
+    assert exc_info.value.status_code == 422
+    assert exc_info.value.detail["code"] == "TEST_POINT_OUTPUT_SCHEMA_UNSUPPORTED"
