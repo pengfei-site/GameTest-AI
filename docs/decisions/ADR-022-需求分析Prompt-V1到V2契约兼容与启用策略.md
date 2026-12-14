@@ -92,3 +92,50 @@ V2 Question 至少包含以下契约字段：`question_id`、`question_text`、`
 5. 历史旧 Schema 1.0、历史 Schema 2.0 与新正式 Requirement Analysis 1.0 必须具有无歧义的契约身份。不得仅凭 `analysis_schema_version` 中相同的字符串推断结构相同；历史任务继续按冻结快照和原契约处理。
 6. Prompt 模板修订号、Prompt 名称、输出 Schema 版本和业务产物版本分别治理，不相互替代。
 7. 新业务规格见 [Requirement Analysis 1.0 业务流程与领域规格](../requirements/Requirement-Analysis-1.0-业务流程与领域规格.md)。在完成历史数据、Executor、ResultWriter、API、前端及默认版本切换的兼容设计并通过单独实施验收前，本补充不授权修改运行链路、注册/启用 Prompt 或调用真实模型。
+
+
+## 后续版本身份与历史兼容决策（2026-12-15）
+
+本节将 Requirement Analysis 1.0 的业务契约身份与历史 Schema 版本明确分离。它补充 D01、D04 和 2026-12-14 的版本治理补充，不改变历史任务的原始身份，也不授权立即切换默认执行版本。
+
+### D07：业务契约版本独立于输出 Schema 版本
+
+1. Requirement Analysis 必须分别记录业务契约身份与输出结构版本：
+   - analysis_contract_version：业务语义契约标识，由服务端创建流程确定并持久化。
+   - analysis_schema_version：输出 JSON 结构版本，继续用于选择对应的结构解析和校验器。
+   - PromptVersion.version_no：仅表示 Prompt 模板修订序号。
+2. 新正式契约标识固定为 requirement-analysis-1.0；其输出 Schema 版本固定为 1.0。模型输出仍保持 analysis_result 与 questions 两个顶层业务入口；业务契约标识由系统管理，不要求模型自行生成。
+3. RequirementAnalysis 增加可空的 analysis_contract_version 字段。NULL 明确表示历史/Legacy 未标注业务契约身份，不得推断为 requirement-analysis-1.0。
+4. AITask.execution_snapshot 对新 AI 任务冻结 analysis_contract_version，并同时冻结 analysis_schema_version。Analysis 记录与任务快照必须一致。
+5. 直接提交分析结果和 AI 异步任务两条创建路径都必须使用同一契约身份规则。直接提交路径没有 AITask，故不能只依赖 AITask 快照保存契约身份。
+6. 当前兼容组合如下：
+
+| analysis_contract_version | analysis_schema_version | 解释与处理 |
+|---|---|---|
+| NULL | 1.0 | 历史/Legacy 宽松结构；保持原有兼容行为，不视为正式 Requirement Analysis 1.0 |
+| NULL | 2.0 | 历史 V2 Schema 结构；保持原有 V2 校验与执行边界，不回填业务契约身份 |
+| requirement-analysis-1.0 | 1.0 | 新正式 Requirement Analysis 1.0；必须使用专属 Schema、Validator、Prompt 和准入契约 |
+| 其他组合 | 任意 | 拒绝创建或执行；不得静默降级 |
+
+7. 新正式契约不得通过只传 analysis_schema_version=1.0 来选择；必须显式声明业务契约身份。未声明身份的旧请求继续按 Legacy 兼容路径处理，后续是否收紧旧 API 另行评估。
+8. 创建 AI 任务时，业务契约身份必须进入幂等请求哈希。相同幂等键但业务契约身份不同，应按幂等冲突处理，不能复用另一契约的任务。
+9. ResultWriter 必须核对 Analysis 与 AITask 的业务关联、任务快照中的 analysis_id、业务契约版本、Schema 版本，以及 Analysis 保存的 PromptVersion ID 与快照 PromptVersion ID。PromptTemplate ID 还须与该 PromptVersion 的实际归属一致。任一身份不一致即拒绝写回。
+10. 历史 Analysis 的 NULL 值和历史 AITask 快照保持不变。不批量回填、不根据 Prompt 名称、Prompt 文本、Schema 字段形状或当前默认配置推断历史契约身份。
+
+### D08：迁移采用可空扩展，不重写历史数据
+
+- 数据库迁移仅新增 nullable analysis_contract_version 字段，不设置会把历史行转换为正式 1.0 的默认值，不对历史记录执行回填。
+- ORM、API DTO、Service 和 ResultWriter 必须在同一实施切片中保持兼容；不能先让 API 写入新身份而执行链路仍按旧规则解释。
+- 新正式契约的 Schema/Validator 和 Prompt 资产必须先具备可执行、可测试的完整合同，再允许创建该契约任务。
+- 历史 NULL 记录仍按现有 analysis_schema_version 分流：Schema 1.0 维持旧宽松逻辑，Schema 2.0 维持历史 V2 逻辑。
+- 任何未知非空业务契约版本均 fail closed，不允许回退到 Legacy。
+
+### 幂等、写回与验收要求
+
+1. 两条 Analysis 创建路径均能保存业务契约身份；直接提交不依赖 AITask。
+2. AI 任务快照同时冻结业务契约版本和 Schema 版本。
+3. 幂等哈希包含业务契约版本；同一幂等键跨契约复用返回 409。
+4. ResultWriter 验证 Analysis、AITask、execution_snapshot、PromptVersion 和 PromptTemplate 的身份一致性。
+5. Legacy NULL / Schema 1.0、Legacy NULL / Schema 2.0、新正式契约 / Schema 1.0 三条路径有隔离测试。
+6. 历史 NULL 数据不回填，旧快照不修改；未知契约版本明确拒绝。
+7. 完成上述测试和独立实施验收前，不得将新正式 Requirement Analysis 1.0 设为默认，也不得启用其 Prompt 或调用真实模型。
