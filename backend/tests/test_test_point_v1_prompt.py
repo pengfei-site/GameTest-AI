@@ -48,9 +48,7 @@ def test_v1_prompt_output_schema_matches_generation_contract() -> None:
     schema = prompt_output_schema_v1()
 
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
-    assert (
-        schema["properties"]["schema_version"]["const"] == TEST_POINT_SCHEMA_VERSION
-    )
+    assert schema["properties"]["schema_version"]["const"] == TEST_POINT_SCHEMA_VERSION
     assert set(schema["required"]) == {
         "schema_version",
         "modules",
