@@ -348,7 +348,9 @@ class TestPointV2ContentValidator:
             "warnings": warnings,
             "parameterized_candidates": candidates,
             "metrics": {"total_points": total},
-        }    @staticmethod
+        }
+
+    @staticmethod
     def _report(
         total: int,
         errors: list[dict[str, object]],
