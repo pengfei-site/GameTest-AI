@@ -52,7 +52,8 @@ V1 既有行为保持兼容；V2 仅作为显式指定版本的候选执行路�
 | `exception_cases` | string[] | `analysis_result.exception_cases` | object[] | 结构化 |
 | `open_questions` | string[] | `questions` | object[] | 映射至现有独立问题集合 |
 | 不存在 | — | `analysis_result.non_functional_requirements` | object[] | 新增 |
-| 不存在 | — | `analysis_result.analysis_warnings` | object[] | 新增 |\n| 不存在 | — | `analysis_result.design_intents` | object[] | 新增策划设计意图 |\n| 不存在 | — | `analysis_result.design_risks` | object[] | 新增策划设计风险 |
+| 不存在 | — | `analysis_result.analysis_warnings` | object[] | 新增 |
+| 不存在 | — | `analysis_result.design_intents` | object[] | 新增策划设计意图 |\n| 不存在 | — | `analysis_result.design_risks` | object[] | 新增策划设计风险 |
 | 不存在 | — | 顶层 `questions` | object[] | V2 问题对象 |
 
 ## 4. 对象字段迁移表
