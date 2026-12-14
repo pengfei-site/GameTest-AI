@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run one real DeepSeek-backed requirement-analysis task against the local E2E stack."""
+"""Run real DeepSeek Requirement Analysis and TestPoint Generation 1.0 tasks locally."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -189,6 +190,39 @@ def check_database_consistency(
     print("[验收] AITask / Attempt / Outbox / IdempotencyRecord 数据一致")
 
 
+
+def check_test_point_task_snapshot(
+    args: argparse.Namespace,
+    *,
+    task_id: str,
+    system_prompt_version: str,
+    system_prompt_sha256: str,
+) -> None:
+    snapshot = database_query(
+        args,
+        "SELECT concat_ws('|', "
+        "execution_snapshot->>'generation_profile', "
+        "execution_snapshot->>'output_schema_version', "
+        "execution_snapshot->>'prompt_code', "
+        "execution_snapshot->>'system_prompt_version', "
+        "execution_snapshot->>'system_prompt_sha256') "
+        "FROM ai_tasks "
+        f"WHERE id = '{task_id}'::uuid",
+    )
+    expected = "|".join(
+        (
+            "test-point-generation-1",
+            "1.0",
+            "test-point-generation-1",
+            system_prompt_version,
+            system_prompt_sha256,
+        )
+    )
+    if snapshot != expected:
+        raise RuntimeError("TestPoint task execution snapshot does not match the frozen profile")
+    print("[验收] Generation 1.0 Profile / Schema / System Prompt 快照冻结一致")
+
+
 def bootstrap_local_test_user(args: argparse.Namespace, email: str, password: str) -> None:
     credentials_json = json.dumps({"email": email, "password": password})
     bootstrap_source = f"""
@@ -285,13 +319,18 @@ def load_test_point_prompt_assets() -> dict[str, Any]:
 import json
 from app.test_points.prompt_v1 import (
     PROMPT_VARIABLES_SCHEMA_V1,
+    SYSTEM_PROMPT_VERSION_V1,
+    SYSTEM_PROMPT_V1,
     USER_PROMPT_TEMPLATE_V1,
     prompt_output_schema_v1,
 )
+import hashlib
 print(json.dumps({
     "template_text": USER_PROMPT_TEMPLATE_V1,
     "variables_schema": PROMPT_VARIABLES_SCHEMA_V1,
     "output_schema": prompt_output_schema_v1(),
+    "system_prompt_version": SYSTEM_PROMPT_VERSION_V1,
+    "system_prompt_sha256": hashlib.sha256(SYSTEM_PROMPT_V1.encode("utf-8")).hexdigest(),
 }, ensure_ascii=False))
 """
     try:
@@ -488,7 +527,7 @@ def run(args: argparse.Namespace) -> None:
         raise RuntimeError("Test requirement version was not created in succeeded parse state")
 
     idempotency_key = f"local-provider-e2e-{suffix}"
-    print("[验收] 提交唯一一次真实 DeepSeek 分析请求（预算：1 次模型调用）")
+    print("[验收] 提交真实 DeepSeek 需求分析请求（总预算：2 次模型调用）")
     created = data(api.request(
         "POST",
         f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analysis-tasks",
@@ -540,7 +579,7 @@ def run(args: argparse.Namespace) -> None:
         if (
             not isinstance(rule, dict)
             or not isinstance(rule.get("rule_id"), str)
-            or not rule["rule_id"].startswith("R")
+            or re.fullmatch(r"R[0-9]{3,}", rule["rule_id"]) is None
             or not isinstance(rule.get("rule_text"), str)
             or not rule["rule_text"].strip()
         ):
@@ -560,6 +599,10 @@ def run(args: argparse.Namespace) -> None:
     ))
     if not isinstance(questions, list):
         raise RuntimeError("Requirement analysis questions endpoint returned an invalid payload")
+    if questions:
+        raise RuntimeError(
+            "Requirement analysis produced clarification questions; resolve them before generation"
+        )
 
     check_database_consistency(
         args,
@@ -631,7 +674,11 @@ def run(args: argparse.Namespace) -> None:
         "GET",
         f"/api/v1/projects/{project_id}/test-point-generation-batches/{generation_batch_id}",
     ))
+    if batch.get("status") != "succeeded":
+        raise RuntimeError("TestPoint generation batch did not reach succeeded state")
     result_summary = batch.get("result_summary")
+    if not isinstance(result_summary, dict) or result_summary.get("output_schema_version") != "1.0":
+        raise RuntimeError("TestPoint batch did not preserve output_schema_version=1.0")
     collection = (
         result_summary.get("test_point_collection")
         if isinstance(result_summary, dict)
@@ -687,6 +734,12 @@ def run(args: argparse.Namespace) -> None:
         idempotency_key=generation_idempotency_key,
         endpoint_key="test_points.generation_batches.create",
     )
+    check_test_point_task_snapshot(
+        args,
+        task_id=generation_task_id,
+        system_prompt_version=str(prompt_assets["system_prompt_version"]),
+        system_prompt_sha256=str(prompt_assets["system_prompt_sha256"]),
+    )
     check_worker_logs(api_key, args)
     print("[验收] 真实 Provider Requirement Analysis + TestPoint Generation 1.0 E2E 通过")
     print(f"[结果] organization_id={organization_id}")
@@ -707,7 +760,9 @@ def run(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run one real DeepSeek Provider E2E acceptance")
+    parser = argparse.ArgumentParser(
+        description="Run real DeepSeek Requirement Analysis and TestPoint Generation 1.0 E2E"
+    )
     parser.add_argument("--env-file", type=Path, default=DEFAULT_ENV_FILE)
     parser.add_argument("--compose-file", type=Path, default=DEFAULT_COMPOSE_FILE)
     args = parser.parse_args()
