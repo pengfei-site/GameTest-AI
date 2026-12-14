@@ -380,3 +380,18 @@ User Prompt 使用以下六个变量，均由现有 Executor 的 `_render_prompt
 Backend CI 再次在 Ruff E501 检查中发现 3 行 Prompt 正文超过 100 字符，分别位于 expected_behavior 字段说明、source_coverage 的测试点引用说明，以及测试点重复性检查说明。已按语义拆行，未改变 Prompt 规则含义。
 
 修复提交：`5f62f04cb510871d613c201ab1de4abffadacc2e`。该提交的完整 Backend CI 与 Staging Compose 验收结果待确认。
+
+
+## 18. System Prompt 任务快照冻结（2026-12-14）
+
+Generation 1.0 新任务创建时，在 `AITask.execution_snapshot` 中冻结以下字段：
+
+- `system_prompt_text`：完整 System Prompt 正文，取自 `prompt_v1.py` 的正式资产。
+- `system_prompt_version`：System Prompt 独立修订号，不等同于 PromptVersion.version_no 或 Schema version。
+- `system_prompt_sha256`：System Prompt 正文 UTF-8 字节的 SHA-256。
+
+任务创建时仅当冻结的 `output_schema_version` 为 `1.0` 才写入上述字段；Legacy 任务不增加这些字段，也不改变其原有 System Prompt。Executor 对新 Generation 1.0 任务只读取快照中的 System Prompt，并在调用模型前校验 SHA-256，不从当前代码资产覆盖任务内容。
+
+历史兼容规则：三个字段全部缺失时，视为 System Prompt 快照机制引入前创建的 Generation 1.0 任务，继续使用当时 Executor 内嵌的原始短 System Prompt；字段部分缺失、字段类型不合法或哈希不匹配时，以不可重试的 `AI_EXECUTION_SNAPSHOT_INVALID` 拒绝执行。不得用当前正式 Prompt 资产补写或覆盖历史任务快照。
+
+本次仅复用 `AITask.execution_snapshot` JSONB，不新增数据库字段或迁移；不注册或启用 Prompt，不改变 default Profile，也不改变 Legacy 执行路径。
