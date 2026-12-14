@@ -440,7 +440,7 @@ Generation 1.0 Prompt 即使通过注册契约校验，首次创建的 PromptTem
 2. 显式传入 `test-point-generation-1` 时选择 Generation 1.0，不会被 `default` Prompt 替代。
 3. 同一独立 Profile 同时存在全局与组织级 Prompt 时，组织级 Prompt 优先，即使全局 Prompt 的版本号更大。
 4. 同一组织级 Prompt Template 存在多个 PromptVersion 时，选择该模板内 `version_no` 最大的版本。
-5. 创建任务后修改并禁用 PromptTemplate、修改已选 PromptVersion 并新增更高版本，已创建任务的 `AITask.execution_snapshot` 仍保持创建时冻结的 Prompt 正文、版本号、输出 Schema 版本及 System Prompt 正文/版本/哈希。
+5. 创建任务后禁用 PromptTemplate，并追加更高版本的 PromptVersion（不修改已有不可变版本）；已创建任务的 `AITask.execution_snapshot` 仍保持创建时冻结的 Prompt 正文、版本号、输出 Schema 版本及 System Prompt 正文/版本/哈希。
 6. 请求不存在的 Profile 时返回 422 `TEST_POINT_PROMPT_NOT_CONFIGURED`，且不产生额外 Batch、AITask、OutboxEvent 或 IdempotencyRecord。
 
 ### 20.2 验收边界
