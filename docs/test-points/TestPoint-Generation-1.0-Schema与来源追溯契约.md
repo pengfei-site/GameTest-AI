@@ -515,3 +515,32 @@ Generation 1.0 Prompt 即使通过注册契约校验，首次创建的 PromptTem
 **Generation 1.0 的数据库 HTTP 创建、快照冻结、真实 Outbox 派发、Worker Runtime 执行、Validator、ResultWriter 持久化及 API 读回链路已通过自动化集成验收。**
 
 本阶段 Provider 使用确定性 Stub，因此不代表真实 DeepSeek / 外部模型推理已通过，也不评价模型在真实需求输入上的输出质量。下一步应在本地隔离 E2E 环境使用真实 Provider 执行一次 Generation 1.0 任务；该任务应使用独立 `test-point-generation-1` Profile，且不得修改或启用 `default`。在真实 Provider 验收完成前，不得将 Generation 1.0 视为已完成上线验收。
+
+## 23. 本地真实 Provider Generation 1.0 验收脚本（2026-12-14）
+
+已扩展 `scripts/local_provider_e2e.py`，使本地隔离 E2E 环境能够连续执行真实 Requirement Analysis 与 TestPoint Generation 1.0 两个任务。该脚本使用真实 DeepSeek Provider；与第 22 节的确定性 Provider Stub 集成测试不同，本节用于验证真实模型输出能否满足 Generation 1.0 的来源、Schema 和覆盖契约。
+
+### 23.1 执行路径
+
+1. 在本地 E2E 数据库创建独立组织、项目、Provider、Model 和需求文档。
+2. 通过 Requirement Analysis 1.0 任务生成业务规则及 `design_intents`、`design_risks` 数组；脚本检查业务规则 ID 与来源数组结构。
+3. 从 Backend 虚拟环境加载 `prompt_v1.py` 中的正式 User Prompt、变量 Schema、输出 Schema 及 System Prompt 元数据。
+4. 通过 API 创建独立 `test-point-generation-1` Prompt。确认首次创建默认禁用，再显式启用该组织级 Profile。
+5. 查询 Generation Readiness，确认不存在未解决问题后，使用独立 Profile 创建 TestPoint Generation 1.0 任务。
+6. 等待真实 Worker 执行完成，检查批次集合、测试点、版本历史及 API 读回内容。
+7. 查询 PostgreSQL 核对 TestPoint 任务的 `generation_profile`、`output_schema_version`、`prompt_code`、System Prompt 版本和 SHA-256 均与正式资产一致。
+8. 核对两个任务的 Attempt、Outbox、IdempotencyRecord、TaskEvent，并检查 Docker API / Worker 日志未泄露 Provider Key。
+
+### 23.2 执行命令与费用
+
+在本地 E2E 环境切换完成、API / Worker Ready 且 `.env.local-e2e` 已配置有效 `DEEPSEEK_API_KEY` 后，在仓库根目录执行：
+
+```powershell
+python scripts/local_provider_e2e.py
+```
+
+每次脚本运行最多提交两次真实模型请求：一次 Requirement Analysis，一次 TestPoint Generation 1.0。真实模型调用会产生 Provider 费用。脚本不会启用或修改 `default` Profile，不访问 Staging / Production 数据库，也不清理 E2E 数据卷。
+
+### 23.3 当前验收状态
+
+脚本与运行手册已更新，但尚未在用户本地隔离 E2E 环境执行。因此真实 DeepSeek Generation 1.0 任务结果仍为**待验收**；不得把脚本实现或 CI 通过等同于真实 Provider 成功。执行后应补录分支 / HEAD、Requirement Analysis Task ID、TestPoint Batch ID、TestPoint Task ID、终态、生成数量、来源覆盖、API 读回、快照哈希及日志脱敏结论。
