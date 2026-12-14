@@ -131,7 +131,9 @@ def test_accept_valid_requirement_analysis_v2_payload() -> None:
     parsed = RequirementAnalysisV2Payload.model_validate(_payload())
 
     assert parsed.analysis_result.business_rules[0].rule_id == "R001"
-    assert parsed.questions[0].question_id == "Q001"\n    assert parsed.analysis_result.design_intents[0].intent_id == "DI001"\n    assert parsed.analysis_result.design_risks[0].risk_id == "DR001"\n    assert parsed.analysis_result.design_intents[0].intent_id == "DI001"\n    assert parsed.analysis_result.design_risks[0].risk_id == "DR001"
+    assert parsed.questions[0].question_id == "Q001"
+    assert parsed.analysis_result.design_intents[0].intent_id == "DI001"
+    assert parsed.analysis_result.design_risks[0].risk_id == "DR001"
 
 
 def test_reject_unknown_fields_at_every_model_level() -> None:
