@@ -4,7 +4,7 @@
 - 版本：1.0
 - 日期：2026-12-14
 - 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
-- 上游契约：[需求分析 Prompt Generation 1.0 文本与变量契约](../requirements/需求分析Prompt-Generation 1.0文本与变量契约.md)
+- 上游契约：[需求分析 Prompt V2 文本与变量契约](../requirements/需求分析Prompt-V2文本与变量契约.md)
 - 业务基线：[GameTest-AI 用例生产业务流程与环节定义](../architecture/GameTest-AI用例生产业务流程与环节定义.md)
 - 决策记录：[ADR-024](../decisions/ADR-024-全流程人工复核与产物版本依赖管理.md)
 
@@ -235,7 +235,7 @@ Generation 1.0 Validator 独立实现，至少包含：
 
 Validator 当前支持两种上下文包装：直接传入 `analysis_result` 对象，或传入包含 `analysis_result` 字段的快照对象。三个来源数组均必须存在；数组可以为空。Validator 不访问数据库，也不查询最新分析记录。
 
-本次实现仍未接入现有任务执行链路、Prompt 注册、API 或数据库。Legacy Validator 未修改。CI 已由 GitHub Actions 启动，当前状态以对应提交的 Actions 结果为准；在 CI 全部完成前，不将本阶段标记为验收通过。
+本次实现仍未接入现有任务执行链路、Prompt 注册、API 或数据库。Legacy Validator 未修改。此前模型与 Validator 实现的 CI 验收已通过；本次仅调整契约文档命名，未触发代码 CI。
 
 
 ## 12. Worker TestPoint 结果路由修复（2026-12-14）
