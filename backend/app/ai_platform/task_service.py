@@ -43,6 +43,7 @@ class AITaskService:
         endpoint_key: str,
         idempotency_key: str,
         request_hash: str,
+        legacy_request_hash: str | None = None,
     ) -> AITask | None:
         result = await self.session.execute(
             select(IdempotencyRecord).where(
@@ -56,7 +57,7 @@ class AITaskService:
         record = result.scalar_one_or_none()
         if record is None:
             return None
-        if record.request_hash != request_hash:
+        if record.request_hash != request_hash and record.request_hash != legacy_request_hash:
             raise HTTPException(
                 status_code=409,
                 detail={
@@ -88,6 +89,7 @@ class AITaskService:
         execution_snapshot: dict[str, object],
         task_id: UUID | None = None,
         idempotency_ttl: timedelta = timedelta(hours=24),
+        legacy_request_hash: str | None = None,
     ) -> AITask:
         existing = await self._existing_idempotency(
             organization_id=organization_id,
@@ -95,6 +97,7 @@ class AITaskService:
             endpoint_key=endpoint_key,
             idempotency_key=idempotency_key,
             request_hash=request_hash,
+            legacy_request_hash=legacy_request_hash,
         )
         if existing is not None:
             return existing
@@ -165,6 +168,7 @@ class AITaskService:
                 endpoint_key=endpoint_key,
                 idempotency_key=idempotency_key,
                 request_hash=request_hash,
+                legacy_request_hash=legacy_request_hash,
             )
             if existing is not None:
                 return existing
