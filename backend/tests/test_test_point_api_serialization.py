@@ -9,9 +9,7 @@ from app.api.test_points import _batch, _point, _version
 def test_batch_api_serialization_preserves_generation_1_0_collection() -> None:
     collection = {
         "schema_version": "1.0",
-        "modules": [
-            {"module_id": "MOD001", "module_name": "Refund", "description": "Refund flow"}
-        ],
+        "modules": [{"module_id": "MOD001", "module_name": "Refund", "description": "Refund flow"}],
         "test_points": [],
         "coverage_summary": {
             "source_coverage": [
