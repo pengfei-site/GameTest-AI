@@ -627,6 +627,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 "numeric_constraints": [],
                 "exception_cases": [],
                 "non_functional_requirements": [],
+                "design_intents": [],
+                "design_risks": [],
                 "analysis_warnings": [],
             },
             "questions": [
@@ -1114,6 +1116,8 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                             "numeric_constraints": [],
                             "exception_cases": [],
                             "non_functional_requirements": [],
+                            "design_intents": [],
+                            "design_risks": [],
                             "analysis_warnings": [],
                         },
                         "questions": [
