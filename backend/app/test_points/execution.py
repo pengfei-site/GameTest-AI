@@ -15,6 +15,7 @@ from app.ai_platform.provider_adapters import (
 )
 from app.ai_platform.secrets import SecretStore
 from app.test_points.validator import TestPointContentValidator
+from app.test_points.validator_v1 import TestPointV1ContentValidator
 
 
 class TestPointTaskExecutor:
@@ -45,11 +46,13 @@ class TestPointTaskExecutor:
         secret_store: SecretStore,
         registry: ProviderAdapterRegistry | None = None,
         validator: TestPointContentValidator | None = None,
+        validator_v1: TestPointV1ContentValidator | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.secret_store = secret_store
         self.registry = registry or ProviderAdapterRegistry()
         self.validator = validator or TestPointContentValidator()
+        self.validator_v1 = validator_v1 or TestPointV1ContentValidator()
 
     @staticmethod
     def _json_value(value: object) -> str:
