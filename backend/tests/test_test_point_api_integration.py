@@ -77,6 +77,12 @@ from app.test_points.execution import TestPointTaskExecutor as _TestPointTaskExe
 from app.test_points.models import (
     TestPoint as _TestPoint,
 )
+from app.test_points.prompt_v1 import (
+    PROMPT_VARIABLES_SCHEMA_V1,
+    SYSTEM_PROMPT_V1,
+    USER_PROMPT_TEMPLATE_V1,
+    prompt_output_schema_v1,
+)
 from app.test_points.models import (
     TestPointGenerationBatch as _TestPointGenerationBatch,
 )
@@ -121,6 +127,44 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             }
         ],
     }
+    provider_generation_1_collection = {
+        "schema_version": "1.0",
+        "modules": [
+            {
+                "module_id": "MOD001",
+                "module_name": "Refund",
+                "description": "Refund submission business behavior",
+            }
+        ],
+        "test_points": [
+            {
+                "point_id": "TP001",
+                "module_id": "MOD001",
+                "title": "Submit a valid refund request",
+                "objective": "Verify that a valid refund request is accepted.",
+                "source_references": [
+                    {"source_type": "business_rule", "source_id": "R001"}
+                ],
+                "classification_tags": ["functional"],
+                "test_dimensions": ["Refund submission acceptance"],
+                "preconditions": [],
+                "input_conditions": ["A valid refund request is submitted."],
+                "expected_behavior": "The system accepts the refund request.",
+                "priority": "P1",
+            }
+        ],
+        "coverage_summary": {
+            "source_coverage": [
+                {
+                    "source_type": "business_rule",
+                    "source_id": "R001",
+                    "coverage_status": "covered",
+                    "test_point_ids": ["TP001"],
+                    "reason": "",
+                }
+            ]
+        },
+    }
     provider_case_output = {
         "test_cases": [
             {
@@ -150,9 +194,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             ):
                 g7_crash_provider_entered.set()
                 g7_crash_provider_release.wait(timeout=90)
-            provider_output = (
-                provider_collection if len(provider_requests) == 1 else provider_case_output
-            )
+            serialized_request = json.dumps(body, ensure_ascii=False)
+            if "TestPoint Generation 1.0" in serialized_request:
+                provider_output = provider_generation_1_collection
+            else:
+                provider_output = (
+                    provider_collection if len(provider_requests) == 1 else provider_case_output
+                )
             response_body = json.dumps(
                 {
                     "id": "g6-s7-4-provider-response",
@@ -201,6 +249,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
     same_org_other_project_id = uuid4()
     document_id, document_version_id, analysis_id, question_id = uuid4(), uuid4(), uuid4(), uuid4()
     not_ready_analysis_id = uuid4()
+    generation_1_analysis_id = uuid4()
     provider_id, model_id, template_id, prompt_version_id = uuid4(), uuid4(), uuid4(), uuid4()
     task_id, batch_id, point_id, version_id = uuid4(), uuid4(), uuid4(), uuid4()
     try:
@@ -510,6 +559,37 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     prompt_version_id=prompt_version_id,
                     clarification_revision=0,
                     created_by=user_id,
+                )
+            )
+            session.add(
+                RequirementAnalysis(
+                    id=generation_1_analysis_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    requirement_document_id=document_id,
+                    document_version_id=document_version_id,
+                    revision_no=3,
+                    is_current=False,
+                    status="succeeded",
+                    analysis_schema_version="2.0",
+                    analysis_result={
+                        "summary": "Refund submission",
+                        "business_rules": [
+                            {
+                                "rule_id": "R001",
+                                "rule_text": "A refund request can be submitted.",
+                            }
+                        ],
+                        "design_intents": [],
+                        "design_risks": [],
+                    },
+                    analysis_sha256="d" * 64,
+                    source_content_sha256="a" * 64,
+                    model_config_id=model_id,
+                    prompt_version_id=prompt_version_id,
+                    clarification_revision=0,
+                    created_by=user_id,
+                    finished_at=now,
                 )
             )
             await session.flush()
@@ -1495,6 +1575,224 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         ).encode("utf-8")
                     ).hexdigest()
                     assert generated_version.content_sha256 == expected_version_hash
+
+
+                # Exercise the complete Generation 1.0 HTTP -> Outbox -> Worker ->
+                # Executor -> Validator -> ResultWriter -> API readback path.
+                prompt_response = await client.post(
+                    f"/api/v1/organizations/{organization_id}/prompts",
+                    headers=headers,
+                    json={
+                        "code": "test-point-generation-1",
+                        "name": "TestPoint Generation 1.0 Integration Prompt",
+                        "description": "Isolated PostgreSQL integration fixture",
+                        "business_type": "test_point_generation",
+                        "template_text": USER_PROMPT_TEMPLATE_V1,
+                        "variables_schema": PROMPT_VARIABLES_SCHEMA_V1,
+                        "output_schema": prompt_output_schema_v1(),
+                        "change_summary": "Create isolated Generation 1.0 integration profile",
+                    },
+                )
+                assert prompt_response.status_code == 201, prompt_response.text
+                prompt_data = prompt_response.json()["data"]
+                gen1_template = prompt_data["template"]
+                gen1_prompt_version = prompt_data["initial_version"]
+                assert gen1_template["code"] == "test-point-generation-1"
+                assert gen1_template["is_enabled"] is False
+                assert gen1_prompt_version["version_no"] == 1
+
+                enabled_prompt = await client.patch(
+                    (
+                        f"/api/v1/organizations/{organization_id}/prompts/"
+                        f"{gen1_template['id']}"
+                    ),
+                    headers=headers,
+                    json={"is_enabled": True},
+                )
+                assert enabled_prompt.status_code == 200, enabled_prompt.text
+                assert enabled_prompt.json()["data"]["is_enabled"] is True
+
+                gen1_idempotency_key = f"g6-gen1-e2e-{suffix}"
+                gen1_accepted = await client.post(
+                    (
+                        f"/api/v1/projects/{project_id}/analyses/"
+                        f"{generation_1_analysis_id}/test-point-generation-batches"
+                    ),
+                    headers={
+                        **headers,
+                        "Idempotency-Key": gen1_idempotency_key,
+                    },
+                    json={
+                        "generation_profile": "test-point-generation-1",
+                        "expected_clarification_revision": 0,
+                    },
+                )
+                assert gen1_accepted.status_code == 202, gen1_accepted.text
+                gen1_accepted_data = gen1_accepted.json()["data"]
+                gen1_batch_uuid = UUID(gen1_accepted_data["resource_id"])
+                gen1_task_uuid = UUID(gen1_accepted_data["task_id"])
+
+                async with factory() as gen1_snapshot_session:
+                    gen1_task_snapshot = await gen1_snapshot_session.get(
+                        AITask, gen1_task_uuid
+                    )
+                    gen1_batch_snapshot = await gen1_snapshot_session.get(
+                        _TestPointGenerationBatch, gen1_batch_uuid
+                    )
+                    assert gen1_task_snapshot is not None
+                    assert gen1_batch_snapshot is not None
+                    snapshot = gen1_task_snapshot.execution_snapshot
+                    assert snapshot["generation_profile"] == "test-point-generation-1"
+                    assert snapshot["prompt_code"] == "test-point-generation-1"
+                    assert snapshot["output_schema_version"] == "1.0"
+                    assert snapshot["prompt_version_id"] == gen1_prompt_version["id"]
+                    assert snapshot["system_prompt_text"] == SYSTEM_PROMPT_V1
+                    assert snapshot["system_prompt_version"] == "1"
+                    assert snapshot["system_prompt_sha256"] == hashlib.sha256(
+                        SYSTEM_PROMPT_V1.encode("utf-8")
+                    ).hexdigest()
+                    assert (
+                        snapshot["context_snapshot"]["analysis_result"]["business_rules"][0][
+                            "rule_id"
+                        ]
+                        == "R001"
+                    )
+                    assert gen1_batch_snapshot.status == "queued"
+
+                for _ in range(5):
+                    await dispatcher.dispatch_once(batch_size=1, task_id=gen1_task_uuid)
+                    async with factory() as dispatch_check_session:
+                        gen1_outbox = await dispatch_check_session.scalar(
+                            select(OutboxEvent).where(OutboxEvent.task_id == gen1_task_uuid)
+                        )
+                    if gen1_outbox is not None and gen1_outbox.status == "dispatched":
+                        break
+                assert gen1_outbox is not None and gen1_outbox.status == "dispatched"
+
+                gen1_claimed = await worker.claim_one(
+                    task_id=gen1_task_uuid,
+                    task_type="test_point_generation",
+                )
+                assert gen1_claimed is not None
+                await runtime._process(*gen1_claimed)
+
+                async with factory() as gen1_result_session:
+                    gen1_task = await gen1_result_session.get(AITask, gen1_task_uuid)
+                    gen1_batch = await gen1_result_session.get(
+                        _TestPointGenerationBatch, gen1_batch_uuid
+                    )
+                    gen1_attempts = list(
+                        (
+                            await gen1_result_session.scalars(
+                                select(AITaskAttempt).where(
+                                    AITaskAttempt.task_id == gen1_task_uuid
+                                )
+                            )
+                        ).all()
+                    )
+                    gen1_events = list(
+                        (
+                            await gen1_result_session.scalars(
+                                select(AITaskEvent)
+                                .where(AITaskEvent.task_id == gen1_task_uuid)
+                                .order_by(AITaskEvent.sequence_no)
+                            )
+                        ).all()
+                    )
+                    gen1_points = list(
+                        (
+                            await gen1_result_session.scalars(
+                                select(_TestPoint).where(
+                                    _TestPoint.generation_batch_id == gen1_batch_uuid
+                                )
+                            )
+                        ).all()
+                    )
+                    gen1_outbox = await gen1_result_session.scalar(
+                        select(OutboxEvent).where(OutboxEvent.task_id == gen1_task_uuid)
+                    )
+                    assert gen1_task is not None and gen1_task.status == "succeeded", (
+                        f"Gen1 task status={gen1_task.status if gen1_task else None}, "
+                        f"error={gen1_task.error_code if gen1_task else None}:"
+                        f"{gen1_task.error_message if gen1_task else None}"
+                    )
+                    assert gen1_batch is not None and gen1_batch.status == "succeeded"
+                    assert len(gen1_attempts) == 1 and gen1_attempts[0].status == "succeeded"
+                    assert gen1_outbox is not None and gen1_outbox.status == "dispatched"
+                    assert [event.event_type for event in gen1_events] == [
+                        "task.queued",
+                        "task.started",
+                        "task.succeeded",
+                    ]
+                    assert len(gen1_points) == 1
+                    gen1_point = gen1_points[0]
+                    assert gen1_point.point_key == "TP-0001"
+                    assert gen1_point.current_content == provider_generation_1_collection[
+                        "test_points"
+                    ][0]
+                    assert "module" not in gen1_point.current_content
+                    gen1_version = await gen1_result_session.scalar(
+                        select(_TestPointVersion).where(
+                            _TestPointVersion.test_point_id == gen1_point.id,
+                            _TestPointVersion.version_no == 1,
+                        )
+                    )
+                    assert gen1_version is not None
+                    assert gen1_version.content == gen1_point.current_content
+                    assert gen1_version.change_source == "generated"
+                    assert gen1_batch.result_summary["output_schema_version"] == "1.0"
+                    assert gen1_batch.result_summary["test_point_collection"] == (
+                        provider_generation_1_collection
+                    )
+
+                gen1_batch_readback = await client.get(
+                    (
+                        f"/api/v1/projects/{project_id}/test-point-generation-batches/"
+                        f"{gen1_batch_uuid}"
+                    ),
+                    headers=headers,
+                )
+                assert gen1_batch_readback.status_code == 200
+                assert (
+                    gen1_batch_readback.json()["data"]["result_summary"]["test_point_collection"]
+                    == provider_generation_1_collection
+                )
+                gen1_points_readback = await client.get(
+                    (
+                        f"/api/v1/projects/{project_id}/test-point-generation-batches/"
+                        f"{gen1_batch_uuid}/test-points"
+                    ),
+                    headers=headers,
+                )
+                assert gen1_points_readback.status_code == 200
+                gen1_point_readback = gen1_points_readback.json()["data"][0]
+                assert gen1_point_readback["content"] == provider_generation_1_collection[
+                    "test_points"
+                ][0]
+                gen1_detail_readback = await client.get(
+                    f"/api/v1/projects/{project_id}/test-points/{gen1_point_readback['id']}",
+                    headers=headers,
+                )
+                assert gen1_detail_readback.status_code == 200
+                assert gen1_detail_readback.json()["data"]["content"] == (
+                    provider_generation_1_collection["test_points"][0]
+                )
+                gen1_versions_readback = await client.get(
+                    (
+                        f"/api/v1/projects/{project_id}/test-points/"
+                        f"{gen1_point_readback['id']}/versions"
+                    ),
+                    headers=headers,
+                )
+                assert gen1_versions_readback.status_code == 200
+                assert gen1_versions_readback.json()["data"][0]["content"] == (
+                    provider_generation_1_collection["test_points"][0]
+                )
+
+                gen1_provider_request = provider_requests[-1]["body"]
+                gen1_messages = gen1_provider_request["messages"]
+                assert gen1_messages[0]["role"] == "system"
+                assert gen1_messages[0]["content"] == SYSTEM_PROMPT_V1
 
                     # Real PostgreSQL two-session lock competition in both acquisition orders.
                     # G7 locks the source batch and TestPoint; a G6-style editor must wait.
