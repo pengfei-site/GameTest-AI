@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from typing import cast
 
 import pytest
 from fastapi import HTTPException
@@ -23,8 +24,18 @@ def _valid_contract() -> dict[str, object]:
     }
 
 
+def _validate(contract: dict[str, object]) -> None:
+    validate_test_point_prompt_contract(
+        code=str(contract["code"]),
+        business_type=str(contract["business_type"]),
+        template_text=str(contract["template_text"]),
+        variables_schema=cast(dict[str, object], contract["variables_schema"]),
+        output_schema=cast(dict[str, object], contract["output_schema"]),
+    )
+
+
 def test_generation_1_0_prompt_contract_accepts_canonical_assets() -> None:
-    validate_test_point_prompt_contract(**_valid_contract())
+    _validate(_valid_contract())
 
 
 @pytest.mark.parametrize(
@@ -42,7 +53,7 @@ def test_generation_1_0_prompt_contract_rejects_mismatches(
     contract = _valid_contract()
     contract[field] = value
     with pytest.raises(HTTPException) as error:
-        validate_test_point_prompt_contract(**contract)
+        _validate(contract)
     assert error.value.status_code == 422
 
 
