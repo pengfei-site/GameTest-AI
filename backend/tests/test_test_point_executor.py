@@ -267,6 +267,51 @@ def _generation_1_payload() -> dict[str, object]:
     }
 
 
+def test_generation_1_system_prompt_uses_frozen_snapshot_content() -> None:
+    import hashlib
+
+    frozen_text = "Frozen System Prompt from task creation"
+    snapshot = {
+        "system_prompt_text": frozen_text,
+        "system_prompt_version": "1",
+        "system_prompt_sha256": hashlib.sha256(frozen_text.encode("utf-8")).hexdigest(),
+    }
+
+    assert TestPointTaskExecutor._system_prompt(snapshot, "1.0") == frozen_text
+
+
+def test_generation_1_system_prompt_rejects_hash_mismatch() -> None:
+    snapshot = {
+        "system_prompt_text": "Changed content",
+        "system_prompt_version": "1",
+        "system_prompt_sha256": "0" * 64,
+    }
+
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        TestPointTaskExecutor._system_prompt(snapshot, "1.0")
+
+    assert exc_info.value.code == "AI_EXECUTION_SNAPSHOT_INVALID"
+    assert exc_info.value.retryable is False
+
+
+def test_generation_1_system_prompt_rejects_partial_snapshot() -> None:
+    snapshot = {"system_prompt_text": "Only one field"}
+
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        TestPointTaskExecutor._system_prompt(snapshot, "1.0")
+
+    assert exc_info.value.code == "AI_EXECUTION_SNAPSHOT_INVALID"
+
+
+def test_generation_1_system_prompt_preserves_pre_snapshot_task_compatibility() -> None:
+    from app.test_points.execution import _HISTORICAL_GENERATION_1_SYSTEM_PROMPT
+
+    assert (
+        TestPointTaskExecutor._system_prompt({}, "1.0")
+        == _HISTORICAL_GENERATION_1_SYSTEM_PROMPT
+    )
+
+
 def test_output_schema_version_uses_frozen_snapshot_value(
     snapshot: dict[str, object],
 ) -> None:
