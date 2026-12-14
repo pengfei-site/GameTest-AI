@@ -47,9 +47,7 @@ def test_generation_1_0_prompt_contract_accepts_canonical_assets() -> None:
         ("output_schema", {"type": "object", "properties": {"schema_version": {"const": "2.0"}}}),
     ],
 )
-def test_generation_1_0_prompt_contract_rejects_mismatches(
-    field: str, value: object
-) -> None:
+def test_generation_1_0_prompt_contract_rejects_mismatches(field: str, value: object) -> None:
     contract = _valid_contract()
     contract[field] = value
     with pytest.raises(HTTPException) as error:
