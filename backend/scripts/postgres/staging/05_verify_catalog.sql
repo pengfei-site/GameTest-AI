@@ -94,7 +94,7 @@ BEGIN
       ('ai_model_configs',true,true,true,false),
       ('prompt_templates',true,true,true,false),
       ('prompt_versions',true,true,false,false),
-      ('ai_tasks',true,true,true,false),
+      ('ai_tasks',true,true,false,false),
       ('ai_task_attempts',true,true,true,false),
       ('ai_task_events',true,true,false,false),
       ('outbox_events',true,true,true,false),
