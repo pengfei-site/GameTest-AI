@@ -58,7 +58,8 @@ classification_tags 只能使用以下枚举，可多选但不得重复：
 8. preconditions：执行验证前必须成立的条件；没有额外前置条件时返回 []。
 9. input_conditions：触发场景、输入、玩家分层或配置条件；
     不得填入上下文没有依据的虚构值。没有额外条件时返回 []。
-10. expected_behavior：描述可观察、可判断的预期业务行为；不得使用“正常”“符合预期”等无法验证的空泛表述。
+10. expected_behavior：描述可观察、可判断的预期业务行为；
+    不得使用“正常”“符合预期”等无法验证的空泛表述。
 11. priority：按业务影响和规则重要性选择 P0、P1、P2 或 P3；不得把所有测试点都标成高优先级。
 12. risk_level：仅在上下文足以判断时填写 low、medium、high 或 critical；证据不足时省略。
 
@@ -66,7 +67,8 @@ classification_tags 只能使用以下枚举，可多选但不得重复：
 1. coverage_summary.source_coverage 必须覆盖输入上下文中的全部真实来源：
    business_rules、design_intents 和 design_risks；每个来源恰好一条记录。
 2. 不得添加输入中不存在的来源，也不得遗漏任何实际来源。
-3. test_point_ids 必须引用本批次真实存在的 point_id，并且对应测试点的 source_references 必须确实引用该来源。
+3. test_point_ids 必须引用本批次真实存在的 point_id，
+   且对应测试点的 source_references 必须确实引用该来源。
 4. covered：至少关联一个测试点，reason 可为空。
 5. partially_covered：至少关联一个测试点，reason 必须说明尚未覆盖的部分。
 6. not_covered：test_point_ids 必须为空，reason 必须说明未覆盖原因。
@@ -78,7 +80,8 @@ classification_tags 只能使用以下枚举，可多选但不得重复：
 1. 输出前检查所有模块 ID、测试点 ID 唯一且引用有效。
 2. 检查每条来源引用都能在对应来源数组中找到，且 source_type 与 ID 前缀、来源数组一致。
 3. 检查 coverage_summary 与来源集合、测试点引用双向一致。
-4. 检查测试点之间是否存在目标和验证维度高度重复的情况；能合并时避免重复，确有不同条件或不同风险时说明差异。
+4. 检查测试点之间是否存在目标和验证维度高度重复的情况；
+   能合并时避免重复，确有不同条件或不同风险时说明差异。
 5. 不得将测试用例步骤塞入 test_dimensions、preconditions 或 input_conditions。
 6. 不得输出 Schema 未定义的字段，不得输出 null 代替必需数组。
 
