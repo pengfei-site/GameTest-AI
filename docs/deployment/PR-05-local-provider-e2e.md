@@ -129,9 +129,14 @@ TestPoint Executor 在模型正文无法解析为 JSON 时，会将以下结构�
 - `response_chars`：模型正文字符数。
 - `json_error_pos`、`json_error_line`、`json_error_column`：JSON 解码器报告的错误位置。
 
-诊断不保存或输出模型原始正文、API Key 或完整请求内容，不新增数据库字段，也不改变任务重试策略。该信息用于区分输出截断与其他 JSON 格式错误；它本身不能证明 Prompt 或模型配置存在问题。
+诊断不保存或输出模型原始正文、API Key 或完整请求内容，不新增数据库字段，也不改变任务重试策略。通过 `diagnostic_stage` 区分两个失败层：
 
-自动化测试覆盖 `finish_reason=length`、响应长度和解析位置，并断言异常消息不包含模型正文。部署该改动后，只有新发生的解析失败会带有这些诊断；既有失败任务不会被回填，也不需要重跑真实模型请求。
+- `provider_response_envelope_invalid`：HTTP 成功后，Provider 响应无法解析为兼容的 Chat Completions envelope，或缺少有效的 choices / message / content。
+- `model_content_invalid_json`：Adapter 已成功提取 assistant 正文，但正文无法通过 JSON 解码。
+
+两类错误仍使用既有错误码 `PROVIDER_INVALID_RESPONSE`，保持 API / Task 错误码兼容；诊断阶段写入安全错误消息。Executor 阶段另记录 `finish_reason`、响应字符数和 JSON 解析位置。诊断阶段可直接判断失败发生在哪一层，但不能单独证明 Prompt 或模型配置存在问题。
+
+自动化测试分别覆盖 Provider envelope 解析失败与模型正文 JSON 解析失败，并断言异常消息不包含上游响应正文、模型正文或凭据。部署该改动后，只有新发生的失败会带有诊断阶段；既有失败任务不会被回填，也不需要重跑真实模型请求。
 
 ## TestPoint Generation 1.0 工程定向验收记录
 
