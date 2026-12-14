@@ -158,6 +158,17 @@ BEGIN
     RAISE EXCEPTION 'AITask execution_snapshot immutability trigger is missing or disabled';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger t
+    JOIN pg_class c ON c.oid=t.tgrelid
+    JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname='ai_tasks'
+      AND t.tgname='trg_ai_tasks_execution_snapshot_immutable'
+      AND NOT t.tgisinternal AND t.tgenabled='O'
+  ) THEN
+    RAISE EXCEPTION 'AITask execution_snapshot immutability trigger is missing or disabled';
+  END IF;
+
   IF expected_count<>33 THEN
     RAISE EXCEPTION 'Expected 33 ORM tables, found %',expected_count;
   END IF;
