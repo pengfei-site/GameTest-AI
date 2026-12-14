@@ -13,6 +13,7 @@
 | 读者目的 | 建议阅读顺序 |
 |---|---|
 | 第一次了解项目 | [整体架构重建方案](overview/GameTest-AI%20V2.0%20整体架构重建方案.md) → [实际建设总计划与交付管理规范](overview/V2.0%20实际建设总计划与交付管理规范.md) |
+| 了解完整用例生产业务流程 | [用例生产业务流程与环节定义](architecture/GameTest-AI用例生产业务流程与环节定义.md) → [项目策略配置体系与 Prompt 注入架构](architecture/项目策略配置体系与Prompt注入架构.md) → [项目策略字段契约 v1.0](architecture/项目策略字段契约-v1.md) |
 | 了解项目策略与 Prompt 组装 | [项目策略配置体系与 Prompt 注入架构](architecture/项目策略配置体系与Prompt注入架构.md) → [项目策略字段契约 v1.0](architecture/项目策略字段契约-v1.md) |
 | 了解业务需求分析能力 | [V1 到 V2 迁移与 Schema 契约](requirements/需求分析Prompt-V1到V2迁移与Schema契约.md) → [V2 文本与变量契约](requirements/需求分析Prompt-V2文本与变量契约.md) → [ADR-022](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) |
 | 了解系统技术设计 | [领域模型与 PostgreSQL 数据库设计](architecture/V2.0%20领域模型与%20PostgreSQL%20数据库设计.md) → [字段级数据字典](architecture/V2.0%20字段级数据字典冻结.md) → [核心 API 契约与关键业务时序](architecture/api/V2.0%20核心%20API%20契约与关键业务时序设计.md) → [OpenAPI 契约](architecture/api/openapi-v2.yaml) |
@@ -72,6 +73,7 @@
 - [V2.0 ORM 与 Alembic 实施任务拆分](architecture/V2.0%20ORM%20与%20Alembic%20实施任务拆分.md)
 - [V2.0 核心 API 契约与关键业务时序设计](architecture/api/V2.0%20核心%20API%20契约与关键业务时序设计.md)
 - [OpenAPI V2 机器可读契约](architecture/api/openapi-v2.yaml)
+- [GameTest-AI 用例生产业务流程与环节定义](architecture/GameTest-AI用例生产业务流程与环节定义.md)：从项目策略、需求分析到测试点、用例生成、检查、交付和反馈的完整业务流程，以及统一人工复核和版本追溯原则。
 - [项目策略配置体系与 Prompt 注入架构](architecture/项目策略配置体系与Prompt注入架构.md)：项目策略实体归属、Prompt 组装、任务快照和实施边界。
 - [项目策略字段契约 v1.0](architecture/项目策略字段契约-v1.md)：项目策略正文、版本实体、角色投影与 AITask 快照字段。
 
