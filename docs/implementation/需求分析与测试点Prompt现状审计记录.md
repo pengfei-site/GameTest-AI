@@ -184,7 +184,7 @@ A 与 B～E 可以并行准备；在 G4 完成之前，不得把需求分析 V2 
 - 初始审计时 RequirementAnalysis ORM 只有 analysis_schema_version；现已通过 0020 migration 增加 nullable analysis_contract_version。
 - 初始直接提交路径与 AI 任务路径均未接收业务契约身份；现已在两个 API DTO 和 Service 方法增加可选字段，默认 NULL，不改变 analysis_schema_version 默认值。
 - AI 任务现已将 analysis_contract_version（包括 NULL）与 analysis_schema_version 一并冻结到新任务 execution_snapshot。
-- 幂等请求哈希对非空业务契约身份纳入哈希；NULL Legacy 请求保留旧哈希输入形状，避免部署后 24 小时幂等记录重放发生非预期冲突。
+- 幂等请求哈希显式包含业务契约身份（包括 NULL）；为兼容仍在 24 小时有效期内的旧记录，NULL 请求同时接受旧版哈希进行重放，新记录统一保存新版哈希。
 - ResultWriter 现已核对 Analysis/AITask 业务关联、snapshot analysis_id、业务契约版本、Schema 版本、PromptVersion 和 PromptTemplate 归属；Executor 与 ResultWriter 对未知或尚未启用的非空契约 fail closed。
 - 当前新正式 Requirement Analysis 1.0 身份可被明确识别，但创建仍返回 422（REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED）；专属 Schema、Validator 和 Prompt 尚未完成，因此没有开放真实执行。
 - 历史 NULL + Schema 1.0 / 2.0 路径继续兼容；历史数据与既有 AITask 快照未回填或改写。
@@ -221,7 +221,7 @@ A 与 B～E 可以并行准备；在 G4 完成之前，不得把需求分析 V2 
 - [PostgreSQL 16.16 E2E Role Isolation Drill](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345996113)：通过，包含 Migrator / Owner 迁移及角色回滚验证。
 - [Shell Script Line Endings](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345996120)：通过。
 
-切片 2～7 尚未实施：API DTO / Service、任务快照、幂等哈希、Executor / ResultWriter、契约隔离和前端适配仍是后续工作。未注册或启用新 Prompt、未切换默认版本、未调用真实 Provider。
+本段记录的是切片 1 完成时的历史状态；后续切片 2 的部分接入见 10.4。专属 Schema / Validator / Prompt、完整端到端隔离验收和前端适配仍未完成。未注册或启用新 Prompt、未切换默认版本、未调用真实 Provider。
 
 本审计轮次不调用真实 Provider。后续每个实施切片仍须先检查分支与工作区状态，再实施并执行对应测试。
 
@@ -233,7 +233,7 @@ A 与 B～E 可以并行准备；在 G4 完成之前，不得把需求分析 V2 
 - `AnalysisCreateRequest` 与 `AnalysisTaskCreateRequest` 增加可选 `analysis_contract_version`；默认 NULL，既有 `analysis_schema_version="1.0"` 默认值保持不变。
 - `RequirementService.create_analysis()` 与 `create_analysis_task()` 接收并持久化契约身份。直接提交结果写入 Analysis；异步任务同时写入 Analysis 和 AITask.execution_snapshot。
 - 新任务快照冻结 `analysis_contract_version` 和 `analysis_schema_version`。NULL 身份继续代表历史兼容路径，不自动升级。
-- 幂等哈希对非空契约身份进行区分；NULL Legacy 请求保留旧哈希输入，以兼容部署前仍在有效期内的幂等记录。
+- 幂等哈希显式包含契约身份（包括 NULL）；NULL Legacy 请求同时接受旧版哈希重放，以兼容部署前仍在有效期内的幂等记录。
 - Executor 在调用 Provider 前校验契约/Schema 组合并拒绝未启用的非空契约；ResultWriter 校验 Analysis、AITask、快照和 Prompt 来源链身份，不允许静默降级到 Legacy。
 - API Analysis 响应增加 `analysis_contract_version` 字段。
 - 新增契约身份矩阵、DTO 默认值和新正式契约 fail-closed 测试；更新 V2 ResultWriter 单元测试与 PostgreSQL 集成断言。
