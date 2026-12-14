@@ -17,6 +17,7 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.ai_platform.secrets import SecretStore
+from app.test_points.prompt_contract import validate_test_point_prompt_contract
 
 
 def provider_secret_aad(organization_id: UUID, provider_config_id: UUID) -> bytes:
@@ -268,6 +269,13 @@ class AIConfigurationService:
         output_schema: dict[str, object],
         change_summary: str | None,
     ) -> tuple[PromptTemplate, PromptVersion]:
+        validate_test_point_prompt_contract(
+            code=code,
+            business_type=business_type,
+            template_text=template_text,
+            variables_schema=variables_schema,
+            output_schema=output_schema,
+        )
         template = PromptTemplate(
             organization_id=organization_id,
             code=code.strip(),
@@ -360,6 +368,13 @@ class AIConfigurationService:
         )
         if template is None:
             raise HTTPException(status_code=404, detail="Organization prompt template not found")
+        validate_test_point_prompt_contract(
+            code=template.code,
+            business_type=template.business_type,
+            template_text=template_text,
+            variables_schema=variables_schema,
+            output_schema=output_schema,
+        )
         latest = await self.session.scalar(
             select(func.max(PromptVersion.version_no)).where(
                 PromptVersion.prompt_template_id == prompt_template_id
