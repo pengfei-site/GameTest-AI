@@ -159,6 +159,7 @@ def check_database_consistency(
     organization_id: str,
     task_id: str,
     idempotency_key: str,
+    endpoint_key: str = "requirements.analysis.create",
 ) -> None:
     attempt_rows = database_query(
         args,
@@ -180,7 +181,7 @@ def check_database_consistency(
         args,
         "SELECT count(*) FROM idempotency_records "
         f"WHERE organization_id = '{organization_id}'::uuid "
-        "AND endpoint_key = 'requirements.analysis.create' "
+        f"AND endpoint_key = '{endpoint_key}' "
         f"AND idempotency_key = '{idempotency_key}'",
     )
     if idempotency_count != "1":
@@ -274,6 +275,49 @@ asyncio.run(main())
     print("[验收] 本地 E2E 测试身份已就绪")
 
 
+
+def load_test_point_prompt_assets() -> dict[str, Any]:
+    """Load the canonical Generation 1.0 prompt assets from the backend venv."""
+    python = ROOT / "backend" / ".venv" / "Scripts" / "python.exe"
+    if not python.is_file():
+        raise RuntimeError("Missing backend/.venv/Scripts/python.exe for prompt asset loading")
+    source = """
+import json
+from app.test_points.prompt_v1 import (
+    PROMPT_VARIABLES_SCHEMA_V1,
+    USER_PROMPT_TEMPLATE_V1,
+    prompt_output_schema_v1,
+)
+print(json.dumps({
+    "template_text": USER_PROMPT_TEMPLATE_V1,
+    "variables_schema": PROMPT_VARIABLES_SCHEMA_V1,
+    "output_schema": prompt_output_schema_v1(),
+}, ensure_ascii=False))
+"""
+    try:
+        result = subprocess.run(
+            [str(python), "-c", source],
+            cwd=ROOT / "backend",
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError("Could not load canonical TestPoint Generation 1.0 prompt assets") from None
+    if result.returncode != 0:
+        raise RuntimeError("Could not load canonical TestPoint Generation 1.0 prompt assets")
+    try:
+        assets = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError("Canonical TestPoint prompt assets were not valid JSON") from None
+    if not isinstance(assets, dict) or not all(
+        key in assets for key in ("template_text", "variables_schema", "output_schema")
+    ):
+        raise RuntimeError("Canonical TestPoint prompt assets are incomplete")
+    return assets
+
+
 def run(args: argparse.Namespace) -> None:
     load_env_file(args.env_file)
     base_url = "http://127.0.0.1:8000"
@@ -362,18 +406,49 @@ def run(args: argparse.Namespace) -> None:
             "description": "Temporary prompt created by the local real-provider acceptance script",
             "business_type": "requirement_analysis",
             "template_text": (
-                "Analyze the following software requirement. Return a JSON object only, "
-                "with exactly these top-level keys: analysis_result (object) and questions (array). "
-                "analysis_result should contain a concise summary, key functional requirements, "
-                "and important constraints. questions should contain only genuine ambiguities; "
-                "if none exist, return an empty array.\n\nRequirement:\n{{requirement}}"
+                "Analyze the following fully specified software requirement. Return JSON only "
+                "with top-level analysis_result and questions. analysis_result must contain "
+                "summary (string), business_rules (array), design_intents (array), and "
+                "design_risks (array). Each business_rules item must contain a stable rule_id "
+                "such as R001 and a rule_text copied faithfully from the requirement. "
+                "Use sequential R001-style IDs. Return design_intents=[] and design_risks=[] "
+                "when the requirement states no explicit design intent or design risk; do not "
+                "invent them. This requirement is complete, so questions should be []. "
+                "Do not add unsupported assumptions.\n\nRequirement:\n{{requirement}}"
             ),
             "variables_schema": {"requirement": {"type": "string"}},
             "output_schema": {
                 "type": "object",
                 "required": ["analysis_result", "questions"],
                 "properties": {
-                    "analysis_result": {"type": "object"},
+                    "analysis_result": {
+                        "type": "object",
+                        "required": [
+                            "summary",
+                            "business_rules",
+                            "design_intents",
+                            "design_risks",
+                        ],
+                        "properties": {
+                            "summary": {"type": "string"},
+                            "business_rules": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "required": ["rule_id", "rule_text"],
+                                    "properties": {
+                                        "rule_id": {
+                                            "type": "string",
+                                            "pattern": "^R[0-9]{3,}$",
+                                        },
+                                        "rule_text": {"type": "string"},
+                                    },
+                                },
+                            },
+                            "design_intents": {"type": "array"},
+                            "design_risks": {"type": "array"},
+                        },
+                    },
                     "questions": {"type": "array"},
                 },
             },
@@ -450,6 +525,26 @@ def run(args: argparse.Namespace) -> None:
         raise RuntimeError("Persisted analysis_sha256 does not match the stored analysis result")
     if analysis["source_content_sha256"] != version.get("content_sha256"):
         raise RuntimeError("Analysis source hash does not match its frozen document version")
+    analysis_result = analysis["analysis_result"]
+    business_rules = analysis_result.get("business_rules")
+    if (
+        not isinstance(business_rules, list)
+        or not business_rules
+        or not isinstance(analysis_result.get("design_intents"), list)
+        or not isinstance(analysis_result.get("design_risks"), list)
+    ):
+        raise RuntimeError(
+            "Requirement analysis did not produce the source arrays required by Generation 1.0"
+        )
+    for rule in business_rules:
+        if (
+            not isinstance(rule, dict)
+            or not isinstance(rule.get("rule_id"), str)
+            or not rule["rule_id"].startswith("R")
+            or not isinstance(rule.get("rule_text"), str)
+            or not rule["rule_text"].strip()
+        ):
+            raise RuntimeError("Requirement analysis contains an invalid business rule source")
 
     events = data(api.request("GET", f"/api/v1/projects/{project_id}/tasks/{task_id}/events"))
     sequence_numbers = [int(event["sequence_no"]) for event in events]
@@ -472,15 +567,143 @@ def run(args: argparse.Namespace) -> None:
         task_id=task_id,
         idempotency_key=idempotency_key,
     )
+
+    # Register and explicitly enable only the independent Generation 1.0 profile.
+    prompt_assets = load_test_point_prompt_assets()
+    gen1_prompt = data(api.request(
+        "POST",
+        f"/api/v1/organizations/{organization_id}/prompts",
+        payload={
+            "code": "test-point-generation-1",
+            "name": "TestPoint Generation 1.0 Local E2E",
+            "description": "Isolated local real-provider acceptance profile",
+            "business_type": "test_point_generation",
+            "template_text": prompt_assets["template_text"],
+            "variables_schema": prompt_assets["variables_schema"],
+            "output_schema": prompt_assets["output_schema"],
+            "change_summary": "Created for one isolated local real-provider E2E run",
+        },
+        expected=(201,),
+    ))
+    template = gen1_prompt["template"]
+    if template.get("is_enabled") is not False:
+        raise RuntimeError("Generation 1.0 Prompt must be disabled immediately after registration")
+    template_id = str(template["id"])
+    enabled = data(api.request(
+        "PATCH",
+        f"/api/v1/organizations/{organization_id}/prompts/{template_id}",
+        payload={"is_enabled": True},
+    ))
+    if enabled.get("is_enabled") is not True:
+        raise RuntimeError("Could not enable the isolated Generation 1.0 profile")
+
+    readiness = data(api.request(
+        "GET",
+        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/generation-readiness",
+    ))
+    if readiness.get("can_generate_test_points") is not True:
+        raise RuntimeError("Requirement analysis is not ready for TestPoint generation")
+    generation_idempotency_key = f"local-test-point-e2e-{suffix}"
+    print("[验收] 提交第二次真实 DeepSeek 请求：TestPoint Generation 1.0（总预算：2 次模型调用）")
+    generation = data(api.request(
+        "POST",
+        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches",
+        payload={
+            "generation_profile": "test-point-generation-1",
+            "expected_clarification_revision": int(readiness["clarification_revision"]),
+        },
+        headers={"Idempotency-Key": generation_idempotency_key},
+        expected=(202,),
+    ))
+    generation_task_id = str(generation["task_id"])
+    generation_batch_id = str(generation["resource_id"])
+    if generation.get("resource_type") != "test_point_generation_batch":
+        raise RuntimeError("TestPoint generation API returned an unexpected resource type")
+    generation_task = wait_for_task(api, project_id, generation_task_id, timeout)
+    if generation_task.get("status") != "succeeded":
+        error_code = generation_task.get("error_code") or "not_available"
+        raise RuntimeError(
+            "Real Provider TestPoint task did not succeed "
+            f"(status={generation_task.get('status')}, code={error_code})"
+        )
+
+    batch = data(api.request(
+        "GET",
+        f"/api/v1/projects/{project_id}/test-point-generation-batches/{generation_batch_id}",
+    ))
+    result_summary = batch.get("result_summary")
+    collection = (
+        result_summary.get("test_point_collection")
+        if isinstance(result_summary, dict)
+        else None
+    )
+    if (
+        not isinstance(collection, dict)
+        or collection.get("schema_version") != "1.0"
+        or not isinstance(collection.get("modules"), list)
+        or not collection["modules"]
+        or not isinstance(collection.get("test_points"), list)
+        or not collection["test_points"]
+        or not isinstance(collection.get("coverage_summary"), dict)
+    ):
+        raise RuntimeError("Persisted result does not match TestPoint Generation 1.0")
+
+    generated_points = data(api.request(
+        "GET",
+        f"/api/v1/projects/{project_id}/test-point-generation-batches/{generation_batch_id}/test-points",
+    ))
+    expected_points = collection["test_points"]
+    if len(generated_points) != len(expected_points):
+        raise RuntimeError("Persisted TestPoint count does not match the batch collection")
+    for generated_point, expected_point in zip(generated_points, expected_points, strict=True):
+        if generated_point.get("content") != expected_point:
+            raise RuntimeError("TestPoint API readback differs from the generated collection")
+        point_id = str(generated_point["id"])
+        detail = data(api.request(
+            "GET", f"/api/v1/projects/{project_id}/test-points/{point_id}"
+        ))
+        if detail.get("content") != expected_point:
+            raise RuntimeError("TestPoint detail API readback differs from the generated content")
+        versions = data(api.request(
+            "GET", f"/api/v1/projects/{project_id}/test-points/{point_id}/versions"
+        ))
+        if not versions or versions[0].get("content") != expected_point:
+            raise RuntimeError("TestPoint version history does not preserve generated content")
+
+    generation_events = data(api.request(
+        "GET",
+        f"/api/v1/projects/{project_id}/tasks/{generation_task_id}/events",
+    ))
+    generation_sequences = [int(event["sequence_no"]) for event in generation_events]
+    if not generation_sequences or generation_sequences != sorted(set(generation_sequences)):
+        raise RuntimeError("TestPoint TaskEvent sequence numbers are missing or not monotonic")
+    if not any("succeed" in str(event.get("event_type", "")).lower() for event in generation_events):
+        raise RuntimeError("No successful terminal TestPoint TaskEvent was persisted")
+
+    check_database_consistency(
+        args,
+        organization_id=organization_id,
+        task_id=generation_task_id,
+        idempotency_key=generation_idempotency_key,
+        endpoint_key="test_points.generation_batches.create",
+    )
     check_worker_logs(api_key, args)
-    print("[验收] 真实 Provider E2E 通过")
+    print("[验收] 真实 Provider Requirement Analysis + TestPoint Generation 1.0 E2E 通过")
     print(f"[结果] organization_id={organization_id}")
     print(f"[结果] project_id={project_id}")
     print(f"[结果] document_version_id={version_id}")
     print(f"[结果] analysis_id={analysis_id}")
-    print(f"[结果] task_id={task_id}")
-    print(f"[结果] task_events={len(events)}, questions={len(questions)}")
-    print("[说明] PostgreSQL 数据保留在 E2E named volume；文件数据位于 backend/var/files/local-e2e；不要使用 down -v 清理。")
+    print(f"[结果] analysis_task_id={task_id}")
+    print(f"[结果] analysis_events={len(events)}, questions={len(questions)}")
+    print(f"[结果] test_point_batch_id={generation_batch_id}")
+    print(f"[结果] test_point_task_id={generation_task_id}")
+    print(
+        f"[结果] generation_1_0_modules={len(collection['modules'])}, "
+        f"test_points={len(generated_points)}"
+    )
+    print("[结果] Generation 1.0 profile=test-point-generation-1；default Legacy profile 未修改")
+    print("[说明] 共执行两次真实 Provider 请求；PostgreSQL 数据保留在 E2E named volume；")
+    print("[说明] 文件数据位于 backend/var/files/local-e2e；不要使用 down -v 清理。")
 
 
 def main() -> None:
