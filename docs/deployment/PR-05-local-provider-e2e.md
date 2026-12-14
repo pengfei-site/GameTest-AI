@@ -121,51 +121,23 @@ python scripts/local_test_point_provider_e2e.py
 
 禁止使用 `docker compose down -v`、`docker volume prune` 或手工删除 `gametest-ai-local-e2e-pgdata`。不要通过 `down` 停止共享 PostgreSQL，因为 Dev 数据库也位于同一实例。
 
+
 ## 真实 Provider JSON 响应失败诊断
 
-TestPoint Executor 在模型正文无法解析为 JSON 时，会将以下结构化诊断写入现有 AITask / AITaskAttempt 错误消息：
+遇到 `PROVIDER_INVALID_RESPONSE` 时，先查看对应 AITask / AITaskAttempt 的安全错误消息中的 `diagnostic_stage`，区分失败层：
 
-- `finish_reason`：Provider 返回的结束原因；缺失时记录为 `unknown`。若值为 `length`，可作为输出达到长度上限的证据。
+- `provider_response_envelope_invalid`：Provider HTTP 请求已成功，但响应未能解析为兼容的 Chat Completions 响应封套，或缺少有效的 `choices/message/content`。这是 Provider Adapter 层失败。
+- `model_content_invalid_json`：Adapter 已提取 assistant 正文，但正文无法通过 JSON 解码。这是具体任务 Executor 的内容解析失败。
+
+对于模型正文 JSON 解码失败，可结合以下字段判断现场情况：
+
+- `finish_reason`：Provider 返回的结束原因；缺失时为 `unknown`。若为 `length`，可作为输出达到长度上限的证据，但不能单独说明完整根因。
 - `response_chars`：模型正文字符数。
 - `json_error_pos`、`json_error_line`、`json_error_column`：JSON 解码器报告的错误位置。
 
-诊断不保存或输出模型原始正文、API Key 或完整请求内容，不新增数据库字段，也不改变任务重试策略。通过 `diagnostic_stage` 区分两个失败层：
+诊断信息不包含模型原始正文、API Key 或完整请求内容。两类失败仍使用既有错误码 `PROVIDER_INVALID_RESPONSE`，不因诊断字段改变任务重试策略。历史失败任务不会被回填；没有新现场诊断时，不要仅凭错误码推测 Prompt、模型参数或 Provider 的具体问题，也不要为获取诊断而重复发起真实模型请求。
 
-- `provider_response_envelope_invalid`：HTTP 成功后，Provider 响应无法解析为兼容的 Chat Completions envelope，或缺少有效的 choices / message / content。
-- `model_content_invalid_json`：Adapter 已成功提取 assistant 正文，但正文无法通过 JSON 解码。
-
-两类错误仍使用既有错误码 `PROVIDER_INVALID_RESPONSE`，保持 API / Task 错误码兼容；诊断阶段写入安全错误消息。Executor 阶段另记录 `finish_reason`、响应字符数和 JSON 解析位置。诊断阶段可直接判断失败发生在哪一层，但不能单独证明 Prompt 或模型配置存在问题。
-
-自动化测试分别覆盖 Provider envelope 解析失败与模型正文 JSON 解析失败，并断言异常消息不包含上游响应正文、模型正文或凭据。部署该改动后，只有新发生的失败会带有诊断阶段；既有失败任务不会被回填，也不需要重跑真实模型请求。
-
-## TestPoint Generation 1.0 工程定向验收记录
-
-### 2026-12-14：本地 PostgreSQL 定向测试
-
-在本地 `gametest_ai_test` 数据库、`gametest_test` 测试身份下，执行以下完整定向测试集合：
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest `
-    tests/test_test_point_executor.py `
-    tests/test_test_point_v1_validator.py `
-    tests/test_test_point_result_writer.py `
-    tests/test_test_point_api_integration.py `
-    -q -s
-```
-
-结果：**46 passed in 7.85s**。
-
-覆盖范围：
-- Executor：Prompt 模板变量替换、冻结上下文、Provider 响应解析、Generation 1.0 分流及安全 JSON 失败诊断；
-- Generation 1.0 Validator：来源引用、覆盖关系、冻结上下文完整性、重复/相似测试点处理；
-- ResultWriter：批次状态推进、测试点与版本写入、完整集合保存、失败/取消及非法结果拒绝；
-- PostgreSQL HTTP 集成：Readiness、Generation 1.0 生成链路、专属 Worker Runtime、Validator 聚合、结果读回及版本化编辑流程。
-
-本轮使用自动化测试中的 Mock Provider，不调用真实 DeepSeek，不产生真实模型请求费用。该结果证明当前定向工程测试集合通过，不代表真实 Provider 输出质量已验收。
-
-### 真实 Provider 问题状态
-
-2026-12-14 的真实 TestPoint Generation 1.0 请求曾返回 `PROVIDER_INVALID_RESPONSE`（模型正文不是合法 JSON）。后续已加入安全诊断字段（见上文“真实 Provider JSON 响应失败诊断”），但尚未通过新的真实请求取得 `finish_reason` 等现场诊断值。因此，JSON 失败的具体原因仍未确定；在明确原因前，不应仅凭推测修改 Prompt 或模型参数，也不应重复调用真实模型。
+上述诊断能力的实施提交与测试证据分别归档于 [PR-05 实施记录](../implementation/PR-05-AI平台与异步任务建设记录.md)（Provider Adapter）和 [PR-06 实施记录](../implementation/PR-06-测试点生成与质量校验建设记录.md)（TestPoint Executor）。本手册只说明运行时如何识别和排查，不记录具体实施过程或测试验收结果。
 
 ## 安全边界
 
@@ -177,5 +149,4 @@ TestPoint Executor 在模型正文无法解析为 JSON 时，会将以下结构�
 
 ## 历史验收记录
 
-实施记录中已记录 2026-12-03 的一次本地隔离 Compose 环境真实 DeepSeek 正常路径调用。该历史记录证明当时旧运行方式下的一次成功路径，不代表当前统一宿主机 API / Worker 架构已重新验收。新架构通过后，应追加新的日期、分支/HEAD、任务 ID、终态、Attempt、事件顺序、Outbox 终态和日志脱敏结果，不覆盖历史记录。
-
+2026-12-03 曾完成一次本地隔离 Compose 环境真实 DeepSeek 正常路径调用。该历史事实及其验收边界归档于 [PR-05 实施记录](../implementation/PR-05-AI平台与异步任务建设记录.md)，不代表当前统一宿主机 API / Worker 架构已重新验收。若后续执行新的真实 Provider 验收，应将日期、分支/HEAD、任务终态、Attempt、事件顺序、Outbox 终态和日志脱敏结果追加到对应 PR 实施记录，不在本操作手册中累计实施历史。
