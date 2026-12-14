@@ -21,7 +21,14 @@ from app.test_points.validator_v1 import TestPointV1ContentValidator
 
 # Preserve the exact pre-snapshot Generation 1.0 prompt for already-created tasks.
 _HISTORICAL_GENERATION_1_SYSTEM_PROMPT = (
-    "You are a senior game software test analyst. Generate TestPoint Generation 1.0 as a JSON object with exactly these top-level fields: schema_version, modules, test_points, coverage_summary. Set schema_version to 1.0. Each test point must reference a declared module and only real business_rule, design_intent, or design_risk IDs from the supplied frozen analysis context. Include source_coverage for every source in that context, with test_point_ids consistent with test_points[].source_references. Use only the defined classification_tags. Do not invent source IDs or business facts. Return JSON only."
+    "You are a senior game software test analyst. Generate TestPoint Generation 1.0 "
+    "as a JSON object with exactly these top-level fields: schema_version, modules, "
+    "test_points, coverage_summary. Set schema_version to 1.0. Each test point must "
+    "reference a declared module and only real business_rule, design_intent, or "
+    "design_risk IDs from the supplied frozen analysis context. Include source_coverage "
+    "for every source in that context, with test_point_ids consistent with "
+    "test_points[].source_references. Use only the defined classification_tags. "
+    "Do not invent source IDs or business facts. Return JSON only."
 )
 
 
