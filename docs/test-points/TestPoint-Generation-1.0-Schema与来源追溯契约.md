@@ -1,6 +1,6 @@
 # TestPoint Generation 1.0 Schema 与来源追溯契约
 
-- 状态：Generation 1.0 数据契约、独立校验器、Executor / ResultWriter 分流、API 读回适配、Prompt 资产与注册契约、System Prompt 任务快照冻结及 Profile 隔离 PostgreSQL 验收已完成；Prompt 尚未在真实环境注册或启用，真实任务端到端验收尚未完成
+- 状态：Generation 1.0 数据契约、独立校验器、Executor / ResultWriter 分流、API 读回适配、Prompt 资产与注册契约、System Prompt 任务快照冻结、Profile 隔离及 PostgreSQL HTTP / Worker 全链路集成验收已完成；本地真实 Provider 任务验收尚未执行，真实环境 Prompt 尚未注册或启用
 - 版本：1.0
 - 日期：2026-12-14
 - 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
@@ -481,3 +481,37 @@ Generation 1.0 Prompt 即使通过注册契约校验，首次创建的 PromptTem
 - 测试只在 CI PostgreSQL 测试数据库中构造配置；没有在真实环境注册或启用 Generation 1.0 Prompt，没有修改默认 Profile，也没有改变 Worker 执行行为。
 
 **本阶段结论：Profile 隔离及真实数据库选择逻辑验收通过。** 下一阶段可以进入独立 Profile 下的真实任务端到端验收，但在该验收完成前仍不得启用默认 Profile 或将 Generation 1.0 视为已上线能力。
+
+## 22. Generation 1.0 PostgreSQL HTTP / Worker 全链路集成验收（2026-12-14）
+
+在既有 `backend/tests/test_test_point_api_integration.py` 中扩展完整 Generation 1.0 任务链路验收。该测试使用隔离 PostgreSQL 测试数据库和确定性 OpenAI-compatible Provider Stub；数据库、API、Outbox、Worker Runtime、Executor、Validator、ResultWriter 和 API 读回均执行真实项目代码。Provider Stub 只替代外部模型服务，不替代任务执行或持久化组件。
+
+### 22.1 验收路径
+
+1. 通过真实 HTTP API 注册 Generation 1.0 Prompt，验证新建时 `is_enabled=false`。
+2. 通过 Prompt Template 更新 API 显式启用仅用于本次隔离测试的 `test-point-generation-1` Profile；不修改 `default`。
+3. 使用独立的 succeeded RequirementAnalysis 测试记录，包含真实格式的 `R001` business rule，以及空的 `design_intents` / `design_risks` 数组。
+4. 通过 TestPoint Generation HTTP API 创建任务，检查 `generation_profile`、Prompt Template / Version、`output_schema_version=1.0`、System Prompt 正文/版本/SHA-256 和需求分析上下文快照均已冻结。
+5. 将目标 OutboxEvent 派发为 `dispatched`，由真实 `AITaskWorker` claim，并通过 `AITaskRuntime` 执行 `TestPointTaskExecutor`。
+6. 检查模型响应经过 Generation 1.0 解析与 `TestPointV1ContentValidator` 校验，任务、批次、Attempt、TaskEvent 均进入成功终态。
+7. 检查 `test_points.current_content` 和 `test_point_versions.content` 保留 Generation 1.0 字段且不注入 Legacy `module` 字段；批次 `result_summary.test_point_collection` 完整保留 `modules` 与 `coverage_summary`。
+8. 通过 HTTP API 分别读回批次集合、批次测试点列表、测试点详情和版本历史，核对内容与原始 Generation 1.0 Provider 响应一致。
+9. 检查 Provider 请求实际收到任务快照冻结的 Generation 1.0 System Prompt。
+
+### 22.2 CI 结果
+
+修正 Provider 请求计数断言后，提交 `f3609dfa8fbbbe35dc1c3add84f54ef8539e0c48` 对应的 GitHub Actions 全部通过：
+
+| 工作流 | Run ID | 结果 |
+|---|---:|---|
+| Backend CI | `49266280455` | success |
+| Shell Script Line Endings | `49266280567` | success |
+| Staging Compose Validation | `49266280485` | success |
+
+首次 Backend CI 失败原因是原集成测试仍断言 Provider 只会收到一次请求；增加 Generation 1.0 任务后，Legacy 与 Generation 1.0 各产生一次请求。已将断言更新为两次，并分别检查两次请求均使用隔离 Provider 凭据。首次运行中新增的 Generation 1.0 全链路断言已执行通过，失败仅发生在其后的旧请求数量断言。
+
+### 22.3 验收结论与边界
+
+**Generation 1.0 的数据库 HTTP 创建、快照冻结、真实 Outbox 派发、Worker Runtime 执行、Validator、ResultWriter 持久化及 API 读回链路已通过自动化集成验收。**
+
+本阶段 Provider 使用确定性 Stub，因此不代表真实 DeepSeek / 外部模型推理已通过，也不评价模型在真实需求输入上的输出质量。下一步应在本地隔离 E2E 环境使用真实 Provider 执行一次 Generation 1.0 任务；该任务应使用独立 `test-point-generation-1` Profile，且不得修改或启用 `default`。在真实 Provider 验收完成前，不得将 Generation 1.0 视为已完成上线验收。
