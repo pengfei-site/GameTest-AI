@@ -228,7 +228,6 @@ async def test_execute_rejects_wrong_business_type(
     assert exc_info.value.retryable is False
 
 
-
 def _generation_1_payload() -> dict[str, object]:
     return {
         "schema_version": "1.0",
@@ -245,9 +244,7 @@ def _generation_1_payload() -> dict[str, object]:
                 "module_id": "MOD001",
                 "title": "Claim daily reward once",
                 "objective": "Verify a player can claim one daily reward per day",
-                "source_references": [
-                    {"source_type": "business_rule", "source_id": "R001"}
-                ],
+                "source_references": [{"source_type": "business_rule", "source_id": "R001"}],
                 "classification_tags": ["functional"],
                 "test_dimensions": ["Daily claim limit"],
                 "preconditions": ["The player has not claimed today's reward"],
