@@ -3021,8 +3021,11 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     assert immutable_version is not None
                     assert immutable_version.content == original_version_content
                     assert immutable_version.content_sha256 == original_version_hash
-                assert len(provider_requests) == 1
+                assert len(provider_requests) == 2
                 assert provider_requests[0]["headers"]["Authorization"] == (
+                    "Bearer g6-s7-4-provider-key"
+                )
+                assert provider_requests[1]["headers"]["Authorization"] == (
                     "Bearer g6-s7-4-provider-key"
                 )
 
