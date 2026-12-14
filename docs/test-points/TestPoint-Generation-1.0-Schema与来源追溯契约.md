@@ -366,3 +366,10 @@ User Prompt 使用以下六个变量，均由现有 Executor 的 `_render_prompt
 - 因此不能仅凭本次 Prompt 资产文件就注册或启用 Generation 1.0。
 
 下一阶段应先设计最小的 System Prompt 冻结方案，使任务创建时将 System Prompt 正文、修订标识及哈希写入 `AITask.execution_snapshot`，Executor 只读取任务快照执行。随后再补齐注册契约校验、独立 Profile 注册和真实任务端到端验收。本阶段未修改数据库、默认 Profile、现有 Legacy Prompt 或 Worker 执行路径。
+
+
+### 17.5 Prompt 源码格式验收修正（2026-12-14）
+
+首次 Backend CI 在 Ruff 检查阶段发现 Prompt 多行字符串中的若干中文行超过 100 字符，且部分段落误包含字面量 `\\n`。已将长句按语义拆行，并将这些字面量换行为真实 Prompt 段落换行；不改变来源约束、字段要求、覆盖规则或输出协议。
+
+修复提交：`fdb4e64037c9fe89b47359d3ff58137e3a017f87`。该提交的 Backend CI 与 Staging Compose 验收结果待确认。
