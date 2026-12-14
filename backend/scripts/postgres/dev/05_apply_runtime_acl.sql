@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
--- WRITE: run only after Alembic has completed successfully at revision 0016.
+-- WRITE: run only after Alembic has completed successfully at revision 0019.
 -- Connect to gametest_ai as gametest_admin.
 BEGIN;
 
@@ -50,8 +50,8 @@ BEGIN
     RAISE EXCEPTION 'alembic_version missing; run Alembic first';
   END IF;
   SELECT version_num INTO revision FROM public.alembic_version;
-  IF revision IS DISTINCT FROM '0016_auth_refresh_sessions' THEN
-    RAISE EXCEPTION 'Expected Alembic revision 0016_auth_refresh_sessions, found %', revision;
+  IF revision IS DISTINCT FROM '0019_ai_task_snapshot_immutable' THEN
+    RAISE EXCEPTION 'Expected Alembic revision 0019_ai_task_snapshot_immutable, found %', revision;
   END IF;
   IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relkind='r') <> 34 THEN
