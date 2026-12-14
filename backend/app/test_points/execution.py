@@ -157,10 +157,26 @@ class TestPointTaskExecutor:
         completion: ProviderCompletion,
         output_schema_version: str = "legacy",
     ) -> dict[str, object]:
+        response_chars = len(completion.content) if isinstance(completion.content, str) else 0
+        finish_reason = completion.finish_reason or "unknown"
         try:
             payload = json.loads(completion.content)
-        except (json.JSONDecodeError, TypeError):
-            raise ProviderResponseError("AI model response is not valid JSON") from None
+        except json.JSONDecodeError as exc:
+            # Persist bounded structural diagnostics only; never include model content.
+            diagnostic = (
+                "AI model response is not valid JSON "
+                f"(finish_reason={finish_reason}; response_chars={response_chars}; "
+                f"json_error_pos={exc.pos}; json_error_line={exc.lineno}; "
+                f"json_error_column={exc.colno})"
+            )
+            raise ProviderResponseError(diagnostic) from None
+        except TypeError:
+            diagnostic = (
+                "AI model response is not valid JSON "
+                f"(finish_reason={finish_reason}; response_chars={response_chars}; "
+                "json_error=invalid_content_type)"
+            )
+            raise ProviderResponseError(diagnostic) from None
         if not isinstance(payload, dict):
             raise ProviderResponseError("AI model response must be a JSON object")
 
