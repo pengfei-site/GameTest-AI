@@ -18,7 +18,6 @@ from app.ai_platform.secrets import SecretStore
 from app.test_points.validator import TestPointContentValidator
 from app.test_points.validator_v1 import TestPointV1ContentValidator
 
-
 # Preserve the exact pre-snapshot Generation 1.0 prompt for already-created tasks.
 _HISTORICAL_GENERATION_1_SYSTEM_PROMPT = (
     "You are a senior game software test analyst. Generate TestPoint Generation 1.0 "
@@ -201,9 +200,7 @@ class TestPointTaskExecutor:
         }
 
     @staticmethod
-    def _system_prompt(
-        snapshot: dict[str, object], output_schema_version: str
-    ) -> str:
+    def _system_prompt(snapshot: dict[str, object], output_schema_version: str) -> str:
         if output_schema_version == "legacy":
             return (
                 "You are a senior software test analyst. Generate a Legacy TestPoint "

@@ -306,10 +306,7 @@ def test_generation_1_system_prompt_rejects_partial_snapshot() -> None:
 def test_generation_1_system_prompt_preserves_pre_snapshot_task_compatibility() -> None:
     from app.test_points.execution import _HISTORICAL_GENERATION_1_SYSTEM_PROMPT
 
-    assert (
-        TestPointTaskExecutor._system_prompt({}, "1.0")
-        == _HISTORICAL_GENERATION_1_SYSTEM_PROMPT
-    )
+    assert TestPointTaskExecutor._system_prompt({}, "1.0") == _HISTORICAL_GENERATION_1_SYSTEM_PROMPT
 
 
 def test_output_schema_version_uses_frozen_snapshot_value(
