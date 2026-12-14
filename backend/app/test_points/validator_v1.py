@@ -10,7 +10,7 @@ from app.test_points.models_v1 import TestPointV1Payload
 
 
 class TestPointV1ContentValidator:
-    """Validate TestPoint V2 payloads against the frozen Requirement Analysis V2 snapshot."""
+    """Validate TestPoint Generation 1.0 payloads against the frozen Requirement Analysis V2 snapshot."""
 
     NAME = "test_point_content_v1"
     VERSION = "1.0.0"
