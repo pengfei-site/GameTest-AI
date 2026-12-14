@@ -147,3 +147,14 @@ V2 Question 至少包含以下契约字段：`question_id`、`question_text`、`
 - 迁移仅执行 nullable 列扩展，不设置 server default、不更新或回填历史行；PostgreSQL 验收确认既有 Analysis 的该字段保持 NULL。历史 AITask `execution_snapshot` 未修改。
 - 本切片仅完成数据库字段与 ORM 持久化基础，不代表 API DTO、Service 创建路径、AITask 快照、幂等哈希、Executor / ResultWriter 或前端适配完成。
 - 验收证据： [Backend CI](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345333895)、[Staging Compose Validation](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345333783)、[PostgreSQL 16.16 E2E Role Isolation Drill](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345996113)、[Shell Script Line Endings](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345996120) 均通过。
+
+
+### D08 后续实施记录：API / Service / 执行身份接入（2026-12-15）
+
+- 两个创建 DTO 增加可选 `analysis_contract_version`，默认 NULL；原有 `analysis_schema_version="1.0"` 默认值未改变。
+- 直接创建路径将契约身份写入 RequirementAnalysis；异步任务路径同时写入 RequirementAnalysis 与 AITask.execution_snapshot。
+- 新任务快照冻结契约身份和 Schema 身份。NULL Legacy 请求保留既有幂等哈希输入形状，以兼容有效期内的旧幂等记录；显式非空身份会被纳入哈希区分。
+- Executor 在 Provider 调用前校验契约身份；ResultWriter 校验 Analysis / AITask / snapshot / PromptVersion / PromptTemplate 关联一致性。
+- 新正式身份 `requirement-analysis-1.0` + Schema `1.0` 已进入识别矩阵，但创建与执行仍 fail closed，返回明确错误，直至专属 Schema、Validator 和 Prompt 完成。
+- API Analysis 响应包含 `analysis_contract_version`；历史 NULL 数据与既有快照不回填、不改写。
+- 对应 DTO、兼容矩阵、创建门禁和 ResultWriter 测试已补充。此切片的 CI 尚待执行和验收；未切换默认值、未启用 Prompt、未调用真实 Provider。
