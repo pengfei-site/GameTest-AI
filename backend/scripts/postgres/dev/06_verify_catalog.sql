@@ -113,7 +113,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Table owner mismatch'; END IF;
 
   SELECT version_num INTO revision FROM public.alembic_version;
-  IF revision IS DISTINCT FROM '0016_auth_refresh_sessions' THEN
+  IF revision IS DISTINCT FROM '0019_ai_task_snapshot_immutable' THEN
     RAISE EXCEPTION 'Unexpected Alembic revision: %', revision;
   END IF;
 
@@ -194,6 +194,17 @@ BEGIN
     WHERE NOT has_column_privilege('gametest_dev','public.ai_tasks',allowed.column_name,'UPDATE')
   ) THEN
     RAISE EXCEPTION 'Runtime is missing an allowed ai_tasks column UPDATE privilege';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger t
+    JOIN pg_class c ON c.oid=t.tgrelid
+    JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname='ai_tasks'
+      AND t.tgname='trg_ai_tasks_execution_snapshot_immutable'
+      AND NOT t.tgisinternal AND t.tgenabled='O'
+  ) THEN
+    RAISE EXCEPTION 'AITask execution_snapshot immutability trigger is missing or disabled';
   END IF;
 
   IF has_table_privilege('gametest_dev','public.alembic_version','SELECT')
