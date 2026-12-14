@@ -248,3 +248,29 @@ Validator 当前支持两种上下文包装：直接传入 `analysis_result` 对
 - 在 `backend/tests/test_test_case_result_writer.py` 增加 Router 转发测试，验证 TestPoint 的 `on_claim` 与 `apply` 均被路由到 G6 Writer。
 
 本次修复仅恢复现有 Legacy TestPoint 结果持久化路由，不代表 Generation 1.0 Executor、Generation 1.0 ResultWriter 或 Generation 1.0 Prompt 已接入。数据库结构、API 契约和 Prompt 启用状态均未改变。下一阶段仍需设计并实现基于冻结版本契约的 Legacy / Generation 1.0 执行与持久化分流。
+
+
+## 13. 任务输出 Schema 版本冻结（2026-12-14）
+
+TestPoint 任务创建时，必须在 `AITask.execution_snapshot` 中冻结输出契约标识：
+
+- `output_schema_version: "legacy"`：使用旧版 `module` / `points` 结构。
+- `output_schema_version: "1.0"`：使用 TestPoint Generation 1.0 平铺结构。
+
+版本标识从本次任务选中的 `PromptVersion.output_schema` 中解析，而不是从 PromptVersion.version_no 推断：
+
+1. JSON Schema 未声明 `properties.schema_version` 时，标记为 `legacy`。
+2. `properties.schema_version.const` 明确为 `"1.0"` 时，标记为 `"1.0"`。
+3. `properties.schema_version.enum` 仅包含 `"1.0"` 时，也标记为 `"1.0"`。
+4. 显式声明了其他版本、多个不确定枚举值或无效声明时，任务创建失败；不得猜测或静默降级为 Legacy。
+
+`prompt_output_schema` 仍然完整保存 JSON Schema 定义；`output_schema_version` 是独立的契约标识，两者职责不同。输入上下文的 `context_schema_version` 不受影响。
+
+历史任务兼容规则：
+
+- 新建任务直接读取冻结的 `output_schema_version`。
+- 早于本次变更创建、缺少该字段的任务，只能根据其自身冻结的 `prompt_output_schema` 判断：没有显式 `schema_version` 声明才归为 Legacy；明确声明 `"1.0"` 才归为 Generation 1.0。
+- 历史任务不得查询当前启用 Prompt 或最新 PromptVersion 来决定解析路径。
+- 历史任务若存在无法识别的显式版本声明，应作为不支持的任务契约处理，不得自动转换或猜测。
+
+本阶段仅完成任务创建时的版本冻结与版本解析测试。当前 Executor 和 ResultWriter 仍按 Legacy 结构运行；Generation 1.0 Prompt 尚未注册或启用。下一阶段再依据该冻结标识接入 Executor 分流。
