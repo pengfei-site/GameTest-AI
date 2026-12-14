@@ -14,12 +14,18 @@ required_tables = {
     "organizations",
     "projects",
     "ai_tasks",
+    "requirement_analyses",
     "test_point_generation_batches",
     "test_points",
     "test_point_versions",
 }
 missing_tables = required_tables.difference(Base.metadata.tables)
 assert not missing_tables, f"Worker ORM registry is missing tables: {sorted(missing_tables)}"
+requirement_analysis = Base.metadata.tables["requirement_analyses"]
+contract_column = requirement_analysis.c["analysis_contract_version"]
+assert contract_column.nullable is True
+assert contract_column.type.length == 80
+assert contract_column.server_default is None
 Base.metadata.sorted_tables
 """
     result = subprocess.run(

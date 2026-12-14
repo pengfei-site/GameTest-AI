@@ -1,4 +1,4 @@
-"""Run migrations 0017, 0018 and 0019 against an isolated, real PostgreSQL database.
+"""Run migrations 0017-0020 against an isolated, real PostgreSQL database.
 
 Starts at revision 0016 with a representative legacy requirement_questions
 table and row, then exercises both actual Alembic revisions and their PostgreSQL DDL.
@@ -22,6 +22,7 @@ REVISION_0016 = "0016_auth_refresh_sessions"
 REVISION_0017 = "0017_requirement_question_v2"
 REVISION_0018 = "0018_question_clarify_rev"
 REVISION_0019 = "0019_ai_task_snapshot_immutable"
+REVISION_0020 = "0020_requirement_analysis_contract_version"
 
 
 def _database_url(database_name: str) -> str:
@@ -326,7 +327,26 @@ async def main() -> None:
         connection = await _connect(database_name)
         try:
             revision = await connection.fetchval("SELECT version_num FROM alembic_version")
-            assert revision == REVISION_0019, revision
+            assert revision == REVISION_0020, revision
+            contract_column = await connection.fetchrow(
+                """
+                SELECT is_nullable, column_default, character_maximum_length
+                  FROM information_schema.columns
+                 WHERE table_schema = 'public'
+                   AND table_name = 'requirement_analyses'
+                   AND column_name = 'analysis_contract_version'
+                """
+            )
+            assert contract_column is not None
+            assert contract_column["is_nullable"] == "YES"
+            assert contract_column["column_default"] is None
+            assert contract_column["character_maximum_length"] == 80
+            legacy_contract = await connection.fetchval(
+                "SELECT analysis_contract_version FROM requirement_analyses WHERE id = $1",
+                analysis_id,
+            )
+            assert legacy_contract is None
+            print("PASS: 0020 added nullable contract identity without default or legacy backfill")
             question_revisions = await connection.fetch(
                 """
                 SELECT question_id, array_agg(revision_no ORDER BY revision_no) AS revisions
@@ -389,6 +409,17 @@ async def main() -> None:
         try:
             revision = await connection.fetchval("SELECT version_num FROM alembic_version")
             assert revision == REVISION_0017, revision
+            contract_column_exists = await connection.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = 'requirement_analyses'
+                      AND column_name = 'analysis_contract_version'
+                )
+                """
+            )
+            assert contract_column_exists is False
             trigger_exists = await connection.fetchval(
                 "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_ai_tasks_execution_snapshot_immutable' AND NOT tgisinternal)"
             )

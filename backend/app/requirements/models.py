@@ -208,6 +208,7 @@ class RequirementAnalysis(Base):
     revision_no: Mapped[int] = mapped_column(Integer, nullable=False)
     is_current: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="succeeded")
+    analysis_contract_version: Mapped[str | None] = mapped_column(String(80), nullable=True)
     analysis_schema_version: Mapped[str] = mapped_column(String(40), nullable=False)
     analysis_result: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))
     analysis_sha256: Mapped[str | None] = mapped_column(CHAR(64))
