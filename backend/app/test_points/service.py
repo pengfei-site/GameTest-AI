@@ -28,6 +28,7 @@ from app.requirements.models import (
     RequirementQuestion,
 )
 from app.test_points.models import TestPointGenerationBatch
+from app.test_points.prompt_v1 import SYSTEM_PROMPT_V1, SYSTEM_PROMPT_VERSION_V1
 
 
 def _canonical_json(value: object) -> str:
@@ -36,6 +37,17 @@ def _canonical_json(value: object) -> str:
 
 def _sha256(value: object) -> str:
     return hashlib.sha256(_canonical_json(value).encode("utf-8")).hexdigest()
+
+
+def _system_prompt_snapshot(output_schema_version: str) -> dict[str, str]:
+    """Freeze the Generation 1.0 system prompt; Legacy keeps its existing path."""
+    if output_schema_version != "1.0":
+        return {}
+    return {
+        "system_prompt_text": SYSTEM_PROMPT_V1,
+        "system_prompt_version": SYSTEM_PROMPT_VERSION_V1,
+        "system_prompt_sha256": hashlib.sha256(SYSTEM_PROMPT_V1.encode("utf-8")).hexdigest(),
+    }
 
 
 def _output_schema_version(output_schema: dict[str, object]) -> str:
@@ -454,6 +466,7 @@ class TestPointGenerationService:
             model_config_id=model.id,
             requested_by=actor_user_id,
         )
+        output_schema_version = _output_schema_version(dict(prompt.output_schema or {}))
         execution_snapshot: dict[str, object] = {
             "business_type": "test_point_generation",
             "batch_id": str(batch_id),
@@ -479,8 +492,9 @@ class TestPointGenerationService:
             "prompt_text": prompt.template_text,
             "prompt_variables_schema": dict(prompt.variables_schema or {}),
             "prompt_output_schema": dict(prompt.output_schema or {}),
-            "output_schema_version": _output_schema_version(dict(prompt.output_schema or {})),
+            "output_schema_version": output_schema_version,
         }
+        execution_snapshot.update(_system_prompt_snapshot(output_schema_version))
         task = AITask(
             id=task_id,
             organization_id=organization_id,
