@@ -32,7 +32,7 @@ System Prompt 的唯一权威实现位于：
 - 原始需求是唯一业务事实来源；
 - 明确事实与推断内容的确认状态；
 - source_text 原文证据；
-- 业务规则、前置条件、状态、数值约束、异常、非功能需求；
+- 业务规则、前置条件、状态、数值约束、异常、非功能需求；\n- 策划设计意图与设计风险（design_intents / design_risks）；
 - questions 与 analysis_warnings 的职责边界；
 - 编号和关联完整性；
 - 严格 JSON 输出协议。
@@ -64,7 +64,7 @@ User Prompt 模板：
 ## 5. 输出契约
 
 顶层响应严格为：
-- `analysis_result`：九类结构化分析字段；
+- `analysis_result`：十一类结构化分析字段，包含 `design_intents` 和 `design_risks`；
 - `questions`：结构化待确认问题数组。
 
 完整字段、枚举、编号、范围规则及关联约束以 JSON Schema 为准。Prompt 文本不能替代 Pydantic 校验。
@@ -76,9 +76,9 @@ User Prompt 模板：
 3. source_text 必须可在原始需求中找到；证据校验只允许空白格式差异。
 4. 无法判断数值比较关系时 operator 使用 unknown。
 5. 只有明确知道范围上下界和边界包含性时才使用 range。
-6. 无异常或非功能需求时返回空数组。
+6. 无异常、非功能需求、设计意图或设计风险时，对应集合返回空数组。
 7. 不得把建议确认方向写成已经生效的规则。
-8. 不得把 questions 与 analysis_warnings 混为一谈。
+8. 不得把 questions、analysis_warnings 与 design_risks 混为一谈。\n9. 设计意图使用 DI 编号；设计风险使用 DR 编号，并关联真实存在的设计意图和需求事实来源。\n10. 对推断得到的设计风险必须标记 needs_confirmation；不得在缺少玩家分层、配置或收益数据时编造差异结论。
 
 ## 7. 自动化测试
 
