@@ -18,7 +18,7 @@ def validate_requirement_analysis_identity(
     if analysis_contract_version is None:
         if analysis_schema_version in LEGACY_REQUIREMENT_ANALYSIS_SCHEMA_VERSIONS:
             return
-        raise ValueError("Unsupported legacy requirement analysis schema version")
+        raise ValueError("Unsupported requirement analysis schema version for legacy contract")
 
     if (
         analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION
