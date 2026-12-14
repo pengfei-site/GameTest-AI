@@ -67,7 +67,8 @@ def preflight(args: argparse.Namespace, assets: dict[str, Any]) -> None:
         "'intents_type',jsonb_typeof(ra.analysis_result->'design_intents'),"
         "'risks_type',jsonb_typeof(ra.analysis_result->'design_risks'),"
         "'task_status',t.status,'model_enabled',mc.is_enabled,'provider_status',pc.status,"
-        "'batch_count',(SELECT count(*) FROM test_point_generation_batches b WHERE b.analysis_id=ra.id)"
+        "'batch_count',(SELECT count(*) FROM test_point_generation_batches b "
+        "WHERE b.analysis_id=ra.id)"
         ")::text FROM requirement_analyses ra JOIN ai_tasks t ON t.id=ra.ai_task_id "
         "JOIN ai_model_configs mc ON mc.id=t.model_config_id "
         "JOIN ai_provider_configs pc ON pc.id=mc.provider_config_id "
@@ -92,7 +93,8 @@ def preflight(args: argparse.Namespace, assets: dict[str, Any]) -> None:
         "'output_schema',pv.output_schema)::text "
         "FROM prompt_templates pt JOIN prompt_versions pv ON pv.prompt_template_id=pt.id "
         f"WHERE pt.id='{template_id}'::uuid AND pt.organization_id='{org_id}'::uuid "
-        "AND pv.version_no=(SELECT max(p.version_no) FROM prompt_versions p WHERE p.prompt_template_id=pt.id)"
+        "AND pv.version_no=(SELECT max(p.version_no) FROM prompt_versions p "
+        "WHERE p.prompt_template_id=pt.id)"
     ))
     canonical = {
         "template_id": template_id, "code": PROFILE, "business_type": "test_point_generation",
