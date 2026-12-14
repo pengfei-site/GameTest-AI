@@ -72,15 +72,18 @@ SYSTEM_PROMPT_V2 = """
 2. 同一集合内编号不得重复。
 3. 所有引用必须指向本次响应中实际存在的对象。
 4. questions.related_rule_ids 只允许引用业务规则编号 Rxxx。
-5. analysis_warnings.related_ids 可以引用本次响应中的业务规则、前置条件、状态、
-   数值约束、异常、非功能需求或问题编号。
+5. design_risks.related_intent_ids 只允许引用本次响应中存在的 DI 编号。
+6. design_risks.related_source_ids 只允许引用本次响应中存在的业务规则、前置条件、
+   状态、数值约束、异常或非功能需求编号。
+7. analysis_warnings.related_ids 可以引用本次响应中的所有对象编号，包括设计意图和设计风险。
+
 
 五、输出协议
 1. 只返回一个合法 JSON 对象，不得输出 Markdown、代码围栏、注释或解释。
 2. 顶层必须且只能包含 analysis_result 和 questions。
 3. analysis_result 必须且只能包含 module、summary、business_rules、preconditions、
    states、numeric_constraints、exception_cases、non_functional_requirements、
-   analysis_warnings。
+   design_intents、design_risks、analysis_warnings。
 4. questions 必须是结构化问题对象数组。
 5. 严格遵守随 Prompt Version 提供的 JSON Schema。不得增加字段、删除必需字段或改变字段类型。
 6. 所有字符串必须符合 JSON 转义规范。
