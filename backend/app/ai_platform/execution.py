@@ -10,7 +10,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.ai_platform.models import AITask
+from app.ai_platform.models import AITask, PromptVersion
 from app.ai_platform.provider_adapters import (
     AIModelExecutionService,
     ProviderAdapterRegistry,
@@ -23,6 +23,10 @@ from app.requirements.analysis_schema_v2 import (
     REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
     RequirementAnalysisV2Payload,
     validate_requirement_analysis_v2_evidence,
+)
+from app.requirements.contracts import (
+    ensure_requirement_analysis_contract_enabled,
+    validate_requirement_analysis_identity,
 )
 from app.requirements.models import (
     RequirementAnalysis,
@@ -66,8 +70,16 @@ class RequirementAnalysisTaskExecutor:
         completion: ProviderCompletion,
         *,
         analysis_schema_version: str = "1.0",
+        analysis_contract_version: str | None = None,
         requirement_text: str = "",
     ) -> dict[str, object]:
+        try:
+            validate_requirement_analysis_identity(
+                analysis_contract_version, analysis_schema_version
+            )
+            ensure_requirement_analysis_contract_enabled(analysis_contract_version)
+        except ValueError as exc:
+            raise ProviderResponseError(str(exc)) from None
         try:
             payload = json.loads(completion.content)
         except (json.JSONDecodeError, TypeError):
@@ -98,6 +110,7 @@ class RequirementAnalysisTaskExecutor:
             return {
                 "analysis_result": validated.analysis_result.model_dump(mode="json"),
                 "questions": normalized_v2_questions,
+                "analysis_contract_version": analysis_contract_version,
                 "analysis_schema_version": REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
                 "usage": completion.usage,
                 "provider_request_id": completion.request_id,
@@ -127,6 +140,8 @@ class RequirementAnalysisTaskExecutor:
         return {
             "analysis_result": analysis_result,
             "questions": normalized_questions,
+            "analysis_contract_version": analysis_contract_version,
+            "analysis_schema_version": analysis_schema_version,
             "usage": completion.usage,
             "provider_request_id": completion.request_id,
             "finish_reason": completion.finish_reason,
@@ -147,12 +162,32 @@ class RequirementAnalysisTaskExecutor:
                 retryable=False,
             )
         analysis_schema_version = execution_snapshot.get("analysis_schema_version", "1.0")
+        analysis_contract_version = execution_snapshot.get("analysis_contract_version")
+        if analysis_contract_version is not None and not isinstance(
+            analysis_contract_version, str
+        ):
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Analysis contract version is invalid",
+                retryable=False,
+            )
         if not isinstance(analysis_schema_version, str):
             raise ProviderExecutionError(
                 "AI_EXECUTION_SNAPSHOT_INVALID",
                 "Analysis schema version is invalid",
                 retryable=False,
             )
+        try:
+            validate_requirement_analysis_identity(
+                analysis_contract_version, analysis_schema_version
+            )
+            ensure_requirement_analysis_contract_enabled(analysis_contract_version)
+        except ValueError as exc:
+            raise ProviderExecutionError(
+                "AI_ANALYSIS_CONTRACT_NOT_ENABLED",
+                str(exc),
+                retryable=False,
+            ) from exc
         if analysis_schema_version not in {"1.0", REQUIREMENT_ANALYSIS_SCHEMA_VERSION}:
             raise ProviderExecutionError(
                 "AI_ANALYSIS_SCHEMA_UNSUPPORTED",
@@ -195,6 +230,7 @@ class RequirementAnalysisTaskExecutor:
         return self._parse_completion(
             completion,
             analysis_schema_version=analysis_schema_version,
+            analysis_contract_version=analysis_contract_version,
             requirement_text=requirement_text,
         )
 
@@ -232,6 +268,43 @@ class RequirementAnalysisResultWriter:
         )
         if analysis is None:
             raise RuntimeError("Queued requirement analysis for task was not found")
+        snapshot = task.execution_snapshot
+        if not isinstance(snapshot, dict):
+            raise RuntimeError("Requirement analysis task snapshot is invalid")
+        snapshot_contract_version = snapshot.get("analysis_contract_version")
+        if snapshot_contract_version != analysis.analysis_contract_version:
+            raise RuntimeError("Requirement analysis contract identity does not match its snapshot")
+        try:
+            validate_requirement_analysis_identity(
+                analysis.analysis_contract_version, analysis.analysis_schema_version
+            )
+            ensure_requirement_analysis_contract_enabled(analysis.analysis_contract_version)
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+        if task.business_id != analysis.id:
+            raise RuntimeError("Requirement analysis business ID does not match its task")
+        if snapshot.get("analysis_id") != str(analysis.id):
+            raise RuntimeError("Requirement analysis ID does not match its task snapshot")
+        if snapshot.get("analysis_schema_version") != analysis.analysis_schema_version:
+            raise RuntimeError("Requirement analysis schema version does not match its snapshot")
+        if analysis.prompt_version_id != task.prompt_version_id:
+            raise RuntimeError("Requirement analysis PromptVersion does not match its task")
+        if snapshot.get("prompt_version_id") != str(task.prompt_version_id):
+            raise RuntimeError("Requirement analysis PromptVersion does not match its snapshot")
+        prompt_template_id = await session.scalar(
+            select(PromptVersion.prompt_template_id).where(
+                PromptVersion.id == task.prompt_version_id
+            )
+        )
+        if prompt_template_id is None or snapshot.get("prompt_template_id") != str(
+            prompt_template_id
+        ):
+            raise RuntimeError("Requirement analysis PromptTemplate does not match its snapshot")
+        if result is not None and result.get("analysis_contract_version") not in (
+            None,
+            analysis.analysis_contract_version,
+        ):
+            raise RuntimeError("Requirement analysis result contract identity is invalid")
         now = datetime.now(UTC)
         if outcome == "succeeded":
             if result is None:
