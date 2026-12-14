@@ -33,6 +33,9 @@ def test_v2_prompt_output_schema_matches_versioned_contract() -> None:
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
     assert schema["required"] == ["analysis_result", "questions"]
     assert schema["properties"].keys() == {"analysis_result", "questions"}
+    analysis_fields = schema["$defs"]["RequirementAnalysisV2Result"]["properties"]
+    assert "design_intents" in analysis_fields
+    assert "design_risks" in analysis_fields
 
 
 def test_v2_prompt_metadata_matches_schema_version() -> None:
