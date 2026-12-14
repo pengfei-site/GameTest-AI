@@ -165,16 +165,16 @@ class TestPointTaskExecutor:
             # Persist bounded structural diagnostics only; never include model content.
             diagnostic = (
                 "AI model response is not valid JSON "
-                f"(finish_reason={finish_reason}; response_chars={response_chars}; "
-                f"json_error_pos={exc.pos}; json_error_line={exc.lineno}; "
-                f"json_error_column={exc.colno})"
+                f"(diagnostic_stage=model_content_invalid_json; finish_reason={finish_reason}; "
+                f"response_chars={response_chars}; json_error_pos={exc.pos}; "
+                f"json_error_line={exc.lineno}; json_error_column={exc.colno})"
             )
             raise ProviderResponseError(diagnostic) from None
         except TypeError:
             diagnostic = (
                 "AI model response is not valid JSON "
-                f"(finish_reason={finish_reason}; response_chars={response_chars}; "
-                "json_error=invalid_content_type)"
+                f"(diagnostic_stage=model_content_invalid_json; finish_reason={finish_reason}; "
+                f"response_chars={response_chars}; json_error=invalid_content_type)"
             )
             raise ProviderResponseError(diagnostic) from None
         if not isinstance(payload, dict):
