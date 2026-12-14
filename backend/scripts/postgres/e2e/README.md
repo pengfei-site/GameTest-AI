@@ -1,6 +1,6 @@
 # PostgreSQL E2E scripts
 
-本目录存放 PostgreSQL E2E 角色隔离、备份恢复与运行态检查所需的可执行 SQL、PowerShell 和 Shell 脚本。
+本目录存放 PostgreSQL E2E 角色隔离、备份恢复与运行态检查所需的可执行 SQL、PowerShell 和 Shell 脚本。Runtime 对 `ai_tasks` 仅拥有任务运行字段的列级 UPDATE；`execution_snapshot` 由 ACL 与数据库触发器共同保护。
 
 ## 权威实施与验收记录
 
