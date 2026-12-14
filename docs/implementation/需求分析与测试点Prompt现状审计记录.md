@@ -171,3 +171,45 @@ A 与 B～E 可以并行准备；在 G4 完成之前，不得把需求分析 V2 
 - 未修改 Prompt 正文、JSON Schema、数据库迁移或 Worker 执行逻辑。
 - 未调用真实 Provider，未发送任何策划原文。
 - 未更改 V1 默认版本或 V2 候选状态。
+
+
+## 10. Requirement Analysis 业务契约身份差距审计（2026-12-15）
+
+审计基线：refactor/v2.0.0-architecture 当前分支。此节记录实际代码差距，不代表实施已完成。
+
+### 10.1 已确认的现状
+
+- RequirementAnalysis ORM 只有 analysis_schema_version，没有独立 analysis_contract_version。
+- 直接提交分析结果的 create_analysis() 只接收 analysis_schema_version；该路径可能没有 AITask。
+- AI 任务 create_analysis_task() 将 analysis_schema_version、PromptVersion、ModelConfig 等信息写入 execution_snapshot，但没有独立业务契约身份。
+- AI 任务幂等请求哈希包含 document_version_id、model_config_id、prompt_version_id 和 analysis_schema_version，不包含业务契约身份。
+- RequirementAnalysisResultWriter 主要按 Analysis.analysis_schema_version 分流；当前未完整核对快照 analysis_id、业务契约身份、Schema 身份、PromptVersion 和 PromptTemplate 的端到端一致性。
+- 两个 API 创建 DTO 均没有 analysis_contract_version。
+- 当前测试覆盖 Legacy 1.0、历史 V2 2.0、AI 任务幂等和 V2 Prompt 匹配，但没有新正式业务契约身份隔离测试。
+- 现有 RequirementAnalysis 数据库迁移没有 analysis_contract_version 字段。
+
+### 10.2 已冻结的目标兼容规则
+
+目标契约矩阵及身份约束以 [ADR-022 D07/D08](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) 和本目录的 Requirement Analysis 1.0 业务规格第 10 节为准：
+
+- NULL + Schema 1.0：历史/Legacy 宽松结构。
+- NULL + Schema 2.0：历史 V2 结构。
+- requirement-analysis-1.0 + Schema 1.0：新正式业务契约。
+- 其他组合拒绝；未知非空契约不得降级。
+- 新增 nullable 持久化字段，不回填历史数据。
+- 直接创建路径在 Analysis 持久化契约身份；AI 任务同时冻结到 AITask 快照。
+- 幂等哈希包含业务契约身份；ResultWriter 校验 Analysis、AITask、快照及 Prompt 来源链。
+
+### 10.3 后续实施切片与验收门禁
+
+| 顺序 | 实施范围 | 必须验证 |
+|---|---|---|
+| 1 | Alembic nullable 字段、ORM 与模型测试 | 历史行保持 NULL，无默认值、无回填 |
+| 2 | 两个 API DTO、Service 创建路径 | 直接创建和 AI 任务均正确保存契约身份；非法组合拒绝 |
+| 3 | AITask 快照与幂等哈希 | 快照冻结契约身份；跨契约复用幂等键返回冲突 |
+| 4 | Executor / ResultWriter | 按契约和 Schema 双重分流；身份不一致拒绝写回 |
+| 5 | PostgreSQL 集成测试 | Legacy 1.0、历史 V2 2.0、新正式 1.0 隔离；历史快照不变 |
+| 6 | API / OpenAPI / 前端 | 新字段读写明确，旧记录 NULL 可兼容展示 |
+| 7 | 文档与验收 | 更新实施记录、架构数据字典及 API 契约；CI 与迁移验证通过 |
+
+本审计轮次只冻结文档决策；没有修改运行代码、数据库迁移、Prompt 注册或默认配置，没有调用真实 Provider。每个实施切片仍须先检查工作区和分支状态，再实施并执行对应测试。
