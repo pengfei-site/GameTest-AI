@@ -237,7 +237,7 @@ async def main() -> None:
             await valid_connection.close()
 
         _run_alembic(valid_database, "upgrade", "head")
-        await _verify_database_state(valid_database, "0018_question_clarify_rev")
+        await _verify_database_state(valid_database, "0019_ai_task_snapshot_immutable")
         await _verify_legacy_deleted_project_default(valid_database, legacy_project_id)
 
         await _seed_invalid_legacy_chain(invalid_database)
