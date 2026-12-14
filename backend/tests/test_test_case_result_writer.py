@@ -383,14 +383,16 @@ async def test_router_forwards_test_point_claim_and_result_to_test_point_writer(
     router.test_point_generation.on_claim = AsyncMock()
     router.test_point_generation.apply = AsyncMock()
     task = SimpleNamespace(business_type="test_point_generation")
+    session = Mock()
+    result = {"batch_id": "test-batch"}
 
-    await router.on_claim(Mock(), task)
-    await router.apply(Mock(), task, outcome="succeeded", result={"batch_id": "test-batch"})
+    await router.on_claim(session, task)
+    await router.apply(session, task, outcome="succeeded", result=result)
 
-    router.test_point_generation.on_claim.assert_awaited_once()
+    router.test_point_generation.on_claim.assert_awaited_once_with(session, task)
     router.test_point_generation.apply.assert_awaited_once_with(
-        router.test_point_generation.apply.await_args.args[0],
+        session,
         task,
         outcome="succeeded",
-        result={"batch_id": "test-batch"},
+        result=result,
     )
