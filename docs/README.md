@@ -15,7 +15,7 @@
 | 第一次了解项目 | [整体架构重建方案](overview/GameTest-AI%20V2.0%20整体架构重建方案.md) → [实际建设总计划与交付管理规范](overview/V2.0%20实际建设总计划与交付管理规范.md) |
 | 了解完整用例生产业务流程 | [用例生产业务流程与环节定义](architecture/GameTest-AI用例生产业务流程与环节定义.md) → [项目策略配置体系与 Prompt 注入架构](architecture/项目策略配置体系与Prompt注入架构.md) → [项目策略字段契约 v1.0](architecture/项目策略字段契约-v1.md) |
 | 了解项目策略与 Prompt 组装 | [项目策略配置体系与 Prompt 注入架构](architecture/项目策略配置体系与Prompt注入架构.md) → [项目策略字段契约 v1.0](architecture/项目策略字段契约-v1.md) |
-| 了解业务需求分析能力 | [V1 到 V2 迁移与 Schema 契约](requirements/需求分析Prompt-V1到V2迁移与Schema契约.md) → [V2 文本与变量契约](requirements/需求分析Prompt-V2文本与变量契约.md) → [ADR-022](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) |
+| 了解业务需求分析能力 | [V1 到 V2 迁移与 Schema 契约](requirements/需求分析-版本迁移与Schema契约.md) → [V2 文本与变量契约](requirements/需求分析-Prompt文本与变量契约.md) → [ADR-022](decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md) |
 | 了解系统技术设计 | [领域模型与 PostgreSQL 数据库设计](architecture/V2.0%20领域模型与%20PostgreSQL%20数据库设计.md) → [字段级数据字典](architecture/V2.0%20字段级数据字典冻结.md) → [核心 API 契约与关键业务时序](architecture/api/V2.0%20核心%20API%20契约与关键业务时序设计.md) → [OpenAPI 契约](architecture/api/openapi-v2.yaml) |
 | 了解某项技术决策 | 先阅读对应 [ADR 决策记录](decisions/)，再阅读它引用的设计文档与实施记录 |
 | 了解第一版编辑保存、版本留痕与任务快照策略 | [ADR-024：第一版产物编辑、版本留痕与任务输入快照策略](decisions/ADR-024-全流程人工复核与产物版本依赖管理.md) → [用例生产业务流程与环节定义](architecture/GameTest-AI用例生产业务流程与环节定义.md) |
@@ -59,8 +59,8 @@
 
 ## 4. 业务需求与需求分析规格
 
-- [需求分析 Prompt：V1 到 V2 迁移与 Schema 契约](requirements/需求分析Prompt-V1到V2迁移与Schema契约.md)
-- [需求分析 Prompt：V2 文本与变量契约](requirements/需求分析Prompt-V2文本与变量契约.md)
+- [需求分析 Prompt：V1 到 V2 迁移与 Schema 契约](requirements/需求分析-版本迁移与Schema契约.md)
+- [需求分析 Prompt：V2 文本与变量契约](requirements/需求分析-Prompt文本与变量契约.md)
 - [Requirement Analysis 1.0 业务流程与领域规格](requirements/Requirement-Analysis-1.0-业务流程与领域规格.md)：正式业务契约职责、证据与确认状态、版本身份及历史兼容规则。
 
 本目录中的正式规格定义需求分析的输入输出和兼容约束。实现状态应结合 ADR 与实施记录判断。
