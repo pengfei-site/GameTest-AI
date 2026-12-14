@@ -265,6 +265,20 @@ def test_evidence_validator_rejects_fabricated_source_excerpt() -> None:
         validate_requirement_analysis_v2_evidence(parsed, "每天可以领取一次签到奖励。")
 
 
+def test_evidence_validator_rejects_fabricated_design_risk_source_excerpt() -> None:
+    payload = _payload()
+    payload["analysis_result"]["design_risks"][0]["source_text"] = (  # type: ignore[index]
+        "玩家充值后获得双倍成长收益"
+    )
+    parsed = RequirementAnalysisV2Payload.model_validate(payload)
+
+    with pytest.raises(ValueError, match="analysis_result.design_risks"):
+        validate_requirement_analysis_v2_evidence(
+            parsed,
+            "每天可以领取一次签到奖励。连续签到七天可以获得额外奖励。当天没有签到，则连续签到次数清零。签到请求应在两秒内完成。",
+        )
+
+
 def test_committed_json_schema_matches_pydantic_contract_structure() -> None:
     schema_path = (
         Path(__file__).parents[1]
