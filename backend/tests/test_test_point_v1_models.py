@@ -3,12 +3,12 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from app.test_points.models_v2 import TestPointV2Payload
+from app.test_points.models_v1 import TestPointV1Payload
 
 
 def valid_payload() -> dict[str, object]:
     return {
-        "schema_version": "2.0",
+        "schema_version": "1.0",
         "modules": [
             {
                 "module_id": "MOD001",
@@ -63,9 +63,9 @@ def valid_payload() -> dict[str, object]:
     }
 
 
-def test_valid_test_point_v2_payload_is_accepted() -> None:
-    parsed = TestPointV2Payload.model_validate(valid_payload())
-    assert parsed.schema_version == "2.0"
+def test_valid_test_point_v1_payload_is_accepted() -> None:
+    parsed = TestPointV1Payload.model_validate(valid_payload())
+    assert parsed.schema_version == "1.0"
     assert len(parsed.test_points) == 1
 
 
@@ -73,7 +73,7 @@ def test_unknown_fields_are_rejected() -> None:
     payload = valid_payload()
     payload["unexpected"] = True
     with pytest.raises(ValidationError):
-        TestPointV2Payload.model_validate(payload)
+        TestPointV1Payload.model_validate(payload)
 
 
 def test_wrong_source_id_prefix_is_rejected() -> None:
@@ -81,7 +81,7 @@ def test_wrong_source_id_prefix_is_rejected() -> None:
     point = payload["test_points"][0]  # type: ignore[index]
     point["source_references"][0]["source_id"] = "DI001"  # type: ignore[index]
     with pytest.raises(ValidationError):
-        TestPointV2Payload.model_validate(payload)
+        TestPointV1Payload.model_validate(payload)
 
 
 def test_duplicate_classification_tags_are_rejected() -> None:
@@ -89,7 +89,7 @@ def test_duplicate_classification_tags_are_rejected() -> None:
     point = payload["test_points"][0]  # type: ignore[index]
     point["classification_tags"] = ["numerical", "numerical"]  # type: ignore[index]
     with pytest.raises(ValidationError):
-        TestPointV2Payload.model_validate(payload)
+        TestPointV1Payload.model_validate(payload)
 
 
 def test_duplicate_source_references_are_rejected() -> None:
@@ -99,7 +99,7 @@ def test_duplicate_source_references_are_rejected() -> None:
         {"source_type": "business_rule", "source_id": "R001"}
     )
     with pytest.raises(ValidationError):
-        TestPointV2Payload.model_validate(payload)
+        TestPointV1Payload.model_validate(payload)
 
 
 def test_unknown_module_reference_is_rejected() -> None:
@@ -107,21 +107,21 @@ def test_unknown_module_reference_is_rejected() -> None:
     point = payload["test_points"][0]  # type: ignore[index]
     point["module_id"] = "MOD999"  # type: ignore[index]
     with pytest.raises(ValidationError):
-        TestPointV2Payload.model_validate(payload)
+        TestPointV1Payload.model_validate(payload)
 
 
 def test_duplicate_module_ids_are_rejected() -> None:
     payload = valid_payload()
     payload["modules"].append(payload["modules"][0])  # type: ignore[index]
     with pytest.raises(ValidationError):
-        TestPointV2Payload.model_validate(payload)
+        TestPointV1Payload.model_validate(payload)
 
 
 def test_duplicate_point_ids_are_rejected() -> None:
     payload = valid_payload()
     payload["test_points"].append(payload["test_points"][0])  # type: ignore[index]
     with pytest.raises(ValidationError):
-        TestPointV2Payload.model_validate(payload)
+        TestPointV1Payload.model_validate(payload)
 
 
 @pytest.mark.parametrize(
@@ -143,7 +143,7 @@ def test_coverage_status_semantics(
     coverage["coverage_status"] = status
     coverage["test_point_ids"] = point_ids
     coverage["reason"] = reason
-    TestPointV2Payload.model_validate(payload)
+    TestPointV1Payload.model_validate(payload)
 
 
 def test_covered_requires_at_least_one_test_point() -> None:
@@ -151,7 +151,7 @@ def test_covered_requires_at_least_one_test_point() -> None:
     coverage = payload["coverage_summary"]["source_coverage"][0]  # type: ignore[index]
     coverage["test_point_ids"] = []
     with pytest.raises(ValidationError):
-        TestPointV2Payload.model_validate(payload)
+        TestPointV1Payload.model_validate(payload)
 
 
 def test_not_covered_requires_reason_and_no_test_points() -> None:
@@ -161,7 +161,7 @@ def test_not_covered_requires_reason_and_no_test_points() -> None:
     coverage["test_point_ids"] = []
     coverage["reason"] = ""
     with pytest.raises(ValidationError):
-        TestPointV2Payload.model_validate(payload)
+        TestPointV1Payload.model_validate(payload)
 
 
 def test_duplicate_coverage_sources_are_rejected() -> None:
@@ -169,12 +169,12 @@ def test_duplicate_coverage_sources_are_rejected() -> None:
     coverage = payload["coverage_summary"]["source_coverage"]
     coverage.append(coverage[0])  # type: ignore[union-attr]
     with pytest.raises(ValidationError):
-        TestPointV2Payload.model_validate(payload)
+        TestPointV1Payload.model_validate(payload)
 
 
-def test_v1_fields_are_not_accepted_in_v2_point() -> None:
+def test_v1_fields_are_not_accepted_in_v1_point() -> None:
     payload = valid_payload()
     point = payload["test_points"][0]  # type: ignore[index]
     point["category"] = "positive"  # type: ignore[index]
     with pytest.raises(ValidationError):
-        TestPointV2Payload.model_validate(payload)
+        TestPointV1Payload.model_validate(payload)

@@ -6,14 +6,14 @@ from typing import TypeGuard
 
 from pydantic import ValidationError
 
-from app.test_points.models_v2 import TestPointV2Payload
+from app.test_points.models_v1 import TestPointV1Payload
 
 
-class TestPointV2ContentValidator:
+class TestPointV1ContentValidator:
     """Validate TestPoint V2 payloads against the frozen Requirement Analysis V2 snapshot."""
 
-    NAME = "test_point_content_v2"
-    VERSION = "2.0.0"
+    NAME = "test_point_content_v1"
+    VERSION = "1.0.0"
     DUPLICATE_WARNING_THRESHOLD = 0.85
     PARAMETERIZED_CANDIDATE_THRESHOLD = 0.60
 
@@ -33,7 +33,7 @@ class TestPointV2ContentValidator:
             return self._report(0, errors, warnings, candidates)
 
         try:
-            payload = TestPointV2Payload.model_validate(content)
+            payload = TestPointV1Payload.model_validate(content)
         except ValidationError as exc:
             for item in exc.errors():
                 errors.append(
@@ -323,8 +323,8 @@ class TestPointV2ContentValidator:
     ) -> dict[str, object]:
         result = "failed" if errors else "passed_with_warnings" if warnings else "passed"
         return {
-            "validator_name": TestPointV2ContentValidator.NAME,
-            "validator_version": TestPointV2ContentValidator.VERSION,
+            "validator_name": TestPointV1ContentValidator.NAME,
+            "validator_version": TestPointV1ContentValidator.VERSION,
             "result": result,
             "passed": not errors,
             "total": total,

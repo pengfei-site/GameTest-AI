@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from app.test_points.validator_v2 import TestPointV2ContentValidator
+from app.test_points.validator_v1 import TestPointV1ContentValidator
 
 
 def requirement_context() -> dict[str, object]:
@@ -31,7 +31,7 @@ def requirement_context() -> dict[str, object]:
 
 def valid_payload() -> dict[str, object]:
     return {
-        "schema_version": "2.0",
+        "schema_version": "1.0",
         "modules": [
             {
                 "module_id": "MOD001",
@@ -87,7 +87,7 @@ def valid_payload() -> dict[str, object]:
 
 
 def validate(payload: dict[str, object] | None = None) -> dict[str, object]:
-    return TestPointV2ContentValidator().validate(
+    return TestPointV1ContentValidator().validate(
         payload if payload is not None else valid_payload(),
         requirement_context(),
     )
@@ -97,7 +97,7 @@ def error_codes(report: dict[str, object]) -> set[str]:
     return {item["code"] for item in report["errors"]}  # type: ignore[index]
 
 
-def test_valid_v2_payload_and_frozen_snapshot_pass() -> None:
+def test_valid_v1_payload_and_frozen_snapshot_pass() -> None:
     report = validate()
     assert report["passed"] is True
     assert report["result"] == "passed"
@@ -184,25 +184,25 @@ def test_duplicate_ids_in_frozen_context_are_rejected() -> None:
     context["analysis_result"]["business_rules"].append(  # type: ignore[index,union-attr]
         {"rule_id": "R001", "rule_text": "重复规则"}
     )
-    report = TestPointV2ContentValidator().validate(valid_payload(), context)
+    report = TestPointV1ContentValidator().validate(valid_payload(), context)
     assert "DUPLICATE_CONTEXT_SOURCE_ID" in error_codes(report)
 
 
 def test_incomplete_frozen_context_is_rejected() -> None:
     context = requirement_context()
     del context["analysis_result"]["design_risks"]  # type: ignore[index]
-    report = TestPointV2ContentValidator().validate(valid_payload(), context)
+    report = TestPointV1ContentValidator().validate(valid_payload(), context)
     assert "REQUIREMENT_CONTEXT_INVALID" in error_codes(report)
 
 
-def test_v1_payload_is_not_accepted_by_v2_validator() -> None:
+def test_legacy_payload_is_not_accepted_by_v1_validator() -> None:
     v1_payload = {"module": "养成系统", "points": []}
-    report = TestPointV2ContentValidator().validate(v1_payload, requirement_context())
+    report = TestPointV1ContentValidator().validate(v1_payload, requirement_context())
     assert report["passed"] is False
     assert "SCHEMA_VALIDATION_FAILED" in error_codes(report)
 
 
-def test_similar_v2_points_produce_quality_warning_not_failure() -> None:
+def test_similar_v1_points_produce_quality_warning_not_failure() -> None:
     payload = valid_payload()
     second = deepcopy(payload["test_points"][0])  # type: ignore[index]
     second["point_id"] = "TP002"

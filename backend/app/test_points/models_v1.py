@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-TEST_POINT_SCHEMA_VERSION_V2 = "2.0"
+TEST_POINT_SCHEMA_VERSION = "1.0"
 JSON_SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
 
 NonEmptyText = Annotated[
@@ -48,7 +48,7 @@ class TestPointModuleV2(StrictModel):
     ]
 
 
-class SourceReferenceV2(StrictModel):
+class SourceReferenceV1(StrictModel):
     source_type: SourceType
     source_id: Annotated[
         str,
@@ -59,7 +59,7 @@ class SourceReferenceV2(StrictModel):
     ]
 
     @model_validator(mode="after")
-    def validate_source_prefix(self) -> SourceReferenceV2:
+    def validate_source_prefix(self) -> SourceReferenceV1:
         expected_prefix = {
             "business_rule": "R",
             "design_intent": "DI",
@@ -70,14 +70,14 @@ class SourceReferenceV2(StrictModel):
         return self
 
 
-class TestPointV2(StrictModel):
+class TestPointV1(StrictModel):
     point_id: PointId
     module_id: ModuleId
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     objective: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
     ]
-    source_references: Annotated[list[SourceReferenceV2], Field(min_length=1, max_length=20)]
+    source_references: Annotated[list[SourceReferenceV1], Field(min_length=1, max_length=20)]
     classification_tags: Annotated[
         list[ClassificationTag],
         Field(min_length=1, max_length=5),
@@ -107,7 +107,7 @@ class TestPointV2(StrictModel):
     risk_level: RiskLevel | None = None
 
     @model_validator(mode="after")
-    def validate_unique_collections(self) -> TestPointV2:
+    def validate_unique_collections(self) -> TestPointV1:
         if len(set(self.classification_tags)) != len(self.classification_tags):
             raise ValueError("classification_tags must not contain duplicates")
         source_keys = [(item.source_type, item.source_id) for item in self.source_references]
@@ -116,7 +116,7 @@ class TestPointV2(StrictModel):
         return self
 
 
-class SourceCoverageV2(StrictModel):
+class SourceCoverageV1(StrictModel):
     source_type: SourceType
     source_id: Annotated[
         str,
@@ -130,7 +130,7 @@ class SourceCoverageV2(StrictModel):
     reason: Annotated[str, StringConstraints(max_length=1000)]
 
     @model_validator(mode="after")
-    def validate_coverage_semantics(self) -> SourceCoverageV2:
+    def validate_coverage_semantics(self) -> SourceCoverageV1:
         expected_prefix = {
             "business_rule": "R",
             "design_intent": "DI",
@@ -153,25 +153,25 @@ class SourceCoverageV2(StrictModel):
         return self
 
 
-class CoverageSummaryV2(StrictModel):
-    source_coverage: Annotated[list[SourceCoverageV2], Field(max_length=1500)]
+class CoverageSummaryV1(StrictModel):
+    source_coverage: Annotated[list[SourceCoverageV1], Field(max_length=1500)]
 
     @model_validator(mode="after")
-    def validate_unique_sources(self) -> CoverageSummaryV2:
+    def validate_unique_sources(self) -> CoverageSummaryV1:
         keys = [(item.source_type, item.source_id) for item in self.source_coverage]
         if len(set(keys)) != len(keys):
             raise ValueError("source_coverage must not contain duplicate sources")
         return self
 
 
-class TestPointV2Payload(StrictModel):
-    schema_version: Literal["2.0"]
+class TestPointV1Payload(StrictModel):
+    schema_version: Literal["1.0"]
     modules: Annotated[list[TestPointModuleV2], Field(min_length=1, max_length=50)]
-    test_points: Annotated[list[TestPointV2], Field(min_length=1, max_length=500)]
-    coverage_summary: CoverageSummaryV2
+    test_points: Annotated[list[TestPointV1], Field(min_length=1, max_length=500)]
+    coverage_summary: CoverageSummaryV1
 
     @model_validator(mode="after")
-    def validate_batch_uniqueness_and_module_references(self) -> TestPointV2Payload:
+    def validate_batch_uniqueness_and_module_references(self) -> TestPointV1Payload:
         module_ids = [item.module_id for item in self.modules]
         point_ids = [item.point_id for item in self.test_points]
         if len(set(module_ids)) != len(module_ids):
@@ -185,9 +185,9 @@ class TestPointV2Payload(StrictModel):
         return self
 
 
-def test_point_v2_json_schema() -> dict[str, object]:
+def test_point_v1_json_schema() -> dict[str, object]:
     """Return the Draft 2020-12 contract, including conditional source/coverage rules."""
-    schema = TestPointV2Payload.model_json_schema()
+    schema = TestPointV1Payload.model_json_schema()
     schema["$schema"] = JSON_SCHEMA_DRAFT
     definitions = schema["$defs"]
 
@@ -196,7 +196,7 @@ def test_point_v2_json_schema() -> dict[str, object]:
         ("design_intent", r"^DI[0-9]{3,}$"),
         ("design_risk", r"^DR[0-9]{3,}$"),
     ]
-    for definition_name in ("SourceReferenceV2", "SourceCoverageV2"):
+    for definition_name in ("SourceReferenceV1", "SourceCoverageV1"):
         definition = definitions[definition_name]
         definition["allOf"] = [
             {
@@ -209,7 +209,7 @@ def test_point_v2_json_schema() -> dict[str, object]:
             for source_type, pattern in source_prefix_conditions
         ]
 
-    coverage_schema = definitions["SourceCoverageV2"]
+    coverage_schema = definitions["SourceCoverageV1"]
     coverage_schema["allOf"].extend(
         [
             {
@@ -241,9 +241,9 @@ def test_point_v2_json_schema() -> dict[str, object]:
         ]
     )
 
-    point_schema = definitions["TestPointV2"]
+    point_schema = definitions["TestPointV1"]
     point_schema["properties"]["classification_tags"]["uniqueItems"] = True
     point_schema["properties"]["source_references"]["uniqueItems"] = True
     coverage_schema["properties"]["test_point_ids"]["uniqueItems"] = True
-    definitions["CoverageSummaryV2"]["properties"]["source_coverage"]["uniqueItems"] = True
+    definitions["CoverageSummaryV1"]["properties"]["source_coverage"]["uniqueItems"] = True
     return schema

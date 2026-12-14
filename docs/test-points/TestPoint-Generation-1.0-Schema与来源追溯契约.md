@@ -224,14 +224,14 @@ Generation 1.0 Validator 独立实现，至少包含：
 
 ## 11. 工程实施状态与命名迁移（2026-12-14）
 
-当前代码中的实现文件仍暂时保留开发阶段的 `_v2` 命名：
+Generation 1.0 的模型、Validator、静态 Schema 与测试文件已统一命名：
 
-- `backend/app/test_points/models_v2.py`：已实现的新契约 Pydantic 模型与 Draft 2020-12 Schema 生成函数。
-- `backend/app/test_points/schemas/test-point-v2.schema.json`：新契约静态 JSON Schema。
-- `backend/app/test_points/validator_v2.py`：新契约 Validator，使用传入的冻结 `analysis_result` 快照验证三类来源，并核对来源覆盖记录与测试点引用的双向关系。
-- `backend/tests/test_test_point_v2_models.py`、`backend/tests/test_test_point_v2_validator.py`：模型与 Validator 测试。
+- `backend/app/test_points/models_v1.py`：正式 Generation 1.0 Pydantic 模型与 Draft 2020-12 Schema 生成函数。
+- `backend/app/test_points/schemas/test-point-v1.schema.json`：正式 Generation 1.0 静态 JSON Schema。
+- `backend/app/test_points/validator_v1.py`：正式 Generation 1.0 Validator，使用传入的冻结 `analysis_result` 快照验证三类来源，并核对来源覆盖记录与测试点引用的双向关系。
+- `backend/tests/test_test_point_v1_models.py`、`backend/tests/test_test_point_v1_validator.py`：对应模型与 Validator 测试。
 
-上述 `_v2` 是开发期间的临时工程命名，不代表本业务经历过正式 Generation 1.0，也不构成对外版本承诺。后续代码整理将统一调整为 Generation 1.0 命名。
+此前 `_v2` 仅为开发阶段临时命名，已统一调整；正式 Schema 标识为 `1.0`。该命名调整不代表 Executor、ResultWriter 或 Prompt 已接入。
 
 Validator 当前支持两种上下文包装：直接传入 `analysis_result` 对象，或传入包含 `analysis_result` 字段的快照对象。三个来源数组均必须存在；数组可以为空。Validator 不访问数据库，也不查询最新分析记录。
 

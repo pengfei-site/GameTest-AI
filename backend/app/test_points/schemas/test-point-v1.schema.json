@@ -1,18 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "TestPointV2Payload",
+  "title": "TestPointV1Payload",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "modules", "test_points", "coverage_summary"],
   "properties": {
-    "schema_version": {"const": "2.0", "type": "string"},
-    "modules": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"$ref": "#/$defs/TestPointModuleV2"}},
-    "test_points": {"type": "array", "minItems": 1, "maxItems": 500, "items": {"$ref": "#/$defs/TestPointV2"}},
-    "coverage_summary": {"$ref": "#/$defs/CoverageSummaryV2"}
+    "schema_version": {"const": "1.0", "type": "string"},
+    "modules": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"$ref": "#/$defs/TestPointModuleV1"}},
+    "test_points": {"type": "array", "minItems": 1, "maxItems": 500, "items": {"$ref": "#/$defs/TestPointV1"}},
+    "coverage_summary": {"$ref": "#/$defs/CoverageSummaryV1"}
   },
   "$defs": {
-    "TestPointModuleV2": {
-      "title": "TestPointModuleV2", "type": "object", "additionalProperties": false,
+    "TestPointModuleV1": {
+      "title": "TestPointModuleV1", "type": "object", "additionalProperties": false,
       "required": ["module_id", "module_name", "description"],
       "properties": {
         "module_id": {"type": "string", "pattern": "^MOD[0-9]{3,}$"},
@@ -20,8 +20,8 @@
         "description": {"type": "string", "minLength": 1, "maxLength": 500}
       }
     },
-    "SourceReferenceV2": {
-      "title": "SourceReferenceV2", "type": "object", "additionalProperties": false,
+    "SourceReferenceV1": {
+      "title": "SourceReferenceV1", "type": "object", "additionalProperties": false,
       "required": ["source_type", "source_id"],
       "properties": {
         "source_type": {"type": "string", "enum": ["business_rule", "design_intent", "design_risk"]},
@@ -33,15 +33,15 @@
         {"if": {"properties": {"source_type": {"const": "design_risk"}}, "required": ["source_type"]}, "then": {"properties": {"source_id": {"pattern": "^DR[0-9]{3,}$"}}}}
       ]
     },
-    "TestPointV2": {
-      "title": "TestPointV2", "type": "object", "additionalProperties": false,
+    "TestPointV1": {
+      "title": "TestPointV1", "type": "object", "additionalProperties": false,
       "required": ["point_id", "module_id", "title", "objective", "source_references", "classification_tags", "test_dimensions", "preconditions", "input_conditions", "expected_behavior", "priority"],
       "properties": {
         "point_id": {"type": "string", "pattern": "^TP[0-9]{3,}$"},
         "module_id": {"type": "string", "pattern": "^MOD[0-9]{3,}$"},
         "title": {"type": "string", "minLength": 1, "maxLength": 200},
         "objective": {"type": "string", "minLength": 1, "maxLength": 1000},
-        "source_references": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/SourceReferenceV2"}},
+        "source_references": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/SourceReferenceV1"}},
         "classification_tags": {"type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true, "items": {"type": "string", "enum": ["functional", "numerical", "boundary", "exception", "design_risk"]}},
         "test_dimensions": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
         "preconditions": {"type": "array", "maxItems": 20, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
@@ -51,8 +51,8 @@
         "risk_level": {"anyOf": [{"type": "string", "enum": ["low", "medium", "high", "critical"]}, {"type": "null"}]}
       }
     },
-    "SourceCoverageV2": {
-      "title": "SourceCoverageV2", "type": "object", "additionalProperties": false,
+    "SourceCoverageV1": {
+      "title": "SourceCoverageV1", "type": "object", "additionalProperties": false,
       "required": ["source_type", "source_id", "coverage_status", "test_point_ids", "reason"],
       "properties": {
         "source_type": {"type": "string", "enum": ["business_rule", "design_intent", "design_risk"]},
@@ -70,10 +70,10 @@
         {"if": {"properties": {"coverage_status": {"const": "partially_covered"}}, "required": ["coverage_status"]}, "then": {"properties": {"reason": {"minLength": 1}}}}
       ]
     },
-    "CoverageSummaryV2": {
-      "title": "CoverageSummaryV2", "type": "object", "additionalProperties": false,
+    "CoverageSummaryV1": {
+      "title": "CoverageSummaryV1", "type": "object", "additionalProperties": false,
       "required": ["source_coverage"],
-      "properties": {"source_coverage": {"type": "array", "maxItems": 1500, "items": {"$ref": "#/$defs/SourceCoverageV2"}}}
+      "properties": {"source_coverage": {"type": "array", "maxItems": 1500, "items": {"$ref": "#/$defs/SourceCoverageV1"}}}
     }
   }
 }
