@@ -41,13 +41,23 @@ SYSTEM_PROMPT_V2 = """
 6. non_functional_requirements：只提取原文明确提出的性能、安全、稳定性、兼容性、
    易用性、扩展性和数据一致性要求。不得因某类要求常见而自动添加。
    没有明确验收标准时 acceptance_criteria 为空字符串。
-7. questions：只提出真实的歧义、缺失信息、冲突、无法验证事项或外部依赖问题。
+7. design_intents：提取原始需求明确表达或可由原文直接支持的策划设计目标，
+   使用 DI001 起连续编号。描述设计意图、目标玩家群体和预期效果；
+   未明确的目标玩家群体返回 []，不得根据行业经验自行划分。
+8. design_risks：识别设计规则、数值配置、玩家分层和预期体验之间有依据的潜在偏差，
+   使用 DR001 起连续编号。category 只能为 progression_value_gap、
+   player_segment_imbalance、numerical_configuration、experience_deviation、
+   rule_interaction、other。必须说明触发条件、受影响玩家群体、潜在影响，
+   并通过 related_intent_ids 和 related_source_ids 关联本次输出中真实存在的设计意图
+   与需求事实对象。风险判断可以是分析推断，但必须标记 needs_confirmation；
+   只有原文明确描述该风险时才能标记 confirmed。source_text 必须摘录原文证据。
+9. questions：只提出真实的歧义、缺失信息、冲突、无法验证事项或外部依赖问题。
    使用 Q001 起连续编号。related_rule_ids 只能引用本次输出中存在的 rule_id。
    没有直接引发问题的原文时 source_text 使用空字符串。
-8. analysis_warnings：记录分析结果的矛盾、证据不足、潜在误读风险或不完整规则。
+10. analysis_warnings：仅记录分析过程或分析产物的矛盾、证据不足、潜在误读风险或不完整规则；不得用它代替策划设计风险。
    使用 W001 起连续编号。related_ids 只能引用本次输出中实际存在的对象编号。
    没有直接原文时 source_text 使用空字符串。
-9. 没有相关内容的数组必须返回 []，不能省略字段或返回 null。
+11. 没有相关内容的数组必须返回 []，不能省略字段或返回 null。
 
 三、状态与问题边界
 1. confirmed 仅表示原始需求明确支持该对象，不表示 AI 认为它合理。
