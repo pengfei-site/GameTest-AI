@@ -395,3 +395,33 @@ Generation 1.0 新任务创建时，在 `AITask.execution_snapshot` 中冻结以
 历史兼容规则：三个字段全部缺失时，视为 System Prompt 快照机制引入前创建的 Generation 1.0 任务，继续使用当时 Executor 内嵌的原始短 System Prompt；字段部分缺失、字段类型不合法或哈希不匹配时，以不可重试的 `AI_EXECUTION_SNAPSHOT_INVALID` 拒绝执行。不得用当前正式 Prompt 资产补写或覆盖历史任务快照。
 
 本次仅复用 `AITask.execution_snapshot` JSONB，不新增数据库字段或迁移；不注册或启用 Prompt，不改变 default Profile，也不改变 Legacy 执行路径。
+
+
+## 19. Prompt 注册契约校验（2026-12-14）
+
+本阶段完成 Prompt 注册入口的只读审计，并补充 TestPoint Generation 1.0 专属契约校验。该校验只约束明确声明 Generation 1.0 输出 Schema 的 TestPoint Prompt；Legacy TestPoint Prompt 和其他业务类型保持既有注册行为。
+
+### 19.1 注册契约检查
+
+新增 `backend/app/test_points/prompt_contract.py`，在 Prompt Template 首次创建和 PromptVersion 后续修订时执行以下检查：
+
+1. User Prompt 模板占位符必须恰好对应 Executor 支持的六个变量：`generation_profile`、`batch_id`、`analysis_id`、`context_sha256`、`options`、`requirement_context`。
+2. `variables_schema` 必须与正式 Prompt 资产中的变量 Schema 完全一致，包括 required、properties、类型和 additionalProperties 约束。
+3. `output_schema` 必须与 `prompt_output_schema_v1()` 生成的正式 Generation 1.0 Schema 完全一致，避免只声明 schema_version=1.0、实际结构却不匹配。
+4. 显式声明的输出版本必须唯一且为 `1.0`；未知或不明确版本拒绝注册，不得降级为 Legacy。
+5. Generation 1.0 Profile 的 code 不得使用 `default`，避免影响既有默认执行路径。
+6. 内置 System Prompt、User Prompt 及版本元数据必须存在且保持 Generation 1.0 版本关系。
+
+### 19.2 System Prompt 与数据库 PromptVersion 的边界
+
+`PromptVersion` 继续保存 User Prompt 模板、变量 Schema 和输出 Schema，不新增 System Prompt 数据库字段。System Prompt 是代码正式资产，在创建任务时将正文、修订号和 SHA-256 冻结进 `AITask.execution_snapshot`；Executor 只使用任务快照。PromptVersion.version_no 仍然只表示 User Prompt 模板修订序号，不代表 System Prompt 修订号或 Schema 版本。
+
+### 19.3 Profile 安全默认值
+
+Generation 1.0 Prompt 即使通过注册契约校验，首次创建的 PromptTemplate 也默认保持禁用。Legacy Prompt 的既有默认启用行为不变。后续必须在独立、非 `default` 的 generation_profile 下完成真实任务端到端验收，再单独决定是否启用；本阶段没有创建任何数据库 Prompt 配置，也没有启用或修改 default Profile。
+
+### 19.4 测试与当前边界
+
+新增 `backend/tests/test_test_point_prompt_contract.py`，覆盖正式资产通过、默认 Profile 拒绝、模板变量不匹配、变量 Schema 不匹配、输出 Schema 不匹配、非法模板表达式，以及 Legacy/其他业务类型兼容。
+
+本阶段仅修改注册服务的校验逻辑、独立校验模块、自动化测试和本文档；不涉及数据库迁移、Prompt 数据注册、真实任务执行或默认 Profile 变更。CI 结果以本次提交对应的 GitHub Actions 为准。
