@@ -297,10 +297,15 @@ async def test_apply_generation_1_0_preserves_full_collection_and_point_contract
     points = [item for item in added if isinstance(item, TestPoint)]
     versions = [item for item in added if isinstance(item, TestPointVersion)]
     collection = result["test_point_collection"]
+    assert isinstance(collection, dict)
+    raw_points = collection.get("test_points")
+    assert isinstance(raw_points, list) and raw_points
+    first_point = raw_points[0]
+    assert isinstance(first_point, dict)
     assert len(points) == 1
     assert len(versions) == 1
-    assert points[0].current_content == collection["test_points"][0]
-    assert versions[0].content == collection["test_points"][0]
+    assert points[0].current_content == first_point
+    assert versions[0].content == first_point
     assert points[0].current_content["module_id"] == "MOD001"
     assert batch.result_summary["output_schema_version"] == "1.0"
     assert batch.result_summary["test_point_collection"] == collection
@@ -314,7 +319,12 @@ async def test_apply_generation_1_0_rejects_unknown_module_before_inserting() ->
     task.execution_snapshot = {"output_schema_version": "1.0"}
     result = _generation_1_0_result(batch)
     collection = result["test_point_collection"]
-    collection["test_points"][0]["module_id"] = "MOD999"
+    assert isinstance(collection, dict)
+    raw_points = collection.get("test_points")
+    assert isinstance(raw_points, list) and raw_points
+    first_point = raw_points[0]
+    assert isinstance(first_point, dict)
+    first_point["module_id"] = "MOD999"
     session = _session(batch)
 
     with pytest.raises(RuntimeError, match="unknown module_id"):
