@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from uuid import UUID
@@ -16,6 +17,12 @@ from app.ai_platform.provider_adapters import (
 from app.ai_platform.secrets import SecretStore
 from app.test_points.validator import TestPointContentValidator
 from app.test_points.validator_v1 import TestPointV1ContentValidator
+
+
+# Preserve the exact pre-snapshot Generation 1.0 prompt for already-created tasks.
+_HISTORICAL_GENERATION_1_SYSTEM_PROMPT = (
+    "You are a senior game software test analyst. Generate TestPoint Generation 1.0 as a JSON object with exactly these top-level fields: schema_version, modules, test_points, coverage_summary. Set schema_version to 1.0. Each test point must reference a declared module and only real business_rule, design_intent, or design_risk IDs from the supplied frozen analysis context. Include source_coverage for every source in that context, with test_point_ids consistent with test_points[].source_references. Use only the defined classification_tags. Do not invent source IDs or business facts. Return JSON only."
+)
 
 
 class TestPointTaskExecutor:
@@ -186,6 +193,61 @@ class TestPointTaskExecutor:
             "finish_reason": completion.finish_reason,
         }
 
+    @staticmethod
+    def _system_prompt(
+        snapshot: dict[str, object], output_schema_version: str
+    ) -> str:
+        if output_schema_version == "legacy":
+            return (
+                "You are a senior software test analyst. Generate a Legacy TestPoint "
+                "collection as a JSON object with exactly the top-level fields module "
+                "and points. Each point must include point_id, requirement_id, category, "
+                "title, test_objective, coverage_description, priority, and source_rule. "
+                "Use only requirement_id and source_rule values present in the supplied "
+                "business_rules. Return JSON only; do not include Markdown fences."
+            )
+
+        fields = (
+            "system_prompt_text",
+            "system_prompt_version",
+            "system_prompt_sha256",
+        )
+        present = [field in snapshot for field in fields]
+        if not any(present):
+            # Compatibility for tasks created before System Prompt snapshotting.
+            return _HISTORICAL_GENERATION_1_SYSTEM_PROMPT
+        if not all(present):
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Generation 1.0 System Prompt snapshot is incomplete",
+                retryable=False,
+            )
+
+        prompt_text = snapshot["system_prompt_text"]
+        prompt_version = snapshot["system_prompt_version"]
+        prompt_sha256 = snapshot["system_prompt_sha256"]
+        if (
+            not isinstance(prompt_text, str)
+            or not prompt_text.strip()
+            or not isinstance(prompt_version, str)
+            or not prompt_version.strip()
+            or not isinstance(prompt_sha256, str)
+            or not prompt_sha256.strip()
+        ):
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Generation 1.0 System Prompt snapshot fields are invalid",
+                retryable=False,
+            )
+        actual_sha256 = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
+        if actual_sha256 != prompt_sha256:
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Generation 1.0 System Prompt snapshot hash does not match its content",
+                retryable=False,
+            )
+        return prompt_text
+
     async def execute(
         self,
         *,
@@ -217,27 +279,7 @@ class TestPointTaskExecutor:
             )
         output_schema_version = self._output_schema_version(execution_snapshot)
         rendered_prompt = self._render_prompt(prompt_text, execution_snapshot)
-        if output_schema_version == "1.0":
-            system_prompt = (
-                "You are a senior game software test analyst. Generate TestPoint "
-                "Generation 1.0 as a JSON object with exactly these top-level fields: "
-                "schema_version, modules, test_points, coverage_summary. Set "
-                "schema_version to 1.0. Each test point must reference a declared module "
-                "and only real business_rule, design_intent, or design_risk IDs from the "
-                "supplied frozen analysis context. Include source_coverage for every "
-                "source in that context, with test_point_ids consistent with "
-                "test_points[].source_references. Use only the defined classification_tags. "
-                "Do not invent source IDs or business facts. Return JSON only."
-            )
-        else:
-            system_prompt = (
-                "You are a senior software test analyst. Generate a Legacy TestPoint "
-                "collection as a JSON object with exactly the top-level fields module "
-                "and points. Each point must include point_id, requirement_id, category, "
-                "title, test_objective, coverage_description, priority, and source_rule. "
-                "Use only requirement_id and source_rule values present in the supplied "
-                "business_rules. Return JSON only; do not include Markdown fences."
-            )
+        system_prompt = self._system_prompt(execution_snapshot, output_schema_version)
         messages: list[dict[str, object]] = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": rendered_prompt},
