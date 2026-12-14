@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_platform.models import AITask, IdempotencyRecord, OutboxEvent
 from app.core.config import Settings
@@ -231,7 +232,9 @@ def test_system_prompt_snapshot_does_not_change_legacy_contract() -> None:
 
 
 
-async def _create_profile_selection_fixture(session, suffix: str) -> dict[str, object]:
+async def _create_profile_selection_fixture(
+    session: AsyncSession, suffix: str
+) -> dict[str, UUID]:
     """Create real PostgreSQL rows consumed by TestPointGenerationService."""
     from app.ai_platform.models import (
         AIModelConfig,
@@ -344,12 +347,12 @@ async def _create_profile_selection_fixture(session, suffix: str) -> dict[str, o
     async def add_prompt(
         *,
         code: str,
-        organization_id,
+        organization_id: UUID,
         name: str,
         version_no: int,
         template_text: str,
         output_schema: dict[str, object],
-    ):
+    ) -> tuple[PromptTemplate, PromptVersion]:
         template = PromptTemplate(
             organization_id=organization_id,
             code=code,
