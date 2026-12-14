@@ -4,7 +4,7 @@
 - 日期：2026-12-10
 - 适用范围：PR-04 Requirement Analysis、PR-05 AI Platform、需求分析 Prompt / Schema / Executor / ResultWriter / API
 - 关联决策：[ADR-019：PR-04 需求分析隔离与澄清并发模型](./ADR-019-PR04需求分析与澄清并发模型.md)、[ADR-020：PR-05 AI Platform 与异步任务执行边界](./ADR-020-PR05-AI平台与异步任务执行边界.md)
-- 详细规格：[V1 → V2 字段迁移与 Schema 契约](../requirements/需求分析Prompt-V1到V2迁移与Schema契约.md)、[Prompt V2 文本与变量契约](../requirements/需求分析Prompt-V2文本与变量契约.md)
+- 详细规格：[V1 → V2 字段迁移与 Schema 契约](../requirements/需求分析-版本迁移与Schema契约.md)、[Prompt V2 文本与变量契约](../requirements/需求分析-Prompt文本与变量契约.md)
 
 ## 背景
 
@@ -139,3 +139,11 @@ V2 Question 至少包含以下契约字段：`question_id`、`question_text`、`
 5. Legacy NULL / Schema 1.0、Legacy NULL / Schema 2.0、新正式契约 / Schema 1.0 三条路径有隔离测试。
 6. 历史 NULL 数据不回填，旧快照不修改；未知契约版本明确拒绝。
 7. 完成上述测试和独立实施验收前，不得将新正式 Requirement Analysis 1.0 设为默认，也不得启用其 Prompt 或调用真实模型。
+
+
+### D08 实施记录（2026-12-15）
+
+- 已新增 Alembic 迁移文件 `0020_requirement_analysis_contract_version.py`，revision 为 `0020_analysis_contract_version`，并在 `RequirementAnalysis` ORM 中增加 `analysis_contract_version: String(80) | NULL`。
+- 迁移仅执行 nullable 列扩展，不设置 server default、不更新或回填历史行；PostgreSQL 验收确认既有 Analysis 的该字段保持 NULL。历史 AITask `execution_snapshot` 未修改。
+- 本切片仅完成数据库字段与 ORM 持久化基础，不代表 API DTO、Service 创建路径、AITask 快照、幂等哈希、Executor / ResultWriter 或前端适配完成。
+- 验收证据： [Backend CI](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345333895)、[Staging Compose Validation](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345333783)、[PostgreSQL 16.16 E2E Role Isolation Drill](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345996113)、[Shell Script Line Endings](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345996120) 均通过。

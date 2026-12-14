@@ -177,7 +177,7 @@ A 与 B～E 可以并行准备；在 G4 完成之前，不得把需求分析 V2 
 
 审计基线：refactor/v2.0.0-architecture 当前分支。此节记录实际代码差距，不代表实施已完成。
 
-### 10.1 已确认的现状
+### 10.1 实施前审计确认的现状
 
 - RequirementAnalysis ORM 只有 analysis_schema_version，没有独立 analysis_contract_version。
 - 直接提交分析结果的 create_analysis() 只接收 analysis_schema_version；该路径可能没有 AITask。
@@ -204,7 +204,7 @@ A 与 B～E 可以并行准备；在 G4 完成之前，不得把需求分析 V2 
 
 | 顺序 | 实施范围 | 必须验证 |
 |---|---|---|
-| 1 | Alembic nullable 字段、ORM 与模型测试 | 历史行保持 NULL，无默认值、无回填 |
+| 1 | **已完成（2026-12-15）**：Alembic nullable 字段、ORM 与模型测试 | 历史行保持 NULL，无默认值、无回填；Backend CI 与 PostgreSQL 迁移矩阵通过 |
 | 2 | 两个 API DTO、Service 创建路径 | 直接创建和 AI 任务均正确保存契约身份；非法组合拒绝 |
 | 3 | AITask 快照与幂等哈希 | 快照冻结契约身份；跨契约复用幂等键返回冲突 |
 | 4 | Executor / ResultWriter | 按契约和 Schema 双重分流；身份不一致拒绝写回 |
@@ -212,4 +212,14 @@ A 与 B～E 可以并行准备；在 G4 完成之前，不得把需求分析 V2 
 | 6 | API / OpenAPI / 前端 | 新字段读写明确，旧记录 NULL 可兼容展示 |
 | 7 | 文档与验收 | 更新实施记录、架构数据字典及 API 契约；CI 与迁移验证通过 |
 
-本审计轮次只冻结文档决策；没有修改运行代码、数据库迁移、Prompt 注册或默认配置，没有调用真实 Provider。每个实施切片仍须先检查工作区和分支状态，再实施并执行对应测试。
+**实施状态更新（2026-12-15）**：切片 1 已在 `refactor/v2.0.0-architecture` 完成。新增 `backend/alembic/versions/0020_requirement_analysis_contract_version.py`（revision `0020_analysis_contract_version`），并在 `RequirementAnalysis` ORM 增加 nullable `String(80)` 字段。迁移无默认值、无历史回填；真实 PostgreSQL 测试确认既有 Analysis 行仍为 NULL，降级可移除该列。
+
+验收证据：
+- [Backend CI](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345333895)：通过，包含 Alembic upgrade/check、0020 PostgreSQL 升级/降级验收、267 项测试及 DB-14 非空迁移矩阵。
+- [Staging Compose Validation](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345333783)：通过。
+- [PostgreSQL 16.16 E2E Role Isolation Drill](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345996113)：通过，包含 Migrator / Owner 迁移及角色回滚验证。
+- [Shell Script Line Endings](https://github.com/pengfei-site/GameTest-AI/actions/runs/49345996120)：通过。
+
+切片 2～7 尚未实施：API DTO / Service、任务快照、幂等哈希、Executor / ResultWriter、契约隔离和前端适配仍是后续工作。未注册或启用新 Prompt、未切换默认版本、未调用真实 Provider。
+
+本审计轮次不调用真实 Provider。后续每个实施切片仍须先检查分支与工作区状态，再实施并执行对应测试。

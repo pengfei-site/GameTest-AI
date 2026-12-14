@@ -5,7 +5,7 @@
 - 适用范围：需求导入、需求分析、人工修订保存，以及向测试点分析提供输入
 - 上位依据：[GameTest-AI 用例生产业务流程与环节定义](../architecture/GameTest-AI用例生产业务流程与环节定义.md)
 - 相关架构决策：[ADR-019](../decisions/ADR-019-PR04需求分析与澄清并发模型.md)、[ADR-022](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)
-- 说明：本文冻结业务职责和领域语义，不代表现有 V2 代码、Schema、API、前端或数据库已经完成适配；不授权修改运行链路或启用 Prompt。
+- 说明：本文冻结业务职责和领域语义。数据库契约身份字段与 ORM 已完成可空扩展；API、Service、任务快照、Executor、ResultWriter 和前端仍未完成适配；本文不授权启用 Prompt。
 
 ## 1. 目标与定位
 
@@ -216,7 +216,7 @@ NULL 表示历史记录未标注独立业务契约身份，不代表一个可以
 
 ### 10.3 持久化与任务快照
 
-- RequirementAnalysis 增加可空的 analysis_contract_version 字段，以覆盖直接提交结果和 AI 异步任务两种创建路径。
+- RequirementAnalysis 增加可空的 analysis_contract_version 字段，以覆盖直接提交结果和 AI 异步任务两种创建路径。**数据库列与 ORM 已由迁移 0020_analysis_contract_version 实现**：VARCHAR(80)、允许 NULL、无默认值；迁移不回填历史行。
 - AI 异步任务的 AITask.execution_snapshot 同时冻结 analysis_contract_version 与 analysis_schema_version；两者必须与 RequirementAnalysis 持久化值一致。
 - 直接提交结果没有 AITask，契约身份必须直接保存在 RequirementAnalysis，不能只存于任务快照。
 - 新正式契约必须由创建请求显式选择；不传契约身份的既有请求继续走历史/Legacy 兼容路径，不自动升级。
@@ -232,7 +232,7 @@ NULL 表示历史记录未标注独立业务契约身份，不代表一个可以
 
 ### 10.5 实施门禁
 
-实施顺序为：可空数据库字段与 ORM → 两条 API/Service 创建路径 → 幂等哈希和任务快照 → Executor/ResultWriter 分流与身份校验 → Legacy/V2/正式 1.0 隔离测试 → API/OpenAPI/前端兼容验证。新正式契约的专属 Schema、Validator 和 Prompt 必须先具备完整可测试合同，才能开放该契约创建。
+实施顺序为：可空数据库字段与 ORM（**已完成：迁移 0020_analysis_contract_version，Backend CI 与 PostgreSQL 迁移验收通过**）→ 两个 API/Service 创建路径 → 幂等哈希和任务快照 → Executor/ResultWriter 分流与身份校验 → Legacy/V2/正式 1.0 隔离测试 → API/OpenAPI/前端兼容验证。新正式契约的专属 Schema、Validator 和 Prompt 必须先具备完整可测试合同，才能开放该契约创建。
 
 在上述实施和独立验收完成前，不得切换默认版本、启用新正式 Prompt 或调用真实模型。历史 Legacy 1.0、历史 Schema 2.0 与新正式 Requirement Analysis 1.0 必须保持无歧义隔离。
 
