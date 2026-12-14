@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import cast
 from uuid import uuid4
 
 from app.api.test_points import _batch, _point, _version
@@ -54,13 +55,12 @@ def test_batch_api_serialization_preserves_generation_1_0_collection() -> None:
 
     serialized = _batch(batch)
 
-    assert serialized["result_summary"]["output_schema_version"] == "1.0"
-    assert serialized["result_summary"]["test_point_collection"] == collection
-    assert serialized["result_summary"]["test_point_collection"]["modules"] == collection["modules"]
-    assert (
-        serialized["result_summary"]["test_point_collection"]["coverage_summary"]
-        == collection["coverage_summary"]
-    )
+    result_summary = cast(dict[str, object], serialized["result_summary"])
+    returned_collection = cast(dict[str, object], result_summary["test_point_collection"])
+    assert result_summary["output_schema_version"] == "1.0"
+    assert returned_collection == collection
+    assert returned_collection["modules"] == collection["modules"]
+    assert returned_collection["coverage_summary"] == collection["coverage_summary"]
 
 
 def test_point_and_version_api_serialization_preserve_generation_1_0_fields() -> None:
@@ -104,10 +104,12 @@ def test_point_and_version_api_serialization_preserve_generation_1_0_fields() ->
     point_payload = _point(point)
     version_payload = _version(version)
 
-    assert point_payload["content"] == content
-    assert point_payload["content"]["source_references"] == content["source_references"]
-    assert point_payload["content"]["classification_tags"] == ["functional", "boundary"]
-    assert version_payload["content"] == content
+    returned_point_content = cast(dict[str, object], point_payload["content"])
+    returned_version_content = cast(dict[str, object], version_payload["content"])
+    assert returned_point_content == content
+    assert returned_point_content["source_references"] == content["source_references"]
+    assert returned_point_content["classification_tags"] == ["functional", "boundary"]
+    assert returned_version_content == content
 
 
 def test_legacy_api_serialization_remains_unchanged() -> None:
