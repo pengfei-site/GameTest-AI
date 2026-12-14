@@ -497,7 +497,9 @@ async def test_database_profile_selection_isolated_and_task_prompt_snapshot_is_f
             assert template is not None
             assert version is not None
             template.is_enabled = False
-            version.template_text = "MUTATED AFTER TASK CREATION"
+            # PromptVersion rows are protected by the database as immutable;
+            # configuration evolution must append a new version instead.
+            assert version.template_text == "ORG GEN1 VERSION 2 {{ generation_profile }}"
             session.add(
                 PromptVersion(
                     organization_id=fixture["organization_id"],
