@@ -214,18 +214,14 @@ def test_point_v2_json_schema() -> dict[str, object]:
         [
             {
                 "if": {
-                    "properties": {
-                        "coverage_status": {"enum": ["covered", "partially_covered"]}
-                    },
+                    "properties": {"coverage_status": {"enum": ["covered", "partially_covered"]}},
                     "required": ["coverage_status"],
                 },
                 "then": {"properties": {"test_point_ids": {"minItems": 1}}},
             },
             {
                 "if": {
-                    "properties": {
-                        "coverage_status": {"enum": ["not_covered", "not_applicable"]}
-                    },
+                    "properties": {"coverage_status": {"enum": ["not_covered", "not_applicable"]}},
                     "required": ["coverage_status"],
                 },
                 "then": {
