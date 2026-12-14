@@ -173,3 +173,32 @@ async def test_pending_question_rejects_test_point_generation_without_side_effec
             )
     finally:
         await engine.dispose()
+
+
+
+def test_output_schema_version_defaults_to_legacy_for_unversioned_schema() -> None:
+    from app.test_points.service import _output_schema_version
+
+    assert _output_schema_version({}) == "legacy"
+    assert _output_schema_version({"type": "object", "properties": {"module": {"type": "string"}}}) == "legacy"
+
+
+def test_output_schema_version_recognizes_generation_1_0() -> None:
+    from app.test_points.service import _output_schema_version
+
+    schema = {
+        "type": "object",
+        "properties": {"schema_version": {"const": "1.0"}},
+    }
+    assert _output_schema_version(schema) == "1.0"
+
+
+def test_output_schema_version_rejects_unknown_explicit_version() -> None:
+    from app.test_points.service import _output_schema_version
+
+    schema = {
+        "type": "object",
+        "properties": {"schema_version": {"const": "2.0"}},
+    }
+    with pytest.raises(ValueError, match="unsupported TestPoint schema version"):
+        _output_schema_version(schema)
