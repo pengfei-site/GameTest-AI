@@ -143,6 +143,31 @@ def test_parse_completion_accepts_collection_wrapper() -> None:
     assert parsed["provider_request_id"] == "request-123"
 
 
+def test_parse_completion_reports_safe_json_failure_diagnostics() -> None:
+    """JSON 解析失败应保留结束原因与结构化位置，但绝不回显模型正文。"""
+    private_content = '{"private_payload":"DO_NOT_LOG"'
+    completion = ProviderCompletion(
+        content=private_content,
+        usage={"completion_tokens": 1800},
+        request_id="request-456",
+        finish_reason="length",
+    )
+
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        TestPointTaskExecutor._parse_completion(completion, "1.0")
+
+    message = str(exc_info.value)
+    assert exc_info.value.code == "PROVIDER_INVALID_RESPONSE"
+    assert exc_info.value.retryable is False
+    assert "finish_reason=length" in message
+    assert f"response_chars={len(private_content)}" in message
+    assert f"json_error_pos={len(private_content)}" in message
+    assert "json_error_line=1" in message
+    assert "json_error_column=" in message
+    assert "DO_NOT_LOG" not in message
+    assert private_content not in message
+
+
 @pytest.mark.parametrize("payload", [[], {"test_point_collection": []}, {"module": "x"}])
 def test_parse_completion_rejects_invalid_collection(payload: object) -> None:
     """Provider 响应不是合法 TestPointCollection 时应拒绝解析。"""
