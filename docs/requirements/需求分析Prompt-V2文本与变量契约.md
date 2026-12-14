@@ -32,7 +32,8 @@ System Prompt 的唯一权威实现位于：
 - 原始需求是唯一业务事实来源；
 - 明确事实与推断内容的确认状态；
 - source_text 原文证据；
-- 业务规则、前置条件、状态、数值约束、异常、非功能需求；\n- 策划设计意图与设计风险（design_intents / design_risks）；
+- 业务规则、前置条件、状态、数值约束、异常、非功能需求；
+- 策划设计意图与设计风险（design_intents / design_risks）；
 - questions 与 analysis_warnings 的职责边界；
 - 编号和关联完整性；
 - 严格 JSON 输出协议。
