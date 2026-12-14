@@ -37,6 +37,7 @@ def _task(batch: SimpleNamespace) -> SimpleNamespace:
         project_id=batch.project_id,
         started_at=datetime.now(UTC),
         error_code=None,
+        execution_snapshot={"output_schema_version": "legacy"},
     )
 
 
@@ -241,3 +242,105 @@ async def test_apply_rejects_overlong_point_id_before_inserting() -> None:
         )
 
     session.add.assert_not_called()
+
+
+def _generation_1_0_collection() -> dict[str, object]:
+    return {
+        "schema_version": "1.0",
+        "modules": [
+            {"module_id": "MOD001", "module_name": "Refund", "description": "Refund flow"}
+        ],
+        "test_points": [
+            {
+                "point_id": "TP001",
+                "module_id": "MOD001",
+                "title": "Submit a valid refund",
+                "objective": "Verify valid refund submission",
+                "source_references": [{"source_type": "business_rule", "source_id": "R001"}],
+                "classification_tags": ["functional"],
+                "test_dimensions": ["Refund eligibility"],
+                "preconditions": [],
+                "input_conditions": ["Within the refund period"],
+                "expected_behavior": "The refund request is accepted",
+                "priority": "P1",
+            }
+        ],
+        "coverage_summary": {
+            "source_coverage": [
+                {
+                    "source_type": "business_rule",
+                    "source_id": "R001",
+                    "coverage_status": "covered",
+                    "test_point_ids": ["TP001"],
+                    "reason": "",
+                }
+            ]
+        },
+    }
+
+
+def _generation_1_0_result(batch: SimpleNamespace) -> dict[str, object]:
+    result = _result(batch)
+    result["test_point_collection"] = _generation_1_0_collection()
+    return result
+
+
+@pytest.mark.asyncio
+async def test_apply_generation_1_0_preserves_full_collection_and_point_contract() -> None:
+    batch = _batch()
+    task = _task(batch)
+    task.execution_snapshot = {"output_schema_version": "1.0"}
+    session = _session(batch)
+    result = _generation_1_0_result(batch)
+
+    await TestPointTaskResultWriter().apply(session, task, outcome="succeeded", result=result)
+
+    added = [call.args[0] for call in session.add.call_args_list]
+    points = [item for item in added if isinstance(item, TestPoint)]
+    versions = [item for item in added if isinstance(item, TestPointVersion)]
+    collection = result["test_point_collection"]
+    assert len(points) == 1
+    assert len(versions) == 1
+    assert points[0].current_content == collection["test_points"][0]
+    assert versions[0].content == collection["test_points"][0]
+    assert points[0].current_content["module_id"] == "MOD001"
+    assert batch.result_summary["output_schema_version"] == "1.0"
+    assert batch.result_summary["test_point_collection"] == collection
+    assert batch.result_summary["generated_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_apply_generation_1_0_rejects_unknown_module_before_inserting() -> None:
+    batch = _batch()
+    task = _task(batch)
+    task.execution_snapshot = {"output_schema_version": "1.0"}
+    result = _generation_1_0_result(batch)
+    collection = result["test_point_collection"]
+    collection["test_points"][0]["module_id"] = "MOD999"
+    session = _session(batch)
+
+    with pytest.raises(RuntimeError, match="unknown module_id"):
+        await TestPointTaskResultWriter().apply(session, task, outcome="succeeded", result=result)
+
+    session.add.assert_not_called()
+    assert batch.status == "queued"
+
+
+def test_result_writer_resolves_historical_output_version_from_frozen_schema() -> None:
+    task = _task(_batch())
+    task.execution_snapshot = {
+        "prompt_output_schema": {
+            "type": "object",
+            "properties": {"schema_version": {"const": "1.0"}},
+        }
+    }
+
+    assert TestPointTaskResultWriter._output_schema_version(task) == "1.0"
+
+
+def test_result_writer_rejects_unknown_frozen_output_version() -> None:
+    task = _task(_batch())
+    task.execution_snapshot = {"output_schema_version": "2.0"}
+
+    with pytest.raises(RuntimeError, match="unsupported output schema version"):
+        TestPointTaskResultWriter._output_schema_version(task)
