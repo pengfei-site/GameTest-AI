@@ -303,3 +303,15 @@ TestPoint 任务创建时，必须在 `AITask.execution_snapshot` 中冻结输�
 持久化前再次检查任务版本、批次标识、上下文哈希、Validator 通过状态、模块引用、测试点 ID 唯一性及 JSONB 可序列化性。未知输出版本、结构不匹配或模块引用错误均拒绝写入；不静默降级为 Legacy。
 
 本阶段没有新增数据库表或迁移。现有 `test_points.current_content`、`test_point_versions.content` 和 `test_point_generation_batches.result_summary` 均为 JSONB，足以保存 Generation 1.0 单点内容和完整批次集合。Legacy 与 Generation 1.0 的 API 读回展示仍需下一阶段核对和适配，因此本阶段完成后仍不得注册或启用 Generation 1.0 Prompt。
+
+
+## 16. API 读回兼容性验收（2026-12-14）
+
+核对现有 API 序列化路径：
+
+- 批次接口的 `_batch()` 将数据库 `result_summary` 原样放入响应，不裁剪其中的 Generation 1.0 `test_point_collection`。
+- 测试点详情、批次测试点列表和版本历史接口分别通过 `_point()`、`_version()` 返回 JSONB `content`，不对内容字段做 Legacy 专属重组。
+- 因此，Generation 1.0 的批次级 `modules` / `coverage_summary` 与单点级 `source_references` / `classification_tags` / `test_dimensions` 等字段可沿用现有 API 契约读回；无需新增 API DTO、数据库字段或迁移。
+- 新增序列化测试覆盖 Generation 1.0 批次集合、单点内容、版本内容，并验证 Legacy 内容仍按原样返回。现有 PostgreSQL API 集成测试继续覆盖 Legacy HTTP 读回及版本编辑流程。
+
+本阶段只验证 API 序列化契约，没有启用 Generation 1.0 Prompt，也没有改变生成 API 的请求结构或业务行为。Prompt 注册与启用仍须等待全链路验收完成。
