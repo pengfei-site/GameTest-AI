@@ -38,14 +38,19 @@ def test_v1_system_prompt_preserves_source_and_design_risk_semantics() -> None:
     assert "design_risks" in SYSTEM_PROMPT_V1
     assert "不得编造高投入玩家与普通玩家之间的收益差异" in SYSTEM_PROMPT_V1
     assert "coverage_summary.source_coverage" in SYSTEM_PROMPT_V1
-    assert (\n        "顶层必须且只能包含 schema_version、modules、test_points、coverage_summary"\n        in SYSTEM_PROMPT_V1\n    )
+    assert (
+        "顶层必须且只能包含 schema_version、modules、test_points、coverage_summary"
+        in SYSTEM_PROMPT_V1
+    )
 
 
 def test_v1_prompt_output_schema_matches_generation_contract() -> None:
     schema = prompt_output_schema_v1()
 
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
-    assert (\n        schema["properties"]["schema_version"]["const"] == TEST_POINT_SCHEMA_VERSION\n    )
+    assert (
+        schema["properties"]["schema_version"]["const"] == TEST_POINT_SCHEMA_VERSION
+    )
     assert set(schema["required"]) == {
         "schema_version",
         "modules",
