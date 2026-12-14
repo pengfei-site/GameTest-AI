@@ -3,7 +3,7 @@
 > 实施切片：AITask Snapshot Immutability / Runtime Column-Level ACL  
 > 分支：`refactor/v2.0.0-architecture`  
 > 目标迁移：`0019_ai_task_snapshot_immutable`  
-> 状态：代码与脚本已提交；数据库执行及 CI 结果待验收。
+> 状态：代码与脚本已提交；Backend CI、E2E Role Isolation、Staging Compose Validation 均通过；真实目标环境执行待安排。
 
 ## 1. 目标与边界
 
@@ -103,10 +103,10 @@ Runtime 登录验证脚本使用无匹配行的 UPDATE 语句检查 PostgreSQL �
 | E2E Runtime 列级 UPDATE 白名单 | 已提交 | E2E ACL apply / verify / fresh-login probe |
 | Staging Runtime 列级 UPDATE 白名单 | 已提交 | Staging ACL apply / verify / fresh-login probe |
 | 快照原地 UPDATE 数据库集成测试 | CI 通过 | `backend/tests/test_ai_tasks.py`：任务创建后直接 UPDATE 快照被触发器拒绝，回滚后内容不变 |
-| 迁移升级与降级实测 | CI 通过 | 后端 CI 的真实 PostgreSQL 迁移脚本覆盖 0019 upgrade、触发器拒绝写入及 downgrade 清理 |
-| E2E PostgreSQL Role Isolation CI | 通过 | [Run 49197968095](https://github.com/pengfei-site/GameTest-AI/actions/runs/49197968095) |
-| Staging PostgreSQL 角色 / ACL CI 演练 | 通过 | [Run 49198720674](https://github.com/pengfei-site/GameTest-AI/actions/runs/49198720674)，使用 disposable CI 数据库 |
-| 后端 Unit / API 测试 | 通过 | Backend CI：199 passed、2 skipped；Worker 路由测试通过 |
+| 迁移升级与降级实测 | CI 通过 | [Backend CI Run 49199053715](https://github.com/pengfei-site/GameTest-AI/actions/runs/49199053715)，真实 PostgreSQL 覆盖 0019 upgrade、触发器拒绝写入及 downgrade 清理 |
+| E2E PostgreSQL Role Isolation CI | 通过 | [Run 49197968095](https://github.com/pengfei-site/GameTest-AI/actions/runs/49197968095)，对象所有权、Runtime ACL、fresh login 和回滚演练通过 |
+| Staging PostgreSQL 角色 / ACL CI 演练 | 通过 | [Run 49199047390](https://github.com/pengfei-site/GameTest-AI/actions/runs/49199047390)，迁移、Runtime ACL、备份和隔离恢复通过 |
+| 后端 Unit / API 测试 | 通过 | [Backend CI Run 49199053715](https://github.com/pengfei-site/GameTest-AI/actions/runs/49199053715)：199 passed、2 skipped；Worker 路由与 Docker Worker 恢复 E2E 通过 |
 
 ## 5. 执行与安全约束
 
@@ -125,6 +125,6 @@ Runtime 登录验证脚本使用无匹配行的 UPDATE 语句检查 PostgreSQL �
 
 ## 6. 后续步骤
 
-1. 修复 DB-14 历史迁移矩阵中落后的 Alembic revision 断言（已更新至 0019，待新一轮 CI 确认）。
-2. 确认 Backend CI、E2E Role Isolation 和 Staging Compose Validation 最终均通过。
-3. 后续仍需按运维 Gate 在目标 Dev / Staging 数据库执行迁移与 ACL；CI 通过不等于真实环境已变更。
+1. Backend CI、E2E Role Isolation 和 Staging Compose Validation 已全部通过。
+2. 真实 Dev / Staging 目标数据库仍未执行迁移和 ACL；必须按各自运维 Gate、备份和审批流程另行执行。
+3. 目标环境执行后，使用对应 Runtime 新鲜连接运行验证脚本，并补充实际数据库验收证据。
