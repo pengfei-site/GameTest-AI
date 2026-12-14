@@ -659,3 +659,14 @@
 - **GitHub Actions 交叉验证**：Worker Docker Soak [#48047603054](https://github.com/pengfei-site/GameTest-AI/actions/runs/48047603054) success，head_sha=`c015ade2c8b42083ab2c95893830418efa5af62c`；Backend CI [#48047602997](https://github.com/pengfei-site/GameTest-AI/actions/runs/48047602997) success；Shell Script Line Endings [#48047603225](https://github.com/pengfei-site/GameTest-AI/actions/runs/48047603225) success。Worker Docker Soak 的 migration、镜像构建、持续多容器 Soak、Artifact 上传和清理步骤全部成功。CI 使用 workflow 默认 6 Worker / 300 秒配置；未将本地 Windows 指标归入 CI 结果。
 - **验收结论与边界**：本地 Windows 双 Worker 同时强杀及 Lease / Retry / Outbox 恢复通过，Linux CI 多容器 Soak 亦通过。该结果补强 PR-05 已有多 Worker 故障恢复证据，但不关闭 PR-05，也不代表 PostgreSQL 全局 max_connections 耗尽与 Worker 故障组合 Soak、Prometheus 生产联调、SecretStore 生产轮换 / 灾备、Provider 生产故障矩阵或 SSE 生产容量遗留项完成。PR-05 仍保持 G5 建设冻结、验收未关闭；第 6 节遗留清单与第 7 节关闭门槛不变。
 - **代码范围**：本次 Soak barrier 修复位于 `backend/tests/test_worker_docker_soak.py`；本记录仅归档本地与 CI 结果，不改变 G5 Worker 生产执行逻辑、Task / Attempt 状态机、ORM / Migration、ADR 或 OpenAPI。
+
+### 2026-12-14 Provider Adapter 响应封套失败诊断补充（通用能力维护）
+
+- **背景**：真实 TestPoint Generation 1.0 请求出现 `PROVIDER_INVALID_RESPONSE` 后，需要区分失败发生在 Provider 响应封套提取阶段，还是模型正文 JSON 解码阶段。Provider Adapter 属于 PR-05 的通用模型接入能力，因此本节只记录 Adapter 层改动；TestPoint Executor 层的对应改动见 [PR-06 测试点生成与质量校验建设记录](PR-06-测试点生成与质量校验建设记录.md)。
+- **实现**：`ProviderResponseError` 增加可选 `diagnostic_stage`；OpenAI-compatible Adapter 在 HTTP 请求成功但响应封套无法解析，或缺少有效 `choices/message/content` 时，使用 `provider_response_envelope_invalid` 标记失败阶段。既有错误码 `PROVIDER_INVALID_RESPONSE`、不可重试语义保持不变。
+- **安全边界**：错误消息不回显 Provider 原始响应体、API Key 或凭据；不新增数据库字段，不改变任务状态机、重试策略和既有 API 错误码。
+- **代码提交**：
+  - Adapter 实现：[f26675bee4ca73f9c6d78c5cf5784e3327157e23](https://github.com/pengfei-site/GameTest-AI/commit/f26675bee4ca73f9c6d78c5cf5784e3327157e23)
+  - Adapter 定向测试：[7fe004927c2ef63536363393dcbc113f1b2d400a](https://github.com/pengfei-site/GameTest-AI/commit/7fe004927c2ef63536363393dcbc113f1b2d400a)
+- **验证状态**：已补充 malformed response envelope 的自动化测试，覆盖诊断阶段和凭据不泄露断言。当前尚未取得用户拉取最新提交后的定向测试结果；不将该测试描述为已通过，也不将此前其他测试结果归作本次提交的验收证据。
+- **范围说明**：这是 PR-05 Provider Adapter 的通用诊断维护记录，不表示重新开启 G5 建设，也不改变 PR-05 当前冻结、未关闭的状态。
