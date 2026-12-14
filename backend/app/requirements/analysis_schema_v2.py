@@ -136,6 +136,33 @@ class NonFunctionalRequirementV2(StatusMixin):
     source_text: NonEmptyText
 
 
+class DesignIntentV2(StatusMixin):
+    intent_id: Annotated[str, StringConstraints(pattern=r"^DI[0-9]{3,}$")]
+    description: NonEmptyText
+    target_player_segments: list[NonEmptyText]
+    intended_outcome: NonEmptyText
+    source_text: NonEmptyText
+
+
+class DesignRiskV2(StatusMixin):
+    risk_id: Annotated[str, StringConstraints(pattern=r"^DR[0-9]{3,}$")]
+    category: Literal[
+        "progression_value_gap",
+        "player_segment_imbalance",
+        "numerical_configuration",
+        "experience_deviation",
+        "rule_interaction",
+        "other",
+    ]
+    description: NonEmptyText
+    trigger_condition: NonEmptyText
+    affected_player_segments: list[NonEmptyText]
+    potential_impact: NonEmptyText
+    related_intent_ids: list[Annotated[str, StringConstraints(pattern=r"^DI[0-9]{3,}$")]]
+    related_source_ids: list[Identifier]
+    source_text: NonEmptyText
+
+
 class AnalysisWarningV2(StrictModel):
     warning_id: Annotated[str, StringConstraints(pattern=r"^W[0-9]{3,}$")]
     category: Literal[
@@ -180,7 +207,7 @@ class RequirementAnalysisV2Payload(StrictModel):
             [item.exception_id for item in result.exception_cases],
             [item.requirement_id for item in result.non_functional_requirements],
             [item.question_id for item in self.questions],
-            [item.warning_id for item in result.analysis_warnings],
+            [item.intent_id for item in result.design_intents],\n            [item.risk_id for item in result.design_risks],\n            [item.warning_id for item in result.analysis_warnings],
         ]
         for identifiers in identifier_groups:
             if len(identifiers) != len(set(identifiers)):
@@ -193,6 +220,29 @@ class RequirementAnalysisV2Payload(StrictModel):
                 raise ValueError(
                     f"question {question.question_id} references unknown rules: "
                     f"{sorted(unknown_rule_ids)}"
+                )
+
+        intent_ids = {item.intent_id for item in result.design_intents}
+        source_ids = set().union(
+            {item.rule_id for item in result.business_rules},
+            {item.condition_id for item in result.preconditions},
+            {item.state_id for item in result.states},
+            {item.constraint_id for item in result.numeric_constraints},
+            {item.exception_id for item in result.exception_cases},
+            {item.requirement_id for item in result.non_functional_requirements},
+        )
+        for risk in result.design_risks:
+            unknown_intents = set(risk.related_intent_ids) - intent_ids
+            if unknown_intents:
+                raise ValueError(
+                    f"design risk {risk.risk_id} references unknown intents: "
+                    f"{sorted(unknown_intents)}"
+                )
+            unknown_sources = set(risk.related_source_ids) - source_ids
+            if unknown_sources:
+                raise ValueError(
+                    f"design risk {risk.risk_id} references unknown sources: "
+                    f"{sorted(unknown_sources)}"
                 )
 
         known_ids = set().union(*(set(group) for group in identifier_groups))
