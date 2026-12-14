@@ -502,5 +502,7 @@ class TestCaseTaskResultWriterRouter:
     ) -> None:
         if task.business_type == "requirement_analysis":
             await self.requirement_analysis.apply(session, task, outcome=outcome, result=result)
+        elif task.business_type == "test_point_generation":
+            await self.test_point_generation.apply(session, task, outcome=outcome, result=result)
         elif task.business_type == "test_case_generation":
             await self.test_case_generation.apply(session, task, outcome=outcome, result=result)
