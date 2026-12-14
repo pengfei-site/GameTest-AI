@@ -452,6 +452,19 @@ class TestCaseGenerationService:
             "generation_profile": generation_profile,
             "options": deepcopy(options),
         }
+        # Allocate immutable source snapshot IDs before task INSERT so the
+        # complete execution snapshot is frozen exactly once at creation.
+        snapshot_ids = [uuid4() for _ in admission.eligible]
+        frozen_execution_snapshot["source_snapshots"] = [
+            {
+                "snapshot_id": str(snapshot_id),
+                "source_test_point_id": str(source.test_point_id),
+                "source_test_point_version_id": str(source.version_id),
+                "point_key": source.point_key,
+                "content_sha256": source.content_sha256,
+            }
+            for snapshot_id, source in zip(snapshot_ids, admission.eligible, strict=True)
+        ]
         task = AITask(
             id=task_id,
             organization_id=organization_id,
@@ -464,6 +477,7 @@ class TestCaseGenerationService:
             model_config_id=model.id,
             prompt_version_id=prompt.id,
             execution_snapshot=frozen_execution_snapshot,
+            progress_total=len(snapshot_ids),
             created_by=actor_user_id,
         )
         session.add(task)
@@ -490,6 +504,7 @@ class TestCaseGenerationService:
         snapshots = await self.create_snapshots(
             test_case_generation_batch=batch,
             admission=admission,
+            snapshot_ids=snapshot_ids,
         )
         items = [
             TestCaseGenerationItem(
@@ -506,20 +521,6 @@ class TestCaseGenerationService:
         session.add_all(items)
         await session.flush()
 
-        task.execution_snapshot = {
-            **frozen_execution_snapshot,
-            "source_snapshots": [
-                {
-                    "snapshot_id": str(snapshot.id),
-                    "source_test_point_id": str(snapshot.source_test_point_id),
-                    "source_test_point_version_id": str(snapshot.source_test_point_version_id),
-                    "point_key": snapshot.point_key,
-                    "content_sha256": snapshot.content_sha256,
-                }
-                for snapshot in snapshots
-            ],
-        }
-        task.progress_total = len(items)
         session.add_all(
             [
                 OutboxEvent(
@@ -723,6 +724,7 @@ class TestCaseGenerationService:
         *,
         test_case_generation_batch: TestCaseGenerationBatch,
         admission: SourceAdmissionResult,
+        snapshot_ids: list[UUID] | None = None,
     ) -> list[TestPointSnapshot]:
         """Create all eligible immutable snapshots inside the caller's transaction.
 
@@ -773,4 +775,5 @@ class TestCaseGenerationService:
         return await self.repository.create_source_snapshots(
             test_case_generation_batch=test_case_generation_batch,
             eligible_points=stable_sources,
+            snapshot_ids=snapshot_ids,
         )
