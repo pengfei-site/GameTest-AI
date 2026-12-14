@@ -67,17 +67,22 @@ class _Repository:
         return self.points
 
     async def create_source_snapshots(
-        self, *, test_case_generation_batch: object, eligible_points: list[object]
+        self,
+        *,
+        test_case_generation_batch: object,
+        eligible_points: list[object],
+        snapshot_ids: list[UUID] | None = None,
     ) -> list[object]:
         self.created_snapshots = [
             SimpleNamespace(
+                id=snapshot_ids[index] if snapshot_ids is not None else uuid4(),
                 source_test_point_id=source.test_point_id,
                 source_test_point_version_id=source.version_id,
                 point_key=source.point_key,
                 content_snapshot=source.content_snapshot,
                 content_sha256=source.content_sha256,
             )
-            for source in eligible_points
+            for index, source in enumerate(eligible_points)
         ]
         return self.created_snapshots
 
