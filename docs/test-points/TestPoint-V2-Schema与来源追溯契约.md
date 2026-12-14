@@ -1,0 +1,221 @@
+# TestPoint V2 Schema 与来源追溯契约
+
+- 状态：契约设计稿（待工程实现与 CI 验收）
+- 版本：2.0
+- 日期：2026-12-14
+- 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
+- 上游契约：[需求分析 Prompt V2 文本与变量契约](../requirements/需求分析Prompt-V2文本与变量契约.md)
+- 业务基线：[GameTest-AI 用例生产业务流程与环节定义](../architecture/GameTest-AI用例生产业务流程与环节定义.md)
+- 决策记录：[ADR-024](../decisions/ADR-024-全流程人工复核与产物版本依赖管理.md)
+
+## 1. 目标与边界
+
+TestPoint V2 回答“哪些内容需要验证、验证目标是什么、依据是什么”，不提前生成测试用例的详细操作步骤。
+
+V2 使用独立的 Pydantic 模型、JSON Schema 和 Validator。V1 的输入结构、字段和校验路径保持不变，不在同一个模型中混合 V1/V2 字段。
+
+本契约定义数据结构与校验语义，不代表 Prompt 已注册或启用，也不代表 API、数据库或 Worker 已完成适配。
+
+## 2. 顶层结构
+
+```json
+{
+  "schema_version": "2.0",
+  "modules": [],
+  "test_points": [],
+  "coverage_summary": {
+    "source_coverage": []
+  }
+}
+```
+
+| 字段 | 类型 | 必填 | 约束 |
+|---|---|---|---|
+| schema_version | string | 是 | 固定为 `2.0` |
+| modules | array | 是 | 1～50 项 |
+| test_points | array | 是 | 1～500 项 |
+| coverage_summary | object | 是 | 只包含必填的 source_coverage |
+| coverage_summary.source_coverage | array | 是 | 与上游来源集合一一对应 |
+
+所有对象均禁止未声明字段（`additionalProperties: false`）。
+
+## 3. 模块 Module
+
+| 字段 | 类型 | 必填 | 约束 |
+|---|---|---|---|
+| module_id | string | 是 | `^MOD[0-9]{3,}$`，批次内唯一 |
+| module_name | string | 是 | 1～100 字符 |
+| description | string | 是 | 1～500 字符 |
+
+每个测试点的 module_id 必须引用本批次 modules 中已声明的模块。模块不嵌套测试点，采用顶层平铺结构。
+
+## 4. 测试点 TestPoint
+
+| 字段 | 类型 | 必填 | 约束 |
+|---|---|---|---|
+| point_id | string | 是 | `^TP[0-9]{3,}$`，批次内唯一 |
+| module_id | string | 是 | 必须引用已声明模块 |
+| title | string | 是 | 1～200 字符 |
+| objective | string | 是 | 1～1000 字符 |
+| source_references | array | 是 | 1～20 项，不得重复 |
+| classification_tags | array | 是 | 1～5 项，不得重复 |
+| test_dimensions | array | 是 | 1～20 个非空字符串，每项最多 500 字符 |
+| preconditions | array | 是 | 0～20 个非空字符串，每项最多 500 字符 |
+| input_conditions | array | 是 | 0～20 个非空字符串，每项最多 500 字符 |
+| expected_behavior | string | 是 | 1～2000 字符 |
+| priority | string | 是 | P0、P1、P2、P3 |
+| risk_level | string | 否 | low、medium、high、critical |
+
+### 4.1 分类标签
+
+唯一分类字段为 `classification_tags`：
+
+| 枚举 | 含义 |
+|---|---|
+| functional | 功能规则验证 |
+| numerical | 数值关系验证 |
+| boundary | 边界条件验证 |
+| exception | 异常场景验证 |
+| design_risk | 策划设计风险验证 |
+
+每个测试点至少一个标签。确实涉及多个验证维度时允许多标签；不得为了覆盖所有标签而强行生成测试点。
+
+V2 不保留旧版 `category` 字段，也不保留 `positive`、`negative`、`state`、`data` 等旧标签。正向/反向场景、状态与数据特征由 `preconditions`、`input_conditions` 等语义字段表达。
+
+### 4.2 场景字段职责
+
+- `test_dimensions`：说明该测试点具体检查哪些维度。
+- `preconditions`：说明执行验证前必须成立的条件。
+- `input_conditions`：说明触发场景、输入、玩家分层或配置条件。
+- `expected_behavior`：说明系统应呈现的可观察业务行为，不写详细操作步骤。
+
+以上三个数组均采用字符串，不在第一版引入额外嵌套对象。
+
+## 5. 来源引用 SourceReference
+
+每条来源引用结构：
+
+```json
+{
+  "source_type": "business_rule",
+  "source_id": "R001"
+}
+```
+
+首批只允许三种来源：
+
+| source_type | 上游字段 | ID 格式 |
+|---|---|---|
+| business_rule | analysis_result.business_rules[].rule_id | `^R[0-9]{3,}$` |
+| design_intent | analysis_result.design_intents[].intent_id | `^DI[0-9]{3,}$` |
+| design_risk | analysis_result.design_risks[].risk_id | `^DR[0-9]{3,}$` |
+
+同一测试点不得重复引用相同的 source_type + source_id 组合。一个测试点可以引用多种来源；一个来源也可以被多个测试点覆盖。
+
+### 5.1 来源真实性校验
+
+JSON Schema 只负责检查对象结构、来源类型和 ID 格式。独立 V2 Validator 必须使用本次任务冻结的需求分析上下文，逐项检查 source_id 是否存在于对应数组。
+
+校验上下文可为 Effective Requirement Context 快照或包含 analysis_result 的需求分析快照。不得在验证过程中读取“当前最新”需求分析内容替代本次任务快照。
+
+Validator 必须检查：
+1. 三类来源数组均存在且类型正确；允许数组为空。
+2. 各来源 ID 非空、格式正确且在所属数组内唯一。
+3. 引用的 source_type 与 source_id 必须在对应来源数组中匹配；不得跨类型匹配。
+4. 引用不存在时校验失败，不得仅因 ID 格式正确而放行。
+5. 来源对象的 status（confirmed / needs_confirmation）不改变其可引用性，但必须保留在上游快照中。
+
+### 5.2 待确认来源的语义
+
+`needs_confirmation` 的设计意图和设计风险允许被测试点引用，以便保留潜在验证关注点；但引用不代表策划已确认该判断。Prompt 和 Validator 不得把待确认推断改写为确定业务事实。下游展示或消费来源时应能追溯原始 status。
+
+## 6. 来源覆盖统计 CoverageSummary
+
+结构：
+
+```json
+{
+  "source_coverage": [
+    {
+      "source_type": "business_rule",
+      "source_id": "R001",
+      "coverage_status": "covered",
+      "test_point_ids": ["TP001"],
+      "reason": ""
+    }
+  ]
+}
+```
+
+| 字段 | 类型 | 必填 | 约束 |
+|---|---|---|---|
+| source_type | string | 是 | business_rule、design_intent、design_risk |
+| source_id | string | 是 | 与来源类型对应的 ID 格式 |
+| coverage_status | string | 是 | covered、partially_covered、not_covered、not_applicable |
+| test_point_ids | array | 是 | 0～500 个不重复的 point_id |
+| reason | string | 是 | 0～1000 字符；按状态执行语义约束 |
+
+状态语义：
+
+| 状态 | test_point_ids | reason |
+|---|---|---|
+| covered | 至少 1 个 | 可为空 |
+| partially_covered | 至少 1 个 | 必须说明尚未覆盖的部分 |
+| not_covered | 必须为空 | 必须说明未覆盖原因 |
+| not_applicable | 必须为空 | 必须说明不适用原因 |
+
+### 6.1 覆盖交叉校验
+
+Validator 必须将上游实际来源集合、测试点 source_references 和 source_coverage 三者交叉核对：
+
+1. 上游三类来源中的每一个来源，覆盖统计必须恰好出现一次。
+2. 覆盖统计不得出现上游不存在的来源。
+3. 覆盖记录中的 test_point_ids 必须全部存在于本批次 test_points。
+4. 覆盖记录关联的每个测试点必须实际引用该来源。
+5. 测试点引用的每个来源必须存在对应覆盖记录。
+6. 同一来源的覆盖记录不得重复。
+7. covered / partially_covered 至少关联一个测试点；not_covered / not_applicable 不得关联测试点。
+8. partially_covered、not_covered、not_applicable 必须提供非空 reason。
+
+覆盖状态是模型对覆盖程度的声明，Validator 负责结构和关联真实性校验；它不能仅凭关联数量证明测试点在业务语义上完整覆盖来源。语义充分性仍需结合测试目标和验证维度检查。
+
+## 7. Validator 责任边界
+
+V2 Validator 独立实现，至少包含：
+
+- JSON/Pydantic 结构校验；
+- schema_version 校验；
+- module_id 与模块集合引用校验；
+- module_id、point_id 唯一性校验；
+- classification_tags 枚举、非空和去重校验；
+- 三类来源的 ID 格式、唯一性和真实存在性校验；
+- source_references 去重校验；
+- source_coverage 完整性、唯一性和双向关联校验；
+- 测试点相似度/重复候选检查（仅产生 warning 或 candidate，不自动删除数据）。
+
+相似度检查基于 V2 字段：title、objective、test_dimensions、input_conditions。它属于质量提示，不替代结构和来源校验。
+
+## 8. V1/V2 兼容策略
+
+- V1 继续使用现有 `module`、`points`、`requirement_id`、`category`、`source_rule` 等结构。
+- V2 使用独立模型、Schema、Validator 和版本路由。
+- 不允许在同一份 V2 对象中混入 V1 字段。
+- 不对历史 V1 category 做机械枚举替换；如需迁移，另行制定映射规则和数据验收方案。
+- V2 代码实现完成前，不得将本设计稿视为已上线能力或启用 V2 Prompt。
+
+## 9. 实施验收清单
+
+- [ ] 独立 Pydantic V2 模型与导出 Schema
+- [ ] 独立 TestPoint V2 Validator
+- [ ] 三类来源引用真实存在性测试
+- [ ] needs_confirmation 来源保留语义测试
+- [ ] 来源 ID 伪造、跨类型引用和重复 ID 测试
+- [ ] 模块引用和批次内 ID 唯一性测试
+- [ ] 覆盖统计遗漏、多余、重复、错误关联测试
+- [ ] V1 回归测试，确认旧执行路径不变
+- [ ] Prompt、任务上下文快照与 Validator 契约一致性测试
+- [ ] CI 与 Staging 验收通过
+
+## 10. 尚未授权的变更
+
+本契约本身不授权数据库迁移、API 契约修改、Worker 编排修改或 V2 Prompt 启用。完成独立模型和 Validator 后，应先审查现有任务上下文快照及 ResultWriter 的接入方式，再决定是否需要更大范围的工程变更。
