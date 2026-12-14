@@ -152,6 +152,7 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
 
         async with factory() as session:
             for task_type in TASK_TYPES:
+                task_id = uuid4()
                 task = await AITaskService(session).create_task(
                     organization_id=organization_id,
                     project_id=None,
@@ -168,13 +169,10 @@ async def test_worker_runtimes_claim_only_their_configured_task_type() -> None:
                     prompt_version_id=prompt_id,
                     execution_snapshot={
                         "business_type": task_type,
-                        "task_id": "",
+                        "task_id": str(task_id),
                     },
+                    task_id=task_id,
                 )
-                task.execution_snapshot = {
-                    **task.execution_snapshot,
-                    "task_id": str(task.id),
-                }
                 task_ids[task_type] = task.id
             await session.commit()
 
