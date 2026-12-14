@@ -425,3 +425,26 @@ Generation 1.0 Prompt 即使通过注册契约校验，首次创建的 PromptTem
 新增 `backend/tests/test_test_point_prompt_contract.py`，覆盖正式资产通过、默认 Profile 拒绝、模板变量不匹配、变量 Schema 不匹配、输出 Schema 不匹配、非法模板表达式，以及 Legacy/其他业务类型兼容。
 
 本阶段仅修改注册服务的校验逻辑、独立校验模块、自动化测试和本文档；不涉及数据库迁移、Prompt 数据注册、真实任务执行或默认 Profile 变更。CI 结果以本次提交对应的 GitHub Actions 为准。
+
+
+## 20. TestPoint Generation Profile PostgreSQL 隔离验收（2026-12-14）
+
+新增 PostgreSQL 集成测试，直接通过 `TestPointGenerationService.create_batch()` 触发真实数据库查询，不以 mock 或纯函数测试替代数据库选择逻辑。
+
+### 20.1 已覆盖的选择规则
+
+测试在隔离的测试数据中构造 Legacy 默认 Profile、Generation 1.0 全局 Profile，以及同 code 的组织级 Profile，并验证：
+
+1. 不传 `generation_profile` 时，默认值 `default` 精确选择 Legacy Prompt；任务快照中的 `prompt_code`、`prompt_version_no` 和 `output_schema_version` 与 Legacy 配置一致。
+2. 显式传入 `test-point-generation-1` 时选择 Generation 1.0，不会被 `default` Prompt 替代。
+3. 同一独立 Profile 同时存在全局与组织级 Prompt 时，组织级 Prompt 优先，即使全局 Prompt 的版本号更大。
+4. 同一组织级 Prompt Template 存在多个 PromptVersion 时，选择该模板内 `version_no` 最大的版本。
+5. 创建任务后修改并禁用 PromptTemplate、修改已选 PromptVersion 并新增更高版本，已创建任务的 `AITask.execution_snapshot` 仍保持创建时冻结的 Prompt 正文、版本号、输出 Schema 版本及 System Prompt 正文/版本/哈希。
+6. 请求不存在的 Profile 时返回 422 `TEST_POINT_PROMPT_NOT_CONFIGURED`，且不产生额外 Batch、AITask、OutboxEvent 或 IdempotencyRecord。
+
+### 20.2 验收边界
+
+- 测试 Prompt 记录只在 CI PostgreSQL 测试数据库中构造，不会创建或启用任何真实环境 Prompt。
+- 本次没有修改 Profile 查询规则、默认 Profile、数据库 Schema 或迁移。
+- 任务快照验证的是创建时配置被复制并持久化；不代表数据库对 `execution_snapshot` JSONB 建立了不可变触发器。
+- 本测试验证 Profile 的选择隔离和任务快照冻结，不代表 Generation 1.0 Prompt 已在生产注册或启用。
