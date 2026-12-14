@@ -1,6 +1,6 @@
 # TestPoint Generation 1.0 Schema 与来源追溯契约
 
-- 状态：Generation 1.0 数据契约、独立校验器、任务输出 Schema 版本冻结与 Executor 分流已实现；ResultWriter、API 和 Prompt 尚未接入
+- 状态：Generation 1.0 数据契约、独立校验器、任务输出 Schema 版本冻结、Executor 与 ResultWriter 分流已实现；API 读回适配和 Prompt 尚未接入
 - 版本：1.0
 - 日期：2026-12-14
 - 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
@@ -290,3 +290,16 @@ TestPoint 任务创建时，必须在 `AITask.execution_snapshot` 中冻结输�
 两条路径均使用 `execution_snapshot.context_snapshot` 作为唯一验证上下文，不重新查询 RequirementAnalysis。Executor 仍将模型产物放在结果的 `test_point_collection` 字段中，以保持结果信封结构稳定；该字段在 Generation 1.0 路径中承载 Generation 1.0 payload。
 
 **当前边界：** Generation 1.0 ResultWriter 尚未接入。现有 `TestPointTaskResultWriter` 仍只识别 Legacy `module` / `points`。因此，即使 Executor 已具备 Generation 1.0 生成与校验能力，也不能注册或启用 Generation 1.0 Prompt；必须先完成 ResultWriter 的版本分流和持久化测试。API 与历史 Legacy 结果兼容也需在后续阶段验证。
+
+
+## 15. ResultWriter 按冻结输出版本分流（2026-12-14）
+
+`TestPointTaskResultWriter` 已按 `AITask.execution_snapshot` 中冻结的 `output_schema_version` 选择持久化路径：
+
+- `legacy`：继续使用既有 `module` / `points` 结构，写入内容仍按原逻辑补充批次模块名称；既有历史任务行为保持不变。
+- `1.0`：读取 `schema_version`、`modules`、`test_points` 和 `coverage_summary`；逐条 TestPoint 写入 `test_points` / `test_point_versions` 的 JSONB 内容，保留 Generation 1.0 测试点字段，不注入 Legacy `module` 字段。
+- `1.0` 的完整 `test_point_collection`（包括平铺模块定义与来源覆盖统计）同时保存在批次 `result_summary` JSONB 中，避免逐条拆分时丢失批次级信息，供后续 API 读回使用。
+
+持久化前再次检查任务版本、批次标识、上下文哈希、Validator 通过状态、模块引用、测试点 ID 唯一性及 JSONB 可序列化性。未知输出版本、结构不匹配或模块引用错误均拒绝写入；不静默降级为 Legacy。
+
+本阶段没有新增数据库表或迁移。现有 `test_points.current_content`、`test_point_versions.content` 和 `test_point_generation_batches.result_summary` 均为 JSONB，足以保存 Generation 1.0 单点内容和完整批次集合。Legacy 与 Generation 1.0 的 API 读回展示仍需下一阶段核对和适配，因此本阶段完成后仍不得注册或启用 Generation 1.0 Prompt。
