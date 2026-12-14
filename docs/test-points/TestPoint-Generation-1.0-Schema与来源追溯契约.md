@@ -1,6 +1,6 @@
 # TestPoint Generation 1.0 Schema 与来源追溯契约
 
-- 状态：Generation 1.0 数据契约与独立校验器已实现；新 Executor、ResultWriter 和 Prompt 尚未接入
+- 状态：Generation 1.0 数据契约、独立校验器与任务输出 Schema 版本冻结已实现；新 Executor、ResultWriter 和 Prompt 尚未接入
 - 版本：1.0
 - 日期：2026-12-14
 - 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
@@ -215,6 +215,7 @@ Generation 1.0 Validator 独立实现，至少包含：
 - [ ] 模块引用和批次内 ID 唯一性测试
 - [ ] 覆盖统计遗漏、多余、重复、错误关联测试
 - [ ] Legacy 回归测试，确认旧执行路径不变
+- [x] 任务输出 Schema 版本冻结与 Legacy 默认识别
 - [ ] Prompt、任务上下文快照与 Validator 契约一致性测试
 - [ ] CI 与 Staging 验收通过
 
