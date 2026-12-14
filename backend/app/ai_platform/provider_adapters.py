@@ -50,7 +50,14 @@ class ProviderUnavailableError(ProviderExecutionError):
 
 
 class ProviderResponseError(ProviderExecutionError):
-    def __init__(self, message: str = "AI provider returned an invalid response") -> None:
+    def __init__(
+        self,
+        message: str = "AI provider returned an invalid response",
+        *,
+        diagnostic_stage: str | None = None,
+    ) -> None:
+        if diagnostic_stage is not None:
+            message = f"{message} (diagnostic_stage={diagnostic_stage})"
         super().__init__("PROVIDER_INVALID_RESPONSE", message, retryable=False)
 
 
@@ -159,7 +166,10 @@ class OpenAICompatibleAdapter:
                 finish_reason=finish_reason if isinstance(finish_reason, str) else None,
             )
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            raise ProviderResponseError() from None
+            raise ProviderResponseError(
+                "AI provider response envelope is invalid",
+                diagnostic_stage="provider_response_envelope_invalid",
+            ) from None
 
 
 class ProviderAdapterRegistry:
