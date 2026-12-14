@@ -53,7 +53,8 @@ V1 既有行为保持兼容；V2 仅作为显式指定版本的候选执行路�
 | `open_questions` | string[] | `questions` | object[] | 映射至现有独立问题集合 |
 | 不存在 | — | `analysis_result.non_functional_requirements` | object[] | 新增 |
 | 不存在 | — | `analysis_result.analysis_warnings` | object[] | 新增 |
-| 不存在 | — | `analysis_result.design_intents` | object[] | 新增策划设计意图 |\n| 不存在 | — | `analysis_result.design_risks` | object[] | 新增策划设计风险 |
+| 不存在 | — | `analysis_result.design_intents` | object[] | 新增策划设计意图 |
+| 不存在 | — | `analysis_result.design_risks` | object[] | 新增策划设计风险 |
 | 不存在 | — | 顶层 `questions` | object[] | V2 问题对象 |
 
 ## 4. 对象字段迁移表
@@ -248,7 +249,10 @@ System Prompt、User Prompt、变量 Schema 和启用前置条件见 [需求分�
 - [x] 必需集合字段缺失时失败；空数组合法。
 - [x] 编号格式、集合内唯一性和引用完整性通过测试。
 - [x] range 运算符与范围对象一致，min <= max。
-- [x] confirmed 异常必须有触发条件和预期行为。\n- [x] 设计意图、设计风险具有独立编号和严格字段结构。\n- [x] 设计风险只能引用真实存在的设计意图和需求事实来源。\n- [x] 设计意图与设计风险均执行原文证据校验。
+- [x] confirmed 异常必须有触发条件和预期行为。
+- [x] 设计意图、设计风险具有独立编号和严格字段结构。
+- [x] 设计风险只能引用真实存在的设计意图和需求事实来源。
+- [x] 设计意图与设计风险均执行原文证据校验。
 - [x] 原文证据校验拒绝虚构 source_text。
 - [x] 提交的 JSON Schema 与 Pydantic 导出结果一致。
 - [x] 现有 V1 执行、PR-04 API 和数据库行为不受影响。
