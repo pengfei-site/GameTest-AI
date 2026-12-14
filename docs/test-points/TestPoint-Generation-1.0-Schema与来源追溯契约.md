@@ -1,18 +1,18 @@
-# TestPoint V2 Schema 与来源追溯契约
+# TestPoint Generation 1.0 Schema 与来源追溯契约
 
-- 状态：V2 契约与独立校验器已实现；Worker 现有 TestPoint 结果路由修复已提交，待 CI 验收
-- 版本：2.0
+- 状态：Generation 1.0 数据契约与独立校验器已实现；新 Executor、ResultWriter 和 Prompt 尚未接入
+- 版本：1.0
 - 日期：2026-12-14
 - 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
-- 上游契约：[需求分析 Prompt V2 文本与变量契约](../requirements/需求分析Prompt-V2文本与变量契约.md)
+- 上游契约：[需求分析 Prompt Generation 1.0 文本与变量契约](../requirements/需求分析Prompt-Generation 1.0文本与变量契约.md)
 - 业务基线：[GameTest-AI 用例生产业务流程与环节定义](../architecture/GameTest-AI用例生产业务流程与环节定义.md)
 - 决策记录：[ADR-024](../decisions/ADR-024-全流程人工复核与产物版本依赖管理.md)
 
 ## 1. 目标与边界
 
-TestPoint V2 回答“哪些内容需要验证、验证目标是什么、依据是什么”，不提前生成测试用例的详细操作步骤。
+TestPoint Generation 1.0 回答“哪些内容需要验证、验证目标是什么、依据是什么”，不提前生成测试用例的详细操作步骤。
 
-V2 使用独立的 Pydantic 模型、JSON Schema 和 Validator。V1 的输入结构、字段和校验路径保持不变，不在同一个模型中混合 V1/V2 字段。
+Generation 1.0 使用独立的 Pydantic 模型、JSON Schema 和 Validator。Legacy 的输入结构、字段和校验路径保持不变，不在同一个模型中混合 Legacy/Generation 1.0 字段。
 
 本契约定义数据结构与校验语义，不代表 Prompt 已注册或启用，也不代表 API、数据库或 Worker 已完成适配。
 
@@ -20,7 +20,7 @@ V2 使用独立的 Pydantic 模型、JSON Schema 和 Validator。V1 的输入结
 
 ```json
 {
-  "schema_version": "2.0",
+  "schema_version": "1.0",
   "modules": [],
   "test_points": [],
   "coverage_summary": {
@@ -31,7 +31,7 @@ V2 使用独立的 Pydantic 模型、JSON Schema 和 Validator。V1 的输入结
 
 | 字段 | 类型 | 必填 | 约束 |
 |---|---|---|---|
-| schema_version | string | 是 | 固定为 `2.0` |
+| schema_version | string | 是 | 固定为 `1.0` |
 | modules | array | 是 | 1～50 项 |
 | test_points | array | 是 | 1～500 项 |
 | coverage_summary | object | 是 | 只包含必填的 source_coverage |
@@ -80,7 +80,7 @@ V2 使用独立的 Pydantic 模型、JSON Schema 和 Validator。V1 的输入结
 
 每个测试点至少一个标签。确实涉及多个验证维度时允许多标签；不得为了覆盖所有标签而强行生成测试点。
 
-V2 不保留旧版 `category` 字段，也不保留 `positive`、`negative`、`state`、`data` 等旧标签。正向/反向场景、状态与数据特征由 `preconditions`、`input_conditions` 等语义字段表达。
+Generation 1.0 不保留旧版 `category` 字段，也不保留 `positive`、`negative`、`state`、`data` 等旧标签。正向/反向场景、状态与数据特征由 `preconditions`、`input_conditions` 等语义字段表达。
 
 ### 4.2 场景字段职责
 
@@ -114,7 +114,7 @@ V2 不保留旧版 `category` 字段，也不保留 `positive`、`negative`、`s
 
 ### 5.1 来源真实性校验
 
-JSON Schema 只负责检查对象结构、来源类型和 ID 格式。独立 V2 Validator 必须使用本次任务冻结的需求分析上下文，逐项检查 source_id 是否存在于对应数组。
+JSON Schema 只负责检查对象结构、来源类型和 ID 格式。独立 Generation 1.0 Validator 必须使用本次任务冻结的需求分析上下文，逐项检查 source_id 是否存在于对应数组。
 
 校验上下文可为 Effective Requirement Context 快照或包含 analysis_result 的需求分析快照。不得在验证过程中读取“当前最新”需求分析内容替代本次任务快照。
 
@@ -181,7 +181,7 @@ Validator 必须将上游实际来源集合、测试点 source_references 和 so
 
 ## 7. Validator 责任边界
 
-V2 Validator 独立实现，至少包含：
+Generation 1.0 Validator 独立实现，至少包含：
 
 - JSON/Pydantic 结构校验；
 - schema_version 校验；
@@ -193,45 +193,49 @@ V2 Validator 独立实现，至少包含：
 - source_coverage 完整性、唯一性和双向关联校验；
 - 测试点相似度/重复候选检查（仅产生 warning 或 candidate，不自动删除数据）。
 
-相似度检查基于 V2 字段：title、objective、test_dimensions、input_conditions。它属于质量提示，不替代结构和来源校验。
+相似度检查基于 Generation 1.0 字段：title、objective、test_dimensions、input_conditions。它属于质量提示，不替代结构和来源校验。
 
-## 8. V1/V2 兼容策略
+## 8. 版本边界与 Legacy 兼容策略
 
-- V1 继续使用现有 `module`、`points`、`requirement_id`、`category`、`source_rule` 等结构。
-- V2 使用独立模型、Schema、Validator 和版本路由。
-- 不允许在同一份 V2 对象中混入 V1 字段。
-- 不对历史 V1 category 做机械枚举替换；如需迁移，另行制定映射规则和数据验收方案。
-- V2 代码实现完成前，不得将本设计稿视为已上线能力或启用 V2 Prompt。
+- 本次重构首次正式定义的测试点生成契约命名为 **TestPoint Generation 1.0**，Schema 标识固定为 `1.0`。
+- 旧结构统一称为 **Legacy TestPoint**，其 `module`、`points`、`requirement_id`、`category`、`source_rule` 等字段只用于既有旧执行路径和历史数据兼容。
+- Generation 1.0 使用独立模型、JSON Schema、Validator、Executor 与 ResultWriter；不得在同一对象中混入 Legacy 字段。
+- 不对历史 Legacy category 做机械枚举替换；不自动迁移历史 JSONB 结果。
+- PromptVersion.version_no 是模板修订序号，不等于 Schema 版本。Prompt 文本可多次修订而不改变 Schema 1.0。
+- 任务执行必须依据创建时冻结的 Schema 契约标识选择解析、校验和持久化路径，不得根据当前启用 Prompt 或运行时最新配置推断历史任务版本。
+- Generation 1.0 完整执行链路通过验收并启用前，不得将其视为已上线能力。
 
 ## 9. 实施验收清单
 
-- [ ] 独立 Pydantic V2 模型与导出 Schema
-- [ ] 独立 TestPoint V2 Validator
+- [ ] 独立 Pydantic Generation 1.0 模型与导出 Schema
+- [ ] 独立 TestPoint Generation 1.0 Validator
 - [ ] 三类来源引用真实存在性测试
 - [ ] needs_confirmation 来源保留语义测试
 - [ ] 来源 ID 伪造、跨类型引用和重复 ID 测试
 - [ ] 模块引用和批次内 ID 唯一性测试
 - [ ] 覆盖统计遗漏、多余、重复、错误关联测试
-- [ ] V1 回归测试，确认旧执行路径不变
+- [ ] Legacy 回归测试，确认旧执行路径不变
 - [ ] Prompt、任务上下文快照与 Validator 契约一致性测试
 - [ ] CI 与 Staging 验收通过
 
 ## 10. 尚未授权的变更
 
-本契约本身不授权数据库迁移、API 契约修改、Worker 编排修改或 V2 Prompt 启用。完成独立模型和 Validator 后，应先审查现有任务上下文快照及 ResultWriter 的接入方式，再决定是否需要更大范围的工程变更。
+本契约本身不授权数据库迁移、API 契约修改、Worker 编排修改或 Generation 1.0 Prompt 启用。完成独立模型和 Validator 后，应先审查现有任务上下文快照及 ResultWriter 的接入方式，再决定是否需要更大范围的工程变更。
 
-## 11. 工程实施状态（2026-12-14）
+## 11. 工程实施状态与命名迁移（2026-12-14）
 
-已提交到 `refactor/v2.0.0-architecture`：
+当前代码中的实现文件仍暂时保留开发阶段的 `_v2` 命名：
 
-- `backend/app/test_points/models_v2.py`：独立 Pydantic V2 模型与 Draft 2020-12 Schema 生成函数。
-- `backend/app/test_points/schemas/test-point-v2.schema.json`：独立静态 JSON Schema。
-- `backend/app/test_points/validator_v2.py`：独立 V2 Validator，使用传入的冻结 `analysis_result` 快照验证三类来源，并核对来源覆盖记录与测试点引用的双向关系。
+- `backend/app/test_points/models_v2.py`：已实现的新契约 Pydantic 模型与 Draft 2020-12 Schema 生成函数。
+- `backend/app/test_points/schemas/test-point-v2.schema.json`：新契约静态 JSON Schema。
+- `backend/app/test_points/validator_v2.py`：新契约 Validator，使用传入的冻结 `analysis_result` 快照验证三类来源，并核对来源覆盖记录与测试点引用的双向关系。
 - `backend/tests/test_test_point_v2_models.py`、`backend/tests/test_test_point_v2_validator.py`：模型与 Validator 测试。
+
+上述 `_v2` 是开发期间的临时工程命名，不代表本业务经历过正式 Generation 1.0，也不构成对外版本承诺。后续代码整理将统一调整为 Generation 1.0 命名。
 
 Validator 当前支持两种上下文包装：直接传入 `analysis_result` 对象，或传入包含 `analysis_result` 字段的快照对象。三个来源数组均必须存在；数组可以为空。Validator 不访问数据库，也不查询最新分析记录。
 
-本次实现仍未接入现有任务执行链路、Prompt 注册、API 或数据库。V1 Validator 未修改。CI 已由 GitHub Actions 启动，当前状态以对应提交的 Actions 结果为准；在 CI 全部完成前，不将本阶段标记为验收通过。
+本次实现仍未接入现有任务执行链路、Prompt 注册、API 或数据库。Legacy Validator 未修改。CI 已由 GitHub Actions 启动，当前状态以对应提交的 Actions 结果为准；在 CI 全部完成前，不将本阶段标记为验收通过。
 
 
 ## 12. Worker TestPoint 结果路由修复（2026-12-14）
@@ -243,4 +247,4 @@ Validator 当前支持两种上下文包装：直接传入 `analysis_result` 对
 - 保留 `requirement_analysis` 和 `test_case_generation` 的原有分支及处理方式。
 - 在 `backend/tests/test_test_case_result_writer.py` 增加 Router 转发测试，验证 TestPoint 的 `on_claim` 与 `apply` 均被路由到 G6 Writer。
 
-本次修复仅恢复现有 V1 TestPoint 结果持久化路由，不代表 V2 Executor、V2 ResultWriter 或 V2 Prompt 已接入。数据库结构、API 契约和 Prompt 启用状态均未改变。下一阶段仍需设计并实现基于冻结版本契约的 V1/V2 执行与持久化分流。
+本次修复仅恢复现有 Legacy TestPoint 结果持久化路由，不代表 Generation 1.0 Executor、Generation 1.0 ResultWriter 或 Generation 1.0 Prompt 已接入。数据库结构、API 契约和 Prompt 启用状态均未改变。下一阶段仍需设计并实现基于冻结版本契约的 Legacy / Generation 1.0 执行与持久化分流。
