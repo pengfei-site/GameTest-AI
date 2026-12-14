@@ -1,4 +1,4 @@
-> **后续决策更新（2026-12-14）**：本审计第 5～8 节关于新增独立“策划设计分析”角色、任务类型及其位于测试点分析之前的建议，属于当时的候选方案，已被后续业务决策取代。当前基线是：策划设计分析并入 Requirement Analysis，作为内部分析视角；不新增独立任务、产物或人工确认节点。完整业务职责以 [Requirement Analysis 1.0 业务流程与领域规格](../requirements/Requirement-Analysis-1.0-业务流程与领域规格.md) 为准。本文其余关于现有代码能力、执行链路和未完成工程事项的审计事实仍需结合审计基线理解，不因本补充自动改变代码状态。
+> **后续决策更新（2026-12-14）**：本审计第 5～8 节关于新增独立“策划设计分析”角色、任务类型及其位于测试点分析之前的建议，属于当时的候选方案，已被后续业务决策取代。当前基线已进一步收敛：Requirement Analysis 1.0 不增加策划目的/意图分析、玩家分层或玩家收益比较；仅保留基于需求证据的 design_risks。此前“并入需求分析”的策划意图分析建议也已被取代。完整业务职责以 [Requirement Analysis 1.0 业务流程与领域规格](../requirements/Requirement-Analysis-1.0-业务流程与领域规格.md) 为准。本文其余关于现有代码能力、执行链路和未完成工程事项的审计事实仍需结合审计基线理解，不因本补充自动改变代码状态。
 
 # 需求分析与测试点 Prompt 现状审计记录
 
@@ -241,3 +241,28 @@ A 与 B～E 可以并行准备；在 G4 完成之前，不得把需求分析 V2 
 **当前门禁：** `requirement-analysis-1.0` + Schema `1.0` 是唯一认可的新正式身份组合，但暂不允许创建或执行。其专属 JSON Schema、Pydantic Validator、Prompt 和端到端隔离验收完成前，服务端返回 422。未切换默认值、未注册/启用 Prompt、未调用真实 Provider。
 
 本切片尚待 CI 验收；CI 通过前不视为交付完成。
+
+
+## 11. Requirement Analysis 1.0 Schema 范围收敛与一致性审查（2026-12-15）
+
+本节记录 2026-12-15 已确认的业务设计决定。它更新本审计早期第 5～8 节中的策划设计分析候选建议；那些建议仅保留为历史审计记录，不再作为新正式 Requirement Analysis 1.0 的实施要求。
+
+### 11.1 新正式 1.0 范围
+
+- 顶层为 `schema_version`、`analysis_result`、`questions`。
+- `analysis_result` 包含 `module`、`summary`，以及 `business_rules`、`preconditions`、`states`、`state_transitions`、`numeric_constraints`、`exception_cases`、`non_functional_requirements`、`design_risks`、`analysis_warnings` 九类数组。
+- 不包含 `design_intents`、`target_players`、`player_value_analysis`；不进行策划目的/意图分析、玩家分层或玩家收益比较。
+- `design_risks` 仅识别有需求证据支持的潜在风险；风险等级包含 `undetermined`，不得将证据不足自动判为 low。
+- Evidence、Numeric Constraints、Conditions、Questions、Warnings、related_refs、ID 唯一性和 Schema / Python Validator 职责边界，详见 [Requirement Analysis 1.0 业务流程与领域规格](../requirements/Requirement-Analysis-1.0-业务流程与领域规格.md) 与 [ADR-022 D09](../decisions/ADR-022-需求分析业务契约版本治理与历史兼容策略.md)。
+
+### 11.2 历史 V2 不做同步删改
+
+当前 `analysis_schema_v2.py`、`requirement-analysis-v2.schema.json` 和 `prompt_v2.py` 仍保留历史 V2 的 `design_intents` 及旧引用结构。这是历史契约的一部分，不代表新正式 1.0 仍需支持策划意图分析。不得为了新 1.0 的范围收敛而修改历史 V2 Schema、Prompt、执行路径或历史数据。
+
+### 11.3 实施状态与门禁
+
+- 新正式 Requirement Analysis 1.0 专属 Schema、Pydantic Validator、Prompt 尚未实现；创建和执行继续 fail closed。
+- `analysis_contract_version` 数据库字段、DTO / Service、AITask 快照、幂等哈希、Executor / ResultWriter 身份门禁已接入。
+- 2026-12-15 对应 Backend CI、Staging Compose Validation、PostgreSQL 16.16 E2E Role Isolation Drill 和 Shell Script Line Endings 均已通过。历史 D08 记录中“CI 尚待执行”的描述仅代表当时状态，以本更新为准。
+- 未切换默认版本、未注册或启用新正式 Prompt、未调用真实 Provider。
+- 下一阶段应先完成九类业务对象专属字段与跨对象约束的最终规格核对，再实现新 1.0 专属 Schema / Validator / Prompt，并分别验收 Legacy 1.0、历史 V2 2.0 和新正式 1.0 的隔离行为。
