@@ -97,6 +97,49 @@ class TestPointTaskExecutor:
         return rendered
 
     @staticmethod
+    def _output_schema_version(snapshot: dict[str, object]) -> str:
+        version = snapshot.get("output_schema_version")
+        if version is not None:
+            if version in ("legacy", "1.0"):
+                return str(version)
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Task snapshot declares an unsupported TestPoint output schema version",
+                retryable=False,
+            )
+
+        # Resolve older tasks only from their own frozen output schema.
+        output_schema = snapshot.get("prompt_output_schema")
+        if not isinstance(output_schema, dict):
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Legacy task snapshot has no frozen output schema declaration",
+                retryable=False,
+            )
+        properties = output_schema.get("properties")
+        if not isinstance(properties, dict) or "schema_version" not in properties:
+            return "legacy"
+        version_field = properties["schema_version"]
+        if not isinstance(version_field, dict):
+            raise ProviderExecutionError(
+                "AI_EXECUTION_SNAPSHOT_INVALID",
+                "Frozen TestPoint output schema version declaration is invalid",
+                retryable=False,
+            )
+        frozen_version = version_field.get("const")
+        if frozen_version is None:
+            enum_values = version_field.get("enum")
+            if isinstance(enum_values, list) and len(enum_values) == 1:
+                frozen_version = enum_values[0]
+        if frozen_version == "1.0":
+            return "1.0"
+        raise ProviderExecutionError(
+            "AI_EXECUTION_SNAPSHOT_INVALID",
+            "Frozen TestPoint output schema declares an unsupported version",
+            retryable=False,
+        )
+
+    @staticmethod
     def _parse_completion(completion: ProviderCompletion) -> dict[str, object]:
         try:
             payload = json.loads(completion.content)
