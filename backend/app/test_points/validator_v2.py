@@ -59,7 +59,10 @@ class TestPointV2ContentValidator:
                     errors.append(
                         self._issue(
                             "UNKNOWN_SOURCE_REFERENCE",
-                            f"{point.point_id} references unknown source {source_reference_key[0]}:{source_reference_key[1]}",
+                            (
+                                f"{point.point_id} references unknown source "
+                                f"{source_reference_key[0]}:{source_reference_key[1]}"
+                            ),
                             point_id=point.point_id,
                             source_type=source_reference_key[0],
                             source_id=source_reference_key[1],
