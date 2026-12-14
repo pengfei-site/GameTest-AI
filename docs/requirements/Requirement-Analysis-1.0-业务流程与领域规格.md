@@ -4,7 +4,7 @@
 - 目标业务契约：Requirement Analysis 1.0
 - 适用范围：需求导入、需求分析、人工修订保存，以及向测试点分析提供输入
 - 上位依据：[GameTest-AI 用例生产业务流程与环节定义](../architecture/GameTest-AI用例生产业务流程与环节定义.md)
-- 相关架构决策：[ADR-019](../decisions/ADR-019-PR04需求分析与澄清并发模型.md)、[ADR-022](../decisions/ADR-022-需求分析Prompt-V1到V2契约兼容与启用策略.md)
+- 相关架构决策：[ADR-019](../decisions/ADR-019-PR04需求分析与澄清并发模型.md)、[ADR-022](../decisions/ADR-022-需求分析业务契约版本治理与历史兼容策略.md)
 - 说明：本文冻结业务职责和领域语义。数据库可空字段、API DTO、Service 创建路径、任务快照及 Executor / ResultWriter 身份门禁已完成第一轮接入；新正式契约仍处于 fail-closed 状态，专属 Schema / Validator / Prompt 与完整端到端验收未完成；本文不授权启用 Prompt。
 
 ## 1. 目标与定位
