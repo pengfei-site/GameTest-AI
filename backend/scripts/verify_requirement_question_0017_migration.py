@@ -21,7 +21,7 @@ BASE_URL = make_url(os.environ["DATABASE_URL"])
 REVISION_0016 = "0016_auth_refresh_sessions"
 REVISION_0017 = "0017_requirement_question_v2"
 REVISION_0018 = "0018_question_clarify_rev"
-REVISION_0018 = "0018_question_clarify_rev"
+REVISION_0019 = "0019_ai_task_snapshot_immutable"
 
 
 def _database_url(database_name: str) -> str:
@@ -309,6 +309,16 @@ async def main() -> None:
                 question_a_id,
                 question_b_id,
             )
+            # Minimal task table fixture for migration 0019. Earlier migration
+            # checks intentionally use a reduced legacy schema.
+            await connection.execute(
+                """
+                CREATE TABLE ai_tasks (
+                    id UUID PRIMARY KEY,
+                    execution_snapshot JSONB NOT NULL
+                )
+                """
+            )
         finally:
             await connection.close()
 
@@ -316,7 +326,7 @@ async def main() -> None:
         connection = await _connect(database_name)
         try:
             revision = await connection.fetchval("SELECT version_num FROM alembic_version")
-            assert revision == REVISION_0018, revision
+            assert revision == REVISION_0019, revision
             question_revisions = await connection.fetch(
                 """
                 SELECT question_id, array_agg(revision_no ORDER BY revision_no) AS revisions
@@ -348,6 +358,29 @@ async def main() -> None:
                 asyncpg.PostgresError,
                 "mutation of migrated append-only clarification history",
             )
+            await connection.execute(
+                """
+                INSERT INTO ai_tasks (id, execution_snapshot)
+                VALUES ('60000000-0000-4000-8000-000000000001', '{"frozen": true}'::jsonb)
+                """
+            )
+            await _assert_rejected(
+                connection,
+                "UPDATE ai_tasks SET execution_snapshot = '{\"tampered\": true}'::jsonb "
+                "WHERE id = '60000000-0000-4000-8000-000000000001'",
+                asyncpg.PostgresError,
+                "mutation of AITask execution_snapshot",
+            )
+            trigger_exists = await connection.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_trigger
+                    WHERE tgname = 'trg_ai_tasks_execution_snapshot_immutable'
+                      AND NOT tgisinternal
+                )
+                """
+            )
+            assert trigger_exists is True
         finally:
             await connection.close()
 
@@ -356,6 +389,10 @@ async def main() -> None:
         try:
             revision = await connection.fetchval("SELECT version_num FROM alembic_version")
             assert revision == REVISION_0017, revision
+            trigger_exists = await connection.fetchval(
+                "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_ai_tasks_execution_snapshot_immutable' AND NOT tgisinternal)"
+            )
+            assert trigger_exists is False
             global_revisions = await connection.fetch(
                 """
                 SELECT revision_no
