@@ -23,6 +23,9 @@ from app.requirements.analysis_schema_v2 import (
     RequirementAnalysisV2Payload,
     validate_requirement_analysis_v2_evidence,
 )
+from app.requirements.contracts import (
+    validate_requirement_analysis_identity,
+)
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
@@ -243,7 +246,31 @@ class RequirementService:
         analysis_result: dict[str, object],
         questions: list[dict[str, object]],
         analysis_schema_version: str,
+        analysis_contract_version: str | None = None,
     ) -> RequirementAnalysis:
+        try:
+            validate_requirement_analysis_identity(
+                analysis_contract_version, analysis_schema_version
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "REQUIREMENT_ANALYSIS_CONTRACT_SCHEMA_UNSUPPORTED",
+                    "message": str(exc),
+                },
+            ) from exc
+        if analysis_contract_version is not None:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED",
+                    "message": (
+                        "Requirement Analysis 1.0 is not enabled until its dedicated "
+                        "schema, validator, and prompt are implemented."
+                    ),
+                },
+            )
         await self._project(organization_id, project_id)
         await self._lock_analysis_version(version_id)
         version_result = await self.session.execute(
@@ -334,6 +361,7 @@ class RequirementService:
             revision_no=int(revision or 1),
             is_current=True,
             status="succeeded",
+            analysis_contract_version=analysis_contract_version,
             analysis_schema_version=analysis_schema_version,
             analysis_result=analysis_result,
             analysis_sha256=_canonical_sha256(analysis_result),
@@ -412,8 +440,32 @@ class RequirementService:
         prompt_version_id: UUID,
         idempotency_key: str,
         analysis_schema_version: str,
+        analysis_contract_version: str | None = None,
         task_id: UUID | None = None,
     ) -> tuple[RequirementAnalysis, AITask]:
+        try:
+            validate_requirement_analysis_identity(
+                analysis_contract_version, analysis_schema_version
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "REQUIREMENT_ANALYSIS_CONTRACT_SCHEMA_UNSUPPORTED",
+                    "message": str(exc),
+                },
+            ) from exc
+        if analysis_contract_version is not None:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED",
+                    "message": (
+                        "Requirement Analysis 1.0 is not enabled until its dedicated "
+                        "schema, validator, and prompt are implemented."
+                    ),
+                },
+            )
         await self._project(organization_id, project_id)
         request_payload = {
             "document_version_id": str(version_id),
@@ -421,6 +473,10 @@ class RequirementService:
             "prompt_version_id": str(prompt_version_id),
             "analysis_schema_version": analysis_schema_version,
         }
+        # Preserve hashes written by the pre-contract implementation for
+        # legacy NULL identities; explicit identities are always hash-bound.
+        if analysis_contract_version is not None:
+            request_payload["analysis_contract_version"] = analysis_contract_version
         request_hash = canonical_request_hash(request_payload)
         endpoint_key = "requirements.analysis.create"
         task_service = AITaskService(self.session)
@@ -550,6 +606,7 @@ class RequirementService:
             revision_no=int(revision or 1),
             is_current=True,
             status="queued",
+            analysis_contract_version=analysis_contract_version,
             analysis_schema_version=analysis_schema_version,
             analysis_result=None,
             analysis_sha256=None,
@@ -567,6 +624,7 @@ class RequirementService:
             "document_version_id": str(version.id),
             "source_content_sha256": version.content_sha256,
             "requirement_text": version.extracted_text,
+            "analysis_contract_version": analysis_contract_version,
             "analysis_schema_version": analysis_schema_version,
             "provider_config_id": str(provider.id),
             "provider_adapter_key": catalog.adapter_key,
