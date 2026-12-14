@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import re
-from difflib import SequenceMatcher
-from typing import TypeGuard
 
 from pydantic import ValidationError
 
@@ -49,15 +47,15 @@ class TestPointV2ContentValidator:
         source_map = self._source_map(requirement_context, errors)
         if source_map is None:
             valid_points = [
-            {
-                "point_id": point.point_id,
-                "title": point.title,
-                "objective": point.objective,
-                "test_dimensions": " ".join(point.test_dimensions),
-                "input_conditions": " ".join(point.input_conditions),
-            }
-            for point in payload.test_points
-        ]
+                {
+                    "point_id": point.point_id,
+                    "title": point.title,
+                    "objective": point.objective,
+                    "test_dimensions": " ".join(point.test_dimensions),
+                    "input_conditions": " ".join(point.input_conditions),
+                }
+                for point in payload.test_points
+            ]
         self._check_similarity(valid_points, warnings, candidates)
         return self._report(len(payload.test_points), errors, warnings, candidates)
 
