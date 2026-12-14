@@ -48,18 +48,7 @@ class TestPointV2ContentValidator:
 
         source_map = self._source_map(requirement_context, errors)
         if source_map is None:
-            valid_points = [
-            {
-                "point_id": point.point_id,
-                "title": point.title,
-                "objective": point.objective,
-                "test_dimensions": " ".join(point.test_dimensions),
-                "input_conditions": " ".join(point.input_conditions),
-            }
-            for point in payload.test_points
-        ]
-        self._check_similarity(valid_points, warnings, candidates)
-        return self._report(len(payload.test_points), errors, warnings, candidates)
+            return self._report(len(payload.test_points), errors, warnings, candidates)
 
         point_map = {point.point_id: point for point in payload.test_points}
         referenced_sources: dict[tuple[str, str], set[str]] = {}
@@ -327,28 +316,6 @@ class TestPointV2ContentValidator:
     @staticmethod
     def _issue(code: str, message: str, **details: object) -> dict[str, object]:
         return {"code": code, "message": message, **details}
-
-    @staticmethod
-    def _report(
-        total: int,
-        errors: list[dict[str, object]],
-        warnings: list[dict[str, object]],
-        candidates: list[dict[str, object]],
-    ) -> dict[str, object]:
-        result = "failed" if errors else "passed_with_warnings" if warnings else "passed"
-        return {
-            "validator_name": TestPointV2ContentValidator.NAME,
-            "validator_version": TestPointV2ContentValidator.VERSION,
-            "result": result,
-            "passed": not errors,
-            "total": total,
-            "error_count": len(errors),
-            "warning_count": len(warnings),
-            "errors": errors,
-            "warnings": warnings,
-            "parameterized_candidates": candidates,
-            "metrics": {"total_points": total},
-        }
 
     @staticmethod
     def _report(
