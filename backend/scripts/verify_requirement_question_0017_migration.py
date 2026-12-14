@@ -22,7 +22,7 @@ REVISION_0016 = "0016_auth_refresh_sessions"
 REVISION_0017 = "0017_requirement_question_v2"
 REVISION_0018 = "0018_question_clarify_rev"
 REVISION_0019 = "0019_ai_task_snapshot_immutable"
-REVISION_0020 = "0020_requirement_analysis_contract_version"
+REVISION_0020 = "0020_analysis_contract_version"
 
 
 def _database_url(database_name: str) -> str:
