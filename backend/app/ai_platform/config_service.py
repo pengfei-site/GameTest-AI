@@ -17,7 +17,10 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.ai_platform.secrets import SecretStore
-from app.test_points.prompt_contract import validate_test_point_prompt_contract
+from app.test_points.prompt_contract import (
+    is_generation_1_0_prompt,
+    validate_test_point_prompt_contract,
+)
 
 
 def provider_secret_aad(organization_id: UUID, provider_config_id: UUID) -> bytes:
@@ -282,6 +285,9 @@ class AIConfigurationService:
             name=name.strip(),
             description=description,
             business_type=business_type,
+            is_enabled=not is_generation_1_0_prompt(output_schema)
+            if business_type == "test_point_generation"
+            else True,
         )
         self.session.add(template)
         try:
