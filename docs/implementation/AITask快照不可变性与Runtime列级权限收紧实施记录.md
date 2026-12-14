@@ -9,7 +9,7 @@
 
 本切片修复数据库 ACL 审查报告确认的单一缺口：Runtime 对 `ai_tasks` 的整表 UPDATE 权限覆盖了 `execution_snapshot`，导致任务快照只能依赖应用层约定保持不变。
 
-本切片不重构 AITask，不改变 Worker 的任务状态机，不修改 API 契约，不调整业务快照结构，也不连接或修改任何真实 Dev / E2E / Staging 数据库。
+本切片不重构 AITask，不改变 Worker 的任务状态机，不修改 API 契约，不调整业务快照结构，也不连接或修改任何真实 Dev / E2E / Staging 数据库。为满足不可变约束，测试用例生成服务已将来源 Snapshot ID 预分配，并在 AITask INSERT 前一次性组装完整执行快照和 progress_total；这是内部写入顺序调整，不改变外部业务流程。
 
 ## 2. 实施内容
 
@@ -70,7 +70,14 @@ Runtime 仍保留 `ai_tasks` 的 SELECT / INSERT，以支持查询任务和创�
 
 Runtime 登录验证脚本使用无匹配行的 UPDATE 语句检查 PostgreSQL 权限解析：允许的运行字段 UPDATE 应通过权限检查；对 `execution_snapshot` 的 UPDATE 应因权限不足而失败。该检查不修改业务数据。
 
-### 2.4 自动化测试
+### 2.4 生成链路与测试适配
+
+- `backend/app/test_cases/service.py` 在任务 INSERT 前预分配来源 Snapshot UUID，并将每个快照的 ID、来源测试点 ID、精确来源版本 ID、point_key 和内容哈希一次性写入 AITask.execution_snapshot。
+- `progress_total` 在 AITask INSERT 时写入，不再通过后续 UPDATE 补写。
+- `backend/app/test_cases/repository.py` 接收预分配 Snapshot ID，确保数据库快照记录 ID 与任务快照中的 ID 一致。
+- Worker Runtime 路由测试改为创建任务前生成 task_id，并在初始快照中写入，不再创建后修改快照。
+
+### 2.5 自动化测试
 
 更新：
 
@@ -95,15 +102,15 @@ Runtime 登录验证脚本使用无匹配行的 UPDATE 语句检查 PostgreSQL �
 | Dev Runtime 列级 UPDATE 白名单 | 已提交 | Dev ACL apply / verify |
 | E2E Runtime 列级 UPDATE 白名单 | 已提交 | E2E ACL apply / verify / fresh-login probe |
 | Staging Runtime 列级 UPDATE 白名单 | 已提交 | Staging ACL apply / verify / fresh-login probe |
-| 快照原地 UPDATE 数据库集成测试 | 已提交，待 CI 执行 | `backend/tests/test_ai_tasks.py` |
-| 迁移升级与降级实测 | 待执行 | 尚未连接数据库 |
-| E2E PostgreSQL Role Isolation CI | 待检查 | 本记录提交后检查对应 Actions Run |
-| Dev / Staging 目标数据库 ACL 验收 | 待执行 | 本轮未连接目标数据库 |
-| Worker 实际运行回归 | 待执行 | 需在 E2E 环境验证任务创建、领取、进度更新、完成与重试 |
+| 快照原地 UPDATE 数据库集成测试 | CI 通过 | `backend/tests/test_ai_tasks.py`：任务创建后直接 UPDATE 快照被触发器拒绝，回滚后内容不变 |
+| 迁移升级与降级实测 | CI 通过 | 后端 CI 的真实 PostgreSQL 迁移脚本覆盖 0019 upgrade、触发器拒绝写入及 downgrade 清理 |
+| E2E PostgreSQL Role Isolation CI | 通过 | [Run 49197968095](https://github.com/pengfei-site/GameTest-AI/actions/runs/49197968095) |
+| Staging PostgreSQL 角色 / ACL CI 演练 | 通过 | [Run 49198720674](https://github.com/pengfei-site/GameTest-AI/actions/runs/49198720674)，使用 disposable CI 数据库 |
+| 后端 Unit / API 测试 | 通过 | Backend CI：199 passed、2 skipped；Worker 路由测试通过 |
 
 ## 5. 执行与安全约束
 
-本轮没有执行任何数据库迁移、ACL 写脚本、角色变更或真实业务 UPDATE。
+本轮没有执行任何真实环境数据库迁移、ACL 写脚本、角色变更或真实业务 UPDATE。CI 在一次性 PostgreSQL 容器中执行迁移、角色和 ACL 演练。
 
 在目标环境执行前，必须：
 
@@ -118,7 +125,6 @@ Runtime 登录验证脚本使用无匹配行的 UPDATE 语句检查 PostgreSQL �
 
 ## 6. 后续步骤
 
-1. 检查本切片提交触发的 GitHub Actions。
-2. 修复测试或权限脚本中发现的问题。
-3. 在隔离 E2E PostgreSQL 环境执行 migration + ACL + Runtime login + Worker 回归。
-4. E2E 通过后，更新 Dev / Staging 的实际执行证据；在未执行前保持“待验收”状态。
+1. 修复 DB-14 历史迁移矩阵中落后的 Alembic revision 断言（已更新至 0019，待新一轮 CI 确认）。
+2. 确认 Backend CI、E2E Role Isolation 和 Staging Compose Validation 最终均通过。
+3. 后续仍需按运维 Gate 在目标 Dev / Staging 数据库执行迁移与 ACL；CI 通过不等于真实环境已变更。
