@@ -2,7 +2,7 @@
 
 The source database is the fully migrated CI database after the integration
 suite has inserted valid G6 history. Two isolated clones are downgraded to
-0013: one must upgrade through 0018, including the legacy deleted-project
+0013: one must upgrade through 0020, including the legacy deleted-project
 fallback; the other receives a mismatched legacy source reference and must
 fail the DB-14 preflight transactionally.
 """
@@ -237,8 +237,40 @@ async def main() -> None:
             await valid_connection.close()
 
         _run_alembic(valid_database, "upgrade", "head")
-        await _verify_database_state(valid_database, "0019_ai_task_snapshot_immutable")
+        await _verify_database_state(valid_database, "0020_analysis_contract_version")
         await _verify_legacy_deleted_project_default(valid_database, legacy_project_id)
+
+        contract_connection = await asyncpg.connect(
+            f"postgresql://gametest:gametest@localhost:5432/{valid_database}"
+        )
+        try:
+            contract_column = await contract_connection.fetchrow(
+                """
+                SELECT is_nullable, column_default, character_maximum_length
+                  FROM information_schema.columns
+                 WHERE table_schema = 'public'
+                   AND table_name = 'requirement_analyses'
+                   AND column_name = 'analysis_contract_version'
+                """
+            )
+            assert contract_column is not None
+            assert contract_column["is_nullable"] == "YES"
+            assert contract_column["column_default"] is None
+            assert contract_column["character_maximum_length"] == 80
+            analysis_count = await contract_connection.fetchval(
+                "SELECT COUNT(*) FROM requirement_analyses"
+            )
+            non_null_contract_count = await contract_connection.fetchval(
+                "SELECT COUNT(*) FROM requirement_analyses "
+                "WHERE analysis_contract_version IS NOT NULL"
+            )
+            if analysis_count < 1 or non_null_contract_count != 0:
+                raise AssertionError(
+                    "0020 must preserve all pre-existing Analysis rows as NULL contract identity; "
+                    f"total={analysis_count}, non_null={non_null_contract_count}"
+                )
+        finally:
+            await contract_connection.close()
 
         await _seed_invalid_legacy_chain(invalid_database)
         failure_output = _run_alembic(invalid_database, "upgrade", "head", expect_success=False)
