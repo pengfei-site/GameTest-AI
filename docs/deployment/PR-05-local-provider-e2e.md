@@ -69,19 +69,26 @@ API 与 Worker 使用 `gametest_e2e` Runtime 身份、E2E 专属文件目录 `ba
 python scripts/local_provider_e2e.py
 ```
 
-脚本使用宿主机 Backend 虚拟环境初始化本地验收用户，再通过唯一 API 完成登录、组织/项目创建、Provider / Model / Prompt 配置、需求文档版本创建和 Analysis Task 提交。它只提交一个真实模型请求，并等待 Worker 完成。
+脚本使用宿主机 Backend 虚拟环境初始化本地验收用户，再通过唯一 API 完成登录、组织/项目创建、Provider / Model 配置、需求文档版本创建和 Requirement Analysis Task 提交。需求分析 Prompt 会要求输出 Generation 1.0 所需的 `business_rules`、`design_intents`、`design_risks` 三类来源数组；本地脚本随后从正式代码资产加载 TestPoint Generation 1.0 Prompt、变量 Schema 和输出 Schema，创建独立的 `test-point-generation-1` Profile。新 Prompt 首次创建保持禁用，脚本仅显式启用本次隔离组织下的独立 Profile，不修改 `default`。
+
+脚本依次提交两次真实模型请求并等待 Worker 完成：
+
+1. Requirement Analysis（Schema 1.0 输入路径，输出包含 Generation 1.0 所需的三类来源数组）
+2. TestPoint Generation 1.0（独立 `test-point-generation-1` Profile）
 
 自动验收：
 
-1. AITask 进入 `succeeded`
+1. 两个 AITask 均进入 `succeeded`
 2. RequirementAnalysis 结果及 source/result SHA-256 已持久化
-3. TaskEvent sequence_no 严格递增，且存在成功终态事件
-4. 恰好一个成功 AITaskAttempt
-5. 对应 OutboxEvent 全部进入 `dispatched`
-6. 对应 IdempotencyRecord 恰好一条
-7. Docker API / Worker 容器日志中未出现 DeepSeek API Key
+3. TestPoint 任务快照冻结独立 Profile、`output_schema_version=1.0`、System Prompt 版本及 SHA-256
+4. TestPoint 批次保留完整 `modules`、`test_points`、`coverage_summary`
+5. TestPoint 单点 JSONB、版本历史及批次/详情/版本 API 读回内容一致
+6. 两个任务的 TaskEvent sequence_no 严格递增，且存在成功终态事件
+7. 每个任务恰好一个成功 AITaskAttempt，对应 OutboxEvent 全部进入 `dispatched`
+8. 两个任务各自对应的 IdempotencyRecord 恰好一条
+9. Docker API / Worker 容器日志中未出现 DeepSeek API Key
 
-脚本只打印资源 ID、状态和验收结论，不打印密钥或 Provider 原始响应。真实模型调用会产生费用；每次运行预算为一次模型请求。
+脚本只打印资源 ID、状态和验收结论，不打印密钥或 Provider 原始响应。真实模型调用会产生费用；每次运行预算为两次模型请求。
 
 ## 5. 停止 E2E API / Worker
 
