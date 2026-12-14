@@ -113,6 +113,8 @@ async def test_openai_compatible_adapter_rejects_invalid_endpoint_and_response()
     with pytest.raises(ProviderResponseError) as invalid_response:
         await adapter.complete(_request())
     assert "test-secret-key" not in str(invalid_response.value)
+    assert "diagnostic_stage=provider_response_envelope_invalid" in str(invalid_response.value)
+    assert "AI provider response envelope is invalid" in str(invalid_response.value)
 
 
 @pytest.mark.asyncio
