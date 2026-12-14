@@ -10,7 +10,7 @@ import pytest
 
 from app.test_cases.models import TestCase as _TestCase
 from app.test_cases.models import TestCaseVersion as _TestCaseVersion
-from app.test_cases.result_writer import TestCaseTaskResultWriter
+from app.test_cases.result_writer import TestCaseTaskResultWriter, TestCaseTaskResultWriterRouter
 from app.test_points.service import _sha256
 
 
@@ -373,3 +373,24 @@ async def test_apply_replays_same_terminal_result_without_overwriting() -> None:
     assert batch.status == "succeeded"
     assert items[0].validation_summary == summary
     assert sum(len(call.args[0]) for call in session.add_all.call_args_list) == inserted_count
+
+
+
+@pytest.mark.asyncio
+async def test_router_forwards_test_point_claim_and_result_to_test_point_writer() -> None:
+    """Worker 使用的 G5 Router 必须将 TestPoint claim 和终态结果交给 G6 Writer。"""
+    router = TestCaseTaskResultWriterRouter()
+    router.test_point_generation.on_claim = AsyncMock()
+    router.test_point_generation.apply = AsyncMock()
+    task = SimpleNamespace(business_type="test_point_generation")
+
+    await router.on_claim(Mock(), task)
+    await router.apply(Mock(), task, outcome="succeeded", result={"batch_id": "test-batch"})
+
+    router.test_point_generation.on_claim.assert_awaited_once()
+    router.test_point_generation.apply.assert_awaited_once_with(
+        router.test_point_generation.apply.await_args.args[0],
+        task,
+        outcome="succeeded",
+        result={"batch_id": "test-batch"},
+    )
