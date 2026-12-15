@@ -96,7 +96,6 @@ def _completion(payload: dict[str, object]) -> ProviderCompletion:
     )
 
 
-
 def test_ra1_executor_parses_and_preserves_the_complete_contract() -> None:
     result = RequirementAnalysisTaskExecutor._parse_completion(
         _completion(_ra1_payload()),

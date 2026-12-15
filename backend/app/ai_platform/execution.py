@@ -20,12 +20,12 @@ from app.ai_platform.provider_adapters import (
 )
 from app.ai_platform.secrets import SecretStore
 from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
-from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
 from app.requirements.analysis_schema_v2 import (
     REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
     RequirementAnalysisV2Payload,
     validate_requirement_analysis_v2_evidence,
 )
+from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
 from app.requirements.contracts import (
     REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
     ensure_requirement_analysis_contract_enabled,
