@@ -4,12 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-
-FIXTURE_DIR = (
-    Path(__file__).parent
-    / "fixtures"
-    / "requirement_analysis_v1"
-)
+FIXTURE_DIR = Path(__file__).parent / "fixtures" / "requirement_analysis_v1"
 SAMPLE_TEXT = FIXTURE_DIR / "G4-SAMPLE-001-requirement.txt"
 SAMPLE_CONTEXT = FIXTURE_DIR / "G4-SAMPLE-001-context.json"
 
@@ -24,8 +19,9 @@ def test_g4_sample_source_fixture_matches_frozen_identity_and_digest() -> None:
         "81a2e53c8de37f781dfa75234412e57a32b456aef6825546e8e7d121b094df9a"
     )
     assert len(requirement_text) == manifest["extraction"]["extracted_text_chars"]
-    assert hashlib.sha256(requirement_text.encode("utf-8")).hexdigest() == (
-        manifest["extraction"]["extracted_text_sha256"]
+    assert (
+        hashlib.sha256(requirement_text.encode("utf-8")).hexdigest()
+        == (manifest["extraction"]["extracted_text_sha256"])
     )
 
 
