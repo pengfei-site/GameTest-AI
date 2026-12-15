@@ -82,7 +82,7 @@ Evidence 的 `source_type` 使用 `project_context`。
 
 ### 3.3 已确认的需求补充
 
-来源：同一需求文档版本此前成功分析所关联的 Question Resolution Event。
+来源：同一需求文档版本当前成功分析（`is_current=true`）所关联的 Question Resolution Event。
 
 只纳入每个 Question 当前最新事件为 `resolved` 或 `revised` 且具有非空 `resolution_text` 的答复。若最新事件为 `reopened`，不纳入上下文。历史旧答复不作为当前有效结论。
 
