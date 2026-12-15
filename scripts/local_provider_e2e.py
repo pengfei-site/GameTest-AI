@@ -455,9 +455,7 @@ print(json.dumps({
             "Could not load canonical Requirement Analysis 1.0 prompt assets"
         ) from None
     if result.returncode != 0:
-        raise RuntimeError(
-            "Could not load canonical Requirement Analysis 1.0 prompt assets"
-        )
+        raise RuntimeError("Could not load canonical Requirement Analysis 1.0 prompt assets")
     try:
         assets = json.loads(result.stdout)
     except json.JSONDecodeError:
@@ -602,7 +600,9 @@ def run(args: argparse.Namespace) -> None:
     template = prompt.get("template")
     prompt_version = prompt.get("initial_version")
     if not isinstance(template, dict) or template.get("business_type") != "requirement_analysis":
-        raise RuntimeError("Registered Requirement Analysis PromptTemplate has an invalid business type")
+        raise RuntimeError(
+            "Registered Requirement Analysis PromptTemplate has an invalid business type"
+        )
     if not isinstance(prompt_version, dict):
         raise RuntimeError("Requirement Analysis Prompt registration returned no initial version")
     if (
