@@ -1,3 +1,4 @@
+import hashlib
 import json
 from types import SimpleNamespace
 from typing import cast
@@ -42,6 +43,50 @@ def _payload() -> dict[str, object]:
     }
 
 
+def _ra1_payload() -> dict[str, object]:
+    evidence = {
+        "evidence_id": "EV001",
+        "source_type": "requirement_text",
+        "source_ref": {
+            "source_id": "SRC001",
+            "source_name": "需求说明",
+            "source_version": "1.0",
+            "location": "第 1 节",
+        },
+        "excerpt": "签到日边界未定义",
+        "reasoning": "需求没有说明签到重置时区。",
+        "missing_information": [],
+        "impact": "影响每日签到边界判断。",
+    }
+    return {
+        "schema_version": "1.0",
+        "analysis_result": {
+            "module": "签到系统",
+            "summary": "玩家每日领取签到奖励。",
+            "business_rules": [],
+            "preconditions": [],
+            "states": [],
+            "state_transitions": [],
+            "numeric_constraints": [],
+            "exception_cases": [],
+            "non_functional_requirements": [],
+            "design_risks": [],
+            "analysis_warnings": [],
+        },
+        "questions": [
+            {
+                "question_id": "Q001",
+                "question_text": "签到日按哪个时区计算？",
+                "question_type": "requirement_clarification",
+                "related_refs": [],
+                "impact": "影响每日签到边界判断。",
+                "suggested_resolution": "请确认签到重置时区。",
+                "evidence": [evidence],
+            }
+        ],
+    }
+
+
 def _completion(payload: dict[str, object]) -> ProviderCompletion:
     return ProviderCompletion(
         content=json.dumps(payload, ensure_ascii=False),
@@ -49,6 +94,104 @@ def _completion(payload: dict[str, object]) -> ProviderCompletion:
         request_id="request-v2-test",
         finish_reason="stop",
     )
+
+
+
+def test_ra1_executor_parses_and_preserves_the_complete_contract() -> None:
+    result = RequirementAnalysisTaskExecutor._parse_completion(
+        _completion(_ra1_payload()),
+        analysis_schema_version="1.0",
+        analysis_contract_version="requirement-analysis-1.0",
+    )
+
+    assert result["analysis_contract_version"] == "requirement-analysis-1.0"
+    assert result["analysis_schema_version"] == "1.0"
+    assert result["analysis_result"] == _ra1_payload()["analysis_result"]
+    assert result["questions"] == _ra1_payload()["questions"]
+
+
+def test_ra1_executor_rejects_invalid_business_contract() -> None:
+    payload = _ra1_payload()
+    questions = cast(list[dict[str, object]], payload["questions"])
+    questions[0]["evidence"] = []
+
+    with pytest.raises(ProviderResponseError, match="Requirement Analysis 1.0"):
+        RequirementAnalysisTaskExecutor._parse_completion(
+            _completion(payload),
+            analysis_schema_version="1.0",
+            analysis_contract_version="requirement-analysis-1.0",
+        )
+
+
+@pytest.mark.asyncio
+async def test_ra1_result_writer_persists_full_question_and_payload_hash() -> None:
+    organization_id = uuid4()
+    project_id = uuid4()
+    task_id = uuid4()
+    analysis_id = uuid4()
+    prompt_version_id = uuid4()
+    prompt_template_id = uuid4()
+    analysis = SimpleNamespace(
+        id=analysis_id,
+        ai_task_id=task_id,
+        prompt_version_id=prompt_version_id,
+        organization_id=organization_id,
+        project_id=project_id,
+        document_version_id=uuid4(),
+        status="running",
+        analysis_contract_version="requirement-analysis-1.0",
+        analysis_schema_version="1.0",
+        analysis_result=None,
+        analysis_sha256=None,
+        finished_at=None,
+    )
+    session = SimpleNamespace(
+        scalar=AsyncMock(side_effect=[analysis, prompt_template_id]),
+        add=Mock(),
+    )
+    raw_payload = _ra1_payload()
+    result = RequirementAnalysisTaskExecutor._parse_completion(
+        _completion(raw_payload),
+        analysis_schema_version="1.0",
+        analysis_contract_version="requirement-analysis-1.0",
+    )
+
+    await RequirementAnalysisResultWriter().apply(
+        session,  # type: ignore[arg-type]
+        SimpleNamespace(
+            id=task_id,
+            organization_id=organization_id,
+            business_id=analysis_id,
+            prompt_version_id=prompt_version_id,
+            execution_snapshot={
+                "analysis_id": str(analysis_id),
+                "analysis_contract_version": "requirement-analysis-1.0",
+                "analysis_schema_version": "1.0",
+                "prompt_version_id": str(prompt_version_id),
+                "prompt_template_id": str(prompt_template_id),
+            },
+        ),  # type: ignore[arg-type]
+        outcome="succeeded",
+        result=result,
+    )
+
+    assert analysis.status == "succeeded"
+    assert analysis.analysis_result == raw_payload["analysis_result"]
+    persisted_question = session.add.call_args.args[0]
+    assert persisted_question.question_key == "Q001"
+    assert persisted_question.question_type == "requirement_clarification"
+    assert persisted_question.related_rule_ids == []
+    assert persisted_question.impact is None
+    assert persisted_question.contract_payload == raw_payload["questions"][0]
+    expected_hash = hashlib.sha256(
+        json.dumps(
+            raw_payload,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    assert analysis.analysis_sha256 == expected_hash
 
 
 def test_v2_executor_preserves_complete_question_metadata() -> None:
