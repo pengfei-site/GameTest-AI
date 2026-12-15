@@ -221,6 +221,15 @@ async def _run(args: argparse.Namespace) -> int:
                 "model_parameters": dict(model.parameters or {}),
                 "model_capabilities": dict(model.capabilities or {}),
             }
+            # complete_snapshot() rolls back its read transaction, which expires ORM
+            # instances. Copy audit fields before that rollback to avoid async lazy loads.
+            audit_model_config_id = str(model.id)
+            audit_provider_name = provider.display_name
+            audit_provider_catalog = catalog.code
+            audit_provider_adapter_key = catalog.adapter_key
+            audit_provider_host = urlsplit(provider.base_url).hostname
+            audit_model_code = model.model_code
+            audit_model_parameters = _safe_model_parameters(dict(model.parameters or {}))
 
             await session.rollback()
             await session.execute(text("SET TRANSACTION READ ONLY"))
@@ -259,13 +268,13 @@ async def _run(args: argparse.Namespace) -> int:
                 "finished_at": finished_at.isoformat(),
                 "duration_ms": duration_ms,
                 "organization_id": str(args.organization_id),
-                "model_config_id": str(model.id),
-                "provider_name": provider.display_name,
-                "provider_catalog": catalog.code,
-                "provider_adapter_key": catalog.adapter_key,
-                "provider_host": urlsplit(provider.base_url).hostname,
-                "model_code": model.model_code,
-                "model_parameters": _safe_model_parameters(dict(model.parameters or {})),
+                "model_config_id": audit_model_config_id,
+                "provider_name": audit_provider_name,
+                "provider_catalog": audit_provider_catalog,
+                "provider_adapter_key": audit_provider_adapter_key,
+                "provider_host": audit_provider_host,
+                "model_code": audit_model_code,
+                "model_parameters": audit_model_parameters,
                 "source_filename": args.input_file.name,
                 "source_size_bytes": EXPECTED_SOURCE_SIZE,
                 "source_sha256": sample["source_sha256"],
