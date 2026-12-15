@@ -12,8 +12,10 @@ def validate_requirement_analysis_identity(
 ) -> None:
     """Validate the only recognized contract/schema identity combinations.
 
-    The formal 1.0 contract is recognized as an identity, but remains gated
-    until its dedicated schema, validator, and prompt are implemented.
+    The formal 1.0 contract is recognized as an identity. Its dedicated
+    schema, validator, prompt, and execution adapters are implemented, but
+    creation and execution remain gated pending sample regression and explicit
+    activation approval.
     """
     if analysis_contract_version is None:
         if analysis_schema_version in LEGACY_REQUIREMENT_ANALYSIS_SCHEMA_VERSIONS:
