@@ -76,6 +76,7 @@ class ProviderCompletion:
     usage: dict[str, int]
     request_id: str | None
     finish_reason: str | None
+    diagnostics: dict[str, object] = field(default_factory=dict)
 
 
 class ProviderAdapter(Protocol):
@@ -159,11 +160,28 @@ class OpenAICompatibleAdapter:
                 raise TypeError
             request_id = body.get("id")
             finish_reason = choices[0].get("finish_reason")
+            reasoning_content = message.get("reasoning_content")
+            completion_details = usage_payload.get("completion_tokens_details") or {}
+            reasoning_tokens = completion_details.get("reasoning_tokens")
+            diagnostics: dict[str, object] = {
+                "content_length": len(content),
+                "content_blank": not content.strip(),
+                "reasoning_content_present": isinstance(reasoning_content, str),
+                "reasoning_content_length": (
+                    len(reasoning_content) if isinstance(reasoning_content, str) else 0
+                ),
+                "reasoning_tokens": (
+                    int(reasoning_tokens)
+                    if isinstance(reasoning_tokens, (int, float)) else None
+                ),
+                "message_keys": sorted(str(key) for key in message),
+            }
             return ProviderCompletion(
                 content=content,
                 usage=usage,
                 request_id=request_id if isinstance(request_id, str) else None,
                 finish_reason=finish_reason if isinstance(finish_reason, str) else None,
+                diagnostics=diagnostics,
             )
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             raise ProviderResponseError(
