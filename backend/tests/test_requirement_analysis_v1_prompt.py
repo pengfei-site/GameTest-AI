@@ -141,4 +141,35 @@ def test_v1_prompt_explicitly_matches_schema_field_names_and_id_formats() -> Non
 
 
 def test_v1_system_prompt_revision_has_a_new_snapshot_version() -> None:
-    assert SYSTEM_PROMPT_VERSION_V1 == "2"
+    assert SYSTEM_PROMPT_VERSION_V1 == "3"
+
+
+def test_v1_prompt_requires_byte_equivalent_evidence_reuse() -> None:
+    required_rules = (
+        "首次定义、全局复用",
+        "逐字段复制首次生成的完整 Evidence 对象",
+        "不得针对引用对象重新措辞、缩写、补充或改写 reasoning/impact",
+        "完整 JSON 对象必须字节级内容等价",
+        "最终 JSON 中每次引用仍须输出完整对象",
+    )
+    for rule in required_rules:
+        assert rule in SYSTEM_PROMPT_V1
+
+
+def test_v1_prompt_shows_valid_and_invalid_condition_value_shapes() -> None:
+    assert (
+        '{"condition_type":"签到记录","operator":"not_exists",'
+        '"description":"当日不存在签到记录"}'
+    ) in SYSTEM_PROMPT_V1
+    assert (
+        '{"condition_type":"连续签到天数","operator":"gte",'
+        '"description":"连续签到至少达到3天","value":3}'
+    ) in SYSTEM_PROMPT_V1
+    assert (
+        '{"condition_type":"签到记录","operator":"not_exists",'
+        '"description":"当日不存在签到记录","value":false}'
+    ) in SYSTEM_PROMPT_V1
+    assert (
+        '{"condition_type":"连续签到天数","operator":"gte",'
+        '"description":"连续签到至少达到3天","value":"3"}'
+    ) in SYSTEM_PROMPT_V1
