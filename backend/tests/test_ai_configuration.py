@@ -294,7 +294,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 code=f"requirements-{suffix}",
                 name="Requirements Analysis",
                 description="Test prompt",
-                business_type="requirement_analysis",
+                business_type="validation",
                 template_text="Analyze {{ requirement }}",
                 variables_schema={"type": "object"},
                 output_schema={"type": "object"},
@@ -553,7 +553,7 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                     json={
                         "code": f"api-prompt-{suffix}",
                         "name": "API Prompt",
-                        "business_type": "requirement_analysis",
+                        "business_type": "validation",
                         "template_text": "Analyze {{ requirement }}",
                     },
                 )
