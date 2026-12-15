@@ -32,9 +32,9 @@ def validate_requirement_analysis_identity(
 def ensure_requirement_analysis_contract_enabled(
     analysis_contract_version: str | None,
 ) -> None:
-    """Allow only the implemented formal contract; preserve legacy behavior."""
-    if analysis_contract_version is None:
-        return
-    if analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
-        return
-    raise ValueError("Unsupported requirement analysis contract version")
+    """Keep the formal contract gated until sample validation and user activation."""
+    if analysis_contract_version is not None:
+        raise ValueError(
+            "Requirement Analysis 1.0 is implemented but not enabled; "
+            "register and activate its Prompt Version only after validation and approval"
+        )
