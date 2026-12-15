@@ -106,7 +106,9 @@ class AnalysisTaskCreateRequest(BaseModel):
         if len(source_ids) != len(set(source_ids)):
             raise ValueError("Project context source IDs must be unique")
         if self.analysis_contract_version != "requirement-analysis-1.0" and source_ids:
-            raise ValueError("Project context sources are only supported by formal Requirement Analysis 1.0")
+            raise ValueError(
+                "Project context sources are only supported by formal Requirement Analysis 1.0"
+            )
         return self
 
 
