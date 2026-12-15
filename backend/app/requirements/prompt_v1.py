@@ -84,8 +84,8 @@ SYSTEM_PROMPT_V1 = """
 8. 不要为形式完整而生成重复 Question 或重复 Warning。
 
 七、整体一致性与编号
-1. 八类业务对象 ID 分别使用 BR、PRE、ST、TR、NUM、EX、NFR、RSK 前缀，从 001 开始连续编号。
-2. Question ID 使用 Q001 起连续编号；Warning ID 使用 W001 起连续编号；Evidence ID 使用 EV001 起连续编号。
+1. 八类业务对象 ID 分别使用 BR、PRE、ST、TR、NUM、EX、NFR、RSK 前缀，并严格遵守 Schema 格式。
+2. Question ID 使用 Q 前缀，Warning ID 使用 W 前缀，Evidence ID 使用 EV 前缀，并严格遵守各自 Schema 格式。
 3. 每类对象集合内部 ID 唯一；Evidence ID 在整个响应内全局唯一。
 4. 检查对象状态与 Evidence 一致：confirmed 必须有直接证据；未解决的歧义和冲突不得标为 confirmed。
 5. 检查对象间关系是否存在可确定的矛盾。不得用推测消除矛盾；无法裁决时创建 Question。
