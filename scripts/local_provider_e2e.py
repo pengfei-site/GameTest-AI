@@ -473,6 +473,19 @@ print(json.dumps({
     )
     if not isinstance(assets, dict) or not all(key in assets for key in required):
         raise RuntimeError("Canonical Requirement Analysis prompt assets are incomplete")
+    expected_metadata = {
+        "contract_version": "requirement-analysis-1.0",
+        "prompt_contract_version": assets["prompt_contract_version"],
+        "schema_version": "1.0",
+        "system_prompt_version": assets["system_prompt_version"],
+        "user_prompt_version": "1",
+    }
+    if (
+        assets["metadata"] != expected_metadata
+        or assets["prompt_contract_version"] != "requirement-analysis-prompt-1.0"
+        or assets["system_prompt_version"] != "1"
+    ):
+        raise RuntimeError("Canonical Requirement Analysis prompt metadata is inconsistent")
     return assets
 
 
@@ -610,14 +623,24 @@ def run(args: argparse.Namespace) -> None:
     )
     template = prompt.get("template")
     prompt_version = prompt.get("initial_version")
-    if not isinstance(template, dict) or template.get("business_type") != "requirement_analysis":
+    if (
+        not isinstance(template, dict)
+        or template.get("organization_id") != organization_id
+        or template.get("business_type") != "requirement_analysis"
+        or template.get("is_enabled") is not True
+    ):
         raise RuntimeError(
-            "Registered Requirement Analysis PromptTemplate has an invalid business type"
+            "Registered Requirement Analysis PromptTemplate has an invalid identity or state"
         )
     if not isinstance(prompt_version, dict):
         raise RuntimeError("Requirement Analysis Prompt registration returned no initial version")
+    template_id = str(template.get("id", ""))
+    prompt_version_id = str(prompt_version.get("id", ""))
     if (
-        prompt_version.get("version_no") != 1
+        not template_id
+        or not prompt_version_id
+        or prompt_version.get("prompt_template_id") != template_id
+        or prompt_version.get("version_no") != 1
         or prompt_version.get("template_text") != prompt_assets["template_text"]
         or prompt_version.get("variables_schema") != prompt_assets["variables_schema"]
         or prompt_version.get("output_schema") != prompt_assets["output_schema"]
@@ -625,11 +648,31 @@ def run(args: argparse.Namespace) -> None:
         raise RuntimeError(
             "Registered Requirement Analysis PromptVersion does not match the canonical 1.0 assets"
         )
-    prompt_version_id = str(prompt_version["id"])
+
+    persisted_versions = data(
+        api.request(
+            "GET",
+            f"/api/v1/organizations/{organization_id}/prompts/{template_id}/versions",
+        )
+    )
+    if (
+        not isinstance(persisted_versions, list)
+        or len(persisted_versions) != 1
+        or persisted_versions[0].get("id") != prompt_version_id
+        or persisted_versions[0].get("prompt_template_id") != template_id
+        or persisted_versions[0].get("version_no") != 1
+        or persisted_versions[0].get("template_text") != prompt_assets["template_text"]
+        or persisted_versions[0].get("variables_schema") != prompt_assets["variables_schema"]
+        or persisted_versions[0].get("output_schema") != prompt_assets["output_schema"]
+    ):
+        raise RuntimeError(
+            "Persisted Requirement Analysis PromptVersion readback does not match canonical 1.0 assets"
+        )
     print(
-        "[验收] Requirement Analysis Prompt 1.0 注册及逐字段回读核验通过 "
+        "[验收] Requirement Analysis Prompt 1.0 注册、初始版本及持久化回读核验通过 "
         f"(contract={prompt_assets['prompt_contract_version']}, "
-        f"system_prompt_version={prompt_assets['system_prompt_version']})"
+        f"system_prompt_version={prompt_assets['system_prompt_version']}, "
+        f"user_prompt_version={prompt_assets['metadata']['user_prompt_version']})"
     )
 
     document = data(
