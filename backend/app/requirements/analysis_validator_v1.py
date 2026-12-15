@@ -5,6 +5,7 @@ cross-object references, IDs, evidence identity/consistency, and deterministic
 numeric/transition duplication only. It does not infer source truth or semantics
 that are not represented explicitly in the payload.
 """
+
 from __future__ import annotations
 
 import json
@@ -13,7 +14,6 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
-
 
 OBJECT_ID_FIELDS: dict[str, tuple[str, re.Pattern[str]]] = {
     "business_rules": ("business_rule_id", re.compile(r"^BR[0-9]{3,}$")),
@@ -54,10 +54,7 @@ class RequirementAnalysisV1BusinessValidator:
     def validate(self, payload: RequirementAnalysisV1Payload) -> list[dict[str, object]]:
         errors: list[dict[str, object]] = []
         result = payload.analysis_result
-        collections = {
-            name: getattr(result, name)
-            for name in OBJECT_ID_FIELDS
-        }
+        collections = {name: getattr(result, name) for name in OBJECT_ID_FIELDS}
         object_map: dict[tuple[str, str], Any] = {}
 
         for collection_name, items in collections.items():
@@ -66,11 +63,13 @@ class RequirementAnalysisV1BusinessValidator:
             for index, item in enumerate(items):
                 object_id = getattr(item, id_field)
                 if object_id in seen:
-                    errors.append(self._issue(
-                        "DUPLICATE_OBJECT_ID",
-                        f"{collection_name} contains duplicate ID {object_id}",
-                        [collection_name, index, id_field],
-                    ))
+                    errors.append(
+                        self._issue(
+                            "DUPLICATE_OBJECT_ID",
+                            f"{collection_name} contains duplicate ID {object_id}",
+                            [collection_name, index, id_field],
+                        )
+                    )
                     continue
                 seen.add(object_id)
                 object_map[(collection_name, object_id)] = item
@@ -78,21 +77,25 @@ class RequirementAnalysisV1BusinessValidator:
         question_ids: set[str] = set()
         for index, question in enumerate(payload.questions):
             if question.question_id in question_ids:
-                errors.append(self._issue(
-                    "DUPLICATE_QUESTION_ID",
-                    f"questions contains duplicate ID {question.question_id}",
-                    ["questions", index, "question_id"],
-                ))
+                errors.append(
+                    self._issue(
+                        "DUPLICATE_QUESTION_ID",
+                        f"questions contains duplicate ID {question.question_id}",
+                        ["questions", index, "question_id"],
+                    )
+                )
             question_ids.add(question.question_id)
 
         warning_ids: set[str] = set()
         for index, warning in enumerate(result.analysis_warnings):
             if warning.warning_id in warning_ids:
-                errors.append(self._issue(
-                    "DUPLICATE_WARNING_ID",
-                    f"analysis_warnings contains duplicate ID {warning.warning_id}",
-                    ["analysis_result", "analysis_warnings", index, "warning_id"],
-                ))
+                errors.append(
+                    self._issue(
+                        "DUPLICATE_WARNING_ID",
+                        f"analysis_warnings contains duplicate ID {warning.warning_id}",
+                        ["analysis_result", "analysis_warnings", index, "warning_id"],
+                    )
+                )
             warning_ids.add(warning.warning_id)
 
         self._validate_references(collections, object_map, payload, errors)
@@ -121,16 +124,32 @@ class RequirementAnalysisV1BusinessValidator:
         for collection_name, items in collections.items():
             id_field, _ = OBJECT_ID_FIELDS[collection_name]
             for index, item in enumerate(items):
-                owners.append((
-                    collection_name, getattr(item, id_field), item.related_refs,
-                    ["analysis_result", collection_name, index, "related_refs"]
-                ))
+                owners.append(
+                    (
+                        collection_name,
+                        getattr(item, id_field),
+                        item.related_refs,
+                        ["analysis_result", collection_name, index, "related_refs"],
+                    )
+                )
         for index, question in enumerate(payload.questions):
-            owners.append(("questions", question.question_id, question.related_refs,
-                           ["questions", index, "related_refs"]))
+            owners.append(
+                (
+                    "questions",
+                    question.question_id,
+                    question.related_refs,
+                    ["questions", index, "related_refs"],
+                )
+            )
         for index, warning in enumerate(payload.analysis_result.analysis_warnings):
-            owners.append(("analysis_warnings", warning.warning_id, warning.related_refs,
-                           ["analysis_result", "analysis_warnings", index, "related_refs"]))
+            owners.append(
+                (
+                    "analysis_warnings",
+                    warning.warning_id,
+                    warning.related_refs,
+                    ["analysis_result", "analysis_warnings", index, "related_refs"],
+                )
+            )
 
         for owner_type, owner_id, refs, path in owners:
             seen_refs: set[tuple[str, str]] = set()
@@ -138,33 +157,41 @@ class RequirementAnalysisV1BusinessValidator:
                 key = (reference.object_type, reference.object_id)
                 ref_path = [*path, ref_index]
                 if key in seen_refs:
-                    errors.append(self._issue(
-                        "DUPLICATE_RELATED_REF",
-                        f"duplicate related reference {key[0]}:{key[1]}",
-                        ref_path,
-                    ))
+                    errors.append(
+                        self._issue(
+                            "DUPLICATE_RELATED_REF",
+                            f"duplicate related reference {key[0]}:{key[1]}",
+                            ref_path,
+                        )
+                    )
                     continue
                 seen_refs.add(key)
                 target_pattern = OBJECT_ID_FIELDS[key[0]][1]
                 if not target_pattern.fullmatch(reference.object_id):
-                    errors.append(self._issue(
-                        "RELATED_REF_ID_FORMAT_INVALID",
-                        f"invalid ID format for {key[0]}:{key[1]}",
-                        [*ref_path, "object_id"],
-                    ))
+                    errors.append(
+                        self._issue(
+                            "RELATED_REF_ID_FORMAT_INVALID",
+                            f"invalid ID format for {key[0]}:{key[1]}",
+                            [*ref_path, "object_id"],
+                        )
+                    )
                     continue
                 if key not in object_map:
-                    errors.append(self._issue(
-                        "RELATED_REF_TARGET_NOT_FOUND",
-                        f"related reference target does not exist: {key[0]}:{key[1]}",
-                        ref_path,
-                    ))
+                    errors.append(
+                        self._issue(
+                            "RELATED_REF_TARGET_NOT_FOUND",
+                            f"related reference target does not exist: {key[0]}:{key[1]}",
+                            ref_path,
+                        )
+                    )
                 if owner_type in OBJECT_ID_FIELDS and key == (owner_type, owner_id):
-                    errors.append(self._issue(
-                        "RELATED_REF_SELF_REFERENCE",
-                        f"{owner_type}:{owner_id} must not reference itself",
-                        ref_path,
-                    ))
+                    errors.append(
+                        self._issue(
+                            "RELATED_REF_SELF_REFERENCE",
+                            f"{owner_type}:{owner_id} must not reference itself",
+                            ref_path,
+                        )
+                    )
 
     def _validate_state_transitions(
         self,
@@ -178,23 +205,29 @@ class RequirementAnalysisV1BusinessValidator:
                 state_id = getattr(transition, field_name)
                 path = ["analysis_result", "state_transitions", index, field_name]
                 if not state_pattern.fullmatch(state_id):
-                    errors.append(self._issue(
-                        "STATE_REF_ID_FORMAT_INVALID",
-                        f"{field_name} must use the ST ID format",
-                        path,
-                    ))
+                    errors.append(
+                        self._issue(
+                            "STATE_REF_ID_FORMAT_INVALID",
+                            f"{field_name} must use the ST ID format",
+                            path,
+                        )
+                    )
                 elif ("states", state_id) not in object_map:
-                    errors.append(self._issue(
-                        "STATE_REF_TARGET_NOT_FOUND",
-                        f"{field_name} references unknown state {state_id}",
-                        path,
-                    ))
+                    errors.append(
+                        self._issue(
+                            "STATE_REF_TARGET_NOT_FOUND",
+                            f"{field_name} references unknown state {state_id}",
+                            path,
+                        )
+                    )
             if transition.from_state_ref == transition.to_state_ref:
-                errors.append(self._issue(
-                    "STATE_TRANSITION_SELF_LOOP",
-                    "from_state_ref and to_state_ref must be different",
-                    ["analysis_result", "state_transitions", index],
-                ))
+                errors.append(
+                    self._issue(
+                        "STATE_TRANSITION_SELF_LOOP",
+                        "from_state_ref and to_state_ref must be different",
+                        ["analysis_result", "state_transitions", index],
+                    )
+                )
 
     def _validate_confirmation_links(
         self,
@@ -212,23 +245,27 @@ class RequirementAnalysisV1BusinessValidator:
             for index, item in enumerate(items):
                 object_key = (collection_name, getattr(item, id_field))
                 if item.status == "needs_confirmation" and object_key not in question_refs:
-                    errors.append(self._issue(
-                        "NEEDS_CONFIRMATION_WITHOUT_QUESTION",
-                        (
-                            f"{collection_name}:{object_key[1]} must be referenced "
-                            "by at least one Question"
-                        ),
-                        ["analysis_result", collection_name, index, "status"],
-                    ))
+                    errors.append(
+                        self._issue(
+                            "NEEDS_CONFIRMATION_WITHOUT_QUESTION",
+                            (
+                                f"{collection_name}:{object_key[1]} must be referenced "
+                                "by at least one Question"
+                            ),
+                            ["analysis_result", collection_name, index, "status"],
+                        )
+                    )
                 if item.status == "confirmed" and not any(
                     evidence.source_type in {"requirement_text", "project_context"}
                     for evidence in item.evidence
                 ):
-                    errors.append(self._issue(
-                        "CONFIRMED_WITHOUT_DIRECT_EVIDENCE",
-                        f"{collection_name}:{object_key[1]} requires direct evidence",
-                        ["analysis_result", collection_name, index, "evidence"],
-                    ))
+                    errors.append(
+                        self._issue(
+                            "CONFIRMED_WITHOUT_DIRECT_EVIDENCE",
+                            f"{collection_name}:{object_key[1]} requires direct evidence",
+                            ["analysis_result", collection_name, index, "evidence"],
+                        )
+                    )
 
     def _validate_evidence(
         self,
@@ -243,9 +280,9 @@ class RequirementAnalysisV1BusinessValidator:
         evidence_owners: list[tuple[list[object], list[Any]]] = []
         for collection_name, items in collections.items():
             for index, item in enumerate(items):
-                evidence_owners.append((
-                    ["analysis_result", collection_name, index, "evidence"], item.evidence
-                ))
+                evidence_owners.append(
+                    (["analysis_result", collection_name, index, "evidence"], item.evidence)
+                )
         for index, question in enumerate(payload.questions):
             evidence_owners.append((["questions", index, "evidence"], question.evidence))
 
@@ -269,24 +306,28 @@ class RequirementAnalysisV1BusinessValidator:
                 )
                 prior_content = evidence_by_id.get(evidence.evidence_id)
                 if prior_content is not None and prior_content != content:
-                    errors.append(self._issue(
-                        "EVIDENCE_ID_CONTENT_MISMATCH",
-                        f"evidence_id {evidence.evidence_id} is reused with different content",
-                        path,
-                    ))
+                    errors.append(
+                        self._issue(
+                            "EVIDENCE_ID_CONTENT_MISMATCH",
+                            f"evidence_id {evidence.evidence_id} is reused with different content",
+                            path,
+                        )
+                    )
                 else:
                     evidence_by_id[evidence.evidence_id] = content
 
                 prior_id = evidence_id_by_content.get(content_identity)
                 if prior_id is not None and prior_id != evidence.evidence_id:
-                    errors.append(self._issue(
-                        "DUPLICATE_EVIDENCE_DIFFERENT_ID",
-                        (
-                            f"identical Evidence content uses both {prior_id} "
-                            f"and {evidence.evidence_id}"
-                        ),
-                        path,
-                    ))
+                    errors.append(
+                        self._issue(
+                            "DUPLICATE_EVIDENCE_DIFFERENT_ID",
+                            (
+                                f"identical Evidence content uses both {prior_id} "
+                                f"and {evidence.evidence_id}"
+                            ),
+                            path,
+                        )
+                    )
                 else:
                     evidence_id_by_content[content_identity] = evidence.evidence_id
 
@@ -295,14 +336,16 @@ class RequirementAnalysisV1BusinessValidator:
                     identity = (source.source_name, source.source_version)
                     prior_identity = source_identity.get(source.source_id)
                     if prior_identity is not None and prior_identity != identity:
-                        errors.append(self._issue(
-                            "SOURCE_REF_IDENTITY_MISMATCH",
-                            (
-                                f"source_id {source.source_id} has inconsistent "
-                                "name/version metadata"
-                            ),
-                            path,
-                        ))
+                        errors.append(
+                            self._issue(
+                                "SOURCE_REF_IDENTITY_MISMATCH",
+                                (
+                                    f"source_id {source.source_id} has inconsistent "
+                                    "name/version metadata"
+                                ),
+                                path,
+                            )
+                        )
                     else:
                         source_identity[source.source_id] = identity
 
@@ -319,11 +362,13 @@ class RequirementAnalysisV1BusinessValidator:
             expression = self._numeric_expression(item, factor)
             if item.operator is not None and item.range is not None:
                 if item.operator != "eq":
-                    errors.append(self._issue(
-                        "NUMERIC_EXPRESSION_CONFLICT",
-                        "operator/value and range do not describe the same numeric set",
-                        path,
-                    ))
+                    errors.append(
+                        self._issue(
+                            "NUMERIC_EXPRESSION_CONFLICT",
+                            "operator/value and range do not describe the same numeric set",
+                            path,
+                        )
+                    )
                 else:
                     value = self._decimal(item.value) * factor
                     minimum = self._decimal(item.range.min) * factor
@@ -333,11 +378,13 @@ class RequirementAnalysisV1BusinessValidator:
                         and item.range.min_inclusive
                         and item.range.max_inclusive
                     ):
-                        errors.append(self._issue(
-                            "NUMERIC_EXPRESSION_CONFLICT",
-                            "operator/value and range do not describe the same numeric set",
-                            path,
-                        ))
+                        errors.append(
+                            self._issue(
+                                "NUMERIC_EXPRESSION_CONFLICT",
+                                "operator/value and range do not describe the same numeric set",
+                                path,
+                            )
+                        )
             key = (
                 item.subject,
                 item.attribute,
@@ -346,15 +393,17 @@ class RequirementAnalysisV1BusinessValidator:
                 expression,
             )
             if key in seen:
-                errors.append(self._issue(
-                    "DUPLICATE_NUMERIC_CONSTRAINT",
-                    (
-                        "numeric constraint duplicates "
-                        f"analysis_result.numeric_constraints[{seen[key]}] "
-                        "after supported unit conversion"
-                    ),
-                    path,
-                ))
+                errors.append(
+                    self._issue(
+                        "DUPLICATE_NUMERIC_CONSTRAINT",
+                        (
+                            "numeric constraint duplicates "
+                            f"analysis_result.numeric_constraints[{seen[key]}] "
+                            "after supported unit conversion"
+                        ),
+                        path,
+                    )
+                )
             else:
                 seen[key] = index
 
@@ -373,15 +422,17 @@ class RequirementAnalysisV1BusinessValidator:
                 self._normalize_text(transition.expected_behavior),
             )
             if key in seen:
-                errors.append(self._issue(
-                    "DUPLICATE_STATE_TRANSITION",
-                    (
-                        "state transition duplicates "
-                        f"analysis_result.state_transitions[{seen[key]}] "
-                        "on states, trigger conditions, and expected behavior"
-                    ),
-                    ["analysis_result", "state_transitions", index],
-                ))
+                errors.append(
+                    self._issue(
+                        "DUPLICATE_STATE_TRANSITION",
+                        (
+                            "state transition duplicates "
+                            f"analysis_result.state_transitions[{seen[key]}] "
+                            "on states, trigger conditions, and expected behavior"
+                        ),
+                        ["analysis_result", "state_transitions", index],
+                    )
+                )
             else:
                 seen[key] = index
 
@@ -402,14 +453,16 @@ class RequirementAnalysisV1BusinessValidator:
             }
             fingerprint = json.dumps(signature, ensure_ascii=False, sort_keys=True)
             if fingerprint in seen:
-                errors.append(self._issue(
-                    "DUPLICATE_WARNING",
-                    (
+                errors.append(
+                    self._issue(
+                        "DUPLICATE_WARNING",
+                        (
                             "warning duplicates analysis_result.analysis_warnings"
                             f"[{seen[fingerprint]}]"
                         ),
-                    ["analysis_result", "analysis_warnings", index],
-                ))
+                        ["analysis_result", "analysis_warnings", index],
+                    )
+                )
             else:
                 seen[fingerprint] = index
 
@@ -446,8 +499,11 @@ class RequirementAnalysisV1BusinessValidator:
             minimum = cls._decimal(item.range.min) * factor
             maximum = cls._decimal(item.range.max) * factor
             return (
-                "range", minimum, maximum,
-                item.range.min_inclusive, item.range.max_inclusive,
+                "range",
+                minimum,
+                maximum,
+                item.range.min_inclusive,
+                item.range.max_inclusive,
             )
         value = cls._decimal(item.value) * factor
         if item.operator == "eq":
@@ -463,4 +519,3 @@ class RequirementAnalysisV1BusinessValidationError(ValueError):
     def __init__(self, errors: list[dict[str, object]], message: str) -> None:
         super().__init__(message)
         self.errors = errors
-
