@@ -660,3 +660,16 @@ python scripts/local_provider_e2e.py
 该错误只表示本次任务创建因锁等待超时而取消，不表示 Requirement Analysis 内容未通过准入校验。客户端不得将其展示为“存在未确认需求”。
 
 本契约不要求服务端自动重试；由用户在稍后主动发起重试。失败事务必须遵守 24.7 的完整回滚要求，不得留下任何部分创建的任务记录。
+
+
+### 24.9 Requirement Analysis 准入失败 API 错误契约
+
+当 Requirement Analysis 1.0 未通过 24.1—24.6 规定的准入校验时，API 必须返回统一的准入失败响应：
+
+- HTTP 状态码：`422 Unprocessable Entity`
+- 错误码：`TEST_POINT_ANALYSIS_NOT_READY`
+- 响应必须包含按固定校验顺序发现的第一个问题对象的 `object_type`、`object_id`，以及 `status` 或具体错误原因。
+
+该响应表示当前 Requirement Analysis 不满足 TestPoint Analysis 的启动条件，与 24.8 的数据库锁等待超时错误明确区分。
+
+准入失败必须发生在任务记录创建之前；不得创建 Batch、AITask、Execution、OutboxEvent 或其他任务相关记录。不得通过跳过问题对象、自动修复状态或自动重试来绕过准入门禁。
