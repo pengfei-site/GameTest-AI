@@ -67,7 +67,7 @@ class AnalysisCreateRequest(BaseModel):
     contract_payload: RequirementAnalysisV1Payload | None = None
 
     @model_validator(mode="after")
-    def validate_contract_payload_pairing(self) -> AnalysisCreateRequest:
+    def validate_contract_payload_pairing(self) -> "AnalysisCreateRequest":
         formal_v1 = self.analysis_contract_version == "requirement-analysis-1.0"
         if formal_v1:
             if self.analysis_schema_version != "1.0" or self.contract_payload is None:
