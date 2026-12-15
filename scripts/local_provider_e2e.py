@@ -666,7 +666,8 @@ def run(args: argparse.Namespace) -> None:
         or persisted_versions[0].get("output_schema") != prompt_assets["output_schema"]
     ):
         raise RuntimeError(
-            "Persisted Requirement Analysis PromptVersion readback does not match canonical 1.0 assets"
+            "Persisted Requirement Analysis PromptVersion readback does not match "
+            "canonical 1.0 assets"
         )
     print(
         "[验收] Requirement Analysis Prompt 1.0 注册、初始版本及持久化回读核验通过 "
