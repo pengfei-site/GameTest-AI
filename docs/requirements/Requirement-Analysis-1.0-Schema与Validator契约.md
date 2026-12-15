@@ -37,7 +37,7 @@
 - analysis_result 必须包含 module、summary、八类业务对象数组及 analysis_warnings。
 - 八类业务对象为 business_rules、preconditions、states、state_transitions、numeric_constraints、exception_cases、non_functional_requirements、design_risks。
 - analysis_warnings 是独立警告数组，不是第九类业务对象。
-- 所有顶层数组均必填，允许空数组，不允许 null。
+- 所有顶层数组均必填，允许空数组，不允许 null；所有对象均拒绝未声明的额外字段。
 - module、summary 必填且非空；module 必须有输入资料或明确项目上下文支持。summary 不得引入无证据的新需求。
 - 不包含 design_intents、target_players、player_value_analysis。不得据此改写历史 V2 数据。
 
@@ -115,7 +115,7 @@ status 仅允许 confirmed、needs_confirmation。evidence 与 related_refs 必�
 - 禁止 null、嵌套 object、嵌套数组；数组不得包含重复值。
 - 数值比较运算符不接受数字字符串。
 - in、not_in、contains、not_contains 的数组不得为空。
-- all 与 any 均允许一个或多个 item；不要求至少两个。
+- 非空 items 时，all 与 any 均允许一个或多个 item，不要求至少两个。
 - all + 空 items 表示无附加条件；any + 空 items 非法。
 - 无条件统一表示为 {"logic":"all","items":[]}。
 - 不支持嵌套条件组；非空 items 不允许完全相同条件重复。
@@ -159,11 +159,11 @@ requirement_text、project_context、analysis_inference 的 source_ref 必须包
 
 missing_evidence 的 source_ref 固定为 null，excerpt 固定为空字符串。
 
-source_version 必须对应实际来源版本；来源没有版本信息时使用 unspecified，不代表最新版本。不得编造版本。source_id 优先使用资料自身唯一标识；不存在时可在本次分析内分配稳定标识，不得伪装成系统 ID。source_name 使用正式或准确稳定名称，不得过于宽泛。同一来源的 source_id、source_name 和版本标识在同次分析中保持一致。location 必须能定位原文，可使用页码、章节、段落、表格位置、代码路径及行号等，不强制统一格式。
+source_version 必须对应实际来源版本；来源没有版本信息时使用 unspecified，不代表最新版本。不得编造版本。多个版本同时存在且无法确认适用版本时，保留版本差异并通过 Warning / Question 处理，不得自行选择。source_id 优先使用资料自身唯一标识；不存在时可在本次分析内分配稳定标识，不得伪装成系统 ID。source_name 使用正式或准确稳定名称，不得过于宽泛；不同来源即使名称相同，只要来源实体不同仍须区分。同一来源的 source_id、source_name 和版本标识在同次分析中保持一致。source_ref 四个字段必须共同指向同一个实际来源，不得混用来源信息。location 必须能定位原文，可使用页码、章节、段落、表格位置、代码路径及行号等，不强制统一格式。
 
 ### 5.2 excerpt、reasoning 与 missing_information
 
-- requirement_text、project_context 的 excerpt 必须来自真实来源，允许格式调整但不得改变原意或删掉关键限定条件。
+- requirement_text、project_context 的 excerpt 必须来自真实来源，可截取连续片段并作必要格式调整，但不得改变原意或删掉关键限定条件。
 - analysis_inference 的 excerpt 必须包含实际资料中支持推理的内容，不能用模型结论冒充原文。
 - missing_evidence 的 excerpt 必须为空字符串。
 - reasoning 必须非空，不得只重复 excerpt，不得声称来源未提供的内容；应解释证据与对象/问题的关系。
@@ -238,7 +238,7 @@ requirement_clarification、business_rule_confirmation、numeric_rule_confirmati
 
 ## 8. Analysis Warnings
 
-Warning 必须包含 warning_id、category、description、related_refs、severity。
+Warning 必须包含 warning_id、category、description、related_refs、severity；五个字段均必填。warning_id、category、description、severity 为非空字符串，related_refs 为数组。
 
 category 仅允许：
 insufficient_evidence、ambiguous_requirement、conflicting_requirement、missing_dependency、unverifiable_rule、incomplete_numeric_definition、unsupported_inference、scope_gap。
@@ -305,7 +305,7 @@ Warning 只提示分析质量或资料问题，不替代 Question，不自动改
 
 ### 11.1 JSON Schema 负责
 
-- 顶层字段、必填字段、字段类型、枚举、数组/对象结构、禁止额外字段。
+- 顶层字段、必填字段、字段类型、枚举、数组/对象结构；所有对象禁止未声明的额外字段。
 - ID 正则格式。
 - Conditions 运算符与 value 的结构条件。
 - Numeric Constraints 数字类型、可选字段组合及 range 字段结构。
