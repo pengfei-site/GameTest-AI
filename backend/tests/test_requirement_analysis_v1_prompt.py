@@ -142,4 +142,3 @@ def test_v1_prompt_explicitly_matches_schema_field_names_and_id_formats() -> Non
 
 def test_v1_system_prompt_revision_has_a_new_snapshot_version() -> None:
     assert SYSTEM_PROMPT_VERSION_V1 == "2"
-
