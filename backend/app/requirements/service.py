@@ -780,12 +780,12 @@ class RequirementService:
                             "question_text": question.question_text,
                             "source_type": "project_context",
                             "source_ref": {
-                                "source_id": str(event.id),
+                                "source_id": str(latest_event.id),
                                 "source_name": f"已确认需求补充：{question.question_key}",
-                                "source_version": f"revision-{event.revision_no}",
-                                "location": (f"question:{question.question_key}/event:{event.id}"),
+                                "source_version": f"revision-{latest_event.revision_no}",
+                                "location": (f"question:{question.question_key}/event:{latest_event.id}"),
                             },
-                            "content": event.resolution_text,
+                            "content": latest_event.resolution_text,
                             "origin_kind": "confirmed_clarification",
                         }
                     )
