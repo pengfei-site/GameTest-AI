@@ -35,6 +35,16 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
+from app.requirements.prompt_v1 import (
+    PROMPT_VARIABLES_SCHEMA_V1,
+    REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+    SYSTEM_PROMPT_V1,
+    SYSTEM_PROMPT_VERSION_V1,
+    USER_PROMPT_TEMPLATE_V1,
+    USER_PROMPT_VERSION_V1,
+    prompt_output_schema_v1,
+    serialize_requirement_context_v1,
+)
 from app.requirements.prompt_v2 import (
     SYSTEM_PROMPT_V2,
     SYSTEM_PROMPT_VERSION_V2,
@@ -477,6 +487,7 @@ class RequirementService:
         analysis_schema_version: str,
         analysis_contract_version: str | None = None,
         task_id: UUID | None = None,
+        project_context_sources: list[dict[str, str]] | None = None,
     ) -> tuple[RequirementAnalysis, AITask]:
         try:
             validate_requirement_analysis_identity(
@@ -490,24 +501,32 @@ class RequirementService:
                     "message": str(exc),
                 },
             ) from exc
-        if analysis_contract_version is not None:
+        project = await self._project(organization_id, project_id)
+        normalized_project_context_sources = project_context_sources or []
+        source_ids = [
+            item.get("source_id")
+            for item in normalized_project_context_sources
+            if isinstance(item, dict)
+        ]
+        if (
+            len(source_ids) != len(normalized_project_context_sources)
+            or any(not isinstance(item, str) or not item.strip() for item in source_ids)
+            or len(source_ids) != len(set(source_ids))
+        ):
             raise HTTPException(
                 status_code=422,
                 detail={
-                    "code": "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED",
-                    "message": (
-                        "Requirement Analysis 1.0 is not enabled until its dedicated "
-                        "schema, validator, and prompt are implemented."
-                    ),
+                    "code": "REQUIREMENT_ANALYSIS_PROJECT_CONTEXT_INVALID",
+                    "message": "Project context source IDs must be non-empty and unique.",
                 },
             )
-        await self._project(organization_id, project_id)
         request_payload = {
             "document_version_id": str(version_id),
             "model_config_id": str(model_config_id),
             "prompt_version_id": str(prompt_version_id),
             "analysis_contract_version": analysis_contract_version,
             "analysis_schema_version": analysis_schema_version,
+            "project_context_sources": normalized_project_context_sources,
         }
         request_hash = canonical_request_hash(request_payload)
         legacy_request_hash = (
@@ -560,6 +579,15 @@ class RequirementService:
         version = version_result.scalar_one_or_none()
         if version is None:
             raise HTTPException(status_code=404, detail="Parsed requirement version not found")
+        document = await self.session.scalar(
+            select(RequirementDocument).where(
+                RequirementDocument.id == document_id,
+                RequirementDocument.organization_id == organization_id,
+                RequirementDocument.project_id == project_id,
+            )
+        )
+        if document is None:
+            raise HTTPException(status_code=404, detail="Requirement document not found")
 
         model_result = await self.session.execute(
             select(AIModelConfig, AIProviderConfig, AIProviderCatalog)
@@ -598,6 +626,21 @@ class RequirementService:
         if prompt_row is None:
             raise HTTPException(status_code=422, detail="Enabled prompt version not found")
         prompt, template = prompt_row
+        if analysis_contract_version == "requirement-analysis-1.0" and (
+            prompt.output_schema != prompt_output_schema_v1()
+            or prompt.variables_schema != PROMPT_VARIABLES_SCHEMA_V1
+            or prompt.template_text != USER_PROMPT_TEMPLATE_V1
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "REQUIREMENT_ANALYSIS_PROMPT_SCHEMA_MISMATCH",
+                    "message": (
+                        "Requirement Analysis 1.0 requires the immutable Prompt 1.0 "
+                        "template, variables contract, and output schema."
+                    ),
+                },
+            )
         if analysis_schema_version == "2.0" and (
             prompt.output_schema != prompt_output_schema_v2()
             or prompt.variables_schema
@@ -623,6 +666,128 @@ class RequirementService:
             raise HTTPException(
                 status_code=422, detail="Unsupported requirement analysis schema version"
             )
+
+        requirement_context_text: str | None = None
+        if analysis_contract_version == "requirement-analysis-1.0":
+            project_context = []
+            if project.description and project.description.strip():
+                project_context.append(
+                    {
+                        "source_type": "project_context",
+                        "source_ref": {
+                            "source_id": str(project.id),
+                            "source_name": project.name,
+                            "source_version": project.updated_at.isoformat(),
+                            "location": "Project.description",
+                        },
+                        "content": project.description,
+                        "origin_kind": "project_description",
+                    }
+                )
+            for item in normalized_project_context_sources:
+                source_ref = {
+                    "source_id": item["source_id"],
+                    "source_name": item["source_name"],
+                    "source_version": item["source_version"],
+                    "location": item["location"],
+                }
+                if any(
+                    existing["source_ref"]["source_id"] == source_ref["source_id"]
+                    for existing in project_context
+                ):
+                    raise HTTPException(
+                        status_code=422,
+                        detail={
+                            "code": "REQUIREMENT_ANALYSIS_PROJECT_CONTEXT_INVALID",
+                            "message": "Project context source IDs must not collide with project metadata.",
+                        },
+                    )
+                project_context.append(
+                    {
+                        "source_type": "project_context",
+                        "source_ref": source_ref,
+                        "content": item["content"],
+                        "origin_kind": "explicit_task_context",
+                    }
+                )
+
+            prior_analysis_ids = list(
+                (
+                    await self.session.scalars(
+                        select(RequirementAnalysis.id).where(
+                            RequirementAnalysis.document_version_id == version.id,
+                            RequirementAnalysis.status == "succeeded",
+                        )
+                    )
+                ).all()
+            )
+            confirmed_clarifications: list[dict[str, object]] = []
+            if prior_analysis_ids:
+                prior_questions = list(
+                    (
+                        await self.session.scalars(
+                            select(RequirementQuestion).where(
+                                RequirementQuestion.analysis_id.in_(prior_analysis_ids)
+                            )
+                        )
+                    ).all()
+                )
+                prior_events = list(
+                    (
+                        await self.session.scalars(
+                            select(QuestionResolutionEvent)
+                            .where(QuestionResolutionEvent.analysis_id.in_(prior_analysis_ids))
+                            .order_by(
+                                QuestionResolutionEvent.revision_no,
+                                QuestionResolutionEvent.created_at,
+                            )
+                        )
+                    ).all()
+                )
+                latest_events: dict[UUID, QuestionResolutionEvent] = {}
+                for event in prior_events:
+                    latest_events[event.question_id] = event
+                for question in prior_questions:
+                    event = latest_events.get(question.id)
+                    if event is None or event.action not in {"resolved", "revised"}:
+                        continue
+                    if not event.resolution_text or not event.resolution_text.strip():
+                        continue
+                    confirmed_clarifications.append(
+                        {
+                            "question_id": question.question_key,
+                            "question_text": question.question_text,
+                            "source_type": "project_context",
+                            "source_ref": {
+                                "source_id": str(event.id),
+                                "source_name": f"已确认需求补充：{question.question_key}",
+                                "source_version": f"revision-{event.revision_no}",
+                                "location": (
+                                    f"question:{question.question_key}/event:{event.id}"
+                                ),
+                            },
+                            "content": event.resolution_text,
+                            "origin_kind": "confirmed_clarification",
+                        }
+                    )
+            confirmed_clarifications.sort(
+                key=lambda item: (str(item["question_id"]), str(item["source_ref"]["source_id"]))
+            )
+            requirement_context = {
+                "requirement_source": {
+                    "source_type": "requirement_text",
+                    "source_ref": {
+                        "source_id": str(version.id),
+                        "source_name": document.title,
+                        "source_version": str(version.version_no),
+                        "location": f"document_version:{version.id}",
+                    },
+                    "content": version.extracted_text,
+                },
+                "project_context_sources": project_context,
+                "confirmed_clarifications": confirmed_clarifications,
+            }
+            requirement_context_text = serialize_requirement_context_v1(requirement_context)
 
         previous = await self.session.execute(
             select(RequirementAnalysis)
@@ -687,11 +852,21 @@ class RequirementService:
             "prompt_output_schema": dict(prompt.output_schema or {}),
             **(
                 {
-                    "system_prompt_version": SYSTEM_PROMPT_VERSION_V2,
-                    "system_prompt_text": SYSTEM_PROMPT_V2,
+                    "system_prompt_version": SYSTEM_PROMPT_VERSION_V1,
+                    "system_prompt_text": SYSTEM_PROMPT_V1,
+                    "user_prompt_version": USER_PROMPT_VERSION_V1,
+                    "prompt_contract_version": REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+                    "requirement_context": requirement_context_text,
                 }
-                if analysis_schema_version == "2.0"
-                else {}
+                if analysis_contract_version == "requirement-analysis-1.0"
+                else (
+                    {
+                        "system_prompt_version": SYSTEM_PROMPT_VERSION_V2,
+                        "system_prompt_text": SYSTEM_PROMPT_V2,
+                    }
+                    if analysis_schema_version == "2.0"
+                    else {}
+                )
             ),
         }
         try:
