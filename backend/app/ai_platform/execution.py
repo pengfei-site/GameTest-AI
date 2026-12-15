@@ -254,7 +254,8 @@ class RequirementAnalysisTaskExecutor:
             ):
                 raise ProviderExecutionError(
                     "AI_PROMPT_SNAPSHOT_INVALID",
-                    "Requirement Analysis 1.0 prompt or source context snapshot is missing or unsupported",
+                    "Requirement Analysis 1.0 prompt or source context snapshot is missing "
+                    "or unsupported",
                     retryable=False,
                 )
             requirement_context = raw_requirement_context
