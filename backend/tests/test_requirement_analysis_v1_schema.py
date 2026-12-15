@@ -1,4 +1,6 @@
+import json
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -274,3 +276,33 @@ def test_schema_generator_returns_draft_2020_12_and_strict_top_level() -> None:
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
     assert schema["properties"]["schema_version"]["const"] == "1.0"
     assert schema["additionalProperties"] is False
+
+
+
+def test_committed_json_schema_matches_pydantic_contract_structure() -> None:
+    schema_path = (
+        Path(__file__).parents[1]
+        / "app"
+        / "requirements"
+        / "schemas"
+        / "requirement-analysis-1.0.schema.json"
+    )
+    committed_schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    generated_schema = requirement_analysis_v1_json_schema()
+
+    assert committed_schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+    assert committed_schema["additionalProperties"] is False
+    assert committed_schema["properties"].keys() == generated_schema["properties"].keys()
+    assert committed_schema["required"] == generated_schema["required"]
+    assert committed_schema["$defs"].keys() == generated_schema["$defs"].keys()
+
+    for definition_name, generated_definition in generated_schema["$defs"].items():
+        committed_definition = committed_schema["$defs"][definition_name]
+        assert committed_definition["properties"].keys() == generated_definition["properties"].keys()
+        assert committed_definition["required"] == generated_definition["required"]
+
+    for definition_name in ("ConditionItem", "Conditions", "Evidence", "NumericConstraint"):
+        assert (
+            committed_schema["$defs"][definition_name]["allOf"]
+            == generated_schema["$defs"][definition_name]["allOf"]
+        )
