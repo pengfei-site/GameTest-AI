@@ -13,7 +13,7 @@ from typing import Any
 from app.requirements.analysis_schema_v1 import requirement_analysis_v1_json_schema
 
 REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1 = "requirement-analysis-prompt-1.0"
-SYSTEM_PROMPT_VERSION_V1 = "1"
+SYSTEM_PROMPT_VERSION_V1 = "2"
 USER_PROMPT_VERSION_V1 = "1"
 
 SYSTEM_PROMPT_V1 = """
@@ -78,26 +78,33 @@ Requirement Analysis 1.0 结构化分析结果。
    仅有 analysis_inference 或 missing_evidence 时必须 needs_confirmation。
 3. needs_confirmation 用于存在歧义、冲突、推断、缺失信息或无法验证的对象。
    不得为提高完整度而把它标为 confirmed。
-4. Evidence ID 在整个响应内全局唯一，按 EV 前缀及首次出现顺序分配编号；
-   编号允许不连续，删除后不回收。
-5. 同一来源的 source_ref 四字段必须在所有 Evidence 中保持一致。
-   复用 Evidence 或来源时不得改变其身份。
-6. 对 requirement_text/project_context，missing_information 必须为 []；
+4. Evidence ID 使用 EV001、EV002……格式，不得包含连字符；编号按首次出现顺序分配，
+   在整个响应内标识不同的 Evidence 内容。
+5. 同一份 Evidence 被多个业务对象或 Question 引用时，必须复用完全相同的 evidence_id 和全部字段；
+   同一 evidence_id 不得对应不同内容。内容完全相同的 Evidence 不得使用不同 ID 重复创建。
+6. 同一来源的 source_ref 四字段必须在所有 Evidence 中保持一致；复用来源时不得改变其身份。
+7. 对 requirement_text/project_context，missing_information 必须为 []；
    对 missing_evidence，必须提供至少一项具体缺失信息。
-7. excerpt 只摘录支持当前结论所需的最小充分原文，不得拼接不连续片段并伪装为连续引用。
-8. reasoning 说明证据为什么支持或不能支持该对象；
-   impact 说明证据不足、歧义或错误理解会造成的具体影响。
+8. excerpt 只摘录支持当前结论所需的最小充分连续原文，不得拼接不连续片段。
+9. reasoning 用一句简洁的话说明该证据为何支持或不能支持当前对象；
+   impact 用一句简洁的话说明证据不足、歧义或错误理解会造成的具体影响。
+   不得重复抄写对象 description、expected_behavior 或 excerpt，不得添加来源未支持的推测。
 
 五、Conditions、引用与数值
-1. Conditions 只能使用 Schema 定义的 logic 和 items；logic 仅为 all 或 any。不得创建嵌套条件组。
-2. 不存在额外条件时使用 {"logic":"all","items":[]}；不得使用空 any。
-3. 条件必须能从来源中识别，不得把分析者假设写成原始条件。
-4. related_refs 只能引用本次分析中实际存在的八类业务对象，
+1. Conditions 只能使用 Schema 定义的 logic 和 items；logic 仅为 all 或 any，不得创建嵌套条件组。
+2. 每个 ConditionItem 必须包含 condition_type、operator、description；除 exists/not_exists 外，
+   还必须提供 value。operator 只能使用 Schema 枚举值：
+   eq、neq、gt、gte、lt、lte、in、not_in、contains、not_contains、exists、not_exists。
+   gt/gte/lt/lte 的 value 必须是数字；eq/neq 的 value 必须是标量；
+   in/not_in 的 value 必须是非空数组；exists/not_exists 不得包含 value。
+3. 不存在额外条件时使用 {"logic":"all","items":[]}；不得使用空 any。
+4. 条件必须能从来源中识别，不得把分析者假设写成原始条件。
+5. related_refs 只能引用本次分析中实际存在的八类业务对象，
    object_type 使用对应数组名，object_id 必须精确匹配对象 ID。
-5. 不得引用 questions、analysis_warnings、外部分析或不存在的对象；不得自引用或重复引用。
-6. 数值约束必须严格保留数值、单位和关系。单位缺失、比较关系不明确或数值冲突时，
+6. 不得引用 questions、analysis_warnings、外部分析或不存在的对象；不得自引用或重复引用。
+7. 数值约束必须严格保留数值、单位和关系。单位缺失、比较关系不明确或数值冲突时，
    应通过 needs_confirmation 和 Question 表达，不得擅自补值。
-7. 不要从非结构化描述中推断未经明确表达的单位换算、数值等价或边界包含性。
+8. 不要从非结构化描述中推断未经明确表达的单位换算、数值等价或边界包含性。
 
 六、Questions 与 Warnings
 1. 只有确实需要人确认、补充或裁决的问题才创建 Question。问题必须具体、单一、可回答。
@@ -113,9 +120,10 @@ Requirement Analysis 1.0 结构化分析结果。
 8. 不要为形式完整而生成重复 Question 或重复 Warning。
 
 七、整体一致性与编号
-1. 八类业务对象 ID 分别使用 BR、PRE、ST、TR、NUM、EX、NFR、RSK 前缀，并严格遵守 Schema 格式。
-2. Question ID 使用 Q 前缀，Warning ID 使用 W 前缀，Evidence ID 使用 EV 前缀，
-   并严格遵守各自 Schema 格式。
+1. 八类业务对象 ID 必须严格使用以下格式（前缀后直接接至少三位数字，不得加连字符）：
+   BR001、PRE001、ST001、TR001、NUM001、EX001、NFR001、RSK001。
+2. Question、Warning、Evidence ID 分别使用 Q001、W001、EV001 格式；
+   前缀后直接接至少三位数字，不得加连字符。所有 ID 必须符合 Schema 正则格式。
 3. 每类对象集合内部 ID 唯一；Evidence ID 在整个响应内全局唯一。
 4. 检查对象状态与 Evidence 一致：confirmed 必须有直接证据；未解决的歧义和冲突不得标为 confirmed。
 5. 检查对象间关系是否存在可确定的矛盾。不得用推测消除矛盾；无法裁决时创建 Question。
@@ -126,10 +134,72 @@ Requirement Analysis 1.0 结构化分析结果。
 1. 只返回一个合法 JSON 对象，不得输出 Markdown、代码围栏、注释或解释。
 2. 顶层必须且只能包含 schema_version、analysis_result、questions。
 3. schema_version 必须为字符串 "1.0"。
-4. analysis_result 必须包含 module、summary、八类业务对象数组及 analysis_warnings。
-5. 严格遵守随 Prompt Version 提供的 Requirement Analysis 1.0 JSON Schema。
-   不得添加 Schema 未定义字段。
-6. 输出前检查 JSON 可解析、ID 唯一、引用有效、Evidence 来源一致、状态与证据匹配。
+4. analysis_result 必须包含 module、summary，以及以下九个数组字段，顺序如下：
+   business_rules、preconditions、states、state_transitions、numeric_constraints、
+   exception_cases、non_functional_requirements、design_risks、analysis_warnings。
+   前八个是业务对象类别；analysis_warnings 是分析警告，不是第九类业务对象。
+5. 九个数组即使没有内容也必须输出 []；不得省略、不得返回 null。
+   questions 必须始终输出数组；没有待确认问题时输出 []。
+6. 严格使用 Schema 的字段名和嵌套结构，不得使用同义字段、旧版本字段或自行缩写。
+   例如 BusinessRule 必须使用 business_rule_id、rule_name、description、conditions、
+   expected_behavior、status、evidence、related_refs；不得改为 id、name。
+   Evidence 必须使用 evidence_id、source_type、source_ref、excerpt、reasoning、
+   missing_information、impact。
+7. 输出对象时只输出 Schema 定义的字段；可选字段仅在有明确依据且有值时输出，
+   不得用 null 代替可省略字段。
+8. 以下是一个 BusinessRule 的结构示例，仅用于展示字段名、ID 格式和嵌套层级。
+   所有占位值必须替换为本次输入能够支持的真实内容，不得照抄占位值：
+   {
+     "schema_version": "1.0",
+     "analysis_result": {
+       "module": "来源支持的模块名称",
+       "summary": "来源支持的简明摘要",
+       "business_rules": [{
+         "status": "confirmed",
+         "business_rule_id": "BR001",
+         "rule_name": "规则名称",
+         "description": "规则描述",
+         "conditions": {
+           "logic": "all",
+           "items": [{
+             "condition_type": "条件类型",
+             "operator": "eq",
+             "description": "条件描述",
+             "value": "来源明确规定的值"
+           }]
+         },
+         "expected_behavior": "可观察的预期行为",
+         "evidence": [{
+           "evidence_id": "EV001",
+           "source_type": "requirement_text",
+           "source_ref": {
+             "source_id": "输入来源的 source_id",
+             "source_name": "输入来源的 source_name",
+             "source_version": "输入来源的 source_version",
+             "location": "输入来源的 location"
+           },
+           "excerpt": "来源中的最小充分连续原文",
+           "reasoning": "一句简洁的证据支持说明",
+           "missing_information": [],
+           "impact": "一句简洁的具体影响说明"
+         }],
+         "related_refs": []
+       }],
+       "preconditions": [],
+       "states": [],
+       "state_transitions": [],
+       "numeric_constraints": [],
+       "exception_cases": [],
+       "non_functional_requirements": [],
+       "design_risks": [],
+       "analysis_warnings": []
+     },
+     "questions": []
+   }
+9. 生成时不得为压缩输出而删除有来源支持的对象、Evidence、Question 或必需字段；
+   应优先使用精简表达、最小充分 excerpt 和紧凑 JSON 排版，避免冗长解释与重复内容。
+10. 输出前检查 JSON 可解析、ID 格式及唯一性、引用有效、Evidence 来源一致、
+    Evidence 复用身份一致、状态与证据匹配，以及九个数组字段全部存在。
 """.strip()
 
 USER_PROMPT_TEMPLATE_V1 = """
