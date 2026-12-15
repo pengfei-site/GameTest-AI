@@ -43,6 +43,7 @@ from app.requirements.contracts import (
 )
 from app.requirements.models import (
     RequirementAnalysis,
+    RequirementDocument,
     RequirementDocumentVersion,
     RequirementQuestion,
 )
@@ -389,15 +390,47 @@ class RequirementAnalysisResultWriter:
             if not isinstance(context, dict):
                 raise RuntimeError("Requirement Analysis 1.0 source context is invalid")
             requirement_source = context.get("requirement_source")
+            source_version = await session.scalar(
+                select(RequirementDocumentVersion).where(
+                    RequirementDocumentVersion.id == analysis.document_version_id,
+                    RequirementDocumentVersion.organization_id == analysis.organization_id,
+                    RequirementDocumentVersion.project_id == analysis.project_id,
+                )
+            )
+            source_document = await session.scalar(
+                select(RequirementDocument).where(
+                    RequirementDocument.id == analysis.requirement_document_id,
+                    RequirementDocument.organization_id == analysis.organization_id,
+                    RequirementDocument.project_id == analysis.project_id,
+                )
+            )
+            source_ref = (
+                requirement_source.get("source_ref")
+                if isinstance(requirement_source, dict)
+                else None
+            )
+            requirement_text = snapshot.get("requirement_text")
             if (
-                not isinstance(requirement_source, dict)
+                source_version is None
+                or source_document is None
+                or not isinstance(requirement_source, dict)
                 or requirement_source.get("source_type") != "requirement_text"
-                or not isinstance(requirement_source.get("source_ref"), dict)
-                or requirement_source["source_ref"].get("source_id")
-                != str(analysis.document_version_id)
-                or requirement_source.get("content") != snapshot.get("requirement_text")
+                or not isinstance(source_ref, dict)
+                or source_ref.get("source_id") != str(analysis.document_version_id)
+                or source_ref.get("source_name") != source_document.title
+                or source_ref.get("source_version") != str(source_version.version_no)
+                or source_ref.get("location")
+                != f"document_version:{analysis.document_version_id}"
+                or requirement_source.get("content") != source_version.extracted_text
+                or requirement_text != source_version.extracted_text
+                or snapshot.get("source_content_sha256") != source_version.content_sha256
+                or analysis.source_content_sha256 != source_version.content_sha256
+                or hashlib.sha256(source_version.extracted_text.encode("utf-8")).hexdigest()
+                != source_version.content_sha256
             ):
-                raise RuntimeError("Requirement Analysis 1.0 requirement source does not match its snapshot")
+                raise RuntimeError(
+                    "Requirement Analysis 1.0 requirement source does not match its snapshot"
+                )
         if result is not None and result.get("analysis_contract_version") not in (
             None,
             analysis.analysis_contract_version,
