@@ -673,3 +673,20 @@ python scripts/local_provider_e2e.py
 该响应表示当前 Requirement Analysis 不满足 TestPoint Analysis 的启动条件，与 24.8 的数据库锁等待超时错误明确区分。
 
 准入失败必须发生在任务记录创建之前；不得创建 Batch、AITask、Execution、OutboxEvent 或其他任务相关记录。不得通过跳过问题对象、自动修复状态或自动重试来绕过准入门禁。
+
+
+### 24.10 TestPoint Generation 1.0 唯一上游契约与版本分流取消
+
+状态：Accepted（架构规则已确认；代码调整与测试验收待实施）。
+
+本节更新并取代 24.3 中“保留历史任务按其冻结契约执行的兼容路径”对新 TestPoint Generation 1.0 输入适配器的要求。自本次架构重建完成后，TestPoint Generation 1.0 的新任务只接受正式 Requirement Analysis 1.0，不再为旧版 Requirement Analysis 来源保留新任务输入分流。
+
+1. **唯一允许的上游身份**：创建 TestPoint Generation 1.0 新任务时，关联的 RequirementAnalysis 必须同时满足：
+   - `analysis_contract_version = "requirement-analysis-1.0"`
+   - `analysis_schema_version = "1.0"`
+2. **严格拒绝其他身份**：`analysis_contract_version` 为 NULL、历史版本标识或任何其他非 `requirement-analysis-1.0` 值时，均拒绝创建 TestPoint Generation 1.0 任务；不得根据 Schema 字段形状、Prompt 名称、历史默认值或数据内容推断并转换为正式 1.0。
+3. **不建立上游版本分流**：TestPoint Generation 1.0 只维护一套 Requirement Analysis 1.0 输入适配、准入校验、来源映射和来源校验规则，不再为 Legacy / 历史 V2 新任务维护独立输入适配器或来源校验分支。
+4. **不改变 TestPoint 输出契约身份**：上游 Requirement Analysis 1.0 与下游 TestPoint Generation 1.0 是独立业务契约；本决策不要求仅因上游契约统一而改变 TestPoint Generation 1.0 的输出 Schema 版本。
+5. **历史数据边界**：本决策禁止旧身份创建新的 TestPoint Generation 1.0 任务，不代表授权删除或改写历史 RequirementAnalysis、历史 TestPoint Batch、AITask 或既有执行快照。历史数据保持原样；其读取、审计及既有任务是否允许继续执行，按单独的历史数据处置与运行策略处理，不得借此重新开放旧来源创建新任务。
+6. **实施要求**：Service 必须在任务创建事务中检查上述契约身份，并在准入及快照操作前拒绝不匹配身份；API 返回明确的上游契约不支持错误，不得静默降级。测试必须覆盖正式身份成功、NULL 身份拒绝、历史 V2 身份拒绝、未知身份拒绝，以及拒绝时不创建 Batch、AITask、OutboxEvent 和 IdempotencyRecord。
+7. 本节与本文早期针对旧三类来源、旧输入适配器和历史来源分流的描述存在差异时，以本节对**新建 TestPoint Generation 1.0 任务**的规定为准。历史资产和历史快照不因此被重写。
