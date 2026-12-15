@@ -356,9 +356,18 @@ def test_g4_response_matches_frozen_object_classification_and_question_baseline(
             for item in result.numeric_constraints
         )
     )
-    assert "跨时区旅行" not in confirmed_text
-    assert "补签" not in confirmed_text
-    assert "累计签到奖励" not in confirmed_text
+    # Check for affirmative rule claims, not mere keyword mentions in
+    # explanatory boundaries such as "不推断跨时区旅行规则".
+    unsupported_confirmed_claims = (
+        "跨时区旅行时以服务器时区为准",
+        "跨时区旅行按服务器时区",
+        "允许补签",
+        "可以补签",
+        "补签功能",
+        "额外累计签到奖励",
+        "设置累计签到奖励",
+    )
+    assert not any(claim in confirmed_text for claim in unsupported_confirmed_claims)
     assert all(
         item.status == "confirmed"
         for items in (
