@@ -709,7 +709,7 @@ python scripts/local_provider_e2e.py
 ```json
 {
   "object_type": "numeric_constraints",
-  "object_id": "NC001"
+  "object_id": "NUM001"
 }
 ```
 
@@ -741,7 +741,7 @@ Validator 必须依据 `object_type` 选择对应的 Requirement Analysis 1.0 �
 ```json
 {
   "object_type": "numeric_constraints",
-  "object_id": "NC001",
+  "object_id": "NUM001",
   "coverage_status": "covered",
   "test_point_ids": ["TP001"],
   "reason": ""
