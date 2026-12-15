@@ -926,7 +926,10 @@ def main() -> None:
     parser.add_argument(
         "--execute-real-provider",
         action="store_true",
-        help="Explicitly allow resource creation and real Provider requests; never used by default.",
+        help=(
+            "Explicitly allow resource creation and real Provider requests; "
+            "never used by default."
+        ),
     )
     args = parser.parse_args()
     if not args.execute_real_provider:
