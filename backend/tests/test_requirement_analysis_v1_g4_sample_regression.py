@@ -349,7 +349,7 @@ def test_g4_response_matches_frozen_object_classification_and_question_baseline(
     assert [item.question_text for item in payload.questions] == [item[0] for item in QUESTIONS]
 
     confirmed_text = (
-        "\n".join(item.description for item in result.business_rules)
+        "\n".join(item.expected_behavior for item in result.business_rules)
         + "\n"
         + "\n".join(
             f"{item.subject}:{item.attribute}:{item.scope}:{item.value}"
