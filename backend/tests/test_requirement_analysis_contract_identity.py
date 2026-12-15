@@ -10,6 +10,9 @@ from app.requirements.contracts import (
     validate_requirement_analysis_identity,
 )
 from app.requirements.service import RequirementService
+from app.requirements.models import RequirementQuestion
+from sqlalchemy import Text
+from sqlalchemy.dialects.postgresql import JSONB
 
 
 def test_analysis_request_dtos_keep_legacy_defaults_and_optional_contract() -> None:
@@ -164,3 +167,12 @@ def test_direct_analysis_dto_rejects_mixed_or_incomplete_contract_shapes() -> No
                 "questions": [],
             },
         )
+
+
+def test_requirement_question_model_has_nullable_full_contract_payload() -> None:
+    payload_column = RequirementQuestion.__table__.c.contract_payload
+    key_column = RequirementQuestion.__table__.c.question_key
+
+    assert isinstance(payload_column.type, JSONB)
+    assert payload_column.nullable is True
+    assert isinstance(key_column.type, Text)
