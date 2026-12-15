@@ -17,6 +17,9 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.ai_platform.secrets import SecretStore
+from app.requirements.prompt_contract import (
+    validate_requirement_analysis_prompt_contract,
+)
 from app.test_points.prompt_contract import (
     is_generation_1_0_prompt,
     validate_test_point_prompt_contract,
@@ -272,6 +275,12 @@ class AIConfigurationService:
         output_schema: dict[str, object],
         change_summary: str | None,
     ) -> tuple[PromptTemplate, PromptVersion]:
+        if business_type == "requirement_analysis":
+            validate_requirement_analysis_prompt_contract(
+                template_text=template_text,
+                variables_schema=variables_schema,
+                output_schema=output_schema,
+            )
         validate_test_point_prompt_contract(
             code=code,
             business_type=business_type,
@@ -374,6 +383,12 @@ class AIConfigurationService:
         )
         if template is None:
             raise HTTPException(status_code=404, detail="Organization prompt template not found")
+        if template.business_type == "requirement_analysis":
+            validate_requirement_analysis_prompt_contract(
+                template_text=template_text,
+                variables_schema=variables_schema,
+                output_schema=output_schema,
+            )
         validate_test_point_prompt_contract(
             code=template.code,
             business_type=template.business_type,
