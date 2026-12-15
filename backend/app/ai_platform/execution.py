@@ -259,6 +259,27 @@ class RequirementAnalysisTaskExecutor:
                     retryable=False,
                 )
             requirement_context = raw_requirement_context
+            try:
+                context_payload = json.loads(requirement_context)
+            except json.JSONDecodeError as exc:
+                raise ProviderExecutionError(
+                    "AI_EXECUTION_SNAPSHOT_INVALID",
+                    "Requirement Analysis 1.0 source context is not valid JSON",
+                    retryable=False,
+                ) from exc
+            if (
+                not isinstance(context_payload, dict)
+                or not isinstance(context_payload.get("requirement_source"), dict)
+                or context_payload["requirement_source"].get("source_type") != "requirement_text"
+                or context_payload["requirement_source"].get("content") != requirement_text
+                or not isinstance(context_payload.get("project_context_sources"), list)
+                or not isinstance(context_payload.get("confirmed_clarifications"), list)
+            ):
+                raise ProviderExecutionError(
+                    "AI_EXECUTION_SNAPSHOT_INVALID",
+                    "Requirement Analysis 1.0 source context does not match its snapshot",
+                    retryable=False,
+                )
             rendered_prompt = self._render_prompt(
                 prompt_text,
                 requirement_text,
