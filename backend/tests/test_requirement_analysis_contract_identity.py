@@ -44,7 +44,7 @@ def test_formal_requirement_analysis_contract_is_still_fail_closed() -> None:
 
 
 @pytest.mark.asyncio
-async def test_direct_analysis_creation_rejects_disabled_formal_contract() -> None:
+async def test_direct_analysis_creation_requires_complete_formal_payload() -> None:
     with pytest.raises(HTTPException) as exc_info:
         await RequirementService(None).create_analysis(
             uuid4(),
@@ -59,7 +59,7 @@ async def test_direct_analysis_creation_rejects_disabled_formal_contract() -> No
         )
 
     assert exc_info.value.status_code == 422
-    assert exc_info.value.detail["code"] == "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED"
+    assert exc_info.value.detail["code"] == "REQUIREMENT_ANALYSIS_V1_PAYLOAD_REQUIRED"
 
 
 @pytest.mark.asyncio
@@ -133,3 +133,34 @@ def test_direct_analysis_dto_accepts_complete_formal_v1_payload() -> None:
     assert request.contract_payload is not None
     assert request.contract_payload.questions[0].question_id == "Q001"
     assert request.analysis_result is None
+
+
+def test_direct_analysis_dto_rejects_mixed_or_incomplete_contract_shapes() -> None:
+    with pytest.raises(ValueError, match="complete payload"):
+        AnalysisCreateRequest(
+            analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
+            analysis_schema_version="1.0",
+            analysis_result={},
+        )
+
+    with pytest.raises(ValueError, match="only valid"):
+        AnalysisCreateRequest(
+            analysis_result={},
+            contract_payload={
+                "schema_version": "1.0",
+                "analysis_result": {
+                    "module": "M",
+                    "summary": "S",
+                    "business_rules": [],
+                    "preconditions": [],
+                    "states": [],
+                    "state_transitions": [],
+                    "numeric_constraints": [],
+                    "exception_cases": [],
+                    "non_functional_requirements": [],
+                    "design_risks": [],
+                    "analysis_warnings": [],
+                },
+                "questions": [],
+            },
+        )
