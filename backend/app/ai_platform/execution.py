@@ -19,12 +19,15 @@ from app.ai_platform.provider_adapters import (
     ProviderResponseError,
 )
 from app.ai_platform.secrets import SecretStore
+from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
+from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
 from app.requirements.analysis_schema_v2 import (
     REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
     RequirementAnalysisV2Payload,
     validate_requirement_analysis_v2_evidence,
 )
 from app.requirements.contracts import (
+    REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
     ensure_requirement_analysis_contract_enabled,
     validate_requirement_analysis_identity,
 )
@@ -77,7 +80,6 @@ class RequirementAnalysisTaskExecutor:
             validate_requirement_analysis_identity(
                 analysis_contract_version, analysis_schema_version
             )
-            ensure_requirement_analysis_contract_enabled(analysis_contract_version)
         except ValueError as exc:
             raise ProviderResponseError(str(exc)) from None
         try:
@@ -86,6 +88,25 @@ class RequirementAnalysisTaskExecutor:
             raise ProviderResponseError("AI model response is not valid JSON") from None
         if not isinstance(payload, dict):
             raise ProviderResponseError("AI model response must be a JSON object")
+        if analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
+            try:
+                validated_v1 = RequirementAnalysisV1Payload.model_validate(payload)
+                RequirementAnalysisV1BusinessValidator().validate_or_raise(validated_v1)
+            except (ValueError, TypeError) as exc:
+                raise ProviderResponseError(
+                    f"AI model response does not match Requirement Analysis 1.0: {exc}"
+                ) from None
+            return {
+                "analysis_result": validated_v1.analysis_result.model_dump(mode="json"),
+                "questions": [
+                    question.model_dump(mode="json") for question in validated_v1.questions
+                ],
+                "analysis_contract_version": REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
+                "analysis_schema_version": "1.0",
+                "usage": completion.usage,
+                "provider_request_id": completion.request_id,
+                "finish_reason": completion.finish_reason,
+            }
         if analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
             try:
                 validated = RequirementAnalysisV2Payload.model_validate(payload)
@@ -276,7 +297,6 @@ class RequirementAnalysisResultWriter:
             validate_requirement_analysis_identity(
                 analysis.analysis_contract_version, analysis.analysis_schema_version
             )
-            ensure_requirement_analysis_contract_enabled(analysis.analysis_contract_version)
         except ValueError as exc:
             raise RuntimeError(str(exc)) from exc
         if task.business_id != analysis.id:
@@ -311,7 +331,33 @@ class RequirementAnalysisResultWriter:
             questions = result.get("questions", [])
             if not isinstance(analysis_result, dict) or not isinstance(questions, list):
                 raise RuntimeError("Requirement analysis result payload is invalid")
-            if analysis.analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
+            validated_v1: RequirementAnalysisV1Payload | None = None
+            if analysis.analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
+                if (
+                    result.get("analysis_contract_version") != REQUIREMENT_ANALYSIS_CONTRACT_VERSION
+                    or result.get("analysis_schema_version") != "1.0"
+                ):
+                    raise RuntimeError(
+                        "Requirement Analysis 1.0 result identity does not match its snapshot"
+                    )
+                try:
+                    validated_v1 = RequirementAnalysisV1Payload.model_validate(
+                        {
+                            "schema_version": "1.0",
+                            "analysis_result": analysis_result,
+                            "questions": questions,
+                        }
+                    )
+                    RequirementAnalysisV1BusinessValidator().validate_or_raise(validated_v1)
+                except (ValueError, TypeError) as exc:
+                    raise RuntimeError(
+                        f"Requirement Analysis 1.0 result failed validation: {exc}"
+                    ) from exc
+                analysis_result = validated_v1.analysis_result.model_dump(mode="json")
+                questions = [
+                    question.model_dump(mode="json") for question in validated_v1.questions
+                ]
+            elif analysis.analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
                 if result.get("analysis_schema_version") != REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
                     raise RuntimeError(
                         "Requirement analysis schema version does not match its snapshot"
@@ -361,16 +407,22 @@ class RequirementAnalysisResultWriter:
                 question_text = question.get("question_text")
                 if not isinstance(question_text, str) or not question_text.strip():
                     raise RuntimeError("Requirement analysis question text is missing")
-                key = question.get("question_key")
+                key = (
+                    question.get("question_id")
+                    if validated_v1 is not None
+                    else question.get("question_key")
+                )
                 if not isinstance(key, str) or not key.strip():
                     key = f"Q-{index:03d}"
                 if key in seen_keys:
                     raise RuntimeError("Requirement analysis question keys are not unique")
                 seen_keys.add(key)
-                source_text = question.get("source_text")
+                source_text = None if validated_v1 is not None else question.get("source_text")
                 question_type = question.get("question_type")
-                related_rule_ids = question.get("related_rule_ids", [])
-                impact = question.get("impact")
+                related_rule_ids = (
+                    [] if validated_v1 is not None else question.get("related_rule_ids", [])
+                )
+                impact = None if validated_v1 is not None else question.get("impact")
                 suggested_resolution = question.get("suggested_resolution")
                 if question_type is not None and not isinstance(question_type, str):
                     raise RuntimeError("Requirement analysis question_type is invalid")
@@ -392,10 +444,16 @@ class RequirementAnalysisResultWriter:
                         "related_rule_ids": related_rule_ids,
                         "impact": impact,
                         "suggested_resolution": suggested_resolution,
+                        "contract_payload": question if validated_v1 is not None else None,
                     }
                 )
+            hash_payload: dict[str, object] = (
+                validated_v1.model_dump(mode="json")
+                if validated_v1 is not None
+                else analysis_result
+            )
             encoded = json.dumps(
-                analysis_result, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+                hash_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
             )
             analysis.analysis_result = analysis_result
             analysis.analysis_sha256 = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
@@ -419,6 +477,9 @@ class RequirementAnalysisResultWriter:
                         related_rule_ids=cast(list[str], question["related_rule_ids"]),
                         impact=cast(str | None, question["impact"]),
                         suggested_resolution=cast(str | None, question["suggested_resolution"]),
+                        contract_payload=cast(
+                            dict[str, object] | None, question["contract_payload"]
+                        ),
                         question_fingerprint=hashlib.sha256(
                             question_text.encode("utf-8")
                         ).hexdigest(),
