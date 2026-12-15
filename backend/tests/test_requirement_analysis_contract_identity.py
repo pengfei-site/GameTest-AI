@@ -28,6 +28,40 @@ def test_analysis_request_dtos_keep_legacy_defaults_and_optional_contract() -> N
     assert task.analysis_schema_version == "1.0"
 
 
+def test_task_request_accepts_explicit_project_context_only_for_formal_v1() -> None:
+    context_source = {
+        "source_id": "CTX001",
+        "source_name": "项目背景资料",
+        "source_version": "unspecified",
+        "location": "背景说明第 1 节",
+        "content": "该系统属于每日活跃玩法。",
+    }
+    request = AnalysisTaskCreateRequest(
+        model_config_id=uuid4(),
+        prompt_version_id=uuid4(),
+        analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
+        analysis_schema_version="1.0",
+        project_context_sources=[context_source],
+    )
+    assert request.project_context_sources[0].source_id == "CTX001"
+
+    with pytest.raises(ValueError, match="only supported"):
+        AnalysisTaskCreateRequest(
+            model_config_id=uuid4(),
+            prompt_version_id=uuid4(),
+            project_context_sources=[context_source],
+        )
+
+    with pytest.raises(ValueError, match="unique"):
+        AnalysisTaskCreateRequest(
+            model_config_id=uuid4(),
+            prompt_version_id=uuid4(),
+            analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
+            analysis_schema_version="1.0",
+            project_context_sources=[context_source, context_source],
+        )
+
+
 def test_contract_schema_identity_matrix_is_explicit() -> None:
     validate_requirement_analysis_identity(None, "1.0")
     validate_requirement_analysis_identity(None, "2.0")
