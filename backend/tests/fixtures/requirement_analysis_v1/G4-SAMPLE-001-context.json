@@ -7,7 +7,9 @@
   "extraction": {
     "method": "python-docx paragraph and table text extraction",
     "encoding": "UTF-8",
-    "table_policy": "Table cells are emitted as tab-separated rows in document order."
+    "table_policy": "Table cells are emitted as tab-separated rows in document order.",
+    "extracted_text_sha256": "05993baf2851eb46779764cbe69fae5b13cc82f8a3fe3a388c2009827a9eaac5",
+    "extracted_text_chars": 1215
   },
   "frozen_test_source_ref": {
     "source_id": "G4-SAMPLE-001-REQUIREMENT",
