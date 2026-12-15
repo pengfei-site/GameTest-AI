@@ -158,8 +158,7 @@ def test_v1_prompt_requires_byte_equivalent_evidence_reuse() -> None:
 
 def test_v1_prompt_shows_valid_and_invalid_condition_value_shapes() -> None:
     assert (
-        '{"condition_type":"签到记录","operator":"not_exists",'
-        '"description":"当日不存在签到记录"}'
+        '{"condition_type":"签到记录","operator":"not_exists","description":"当日不存在签到记录"}'
     ) in SYSTEM_PROMPT_V1
     assert (
         '{"condition_type":"连续签到天数","operator":"gte",'
