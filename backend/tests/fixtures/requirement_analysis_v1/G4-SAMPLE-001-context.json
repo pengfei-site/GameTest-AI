@@ -1,0 +1,22 @@
+{
+  "sample_id": "G4-SAMPLE-001",
+  "source_file": "游戏功能策划案：每日签到系统.docx",
+  "source_title": "游戏功能策划案：每日签到系统 V5",
+  "source_sha256": "81a2e53c8de37f781dfa75234412e57a32b456aef6825546e8e7d121b094df9a",
+  "source_size_bytes": 13578,
+  "extraction": {
+    "method": "python-docx paragraph and table text extraction",
+    "encoding": "UTF-8",
+    "table_policy": "Table cells are emitted as tab-separated rows in document order."
+  },
+  "frozen_test_source_ref": {
+    "source_id": "G4-SAMPLE-001-REQUIREMENT",
+    "source_name": "游戏功能策划案：每日签到系统 V5",
+    "source_version": "1",
+    "location": "document_version:G4-SAMPLE-001"
+  },
+  "project_context_sources": [],
+  "confirmed_clarifications": [],
+  "baseline": "docs/requirements/Requirement-Analysis-1.0-Regression-Baseline-G4-SAMPLE-001.md",
+  "note": "The source_ref above is deterministic test metadata, not a claim about a production database document/version identity. Production execution must use source metadata frozen by RequirementService."
+}
