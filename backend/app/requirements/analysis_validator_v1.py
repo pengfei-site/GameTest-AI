@@ -123,16 +123,16 @@ class RequirementAnalysisV1BusinessValidator:
             for index, item in enumerate(items):
                 owners.append((
                     collection_name, getattr(item, id_field), item.related_refs,
-                    ["analysis_result", collection_name, index, "related_refs"], []
+                    ["analysis_result", collection_name, index, "related_refs"]
                 ))
         for index, question in enumerate(payload.questions):
             owners.append(("questions", question.question_id, question.related_refs,
-                           ["questions", index, "related_refs"], []))
+                           ["questions", index, "related_refs"]))
         for index, warning in enumerate(payload.analysis_result.analysis_warnings):
             owners.append(("analysis_warnings", warning.warning_id, warning.related_refs,
-                           ["analysis_result", "analysis_warnings", index, "related_refs"], []))
+                           ["analysis_result", "analysis_warnings", index, "related_refs"]))
 
-        for owner_type, owner_id, refs, path, _ in owners:
+        for owner_type, owner_id, refs, path in owners:
             seen_refs: set[tuple[str, str]] = set()
             for ref_index, reference in enumerate(refs):
                 key = (reference.object_type, reference.object_id)
@@ -237,19 +237,18 @@ class RequirementAnalysisV1BusinessValidator:
         evidence_id_by_content: dict[str, str] = {}
         source_identity: dict[str, tuple[str, str]] = {}
 
-        evidence_owners: list[tuple[str, list[EvidenceLike]]] = []
+        evidence_owners: list[tuple[list[object], list[EvidenceLike]]] = []
         for collection_name, items in collections.items():
-            id_field, _ = OBJECT_ID_FIELDS[collection_name]
             for index, item in enumerate(items):
                 evidence_owners.append((
-                    f"analysis_result.{collection_name}[{index}]", item.evidence
+                    ["analysis_result", collection_name, index, "evidence"], item.evidence
                 ))
         for index, question in enumerate(payload.questions):
-            evidence_owners.append((f"questions[{index}]", question.evidence))
+            evidence_owners.append((["questions", index, "evidence"], question.evidence))
 
         for owner_path, evidence_items in evidence_owners:
             for evidence_index, evidence in enumerate(evidence_items):
-                path = [*owner_path.split("."), evidence_index]
+                path = [*owner_path, evidence_index]
                 content = json.dumps(
                     evidence.model_dump(mode="json"),
                     ensure_ascii=False,
