@@ -2,6 +2,8 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import Text
+from sqlalchemy.dialects.postgresql import JSONB
 
 from app.api.requirements import AnalysisCreateRequest, AnalysisTaskCreateRequest
 from app.requirements.contracts import (
@@ -9,10 +11,8 @@ from app.requirements.contracts import (
     ensure_requirement_analysis_contract_enabled,
     validate_requirement_analysis_identity,
 )
-from app.requirements.service import RequirementService
 from app.requirements.models import RequirementQuestion
-from sqlalchemy import Text
-from sqlalchemy.dialects.postgresql import JSONB
+from app.requirements.service import RequirementService
 
 
 def test_analysis_request_dtos_keep_legacy_defaults_and_optional_contract() -> None:
@@ -83,7 +83,6 @@ async def test_analysis_task_creation_rejects_disabled_formal_contract() -> None
 
     assert exc_info.value.status_code == 422
     assert exc_info.value.detail["code"] == "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED"
-
 
 
 def test_direct_analysis_dto_accepts_complete_formal_v1_payload() -> None:

@@ -14,13 +14,13 @@ from app.files.storage import LocalFilesystemStorage
 from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 from app.projects.models import Project
+from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
     RequirementDocument,
     RequirementDocumentVersion,
 )
-from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
 from app.requirements.parser import parse_requirement_file
 from app.requirements.service import RequirementService
 

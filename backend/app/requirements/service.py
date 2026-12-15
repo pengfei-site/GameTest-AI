@@ -19,11 +19,11 @@ from app.ai_platform.models import (
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.files.models import StoredFile
 from app.projects.models import Project
+from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
 from app.requirements.analysis_schema_v2 import (
     RequirementAnalysisV2Payload,
     validate_requirement_analysis_v2_evidence,
 )
-from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
 from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
 from app.requirements.contracts import (
     validate_requirement_analysis_identity,
@@ -455,9 +455,7 @@ class RequirementService:
                         if isinstance(item.get("suggested_resolution"), str)
                         else None
                     ),
-                    contract_payload=(
-                        item if validated_contract_payload is not None else None
-                    ),
+                    contract_payload=(item if validated_contract_payload is not None else None),
                     question_fingerprint=_sha256(question_text),
                 )
             )
