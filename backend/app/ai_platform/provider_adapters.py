@@ -301,13 +301,26 @@ class AIModelExecutionService:
                 "Task execution snapshot is incomplete",
                 retryable=False,
             ) from None
-        provider = await self.session.scalar(
-            select(AIProviderConfig).where(
+        provider_result = await self.session.execute(
+            select(AIProviderConfig, AIProviderCatalog)
+            .join(
+                AIProviderCatalog,
+                AIProviderCatalog.id == AIProviderConfig.provider_catalog_id,
+            )
+            .where(
                 AIProviderConfig.id == provider_id,
                 AIProviderConfig.organization_id == organization_id,
             )
         )
-        if provider is None:
+        provider_row = provider_result.one_or_none()
+        if provider_row is None:
+            raise ProviderExecutionError(
+                "PROVIDER_CONFIGURATION_UNAVAILABLE",
+                "Provider configuration is no longer active",
+                retryable=False,
+            )
+        provider, catalog = provider_row
+        if provider.status != "active" or not catalog.is_enabled:
             raise ProviderExecutionError(
                 "PROVIDER_CONFIGURATION_UNAVAILABLE",
                 "Provider configuration is no longer active",
