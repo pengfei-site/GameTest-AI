@@ -1,6 +1,6 @@
 """Persist complete Requirement Analysis 1.0 clarification questions.
 
-Revision ID: 0021_requirement_question_contract_payload
+Revision ID: 0021_ra1_question_payload
 Revises: 0020_analysis_contract_version
 """
 
@@ -11,7 +11,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 
-revision: str = "0021_requirement_question_contract_payload"
+revision: str = "0021_ra1_question_payload"
 down_revision: str | None = "0020_analysis_contract_version"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
