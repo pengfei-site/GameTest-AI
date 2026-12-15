@@ -270,7 +270,9 @@ class RequirementService:
                     status_code=422,
                     detail={
                         "code": "REQUIREMENT_ANALYSIS_V1_PAYLOAD_REQUIRED",
-                        "message": "Requirement Analysis 1.0 requires its complete contract payload.",
+                        "message": (
+                            "Requirement Analysis 1.0 requires its complete contract payload."
+                        ),
                     },
                 )
             try:
