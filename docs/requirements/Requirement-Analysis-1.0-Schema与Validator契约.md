@@ -1,6 +1,6 @@
 # Requirement Analysis 1.0 Schema 与 Validator 契约
 
-- 文档状态：统一设计基线草案，待全量交叉核对与冻结
+- 文档状态：正式冻结设计基线；Schema 与 Business Validator 实施中
 - 业务契约：requirement-analysis-1.0
 - Schema 版本：1.0
 - JSON Schema 方言：Draft 2020-12
@@ -8,7 +8,7 @@
 - 上位业务规格：[Requirement Analysis 1.0 业务流程与领域规格](./Requirement-Analysis-1.0-业务流程与领域规格.md)
 - 下游契约：[TestPoint Generation 1.0 Schema 与来源追溯契约](../test-points/TestPoint-Generation-1.0-Schema与来源追溯契约.md)
 
-> 本文归档已经确认的 Schema 和 Validator 规则，不新增业务对象、字段或规则。当前为整理草案；完成交叉核对并获得冻结确认前，不授权实现或启用新 Prompt。
+> 本文归档已经确认并正式冻结的 Schema 和 Validator 规则，不新增业务对象、字段或规则。该基线授权进入 Schema 与 Business Validator 实施；不代表新契约已完成运行时接入，也不授权提前启用新 Prompt。
 
 ## 1. 契约顶层结构
 
