@@ -117,7 +117,7 @@ class RequirementAnalysisV1BusinessValidator:
         payload: RequirementAnalysisV1Payload,
         errors: list[dict[str, object]],
     ) -> None:
-        owners: list[tuple[str, str, Any, list[Any], list[object]]] = []
+        owners: list[tuple[str, str, Any, list[object]]] = []
         for collection_name, items in collections.items():
             id_field, _ = OBJECT_ID_FIELDS[collection_name]
             for index, item in enumerate(items):
@@ -237,7 +237,7 @@ class RequirementAnalysisV1BusinessValidator:
         evidence_id_by_content: dict[str, str] = {}
         source_identity: dict[str, tuple[str, str]] = {}
 
-        evidence_owners: list[tuple[list[object], list[EvidenceLike]]] = []
+        evidence_owners: list[tuple[list[object], list[Any]]] = []
         for collection_name, items in collections.items():
             for index, item in enumerate(items):
                 evidence_owners.append((
@@ -443,7 +443,3 @@ class RequirementAnalysisV1BusinessValidationError(ValueError):
         super().__init__(message)
         self.errors = errors
 
-
-# Kept as a structural alias for static type checkers without coupling this module
-# to a concrete Evidence model import at runtime.
-EvidenceLike = Any
