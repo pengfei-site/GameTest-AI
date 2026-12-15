@@ -91,8 +91,9 @@ Requirement Analysis 1.0 结构化分析结果。
      不要把一句原文拆成多条近义 Evidence，也不要为每个对象重复创建同义证据。
    - 可以在生成过程中维护 Evidence ID 到完整 Evidence 对象的内部映射；最终 JSON 中每次引用仍须输出完整对象，
      不得只输出 evidence_id 或改成引用指针。
-   示例：若 EV001 首次生成的 reasoning 为“原文明确规定每账号每日仅可签到一次”，
-   后续任何对象引用 EV001 时，reasoning 必须逐字保持该句，不得改成“原文规定每日签到上限”。
+   示例：若 EV001 首次生成的 reasoning 为“原文明确规定每账号每日
+   仅可签到一次”，后续任何对象引用 EV001 时，reasoning 必须逐字
+   保持该句，不得改成“原文规定每日签到上限”。
 6. 同一来源的 source_ref 四字段必须在所有 Evidence 中保持一致；复用来源时不得改变其身份。
 7. 对 requirement_text/project_context，missing_information 必须为 []；
    对 missing_evidence，必须提供至少一项具体缺失信息。
