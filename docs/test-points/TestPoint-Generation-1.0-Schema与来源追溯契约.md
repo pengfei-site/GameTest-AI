@@ -1,6 +1,6 @@
 # TestPoint Generation 1.0 Schema 与来源追溯契约
 
-- 状态：Generation 1.0 数据契约、独立校验器、Executor / ResultWriter 分流、API 读回适配、Prompt 资产与注册契约、System Prompt 任务快照冻结、Profile 隔离及 PostgreSQL HTTP / Worker 全链路集成验收已完成；本地真实 Provider 任务验收尚未执行，真实环境 Prompt 尚未注册或启用
+- 状态：Generation 1.0 基础数据契约、独立校验器、Executor / ResultWriter 分流、API 读回适配、Prompt 资产与注册契约、System Prompt 任务快照冻结、Profile 隔离及 PostgreSQL HTTP / Worker 基础链路验收已完成；上述完成项不代表当前 Requirement Analysis 1.0 八类来源映射、全局准入门禁及对应 Schema / Validator / Prompt 适配已实施或验收。当前正式上游契约适配及相关测试待实施；本地真实 Provider 任务验收尚未执行，真实环境 Prompt 尚未注册或启用
 - 版本：1.0
 - 日期：2026-12-14
 - 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
