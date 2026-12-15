@@ -28,7 +28,7 @@ System Prompt 是角色职责与强制分析约束的唯一权威正文，位于
 1. 三类输入来源及证据边界。
 2. 八类业务对象的提取范围。
 3. `confirmed` / `needs_confirmation` 与 Evidence 的关系。
-4. Conditions、related_refs、数值和编号规则。
+4. Conditions、related_refs、数值和编号规则。Evidence ID 全局唯一，按 EV 前缀及首次出现顺序分配编号；编号允许不连续，删除后不回收。
 5. Questions、analysis_warnings 与 design_risks 的职责边界。
 6. 全局一致性检查。
 7. 严格 JSON 输出协议。
