@@ -638,7 +638,8 @@ class RequirementService:
             raise HTTPException(status_code=422, detail="Enabled prompt version not found")
         prompt, template = prompt_row
         if analysis_contract_version == "requirement-analysis-1.0" and (
-            prompt.output_schema != prompt_output_schema_v1()
+            template.business_type != "requirement_analysis"
+            or prompt.output_schema != prompt_output_schema_v1()
             or prompt.variables_schema != PROMPT_VARIABLES_SCHEMA_V1
             or prompt.template_text != USER_PROMPT_TEMPLATE_V1
         ):
