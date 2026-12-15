@@ -28,7 +28,9 @@ from app.requirements.analysis_schema_v2 import (
 from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
 from app.requirements.prompt_v1 import (
     REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+    SYSTEM_PROMPT_V1,
     SYSTEM_PROMPT_VERSION_V1,
+    USER_PROMPT_TEMPLATE_V1,
     USER_PROMPT_VERSION_V1,
 )
 from app.requirements.contracts import (
@@ -355,6 +357,34 @@ class RequirementAnalysisResultWriter:
             prompt_template_id
         ):
             raise RuntimeError("Requirement analysis PromptTemplate does not match its snapshot")
+        if analysis.analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
+            if (
+                snapshot.get("prompt_contract_version")
+                != REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1
+                or snapshot.get("system_prompt_version") != SYSTEM_PROMPT_VERSION_V1
+                or snapshot.get("system_prompt_text") != SYSTEM_PROMPT_V1
+                or snapshot.get("user_prompt_version") != USER_PROMPT_VERSION_V1
+                or snapshot.get("prompt_text") != USER_PROMPT_TEMPLATE_V1
+                or not isinstance(snapshot.get("requirement_context"), str)
+                or not str(snapshot.get("requirement_context")).strip()
+            ):
+                raise RuntimeError("Requirement Analysis 1.0 prompt snapshot is invalid")
+            try:
+                context = json.loads(str(snapshot["requirement_context"]))
+            except (json.JSONDecodeError, TypeError) as exc:
+                raise RuntimeError("Requirement Analysis 1.0 source context is invalid") from exc
+            if not isinstance(context, dict):
+                raise RuntimeError("Requirement Analysis 1.0 source context is invalid")
+            requirement_source = context.get("requirement_source")
+            if (
+                not isinstance(requirement_source, dict)
+                or requirement_source.get("source_type") != "requirement_text"
+                or not isinstance(requirement_source.get("source_ref"), dict)
+                or requirement_source["source_ref"].get("source_id")
+                != str(analysis.document_version_id)
+                or requirement_source.get("content") != snapshot.get("requirement_text")
+            ):
+                raise RuntimeError("Requirement Analysis 1.0 requirement source does not match its snapshot")
         if result is not None and result.get("analysis_contract_version") not in (
             None,
             analysis.analysis_contract_version,
