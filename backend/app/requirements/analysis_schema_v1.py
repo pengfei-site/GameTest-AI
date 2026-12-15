@@ -411,6 +411,7 @@ def requirement_analysis_v1_json_schema() -> dict[str, object]:
             "then": {"properties": {"value": {"type": "number"}}},
         },
     ]
+    definitions["Conditions"]["properties"]["items"]["uniqueItems"] = True
     definitions["Conditions"]["allOf"] = [
         {
             "if": {"properties": {"logic": {"const": "any"}}, "required": ["logic"]},
@@ -419,6 +420,7 @@ def requirement_analysis_v1_json_schema() -> dict[str, object]:
     ]
 
     evidence = definitions["Evidence"]
+    evidence["properties"]["missing_information"]["uniqueItems"] = True
     evidence["allOf"] = [
         {
             "if": {
@@ -433,7 +435,14 @@ def requirement_analysis_v1_json_schema() -> dict[str, object]:
                 }
             },
             "else": {"properties": {"source_ref": {"$ref": "#/$defs/SourceRef"}}},
-        }
+        },
+        {
+            "if": {
+                "properties": {"source_type": {"enum": ["requirement_text", "project_context"]}},
+                "required": ["source_type"],
+            },
+            "then": {"properties": {"missing_information": {"maxItems": 0}}},
+        },
     ]
 
     numeric = definitions["NumericConstraint"]
