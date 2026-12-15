@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 REQUIREMENT_ANALYSIS_CONTRACT_VERSION = "requirement-analysis-1.0"
+REQUIREMENT_ANALYSIS_CONTRACT_ENABLED = False
 LEGACY_REQUIREMENT_ANALYSIS_SCHEMA_VERSIONS = frozenset({"1.0", "2.0"})
 
 
@@ -35,7 +36,7 @@ def ensure_requirement_analysis_contract_enabled(
     analysis_contract_version: str | None,
 ) -> None:
     """Keep the formal contract gated until sample validation and user activation."""
-    if analysis_contract_version is not None:
+    if analysis_contract_version is not None and not REQUIREMENT_ANALYSIS_CONTRACT_ENABLED:
         raise ValueError(
             "Requirement Analysis 1.0 is implemented but not enabled; "
             "register and activate its Prompt Version only after validation and approval"
