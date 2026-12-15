@@ -78,7 +78,7 @@ Requirement Analysis 1.0 结构化分析结果。
    仅有 analysis_inference 或 missing_evidence 时必须 needs_confirmation。
 3. needs_confirmation 用于存在歧义、冲突、推断、缺失信息或无法验证的对象。
    不得为提高完整度而把它标为 confirmed。
-4. Evidence ID 在整个响应内全局唯一，按 EV001、EV002……连续编号。
+4. Evidence ID 在整个响应内全局唯一，按 EV 前缀及首次出现顺序分配编号；编号允许不连续，删除后不回收。
 5. 同一来源的 source_ref 四字段必须在所有 Evidence 中保持一致。
    复用 Evidence 或来源时不得改变其身份。
 6. 对 requirement_text/project_context，missing_information 必须为 []；
