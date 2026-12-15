@@ -74,10 +74,10 @@ class RequirementAnalysisTaskExecutor:
                 raise ProviderResponseError("Prompt contains an unsupported variable")
             return values[variable]
 
-        rendered = cls._VARIABLE.sub(replace, template_text)
-        if "{{" in rendered or "}}" in rendered:
+        unresolved_template = cls._VARIABLE.sub("", template_text)
+        if "{{" in unresolved_template or "}}" in unresolved_template:
             raise ProviderResponseError("Prompt template contains an invalid variable expression")
-        return rendered
+        return cls._VARIABLE.sub(replace, template_text)
 
     @staticmethod
     def _parse_completion(
