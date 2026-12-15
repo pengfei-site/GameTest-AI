@@ -73,3 +73,30 @@ def test_context_serialization_is_deterministic_and_preserves_unicode() -> None:
     )
     assert "每日签到奖励" in serialized
     assert "项目背景" in serialized
+
+
+def test_executor_renders_v1_context_variable_without_mutating_json_braces() -> None:
+    from app.ai_platform.execution import RequirementAnalysisTaskExecutor
+
+    rendered = RequirementAnalysisTaskExecutor._render_prompt(
+        "输入：{{requirement_context}}",
+        "legacy requirement",
+        variables={"requirement_context": '{"content":"保留 {{literal}} 和 JSON {}"}'},
+    )
+    assert rendered == '输入：{"content":"保留 {{literal}} 和 JSON {}"}'
+
+
+def test_executor_rejects_unknown_or_malformed_v1_prompt_variables() -> None:
+    import pytest
+
+    from app.ai_platform.execution import RequirementAnalysisTaskExecutor
+    from app.ai_platform.provider_adapters import ProviderResponseError
+
+    with pytest.raises(ProviderResponseError, match="unsupported variable"):
+        RequirementAnalysisTaskExecutor._render_prompt(
+            "{{unexpected}}", "", variables={"requirement_context": "{}"}
+        )
+    with pytest.raises(ProviderResponseError, match="invalid variable"):
+        RequirementAnalysisTaskExecutor._render_prompt(
+            "{{requirement_context", "", variables={"requirement_context": "{}"}
+        )
