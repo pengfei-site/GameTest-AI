@@ -20,6 +20,7 @@ from app.requirements.models import (
     RequirementDocument,
     RequirementDocumentVersion,
 )
+from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
 from app.requirements.parser import parse_requirement_file
 from app.requirements.service import RequirementService
 
@@ -61,8 +62,9 @@ class AnalysisCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     analysis_contract_version: str | None = Field(default=None, min_length=1, max_length=80)
     analysis_schema_version: str = Field(default="1.0", min_length=1, max_length=40)
-    analysis_result: dict[str, object]
+    analysis_result: dict[str, object] | None = None
     questions: list[QuestionInput] = Field(default_factory=list)
+    contract_payload: RequirementAnalysisV1Payload | None = None
 
 
 class AnalysisTaskCreateRequest(BaseModel):
@@ -355,10 +357,15 @@ async def create_analysis(
         document_id,
         version_id,
         principal.user.id,
-        analysis_result=payload.analysis_result,
+        analysis_result=payload.analysis_result or {},
         questions=[q.model_dump(exclude_none=True) for q in payload.questions],
         analysis_contract_version=payload.analysis_contract_version,
         analysis_schema_version=payload.analysis_schema_version,
+        contract_payload=(
+            payload.contract_payload.model_dump(mode="json")
+            if payload.contract_payload is not None
+            else None
+        ),
     )
     return {"data": _analysis(item), "meta": _meta(request)}
 
