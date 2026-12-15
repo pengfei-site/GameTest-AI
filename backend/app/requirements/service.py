@@ -697,7 +697,7 @@ class RequirementService:
                     }
                 )
             for item in normalized_project_context_sources:
-                source_ref = {
+                context_source_ref = {
                     "source_id": item["source_id"],
                     "source_name": item["source_name"],
                     "source_version": item["source_version"],
@@ -708,7 +708,7 @@ class RequirementService:
                     existing_ref = existing.get("source_ref")
                     if (
                         isinstance(existing_ref, dict)
-                        and existing_ref.get("source_id") == source_ref["source_id"]
+                        and existing_ref.get("source_id") == context_source_ref["source_id"]
                     ):
                         source_id_collision = True
                         break
@@ -725,7 +725,7 @@ class RequirementService:
                 project_context.append(
                     {
                         "source_type": "project_context",
-                        "source_ref": source_ref,
+                        "source_ref": context_source_ref,
                         "content": item["content"],
                         "origin_kind": "explicit_task_context",
                     }
@@ -766,13 +766,13 @@ class RequirementService:
                     ).all()
                 )
                 latest_events: dict[UUID, QuestionResolutionEvent] = {}
-                for event in prior_events:
-                    latest_events[event.question_id] = event
+                for prior_event in prior_events:
+                    latest_events[prior_event.question_id] = prior_event
                 for question in prior_questions:
-                    event = latest_events.get(question.id)
-                    if event is None or event.action not in {"resolved", "revised"}:
+                    latest_event = latest_events.get(question.id)
+                    if latest_event is None or latest_event.action not in {"resolved", "revised"}:
                         continue
-                    if not event.resolution_text or not event.resolution_text.strip():
+                    if not latest_event.resolution_text or not latest_event.resolution_text.strip():
                         continue
                     confirmed_clarifications.append(
                         {
