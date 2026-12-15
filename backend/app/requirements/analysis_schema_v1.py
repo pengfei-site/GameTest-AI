@@ -49,7 +49,7 @@ class ConditionItem(StrictModel):
     condition_type: NonEmptyText
     operator: Literal[
         "eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in",
-        "contains", "not_contains", "exists", "not_exists", "custom_condition",
+        "contains", "not_contains", "exists", "not_exists",
     ]
     description: NonEmptyText
     value: Scalar | list[Scalar] | None = None
