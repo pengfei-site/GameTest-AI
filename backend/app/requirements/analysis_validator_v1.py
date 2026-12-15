@@ -297,7 +297,10 @@ class RequirementAnalysisV1BusinessValidator:
                     if prior_identity is not None and prior_identity != identity:
                         errors.append(self._issue(
                             "SOURCE_REF_IDENTITY_MISMATCH",
-                            f"source_id {source.source_id} has inconsistent name/version metadata",
+                            (
+                                f"source_id {source.source_id} has inconsistent "
+                                "name/version metadata"
+                            ),
                             path,
                         ))
                     else:
