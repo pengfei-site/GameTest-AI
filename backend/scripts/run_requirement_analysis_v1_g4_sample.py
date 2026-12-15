@@ -30,7 +30,6 @@ from app.requirements.prompt_v1 import (
     serialize_requirement_context_v1,
 )
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIR = (
     Path(__file__).resolve().parents[1]
     / "tests"
@@ -224,6 +223,7 @@ async def _run(args: argparse.Namespace) -> int:
             }
 
             await session.rollback()
+            await session.execute(text("SET TRANSACTION READ ONLY"))
             secret_store = create_secret_store(settings)
             started_at = datetime.now(UTC)
             started = time.perf_counter()
@@ -267,7 +267,7 @@ async def _run(args: argparse.Namespace) -> int:
                 "model_code": model.model_code,
                 "model_parameters": _safe_model_parameters(dict(model.parameters or {})),
                 "source_filename": args.input_file.name,
-                "source_size_bytes": len(sample["source_sha256"]) if False else EXPECTED_SOURCE_SIZE,
+                "source_size_bytes": EXPECTED_SOURCE_SIZE,
                 "source_sha256": sample["source_sha256"],
                 "extracted_text_sha256": sample["extracted_text_sha256"],
                 "extraction_method": manifest["extraction"]["method"],
