@@ -180,7 +180,7 @@ source_version 必须对应实际来源版本；来源没有版本信息时使�
 
 ### 5.3 Evidence 身份、复用和确认状态
 
-- evidence_id 在整份响应中全局唯一；Evidence 实例可被多个业务对象或 Question 复用。
+- evidence_id 在整份响应中全局唯一，格式为 EV001 起、正则 ^EV[0-9]{3,}$；Evidence 实例可被多个业务对象或 Question 复用。
 - 复用必须保持 evidence_id 和全部 Evidence 字段完全相同；不得为同一证据重复创建不同 ID。
 - 只有来源、位置、摘录和证据含义完全相同，才能复用同一 ID。同一摘录但 reasoning 不同、来源位置不同或适用性不同，应建立不同 Evidence 实例。
 - Evidence 按响应中首次出现顺序编号为 EV001、EV002……；编号至少三位，可扩展，无最大位数；不要求连续，不回收；复用不重新编号。
@@ -224,7 +224,7 @@ question_type 仅允许：
 requirement_clarification、business_rule_confirmation、numeric_rule_confirmation、state_transition_confirmation、exception_handling_confirmation、design_confirmation、player_value_confirmation、scope_confirmation、dependency_confirmation、non_functional_confirmation、data_confirmation。
 
 规则：
-- 不增加 status。question_id 采用 Q001 起、至少三位数字、无最大位数；本次 questions 数组内唯一，不要求跨类型全局唯一，不要求编号连续。
+- 不增加 status。question_id 采用 Q001 起，正则 ^Q[0-9]{3,}$；至少三位数字、无最大位数；本次 questions 数组内唯一，不要求跨类型全局唯一，不要求编号连续。
 - question_text、impact、suggested_resolution 为必填非空字符串；Question evidence 至少一条；related_refs 必填数组，可为空，只能引用当前分析存在的八类业务对象，不得重复。
 - related_refs 为空合法，适用于尚未形成业务对象或暂时无法关联具体对象的事项；若已有对应对象必须引用，不得为规避校验而留空。
 - 一个 Question 可引用多个对象；多个 Question 可引用同一对象。Question 可以复用对象 Evidence，也可以拥有独立 Evidence；不要求双方 Evidence 集合相同。Question Evidence 必须能说明提问必要性。
@@ -249,7 +249,7 @@ severity 仅允许 low、medium、high、critical：
 - high：可能明显影响重要业务对象的准确性或完整性。
 - critical：可能使关键分析结论不可靠，或导致后续流程无法安全使用。
 
-warning_id 使用 W001 起，至少三位数字、无最大位数；本次 warnings 数组内唯一，不要求连续、不回收。related_refs 必填数组，可空、不可重复，只能引用当前分析存在的八类业务对象；不引用 Question 或 Warning，不要求反向引用。
+warning_id 使用 W001 起，正则 ^W[0-9]{3,}$；至少三位数字、无最大位数；本次 warnings 数组内唯一，不要求连续、不回收。related_refs 必填数组，可空、不可重复，只能引用当前分析存在的八类业务对象；不引用 Question 或 Warning，不要求反向引用。
 
 Warning 只提示分析质量或资料问题，不替代 Question，不自动改变业务对象 status。相同问题可以同时产生 Warning 和 Question；不要求每条 Warning 都有 Question。severity 依据实际影响判断，不按 Warning 数量决定；critical 不自动等于 needs_confirmation。只生成有实际分析价值的 Warning，不固定数量，不重复生成语义相同的问题；没有需要提示的质量问题时使用空数组。
 
