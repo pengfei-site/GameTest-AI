@@ -26,6 +26,11 @@ from app.requirements.analysis_schema_v2 import (
     validate_requirement_analysis_v2_evidence,
 )
 from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
+from app.requirements.prompt_v1 import (
+    REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+    SYSTEM_PROMPT_VERSION_V1,
+    USER_PROMPT_VERSION_V1,
+)
 from app.requirements.contracts import (
     REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
     ensure_requirement_analysis_contract_enabled,
@@ -54,8 +59,14 @@ class RequirementAnalysisTaskExecutor:
         self.registry = registry or ProviderAdapterRegistry()
 
     @classmethod
-    def _render_prompt(cls, template_text: str, requirement_text: str) -> str:
-        values = {"requirement": requirement_text}
+    def _render_prompt(
+        cls,
+        template_text: str,
+        requirement_text: str,
+        *,
+        variables: dict[str, str] | None = None,
+    ) -> str:
+        values = variables if variables is not None else {"requirement": requirement_text}
 
         def replace(match: re.Match[str]) -> str:
             variable = match.group(1)
@@ -213,8 +224,32 @@ class RequirementAnalysisTaskExecutor:
                 "Unsupported requirement analysis schema version",
                 retryable=False,
             )
-        rendered_prompt = self._render_prompt(prompt_text, requirement_text)
-        if analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
+        if analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
+            system_prompt = execution_snapshot.get("system_prompt_text")
+            system_prompt_version = execution_snapshot.get("system_prompt_version")
+            user_prompt_version = execution_snapshot.get("user_prompt_version")
+            prompt_contract_version = execution_snapshot.get("prompt_contract_version")
+            requirement_context = execution_snapshot.get("requirement_context")
+            if (
+                not isinstance(system_prompt, str)
+                or not system_prompt.strip()
+                or system_prompt_version != SYSTEM_PROMPT_VERSION_V1
+                or user_prompt_version != USER_PROMPT_VERSION_V1
+                or prompt_contract_version != REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1
+                or not isinstance(requirement_context, str)
+                or not requirement_context.strip()
+            ):
+                raise ProviderExecutionError(
+                    "AI_PROMPT_SNAPSHOT_INVALID",
+                    "Requirement Analysis 1.0 prompt or source context snapshot is missing or unsupported",
+                    retryable=False,
+                )
+            rendered_prompt = self._render_prompt(
+                prompt_text,
+                requirement_text,
+                variables={"requirement_context": requirement_context},
+            )
+        elif analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
             system_prompt = execution_snapshot.get("system_prompt_text")
             system_prompt_version = execution_snapshot.get("system_prompt_version")
             if (
@@ -228,12 +263,14 @@ class RequirementAnalysisTaskExecutor:
                     "V2 system prompt snapshot is missing or unsupported",
                     retryable=False,
                 )
+            rendered_prompt = self._render_prompt(prompt_text, requirement_text)
         else:
             system_prompt = (
                 "You are a senior software requirements analyst. Return only a JSON object "
                 "with analysis_result (object) and questions (array). Each question must "
                 "include question_text and may include question_key and source_text."
             )
+            rendered_prompt = self._render_prompt(prompt_text, requirement_text)
         messages: list[dict[str, object]] = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": rendered_prompt},
