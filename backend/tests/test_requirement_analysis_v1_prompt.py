@@ -134,7 +134,7 @@ def test_v1_prompt_explicitly_matches_schema_field_names_and_id_formats() -> Non
         assert token in SYSTEM_PROMPT_V1
 
     assert "不得加连字符" in SYSTEM_PROMPT_V1
-    assert "同一份 Evidence 被多个业务对象或 Question 引用时" in SYSTEM_PROMPT_V1
+    assert "后续对象或 Question 需要同一证据时" in SYSTEM_PROMPT_V1
     assert "内容完全相同的 Evidence 不得使用不同 ID 重复创建" in SYSTEM_PROMPT_V1
     assert "九个数组即使没有内容也必须输出 []" in SYSTEM_PROMPT_V1
     assert "精简表达、最小充分 excerpt 和紧凑 JSON 排版" in SYSTEM_PROMPT_V1
