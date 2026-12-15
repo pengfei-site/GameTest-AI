@@ -1,0 +1,337 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import json
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+from uuid import UUID
+
+from sqlalchemy import select, text
+
+from app.ai_platform.execution import RequirementAnalysisTaskExecutor
+from app.ai_platform.models import AIModelConfig, AIProviderCatalog, AIProviderConfig
+from app.ai_platform.provider_adapters import AIModelExecutionService, ProviderExecutionError
+from app.ai_platform.secrets import create_secret_store
+from app.core.config import get_settings
+from app.infrastructure.db import models as _models  # noqa: F401
+from app.infrastructure.db.session import create_engine, create_session_factory
+from app.requirements.contracts import REQUIREMENT_ANALYSIS_CONTRACT_VERSION
+from app.requirements.prompt_v1 import (
+    REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+    SYSTEM_PROMPT_V1,
+    SYSTEM_PROMPT_VERSION_V1,
+    USER_PROMPT_TEMPLATE_V1,
+    USER_PROMPT_VERSION_V1,
+    serialize_requirement_context_v1,
+)
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+FIXTURE_DIR = (
+    Path(__file__).resolve().parents[1]
+    / "tests"
+    / "fixtures"
+    / "requirement_analysis_v1"
+)
+SAMPLE_ID = "G4-SAMPLE-001"
+EXPECTED_SOURCE_SHA256 = "81a2e53c8de37f781dfa75234412e57a32b456aef6825546e8e7d121b094df9a"
+EXPECTED_SOURCE_SIZE = 13578
+
+
+def _arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Run one isolated Requirement Analysis 1.0 real-provider sample. "
+            "No AITask or business analysis records are created."
+        )
+    )
+    parser.add_argument("--organization-id", required=True, type=UUID)
+    parser.add_argument("--model-config-id", type=UUID)
+    parser.add_argument("--input-file", type=Path)
+    parser.add_argument("--output-file", type=Path)
+    parser.add_argument(
+        "--list-models",
+        action="store_true",
+        help="List enabled organization models without calling a Provider.",
+    )
+    parser.add_argument(
+        "--confirm-send",
+        action="store_true",
+        help="Confirm that the frozen sample content may be sent to the configured Provider.",
+    )
+    args = parser.parse_args()
+    if args.list_models:
+        if args.model_config_id or args.input_file or args.output_file or args.confirm_send:
+            parser.error("--list-models cannot be combined with run options")
+        return args
+    if not args.model_config_id or not args.input_file or not args.output_file:
+        parser.error(
+            "--model-config-id, --input-file, and --output-file are required "
+            "unless --list-models is used"
+        )
+    if not args.confirm_send:
+        parser.error(
+            "A real Provider call sends the frozen requirement sample externally; "
+            "pass --confirm-send"
+        )
+    if args.input_file.suffix.lower() != ".docx":
+        parser.error("--input-file must be a .docx file")
+    return args
+
+
+async def _load_model_rows(session, organization_id: UUID):
+    result = await session.execute(
+        select(AIModelConfig, AIProviderConfig, AIProviderCatalog)
+        .join(AIProviderConfig, AIProviderConfig.id == AIModelConfig.provider_config_id)
+        .join(AIProviderCatalog, AIProviderCatalog.id == AIProviderConfig.provider_catalog_id)
+        .where(
+            AIModelConfig.organization_id == organization_id,
+            AIModelConfig.is_enabled.is_(True),
+            AIProviderConfig.organization_id == organization_id,
+            AIProviderConfig.status == "active",
+            AIProviderConfig.credential_revoked_at.is_(None),
+            AIProviderCatalog.is_enabled.is_(True),
+        )
+        .order_by(AIProviderConfig.display_name, AIModelConfig.model_code, AIModelConfig.id)
+    )
+    return result.all()
+
+
+def _load_frozen_sample(input_file: Path) -> tuple[bytes, str, dict[str, object]]:
+    source_bytes = input_file.read_bytes()
+    source_sha256 = hashlib.sha256(source_bytes).hexdigest()
+    if len(source_bytes) != EXPECTED_SOURCE_SIZE or source_sha256 != EXPECTED_SOURCE_SHA256:
+        raise ValueError(
+            "Input DOCX does not match the frozen G4-SAMPLE-001 source identity."
+        )
+
+    manifest_path = FIXTURE_DIR / f"{SAMPLE_ID}-context.json"
+    text_path = FIXTURE_DIR / f"{SAMPLE_ID}-requirement.txt"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    requirement_text = text_path.read_text(encoding="utf-8")
+    expected_text_hash = manifest["extraction"]["extracted_text_sha256"]
+    actual_text_hash = hashlib.sha256(requirement_text.encode("utf-8")).hexdigest()
+    if (
+        manifest.get("sample_id") != SAMPLE_ID
+        or manifest.get("source_sha256") != EXPECTED_SOURCE_SHA256
+        or manifest.get("source_size_bytes") != EXPECTED_SOURCE_SIZE
+        or actual_text_hash != expected_text_hash
+        or len(requirement_text) != manifest["extraction"]["extracted_text_chars"]
+    ):
+        raise ValueError("Frozen G4-SAMPLE-001 extraction fixture failed identity checks.")
+
+    source_ref = manifest.get("frozen_test_source_ref")
+    if not isinstance(source_ref, dict):
+        raise ValueError("Frozen sample source identity is missing.")
+    context: dict[str, object] = {
+        "requirement_source": {
+            "source_ref": source_ref,
+            "content": requirement_text,
+        },
+        "project_context_sources": manifest.get("project_context_sources", []),
+        "confirmed_clarifications": manifest.get("confirmed_clarifications", []),
+    }
+    return source_bytes, requirement_text, {
+        "manifest": manifest,
+        "context": context,
+        "source_sha256": source_sha256,
+        "extracted_text_sha256": actual_text_hash,
+    }
+
+
+def _render_user_prompt(requirement_context: str) -> str:
+    marker = "{{requirement_context}}"
+    if USER_PROMPT_TEMPLATE_V1.count(marker) != 1:
+        raise ValueError("Canonical Requirement Analysis 1.0 User Prompt is inconsistent.")
+    return USER_PROMPT_TEMPLATE_V1.replace(marker, requirement_context)
+
+
+def _safe_model_parameters(parameters: dict[str, object]) -> dict[str, object]:
+    allowed = {"temperature", "top_p", "max_tokens", "seed"}
+    return {key: value for key, value in parameters.items() if key in allowed}
+
+
+def _write_result(output_file: Path, result: dict[str, object]) -> None:
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    output_file.write_text(
+        json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+async def _run(args: argparse.Namespace) -> int:
+    settings = get_settings()
+    engine = create_engine(settings)
+    session_factory = create_session_factory(engine)
+    try:
+        async with session_factory() as session:
+            await session.execute(text("SET TRANSACTION READ ONLY"))
+            rows = await _load_model_rows(session, args.organization_id)
+            if args.list_models:
+                print(
+                    json.dumps(
+                        [
+                            {
+                                "model_config_id": str(model.id),
+                                "provider_name": provider.display_name,
+                                "provider_catalog": catalog.code,
+                                "adapter_key": catalog.adapter_key,
+                                "model_code": model.model_code,
+                            }
+                            for model, provider, catalog in rows
+                        ],
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+                await session.rollback()
+                return 0
+
+            selected = next(
+                (row for row in rows if row[0].id == args.model_config_id),
+                None,
+            )
+            if selected is None:
+                raise ValueError(
+                    "Requested model is not enabled for this organization, "
+                    "or its Provider credentials are inactive/revoked."
+                )
+            model, provider, catalog = selected
+            if not provider.base_url:
+                raise ValueError("Configured Provider base URL is missing.")
+            if args.output_file.exists():
+                raise FileExistsError(
+                    "Output file already exists; choose a new path to preserve prior evidence."
+                )
+
+            _, requirement_text, sample = _load_frozen_sample(args.input_file)
+            requirement_context = serialize_requirement_context_v1(sample["context"])
+            messages: list[dict[str, object]] = [
+                {"role": "system", "content": SYSTEM_PROMPT_V1},
+                {"role": "user", "content": _render_user_prompt(requirement_context)},
+            ]
+            execution_snapshot: dict[str, object] = {
+                "provider_config_id": str(provider.id),
+                "provider_adapter_key": catalog.adapter_key,
+                "provider_base_url": provider.base_url,
+                "model_code": model.model_code,
+                "model_parameters": dict(model.parameters or {}),
+                "model_capabilities": dict(model.capabilities or {}),
+            }
+
+            await session.rollback()
+            secret_store = create_secret_store(settings)
+            started_at = datetime.now(UTC)
+            started = time.perf_counter()
+            completion = await AIModelExecutionService(
+                session, secret_store
+            ).complete_snapshot(
+                organization_id=args.organization_id,
+                execution_snapshot=execution_snapshot,
+                messages=messages,
+            )
+            duration_ms = round((time.perf_counter() - started) * 1000, 2)
+            finished_at = datetime.now(UTC)
+
+            validation_status = "passed"
+            validation_error: str | None = None
+            validated: dict[str, object] | None = None
+            try:
+                validated = RequirementAnalysisTaskExecutor._parse_completion(
+                    completion,
+                    analysis_schema_version="1.0",
+                    analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
+                    requirement_context=requirement_context,
+                )
+            except ProviderExecutionError as exc:
+                validation_status = "failed"
+                validation_error = str(exc)
+
+            manifest = sample["manifest"]
+            audit: dict[str, object] = {
+                "sample_id": SAMPLE_ID,
+                "run_type": "real_provider_requirement_analysis_v1_isolated",
+                "started_at": started_at.isoformat(),
+                "finished_at": finished_at.isoformat(),
+                "duration_ms": duration_ms,
+                "organization_id": str(args.organization_id),
+                "model_config_id": str(model.id),
+                "provider_name": provider.display_name,
+                "provider_catalog": catalog.code,
+                "provider_adapter_key": catalog.adapter_key,
+                "provider_host": urlsplit(provider.base_url).hostname,
+                "model_code": model.model_code,
+                "model_parameters": _safe_model_parameters(dict(model.parameters or {})),
+                "source_filename": args.input_file.name,
+                "source_size_bytes": len(sample["source_sha256"]) if False else EXPECTED_SOURCE_SIZE,
+                "source_sha256": sample["source_sha256"],
+                "extracted_text_sha256": sample["extracted_text_sha256"],
+                "extraction_method": manifest["extraction"]["method"],
+                "extracted_text_characters": len(requirement_text),
+                "prompt_contract_version": REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+                "system_prompt_version": SYSTEM_PROMPT_VERSION_V1,
+                "user_prompt_version": USER_PROMPT_VERSION_V1,
+                "schema_version": "1.0",
+                "analysis_contract_version": REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
+                "provider_request_id": completion.request_id,
+                "finish_reason": completion.finish_reason,
+                "usage": completion.usage,
+                "validation_status": validation_status,
+                "validation_error": validation_error,
+                "database_access": "read_only",
+                "database_writes": False,
+                "aitask_created": False,
+                "requirement_analysis_created": False,
+                "prompt_version_registered": False,
+                "formal_contract_gate_changed": False,
+            }
+            result: dict[str, object] = {
+                "audit": audit,
+                "provider_response_raw": completion.content,
+                "validated_result": validated,
+            }
+            _write_result(args.output_file, result)
+            print(
+                json.dumps(
+                    {
+                        "status": "success" if validation_status == "passed" else "validation_failed",
+                        "output_file": str(args.output_file.resolve()),
+                        "provider_request_id": completion.request_id,
+                        "finish_reason": completion.finish_reason,
+                        "usage": completion.usage,
+                        "duration_ms": duration_ms,
+                        "schema_version": "1.0",
+                        "validation_status": validation_status,
+                        "database_writes": False,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            return 0 if validation_status == "passed" else 3
+    finally:
+        await engine.dispose()
+
+
+def main() -> int:
+    args = _arguments()
+    try:
+        return asyncio.run(_run(args))
+    except (ProviderExecutionError, ValueError, OSError) as exc:
+        code = getattr(exc, "code", None)
+        print(
+            json.dumps(
+                {"status": "failed", "error_code": code, "message": str(exc)},
+                ensure_ascii=False,
+            ),
+            file=sys.stderr,
+        )
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
