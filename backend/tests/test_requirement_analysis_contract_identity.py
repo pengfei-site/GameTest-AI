@@ -80,3 +80,56 @@ async def test_analysis_task_creation_rejects_disabled_formal_contract() -> None
 
     assert exc_info.value.status_code == 422
     assert exc_info.value.detail["code"] == "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED"
+
+
+
+def test_direct_analysis_dto_accepts_complete_formal_v1_payload() -> None:
+    evidence = {
+        "evidence_id": "EV001",
+        "source_type": "requirement_text",
+        "source_ref": {
+            "source_id": "SRC001",
+            "source_name": "需求说明",
+            "source_version": "unspecified",
+            "location": "第 1 节",
+        },
+        "excerpt": "每日签到可领取一次奖励。",
+        "reasoning": "该摘录直接支持签到奖励次数的待确认事项。",
+        "missing_information": [],
+        "impact": "需要确认签到重置时间。",
+    }
+    contract_payload = {
+        "schema_version": "1.0",
+        "analysis_result": {
+            "module": "签到系统",
+            "summary": "每日签到奖励规则。",
+            "business_rules": [],
+            "preconditions": [],
+            "states": [],
+            "state_transitions": [],
+            "numeric_constraints": [],
+            "exception_cases": [],
+            "non_functional_requirements": [],
+            "design_risks": [],
+            "analysis_warnings": [],
+        },
+        "questions": [
+            {
+                "question_id": "Q001",
+                "question_text": "每日签到按哪个时区重置？",
+                "question_type": "requirement_clarification",
+                "related_refs": [],
+                "impact": "影响每日签到次数的边界判断。",
+                "suggested_resolution": "请明确签到重置时区。",
+                "evidence": [evidence],
+            }
+        ],
+    }
+    request = AnalysisCreateRequest(
+        analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
+        analysis_schema_version="1.0",
+        contract_payload=contract_payload,
+    )
+    assert request.contract_payload is not None
+    assert request.contract_payload.questions[0].question_id == "Q001"
+    assert request.analysis_result is None
