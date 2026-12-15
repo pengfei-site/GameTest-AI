@@ -42,15 +42,20 @@ def validate_requirement_analysis_v1_evidence_sources(
             raise RequirementAnalysisV1EvidenceSourceError(
                 "Frozen context contains a source without source_ref or string content"
             )
-        ref_values = tuple(
+        ref_values = [
             source_ref.get(field)
             for field in ("source_id", "source_name", "source_version", "location")
-        )
+        ]
         if not all(isinstance(value, str) and value.strip() for value in ref_values):
             raise RequirementAnalysisV1EvidenceSourceError(
                 "Frozen context contains an incomplete source identity"
             )
-        key = (ref_values[0], ref_values[1], ref_values[2], ref_values[3])
+        key = (
+            str(ref_values[0]),
+            str(ref_values[1]),
+            str(ref_values[2]),
+            str(ref_values[3]),
+        )
         if key in source_index:
             raise RequirementAnalysisV1EvidenceSourceError(
                 f"Frozen context contains a duplicate source identity: {key[0]}"
@@ -90,14 +95,21 @@ def validate_requirement_analysis_v1_evidence_sources(
             raise RequirementAnalysisV1EvidenceSourceError(
                 f"Evidence {evidence.get('evidence_id')} has no source_ref"
             )
-        key = tuple(
+        ref_values = [
             source_ref.get(field)
             for field in ("source_id", "source_name", "source_version", "location")
+        ]
+        key = (
+            str(ref_values[0]),
+            str(ref_values[1]),
+            str(ref_values[2]),
+            str(ref_values[3]),
         )
-        source = source_index.get(key)  # type: ignore[arg-type]
+        source = source_index.get(key)
         if source is None:
             raise RequirementAnalysisV1EvidenceSourceError(
-                f"Evidence {evidence.get('evidence_id')} references a source outside the frozen context"
+                f"Evidence {evidence.get('evidence_id')} references a source outside "
+                "the frozen context"
             )
         actual_type, source_content = source
         if source_type in {"requirement_text", "project_context"} and source_type != actual_type:
