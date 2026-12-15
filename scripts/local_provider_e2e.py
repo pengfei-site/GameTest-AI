@@ -666,6 +666,7 @@ def run(args: argparse.Namespace) -> None:
             payload={
                 "model_config_id": model["id"],
                 "prompt_version_id": prompt_version_id,
+                "analysis_contract_version": "requirement-analysis-1.0",
                 "analysis_schema_version": "1.0",
             },
             headers={"Idempotency-Key": idempotency_key},
@@ -700,23 +701,30 @@ def run(args: argparse.Namespace) -> None:
     if analysis["source_content_sha256"] != version.get("content_sha256"):
         raise RuntimeError("Analysis source hash does not match its frozen document version")
     analysis_result = analysis["analysis_result"]
-    business_rules = analysis_result.get("business_rules")
-    if (
-        not isinstance(business_rules, list)
-        or not business_rules
-        or not isinstance(analysis_result.get("design_intents"), list)
-        or not isinstance(analysis_result.get("design_risks"), list)
-    ):
-        raise RuntimeError(
-            "Requirement analysis did not produce the source arrays required by Generation 1.0"
-        )
+    business_object_arrays = (
+        "business_rules",
+        "preconditions",
+        "states",
+        "state_transitions",
+        "numeric_constraints",
+        "exception_cases",
+        "non_functional_requirements",
+        "design_risks",
+    )
+    if any(not isinstance(analysis_result.get(name), list) for name in business_object_arrays):
+        raise RuntimeError("Requirement Analysis 1.0 is missing one or more business-object arrays")
+    if not isinstance(analysis_result.get("analysis_warnings"), list):
+        raise RuntimeError("Requirement Analysis 1.0 analysis_warnings must be an array")
+    business_rules = analysis_result["business_rules"]
+    if not business_rules:
+        raise RuntimeError("Requirement analysis did not produce business rules for this fixture")
     for rule in business_rules:
         if (
             not isinstance(rule, dict)
-            or not isinstance(rule.get("rule_id"), str)
-            or re.fullmatch(r"R[0-9]{3,}", rule["rule_id"]) is None
-            or not isinstance(rule.get("rule_text"), str)
-            or not rule["rule_text"].strip()
+            or not isinstance(rule.get("business_rule_id"), str)
+            or re.fullmatch(r"BR[0-9]{3,}", rule["business_rule_id"]) is None
+            or not isinstance(rule.get("description"), str)
+            or not rule["description"].strip()
         ):
             raise RuntimeError("Requirement analysis contains an invalid business rule source")
 
@@ -915,7 +923,17 @@ def main() -> None:
     )
     parser.add_argument("--env-file", type=Path, default=DEFAULT_ENV_FILE)
     parser.add_argument("--compose-file", type=Path, default=DEFAULT_COMPOSE_FILE)
+    parser.add_argument(
+        "--execute-real-provider",
+        action="store_true",
+        help="Explicitly allow resource creation and real Provider requests; never used by default.",
+    )
     args = parser.parse_args()
+    if not args.execute_real_provider:
+        parser.error(
+            "real Provider execution is disabled by default; pass --execute-real-provider "
+            "only after the Requirement Analysis 1.0 gate has been explicitly activated"
+        )
     try:
         run(args)
     except (RuntimeError, KeyError, ValueError, urllib.error.URLError) as exc:
