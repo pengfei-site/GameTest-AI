@@ -699,7 +699,9 @@ class RequirementService:
                         status_code=422,
                         detail={
                             "code": "REQUIREMENT_ANALYSIS_PROJECT_CONTEXT_INVALID",
-                            "message": "Project context source IDs must not collide with project metadata.",
+                            "message": (
+                                "Project context source IDs must not collide with project metadata."
+                            ),
                         },
                     )
                 project_context.append(
@@ -771,7 +773,7 @@ class RequirementService:
                         }
                     )
             confirmed_clarifications.sort(
-                key=lambda item: (str(item["question_id"]), str(item["source_ref"]["source_id"]))
+                key=lambda item: (str(item["question_id"]), str(item["source_ref"]))
             )
             requirement_context = {
                 "requirement_source": {
