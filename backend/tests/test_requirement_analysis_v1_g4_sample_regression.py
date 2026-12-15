@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import copy
 import json
 from pathlib import Path
 from typing import Any
@@ -173,7 +172,7 @@ def _build_fixed_response() -> dict[str, Any]:
             "related_refs": [],
         }
     ]
-    for day, amount, day_excerpt, amount_excerpt in REWARDS:
+    for day, amount, _day_excerpt, amount_excerpt in REWARDS:
         numeric_constraints.append(
             {
                 "status": "confirmed",
