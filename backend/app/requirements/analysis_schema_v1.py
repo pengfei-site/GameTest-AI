@@ -243,7 +243,7 @@ class ExceptionCase(BusinessObjectBase):
     recovery_behavior: NonEmptyText | None = None
 
     @model_validator(mode="after")
-    def validate_optional_recovery(self) -> "ExceptionCase":
+    def validate_optional_recovery(self) -> ExceptionCase:
         if "recovery_behavior" in self.model_fields_set and self.recovery_behavior is None:
             raise ValueError("recovery_behavior must be omitted rather than null")
         return self
@@ -278,7 +278,7 @@ class DesignRisk(BusinessObjectBase):
     mitigation_suggestion: NonEmptyText | None = None
 
     @model_validator(mode="after")
-    def validate_optional_mitigation(self) -> "DesignRisk":
+    def validate_optional_mitigation(self) -> DesignRisk:
         if "mitigation_suggestion" in self.model_fields_set and self.mitigation_suggestion is None:
             raise ValueError("mitigation_suggestion must be omitted rather than null")
         return self
@@ -353,71 +353,94 @@ def requirement_analysis_v1_json_schema() -> dict[str, object]:
     condition = definitions["ConditionItem"]
     condition["properties"]["value"] = {
         "anyOf": [
-            {"type": "string"}, {"type": "integer"}, {"type": "number"},
+            {"type": "string"},
+            {"type": "integer"},
+            {"type": "number"},
             {"type": "boolean"},
-            {"type": "array", "items": {"anyOf": [
-                {"type": "string"}, {"type": "integer"}, {"type": "number"},
-                {"type": "boolean"},
-            ]}, "uniqueItems": True, "minItems": 1},
+            {
+                "type": "array",
+                "items": {
+                    "anyOf": [
+                        {"type": "string"},
+                        {"type": "integer"},
+                        {"type": "number"},
+                        {"type": "boolean"},
+                    ]
+                },
+                "uniqueItems": True,
+                "minItems": 1,
+            },
         ]
     }
-    scalar_schema = {"anyOf": [
-        {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"type": "boolean"}
-    ]}
-    array_schema = {
-        "type": "array", "items": scalar_schema, "minItems": 1, "uniqueItems": True
+    scalar_schema = {
+        "anyOf": [{"type": "string"}, {"type": "integer"}, {"type": "number"}, {"type": "boolean"}]
     }
+    array_schema = {"type": "array", "items": scalar_schema, "minItems": 1, "uniqueItems": True}
     condition["allOf"] = [
         {
-            "if": {"properties": {"operator": {"enum": ["exists", "not_exists"]}},
-                   "required": ["operator"]},
+            "if": {
+                "properties": {"operator": {"enum": ["exists", "not_exists"]}},
+                "required": ["operator"],
+            },
             "then": {"not": {"required": ["value"]}},
             "else": {"required": ["value"]},
         },
         {
-            "if": {"properties": {"operator": {"enum": ["eq", "neq"]}},
-                   "required": ["operator"]},
+            "if": {"properties": {"operator": {"enum": ["eq", "neq"]}}, "required": ["operator"]},
             "then": {"properties": {"value": scalar_schema}},
         },
         {
-            "if": {"properties": {"operator": {"enum": ["in", "not_in"]}},
-                   "required": ["operator"]},
+            "if": {
+                "properties": {"operator": {"enum": ["in", "not_in"]}},
+                "required": ["operator"],
+            },
             "then": {"properties": {"value": array_schema}},
         },
         {
-            "if": {"properties": {"operator": {"enum": ["contains", "not_contains"]}},
-                   "required": ["operator"]},
-            "then": {"properties": {"value": {"anyOf": [
-                {"type": "string"}, array_schema
-            ]}}},
+            "if": {
+                "properties": {"operator": {"enum": ["contains", "not_contains"]}},
+                "required": ["operator"],
+            },
+            "then": {"properties": {"value": {"anyOf": [{"type": "string"}, array_schema]}}},
         },
         {
-            "if": {"properties": {"operator": {"enum": ["gt", "gte", "lt", "lte"]}},
-                   "required": ["operator"]},
+            "if": {
+                "properties": {"operator": {"enum": ["gt", "gte", "lt", "lte"]}},
+                "required": ["operator"],
+            },
             "then": {"properties": {"value": {"type": "number"}}},
         },
     ]
-    definitions["Conditions"]["allOf"] = [{
-        "if": {"properties": {"logic": {"const": "any"}}, "required": ["logic"]},
-        "then": {"properties": {"items": {"minItems": 1}}},
-    }]
+    definitions["Conditions"]["allOf"] = [
+        {
+            "if": {"properties": {"logic": {"const": "any"}}, "required": ["logic"]},
+            "then": {"properties": {"items": {"minItems": 1}}},
+        }
+    ]
 
     evidence = definitions["Evidence"]
-    evidence["allOf"] = [{
-        "if": {"properties": {"source_type": {"const": "missing_evidence"}},
-               "required": ["source_type"]},
-        "then": {
-            "properties": {
-                "source_ref": {"type": "null"},
-                "excerpt": {"const": ""},
-                "missing_information": {"minItems": 1},
-            }
-        },
-        "else": {"properties": {"source_ref": {"$ref": "#/$defs/SourceRef"}}},
-    }]
+    evidence["allOf"] = [
+        {
+            "if": {
+                "properties": {"source_type": {"const": "missing_evidence"}},
+                "required": ["source_type"],
+            },
+            "then": {
+                "properties": {
+                    "source_ref": {"type": "null"},
+                    "excerpt": {"const": ""},
+                    "missing_information": {"minItems": 1},
+                }
+            },
+            "else": {"properties": {"source_ref": {"$ref": "#/$defs/SourceRef"}}},
+        }
+    ]
 
     numeric = definitions["NumericConstraint"]
-    numeric["properties"]["operator"] = {"enum": ["eq", "neq", "gt", "gte", "lt", "lte"], "type": "string"}
+    numeric["properties"]["operator"] = {
+        "enum": ["eq", "neq", "gt", "gte", "lt", "lte"],
+        "type": "string",
+    }
     numeric["properties"]["value"] = {"type": "number"}
     numeric["properties"]["range"] = {"$ref": "#/$defs/NumericRange"}
     numeric["allOf"] = [
@@ -431,6 +454,7 @@ def requirement_analysis_v1_json_schema() -> dict[str, object]:
         ("DesignRisk", "mitigation_suggestion"),
     ):
         definitions[definition_name]["properties"][optional_field] = {
-            "type": "string", "minLength": 1
+            "type": "string",
+            "minLength": 1,
         }
     return schema
