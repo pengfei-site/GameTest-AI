@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import shutil
 from datetime import UTC, datetime
@@ -1161,6 +1162,132 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 assert (
                     v2_question["suggested_resolution"] == "Specify the duplicate request response."
                 )
+
+                # Formal Requirement Analysis 1.0 direct-save API: preserve the
+                # complete Question contract, hash the complete payload, and keep
+                # the existing append-only clarification-event relationship.
+                ra1_payload = {
+                    "schema_version": "1.0",
+                    "analysis_result": {
+                        "module": "Refund",
+                        "summary": "Refund request clarification.",
+                        "business_rules": [],
+                        "preconditions": [],
+                        "states": [],
+                        "state_transitions": [],
+                        "numeric_constraints": [],
+                        "exception_cases": [],
+                        "non_functional_requirements": [],
+                        "design_risks": [],
+                        "analysis_warnings": [],
+                    },
+                    "questions": [
+                        {
+                            "question_id": "Q001",
+                            "question_text": "Which timezone defines the daily refund limit reset?",
+                            "question_type": "requirement_clarification",
+                            "related_refs": [],
+                            "impact": "The reset boundary affects whether a refund request is accepted.",
+                            "suggested_resolution": "Specify the business timezone used for the daily reset.",
+                            "evidence": [
+                                {
+                                    "evidence_id": "EV001",
+                                    "source_type": "requirement_text",
+                                    "source_ref": {
+                                        "source_id": "SRC001",
+                                        "source_name": "Refund requirements",
+                                        "source_version": "unspecified",
+                                        "location": "Section 2.1",
+                                    },
+                                    "excerpt": "A user may submit one refund request per day.",
+                                    "reasoning": (
+                                        "This statement establishes the daily limit but does "
+                                        "not identify the timezone boundary."
+                                    ),
+                                    "missing_information": [],
+                                    "impact": (
+                                        "The missing timezone prevents an exact daily reset "
+                                        "boundary from being determined."
+                                    ),
+                                }
+                            ],
+                        }
+                    ],
+                }
+                ra1_response = await client.post(
+                    (
+                        f"/api/v1/projects/{project_id}/requirement-documents/"
+                        f"{document_id}/versions/{uploaded_data['id']}/analyses"
+                    ),
+                    headers=headers,
+                    json={
+                        "analysis_contract_version": "requirement-analysis-1.0",
+                        "analysis_schema_version": "1.0",
+                        "contract_payload": ra1_payload,
+                    },
+                )
+                assert ra1_response.status_code == 201, ra1_response.text
+                ra1_analysis_id = ra1_response.json()["data"]["id"]
+                ra1_questions_response = await client.get(
+                    f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions",
+                    headers=headers,
+                )
+                assert ra1_questions_response.status_code == 200
+                ra1_question = ra1_questions_response.json()["data"][0]
+                assert ra1_question["question_id"] == "Q001"
+                assert ra1_question["question_type"] == "requirement_clarification"
+                assert ra1_question["impact"] is None
+                assert ra1_question["contract_payload"] == ra1_payload["questions"][0]
+                ra1_question_id = ra1_question["id"]
+
+                async with factory() as verify_session:
+                    persisted_analysis = await verify_session.get(
+                        RequirementAnalysis, ra1_analysis_id
+                    )
+                    persisted_question = await verify_session.get(
+                        RequirementQuestion, ra1_question_id
+                    )
+                    assert persisted_analysis is not None
+                    assert persisted_question is not None
+                    assert persisted_question.contract_payload == ra1_payload["questions"][0]
+                    canonical_payload = {
+                        "schema_version": "1.0",
+                        "analysis_result": persisted_analysis.analysis_result,
+                        "questions": [persisted_question.contract_payload],
+                    }
+                    expected_sha256 = hashlib.sha256(
+                        json.dumps(
+                            canonical_payload,
+                            ensure_ascii=False,
+                            sort_keys=True,
+                            separators=(",", ":"),
+                        ).encode("utf-8")
+                    ).hexdigest()
+                    assert persisted_analysis.analysis_sha256 == expected_sha256
+
+                ra1_event_response = await client.post(
+                    (
+                        f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions/"
+                        f"{ra1_question_id}/resolution-events"
+                    ),
+                    headers=headers,
+                    json={
+                        "action": "resolved",
+                        "resolution_text": "Use the configured business timezone.",
+                        "expected_clarification_revision": 0,
+                    },
+                )
+                assert ra1_event_response.status_code == 201, ra1_event_response.text
+                ra1_history = await client.get(
+                    (
+                        f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions/"
+                        f"{ra1_question_id}/events"
+                    ),
+                    headers=headers,
+                )
+                assert ra1_history.status_code == 200
+                assert len(ra1_history.json()["data"]) == 1
+                assert ra1_history.json()["data"][0]["question_id"] == ra1_question_id
 
                 event_response = await client.post(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",
