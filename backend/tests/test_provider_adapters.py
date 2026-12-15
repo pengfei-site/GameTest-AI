@@ -73,6 +73,47 @@ async def test_openai_compatible_adapter_sends_chat_completion_and_parses_usage(
     assert result.finish_reason == "stop"
 
 
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_records_safe_reasoning_and_blank_content_diagnostics() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-diagnostics",
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "   ",
+                        "reasoning_content": "private reasoning text",
+                    },
+                    "finish_reason": "length",
+                }],
+                "usage": {
+                    "prompt_tokens": 20,
+                    "completion_tokens": 100,
+                    "total_tokens": 120,
+                    "completion_tokens_details": {"reasoning_tokens": 92},
+                },
+            },
+        )
+
+    result = await OpenAICompatibleAdapter(
+        transport=httpx.MockTransport(handler)
+    ).complete(_request())
+
+    assert result.content == "   "
+    assert result.finish_reason == "length"
+    assert result.diagnostics == {
+        "content_length": 3,
+        "content_blank": True,
+        "reasoning_content_present": True,
+        "reasoning_content_length": len("private reasoning text"),
+        "reasoning_tokens": 92,
+        "message_keys": ["content", "reasoning_content", "role"],
+    }
+    assert "private reasoning text" not in repr(result.diagnostics)
+
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_maps_auth_rate_limit_and_server_errors() -> None:
     """验证 Provider 认证失败、限流和服务端错误被映射为正确的异常及重试策略。"""
