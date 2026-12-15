@@ -783,7 +783,9 @@ class RequirementService:
                                 "source_id": str(latest_event.id),
                                 "source_name": f"已确认需求补充：{question.question_key}",
                                 "source_version": f"revision-{latest_event.revision_no}",
-                                "location": (f"question:{question.question_key}/event:{latest_event.id}"),
+                                "location": (
+                                    f"question:{question.question_key}/event:{latest_event.id}"
+                                ),
                             },
                             "content": latest_event.resolution_text,
                             "origin_kind": "confirmed_clarification",
