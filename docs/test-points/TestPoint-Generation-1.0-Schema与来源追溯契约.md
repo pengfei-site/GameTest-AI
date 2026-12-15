@@ -647,3 +647,16 @@ python scripts/local_provider_e2e.py
 4. 超时失败不得留下 Batch、AITask、OutboxEvent、IdempotencyRecord 或其他部分创建的任务记录。
 5. 锁等待超时配置必须作用于本次事务 / 数据库会话的适当范围，避免意外污染连接池中后续请求的会话设置。
 6. 10 秒是本契约当前确定的初始值；工程实现和 PostgreSQL 集成测试必须验证实际数据库行为。若未来需要调整，应通过契约变更明确记录，不得由不同执行路径自行采用不同值。
+
+
+### 24.8 锁等待超时 API 错误契约
+
+当创建 TestPoint Analysis 任务时，因获取 RequirementAnalysis 行锁超过 24.7 规定的 10 秒而失败，API 必须返回：
+
+- HTTP 状态码：`409 Conflict`
+- 错误码：`TEST_POINT_ANALYSIS_LOCK_TIMEOUT`
+- 面向用户的错误信息：`需求分析正在被其他操作修改，请稍后重试。`
+
+该错误只表示本次任务创建因锁等待超时而取消，不表示 Requirement Analysis 内容未通过准入校验。客户端不得将其展示为“存在未确认需求”。
+
+本契约不要求服务端自动重试；由用户在稍后主动发起重试。失败事务必须遵守 24.7 的完整回滚要求，不得留下任何部分创建的任务记录。
