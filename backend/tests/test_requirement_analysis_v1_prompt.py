@@ -100,3 +100,46 @@ def test_executor_rejects_unknown_or_malformed_v1_prompt_variables() -> None:
         RequirementAnalysisTaskExecutor._render_prompt(
             "{{requirement_context", "", variables={"requirement_context": "{}"}
         )
+
+
+def test_v1_prompt_explicitly_matches_schema_field_names_and_id_formats() -> None:
+    required_tokens = (
+        '"business_rule_id"',
+        '"rule_name"',
+        '"precondition_id"',
+        '"state_id"',
+        '"transition_id"',
+        '"numeric_constraint_id"',
+        '"exception_case_id"',
+        '"nfr_id"',
+        '"design_risk_id"',
+        '"condition_type"',
+        '"operator"',
+        '"evidence_id"',
+        '"source_ref"',
+        '"missing_information"',
+        '"analysis_warnings"',
+        '"questions"',
+        '"BR001"',
+        '"PRE001"',
+        '"ST001"',
+        '"TR001"',
+        '"NUM001"',
+        '"EX001"',
+        '"NFR001"',
+        '"RSK001"',
+        '"EV001"',
+    )
+    for token in required_tokens:
+        assert token in SYSTEM_PROMPT_V1
+
+    assert "不得加连字符" in SYSTEM_PROMPT_V1
+    assert "同一份 Evidence 被多个业务对象或 Question 引用时" in SYSTEM_PROMPT_V1
+    assert "内容完全相同的 Evidence 不得使用不同 ID 重复创建" in SYSTEM_PROMPT_V1
+    assert "九个数组即使没有内容也必须输出 []" in SYSTEM_PROMPT_V1
+    assert "精简表达、最小充分 excerpt 和紧凑 JSON 排版" in SYSTEM_PROMPT_V1
+
+
+def test_v1_system_prompt_revision_has_a_new_snapshot_version() -> None:
+    assert SYSTEM_PROMPT_VERSION_V1 == "2"
+
