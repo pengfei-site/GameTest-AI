@@ -16,28 +16,66 @@ from app.requirements.analysis_validator_v1 import RequirementAnalysisV1Business
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "requirement_analysis_v1"
 REQUIREMENT_TEXT = (FIXTURE_DIR / "G4-SAMPLE-001-requirement.txt").read_text(encoding="utf-8")
-MANIFEST = json.loads(
-    (FIXTURE_DIR / "G4-SAMPLE-001-context.json").read_text(encoding="utf-8")
-)
+MANIFEST = json.loads((FIXTURE_DIR / "G4-SAMPLE-001-context.json").read_text(encoding="utf-8"))
 SOURCE_REF = MANIFEST["frozen_test_source_ref"]
 
 # Deterministic, hand-authored stand-in for a model response. This is not a
 # provider response and must never be reported as a real-model regression.
 RULES = [
     ("每日签到次数", "每个账号每天只能签到一次。", "同一账号在一个签到日内最多成功签到一次。"),
-    ("签到日期边界", "签到日期按照服务器自然日计算，时间范围为 00:00:00 至 23:59:59。", "签到日期和日内时间窗口按原文执行，不推断跨时区旅行规则。"),
-    ("点击签到发奖", "玩家点击签到按钮后，系统发放当日签到奖励。", "有效签到请求触发当日对应奖励发放。"),
-    ("签到成功展示", "签到成功后，签到按钮变为已签到状态。", "签到成功后更新签到按钮展示状态，不将按钮本身建模为业务状态。"),
-    ("重复点击限制", "重复点击签到按钮不能重复领取奖励。", "重复点击不得造成同一签到奖励重复领取。"),
-    ("有效签到奖励", "每完成一次有效签到，发放对应天数的金币奖励。", "每次有效签到发放当前连续签到天数对应的金币奖励。"),
+    (
+        "签到日期边界",
+        "签到日期按照服务器自然日计算，时间范围为 00:00:00 至 23:59:59。",
+        "签到日期和日内时间窗口按原文执行，不推断跨时区旅行规则。",
+    ),
+    (
+        "点击签到发奖",
+        "玩家点击签到按钮后，系统发放当日签到奖励。",
+        "有效签到请求触发当日对应奖励发放。",
+    ),
+    (
+        "签到成功展示",
+        "签到成功后，签到按钮变为已签到状态。",
+        "签到成功后更新签到按钮展示状态，不将按钮本身建模为业务状态。",
+    ),
+    (
+        "重复点击限制",
+        "重复点击签到按钮不能重复领取奖励。",
+        "重复点击不得造成同一签到奖励重复领取。",
+    ),
+    (
+        "有效签到奖励",
+        "每完成一次有效签到，发放对应天数的金币奖励。",
+        "每次有效签到发放当前连续签到天数对应的金币奖励。",
+    ),
     ("第七天奖励", "连续签到达到第7天时，发放500金币。", "连续签到第七天发放500金币。"),
-    ("奖励入账", "签到奖励直接进入玩家金币账户。", "签到奖励进入玩家金币账户，不增加原文未规定的账户排他限制。"),
-    ("发奖成功条件", "金币发放失败时，不得将签到记录标记为成功。", "只有金币发放成功时才可将签到记录标记为成功。"),
+    (
+        "奖励入账",
+        "签到奖励直接进入玩家金币账户。",
+        "签到奖励进入玩家金币账户，不增加原文未规定的账户排他限制。",
+    ),
+    (
+        "发奖成功条件",
+        "金币发放失败时，不得将签到记录标记为成功。",
+        "只有金币发放成功时才可将签到记录标记为成功。",
+    ),
     ("连续签到计算", "连续签到按照自然日判断。", "连续签到天数按自然日判断。"),
-    ("漏签重置", "如果玩家某一天没有签到，连续签到天数重置为第1天。", "漏签后连续签到天数重置为第一天。"),
-    ("七日循环重启", "连续签到达到第7天后，下一次有效签到重新从第1天开始。", "完成第七天后下一次有效签到从第一天重新开始。"),
+    (
+        "漏签重置",
+        "如果玩家某一天没有签到，连续签到天数重置为第1天。",
+        "漏签后连续签到天数重置为第一天。",
+    ),
+    (
+        "七日循环重启",
+        "连续签到达到第7天后，下一次有效签到重新从第1天开始。",
+        "完成第七天后下一次有效签到从第一天重新开始。",
+    ),
     ("月份切换", "月份切换不自动重置连续签到天数。", "月份变化本身不重置连续签到天数。"),
-    ("领取后刷新金币", "玩家领取奖励后，界面应及时刷新金币数量。", "领取奖励后刷新界面金币数量；不擅自定义性能阈值。"),
+    (
+        "领取后刷新金币",
+        "玩家领取奖励后，界面应及时刷新金币数量。",
+        "领取奖励后刷新界面金币数量；不擅自定义性能阈值。",
+    ),
 ]
 
 REWARDS = [
@@ -51,16 +89,42 @@ REWARDS = [
 ]
 
 EXCEPTIONS = [
-    ("网络请求失败", "网络异常导致签到请求失败时，提示玩家签到失败。", "发生网络异常时提示签到失败。", None),
-    ("奖励发放失败", "奖励发放失败时，保留未完成状态，允许玩家重新尝试。", "发奖失败时保持未完成，可由玩家重新尝试。", "保留未完成状态，允许玩家重新尝试。"),
-    ("重复提交请求", "玩家重复提交签到请求时，服务端必须进行重复领取校验。", "服务端校验重复提交，防止重复领取。", None),
-    ("金币账户异常", "玩家金币账户数据异常时，不得发放重复奖励。", "金币账户数据异常时不得重复发奖。", None),
+    (
+        "网络请求失败",
+        "网络异常导致签到请求失败时，提示玩家签到失败。",
+        "发生网络异常时提示签到失败。",
+        None,
+    ),
+    (
+        "奖励发放失败",
+        "奖励发放失败时，保留未完成状态，允许玩家重新尝试。",
+        "发奖失败时保持未完成，可由玩家重新尝试。",
+        "保留未完成状态，允许玩家重新尝试。",
+    ),
+    (
+        "重复提交请求",
+        "玩家重复提交签到请求时，服务端必须进行重复领取校验。",
+        "服务端校验重复提交，防止重复领取。",
+        None,
+    ),
+    (
+        "金币账户异常",
+        "玩家金币账户数据异常时，不得发放重复奖励。",
+        "金币账户数据异常时不得重复发奖。",
+        None,
+    ),
 ]
 
 QUESTIONS = [
-    ("玩家跨时区旅行时，签到日期是否始终以服务器时区为准？", "影响签到日边界及每日次数判定；原文未明确旅行场景的时区处理。"),
+    (
+        "玩家跨时区旅行时，签到日期是否始终以服务器时区为准？",
+        "影响签到日边界及每日次数判定；原文未明确旅行场景的时区处理。",
+    ),
     ("玩家是否可以补签错过的日期？", "影响漏签后的签到资格、连续签到天数及奖励计算。"),
-    ("每月签到奖励是否需要额外设置累计签到奖励？", "影响奖励配置范围及月度奖励规则；原文未定义额外累计奖励。"),
+    (
+        "每月签到奖励是否需要额外设置累计签到奖励？",
+        "影响奖励配置范围及月度奖励规则；原文未定义额外累计奖励。",
+    ),
 ]
 
 
@@ -282,31 +346,37 @@ def test_g4_response_matches_frozen_object_classification_and_question_baseline(
     assert len(result.exception_cases) == 4
     assert result.non_functional_requirements == []
     assert result.design_risks == []
-    assert [item.question_text for item in payload.questions] == [
-        item[0] for item in QUESTIONS
-    ]
+    assert [item.question_text for item in payload.questions] == [item[0] for item in QUESTIONS]
 
-    confirmed_text = "\n".join(
-        item.description for item in result.business_rules
-    ) + "\n" + "\n".join(
-        f"{item.subject}:{item.attribute}:{item.scope}:{item.value}"
-        for item in result.numeric_constraints
+    confirmed_text = (
+        "\n".join(item.description for item in result.business_rules)
+        + "\n"
+        + "\n".join(
+            f"{item.subject}:{item.attribute}:{item.scope}:{item.value}"
+            for item in result.numeric_constraints
+        )
     )
     assert "跨时区旅行" not in confirmed_text
     assert "补签" not in confirmed_text
     assert "累计签到奖励" not in confirmed_text
-    assert all(item.status == "confirmed" for items in (
-        result.business_rules,
-        result.states,
-        result.state_transitions,
-        result.numeric_constraints,
-        result.exception_cases,
-    ) for item in items)
+    assert all(
+        item.status == "confirmed"
+        for items in (
+            result.business_rules,
+            result.states,
+            result.state_transitions,
+            result.numeric_constraints,
+            result.exception_cases,
+        )
+        for item in items
+    )
 
 
 def test_g4_rejects_fabricated_requirement_excerpt() -> None:
     raw = _build_fixed_response()
-    raw["analysis_result"]["business_rules"][0]["evidence"][0]["excerpt"] = "每个账号每天可以签到十次。"
+    raw["analysis_result"]["business_rules"][0]["evidence"][0]["excerpt"] = (
+        "每个账号每天可以签到十次。"
+    )
     payload = _parse(raw)
     with pytest.raises(RequirementAnalysisV1EvidenceSourceError, match="not present"):
         validate_requirement_analysis_v1_evidence_sources(payload, _context())
@@ -316,7 +386,9 @@ def test_g4_rejects_source_ref_outside_frozen_snapshot() -> None:
     raw = _build_fixed_response()
     raw["analysis_result"]["business_rules"][0]["evidence"][0]["source_ref"]["source_id"] = "FORGED"
     payload = _parse(raw)
-    with pytest.raises(RequirementAnalysisV1EvidenceSourceError, match="outside the frozen context"):
+    with pytest.raises(
+        RequirementAnalysisV1EvidenceSourceError, match="outside the frozen context"
+    ):
         validate_requirement_analysis_v1_evidence_sources(payload, _context())
 
 
@@ -329,9 +401,9 @@ def test_g4_business_validator_rejects_duplicate_business_object_id() -> None:
 
 def test_g4_business_validator_rejects_evidence_id_reused_with_changed_content() -> None:
     raw = _build_fixed_response()
-    raw["analysis_result"]["business_rules"][1]["evidence"][0]["evidence_id"] = (
-        raw["analysis_result"]["business_rules"][0]["evidence"][0]["evidence_id"]
-    )
+    raw["analysis_result"]["business_rules"][1]["evidence"][0]["evidence_id"] = raw[
+        "analysis_result"
+    ]["business_rules"][0]["evidence"][0]["evidence_id"]
     errors = RequirementAnalysisV1BusinessValidator().validate(_parse(raw))
     assert "EVIDENCE_ID_CONTENT_MISMATCH" in {item["code"] for item in errors}
 
