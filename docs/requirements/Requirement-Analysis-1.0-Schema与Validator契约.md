@@ -38,7 +38,7 @@
 - 八类业务对象为 business_rules、preconditions、states、state_transitions、numeric_constraints、exception_cases、non_functional_requirements、design_risks。
 - analysis_warnings 是独立警告数组，不是第九类业务对象。
 - 所有顶层数组均必填，允许空数组，不允许 null；所有对象均拒绝未声明的额外字段。
-- module、summary 必填且非空；module 必须有输入资料或明确项目上下文支持。summary 不得引入无证据的新需求。
+- module、summary 必填且非空；module 必须有输入资料或明确项目上下文支持。summary 不得引入无证据的新需求，并须与八类业务对象及 Questions 的实际内容和范围保持一致。
 - 不包含 design_intents、target_players、player_value_analysis。不得据此改写历史 V2 数据。
 
 ## 2. 八类业务对象公共结构
@@ -87,7 +87,7 @@ status 仅允许 confirmed、needs_confirmation。evidence 与 related_refs 必�
 - design_risks 不包含风险等级、风险概率或优先级字段；使用公共 status 表达确认状态。
 - exception_cases 的 recovery_behavior 仅在资料明确描述恢复行为时填写；省略不代表没有恢复能力。
 - quality_attribute 枚举：performance、security、reliability、availability、usability、compatibility、scalability、maintainability、portability、other。使用 other 时，description 必须说明具体属性。
-- measurement_criteria 有明确可量化标准时应填写；只有定性目标时可以省略，不得自行设定阈值、单位或环境。
+- measurement_criteria 有明确可量化标准时应填写；只有定性目标时可以省略，不得自行设定阈值、单位或环境。指标已明确但测量条件（如环境、样本范围或统计口径）缺失时，保留已知指标信息，并通过 needs_confirmation 对象及 Question 说明待确认条件，不得自行补齐。
 
 ## 3. Conditions 统一结构
 
@@ -175,7 +175,7 @@ source_version 必须对应实际来源版本；来源没有版本信息时使�
 - requirement_text、project_context 的 missing_information 必须为空数组。
 - analysis_inference 可为空；存在关键缺口时应列出。
 - missing_evidence 至少一项，明确具体缺失信息。
-- excerpt 与 missing_information 不得对同一信息表达矛盾；来源已明确提供的信息不得列为缺失。来源冲突时保留双方证据，使用 conflicting_requirement Warning 和对应 Question。
+- excerpt 与 missing_information 不得对同一信息表达矛盾；来源已明确提供的信息不得列为缺失。来源冲突时保留双方证据，使用 conflicting_requirement Warning 和对应 Question。仅提供部分信息时，可以将尚未提供的部分列为缺失；无法判断来源信息是否完整时，不得直接认定信息完整。
 - impact 描述证据对对应分析结论的影响；不得夸大或把未确认影响写成事实。Question.impact 则描述问题未解决对分析结果的影响，两者职责不同。
 
 ### 5.3 Evidence 身份、复用和确认状态
@@ -321,9 +321,9 @@ Warning 只提示分析质量或资料问题，不替代 Question，不自动改
 - Conditions / Numeric Constraints 可确定的数值单位和表达冲突。
 - Numeric Constraint 语义重复、范围与单值数值集合等价性。
 - State Transition 语义重复的可确定部分。
-- Evidence 复用内容一致性、source_ref 字段一致性。
+- Evidence 复用内容一致性、source_ref 字段一致性；可确定的完整 Evidence 字段完全相同却使用不同 evidence_id 时，Business Validator 应识别并报告。
 - Question、Warning 的引用和 ID 约束。
-- 同一分析内可确定的结构性和跨对象业务冲突。
+- 同一分析内可确定的结构性和跨对象业务冲突；仅凭字段值即可确定的完全重复 Evidence / Warning 可由 Business Validator 检查，不作语义推断。
 
 ### 11.3 来源与语义审查负责
 
@@ -331,7 +331,8 @@ JSON Schema 或 Business Validator 不能单独证明：
 - excerpt 是否真实来自原始来源；
 - source_id、source_name、source_version、location 是否真实准确；
 - reasoning 是否忠实解释来源且未引入无依据结论；
-- 复杂跨类别语义重复、Question 语义重复、风险是否合理；
+- Evidence 在来源适用性或证据含义层面的重复判断；
+- Warning 的语义重复、复杂跨类别语义重复、Question 语义重复及风险是否合理；
 - 原始需求是否被完整覆盖。
 
 这些内容必须通过与实际输入资料核对及分析质量审查处理。自动校验无法可靠判断时，不得擅自合并、补造或判定一致。
