@@ -414,6 +414,70 @@ print(json.dumps({
     return assets
 
 
+def load_requirement_analysis_prompt_assets() -> dict[str, Any]:
+    """Load the canonical Requirement Analysis 1.0 prompt assets from the backend venv."""
+    python = ROOT / "backend" / ".venv" / "Scripts" / "python.exe"
+    if not python.is_file():
+        raise RuntimeError("Missing backend/.venv/Scripts/python.exe for prompt asset loading")
+    source = """
+import hashlib
+import json
+from app.requirements.prompt_v1 import (
+    PROMPT_VARIABLES_SCHEMA_V1,
+    REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+    SYSTEM_PROMPT_VERSION_V1,
+    SYSTEM_PROMPT_V1,
+    USER_PROMPT_TEMPLATE_V1,
+    prompt_output_schema_v1,
+    prompt_version_metadata_v1,
+)
+print(json.dumps({
+    "template_text": USER_PROMPT_TEMPLATE_V1,
+    "variables_schema": PROMPT_VARIABLES_SCHEMA_V1,
+    "output_schema": prompt_output_schema_v1(),
+    "system_prompt_version": SYSTEM_PROMPT_VERSION_V1,
+    "system_prompt_sha256": hashlib.sha256(SYSTEM_PROMPT_V1.encode("utf-8")).hexdigest(),
+    "prompt_contract_version": REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+    "metadata": prompt_version_metadata_v1(),
+}, ensure_ascii=False))
+"""
+    try:
+        result = subprocess.run(
+            [str(python), "-c", source],
+            cwd=ROOT / "backend",
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError(
+            "Could not load canonical Requirement Analysis 1.0 prompt assets"
+        ) from None
+    if result.returncode != 0:
+        raise RuntimeError(
+            "Could not load canonical Requirement Analysis 1.0 prompt assets"
+        )
+    try:
+        assets = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError(
+            "Canonical Requirement Analysis prompt assets were not valid JSON"
+        ) from None
+    required = (
+        "template_text",
+        "variables_schema",
+        "output_schema",
+        "system_prompt_version",
+        "system_prompt_sha256",
+        "prompt_contract_version",
+        "metadata",
+    )
+    if not isinstance(assets, dict) or not all(key in assets for key in required):
+        raise RuntimeError("Canonical Requirement Analysis prompt assets are incomplete")
+    return assets
+
+
 def run(args: argparse.Namespace) -> None:
     load_env_file(args.env_file)
     base_url = "http://127.0.0.1:8000"
@@ -513,70 +577,49 @@ def run(args: argparse.Namespace) -> None:
         )
     )
 
+    prompt_assets = load_requirement_analysis_prompt_assets()
     prompt = data(
         api.request(
             "POST",
             f"/api/v1/organizations/{organization_id}/prompts",
             payload={
                 "code": f"local_requirement_analysis_{suffix}",
-                "name": "Local E2E Requirement Analysis",
+                "name": "Local E2E Requirement Analysis 1.0",
                 "description": (
-                    "Temporary prompt created by the local real-provider acceptance script"
+                    "Temporary Requirement Analysis 1.0 prompt created by the local E2E script"
                 ),
                 "business_type": "requirement_analysis",
-                "template_text": (
-                    "Analyze the following fully specified software requirement. Return JSON only "
-                    "with top-level analysis_result and questions. analysis_result must contain "
-                    "summary (string), business_rules (array), design_intents (array), and "
-                    "design_risks (array). Each business_rules item must contain a stable rule_id "
-                    "such as R001 and a rule_text copied faithfully from the requirement. "
-                    "Use sequential R001-style IDs. Return design_intents=[] and design_risks=[] "
-                    "when the requirement states no explicit design intent or design risk; do not "
-                    "invent them. This requirement is complete, so questions should be []. "
-                    "Do not add unsupported assumptions.\n\nRequirement:\n{{requirement}}"
+                "template_text": prompt_assets["template_text"],
+                "variables_schema": prompt_assets["variables_schema"],
+                "output_schema": prompt_assets["output_schema"],
+                "change_summary": (
+                    "Registered canonical Requirement Analysis 1.0 prompt assets for local E2E"
                 ),
-                "variables_schema": {"requirement": {"type": "string"}},
-                "output_schema": {
-                    "type": "object",
-                    "required": ["analysis_result", "questions"],
-                    "properties": {
-                        "analysis_result": {
-                            "type": "object",
-                            "required": [
-                                "summary",
-                                "business_rules",
-                                "design_intents",
-                                "design_risks",
-                            ],
-                            "properties": {
-                                "summary": {"type": "string"},
-                                "business_rules": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "object",
-                                        "required": ["rule_id", "rule_text"],
-                                        "properties": {
-                                            "rule_id": {
-                                                "type": "string",
-                                                "pattern": "^R[0-9]{3,}$",
-                                            },
-                                            "rule_text": {"type": "string"},
-                                        },
-                                    },
-                                },
-                                "design_intents": {"type": "array"},
-                                "design_risks": {"type": "array"},
-                            },
-                        },
-                        "questions": {"type": "array"},
-                    },
-                },
-                "change_summary": "Created automatically for one local DeepSeek E2E run",
             },
             expected=(201,),
         )
     )
-    prompt_version_id = str(prompt["initial_version"]["id"])
+    template = prompt.get("template")
+    prompt_version = prompt.get("initial_version")
+    if not isinstance(template, dict) or template.get("business_type") != "requirement_analysis":
+        raise RuntimeError("Registered Requirement Analysis PromptTemplate has an invalid business type")
+    if not isinstance(prompt_version, dict):
+        raise RuntimeError("Requirement Analysis Prompt registration returned no initial version")
+    if (
+        prompt_version.get("version_no") != 1
+        or prompt_version.get("template_text") != prompt_assets["template_text"]
+        or prompt_version.get("variables_schema") != prompt_assets["variables_schema"]
+        or prompt_version.get("output_schema") != prompt_assets["output_schema"]
+    ):
+        raise RuntimeError(
+            "Registered Requirement Analysis PromptVersion does not match the canonical 1.0 assets"
+        )
+    prompt_version_id = str(prompt_version["id"])
+    print(
+        "[验收] Requirement Analysis Prompt 1.0 注册及逐字段回读核验通过 "
+        f"(contract={prompt_assets['prompt_contract_version']}, "
+        f"system_prompt_version={prompt_assets['system_prompt_version']})"
+    )
 
     document = data(
         api.request(
