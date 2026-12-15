@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from datetime import UTC, datetime
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 from uuid import UUID
 
 from sqlalchemy import select
@@ -356,6 +356,7 @@ class RequirementAnalysisResultWriter:
             raise RuntimeError("Requirement analysis ID does not match its task snapshot")
         if snapshot.get("analysis_schema_version") != analysis.analysis_schema_version:
             raise RuntimeError("Requirement analysis schema version does not match its snapshot")
+        context: dict[str, Any] = {}
         if analysis.prompt_version_id != task.prompt_version_id:
             raise RuntimeError("Requirement analysis PromptVersion does not match its task")
         if snapshot.get("prompt_version_id") != str(task.prompt_version_id):
