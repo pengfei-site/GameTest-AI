@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import pytest
 from typing import Any
+
+import pytest
 
 from app.requirements.analysis_evidence_v1 import (
     RequirementAnalysisV1EvidenceSourceError,
@@ -121,7 +122,9 @@ def test_requirement_text_evidence_must_match_frozen_source_exactly() -> None:
 
 
 def test_evidence_cannot_reference_a_source_outside_the_snapshot() -> None:
-    with pytest.raises(RequirementAnalysisV1EvidenceSourceError, match="outside the frozen context"):
+    with pytest.raises(
+        RequirementAnalysisV1EvidenceSourceError, match="outside the frozen context"
+    ):
         validate_requirement_analysis_v1_evidence_sources(
             _payload(
                 source_ref={
