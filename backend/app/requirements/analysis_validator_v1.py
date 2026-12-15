@@ -404,7 +404,10 @@ class RequirementAnalysisV1BusinessValidator:
             if fingerprint in seen:
                 errors.append(self._issue(
                     "DUPLICATE_WARNING",
-                    f"warning duplicates analysis_result.analysis_warnings[{seen[fingerprint]}]",
+                    (
+                            "warning duplicates analysis_result.analysis_warnings"
+                            f"[{seen[fingerprint]}]"
+                        ),
                     ["analysis_result", "analysis_warnings", index],
                 ))
             else:
