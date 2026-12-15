@@ -217,7 +217,9 @@ def _build_fixed_response() -> dict[str, Any]:
                 "question_type": "requirement_clarification",
                 "related_refs": [],
                 "impact": impact,
-                "suggested_resolution": "请需求负责人明确该事项；确认前不得将任一选项写成已生效规则。",
+                "suggested_resolution": (
+                    "请需求负责人明确该事项；确认前不得将任一选项写成已生效规则。"
+                ),
                 "evidence": evidence(
                     question_text,
                     "该事项在原文待确认事项中明确列出，当前没有确定答案。",
@@ -230,7 +232,9 @@ def _build_fixed_response() -> dict[str, Any]:
         "schema_version": "1.0",
         "analysis_result": {
             "module": "玩家日常活动",
-            "summary": "每日签到系统按服务器自然日记录签到，发放对应金币奖励，并处理连续签到及异常情况。",
+            "summary": (
+                "每日签到系统按服务器自然日记录签到，发放对应金币奖励，并处理连续签到及异常情况。"
+            ),
             "business_rules": business_rules,
             "preconditions": [],
             "states": states,
