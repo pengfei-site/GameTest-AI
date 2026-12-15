@@ -58,13 +58,25 @@ def _arguments() -> argparse.Namespace:
         help="List enabled organization models without calling a Provider.",
     )
     parser.add_argument(
+        "--experimental-max-tokens",
+        type=int,
+        default=None,
+        help="G4-only experimental output token budget; omitted keeps the model configuration.",
+    )
+    parser.add_argument(
+        "--disable-thinking",
+        action="store_true",
+        help="G4-only experiment: disable Provider thinking mode for this request.",
+    )
+    parser.add_argument(
         "--confirm-send",
         action="store_true",
         help="Confirm that the frozen sample content may be sent to the configured Provider.",
     )
     args = parser.parse_args()
     if args.list_models:
-        if args.model_config_id or args.input_file or args.output_file or args.confirm_send:
+        if (args.model_config_id or args.input_file or args.output_file or args.confirm_send
+                or args.experimental_max_tokens is not None or args.disable_thinking):
             parser.error("--list-models cannot be combined with run options")
         return args
     if not args.model_config_id or not args.input_file or not args.output_file:
@@ -72,6 +84,8 @@ def _arguments() -> argparse.Namespace:
             "--model-config-id, --input-file, and --output-file are required "
             "unless --list-models is used"
         )
+    if args.experimental_max_tokens is not None and not 1 <= args.experimental_max_tokens <= 384000:
+        parser.error("--experimental-max-tokens must be between 1 and 384000")
     if not args.confirm_send:
         parser.error(
             "A real Provider call sends the frozen requirement sample externally; "
@@ -149,8 +163,22 @@ def _render_user_prompt(requirement_context: str) -> str:
     return USER_PROMPT_TEMPLATE_V1.replace(marker, requirement_context)
 
 
+def _apply_g4_experimental_overrides(
+    parameters: dict[str, object],
+    *,
+    max_tokens: int | None,
+    disable_thinking: bool,
+) -> dict[str, object]:
+    effective = dict(parameters)
+    if max_tokens is not None:
+        effective["max_tokens"] = max_tokens
+    if disable_thinking:
+        effective["thinking"] = {"type": "disabled"}
+    return effective
+
+
 def _safe_model_parameters(parameters: dict[str, object]) -> dict[str, object]:
-    allowed = {"temperature", "top_p", "max_tokens", "seed"}
+    allowed = {"temperature", "top_p", "max_tokens", "seed", "thinking"}
     return {key: value for key, value in parameters.items() if key in allowed}
 
 
@@ -218,7 +246,11 @@ async def _run(args: argparse.Namespace) -> int:
                 "provider_adapter_key": catalog.adapter_key,
                 "provider_base_url": provider.base_url,
                 "model_code": model.model_code,
-                "model_parameters": dict(model.parameters or {}),
+                "model_parameters": _apply_g4_experimental_overrides(
+                    dict(model.parameters or {}),
+                    max_tokens=args.experimental_max_tokens,
+                    disable_thinking=args.disable_thinking,
+                ),
                 "model_capabilities": dict(model.capabilities or {}),
             }
             # complete_snapshot() rolls back its read transaction, which expires ORM
@@ -229,7 +261,9 @@ async def _run(args: argparse.Namespace) -> int:
             audit_provider_adapter_key = catalog.adapter_key
             audit_provider_host = urlsplit(provider.base_url).hostname
             audit_model_code = model.model_code
-            audit_model_parameters = _safe_model_parameters(dict(model.parameters or {}))
+            audit_model_parameters = _safe_model_parameters(
+                dict(execution_snapshot["model_parameters"])
+            )
 
             await session.rollback()
             await session.execute(text("SET TRANSACTION READ ONLY"))
@@ -250,6 +284,18 @@ async def _run(args: argparse.Namespace) -> int:
             validation_error: str | None = None
             validated: dict[str, object] | None = None
             try:
+                if completion.diagnostics.get("content_blank") is True:
+                    if completion.finish_reason == "length":
+                        raise ProviderExecutionError(
+                            "PROVIDER_RESPONSE_TRUNCATED",
+                            "Provider returned blank JSON content after reaching the output token limit.",
+                            retryable=False,
+                        )
+                    raise ProviderExecutionError(
+                        "PROVIDER_BLANK_JSON_CONTENT",
+                        "Provider returned blank JSON content; inspect finish_reason, token limits, and JSON-mode output.",
+                        retryable=False,
+                    )
                 validated = RequirementAnalysisTaskExecutor._parse_completion(
                     completion,
                     analysis_schema_version="1.0",
@@ -289,6 +335,7 @@ async def _run(args: argparse.Namespace) -> int:
                 "provider_request_id": completion.request_id,
                 "finish_reason": completion.finish_reason,
                 "usage": completion.usage,
+                "provider_diagnostics": completion.diagnostics,
                 "validation_status": validation_status,
                 "validation_error": validation_error,
                 "database_access": "read_only",
@@ -312,6 +359,7 @@ async def _run(args: argparse.Namespace) -> int:
                         "provider_request_id": completion.request_id,
                         "finish_reason": completion.finish_reason,
                         "usage": completion.usage,
+                        "provider_diagnostics": completion.diagnostics,
                         "duration_ms": duration_ms,
                         "schema_version": "1.0",
                         "validation_status": validation_status,
