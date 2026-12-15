@@ -702,10 +702,16 @@ class RequirementService:
                     "source_version": item["source_version"],
                     "location": item["location"],
                 }
-                if any(
-                    existing["source_ref"]["source_id"] == source_ref["source_id"]
-                    for existing in project_context
-                ):
+                source_id_collision = False
+                for existing in project_context:
+                    existing_ref = existing.get("source_ref")
+                    if (
+                        isinstance(existing_ref, dict)
+                        and existing_ref.get("source_id") == source_ref["source_id"]
+                    ):
+                        source_id_collision = True
+                        break
+                if source_id_collision:
                     raise HTTPException(
                         status_code=422,
                         detail={
