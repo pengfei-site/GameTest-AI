@@ -26,6 +26,9 @@ from app.requirements.analysis_schema_v2 import (
     validate_requirement_analysis_v2_evidence,
 )
 from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
+from app.requirements.analysis_evidence_v1 import (
+    validate_requirement_analysis_v1_evidence_sources,
+)
 from app.requirements.prompt_v1 import (
     REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
     SYSTEM_PROMPT_V1,
@@ -88,6 +91,7 @@ class RequirementAnalysisTaskExecutor:
         analysis_schema_version: str = "1.0",
         analysis_contract_version: str | None = None,
         requirement_text: str = "",
+        requirement_context: str = "",
     ) -> dict[str, object]:
         try:
             validate_requirement_analysis_identity(
@@ -105,7 +109,11 @@ class RequirementAnalysisTaskExecutor:
             try:
                 validated_v1 = RequirementAnalysisV1Payload.model_validate(payload)
                 RequirementAnalysisV1BusinessValidator().validate_or_raise(validated_v1)
-            except (ValueError, TypeError) as exc:
+                frozen_context = json.loads(requirement_context)
+                if not isinstance(frozen_context, dict):
+                    raise ValueError("Frozen Requirement Analysis 1.0 context must be an object")
+                validate_requirement_analysis_v1_evidence_sources(validated_v1, frozen_context)
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
                 raise ProviderResponseError(
                     f"AI model response does not match Requirement Analysis 1.0: {exc}"
                 ) from None
@@ -226,26 +234,28 @@ class RequirementAnalysisTaskExecutor:
                 "Unsupported requirement analysis schema version",
                 retryable=False,
             )
+        requirement_context: str | None = None
         if analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
             system_prompt = execution_snapshot.get("system_prompt_text")
             system_prompt_version = execution_snapshot.get("system_prompt_version")
             user_prompt_version = execution_snapshot.get("user_prompt_version")
             prompt_contract_version = execution_snapshot.get("prompt_contract_version")
-            requirement_context = execution_snapshot.get("requirement_context")
+            raw_requirement_context = execution_snapshot.get("requirement_context")
             if (
                 not isinstance(system_prompt, str)
                 or not system_prompt.strip()
                 or system_prompt_version != SYSTEM_PROMPT_VERSION_V1
                 or user_prompt_version != USER_PROMPT_VERSION_V1
                 or prompt_contract_version != REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1
-                or not isinstance(requirement_context, str)
-                or not requirement_context.strip()
+                or not isinstance(raw_requirement_context, str)
+                or not raw_requirement_context.strip()
             ):
                 raise ProviderExecutionError(
                     "AI_PROMPT_SNAPSHOT_INVALID",
                     "Requirement Analysis 1.0 prompt or source context snapshot is missing or unsupported",
                     retryable=False,
                 )
+            requirement_context = raw_requirement_context
             rendered_prompt = self._render_prompt(
                 prompt_text,
                 requirement_text,
@@ -290,6 +300,7 @@ class RequirementAnalysisTaskExecutor:
             analysis_schema_version=analysis_schema_version,
             analysis_contract_version=analysis_contract_version,
             requirement_text=requirement_text,
+            requirement_context=requirement_context or "",
         )
 
 
@@ -416,6 +427,9 @@ class RequirementAnalysisResultWriter:
                         }
                     )
                     RequirementAnalysisV1BusinessValidator().validate_or_raise(validated_v1)
+                    validate_requirement_analysis_v1_evidence_sources(
+                        validated_v1, context
+                    )
                 except (ValueError, TypeError) as exc:
                     raise RuntimeError(
                         f"Requirement Analysis 1.0 result failed validation: {exc}"
