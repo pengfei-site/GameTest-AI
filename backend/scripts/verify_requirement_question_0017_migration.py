@@ -1,4 +1,4 @@
-"""Run migrations 0017-0020 against an isolated, real PostgreSQL database.
+"""Run migrations 0017-0021 against an isolated, real PostgreSQL database.
 
 Starts at revision 0016 with a representative legacy requirement_questions
 table and row, then exercises both actual Alembic revisions and their PostgreSQL DDL.
@@ -22,7 +22,7 @@ REVISION_0016 = "0016_auth_refresh_sessions"
 REVISION_0017 = "0017_requirement_question_v2"
 REVISION_0018 = "0018_question_clarify_rev"
 REVISION_0019 = "0019_ai_task_snapshot_immutable"
-REVISION_0020 = "0020_analysis_contract_version"
+REVISION_0021 = "0021_ra1_question_payload"
 
 
 def _database_url(database_name: str) -> str:
@@ -327,7 +327,7 @@ async def main() -> None:
         connection = await _connect(database_name)
         try:
             revision = await connection.fetchval("SELECT version_num FROM alembic_version")
-            assert revision == REVISION_0020, revision
+            assert revision == REVISION_0021, revision
             contract_column = await connection.fetchrow(
                 """
                 SELECT is_nullable, column_default, character_maximum_length
@@ -347,6 +347,49 @@ async def main() -> None:
             )
             assert legacy_contract is None
             print("PASS: 0020 added nullable contract identity without default or legacy backfill")
+            ra1_columns = await connection.fetch(
+                """
+                SELECT column_name, is_nullable, data_type, character_maximum_length
+                  FROM information_schema.columns
+                 WHERE table_schema = 'public'
+                   AND table_name = 'requirement_questions'
+                   AND column_name IN ('contract_payload', 'question_key')
+                """
+            )
+            ra1_metadata = {row["column_name"]: row for row in ra1_columns}
+            assert ra1_metadata["contract_payload"]["is_nullable"] == "YES"
+            assert ra1_metadata["contract_payload"]["data_type"] == "jsonb"
+            assert ra1_metadata["question_key"]["data_type"] == "text"
+            assert ra1_metadata["question_key"]["character_maximum_length"] is None
+            await connection.execute(
+                """
+                UPDATE requirement_questions
+                   SET question_type = 'requirement_clarification',
+                       contract_payload = '{"question_id":"Q001","question_text":"Confirm timezone"}'::jsonb
+                 WHERE question_key = 'legacy-question-1'
+                """
+            )
+            ra1_question = await connection.fetchrow(
+                """
+                SELECT question_type, contract_payload
+                  FROM requirement_questions
+                 WHERE question_key = 'legacy-question-1'
+                """
+            )
+            assert ra1_question is not None
+            assert ra1_question["question_type"] == "requirement_clarification"
+            assert ra1_question["contract_payload"] == {
+                "question_id": "Q001",
+                "question_text": "Confirm timezone",
+            }
+            await connection.execute(
+                """
+                UPDATE requirement_questions
+                   SET question_type = 'ambiguity', contract_payload = NULL
+                 WHERE question_key = 'legacy-question-1'
+                """
+            )
+            print("PASS: 0021 persists full RA 1.0 Question JSONB and allows formal question types")
             question_revisions = await connection.fetch(
                 """
                 SELECT question_id, array_agg(revision_no ORDER BY revision_no) AS revisions
