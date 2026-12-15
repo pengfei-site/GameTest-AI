@@ -41,8 +41,8 @@ def test_contract_schema_identity_matrix_is_explicit() -> None:
         validate_requirement_analysis_identity(None, "3.0")
 
 
-def test_formal_requirement_analysis_contract_is_still_fail_closed() -> None:
-    with pytest.raises(ValueError, match="not yet implemented"):
+def test_formal_requirement_analysis_contract_remains_gated_pending_activation() -> None:
+    with pytest.raises(ValueError, match="implemented but not enabled"):
         ensure_requirement_analysis_contract_enabled(REQUIREMENT_ANALYSIS_CONTRACT_VERSION)
 
 
