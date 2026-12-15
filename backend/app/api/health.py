@@ -30,7 +30,10 @@ async def readiness(request: Request) -> dict[str, str] | JSONResponse:
     return {"status": "ok", "database": "ok"}
 
 
-@router.get("/health/requirement-analysis-contract", summary="Requirement Analysis contract gate status")
+@router.get(
+    "/health/requirement-analysis-contract",
+    summary="Requirement Analysis contract gate status",
+)
 async def requirement_analysis_contract_status() -> dict[str, object]:
     """Expose the non-sensitive contract identity and gate state for safe preflight checks."""
     return {
