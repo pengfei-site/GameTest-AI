@@ -171,8 +171,7 @@ class OpenAICompatibleAdapter:
                     len(reasoning_content) if isinstance(reasoning_content, str) else 0
                 ),
                 "reasoning_tokens": (
-                    int(reasoning_tokens)
-                    if isinstance(reasoning_tokens, (int, float)) else None
+                    int(reasoning_tokens) if isinstance(reasoning_tokens, (int, float)) else None
                 ),
                 "message_keys": sorted(str(key) for key in message),
             }

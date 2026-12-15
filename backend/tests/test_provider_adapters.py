@@ -73,22 +73,25 @@ async def test_openai_compatible_adapter_sends_chat_completion_and_parses_usage(
     assert result.finish_reason == "stop"
 
 
-
 @pytest.mark.asyncio
-async def test_openai_compatible_adapter_records_safe_reasoning_and_blank_content_diagnostics() -> None:
+async def test_openai_compatible_adapter_records_safe_reasoning_and_blank_content_diagnostics() -> (
+    None
+):
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
             json={
                 "id": "chatcmpl-diagnostics",
-                "choices": [{
-                    "message": {
-                        "role": "assistant",
-                        "content": "   ",
-                        "reasoning_content": "private reasoning text",
-                    },
-                    "finish_reason": "length",
-                }],
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": "   ",
+                            "reasoning_content": "private reasoning text",
+                        },
+                        "finish_reason": "length",
+                    }
+                ],
                 "usage": {
                     "prompt_tokens": 20,
                     "completion_tokens": 100,
@@ -98,9 +101,9 @@ async def test_openai_compatible_adapter_records_safe_reasoning_and_blank_conten
             },
         )
 
-    result = await OpenAICompatibleAdapter(
-        transport=httpx.MockTransport(handler)
-    ).complete(_request())
+    result = await OpenAICompatibleAdapter(transport=httpx.MockTransport(handler)).complete(
+        _request()
+    )
 
     assert result.content == "   "
     assert result.finish_reason == "length"
@@ -113,6 +116,7 @@ async def test_openai_compatible_adapter_records_safe_reasoning_and_blank_conten
         "message_keys": ["content", "reasoning_content", "role"],
     }
     assert "private reasoning text" not in repr(result.diagnostics)
+
 
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_maps_auth_rate_limit_and_server_errors() -> None:
