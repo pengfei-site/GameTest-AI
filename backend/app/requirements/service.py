@@ -708,8 +708,7 @@ class RequirementService:
                     existing_context_ref = existing_context_source.get("source_ref")
                     if (
                         isinstance(existing_context_ref, dict)
-                        and existing_context_ref.get("source_id")
-                        == context_source_ref["source_id"]
+                        and existing_context_ref.get("source_id") == context_source_ref["source_id"]
                     ):
                         source_id_collision = True
                         break
