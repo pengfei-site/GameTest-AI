@@ -83,6 +83,8 @@ class ConditionItem(StrictModel):
         if self.operator in {"gt", "gte", "lt", "lte"}:
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError("numeric comparison operators require a JSON number")
+        if self.operator in {"eq", "neq"} and isinstance(value, list):
+            raise ValueError("eq/neq require a scalar value")
         if self.operator in {"in", "not_in"}:
             if not isinstance(value, list) or not value:
                 raise ValueError("in/not_in require a non-empty array")
@@ -359,6 +361,12 @@ def requirement_analysis_v1_json_schema() -> dict[str, object]:
             ]}, "uniqueItems": True, "minItems": 1},
         ]
     }
+    scalar_schema = {"anyOf": [
+        {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"type": "boolean"}
+    ]}
+    array_schema = {
+        "type": "array", "items": scalar_schema, "minItems": 1, "uniqueItems": True
+    }
     condition["allOf"] = [
         {
             "if": {"properties": {"operator": {"enum": ["exists", "not_exists"]}},
@@ -367,14 +375,21 @@ def requirement_analysis_v1_json_schema() -> dict[str, object]:
             "else": {"required": ["value"]},
         },
         {
+            "if": {"properties": {"operator": {"enum": ["eq", "neq"]}},
+                   "required": ["operator"]},
+            "then": {"properties": {"value": scalar_schema}},
+        },
+        {
             "if": {"properties": {"operator": {"enum": ["in", "not_in"]}},
                    "required": ["operator"]},
-            "then": {"properties": {"value": {
-                "type": "array", "items": {"anyOf": [
-                    {"type": "string"}, {"type": "integer"}, {"type": "number"},
-                    {"type": "boolean"},
-                ]}, "minItems": 1, "uniqueItems": True,
-            }}},
+            "then": {"properties": {"value": array_schema}},
+        },
+        {
+            "if": {"properties": {"operator": {"enum": ["contains", "not_contains"]}},
+                   "required": ["operator"]},
+            "then": {"properties": {"value": {"anyOf": [
+                {"type": "string"}, array_schema
+            ]}}},
         },
         {
             "if": {"properties": {"operator": {"enum": ["gt", "gte", "lt", "lte"]}},
@@ -410,9 +425,12 @@ def requirement_analysis_v1_json_schema() -> dict[str, object]:
         {"if": {"required": ["value"]}, "then": {"required": ["operator"]}},
         {"anyOf": [{"required": ["range"]}, {"required": ["operator", "value"]}]},
     ]
-    numeric_range = definitions["NumericRange"]
-    numeric_range["allOf"] = [{
-        "if": {"properties": {"min": {"const": 0}}, "required": ["min"]},
-        "then": {},
-    }]
+    for definition_name, optional_field in (
+        ("ExceptionCase", "recovery_behavior"),
+        ("NonFunctionalRequirement", "measurement_criteria"),
+        ("DesignRisk", "mitigation_suggestion"),
+    ):
+        definitions[definition_name]["properties"][optional_field] = {
+            "type": "string", "minLength": 1
+        }
     return schema
