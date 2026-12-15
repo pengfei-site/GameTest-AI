@@ -3,6 +3,7 @@
 This module is intentionally isolated from the historical V2 payload models.
 Cross-object and evidence sufficiency rules belong to the Business Validator.
 """
+
 from __future__ import annotations
 
 from typing import Annotated, Literal
@@ -38,9 +39,14 @@ class StrictModel(BaseModel):
 
 class RelatedRef(StrictModel):
     object_type: Literal[
-        "business_rules", "preconditions", "states", "state_transitions",
-        "numeric_constraints", "exception_cases",
-        "non_functional_requirements", "design_risks",
+        "business_rules",
+        "preconditions",
+        "states",
+        "state_transitions",
+        "numeric_constraints",
+        "exception_cases",
+        "non_functional_requirements",
+        "design_risks",
     ]
     object_id: NonEmptyText
 
@@ -48,14 +54,24 @@ class RelatedRef(StrictModel):
 class ConditionItem(StrictModel):
     condition_type: NonEmptyText
     operator: Literal[
-        "eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in",
-        "contains", "not_contains", "exists", "not_exists",
+        "eq",
+        "neq",
+        "gt",
+        "gte",
+        "lt",
+        "lte",
+        "in",
+        "not_in",
+        "contains",
+        "not_contains",
+        "exists",
+        "not_exists",
     ]
     description: NonEmptyText
     value: Scalar | list[Scalar] | None = None
 
     @model_validator(mode="after")
-    def validate_operator_value(self) -> "ConditionItem":
+    def validate_operator_value(self) -> ConditionItem:
         has_value = "value" in self.model_fields_set
         if self.operator in {"exists", "not_exists"}:
             if has_value:
@@ -71,9 +87,7 @@ class ConditionItem(StrictModel):
             if not isinstance(value, list) or not value:
                 raise ValueError("in/not_in require a non-empty array")
         if self.operator in {"contains", "not_contains"}:
-            if not isinstance(value, str) and (
-                not isinstance(value, list) or not value
-            ):
+            if not isinstance(value, str) and (not isinstance(value, list) or not value):
                 raise ValueError("contains/not_contains require a string or non-empty array")
         if isinstance(value, list):
             if any(isinstance(item, (list, dict)) or item is None for item in value):
@@ -88,7 +102,7 @@ class Conditions(StrictModel):
     items: list[ConditionItem]
 
     @model_validator(mode="after")
-    def validate_logic_items(self) -> "Conditions":
+    def validate_logic_items(self) -> Conditions:
         if self.logic == "any" and not self.items:
             raise ValueError("any logic requires at least one condition item")
         serialized = [item.model_dump(mode="json") for item in self.items]
@@ -117,7 +131,7 @@ class Evidence(StrictModel):
     impact: NonEmptyText
 
     @model_validator(mode="after")
-    def validate_source_shape(self) -> "Evidence":
+    def validate_source_shape(self) -> Evidence:
         if self.source_type == "missing_evidence":
             if self.source_ref is not None or self.excerpt != "":
                 raise ValueError("missing_evidence requires source_ref=null and excerpt empty")
@@ -126,8 +140,13 @@ class Evidence(StrictModel):
         else:
             if self.source_ref is None:
                 raise ValueError("non-missing evidence requires source_ref")
-            if self.source_type in {"requirement_text", "project_context"} and self.missing_information:
-                raise ValueError("requirement_text/project_context require empty missing_information")
+            if (
+                self.source_type in {"requirement_text", "project_context"}
+                and self.missing_information
+            ):
+                raise ValueError(
+                    "requirement_text/project_context require empty missing_information"
+                )
         if len(self.missing_information) != len(set(self.missing_information)):
             raise ValueError("missing_information must not contain duplicates")
         return self
@@ -179,7 +198,7 @@ class NumericRange(StrictModel):
     max_inclusive: StrictBool
 
     @model_validator(mode="after")
-    def validate_bounds(self) -> "NumericRange":
+    def validate_bounds(self) -> NumericRange:
         if self.min > self.max:
             raise ValueError("numeric range min must not exceed max")
         if self.min == self.max and not (self.min_inclusive and self.max_inclusive):
@@ -198,7 +217,7 @@ class NumericConstraint(BusinessObjectBase):
     range: NumericRange | None = None
 
     @model_validator(mode="after")
-    def validate_numeric_expression(self) -> "NumericConstraint":
+    def validate_numeric_expression(self) -> NumericConstraint:
         has_operator = "operator" in self.model_fields_set
         has_value = "value" in self.model_fields_set
         has_range = "range" in self.model_fields_set
@@ -227,8 +246,16 @@ class NonFunctionalRequirement(BusinessObjectBase):
     requirement_name: NonEmptyText
     description: NonEmptyText
     quality_attribute: Literal[
-        "performance", "security", "reliability", "availability", "usability",
-        "compatibility", "scalability", "maintainability", "portability", "other",
+        "performance",
+        "security",
+        "reliability",
+        "availability",
+        "usability",
+        "compatibility",
+        "scalability",
+        "maintainability",
+        "portability",
+        "other",
     ]
     applicable_scope: NonEmptyText
     measurement_criteria: NonEmptyText | None = None
@@ -246,9 +273,14 @@ class DesignRisk(BusinessObjectBase):
 class AnalysisWarning(StrictModel):
     warning_id: WarningId
     category: Literal[
-        "insufficient_evidence", "ambiguous_requirement", "conflicting_requirement",
-        "missing_dependency", "unverifiable_rule", "incomplete_numeric_definition",
-        "unsupported_inference", "scope_gap",
+        "insufficient_evidence",
+        "ambiguous_requirement",
+        "conflicting_requirement",
+        "missing_dependency",
+        "unverifiable_rule",
+        "incomplete_numeric_definition",
+        "unsupported_inference",
+        "scope_gap",
     ]
     description: NonEmptyText
     related_refs: list[RelatedRef]
@@ -259,11 +291,17 @@ class Question(StrictModel):
     question_id: QuestionId
     question_text: NonEmptyText
     question_type: Literal[
-        "requirement_clarification", "business_rule_confirmation",
-        "numeric_rule_confirmation", "state_transition_confirmation",
-        "exception_handling_confirmation", "design_confirmation",
-        "player_value_confirmation", "scope_confirmation", "dependency_confirmation",
-        "non_functional_confirmation", "data_confirmation",
+        "requirement_clarification",
+        "business_rule_confirmation",
+        "numeric_rule_confirmation",
+        "state_transition_confirmation",
+        "exception_handling_confirmation",
+        "design_confirmation",
+        "player_value_confirmation",
+        "scope_confirmation",
+        "dependency_confirmation",
+        "non_functional_confirmation",
+        "data_confirmation",
     ]
     related_refs: list[RelatedRef]
     impact: NonEmptyText

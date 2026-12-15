@@ -29,7 +29,9 @@ def _payload() -> dict[str, object]:
     }
 
 
-def _condition(logic: str = "all", items: list[dict[str, object]] | None = None) -> dict[str, object]:
+def _condition(
+    logic: str = "all", items: list[dict[str, object]] | None = None
+) -> dict[str, object]:
     return {"logic": logic, "items": items or []}
 
 
