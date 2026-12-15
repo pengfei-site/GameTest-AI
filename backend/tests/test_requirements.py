@@ -1187,8 +1187,12 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                             "question_text": "Which timezone defines the daily refund limit reset?",
                             "question_type": "requirement_clarification",
                             "related_refs": [],
-                            "impact": "The reset boundary affects whether a refund request is accepted.",
-                            "suggested_resolution": "Specify the business timezone used for the daily reset.",
+                            "impact": (
+                                "The reset boundary affects whether a refund request is accepted."
+                            ),
+                            "suggested_resolution": (
+                                "Specify the business timezone used for the daily reset."
+                            ),
                             "evidence": [
                                 {
                                     "evidence_id": "EV001",
