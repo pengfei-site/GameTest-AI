@@ -94,8 +94,6 @@ def _ra1_payload(source_id: str = "SRC001") -> dict[str, object]:
     }
 
 
-
-
 def _ra1_context(
     source_id: str = "SRC001",
     *,

@@ -19,6 +19,9 @@ from app.ai_platform.provider_adapters import (
     ProviderResponseError,
 )
 from app.ai_platform.secrets import SecretStore
+from app.requirements.analysis_evidence_v1 import (
+    validate_requirement_analysis_v1_evidence_sources,
+)
 from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
 from app.requirements.analysis_schema_v2 import (
     REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
@@ -26,16 +29,6 @@ from app.requirements.analysis_schema_v2 import (
     validate_requirement_analysis_v2_evidence,
 )
 from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
-from app.requirements.analysis_evidence_v1 import (
-    validate_requirement_analysis_v1_evidence_sources,
-)
-from app.requirements.prompt_v1 import (
-    REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
-    SYSTEM_PROMPT_V1,
-    SYSTEM_PROMPT_VERSION_V1,
-    USER_PROMPT_TEMPLATE_V1,
-    USER_PROMPT_VERSION_V1,
-)
 from app.requirements.contracts import (
     REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
     ensure_requirement_analysis_contract_enabled,
@@ -46,6 +39,13 @@ from app.requirements.models import (
     RequirementDocument,
     RequirementDocumentVersion,
     RequirementQuestion,
+)
+from app.requirements.prompt_v1 import (
+    REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+    SYSTEM_PROMPT_V1,
+    SYSTEM_PROMPT_VERSION_V1,
+    USER_PROMPT_TEMPLATE_V1,
+    USER_PROMPT_VERSION_V1,
 )
 
 
@@ -441,8 +441,7 @@ class RequirementAnalysisResultWriter:
                 or source_ref.get("source_id") != str(analysis.document_version_id)
                 or source_ref.get("source_name") != source_document.title
                 or source_ref.get("source_version") != str(source_version.version_no)
-                or source_ref.get("location")
-                != f"document_version:{analysis.document_version_id}"
+                or source_ref.get("location") != f"document_version:{analysis.document_version_id}"
                 or requirement_source.get("content") != source_version.extracted_text
                 or requirement_text != source_version.extracted_text
                 or snapshot.get("source_content_sha256") != source_version.content_sha256
@@ -484,9 +483,7 @@ class RequirementAnalysisResultWriter:
                         }
                     )
                     RequirementAnalysisV1BusinessValidator().validate_or_raise(validated_v1)
-                    validate_requirement_analysis_v1_evidence_sources(
-                        validated_v1, context
-                    )
+                    validate_requirement_analysis_v1_evidence_sources(validated_v1, context)
                 except (ValueError, TypeError) as exc:
                     raise RuntimeError(
                         f"Requirement Analysis 1.0 result failed validation: {exc}"

@@ -82,9 +82,7 @@ def validate_requirement_analysis_v1_evidence_sources(
                         evidence for evidence in item["evidence"] if isinstance(evidence, dict)
                     )
     for question in payload.questions:
-        evidence_items.extend(
-            item.model_dump(mode="python") for item in question.evidence
-        )
+        evidence_items.extend(item.model_dump(mode="python") for item in question.evidence)
 
     for evidence in evidence_items:
         source_type = evidence.get("source_type")
