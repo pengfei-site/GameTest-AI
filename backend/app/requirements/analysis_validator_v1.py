@@ -249,8 +249,17 @@ class RequirementAnalysisV1BusinessValidator:
         for owner_path, evidence_items in evidence_owners:
             for evidence_index, evidence in enumerate(evidence_items):
                 path = [*owner_path, evidence_index]
+                evidence_data = evidence.model_dump(mode="json")
                 content = json.dumps(
-                    evidence.model_dump(mode="json"),
+                    evidence_data,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+                evidence_identity = dict(evidence_data)
+                evidence_identity.pop("evidence_id", None)
+                content_identity = json.dumps(
+                    evidence_identity,
                     ensure_ascii=False,
                     sort_keys=True,
                     separators=(",", ":"),
@@ -265,7 +274,7 @@ class RequirementAnalysisV1BusinessValidator:
                 else:
                     evidence_by_id[evidence.evidence_id] = content
 
-                prior_id = evidence_id_by_content.get(content)
+                prior_id = evidence_id_by_content.get(content_identity)
                 if prior_id is not None and prior_id != evidence.evidence_id:
                     errors.append(self._issue(
                         "DUPLICATE_EVIDENCE_DIFFERENT_ID",
@@ -273,7 +282,7 @@ class RequirementAnalysisV1BusinessValidator:
                         path,
                     ))
                 else:
-                    evidence_id_by_content[content] = evidence.evidence_id
+                    evidence_id_by_content[content_identity] = evidence.evidence_id
 
                 if evidence.source_ref is not None:
                     source = evidence.source_ref
