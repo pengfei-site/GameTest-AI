@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile as StarletteUploadFile
@@ -65,6 +65,20 @@ class AnalysisCreateRequest(BaseModel):
     analysis_result: dict[str, object] | None = None
     questions: list[QuestionInput] = Field(default_factory=list)
     contract_payload: RequirementAnalysisV1Payload | None = None
+
+    @model_validator(mode="after")
+    def validate_contract_payload_pairing(self) -> AnalysisCreateRequest:
+        formal_v1 = self.analysis_contract_version == "requirement-analysis-1.0"
+        if formal_v1:
+            if self.analysis_schema_version != "1.0" or self.contract_payload is None:
+                raise ValueError("Formal Requirement Analysis 1.0 requires its complete payload")
+            if self.analysis_result is not None or self.questions:
+                raise ValueError("Formal Requirement Analysis 1.0 must not mix legacy fields")
+        elif self.contract_payload is not None:
+            raise ValueError("contract_payload is only valid for formal Requirement Analysis 1.0")
+        elif self.analysis_result is None:
+            raise ValueError("analysis_result is required for legacy analysis requests")
+        return self
 
 
 class AnalysisTaskCreateRequest(BaseModel):
