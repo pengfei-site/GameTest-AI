@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from datetime import UTC, datetime
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 from uuid import UUID
 
 from sqlalchemy import select
@@ -19,6 +19,9 @@ from app.ai_platform.provider_adapters import (
     ProviderResponseError,
 )
 from app.ai_platform.secrets import SecretStore
+from app.requirements.analysis_evidence_v1 import (
+    validate_requirement_analysis_v1_evidence_sources,
+)
 from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
 from app.requirements.analysis_schema_v2 import (
     REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
@@ -33,8 +36,16 @@ from app.requirements.contracts import (
 )
 from app.requirements.models import (
     RequirementAnalysis,
+    RequirementDocument,
     RequirementDocumentVersion,
     RequirementQuestion,
+)
+from app.requirements.prompt_v1 import (
+    REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+    SYSTEM_PROMPT_V1,
+    SYSTEM_PROMPT_VERSION_V1,
+    USER_PROMPT_TEMPLATE_V1,
+    USER_PROMPT_VERSION_V1,
 )
 
 
@@ -54,8 +65,14 @@ class RequirementAnalysisTaskExecutor:
         self.registry = registry or ProviderAdapterRegistry()
 
     @classmethod
-    def _render_prompt(cls, template_text: str, requirement_text: str) -> str:
-        values = {"requirement": requirement_text}
+    def _render_prompt(
+        cls,
+        template_text: str,
+        requirement_text: str,
+        *,
+        variables: dict[str, str] | None = None,
+    ) -> str:
+        values = variables if variables is not None else {"requirement": requirement_text}
 
         def replace(match: re.Match[str]) -> str:
             variable = match.group(1)
@@ -63,10 +80,10 @@ class RequirementAnalysisTaskExecutor:
                 raise ProviderResponseError("Prompt contains an unsupported variable")
             return values[variable]
 
-        rendered = cls._VARIABLE.sub(replace, template_text)
-        if "{{" in rendered or "}}" in rendered:
+        unresolved_template = cls._VARIABLE.sub("", template_text)
+        if "{{" in unresolved_template or "}}" in unresolved_template:
             raise ProviderResponseError("Prompt template contains an invalid variable expression")
-        return rendered
+        return cls._VARIABLE.sub(replace, template_text)
 
     @staticmethod
     def _parse_completion(
@@ -75,6 +92,7 @@ class RequirementAnalysisTaskExecutor:
         analysis_schema_version: str = "1.0",
         analysis_contract_version: str | None = None,
         requirement_text: str = "",
+        requirement_context: str = "",
     ) -> dict[str, object]:
         try:
             validate_requirement_analysis_identity(
@@ -92,7 +110,11 @@ class RequirementAnalysisTaskExecutor:
             try:
                 validated_v1 = RequirementAnalysisV1Payload.model_validate(payload)
                 RequirementAnalysisV1BusinessValidator().validate_or_raise(validated_v1)
-            except (ValueError, TypeError) as exc:
+                frozen_context = json.loads(requirement_context)
+                if not isinstance(frozen_context, dict):
+                    raise ValueError("Frozen Requirement Analysis 1.0 context must be an object")
+                validate_requirement_analysis_v1_evidence_sources(validated_v1, frozen_context)
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
                 raise ProviderResponseError(
                     f"AI model response does not match Requirement Analysis 1.0: {exc}"
                 ) from None
@@ -213,8 +235,57 @@ class RequirementAnalysisTaskExecutor:
                 "Unsupported requirement analysis schema version",
                 retryable=False,
             )
-        rendered_prompt = self._render_prompt(prompt_text, requirement_text)
-        if analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
+        requirement_context: str | None = None
+        if analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
+            system_prompt = execution_snapshot.get("system_prompt_text")
+            system_prompt_version = execution_snapshot.get("system_prompt_version")
+            user_prompt_version = execution_snapshot.get("user_prompt_version")
+            prompt_contract_version = execution_snapshot.get("prompt_contract_version")
+            raw_requirement_context = execution_snapshot.get("requirement_context")
+            if (
+                not isinstance(system_prompt, str)
+                or system_prompt != SYSTEM_PROMPT_V1
+                or system_prompt_version != SYSTEM_PROMPT_VERSION_V1
+                or prompt_text != USER_PROMPT_TEMPLATE_V1
+                or user_prompt_version != USER_PROMPT_VERSION_V1
+                or prompt_contract_version != REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1
+                or not isinstance(raw_requirement_context, str)
+                or not raw_requirement_context.strip()
+            ):
+                raise ProviderExecutionError(
+                    "AI_PROMPT_SNAPSHOT_INVALID",
+                    "Requirement Analysis 1.0 prompt or source context snapshot is missing "
+                    "or unsupported",
+                    retryable=False,
+                )
+            requirement_context = raw_requirement_context
+            try:
+                context_payload = json.loads(requirement_context)
+            except json.JSONDecodeError as exc:
+                raise ProviderExecutionError(
+                    "AI_EXECUTION_SNAPSHOT_INVALID",
+                    "Requirement Analysis 1.0 source context is not valid JSON",
+                    retryable=False,
+                ) from exc
+            if (
+                not isinstance(context_payload, dict)
+                or not isinstance(context_payload.get("requirement_source"), dict)
+                or context_payload["requirement_source"].get("source_type") != "requirement_text"
+                or context_payload["requirement_source"].get("content") != requirement_text
+                or not isinstance(context_payload.get("project_context_sources"), list)
+                or not isinstance(context_payload.get("confirmed_clarifications"), list)
+            ):
+                raise ProviderExecutionError(
+                    "AI_EXECUTION_SNAPSHOT_INVALID",
+                    "Requirement Analysis 1.0 source context does not match its snapshot",
+                    retryable=False,
+                )
+            rendered_prompt = self._render_prompt(
+                prompt_text,
+                requirement_text,
+                variables={"requirement_context": requirement_context},
+            )
+        elif analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
             system_prompt = execution_snapshot.get("system_prompt_text")
             system_prompt_version = execution_snapshot.get("system_prompt_version")
             if (
@@ -228,12 +299,14 @@ class RequirementAnalysisTaskExecutor:
                     "V2 system prompt snapshot is missing or unsupported",
                     retryable=False,
                 )
+            rendered_prompt = self._render_prompt(prompt_text, requirement_text)
         else:
             system_prompt = (
                 "You are a senior software requirements analyst. Return only a JSON object "
                 "with analysis_result (object) and questions (array). Each question must "
                 "include question_text and may include question_key and source_text."
             )
+            rendered_prompt = self._render_prompt(prompt_text, requirement_text)
         messages: list[dict[str, object]] = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": rendered_prompt},
@@ -251,6 +324,7 @@ class RequirementAnalysisTaskExecutor:
             analysis_schema_version=analysis_schema_version,
             analysis_contract_version=analysis_contract_version,
             requirement_text=requirement_text,
+            requirement_context=requirement_context or "",
         )
 
 
@@ -305,6 +379,7 @@ class RequirementAnalysisResultWriter:
             raise RuntimeError("Requirement analysis ID does not match its task snapshot")
         if snapshot.get("analysis_schema_version") != analysis.analysis_schema_version:
             raise RuntimeError("Requirement analysis schema version does not match its snapshot")
+        context: dict[str, Any] = {}
         if analysis.prompt_version_id != task.prompt_version_id:
             raise RuntimeError("Requirement analysis PromptVersion does not match its task")
         if snapshot.get("prompt_version_id") != str(task.prompt_version_id):
@@ -318,6 +393,65 @@ class RequirementAnalysisResultWriter:
             prompt_template_id
         ):
             raise RuntimeError("Requirement analysis PromptTemplate does not match its snapshot")
+        if analysis.analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
+            if (
+                snapshot.get("prompt_contract_version")
+                != REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1
+                or snapshot.get("system_prompt_version") != SYSTEM_PROMPT_VERSION_V1
+                or snapshot.get("system_prompt_text") != SYSTEM_PROMPT_V1
+                or snapshot.get("user_prompt_version") != USER_PROMPT_VERSION_V1
+                or snapshot.get("prompt_text") != USER_PROMPT_TEMPLATE_V1
+                or not isinstance(snapshot.get("requirement_context"), str)
+                or not str(snapshot.get("requirement_context")).strip()
+            ):
+                raise RuntimeError("Requirement Analysis 1.0 prompt snapshot is invalid")
+            try:
+                context = json.loads(str(snapshot["requirement_context"]))
+            except (json.JSONDecodeError, TypeError) as exc:
+                raise RuntimeError("Requirement Analysis 1.0 source context is invalid") from exc
+            if not isinstance(context, dict):
+                raise RuntimeError("Requirement Analysis 1.0 source context is invalid")
+            requirement_source = context.get("requirement_source")
+            source_version = await session.scalar(
+                select(RequirementDocumentVersion).where(
+                    RequirementDocumentVersion.id == analysis.document_version_id,
+                    RequirementDocumentVersion.organization_id == analysis.organization_id,
+                    RequirementDocumentVersion.project_id == analysis.project_id,
+                )
+            )
+            source_document = await session.scalar(
+                select(RequirementDocument).where(
+                    RequirementDocument.id == analysis.requirement_document_id,
+                    RequirementDocument.organization_id == analysis.organization_id,
+                    RequirementDocument.project_id == analysis.project_id,
+                )
+            )
+            source_ref = (
+                requirement_source.get("source_ref")
+                if isinstance(requirement_source, dict)
+                else None
+            )
+            requirement_text = snapshot.get("requirement_text")
+            if (
+                source_version is None
+                or source_document is None
+                or not isinstance(requirement_source, dict)
+                or requirement_source.get("source_type") != "requirement_text"
+                or not isinstance(source_ref, dict)
+                or source_ref.get("source_id") != str(analysis.document_version_id)
+                or source_ref.get("source_name") != source_document.title
+                or source_ref.get("source_version") != str(source_version.version_no)
+                or source_ref.get("location") != f"document_version:{analysis.document_version_id}"
+                or requirement_source.get("content") != source_version.extracted_text
+                or requirement_text != source_version.extracted_text
+                or snapshot.get("source_content_sha256") != source_version.content_sha256
+                or analysis.source_content_sha256 != source_version.content_sha256
+                or hashlib.sha256(source_version.extracted_text.encode("utf-8")).hexdigest()
+                != source_version.content_sha256
+            ):
+                raise RuntimeError(
+                    "Requirement Analysis 1.0 requirement source does not match its snapshot"
+                )
         if result is not None and result.get("analysis_contract_version") not in (
             None,
             analysis.analysis_contract_version,
@@ -349,6 +483,7 @@ class RequirementAnalysisResultWriter:
                         }
                     )
                     RequirementAnalysisV1BusinessValidator().validate_or_raise(validated_v1)
+                    validate_requirement_analysis_v1_evidence_sources(validated_v1, context)
                 except (ValueError, TypeError) as exc:
                     raise RuntimeError(
                         f"Requirement Analysis 1.0 result failed validation: {exc}"

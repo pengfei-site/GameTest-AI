@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+import json
+
+from app.requirements.analysis_schema_v1 import requirement_analysis_v1_json_schema
+from app.requirements.prompt_v1 import (
+    PROMPT_VARIABLES_SCHEMA_V1,
+    REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+    SYSTEM_PROMPT_V1,
+    SYSTEM_PROMPT_VERSION_V1,
+    USER_PROMPT_TEMPLATE_V1,
+    USER_PROMPT_VERSION_V1,
+    prompt_output_schema_v1,
+    prompt_version_metadata_v1,
+    serialize_requirement_context_v1,
+)
+
+
+def test_v1_prompt_template_variables_match_declared_schema() -> None:
+    declared = PROMPT_VARIABLES_SCHEMA_V1
+    assert declared["additionalProperties"] is False
+    assert declared["required"] == ["requirement_context"]
+    assert set(declared["properties"]) == {"requirement_context"}
+    assert USER_PROMPT_TEMPLATE_V1.count("{{requirement_context}}") == 1
+    assert "{{" not in USER_PROMPT_TEMPLATE_V1.replace("{{requirement_context}}", "")
+    assert "}}" not in USER_PROMPT_TEMPLATE_V1.replace("{{requirement_context}}", "")
+
+
+def test_v1_prompt_defines_frozen_eight_object_and_evidence_boundaries() -> None:
+    for object_name in (
+        "business_rules",
+        "preconditions",
+        "states",
+        "state_transitions",
+        "numeric_constraints",
+        "exception_cases",
+        "non_functional_requirements",
+        "design_risks",
+    ):
+        assert object_name in SYSTEM_PROMPT_V1
+
+    assert "不得增加 design_intents、target_players、player_value_analysis" in SYSTEM_PROMPT_V1
+    assert "confirmed_clarifications" in SYSTEM_PROMPT_V1
+    assert "source_id、source_name、source_version、location" in SYSTEM_PROMPT_V1
+    assert "missing_evidence" in SYSTEM_PROMPT_V1
+    assert "needs_confirmation" in SYSTEM_PROMPT_V1
+
+
+def test_v1_prompt_output_schema_is_the_frozen_schema_generator() -> None:
+    assert prompt_output_schema_v1() == requirement_analysis_v1_json_schema()
+
+
+def test_v1_prompt_metadata_keeps_contract_and_prompt_versions_distinct() -> None:
+    metadata = prompt_version_metadata_v1()
+    assert metadata == {
+        "contract_version": "requirement-analysis-1.0",
+        "prompt_contract_version": REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+        "schema_version": "1.0",
+        "system_prompt_version": SYSTEM_PROMPT_VERSION_V1,
+        "user_prompt_version": USER_PROMPT_VERSION_V1,
+    }
+
+
+def test_context_serialization_is_deterministic_and_preserves_unicode() -> None:
+    context = {
+        "requirement_source": {"source_id": "REQ001", "content": "每日签到奖励"},
+        "project_context_sources": [{"source_id": "CTX001", "content": "项目背景"}],
+        "confirmed_clarifications": [],
+    }
+    serialized = serialize_requirement_context_v1(context)
+    assert serialized == json.dumps(
+        context, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    assert "每日签到奖励" in serialized
+    assert "项目背景" in serialized
+
+
+def test_executor_renders_v1_context_variable_without_mutating_json_braces() -> None:
+    from app.ai_platform.execution import RequirementAnalysisTaskExecutor
+
+    rendered = RequirementAnalysisTaskExecutor._render_prompt(
+        "输入：{{requirement_context}}",
+        "legacy requirement",
+        variables={"requirement_context": '{"content":"保留 {{literal}} 和 JSON {}"}'},
+    )
+    assert rendered == '输入：{"content":"保留 {{literal}} 和 JSON {}"}'
+
+
+def test_executor_rejects_unknown_or_malformed_v1_prompt_variables() -> None:
+    import pytest
+
+    from app.ai_platform.execution import RequirementAnalysisTaskExecutor
+    from app.ai_platform.provider_adapters import ProviderResponseError
+
+    with pytest.raises(ProviderResponseError, match="unsupported variable"):
+        RequirementAnalysisTaskExecutor._render_prompt(
+            "{{unexpected}}", "", variables={"requirement_context": "{}"}
+        )
+    with pytest.raises(ProviderResponseError, match="invalid variable"):
+        RequirementAnalysisTaskExecutor._render_prompt(
+            "{{requirement_context", "", variables={"requirement_context": "{}"}
+        )

@@ -12,6 +12,13 @@ from app.ai_platform.execution import (
     RequirementAnalysisTaskExecutor,
 )
 from app.ai_platform.provider_adapters import ProviderCompletion, ProviderResponseError
+from app.requirements.prompt_v1 import (
+    REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+    SYSTEM_PROMPT_V1,
+    SYSTEM_PROMPT_VERSION_V1,
+    USER_PROMPT_TEMPLATE_V1,
+    USER_PROMPT_VERSION_V1,
+)
 
 
 def _payload() -> dict[str, object]:
@@ -43,15 +50,21 @@ def _payload() -> dict[str, object]:
     }
 
 
-def _ra1_payload() -> dict[str, object]:
+def _ra1_payload(
+    source_id: str = "SRC001",
+    *,
+    source_name: str = "需求说明",
+    source_version: str = "1.0",
+    location: str = "第 1 节",
+) -> dict[str, object]:
     evidence = {
         "evidence_id": "EV001",
         "source_type": "requirement_text",
         "source_ref": {
-            "source_id": "SRC001",
-            "source_name": "需求说明",
-            "source_version": "1.0",
-            "location": "第 1 节",
+            "source_id": source_id,
+            "source_name": source_name,
+            "source_version": source_version,
+            "location": location,
         },
         "excerpt": "签到日边界未定义",
         "reasoning": "需求没有说明签到重置时区。",
@@ -87,6 +100,35 @@ def _ra1_payload() -> dict[str, object]:
     }
 
 
+def _ra1_context(
+    source_id: str = "SRC001",
+    *,
+    source_name: str = "需求说明",
+    source_version: str = "1.0",
+    location: str = "第 1 节",
+    content: str = "需求原文：签到日边界未定义。",
+) -> str:
+    return json.dumps(
+        {
+            "requirement_source": {
+                "source_type": "requirement_text",
+                "source_ref": {
+                    "source_id": source_id,
+                    "source_name": source_name,
+                    "source_version": source_version,
+                    "location": location,
+                },
+                "content": content,
+            },
+            "project_context_sources": [],
+            "confirmed_clarifications": [],
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
 def _completion(payload: dict[str, object]) -> ProviderCompletion:
     return ProviderCompletion(
         content=json.dumps(payload, ensure_ascii=False),
@@ -101,6 +143,7 @@ def test_ra1_executor_parses_and_preserves_the_complete_contract() -> None:
         _completion(_ra1_payload()),
         analysis_schema_version="1.0",
         analysis_contract_version="requirement-analysis-1.0",
+        requirement_context=_ra1_context(),
     )
 
     assert result["analysis_contract_version"] == "requirement-analysis-1.0"
@@ -130,13 +173,26 @@ async def test_ra1_result_writer_persists_full_question_and_payload_hash() -> No
     analysis_id = uuid4()
     prompt_version_id = uuid4()
     prompt_template_id = uuid4()
+    document_version_id = uuid4()
+    document_id = uuid4()
+    requirement_text = "需求原文：签到日边界未定义。"
+    source_sha256 = hashlib.sha256(requirement_text.encode("utf-8")).hexdigest()
+    context_text = _ra1_context(
+        str(document_version_id),
+        source_name="签到需求",
+        source_version="3",
+        location=f"document_version:{document_version_id}",
+        content=requirement_text,
+    )
     analysis = SimpleNamespace(
         id=analysis_id,
         ai_task_id=task_id,
         prompt_version_id=prompt_version_id,
         organization_id=organization_id,
         project_id=project_id,
-        document_version_id=uuid4(),
+        document_version_id=document_version_id,
+        requirement_document_id=document_id,
+        source_content_sha256=source_sha256,
         status="running",
         analysis_contract_version="requirement-analysis-1.0",
         analysis_schema_version="1.0",
@@ -144,15 +200,29 @@ async def test_ra1_result_writer_persists_full_question_and_payload_hash() -> No
         analysis_sha256=None,
         finished_at=None,
     )
+    source_version = SimpleNamespace(
+        version_no=3,
+        extracted_text=requirement_text,
+        content_sha256=source_sha256,
+    )
+    source_document = SimpleNamespace(title="签到需求")
     session = SimpleNamespace(
-        scalar=AsyncMock(side_effect=[analysis, prompt_template_id]),
+        scalar=AsyncMock(
+            side_effect=[analysis, prompt_template_id, source_version, source_document]
+        ),
         add=Mock(),
     )
-    raw_payload = _ra1_payload()
+    raw_payload = _ra1_payload(
+        str(document_version_id),
+        source_name="签到需求",
+        source_version="3",
+        location=f"document_version:{document_version_id}",
+    )
     result = RequirementAnalysisTaskExecutor._parse_completion(
         _completion(raw_payload),
         analysis_schema_version="1.0",
         analysis_contract_version="requirement-analysis-1.0",
+        requirement_context=context_text,
     )
 
     await RequirementAnalysisResultWriter().apply(
@@ -168,6 +238,14 @@ async def test_ra1_result_writer_persists_full_question_and_payload_hash() -> No
                 "analysis_schema_version": "1.0",
                 "prompt_version_id": str(prompt_version_id),
                 "prompt_template_id": str(prompt_template_id),
+                "prompt_contract_version": REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+                "system_prompt_version": SYSTEM_PROMPT_VERSION_V1,
+                "system_prompt_text": SYSTEM_PROMPT_V1,
+                "user_prompt_version": USER_PROMPT_VERSION_V1,
+                "prompt_text": USER_PROMPT_TEMPLATE_V1,
+                "requirement_context": context_text,
+                "requirement_text": requirement_text,
+                "source_content_sha256": source_sha256,
             },
         ),  # type: ignore[arg-type]
         outcome="succeeded",

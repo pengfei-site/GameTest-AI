@@ -81,12 +81,35 @@ class AnalysisCreateRequest(BaseModel):
         return self
 
 
+class ProjectContextSourceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    source_id: str = Field(min_length=1, max_length=200)
+    source_name: str = Field(min_length=1, max_length=240)
+    source_version: str = Field(min_length=1, max_length=120)
+    location: str = Field(min_length=1, max_length=500)
+    content: str = Field(min_length=1, max_length=100_000)
+
+
 class AnalysisTaskCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     model_config_id: UUID
     prompt_version_id: UUID
     analysis_contract_version: str | None = Field(default=None, min_length=1, max_length=80)
     analysis_schema_version: str = Field(default="1.0", min_length=1, max_length=40)
+    project_context_sources: list[ProjectContextSourceInput] = Field(
+        default_factory=list, max_length=100
+    )
+
+    @model_validator(mode="after")
+    def validate_context_source_ids(self) -> "AnalysisTaskCreateRequest":
+        source_ids = [item.source_id for item in self.project_context_sources]
+        if len(source_ids) != len(set(source_ids)):
+            raise ValueError("Project context source IDs must be unique")
+        if self.analysis_contract_version != "requirement-analysis-1.0" and source_ids:
+            raise ValueError(
+                "Project context sources are only supported by formal Requirement Analysis 1.0"
+            )
+        return self
 
 
 class ResolutionEventCreateRequest(BaseModel):
@@ -410,6 +433,9 @@ async def create_analysis_task(
         idempotency_key=idempotency_key,
         analysis_contract_version=payload.analysis_contract_version,
         analysis_schema_version=payload.analysis_schema_version,
+        project_context_sources=[
+            item.model_dump(mode="json") for item in payload.project_context_sources
+        ],
     )
     return {
         "data": {
