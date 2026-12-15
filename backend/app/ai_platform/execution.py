@@ -243,8 +243,9 @@ class RequirementAnalysisTaskExecutor:
             raw_requirement_context = execution_snapshot.get("requirement_context")
             if (
                 not isinstance(system_prompt, str)
-                or not system_prompt.strip()
+                or system_prompt != SYSTEM_PROMPT_V1
                 or system_prompt_version != SYSTEM_PROMPT_VERSION_V1
+                or prompt_text != USER_PROMPT_TEMPLATE_V1
                 or user_prompt_version != USER_PROMPT_VERSION_V1
                 or prompt_contract_version != REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1
                 or not isinstance(raw_requirement_context, str)
