@@ -562,3 +562,78 @@ python scripts/local_provider_e2e.py
 | PostgreSQL 16.16 E2E Role Isolation Drill | `49268977864` | success |
 
 这些结果证明本地验收脚本通过语法、格式和静态检查，不代表脚本已连接本地 E2E 环境或已产生真实 DeepSeek 任务结果。
+
+## 24. Requirement Analysis 1.0 准入门禁与快照事务一致性（2026-12-15）
+
+状态：Accepted（业务规则已确认；Schema、Validator、Service、API 与数据库实现待后续工程实施和验收）。
+
+本节定义 TestPoint Generation 1.0 消费正式 Requirement Analysis 1.0 时的准入与快照一致性规则。若本节与本文此前针对历史 Requirement Analysis V2 来源结构的说明冲突，则在 `analysis_contract_version = "requirement-analysis-1.0"` 的任务路径中以本节为准；历史 Legacy / V2 任务仍按各自冻结的契约处理，不得混用或静默迁移。
+
+### 24.1 准入检查范围与固定顺序
+
+启动 TestPoint Analysis 前，后端必须检查冻结前的当前 Requirement Analysis 1.0 结果中的以下八类业务对象，顺序固定：
+
+1. `business_rules`
+2. `preconditions`
+3. `states`
+4. `state_transitions`
+5. `numeric_constraints`
+6. `exception_cases`
+7. `non_functional_requirements`
+8. `design_risks`
+
+`analysis_warnings` 不是业务对象，不参与准入状态检查，也不计入业务对象数量。
+
+### 24.2 对象状态与空集合规则
+
+1. 八类业务对象中的每个对象都必须具有合法的 `status`，且值必须为 `confirmed`。
+2. 任一对象为 `needs_confirmation` 时，禁止启动整个 TestPoint Analysis 任务。
+3. 状态缺失、状态值非法、对象结构无法识别或业务对象集合缺失 / 类型错误时，均 fail closed，禁止启动；不得默认视为 `confirmed`。
+4. 任一类别数组为空均允许，空数组直接跳过。
+5. 八类业务对象全部为空时，禁止启动；至少存在一个业务对象且所有对象均为 `confirmed` 才满足准入条件。
+6. 按 24.1 的固定顺序检查；遇到第一个未确认对象或其他非法状态立即停止，不继续检查后续对象。
+7. 准入失败时返回首个问题对象的 `object_type`、`object_id` 和可识别的状态 / 错误原因；不创建 TestPoint Batch、AITask 或其他任务执行记录，不派发执行事件。
+
+### 24.3 来源引用边界
+
+1. TestPoint 的来源引用必须指向本次 Requirement Analysis 1.0 快照中的八类业务对象；`analysis_warnings`、Question 和 Evidence 不作为 TestPoint 的直接业务来源。
+2. 来源引用采用 `object_type` + `object_id` 语义，其中 `object_type` 为上述八个数组名，`object_id` 必须存在于对应数组。
+3. 一个 TestPoint 可以引用多个业务对象；不得引用模型自行编造、快照中不存在或类型不匹配的来源。
+4. 每条来源引用必须能够通过对应 Requirement Analysis 对象追溯其 Evidence。
+5. 因为准入要求所有业务对象均为 `confirmed`，不再设计或输出 `source_confirmation_status` 派生字段；该字段及其 `confirmed` / `needs_confirmation` / `mixed` 枚举不属于本契约。
+6. 不允许通过引用 `needs_confirmation` 对象生成 TestPoint；此类对象会在任务创建前的全局准入门禁处阻断整个任务。
+
+本节冻结来源语义，不代表现有 Generation 1.0 Schema 中的 `source_references` 字段和历史三类来源枚举已经完成适配。后续工程实施必须同步调整正式 Schema、Pydantic 模型、Validator、Prompt、Executor 上下文及相关测试，并保留历史任务按其冻结契约执行的兼容路径。
+
+### 24.4 准入校验、快照与任务创建的事务边界
+
+准入校验必须发生在创建 TestPoint Analysis 任务之前。后端必须在同一个数据库事务中完成以下操作：
+
+1. 对目标 RequirementAnalysis 记录执行行级锁定，使用等效于 `SELECT ... FOR UPDATE` 的机制。
+2. 在持锁期间读取该记录对应的 Requirement Analysis 1.0 结果及版本身份。
+3. 按 24.1 的固定顺序执行 24.2 的准入检查。
+4. 校验通过后，基于被锁定的同一版本创建不可变执行快照；快照必须包含后续来源校验所需的完整 Requirement Analysis 1.0 `analysis_result` 及其契约 / Schema / 修订身份。
+5. 在同一事务中创建 TestPoint Batch / AITask 及其必要关联记录。
+6. 提交事务后才允许 Outbox 派发和 Worker 执行。
+
+任一步骤失败，事务必须回滚，不得留下已创建的 TestPoint 任务或可执行事件。不得先创建任务再执行准入检查，也不得在校验后重新读取“最新”需求分析结果来替代已校验版本。
+
+### 24.5 并发修改语义
+
+1. 所有会修改 RequirementAnalysis 内容或其当前版本身份的写入路径，必须遵守相同的行锁约定，并锁定同一 RequirementAnalysis 记录。
+2. 当 TestPoint Analysis 创建事务持有行锁时，并发需求分析修改操作等待锁释放，不得绕过锁直接修改。
+3. TestPoint Analysis 事务提交后，等待中的需求修改可以继续正常完成。
+4. 已创建的 TestPoint Analysis 任务始终使用创建时冻结的快照；后续需求修改不得改变该任务的输入或历史执行事实。
+5. 工程实施必须审查所有需求分析写入入口，确保它们使用一致的锁定顺序；仅在读取侧增加行锁不足以构成完整并发保护。
+
+### 24.6 实施与验收边界
+
+本节是已确认的业务契约，不表示上述逻辑已经在代码中实现。实施时至少需要覆盖：
+
+- 八类对象固定顺序、空数组、全部为空、首个未确认、缺失 / 非法状态的准入测试；
+- 准入失败不创建 Batch、AITask、OutboxEvent 和幂等记录的事务测试；
+- 准入成功时快照内容与通过校验的 RequirementAnalysis 版本完全一致；
+- 并发修改等待行锁释放，以及任务创建后上游修改不改变冻结快照的 PostgreSQL 集成测试；
+- Legacy / 历史 V2 路径与正式 Requirement Analysis 1.0 路径互不污染的回归测试。
+
+未经独立工程实施和验收，不得将本节的业务规则描述为已经上线或已通过 CI。
