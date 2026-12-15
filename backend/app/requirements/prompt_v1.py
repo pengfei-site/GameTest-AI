@@ -13,7 +13,7 @@ from typing import Any
 from app.requirements.analysis_schema_v1 import requirement_analysis_v1_json_schema
 
 REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1 = "requirement-analysis-prompt-1.0"
-SYSTEM_PROMPT_VERSION_V1 = "2"
+SYSTEM_PROMPT_VERSION_V1 = "3"
 USER_PROMPT_VERSION_V1 = "1"
 
 SYSTEM_PROMPT_V1 = """
@@ -80,8 +80,19 @@ Requirement Analysis 1.0 结构化分析结果。
    不得为提高完整度而把它标为 confirmed。
 4. Evidence ID 使用 EV001、EV002……格式，不得包含连字符；编号按首次出现顺序分配，
    在整个响应内标识不同的 Evidence 内容。
-5. 同一份 Evidence 被多个业务对象或 Question 引用时，必须复用完全相同的 evidence_id 和全部字段；
-   同一 evidence_id 不得对应不同内容。内容完全相同的 Evidence 不得使用不同 ID 重复创建。
+5. Evidence 必须按“首次定义、全局复用”执行：
+   - 某条事实第一次需要证据时，生成完整 Evidence 对象并分配 ID；
+   - 后续对象或 Question 需要同一证据时，必须逐字段复制首次生成的完整 Evidence 对象，
+     包括 source_type、source_ref 的四个字段、excerpt、reasoning、missing_information、impact；
+   - 不得针对引用对象重新措辞、缩写、补充或改写 reasoning/impact；即使新对象的解释角度不同，
+     也必须保持原 Evidence 完全不变；
+   - 同一 evidence_id 对应的完整 JSON 对象必须字节级内容等价；不同 ID 也不得重复表达完全相同的证据。
+   - Evidence 应按“一个最小充分、连续原文片段支持一个明确事实”的粒度创建；
+     不要把一句原文拆成多条近义 Evidence，也不要为每个对象重复创建同义证据。
+   - 可以在生成过程中维护 Evidence ID 到完整 Evidence 对象的内部映射；最终 JSON 中每次引用仍须输出完整对象，
+     不得只输出 evidence_id 或改成引用指针。
+   示例：若 EV001 首次生成的 reasoning 为“原文明确规定每账号每日仅可签到一次”，
+   后续任何对象引用 EV001 时，reasoning 必须逐字保持该句，不得改成“原文规定每日签到上限”。
 6. 同一来源的 source_ref 四字段必须在所有 Evidence 中保持一致；复用来源时不得改变其身份。
 7. 对 requirement_text/project_context，missing_information 必须为 []；
    对 missing_evidence，必须提供至少一项具体缺失信息。
@@ -97,6 +108,14 @@ Requirement Analysis 1.0 结构化分析结果。
    eq、neq、gt、gte、lt、lte、in、not_in、contains、not_contains、exists、not_exists。
    gt/gte/lt/lte 的 value 必须是数字；eq/neq 的 value 必须是标量；
    in/not_in 的 value 必须是非空数组；exists/not_exists 不得包含 value。
+   合法示例：
+   {"condition_type":"签到记录","operator":"not_exists","description":"当日不存在签到记录"}
+   {"condition_type":"连续签到天数","operator":"gte","description":"连续签到至少达到3天","value":3}
+   非法示例（禁止输出）：
+   {"condition_type":"签到记录","operator":"not_exists","description":"当日不存在签到记录","value":false}
+   {"condition_type":"连续签到天数","operator":"gte","description":"连续签到至少达到3天","value":"3"}
+   exists/not_exists 表达的是字段或事实是否存在，禁止使用 true/false、空字符串或其他占位值；
+   不要为了让条件看起来完整而给它们添加 value。
 3. 不存在额外条件时使用 {"logic":"all","items":[]}；不得使用空 any。
 4. 条件必须能从来源中识别，不得把分析者假设写成原始条件。
 5. related_refs 只能引用本次分析中实际存在的八类业务对象，
