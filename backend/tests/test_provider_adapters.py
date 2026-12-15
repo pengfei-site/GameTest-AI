@@ -167,11 +167,18 @@ async def test_complete_snapshot_rejects_revoked_credentials_before_decrypt_or_p
         id=provider_id,
         credential_revoked_at=datetime.now(UTC),
         credential_secret_ref="encrypted-envelope",
+        provider_catalog_id=uuid4(),
+        status="active",
     )
+    catalog = SimpleNamespace(is_enabled=True)
+
+    class Result:
+        def one_or_none(self) -> tuple[object, object]:
+            return provider, catalog
 
     class Session:
-        async def scalar(self, _statement: object) -> object:
-            return provider
+        async def execute(self, _statement: object) -> Result:
+            return Result()
 
         async def rollback(self) -> None:
             raise AssertionError("revoked credentials must not reach the provider transaction")
@@ -243,13 +250,20 @@ async def test_complete_snapshot_uses_current_secret_with_frozen_provider_routin
         id=provider_id,
         credential_revoked_at=None,
         credential_secret_ref="current-encrypted-envelope",
+        provider_catalog_id=uuid4(),
+        status="active",
     )
+    catalog = SimpleNamespace(is_enabled=True)
+
+    class Result:
+        def one_or_none(self) -> tuple[object, object]:
+            return provider, catalog
 
     class Session:
         rolled_back = False
 
-        async def scalar(self, _statement: object) -> object:
-            return provider
+        async def execute(self, _statement: object) -> Result:
+            return Result()
 
         async def rollback(self) -> None:
             self.rolled_back = True
@@ -317,3 +331,87 @@ async def test_complete_snapshot_uses_current_secret_with_frozen_provider_routin
     assert request.model_code == "frozen-model"
     assert request.api_key == "current-secret-value"
     assert "current-secret-value" not in repr(request)
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("provider_status", "catalog_enabled"),
+    [("disabled", True), ("active", False)],
+)
+async def test_complete_snapshot_rejects_inactive_provider_or_catalog_before_decrypt(
+    provider_status: str,
+    catalog_enabled: bool,
+) -> None:
+    """快照任务执行时必须复核 Provider 与 Catalog 状态，失效配置不得解密或调用。"""
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.ai_platform.provider_adapters import AIModelExecutionService
+
+    organization_id, provider_id = uuid4(), uuid4()
+    provider = SimpleNamespace(
+        id=provider_id,
+        provider_catalog_id=uuid4(),
+        status=provider_status,
+        credential_revoked_at=None,
+        credential_secret_ref="encrypted-envelope",
+    )
+    catalog = SimpleNamespace(is_enabled=catalog_enabled)
+
+    class Result:
+        def one_or_none(self) -> tuple[object, object]:
+            return provider, catalog
+
+    class Session:
+        async def execute(self, _statement: object) -> Result:
+            return Result()
+
+        async def rollback(self) -> None:
+            raise AssertionError("inactive provider must not reach provider transaction")
+
+    class SecretStore:
+        decrypt_calls = 0
+
+        def decrypt(self, _envelope: str, *, associated_data: bytes) -> str:
+            self.decrypt_calls += 1
+            raise AssertionError("inactive provider must not be decrypted")
+
+    class Adapter:
+        calls = 0
+
+        async def complete(self, _request: object) -> object:
+            self.calls += 1
+            raise AssertionError("inactive provider must not reach adapter")
+
+    class Registry:
+        def __init__(self, adapter: Adapter) -> None:
+            self.adapter = adapter
+
+        def get(self, _adapter_key: str) -> Adapter:
+            return self.adapter
+
+    secret_store = SecretStore()
+    adapter = Adapter()
+    service = AIModelExecutionService(
+        Session(),  # type: ignore[arg-type]
+        secret_store,  # type: ignore[arg-type]
+        Registry(adapter),  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(ProviderExecutionError) as exc_info:
+        await service.complete_snapshot(
+            organization_id=organization_id,
+            execution_snapshot={
+                "provider_config_id": str(provider_id),
+                "provider_adapter_key": "openai_compatible",
+                "provider_base_url": "https://frozen-provider.example/v1",
+                "model_code": "frozen-model",
+            },
+            messages=[{"role": "user", "content": "generate"}],
+        )
+
+    assert exc_info.value.code == "PROVIDER_CONFIGURATION_UNAVAILABLE"
+    assert exc_info.value.retryable is False
+    assert secret_store.decrypt_calls == 0
+    assert adapter.calls == 0
