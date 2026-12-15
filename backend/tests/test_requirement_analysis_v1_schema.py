@@ -278,7 +278,6 @@ def test_schema_generator_returns_draft_2020_12_and_strict_top_level() -> None:
     assert schema["additionalProperties"] is False
 
 
-
 def test_committed_json_schema_matches_pydantic_contract_structure() -> None:
     schema_path = (
         Path(__file__).parents[1]
@@ -298,7 +297,9 @@ def test_committed_json_schema_matches_pydantic_contract_structure() -> None:
 
     for definition_name, generated_definition in generated_schema["$defs"].items():
         committed_definition = committed_schema["$defs"][definition_name]
-        assert committed_definition["properties"].keys() == generated_definition["properties"].keys()
+        assert (
+            committed_definition["properties"].keys() == generated_definition["properties"].keys()
+        )
         assert committed_definition["required"] == generated_definition["required"]
 
     for definition_name in ("ConditionItem", "Conditions", "Evidence", "NumericConstraint"):
