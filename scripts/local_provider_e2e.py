@@ -496,8 +496,19 @@ def run(args: argparse.Namespace) -> None:
     else:
         raise RuntimeError("Local API did not become healthy within 60 seconds")
 
-    bootstrap_local_test_user(args, email, password)
     anonymous = API(base_url)
+    gate_status = anonymous.request("GET", "/health/requirement-analysis-contract")
+    if (
+        gate_status.get("contract_version") != "requirement-analysis-1.0"
+        or gate_status.get("enabled") is not True
+    ):
+        raise RuntimeError(
+            "Requirement Analysis 1.0 gate is not explicitly enabled; "
+            "stopping before creating any E2E resources"
+        )
+    print("[验收] Requirement Analysis 1.0 Gate 已开放，允许继续准备 E2E 资源")
+
+    bootstrap_local_test_user(args, email, password)
     login = data(
         anonymous.request(
             "POST",
