@@ -690,3 +690,78 @@ python scripts/local_provider_e2e.py
 5. **历史数据边界**：本决策禁止旧身份创建新的 TestPoint Generation 1.0 任务，不代表授权删除或改写历史 RequirementAnalysis、历史 TestPoint Batch、AITask 或既有执行快照。历史数据保持原样；其读取、审计及既有任务是否允许继续执行，按单独的历史数据处置与运行策略处理，不得借此重新开放旧来源创建新任务。
 6. **实施要求**：Service 必须在任务创建事务中检查上述契约身份，并在准入及快照操作前拒绝不匹配身份；API 返回明确的上游契约不支持错误，不得静默降级。测试必须覆盖正式身份成功、NULL 身份拒绝、历史 V2 身份拒绝、未知身份拒绝，以及拒绝时不创建 Batch、AITask、OutboxEvent 和 IdempotencyRecord。
 7. 本节与本文早期针对旧三类来源、旧输入适配器和历史来源分流的描述存在差异时，以本节对**新建 TestPoint Generation 1.0 任务**的规定为准。历史资产和历史快照不因此被重写。
+
+
+### 24.11 Generation 1.0 来源引用与覆盖统计结构统一
+
+状态：Accepted（字段结构与校验语义已确认；具体上游 ID 字段映射仍需按 Requirement Analysis 1.0 正式 Schema 核对）。
+
+本节将本文第 5、6 节中旧三类来源结构更新为 Requirement Analysis 1.0 唯一来源结构。对新建 TestPoint Generation 1.0 任务，以本节为准；不得继续使用旧 `source_type` / `source_id` 结构或旧三类来源枚举。
+
+#### 24.11.1 字段名称与结构
+
+1. TestPoint 内继续使用既有字段名 `source_references`，不改为其他字段名。
+2. 每条 SourceReference 固定为以下两个字段，且禁止额外字段：
+   - `object_type`：string，必须是八类 Requirement Analysis 1.0 业务对象数组名之一。
+   - `object_id`：string，必须是该对象在对应上游数组中的真实唯一 ID。
+3. SourceReference 示例：
+
+```json
+{
+  "object_type": "numeric_constraints",
+  "object_id": "NC001"
+}
+```
+
+4. `object_type` 只允许：
+   - `business_rules`
+   - `preconditions`
+   - `states`
+   - `state_transitions`
+   - `numeric_constraints`
+   - `exception_cases`
+   - `non_functional_requirements`
+   - `design_risks`
+5. `analysis_warnings`、Question、Evidence、已删除的 `design_intents` 均不是 TestPoint 直接业务来源。
+6. 一个 TestPoint 可以引用多个不同业务对象；同一 TestPoint 不得重复引用相同的 `object_type` + `object_id` 组合。一个上游对象可以被多个 TestPoint 引用。
+
+#### 24.11.2 上游 ID 映射
+
+Validator 必须依据 `object_type` 选择对应的 Requirement Analysis 1.0 数组，再使用该类对象在正式 Requirement Analysis 1.0 Schema 中定义的 ID 字段解析 `object_id`。必须验证该 ID 在对应数组中真实存在且唯一；不得跨数组匹配，也不得仅凭 ID 字符串格式放行。
+
+各对象类型的具体 ID 字段名称及编号格式，必须以 Requirement Analysis 1.0 正式 Schema / Pydantic 模型为唯一依据。实施前逐类核对并建立显式映射；不得从旧 TestPoint 来源模型、旧 V2 文档或编号样例推断并固化未确认的字段名或正则。
+
+#### 24.11.3 CoverageSummary 结构
+
+1. 顶层字段路径保持 `coverage_summary.source_coverage`。
+2. 每条来源覆盖记录使用与 SourceReference 相同的 `object_type`、`object_id` 身份字段，不再使用 `source_type`、`source_id`。
+3. 其余覆盖字段及语义继续沿用本文既有 Generation 1.0 定义：`coverage_status`、`test_point_ids`、`reason`，以及既有的 `covered`、`partially_covered`、`not_covered`、`not_applicable` 状态约束。
+4. 示例：
+
+```json
+{
+  "object_type": "numeric_constraints",
+  "object_id": "NC001",
+  "coverage_status": "covered",
+  "test_point_ids": ["TP001"],
+  "reason": ""
+}
+```
+
+#### 24.11.4 来源与覆盖双向一致性
+
+Validator 必须基于任务冻结的 Requirement Analysis 1.0 快照，交叉核对上游八类业务对象、所有 TestPoint 的 `source_references` 和 `coverage_summary.source_coverage`：
+
+1. 上游八类数组中的每个业务对象，在 `source_coverage` 中必须恰好出现一次；八类空数组允许，不得为不存在的来源生成覆盖记录。
+2. `source_coverage` 不得包含冻结快照中不存在的对象，也不得重复同一 `object_type` + `object_id`。
+3. 每条 TestPoint 来源引用必须能解析到冻结快照中的真实对象，并且必须存在对应的覆盖记录。
+4. 每条覆盖记录中的 `test_point_ids` 必须全部指向本批次真实存在的 TestPoint；且该 TestPoint 必须反向引用该覆盖记录对应的来源。
+5. TestPoint 引用某来源时，该来源的覆盖记录必须将该 TestPoint 纳入 `test_point_ids`；不得出现单向关联或两边声明不一致。
+6. `coverage_status` 与 `test_point_ids` / `reason` 的既有语义约束保持不变。
+7. 覆盖完整性只证明结构和关联关系一致，不代表语义覆盖质量已自动得到证明。
+
+#### 24.11.5 旧字段退出新契约
+
+新建 TestPoint Generation 1.0 输出中，`source_references` 和 `source_coverage` 均不得出现 `source_type` 或 `source_id`；不得接受 `business_rule`、`design_intent`、`design_risk` 旧枚举。本文此前第 5、6、7 节及更早章节中与本节冲突的旧三类来源描述，仅作为历史设计记录，不再构成新 Generation 1.0 的有效 Schema / Validator / Prompt 规则。
+
+本节不授权删除或改写历史 TestPoint Batch、历史 AITask 或历史执行快照。历史数据的读取与处理遵循其既有冻结身份及单独确定的历史数据策略。
