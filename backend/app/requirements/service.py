@@ -442,7 +442,12 @@ class RequirementService:
                         if isinstance(item.get("related_rule_ids", []), list)
                         else []
                     ),
-                    impact=item.get("impact") if isinstance(item.get("impact"), str) else None,
+                    impact=(
+                        item.get("impact")
+                        if validated_contract_payload is None
+                        and isinstance(item.get("impact"), str)
+                        else None
+                    ),
                     suggested_resolution=(
                         item.get("suggested_resolution")
                         if isinstance(item.get("suggested_resolution"), str)
