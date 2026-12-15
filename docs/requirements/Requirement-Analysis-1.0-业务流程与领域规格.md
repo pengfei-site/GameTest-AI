@@ -6,7 +6,7 @@
 - 上位依据：[GameTest-AI 用例生产业务流程与环节定义](../architecture/GameTest-AI用例生产业务流程与环节定义.md)
 - 相关架构决策：[ADR-019](../decisions/ADR-019-PR04需求分析与澄清并发模型.md)、[ADR-022](../decisions/ADR-022-需求分析业务契约版本治理与历史兼容策略.md)
 - 配套契约：[Requirement Analysis 1.0 Schema 与 Validator 契约](./Requirement-Analysis-1.0-Schema与Validator契约.md)
-- 说明：本文冻结业务职责和领域语义。数据库可空字段、API DTO、Service 创建路径、任务快照及 Executor / ResultWriter 身份门禁已完成第一轮接入；新正式契约仍处于 fail-closed 状态，专属 Schema / Validator / Prompt 与完整端到端验收未完成；本文不授权启用 Prompt。
+- 说明：本文冻结业务职责和领域语义。数据库可空字段、API DTO、Service 创建路径、任务快照、Executor / ResultWriter 身份门禁，以及 Requirement Analysis 1.0 专属 Schema / Business Validator / Prompt 和执行适配均已实现；G4-SAMPLE-001 人工回归基准已冻结，但真实模型样本回归与最终启用验收尚未完成。新正式契约继续保持 fail-closed；本文不授权注册或启用 PromptVersion，也不授权调用真实模型。
 
 ## 1. 目标与定位
 
@@ -229,9 +229,9 @@ NULL 表示历史记录未标注独立业务契约身份，不代表一个可以
 
 ### 10.5 实施门禁
 
-实施顺序为：可空数据库字段与 ORM（**已完成：迁移 0020_analysis_contract_version，Backend CI 与 PostgreSQL 迁移验收通过**）→ 两个 API/Service 创建路径、快照与执行身份门禁（**代码已接入，Backend CI、Staging Compose Validation、PostgreSQL E2E Role Isolation Drill 与 Shell Script Line Endings 均已通过**）→ 专属 Schema / Validator / Prompt → Legacy / V2 / 正式 1.0 隔离测试 → API / OpenAPI / 前端兼容验证。新正式契约的专属 Schema、Validator 和 Prompt 必须先具备完整可测试合同，才能开放该契约创建。
+实施与验收顺序为：可空数据库字段与 ORM（**已完成：迁移 0020_analysis_contract_version，Backend CI 与 PostgreSQL 迁移验收通过**）→ 两个 API/Service 创建路径、快照与执行身份门禁（**代码已接入，Backend CI、Staging Compose Validation、PostgreSQL E2E Role Isolation Drill 与 Shell Script Line Endings 均已通过**）→ 专属 Schema / Business Validator / Prompt 与执行适配（**代码已实现，相关测试已加入仓库**）→ G4-SAMPLE-001 人工基准冻结（**已完成**）→ 真实模型样本回归、Legacy / V2 / 正式 1.0 隔离及 API / OpenAPI / 前端兼容的最终验收（**尚未完成**）。
 
-当前 API 的业务契约字段默认 NULL，既有 Schema 默认值保持 1.0；新正式身份 `requirement-analysis-1.0` + Schema `1.0` 已加入识别矩阵，但因专属 Schema / Validator / Prompt 尚未完成，两个创建路径均 fail closed 并返回 422。Executor 和 ResultWriter 同样拒绝未启用的非空契约。历史 Legacy 1.0、历史 Schema 2.0 与新正式 Requirement Analysis 1.0 必须保持无歧义隔离。
+当前 API 的业务契约字段默认 NULL，既有 Schema 默认值保持 1.0；新正式身份 `requirement-analysis-1.0` + Schema `1.0` 已加入识别矩阵。专属 Schema / Business Validator / Prompt 与执行适配已实现，但正式创建路径仍 fail closed 并返回 422；Executor 在调用 Provider 前拒绝未启用的非空契约，ResultWriter 保留身份、快照和 Evidence 来源校验。历史 Legacy 1.0、历史 Schema 2.0 与新正式 Requirement Analysis 1.0 必须保持无歧义隔离。
 
 在完整契约实现和独立验收完成前，不得切换默认版本、启用新正式 Prompt 或调用真实模型。
 
