@@ -26,6 +26,7 @@ from app.requirements.analysis_schema_v2 import (
 )
 from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
 from app.requirements.contracts import (
+    REQUIREMENT_ANALYSIS_CONTRACT_ENABLED,
     validate_requirement_analysis_identity,
 )
 from app.requirements.models import (
@@ -501,7 +502,7 @@ class RequirementService:
                     "message": str(exc),
                 },
             ) from exc
-        if analysis_contract_version is not None:
+        if analysis_contract_version is not None and not REQUIREMENT_ANALYSIS_CONTRACT_ENABLED:
             raise HTTPException(
                 status_code=422,
                 detail={
