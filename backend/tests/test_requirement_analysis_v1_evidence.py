@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from typing import Any
 
 from app.requirements.analysis_evidence_v1 import (
     RequirementAnalysisV1EvidenceSourceError,
@@ -17,7 +18,7 @@ def _source(
     location: str = "document_version:REQ001",
     content: str = "玩家每日最多领取一次签到奖励。",
     source_type: str = "requirement_text",
-) -> dict[str, object]:
+) -> dict[str, Any]:
     return {
         "source_type": source_type,
         "source_ref": {
@@ -84,7 +85,7 @@ def _payload(
     )
 
 
-def _context() -> dict[str, object]:
+def _context() -> dict[str, Any]:
     return {
         "requirement_source": _source(),
         "project_context_sources": [
