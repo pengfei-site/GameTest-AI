@@ -240,6 +240,12 @@ class ExceptionCase(BusinessObjectBase):
     expected_behavior: NonEmptyText
     recovery_behavior: NonEmptyText | None = None
 
+    @model_validator(mode="after")
+    def validate_optional_recovery(self) -> "ExceptionCase":
+        if "recovery_behavior" in self.model_fields_set and self.recovery_behavior is None:
+            raise ValueError("recovery_behavior must be omitted rather than null")
+        return self
+
 
 class NonFunctionalRequirement(BusinessObjectBase):
     nfr_id: Annotated[str, StringConstraints(pattern=r"^NFR[0-9]{3,}$")]
@@ -268,6 +274,12 @@ class DesignRisk(BusinessObjectBase):
     risk_conditions: Conditions
     potential_impact: NonEmptyText
     mitigation_suggestion: NonEmptyText | None = None
+
+    @model_validator(mode="after")
+    def validate_optional_mitigation(self) -> "DesignRisk":
+        if "mitigation_suggestion" in self.model_fields_set and self.mitigation_suggestion is None:
+            raise ValueError("mitigation_suggestion must be omitted rather than null")
+        return self
 
 
 class AnalysisWarning(StrictModel):
@@ -330,8 +342,77 @@ class RequirementAnalysisV1Payload(StrictModel):
 
 
 def requirement_analysis_v1_json_schema() -> dict[str, object]:
-    """Return the Draft 2020-12 JSON Schema generated from the frozen Pydantic models."""
+    """Return the Draft 2020-12 schema, including structural conditional constraints."""
     schema = RequirementAnalysisV1Payload.model_json_schema()
     schema["$schema"] = JSON_SCHEMA_DRAFT
     schema["$id"] = "https://gametest-ai.local/schemas/requirement-analysis-1.0.schema.json"
+    definitions = schema["$defs"]
+
+    condition = definitions["ConditionItem"]
+    condition["properties"]["value"] = {
+        "anyOf": [
+            {"type": "string"}, {"type": "integer"}, {"type": "number"},
+            {"type": "boolean"},
+            {"type": "array", "items": {"anyOf": [
+                {"type": "string"}, {"type": "integer"}, {"type": "number"},
+                {"type": "boolean"},
+            ]}, "uniqueItems": True, "minItems": 1},
+        ]
+    }
+    condition["allOf"] = [
+        {
+            "if": {"properties": {"operator": {"enum": ["exists", "not_exists"]}},
+                   "required": ["operator"]},
+            "then": {"not": {"required": ["value"]}},
+            "else": {"required": ["value"]},
+        },
+        {
+            "if": {"properties": {"operator": {"enum": ["in", "not_in"]}},
+                   "required": ["operator"]},
+            "then": {"properties": {"value": {
+                "type": "array", "items": {"anyOf": [
+                    {"type": "string"}, {"type": "integer"}, {"type": "number"},
+                    {"type": "boolean"},
+                ]}, "minItems": 1, "uniqueItems": True,
+            }}},
+        },
+        {
+            "if": {"properties": {"operator": {"enum": ["gt", "gte", "lt", "lte"]}},
+                   "required": ["operator"]},
+            "then": {"properties": {"value": {"type": "number"}}},
+        },
+    ]
+    definitions["Conditions"]["allOf"] = [{
+        "if": {"properties": {"logic": {"const": "any"}}, "required": ["logic"]},
+        "then": {"properties": {"items": {"minItems": 1}}},
+    }]
+
+    evidence = definitions["Evidence"]
+    evidence["allOf"] = [{
+        "if": {"properties": {"source_type": {"const": "missing_evidence"}},
+               "required": ["source_type"]},
+        "then": {
+            "properties": {
+                "source_ref": {"type": "null"},
+                "excerpt": {"const": ""},
+                "missing_information": {"minItems": 1},
+            }
+        },
+        "else": {"properties": {"source_ref": {"$ref": "#/$defs/SourceRef"}}},
+    }]
+
+    numeric = definitions["NumericConstraint"]
+    numeric["properties"]["operator"] = {"enum": ["eq", "neq", "gt", "gte", "lt", "lte"], "type": "string"}
+    numeric["properties"]["value"] = {"type": "number"}
+    numeric["properties"]["range"] = {"$ref": "#/$defs/NumericRange"}
+    numeric["allOf"] = [
+        {"if": {"required": ["operator"]}, "then": {"required": ["value"]}},
+        {"if": {"required": ["value"]}, "then": {"required": ["operator"]}},
+        {"anyOf": [{"required": ["range"]}, {"required": ["operator", "value"]}]},
+    ]
+    numeric_range = definitions["NumericRange"]
+    numeric_range["allOf"] = [{
+        "if": {"properties": {"min": {"const": 0}}, "required": ["min"]},
+        "then": {},
+    }]
     return schema
