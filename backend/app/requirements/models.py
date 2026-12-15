@@ -256,7 +256,12 @@ class RequirementQuestion(Base):
         ),
         CheckConstraint(
             "question_type IS NULL OR question_type IN "
-            "('ambiguity', 'missing_information', 'conflict', 'unverifiable', 'dependency')",
+            "('ambiguity', 'missing_information', 'conflict', 'unverifiable', 'dependency', "
+            "'requirement_clarification', 'business_rule_confirmation', "
+            "'numeric_rule_confirmation', 'state_transition_confirmation', "
+            "'exception_handling_confirmation', 'design_confirmation', "
+            "'player_value_confirmation', 'scope_confirmation', "
+            "'dependency_confirmation', 'non_functional_confirmation', 'data_confirmation')",
             name="question_type",
         ),
         CheckConstraint(
@@ -275,7 +280,7 @@ class RequirementQuestion(Base):
     project_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     analysis_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     question_no: Mapped[int] = mapped_column(Integer, nullable=False)
-    question_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    question_key: Mapped[str] = mapped_column(Text, nullable=False)
     question_text: Mapped[str] = mapped_column(Text, nullable=False)
     source_text: Mapped[str | None] = mapped_column(Text)
     question_type: Mapped[str | None] = mapped_column(String(40))
@@ -284,6 +289,8 @@ class RequirementQuestion(Base):
     )
     impact: Mapped[str | None] = mapped_column(String(20))
     suggested_resolution: Mapped[str | None] = mapped_column(Text)
+    # Full Requirement Analysis 1.0 Question object; NULL for historical contracts.
+    contract_payload: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))
     question_fingerprint: Mapped[str] = mapped_column(CHAR(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
