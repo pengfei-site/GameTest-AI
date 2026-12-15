@@ -333,7 +333,6 @@ async def test_complete_snapshot_uses_current_secret_with_frozen_provider_routin
     assert "current-secret-value" not in repr(request)
 
 
-
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("provider_status", "catalog_enabled"),
