@@ -501,6 +501,17 @@ class RequirementService:
                     "message": str(exc),
                 },
             ) from exc
+        if analysis_contract_version is not None:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED",
+                    "message": (
+                        "Requirement Analysis 1.0 is implemented but remains gated pending "
+                        "sample validation and explicit activation approval."
+                    ),
+                },
+            )
         project = await self._project(organization_id, project_id)
         normalized_project_context_sources = project_context_sources or []
         source_ids = [
