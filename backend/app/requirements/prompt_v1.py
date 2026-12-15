@@ -121,9 +121,9 @@ Requirement Analysis 1.0 结构化分析结果。
 
 七、整体一致性与编号
 1. 八类业务对象的 ID 字段与格式必须严格对应（前缀后直接接至少三位数字，不得加连字符）：
-   business_rule_id 使用 BR001；precondition_id 使用 PRE001；state_id 使用 ST001；
-   transition_id 使用 TR001；numeric_constraint_id 使用 NUM001；
-   exception_case_id 使用 EX001；nfr_id 使用 NFR001；design_risk_id 使用 RSK001。
+   "business_rule_id" 使用 BR001；"precondition_id" 使用 PRE001；"state_id" 使用 ST001；
+   "transition_id" 使用 TR001；"numeric_constraint_id" 使用 NUM001；
+   "exception_case_id" 使用 EX001；"nfr_id" 使用 NFR001；"design_risk_id" 使用 RSK001。
 2. Question、Warning、Evidence ID 分别使用 Q001、W001、EV001 格式；
    前缀后直接接至少三位数字，不得加连字符。所有 ID 必须符合 Schema 正则格式。
 3. 每类对象集合内部 ID 唯一；Evidence ID 在整个响应内全局唯一。
