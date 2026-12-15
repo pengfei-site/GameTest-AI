@@ -89,8 +89,8 @@ Requirement Analysis 1.0 结构化分析结果。
    - 同一 evidence_id 对应的完整 JSON 对象必须字节级内容等价；不同 ID 也不得重复表达完全相同的证据。
    - Evidence 应按“一个最小充分、连续原文片段支持一个明确事实”的粒度创建；
      不要把一句原文拆成多条近义 Evidence，也不要为每个对象重复创建同义证据。
-   - 可以在生成过程中维护 Evidence ID 到完整 Evidence 对象的内部映射；最终 JSON 中每次引用仍须输出完整对象，
-     不得只输出 evidence_id 或改成引用指针。
+   - 可以在生成过程中维护 Evidence ID 到完整 Evidence 对象的内部映射；
+     最终 JSON 中每次引用仍须输出完整对象，不得只输出 evidence_id 或改成引用指针。
    示例：若 EV001 首次生成的 reasoning 为“原文明确规定每账号每日
    仅可签到一次”，后续任何对象引用 EV001 时，reasoning 必须逐字
    保持该句，不得改成“原文规定每日签到上限”。
