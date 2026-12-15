@@ -50,15 +50,21 @@ def _payload() -> dict[str, object]:
     }
 
 
-def _ra1_payload(source_id: str = "SRC001") -> dict[str, object]:
+def _ra1_payload(
+    source_id: str = "SRC001",
+    *,
+    source_name: str = "需求说明",
+    source_version: str = "1.0",
+    location: str = "第 1 节",
+) -> dict[str, object]:
     evidence = {
         "evidence_id": "EV001",
         "source_type": "requirement_text",
         "source_ref": {
             "source_id": source_id,
-            "source_name": "需求说明",
-            "source_version": "1.0",
-            "location": "第 1 节",
+            "source_name": source_name,
+            "source_version": source_version,
+            "location": location,
         },
         "excerpt": "签到日边界未定义",
         "reasoning": "需求没有说明签到重置时区。",
@@ -206,7 +212,12 @@ async def test_ra1_result_writer_persists_full_question_and_payload_hash() -> No
         ),
         add=Mock(),
     )
-    raw_payload = _ra1_payload(str(document_version_id))
+    raw_payload = _ra1_payload(
+        str(document_version_id),
+        source_name="签到需求",
+        source_version="3",
+        location=f"document_version:{document_version_id}",
+    )
     result = RequirementAnalysisTaskExecutor._parse_completion(
         _completion(raw_payload),
         analysis_schema_version="1.0",
