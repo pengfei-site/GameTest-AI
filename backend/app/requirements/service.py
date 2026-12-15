@@ -23,6 +23,8 @@ from app.requirements.analysis_schema_v2 import (
     RequirementAnalysisV2Payload,
     validate_requirement_analysis_v2_evidence,
 )
+from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
+from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
 from app.requirements.contracts import (
     validate_requirement_analysis_identity,
 )
@@ -247,6 +249,7 @@ class RequirementService:
         questions: list[dict[str, object]],
         analysis_schema_version: str,
         analysis_contract_version: str | None = None,
+        contract_payload: dict[str, object] | None = None,
     ) -> RequirementAnalysis:
         try:
             validate_requirement_analysis_identity(
@@ -260,17 +263,37 @@ class RequirementService:
                     "message": str(exc),
                 },
             ) from exc
+        validated_contract_payload: RequirementAnalysisV1Payload | None = None
         if analysis_contract_version is not None:
-            raise HTTPException(
-                status_code=422,
-                detail={
-                    "code": "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED",
-                    "message": (
-                        "Requirement Analysis 1.0 is not enabled until its dedicated "
-                        "schema, validator, and prompt are implemented."
-                    ),
-                },
-            )
+            if contract_payload is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "code": "REQUIREMENT_ANALYSIS_V1_PAYLOAD_REQUIRED",
+                        "message": "Requirement Analysis 1.0 requires its complete contract payload.",
+                    },
+                )
+            try:
+                validated_contract_payload = RequirementAnalysisV1Payload.model_validate(
+                    contract_payload
+                )
+                RequirementAnalysisV1BusinessValidator().validate_or_raise(
+                    validated_contract_payload
+                )
+            except (ValueError, TypeError) as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "code": "REQUIREMENT_ANALYSIS_V1_INVALID",
+                        "message": str(exc),
+                    },
+                ) from exc
+            analysis_result = validated_contract_payload.analysis_result.model_dump(mode="json")
+            questions = [
+                item.model_dump(mode="json") for item in validated_contract_payload.questions
+            ]
+        elif analysis_result is None:
+            raise HTTPException(status_code=422, detail="analysis_result is required")
         await self._project(organization_id, project_id)
         await self._lock_analysis_version(version_id)
         version_result = await self.session.execute(
@@ -364,7 +387,11 @@ class RequirementService:
             analysis_contract_version=analysis_contract_version,
             analysis_schema_version=analysis_schema_version,
             analysis_result=analysis_result,
-            analysis_sha256=_canonical_sha256(analysis_result),
+            analysis_sha256=_canonical_sha256(
+                validated_contract_payload.model_dump(mode="json")
+                if validated_contract_payload is not None
+                else analysis_result
+            ),
             source_content_sha256=version.content_sha256,
             created_by=actor_user_id,
             finished_at=datetime.now(UTC),
@@ -420,6 +447,9 @@ class RequirementService:
                         item.get("suggested_resolution")
                         if isinstance(item.get("suggested_resolution"), str)
                         else None
+                    ),
+                    contract_payload=(
+                        item if validated_contract_payload is not None else None
                     ),
                     question_fingerprint=_sha256(question_text),
                 )
@@ -766,6 +796,7 @@ class RequirementService:
                 "related_rule_ids": q.related_rule_ids,
                 "impact": q.impact,
                 "suggested_resolution": q.suggested_resolution,
+                "contract_payload": q.contract_payload,
                 "current_status": "pending"
                 if latest.get(q.id) is None or latest[q.id].action == "reopened"
                 else "confirmed",
