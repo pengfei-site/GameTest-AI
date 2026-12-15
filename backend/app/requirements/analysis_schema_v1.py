@@ -25,7 +25,6 @@ REQUIREMENT_ANALYSIS_CONTRACT_VERSION = "requirement-analysis-1.0"
 JSON_SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
 
 NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-ObjectId = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2,4}[0-9]{3,}$")]
 EvidenceId = Annotated[str, StringConstraints(pattern=r"^EV[0-9]{3,}$")]
 QuestionId = Annotated[str, StringConstraints(pattern=r"^Q[0-9]{3,}$")]
 WarningId = Annotated[str, StringConstraints(pattern=r"^W[0-9]{3,}$")]
@@ -267,6 +266,12 @@ class NonFunctionalRequirement(BusinessObjectBase):
     ]
     applicable_scope: NonEmptyText
     measurement_criteria: NonEmptyText | None = None
+
+    @model_validator(mode="after")
+    def validate_optional_measurement(self) -> NonFunctionalRequirement:
+        if "measurement_criteria" in self.model_fields_set and self.measurement_criteria is None:
+            raise ValueError("measurement_criteria must be omitted rather than null")
+        return self
 
 
 class DesignRisk(BusinessObjectBase):
