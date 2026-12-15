@@ -4,7 +4,8 @@
 - 版本：1.0
 - 日期：2026-12-14
 - 适用范围：测试点分析产物、结构校验、需求来源追溯和来源覆盖统计
-- 上游契约：[需求分析 Prompt V2 文本与变量契约](../requirements/需求分析Prompt-V2文本与变量契约.md)
+- 上游业务规格：[Requirement Analysis 1.0 业务流程与领域规格](../requirements/Requirement-Analysis-1.0-业务流程与领域规格.md)
+- 上游 Schema / Validator：[Requirement Analysis 1.0 Schema 与 Validator 契约](../requirements/Requirement-Analysis-1.0-Schema与Validator契约.md)
 - 业务基线：[GameTest-AI 用例生产业务流程与环节定义](../architecture/GameTest-AI用例生产业务流程与环节定义.md)
 - 决策记录：[ADR-024](../decisions/ADR-024-全流程人工复核与产物版本依赖管理.md)
 
@@ -484,6 +485,8 @@ Generation 1.0 Prompt 即使通过注册契约校验，首次创建的 PromptTem
 
 ## 22. Generation 1.0 PostgreSQL HTTP / Worker 全链路集成验收（2026-12-14）
 
+> **历史验收记录（旧来源模型）**：本节记录当时使用旧 Requirement Analysis 来源结构（包括旧 ID 和 `design_intents`）完成的集成验收。其 CI 结果仅证明当时冻结的旧输入 / 来源模型下的执行链路，不证明当前 Requirement Analysis 1.0 八类对象映射、全局准入门禁或 `object_type` / `object_id` 来源契约已实施或通过验收。历史记录保留，不作为当前契约的验收依据。
+
 在既有 `backend/tests/test_test_point_api_integration.py` 中扩展完整 Generation 1.0 任务链路验收。该测试使用隔离 PostgreSQL 测试数据库和确定性 OpenAI-compatible Provider Stub；数据库、API、Outbox、Worker Runtime、Executor、Validator、ResultWriter 和 API 读回均执行真实项目代码。Provider Stub 只替代外部模型服务，不替代任务执行或持久化组件。
 
 ### 22.1 验收路径
@@ -517,6 +520,8 @@ Generation 1.0 Prompt 即使通过注册契约校验，首次创建的 PromptTem
 本阶段 Provider 使用确定性 Stub，因此不代表真实 DeepSeek / 外部模型推理已通过，也不评价模型在真实需求输入上的输出质量。下一步应在本地隔离 E2E 环境使用真实 Provider 执行一次 Generation 1.0 任务；该任务应使用独立 `test-point-generation-1` Profile，且不得修改或启用 `default`。在真实 Provider 验收完成前，不得将 Generation 1.0 视为已完成上线验收。
 
 ## 23. 本地真实 Provider Generation 1.0 验收脚本（2026-12-14）
+
+> **历史验收脚本记录（旧来源模型）**：本节描述的脚本路径仍使用旧 Requirement Analysis 来源结构（包括旧 ID 和 `design_intents`）。脚本静态检查或旧模型下的真实 Provider 执行结果，均不能证明当前 Requirement Analysis 1.0 八类对象映射、全局准入门禁或 `object_type` / `object_id` 来源契约已通过验收。该记录仅保留历史实施背景；后续执行前须按当前契约更新脚本及验收输入。
 
 已扩展 `scripts/local_provider_e2e.py`，使本地隔离 E2E 环境能够连续执行真实 Requirement Analysis 与 TestPoint Generation 1.0 两个任务。该脚本使用真实 DeepSeek Provider；与第 22 节的确定性 Provider Stub 集成测试不同，本节用于验证真实模型输出能否满足 Generation 1.0 的来源、Schema 和覆盖契约。
 
@@ -694,7 +699,7 @@ python scripts/local_provider_e2e.py
 
 ### 24.11 Generation 1.0 来源引用与覆盖统计结构统一
 
-状态：Accepted（字段结构与校验语义已确认；具体上游 ID 字段映射仍需按 Requirement Analysis 1.0 正式 Schema 核对）。
+状态：Accepted（字段结构、校验语义及八类上游 ID 字段映射与正则均已冻结；正式 Schema / Validator / Prompt 适配及相关测试验收待实施）。
 
 本节将本文第 5、6 节中旧三类来源结构更新为 Requirement Analysis 1.0 唯一来源结构。对新建 TestPoint Generation 1.0 任务，以本节为准；不得继续使用旧 `source_type` / `source_id` 结构或旧三类来源枚举。
 
