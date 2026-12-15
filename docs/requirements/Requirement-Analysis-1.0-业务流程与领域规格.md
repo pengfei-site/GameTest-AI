@@ -48,7 +48,7 @@ flowchart TD
 
 设计风险仅在需求文本或本次分析允许使用的项目资料提供依据时识别。可使用规则交互、数值约束、状态转换、异常行为等证据说明潜在风险。
 
-不要求提供玩家分层、玩家配置或收益比较数据；不得自行创造此类分析维度或据此推导风险。证据不足时可提出问题或警告；风险等级无法判断时使用 `undetermined`，并说明缺失信息。
+不要求提供玩家分层、玩家配置或收益比较数据；不得自行创造此类分析维度或据此推导风险。设计风险必须有实际资料依据；仅由分析推断形成的风险应标记为 `needs_confirmation`，不得将其描述为已确认事实。
 
 ## 4. 内部分析职责
 
@@ -65,7 +65,7 @@ flowchart TD
 将需要责任人回答的事项放入独立 `questions`；将证据不足、歧义、冲突或不完整等分析质量提示放入 `analysis_warnings`。二者不互相替代。
 
 ### 4.5 设计风险识别
-仅识别有证据支持的规则漏洞、数值约束问题、状态/规则交互风险、异常收益或边界遗漏等风险。不得进行策划目的分析、目标玩家分层或玩家收益比较。风险等级必须有 Evidence 支持；无法判断时使用 `undetermined`。
+仅识别有证据支持的规则漏洞、数值约束问题、状态/规则交互风险、异常行为或边界遗漏等风险。不得进行策划目的分析、目标玩家分层或玩家收益比较。直接资料充分支持的风险可以标记为 `confirmed`；仅由分析推断得出的风险必须标记为 `needs_confirmation`。
 
 ### 4.6 人工查看、修订与保存
 用户可查看、修改、补充或删除分析内容。保存成功即持久化并可供测试点分析使用；不增加独立审批节点。
@@ -74,7 +74,7 @@ flowchart TD
 
 AI 只识别并解释有依据的潜在风险，不替策划决定设计是否错误，也不负责策划目的或玩家收益评估。
 
-每项风险应在可获得证据范围内说明风险描述、触发条件、潜在影响、风险等级和 Evidence。风险等级限定为 `low`、`medium`、`high`、`critical`、`undetermined`。每个等级都必须有 Evidence 支持；`undetermined` 必须说明缺失信息及无法判断的原因。
+每项风险使用 `risk_name`、`description`、`risk_conditions`、`potential_impact` 表达风险；有依据时可提供 `mitigation_suggestion`。风险对象不包含风险等级、风险概率或优先级字段。风险的 `status` 根据证据充分性判断；仅有 `analysis_inference` 的风险不得标记为 `confirmed`。
 
 风险可以是待确认的分析判断；不得把风险自动等同于已确认需求事实、缺陷或必须修复事项。测试点分析依据来源、确认状态和测试范围决定是否转化为验证目标。
 
@@ -102,13 +102,30 @@ AI 只识别并解释有依据的潜在风险，不替策划决定设计是否�
 }
 ```
 
-顶层字段为 `schema_version`、`analysis_result`、`questions`。`analysis_result` 包含 `module`、`summary` 和九类业务对象数组。所有顶层数组必须出现，允许为空数组，不允许为 null。
+顶层字段为 `schema_version`、`analysis_result`、`questions`。`analysis_result` 包含 `module`、`summary`、八类业务对象数组及 `analysis_warnings`。所有顶层数组必须出现，允许为空数组，不允许为 null。
 
 本契约明确不包含 `design_intents`、`target_players`、`player_value_analysis`，也不承担策划目的分析或玩家收益比较。上述字段仍可能存在于历史 V2 契约中，不得因此修改历史 V2 数据或代码。
 
-九类业务对象采用公共字段设计：对象 ID、`status`、`evidence`、`related_refs)，再加各自专属字段。Question 使用 `question_id`、`question_text`、`question_type`、`related_refs`、`impact`、`suggested_resolution`、`evidence`；Warning 使用 `warning_id`、`category`、`description`、`related_refs`、`severity`。专属字段细节仍以本规格后续冻结内容和最终 Schema 评审为准。
+八类业务对象采用公共字段设计：对象专属 ID、`status`、`evidence`、`related_refs`，再加各自专属字段。`analysis_warnings` 不属于业务对象，不使用上述公共字段。Question 使用 `question_id`、`question_text`、`question_type`、`related_refs`、`impact`、`suggested_resolution`、`evidence`；Warning 使用 `warning_id`、`category`、`description`、`related_refs`、`severity`。
 
-### 6.1 Numeric Constraints
+### 6.1 八类业务对象 ID 规则
+
+八类业务对象分别使用独立的 ID 字段和前缀，不继承历史 V2 或其他旧契约中的字段名、前缀或编号规则。
+
+| 业务对象数组 | ID 字段名 | 示例 | 正则规则 |
+|---|---|---|---|
+| `business_rules` | `business_rule_id` | `BR001` | `^BR[0-9]{3,}$` |
+| `preconditions` | `precondition_id` | `PRE001` | `^PRE[0-9]{3,}$` |
+| `states` | `state_id` | `ST001` | `^ST[0-9]{3,}$` |
+| `state_transitions` | `transition_id` | `TR001` | `^TR[0-9]{3,}$` |
+| `numeric_constraints` | `numeric_constraint_id` | `NUM001` | `^NUM[0-9]{3,}$` |
+| `exception_cases` | `exception_case_id` | `EX001` | `^EX[0-9]{3,}$` |
+| `non_functional_requirements` | `nfr_id` | `NFR001` | `^NFR[0-9]{3,}$` |
+| `design_risks` | `design_risk_id` | `RSK001` | `^RSK[0-9]{3,}$` |
+
+编号至少为三位十进制数字，从 `001` 开始，允许扩展为四位或更多位，不设最大位数。各类别分别编号；同一类别数组内 ID 唯一，不要求跨分析全局唯一。编号允许不连续，删除对象后不回收编号。编号不表达优先级、重要程度或执行顺序。Question、Evidence 和 Warning 使用各自独立的 ID 规则。
+
+### 6.2 Numeric Constraints
 
 - `subject`、`attribute`、`scope`、`unit` 必填；`unit` 为非空字符串。无量纲数值也要明确单位标识，例如 `count`、`ratio`。
 - `operator` 与 `value` 必须同时出现或同时省略；`operator` 仅允许 `eq`、`neq`、`gt`、`gte`、`lt`、`lte`。
@@ -117,7 +134,7 @@ AI 只识别并解释有依据的潜在风险，不替策划决定设计是否�
 - `operator+value` 或 `range` 至少一组有效表达；两者同时存在时必须表达一致约束。
 - 概率、比例和百分比必须明确单位；缺少单位或边界依据时不得自行补全，应标记待确认。
 
-### 6.2 Conditions
+### 6.3 Conditions
 
 通用条件对象必须包含 `logic` 和 `items`；logic 仅允许 `all`、`any`。每个 item 必须包含 `condition_type`、`operator`、`description`。
 
@@ -129,7 +146,7 @@ AI 只识别并解释有依据的潜在风险，不替策划决定设计是否�
 - 无条件时统一使用 `{"logic":"all","items":[]}`。
 - 不支持嵌套条件组；非空 items 不允许完全相同条件重复；`custom_condition` 必须有明确 description。
 
-### 6.3 Questions 与 Analysis Warnings
+### 6.4 Questions 与 Analysis Warnings
 
 Question 的 `question_type` 限定为：`requirement_clarification`、`business_rule_confirmation`、`numeric_rule_confirmation`、`state_transition_confirmation`、`exception_handling_confirmation`、`design_confirmation`、`player_value_confirmation`、`scope_confirmation`、`dependency_confirmation`、`non_functional_confirmation`、`data_confirmation`。此枚举为既有已确认清单；即使不再进行玩家收益分析，也不在本次审查中擅自删除枚举值。
 
@@ -139,14 +156,14 @@ Warning category 限定为：`insufficient_evidence`、`ambiguous_requirement`�
 
 统一 Evidence 结构包含 `evidence_id`、`source_type`、`source_ref`、`excerpt`、`reasoning`、`missing_information`、`impact`。source_type 为 `requirement_text`、`project_context`、`analysis_inference`、`missing_evidence`。
 
-- `evidence_id` 在本次响应内全局唯一；每个业务对象至少包含一条 Evidence。
+- `evidence_id` 在本次响应内全局唯一；每个业务对象的 `evidence` 字段必填并允许空数组。`needs_confirmation` 对象允许没有 Evidence；`confirmed` 对象必须至少包含一条直接支持结论的有效 Evidence。
 - `requirement_text` 与 `project_context` 必须有来源定位和真实摘录；不得虚构来源或版本。
 - `analysis_inference` 的 `source_ref` 四字段 `source_id`、`source_name`、`source_version`、`location` 全部必填，`reasoning` 必填，并指向本次实际提供的资料。不得以模型内部推理或未提供资料伪装来源；没有可追溯来源时使用 `missing_evidence`。
 - `missing_evidence` 的 `source_ref` 必须为 null，`excerpt` 必须为空字符串，`reasoning` 必填，`missing_information` 至少一项，`impact` 必填。
 - `requirement_text` 与 `project_context` 的 `missing_information` 必须为空数组；excerpt 必须能在对应原始来源中定位。
 - 结构校验与来源真实性校验分开。Evidence 格式有效不代表结论真实。
-- 九类业务对象使用 `confirmed` / `needs_confirmation`。confirmed 至少需要一条直接支持结论的有效 requirement_text 或 project_context Evidence；仅 inference 或 missing_evidence 不得 confirmed。无法验证来源时不得 confirmed。
-- Question 的 evidence 可以为空；Warning 按已确认公共结构保留 Evidence 规则的适用性，具体字段要求在对象 Schema 冻结时落实。
+- 八类业务对象使用 `confirmed` / `needs_confirmation`。`confirmed` 至少需要一条直接支持结论的有效 `requirement_text` 或 `project_context` Evidence；仅 `analysis_inference` 或 `missing_evidence` 不得 confirmed。无法验证来源时不得 confirmed。
+- Question 的 `evidence` 必填且至少包含一条 Evidence。Warning 不属于业务对象，不使用业务对象的 `evidence` 与 `status` 公共字段。
 
 ## 8. 与测试点分析的边界
 
@@ -219,7 +236,7 @@ NULL 表示历史记录未标注独立业务契约身份，不代表一个可以
 ## 11. 验收标准
 
 - [ ] 顶层结构严格为 `schema_version`、`analysis_result`、`questions`。
-- [ ] `analysis_result` 包含九类已确认业务对象数组，均必填且允许为空。
+- [ ] `analysis_result` 包含八类业务对象数组及 `analysis_warnings`，均必填且允许为空。
 - [ ] 不包含 `design_intents`、`target_players`、`player_value_analysis`。
 - [ ] 业务对象公共字段、Evidence 和状态规则一致。
 - [ ] Numeric Constraints 的数值类型、单位、operator、range 规则一致。
