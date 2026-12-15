@@ -214,7 +214,10 @@ class RequirementAnalysisV1BusinessValidator:
                 if item.status == "needs_confirmation" and object_key not in question_refs:
                     errors.append(self._issue(
                         "NEEDS_CONFIRMATION_WITHOUT_QUESTION",
-                        f"{collection_name}:{object_key[1]} must be referenced by at least one Question",
+                        (
+                            f"{collection_name}:{object_key[1]} must be referenced "
+                            "by at least one Question"
+                        ),
                         ["analysis_result", collection_name, index, "status"],
                     ))
                 if item.status == "confirmed" and not any(
@@ -278,7 +281,10 @@ class RequirementAnalysisV1BusinessValidator:
                 if prior_id is not None and prior_id != evidence.evidence_id:
                     errors.append(self._issue(
                         "DUPLICATE_EVIDENCE_DIFFERENT_ID",
-                        f"identical Evidence content uses both {prior_id} and {evidence.evidence_id}",
+                        (
+                            f"identical Evidence content uses both {prior_id} "
+                            f"and {evidence.evidence_id}"
+                        ),
                         path,
                     ))
                 else:
