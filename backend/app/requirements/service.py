@@ -729,6 +729,7 @@ class RequirementService:
                     await self.session.scalars(
                         select(RequirementAnalysis.id).where(
                             RequirementAnalysis.document_version_id == version.id,
+                            RequirementAnalysis.is_current.is_(True),
                             RequirementAnalysis.status == "succeeded",
                         )
                     )
