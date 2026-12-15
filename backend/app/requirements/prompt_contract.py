@@ -3,12 +3,12 @@ from __future__ import annotations
 from fastapi import HTTPException
 
 from app.requirements.prompt_v1 import (
+    PROMPT_VARIABLES_SCHEMA_V1,
     REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
-    SYSTEM_PROMPT_VERSION_V1,
     SYSTEM_PROMPT_V1,
+    SYSTEM_PROMPT_VERSION_V1,
     USER_PROMPT_TEMPLATE_V1,
     USER_PROMPT_VERSION_V1,
-    PROMPT_VARIABLES_SCHEMA_V1,
     prompt_output_schema_v1,
     prompt_version_metadata_v1,
 )
