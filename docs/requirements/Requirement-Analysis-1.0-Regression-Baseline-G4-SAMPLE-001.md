@@ -176,3 +176,23 @@
 - 不把人工基准或人工构造的 JSON 冒充模型回归结果。
 
 后续真实样本回归必须使用本文件指定的原始需求样本和正式 Prompt 1.0，并保留模型原始输出、Schema/Business Validator/Evidence 校验结果及人工差异审查记录。
+
+## 8. G4-SAMPLE-001 离线回归验收记录
+
+- 验收状态：**离线固定模拟回归通过（不代表真实 Provider 回归通过）**
+- 验收代码提交：`9a5b65a14b7411bcac683cdcf34cb0fe7265226f`
+- 验收日期：2026-12-15
+- CI 结果：
+  - Backend CI：Run `49545656343`，success
+  - Staging Compose Validation：Run `49545656395`，success
+  - Shell Script Line Endings：Run `49545656309`，success
+
+本次离线回归使用测试代码内人工构造的 deterministic fixture，不调用 Provider。验收覆盖：
+1. 固定模拟响应通过 Requirement Analysis 1.0 Pydantic Schema、Business Validator 和 Evidence 来源校验。
+2. 八类业务对象的分类基准、三项 Question、关键数量及待确认事项不得被写成确定规则。
+3. 伪造 Evidence excerpt、伪造 source_ref、重复业务对象 ID、Evidence ID 内容冲突、Question 缺少 Evidence、未确认对象未关联 Question 等负向校验。
+
+本记录只冻结 G4-SAMPLE-001 的离线固定模拟回归结果，不改变第 1 至第 7 节的人工预期基准，也不改变 Requirement Analysis 1.0 的任何已冻结规则、Schema 字段或业务流程。
+
+**当前仍未完成真实 Provider 回归。** PromptVersion 尚未注册/激活，Requirement Analysis 1.0 创建与执行仍受 fail-closed gate 阻止；没有创建正式任务，也没有真实 LLM / DeepSeek 调用。后续真实回归必须另行授权并独立记录原始模型输出、校验结果和人工差异审查。
+
