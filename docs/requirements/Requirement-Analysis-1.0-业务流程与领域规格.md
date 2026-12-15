@@ -158,8 +158,9 @@ Warning category 限定为：`insufficient_evidence`、`ambiguous_requirement`�
 统一 Evidence 结构包含 `evidence_id`、`source_type`、`source_ref`、`excerpt`、`reasoning`、`missing_information`、`impact`。source_type 为 `requirement_text`、`project_context`、`analysis_inference`、`missing_evidence`。
 
 - `evidence_id` 在本次响应内全局唯一；每个业务对象的 `evidence` 字段必填并允许空数组。`needs_confirmation` 对象允许没有 Evidence；`confirmed` 对象必须至少包含一条直接支持结论的有效 Evidence。
-- `requirement_text` 与 `project_context` 必须有来源定位和真实摘录；不得虚构来源或版本。
-- `analysis_inference` 的 `source_ref` 四字段 `source_id`、`source_name`、`source_version`、`location` 全部必填，`reasoning` 必填，并指向本次实际提供的资料。不得以模型内部推理或未提供资料伪装来源；没有可追溯来源时使用 `missing_evidence`。
+- `requirement_text`、`project_context` 与 `analysis_inference` 均必须使用统一的四字段 `source_ref`：`source_id`、`source_name`、`source_version`、`location`；四字段均必填，并共同指向本次实际提供的同一来源。来源没有版本信息时使用 `unspecified`，不得虚构来源、版本或定位。
+- `requirement_text` 与 `project_context` 的 `excerpt` 必须来自真实来源；`analysis_inference` 必须以本次实际资料为依据，并通过 `reasoning` 解释推理关系。不得以模型内部推理或未提供资料伪装来源；没有可追溯来源时使用 `missing_evidence`。
+- Evidence 的完整字段、各 `source_type` 条件、复用和确认状态规则，以配套《Requirement Analysis 1.0 Schema 与 Validator 契约》第 5 节为准。
 - `missing_evidence` 的 `source_ref` 必须为 null，`excerpt` 必须为空字符串，`reasoning` 必填，`missing_information` 至少一项，`impact` 必填。
 - `requirement_text` 与 `project_context` 的 `missing_information` 必须为空数组；excerpt 必须能在对应原始来源中定位。
 - 结构校验与来源真实性校验分开。Evidence 格式有效不代表结论真实。
