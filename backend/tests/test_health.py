@@ -148,3 +148,26 @@ async def test_readiness_endpoint_returns_service_unavailable_when_database_fail
 
     assert response.status_code == 503
     assert response.json() == {"status": "error", "database": "unavailable"}
+
+
+@pytest.mark.asyncio
+async def test_requirement_analysis_contract_status_reports_gate_closed() -> None:
+    """验证只读契约状态接口准确报告当前 Gate 状态。"""
+    settings = Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
+    )
+    app = create_app(settings)
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/health/requirement-analysis-contract")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "contract_version": "requirement-analysis-1.0",
+        "enabled": False,
+    }
