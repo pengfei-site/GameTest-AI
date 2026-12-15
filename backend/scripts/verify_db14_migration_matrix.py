@@ -2,7 +2,7 @@
 
 The source database is the fully migrated CI database after the integration
 suite has inserted valid G6 history. Two isolated clones are downgraded to
-0013: one must upgrade through 0020, including the legacy deleted-project
+0013: one must upgrade through 0021, including the legacy deleted-project
 fallback; the other receives a mismatched legacy source reference and must
 fail the DB-14 preflight transactionally.
 """
@@ -237,7 +237,7 @@ async def main() -> None:
             await valid_connection.close()
 
         _run_alembic(valid_database, "upgrade", "head")
-        await _verify_database_state(valid_database, "0020_analysis_contract_version")
+        await _verify_database_state(valid_database, "0021_ra1_question_payload")
         await _verify_legacy_deleted_project_default(valid_database, legacy_project_id)
 
         contract_connection = await asyncpg.connect(
@@ -257,6 +257,19 @@ async def main() -> None:
             assert contract_column["is_nullable"] == "YES"
             assert contract_column["column_default"] is None
             assert contract_column["character_maximum_length"] == 80
+            question_columns = await contract_connection.fetch(
+                """
+                SELECT column_name, is_nullable, data_type
+                  FROM information_schema.columns
+                 WHERE table_schema = 'public'
+                   AND table_name = 'requirement_questions'
+                   AND column_name IN ('contract_payload', 'question_key')
+                """
+            )
+            question_metadata = {row["column_name"]: row for row in question_columns}
+            assert question_metadata["contract_payload"]["is_nullable"] == "YES"
+            assert question_metadata["contract_payload"]["data_type"] == "jsonb"
+            assert question_metadata["question_key"]["data_type"] == "text"
             analysis_count = await contract_connection.fetchval(
                 "SELECT COUNT(*) FROM requirement_analyses"
             )
