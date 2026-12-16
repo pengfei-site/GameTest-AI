@@ -177,7 +177,10 @@ class OpenAICompatibleAdapter:
         if response.status_code == 429:
             raise ProviderRateLimitError()
         if response.status_code >= 500:
-            raise ProviderUnavailableError()
+            raise ProviderUnavailableError(
+                diagnostic_stage="provider_http_server_error",
+                exception_type=f"HTTPStatus{response.status_code}",
+            )
         if response.status_code >= 400:
             raise ProviderExecutionError(
                 "PROVIDER_REQUEST_REJECTED",
