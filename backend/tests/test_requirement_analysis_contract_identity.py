@@ -33,7 +33,6 @@ def test_analysis_request_dtos_require_formal_v1_identity() -> None:
             prompt_version_id=uuid4(),
             analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
             analysis_schema_version="2.0",
-            analysis_contract_version=None,
         )
 
 
