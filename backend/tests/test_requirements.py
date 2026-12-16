@@ -1218,17 +1218,62 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                         }
                     ],
                 }
-                ra1_response = await client.post(
-                    (
-                        f"/api/v1/projects/{project_id}/requirement-documents/"
-                        f"{document_id}/versions/{uploaded_data['id']}/analyses"
-                    ),
+                ra1_analysis_url = (
+                    f"/api/v1/projects/{project_id}/requirement-documents/"
+                    f"{document_id}/versions/{uploaded_data['id']}/analyses"
+                )
+                ra1_request_body = {
+                    "analysis_contract_version": "requirement-analysis-1.0",
+                    "analysis_schema_version": "1.0",
+                    "contract_payload": ra1_payload,
+                }
+
+                # The direct-save API must enforce the same disabled formal
+                # contract gate as asynchronous task creation. The existing
+                # V2 analysis must remain current and no V1 row may be added.
+                blocked_ra1_response = await client.post(
+                    ra1_analysis_url,
                     headers=headers,
-                    json={
-                        "analysis_contract_version": "requirement-analysis-1.0",
-                        "analysis_schema_version": "1.0",
-                        "contract_payload": ra1_payload,
-                    },
+                    json=ra1_request_body,
+                )
+                assert blocked_ra1_response.status_code == 422
+                assert (
+                    "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED"
+                    in blocked_ra1_response.text
+                )
+
+                async with factory() as verify_session:
+                    analyses_after_block = (
+                        await verify_session.execute(
+                            select(RequirementAnalysis.id).where(
+                                RequirementAnalysis.document_version_id == uploaded_data["id"]
+                            )
+                        )
+                    ).scalars().all()
+                    current_after_block = await verify_session.scalar(
+                        select(RequirementAnalysis).where(
+                            RequirementAnalysis.document_version_id == uploaded_data["id"],
+                            RequirementAnalysis.is_current.is_(True),
+                        )
+                    )
+                    assert [str(item) for item in analyses_after_block] == [
+                        v2_api_analysis_id
+                    ]
+                    assert current_after_block is not None
+                    assert str(current_after_block.id) == v2_api_analysis_id
+                    assert current_after_block.analysis_schema_version == "2.0"
+
+                # Explicitly enable the module-level gate only inside this
+                # integration test to retain coverage of the V1 persistence
+                # and clarification-event path after activation.
+                monkeypatch.setattr(
+                    "app.requirements.service.REQUIREMENT_ANALYSIS_CONTRACT_ENABLED",
+                    True,
+                )
+                ra1_response = await client.post(
+                    ra1_analysis_url,
+                    headers=headers,
+                    json=ra1_request_body,
                 )
                 assert ra1_response.status_code == 201, ra1_response.text
                 ra1_analysis_id = ra1_response.json()["data"]["id"]
