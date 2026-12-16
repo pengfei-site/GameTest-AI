@@ -98,7 +98,19 @@ class RequirementAnalysisTaskExecutor:
         try:
             payload = json.loads(completion.content)
         except (json.JSONDecodeError, TypeError):
-            raise ProviderResponseError("AI model response is not valid JSON") from None
+            raise ProviderResponseError(
+                "AI model response is not valid JSON",
+                diagnostic_stage="completion_json_parse_failed",
+                diagnostics={
+                    "finish_reason": completion.finish_reason,
+                    "content_length": completion.diagnostics.get(
+                        "content_length", len(completion.content)
+                    ),
+                    "content_blank": not completion.content.strip(),
+                    "provider_request_id": completion.request_id,
+                    "usage": completion.usage,
+                },
+            ) from None
         if not isinstance(payload, dict):
             raise ProviderResponseError("AI model response must be a JSON object")
         if analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
