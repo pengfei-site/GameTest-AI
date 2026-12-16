@@ -9,7 +9,9 @@ from app.ai_platform.worker import AITaskRuntime
 
 
 @pytest.mark.asyncio
-async def test_provider_diagnostics_are_in_worker_log_message(caplog: pytest.LogCaptureFixture) -> None:
+async def test_provider_diagnostics_are_in_worker_log_message(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """Provider 失败日志应展示安全诊断字段，而不依赖未格式化的 LogRecord extra。"""
     organization_id = uuid4()
     task_id = uuid4()
