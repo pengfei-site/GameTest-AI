@@ -583,3 +583,140 @@ def test_g4_finish_reason_uses_known_values_only(value: object, expected: str | 
 )
 def test_g4_provider_error_code_uses_fixed_allowlist(value: object, expected: str) -> None:
     assert _safe_provider_error_code(value) == expected
+
+
+
+def test_g4_success_path_filters_provider_metadata_in_audit_and_console(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    import scripts.run_requirement_analysis_v1_g4_sample as runner
+
+    organization_id = UUID("87eafd46-cf05-4c55-a369-542419f5d1fd")
+    model_config_id = UUID("054c4838-aaba-4d10-81e2-e770d49e0482")
+    output_file = tmp_path / "success-audit.json"
+
+    model = SimpleNamespace(
+        id=model_config_id,
+        model_code="test-model",
+        parameters={"temperature": 0.1, "response_format": {"type": "json_object"}},
+        capabilities={"json_mode": True},
+    )
+    provider = SimpleNamespace(
+        id=UUID("11111111-1111-1111-1111-111111111111"),
+        display_name="Test Provider",
+        base_url="https://provider.example/v1",
+    )
+    catalog = SimpleNamespace(code="test_catalog", adapter_key="openai_compatible")
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return False
+
+        async def execute(self, statement):
+            return None
+
+        async def rollback(self):
+            return None
+
+    class FakeEngine:
+        async def dispose(self):
+            return None
+
+    completion = SimpleNamespace(
+        content='{"validated": true}',
+        request_id="https://provider.example/?token=SIMULATED_SECRET",
+        finish_reason="provider-state-SIMULATED_SECRET",
+        usage={"prompt_tokens": 12, "completion_tokens": 34},
+        diagnostics={
+            "content_length": 23,
+            "content_blank": False,
+            "reasoning_content_present": True,
+            "reasoning_content_length": 7,
+            "reasoning_tokens": 3,
+            "message_keys": ["role", "content", "api_key"],
+            "provider_error": "SIMULATED_SECRET",
+            "nested": {"secret": "SIMULATED_SECRET"},
+        },
+    )
+
+    class FakeExecutionService:
+        def __init__(self, session, secret_store):
+            pass
+
+        async def complete_snapshot(self, **kwargs):
+            return completion
+
+    monkeypatch.setattr(runner, "get_settings", lambda: object())
+    monkeypatch.setattr(runner, "create_engine", lambda settings: FakeEngine())
+    monkeypatch.setattr(runner, "create_session_factory", lambda engine: FakeSession)
+    monkeypatch.setattr(
+        runner,
+        "_load_model_rows",
+        lambda session, org_id: asyncio.sleep(0, result=[(model, provider, catalog)]),
+    )
+    monkeypatch.setattr(
+        runner,
+        "_load_frozen_sample",
+        lambda path: (
+            b"frozen-docx",
+            "frozen requirement text",
+            {
+                "manifest": {"extraction": {"method": "fixture"}},
+                "context": {"requirement_source": {"content": "frozen requirement text"}},
+                "source_sha256": "source-hash",
+                "extracted_text_sha256": "text-hash",
+            },
+        ),
+    )
+    monkeypatch.setattr(
+        runner,
+        "serialize_requirement_context_v1",
+        lambda context: "serialized frozen context",
+    )
+    monkeypatch.setattr(runner, "create_secret_store", lambda settings: object())
+    monkeypatch.setattr(runner, "AIModelExecutionService", FakeExecutionService)
+    monkeypatch.setattr(
+        runner.RequirementAnalysisTaskExecutor,
+        "_parse_completion",
+        staticmethod(lambda completion, **kwargs: {"validated": True}),
+    )
+
+    args = Namespace(
+        organization_id=organization_id,
+        model_config_id=model_config_id,
+        input_file=tmp_path / "frozen-sample.docx",
+        output_file=output_file,
+        list_models=False,
+        experimental_max_tokens=None,
+        disable_thinking=False,
+        confirm_send=True,
+    )
+
+    assert asyncio.run(runner._run(args)) == 0
+
+    result = json.loads(output_file.read_text(encoding="utf-8"))
+    audit = result["audit"]
+    assert audit["provider_request_id"] is None
+    assert audit["finish_reason"] is None
+    assert audit["provider_diagnostics"] == {
+        "content_length": 23,
+        "reasoning_content_length": 7,
+        "reasoning_tokens": 3,
+        "content_blank": False,
+        "reasoning_content_present": True,
+        "message_keys": ["content", "role"],
+    }
+    assert result["provider_response_raw"] == completion.content
+    assert result["validated_result"] == {"validated": True}
+
+    console = json.loads(capsys.readouterr().out)
+    assert console["provider_request_id"] is None
+    assert console["finish_reason"] is None
+    assert console["provider_diagnostics"] == audit["provider_diagnostics"]
+    assert "SIMULATED_SECRET" not in json.dumps(audit)
+    assert "SIMULATED_SECRET" not in json.dumps(console)
