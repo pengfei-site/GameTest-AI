@@ -731,11 +731,14 @@ def test_g4_success_path_filters_provider_metadata_in_audit_and_console(
         },
     )
 
+    captured_execution_snapshot: dict[str, object] = {}
+
     class FakeExecutionService:
         def __init__(self, session, secret_store):
             pass
 
         async def complete_snapshot(self, **kwargs):
+            captured_execution_snapshot.update(kwargs["execution_snapshot"])
             return completion
 
     monkeypatch.setattr(runner, "get_settings", lambda: object())
@@ -780,14 +783,22 @@ def test_g4_success_path_filters_provider_metadata_in_audit_and_console(
         output_file=output_file,
         list_models=False,
         experimental_max_tokens=None,
-        disable_thinking=False,
+        disable_thinking=True,
         confirm_send=True,
     )
 
     assert asyncio.run(runner._run(args)) == 0
 
+    assert captured_execution_snapshot["model_parameters"]["thinking"] == {
+        "type": "disabled"
+    }
+
     result = json.loads(output_file.read_text(encoding="utf-8"))
     audit = result["audit"]
+    assert audit["model_parameters"] == {
+        "temperature": 0.1,
+        "thinking": {"type": "disabled"},
+    }
     assert audit["provider_request_id"] is None
     assert audit["finish_reason"] is None
     assert audit["usage"] == {
