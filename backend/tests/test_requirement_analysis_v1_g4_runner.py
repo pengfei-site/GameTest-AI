@@ -5,8 +5,8 @@ import sys
 import pytest
 
 from scripts.run_requirement_analysis_v1_g4_sample import (
-    _arguments,
     _apply_g4_experimental_overrides,
+    _arguments,
     _safe_model_parameters,
 )
 
@@ -56,7 +56,6 @@ def test_g4_audit_records_effective_parameters_without_unrelated_values() -> Non
         "temperature": 0.1,
         "thinking": {"type": "disabled"},
     }
-
 
 
 def test_g4_real_provider_run_requires_explicit_send_confirmation(
