@@ -663,6 +663,7 @@ class RequirementService:
                             RequirementAnalysis.document_version_id == version.id,
                             RequirementAnalysis.is_current.is_(True),
                             RequirementAnalysis.status == "succeeded",
+                            RequirementAnalysis.analysis_schema_version == "1.0",
                         )
                     )
                 ).all()
@@ -973,6 +974,14 @@ class RequirementService:
                 detail={
                     "code": "ANALYSIS_NOT_READY",
                     "message": "Analysis is not ready for clarification",
+                },
+            )
+        if analysis.analysis_schema_version != "1.0":
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "HISTORICAL_ANALYSIS_READ_ONLY",
+                    "message": "Historical analysis records are read-only.",
                 },
             )
         question_result = await self.session.execute(
