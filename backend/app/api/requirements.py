@@ -60,25 +60,9 @@ class QuestionInput(BaseModel):
 
 class AnalysisCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    analysis_contract_version: str | None = Field(default=None, min_length=1, max_length=80)
-    analysis_schema_version: str = Field(default="1.0", min_length=1, max_length=40)
-    analysis_result: dict[str, object] | None = None
-    questions: list[QuestionInput] = Field(default_factory=list)
-    contract_payload: RequirementAnalysisV1Payload | None = None
-
-    @model_validator(mode="after")
-    def validate_contract_payload_pairing(self) -> "AnalysisCreateRequest":
-        formal_v1 = self.analysis_contract_version == "requirement-analysis-1.0"
-        if formal_v1:
-            if self.analysis_schema_version != "1.0" or self.contract_payload is None:
-                raise ValueError("Formal Requirement Analysis 1.0 requires its complete payload")
-            if self.analysis_result is not None or self.questions:
-                raise ValueError("Formal Requirement Analysis 1.0 must not mix legacy fields")
-        elif self.contract_payload is not None:
-            raise ValueError("contract_payload is only valid for formal Requirement Analysis 1.0")
-        elif self.analysis_result is None:
-            raise ValueError("analysis_result is required for legacy analysis requests")
-        return self
+    analysis_contract_version: Literal["requirement-analysis-1.0"]
+    analysis_schema_version: Literal["1.0"] = "1.0"
+    contract_payload: RequirementAnalysisV1Payload
 
 
 class ProjectContextSourceInput(BaseModel):
@@ -94,8 +78,8 @@ class AnalysisTaskCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     model_config_id: UUID
     prompt_version_id: UUID
-    analysis_contract_version: str | None = Field(default=None, min_length=1, max_length=80)
-    analysis_schema_version: str = Field(default="1.0", min_length=1, max_length=40)
+    analysis_contract_version: Literal["requirement-analysis-1.0"]
+    analysis_schema_version: Literal["1.0"] = "1.0"
     project_context_sources: list[ProjectContextSourceInput] = Field(
         default_factory=list, max_length=100
     )
@@ -105,10 +89,6 @@ class AnalysisTaskCreateRequest(BaseModel):
         source_ids = [item.source_id for item in self.project_context_sources]
         if len(source_ids) != len(set(source_ids)):
             raise ValueError("Project context source IDs must be unique")
-        if self.analysis_contract_version != "requirement-analysis-1.0" and source_ids:
-            raise ValueError(
-                "Project context sources are only supported by formal Requirement Analysis 1.0"
-            )
         return self
 
 
@@ -394,8 +374,8 @@ async def create_analysis(
         document_id,
         version_id,
         principal.user.id,
-        analysis_result=payload.analysis_result or {},
-        questions=[q.model_dump(exclude_none=True) for q in payload.questions],
+        analysis_result={},
+        questions=[],
         analysis_contract_version=payload.analysis_contract_version,
         analysis_schema_version=payload.analysis_schema_version,
         contract_payload=(
