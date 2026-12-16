@@ -11,16 +11,15 @@ from uuid import UUID
 
 import pytest
 
+from app.ai_platform.provider_adapters import ProviderExecutionError
 from scripts.run_requirement_analysis_v1_g4_sample import (
     _apply_g4_experimental_overrides,
     _arguments,
     _prompt_sha256,
+    _run,
     _safe_model_parameters,
     _safe_response_format,
-    _run,
 )
-from app.ai_platform.provider_adapters import ProviderExecutionError
-
 
 
 def test_g4_experimental_overrides_are_opt_in_and_preserve_model_defaults() -> None:
