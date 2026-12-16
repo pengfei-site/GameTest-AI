@@ -5,6 +5,7 @@ import pytest
 
 from app.ai_platform.provider_adapters import (
     OpenAICompatibleAdapter,
+    ProviderAdapterRegistry,
     ProviderAuthenticationError,
     ProviderCompletionRequest,
     ProviderExecutionError,
@@ -33,7 +34,8 @@ def _request() -> ProviderCompletionRequest:
 def test_openai_compatible_adapter_accepts_independent_http_timeouts() -> None:
     """验证 HTTPX 的连接、读取、写入及连接池超时分别传入适配器。"""
     timeout = httpx.Timeout(connect=5, read=120, write=30, pool=8)
-    adapter = OpenAICompatibleAdapter(timeout=timeout)
+    adapter = ProviderAdapterRegistry(timeout=timeout).get("openai_compatible")
+    assert isinstance(adapter, OpenAICompatibleAdapter)
 
     assert adapter.timeout.connect == 5
     assert adapter.timeout.read == 120
