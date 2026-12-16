@@ -216,6 +216,14 @@ def _write_result(output_file: Path, result: dict[str, object]) -> None:
 
 
 async def _run(args: argparse.Namespace) -> int:
+    # Keep the send confirmation inside the execution boundary as well as in
+    # argparse: callers may construct Namespace directly and bypass the CLI.
+    if not args.list_models and not args.confirm_send:
+        raise ValueError(
+            "A real Provider call sends the frozen requirement sample externally; "
+            "pass --confirm-send"
+        )
+
     settings = get_settings()
     engine = create_engine(settings)
     session_factory = create_session_factory(engine)
