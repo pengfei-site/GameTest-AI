@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -54,7 +55,15 @@ class ProviderUnavailableError(ProviderExecutionError):
         *,
         diagnostic_stage: str,
         exception_type: str,
+        diagnostics: dict[str, object] | None = None,
     ) -> None:
+        safe_diagnostics = dict(diagnostics or {})
+        safe_diagnostics.update(
+            {
+                "diagnostic_stage": diagnostic_stage,
+                "exception_type": exception_type,
+            }
+        )
         super().__init__(
             "PROVIDER_UNAVAILABLE",
             (
@@ -62,10 +71,7 @@ class ProviderUnavailableError(ProviderExecutionError):
                 f"(diagnostic_stage={diagnostic_stage}, exception_type={exception_type})"
             ),
             retryable=True,
-            diagnostics={
-                "diagnostic_stage": diagnostic_stage,
-                "exception_type": exception_type,
-            },
+            diagnostics=safe_diagnostics,
         )
 
 
@@ -144,52 +150,126 @@ class OpenAICompatibleAdapter:
         payload["model"] = request.model_code
         payload["messages"] = request.messages
         url = f"{request.base_url.rstrip('/')}/chat/completions"
+
+        started_at = time.perf_counter()
+        response_headers_received = False
+        response_status_code: int | None = None
+        response_content_length: int | None = None
+        provider_request_id: str | None = None
+        response_body_bytes_received = 0
+        first_response_byte_ms: float | None = None
+        last_response_chunk_ms: float | None = None
+        response_body = b""
+
+        def response_diagnostics() -> dict[str, object]:
+            return {
+                "request_elapsed_ms": round((time.perf_counter() - started_at) * 1000, 2),
+                "response_headers_received": response_headers_received,
+                "response_status_code": response_status_code,
+                "response_content_length": response_content_length,
+                "response_body_bytes_received": response_body_bytes_received,
+                "first_response_byte_ms": first_response_byte_ms,
+                "last_response_chunk_ms": last_response_chunk_ms,
+                "provider_request_id": provider_request_id,
+            }
+
         try:
             async with httpx.AsyncClient(
                 timeout=self.timeout,
                 transport=self.transport,
             ) as client:
-                response = await client.post(
+                async with client.stream(
+                    "POST",
                     url,
                     headers={
                         "Authorization": f"Bearer {request.api_key}",
                         "Content-Type": "application/json",
                     },
                     json=payload,
-                )
+                ) as response:
+                    response_headers_received = True
+                    response_status_code = response.status_code
+                    raw_content_length = response.headers.get("content-length")
+                    if raw_content_length and raw_content_length.isdigit():
+                        response_content_length = int(raw_content_length)
+                    for header_name in (
+                        "x-request-id",
+                        "x-deepseek-request-id",
+                        "request-id",
+                    ):
+                        header_value = response.headers.get(header_name)
+                        if (
+                            header_value
+                            and len(header_value) <= 200
+                            and all(
+                                character.isalnum() or character in "._:-"
+                                for character in header_value
+                            )
+                        ):
+                            provider_request_id = header_value
+                            break
+
+                    if response.status_code in {401, 403}:
+                        raise ProviderAuthenticationError()
+                    if response.status_code == 429:
+                        raise ProviderRateLimitError()
+                    if response.status_code >= 500:
+                        raise ProviderUnavailableError(
+                            diagnostic_stage="provider_http_server_error",
+                            exception_type=f"HTTPStatus{response.status_code}",
+                            diagnostics=response_diagnostics(),
+                        )
+                    if response.status_code >= 400:
+                        raise ProviderExecutionError(
+                            "PROVIDER_REQUEST_REJECTED",
+                            "AI provider rejected the completion request",
+                            retryable=False,
+                            diagnostics=response_diagnostics(),
+                        )
+
+                    chunks: list[bytes] = []
+                    async for chunk in response.aiter_bytes():
+                        if not chunk:
+                            continue
+                        now_ms = round((time.perf_counter() - started_at) * 1000, 2)
+                        if first_response_byte_ms is None:
+                            first_response_byte_ms = now_ms
+                        last_response_chunk_ms = now_ms
+                        response_body_bytes_received += len(chunk)
+                        chunks.append(chunk)
+                    response_body = b"".join(chunks)
         except httpx.TimeoutException as exc:
+            if not response_headers_received:
+                diagnostic_stage = "provider_http_response_headers_timeout"
+            elif response_body_bytes_received == 0:
+                diagnostic_stage = "provider_http_response_body_timeout_no_bytes"
+            else:
+                diagnostic_stage = "provider_http_response_body_timeout_partial"
             raise ProviderUnavailableError(
-                diagnostic_stage="provider_http_timeout",
+                diagnostic_stage=diagnostic_stage,
                 exception_type=type(exc).__name__,
+                diagnostics=response_diagnostics(),
             ) from None
         except httpx.NetworkError as exc:
+            diagnostic_stage = (
+                "provider_http_response_headers_network_error"
+                if not response_headers_received
+                else "provider_http_response_body_network_error"
+            )
             raise ProviderUnavailableError(
-                diagnostic_stage="provider_http_network_error",
+                diagnostic_stage=diagnostic_stage,
                 exception_type=type(exc).__name__,
+                diagnostics=response_diagnostics(),
             ) from None
         except httpx.HTTPError as exc:
             raise ProviderUnavailableError(
                 diagnostic_stage="provider_http_transport_error",
                 exception_type=type(exc).__name__,
+                diagnostics=response_diagnostics(),
             ) from None
 
-        if response.status_code in {401, 403}:
-            raise ProviderAuthenticationError()
-        if response.status_code == 429:
-            raise ProviderRateLimitError()
-        if response.status_code >= 500:
-            raise ProviderUnavailableError(
-                diagnostic_stage="provider_http_server_error",
-                exception_type=f"HTTPStatus{response.status_code}",
-            )
-        if response.status_code >= 400:
-            raise ProviderExecutionError(
-                "PROVIDER_REQUEST_REJECTED",
-                "AI provider rejected the completion request",
-                retryable=False,
-            )
         try:
-            body = response.json()
+            body = json.loads(response_body)
             choices = body["choices"]
             message = choices[0]["message"]
             content = message["content"]
@@ -207,7 +287,8 @@ class OpenAICompatibleAdapter:
             reasoning_content = message.get("reasoning_content")
             completion_details = usage_payload.get("completion_tokens_details") or {}
             reasoning_tokens = completion_details.get("reasoning_tokens")
-            diagnostics: dict[str, object] = {
+            diagnostics = {
+                **response_diagnostics(),
                 "content_length": len(content),
                 "content_blank": not content.strip(),
                 "reasoning_content_present": isinstance(reasoning_content, str),
@@ -222,7 +303,11 @@ class OpenAICompatibleAdapter:
             return ProviderCompletion(
                 content=content,
                 usage=usage,
-                request_id=request_id if isinstance(request_id, str) else None,
+                request_id=(
+                    request_id
+                    if isinstance(request_id, str)
+                    else provider_request_id
+                ),
                 finish_reason=finish_reason if isinstance(finish_reason, str) else None,
                 diagnostics=diagnostics,
             )
@@ -230,6 +315,10 @@ class OpenAICompatibleAdapter:
             raise ProviderResponseError(
                 "AI provider response envelope is invalid",
                 diagnostic_stage="provider_response_envelope_invalid",
+                diagnostics={
+                    **response_diagnostics(),
+                    "response_body_complete": True,
+                },
             ) from None
 
 
