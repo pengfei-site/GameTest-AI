@@ -234,13 +234,20 @@ def test_direct_analysis_dto_rejects_missing_payload_and_v2_identity() -> None:
 
 
 @pytest.mark.asyncio
-async def test_historical_v2_analysis_is_read_only() -> None:
+@pytest.mark.parametrize(
+    ("contract_version", "schema_version"),
+    [(None, "2.0"), (None, "1.0")],
+)
+async def test_historical_non_ra1_analysis_is_read_only(
+    contract_version: str | None, schema_version: str
+) -> None:
     project_result = Mock()
     project_result.scalar_one_or_none.return_value = object()
     analysis_result = Mock()
     analysis_result.scalar_one_or_none.return_value = SimpleNamespace(
         status="succeeded",
-        analysis_schema_version="2.0",
+        analysis_contract_version=contract_version,
+        analysis_schema_version=schema_version,
     )
     session = SimpleNamespace(
         execute=AsyncMock(side_effect=[project_result, analysis_result]),
