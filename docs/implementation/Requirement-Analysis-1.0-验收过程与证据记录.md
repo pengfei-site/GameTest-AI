@@ -48,7 +48,7 @@
 | Backend CI | 通过（用户确认） | [GitHub Actions run 49791451580](https://github.com/pengfei-site/GameTest-AI/actions/runs/49791451580)；对应 HEAD `69e120ee12a12c5b4a990dd62443c392b88c802e` |
 | 本地分支、工作区与 HEAD 同步核对 | 待验收 | 尚未取得本轮用户终端输出 |
 | 本地服务、数据库、Worker 健康检查 | 待验收 | 不推断 Docker 容器当前运行状态 |
-| 正式上传 API 与 DocumentVersion | 上传与解析通过；文件名编码待核实 | Document `ecc5a910-69b2-4542-bccb-e4f0f20487d1`；Version `9c3df26c-2729-4316-85cb-68bb7338b639`；version 1；parse_status `succeeded`；python-docx 1.2.0；1,059 字符、91 段落、1 个表格；SHA-256 `40855aa280fa049e51fadfd90afdccf187e520fe122126b3b8efd8a79adcd337`。API 返回的 original_filename 出现乱码，待只读核验 |
+| 正式上传 API 与 DocumentVersion | 通过 | Document `ecc5a910-69b2-4542-bccb-e4f0f20487d1`；Version `9c3df26c-2729-4316-85cb-68bb7338b639`；version 1；parse_status `succeeded`；python-docx 1.2.0；1,059 字符、91 段落、1 个表格；SHA-256 `40855aa280fa049e51fadfd90afdccf187e520fe122126b3b8efd8a79adcd337`。通过 curl 保存原始 JSON 并显式 UTF-8 解码的 GET 核验，文件名及正文中文正常；此前乱码是 PowerShell 5.1 自动响应解码显示问题 |
 | 正式分析任务创建与 RA1 身份快照 | 待验收 | 尚无本轮任务 ID / 快照证据 |
 | Worker + Provider + ResultWriter 正式链路 | 待验收 | 尚无本轮真实执行证据 |
 | 数据库结果持久化与关联核验 | 待验收 | 尚无本轮 SQL / API 读取证据 |
@@ -85,6 +85,16 @@
 - 异常：API 响应的 `original_filename` 显示为乱码（`娓告垙鍔熻兘绛栧垝妗堬細姣忔棩绛惧埌绯荤粺.docx`）。解析成功不等于原始文件名编码正确；需通过只读 GET / DB 记录核实并定位编码发生层，不要重传或创建重复文档。
 - 结论：文档创建、文件上传及 DOCX 解析成功；文件名编码问题待核实。该步骤不包含分析任务创建，也没有本轮 Provider 请求证据。
 - 下一步：只读核验 document/version API 返回及持久化文件名；确认后再单独请求用户授权创建 RA1 分析任务。
+
+
+### 2026-12-16 — DocumentVersion 原始 UTF-8 响应核验
+
+- 对象：document `ecc5a910-69b2-4542-bccb-e4f0f20487d1`；version `9c3df26c-2729-4316-85cb-68bb7338b639`。
+- 方法：使用 `curl.exe` 保存 GET 原始 JSON 响应，再通过 .NET `UTF8.GetString` 显式解码；只读操作。
+- 结果：`original_filename` 正确显示为“游戏功能策划案：每日签到系统.docx”；`extracted_text` 中文正文正常显示。
+- SHA-256 与上传响应一致：`40855aa280fa049e51fadfd90afdccf187e520fe122126b3b8efd8a79adcd337`。
+- 结论：文件名及提取正文未损坏；此前 `Invoke-RestMethod` 输出乱码属于 PowerShell 5.1 响应字符集解码/显示问题。关闭文件名编码异常，不重传、不创建新版本。
+- 正式文档创建、DOCX 上传、版本持久化及解析验收通过。尚未创建分析任务，尚无本轮真实 Provider 调用。
 
 ## 4. 后续逐次执行日志模板
 
