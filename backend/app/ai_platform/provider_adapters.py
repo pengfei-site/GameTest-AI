@@ -324,11 +324,7 @@ class OpenAICompatibleAdapter:
             return ProviderCompletion(
                 content=content,
                 usage=usage,
-                request_id=(
-                    request_id
-                    if isinstance(request_id, str)
-                    else provider_request_id
-                ),
+                request_id=(request_id if isinstance(request_id, str) else provider_request_id),
                 finish_reason=finish_reason if isinstance(finish_reason, str) else None,
                 diagnostics=diagnostics,
             )
