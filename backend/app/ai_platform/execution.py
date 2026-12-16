@@ -124,7 +124,9 @@ class RequirementAnalysisTaskExecutor:
                 "provider_request_id": completion.request_id,
                 "finish_reason": completion.finish_reason,
             }
-        raise ProviderResponseError("Only the formal Requirement Analysis 1.0 contract is executable")
+        raise ProviderResponseError(
+            "Only the formal Requirement Analysis 1.0 contract is executable"
+        )
 
     async def execute(
         self,
@@ -349,9 +351,7 @@ class RequirementAnalysisResultWriter:
             )
         )
         source_ref = (
-            requirement_source.get("source_ref")
-            if isinstance(requirement_source, dict)
-            else None
+            requirement_source.get("source_ref") if isinstance(requirement_source, dict) else None
         )
         requirement_text = snapshot.get("requirement_text")
         if (
@@ -374,7 +374,10 @@ class RequirementAnalysisResultWriter:
             raise RuntimeError(
                 "Requirement Analysis 1.0 requirement source does not match its snapshot"
             )
-        if result is not None and result.get("analysis_contract_version") != analysis.analysis_contract_version:
+        if (
+            result is not None
+            and result.get("analysis_contract_version") != analysis.analysis_contract_version
+        ):
             raise RuntimeError("Requirement analysis result contract identity is invalid")
         now = datetime.now(UTC)
         if outcome == "succeeded":
@@ -406,9 +409,7 @@ class RequirementAnalysisResultWriter:
                     f"Requirement Analysis 1.0 result failed validation: {exc}"
                 ) from exc
             analysis_result = validated_v1.analysis_result.model_dump(mode="json")
-            questions = [
-                question.model_dump(mode="json") for question in validated_v1.questions
-            ]
+            questions = [question.model_dump(mode="json") for question in validated_v1.questions]
             seen_keys: set[str] = set()
             normalized: list[dict[str, object]] = []
             for index, question in enumerate(questions, start=1):

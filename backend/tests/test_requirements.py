@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import json
 import shutil
@@ -10,9 +9,6 @@ from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select, text
 
-from app.ai_platform.execution import (
-    RequirementAnalysisResultWriter,
-)
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,

@@ -339,9 +339,7 @@ class RequirementService:
             analysis_contract_version=analysis_contract_version,
             analysis_schema_version=analysis_schema_version,
             analysis_result=analysis_result,
-            analysis_sha256=_canonical_sha256(
-                validated_contract_payload.model_dump(mode="json")
-            ),
+            analysis_sha256=_canonical_sha256(validated_contract_payload.model_dump(mode="json")),
             source_content_sha256=version.content_sha256,
             created_by=actor_user_id,
             finished_at=datetime.now(UTC),
