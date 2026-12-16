@@ -129,7 +129,16 @@ def test_ra1_executor_exposes_safe_diagnostics_for_invalid_json() -> None:
         usage={"prompt_tokens": 100, "completion_tokens": 200},
         request_id="request-invalid-json",
         finish_reason="length",
-        diagnostics={"content_length": 20, "content_blank": False},
+        diagnostics={
+            "content_length": 20,
+            "content_blank": False,
+            "response_headers_received": True,
+            "response_status_code": 200,
+            "response_body_bytes_received": 1024,
+            "first_response_byte_ms": 1.25,
+            "last_response_chunk_ms": 25.5,
+            "provider_request_id": "header-request-id",
+        },
     )
 
     with pytest.raises(ProviderResponseError) as exc_info:
@@ -145,6 +154,11 @@ def test_ra1_executor_exposes_safe_diagnostics_for_invalid_json() -> None:
         "finish_reason": "length",
         "content_length": 20,
         "content_blank": False,
+        "response_headers_received": True,
+        "response_status_code": 200,
+        "response_body_bytes_received": 1024,
+        "first_response_byte_ms": 1.25,
+        "last_response_chunk_ms": 25.5,
         "provider_request_id": "request-invalid-json",
         "usage": {"prompt_tokens": 100, "completion_tokens": 200},
         "diagnostic_stage": "completion_json_parse_failed",
