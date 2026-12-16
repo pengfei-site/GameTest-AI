@@ -16,9 +16,9 @@ def validate_requirement_analysis_identity(
     activation approval. Historical records are read without re-validating
     their stored contract identity.
     """
-    if analysis_schema_version == "1.0" and analysis_contract_version in (
-        None,
-        REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
+    if (
+        analysis_schema_version == "1.0"
+        and analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION
     ):
         return
 
@@ -29,7 +29,7 @@ def ensure_requirement_analysis_contract_enabled(
     analysis_contract_version: str | None,
 ) -> None:
     """Keep the formal contract gated until sample validation and user approval."""
-    if analysis_contract_version not in (None, REQUIREMENT_ANALYSIS_CONTRACT_VERSION):
+    if analysis_contract_version != REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
         raise ValueError("Only Requirement Analysis 1.0 can be executed")
     if (
         analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION
