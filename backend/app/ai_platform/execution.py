@@ -250,6 +250,15 @@ class RequirementAnalysisTaskExecutor:
                 requirement_text,
                 variables={"requirement_context": requirement_context},
             )
+        else:
+            # Schema-only 1.0 records are retained for internal compatibility;
+            # no V2 identity or prompt path is supported.
+            system_prompt = (
+                "You are a senior software requirements analyst. Return only a JSON object "
+                "with analysis_result (object) and questions (array). Each question must "
+                "include question_text and may include question_key and source_text."
+            )
+            rendered_prompt = self._render_prompt(prompt_text, requirement_text)
         messages: list[dict[str, object]] = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": rendered_prompt},
