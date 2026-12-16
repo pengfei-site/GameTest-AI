@@ -119,9 +119,10 @@ class OpenAICompatibleAdapter:
         self,
         *,
         timeout_seconds: float = 60.0,
+        timeout: httpx.Timeout | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self.timeout_seconds = timeout_seconds
+        self.timeout = timeout or httpx.Timeout(timeout_seconds)
         self.transport = transport
 
     async def complete(self, request: ProviderCompletionRequest) -> ProviderCompletion:
@@ -145,7 +146,7 @@ class OpenAICompatibleAdapter:
         url = f"{request.base_url.rstrip('/')}/chat/completions"
         try:
             async with httpx.AsyncClient(
-                timeout=httpx.Timeout(self.timeout_seconds),
+                timeout=self.timeout,
                 transport=self.transport,
             ) as client:
                 response = await client.post(
@@ -233,10 +234,15 @@ class OpenAICompatibleAdapter:
 
 
 class ProviderAdapterRegistry:
-    def __init__(self, adapters: dict[str, ProviderAdapter] | None = None) -> None:
+    def __init__(
+        self,
+        adapters: dict[str, ProviderAdapter] | None = None,
+        *,
+        timeout: httpx.Timeout | None = None,
+    ) -> None:
         self._adapters = dict(adapters or {})
         if "openai_compatible" not in self._adapters:
-            self._adapters["openai_compatible"] = OpenAICompatibleAdapter()
+            self._adapters["openai_compatible"] = OpenAICompatibleAdapter(timeout=timeout)
 
     def get(self, adapter_key: str) -> ProviderAdapter:
         adapter = self._adapters.get(adapter_key)
