@@ -17,11 +17,11 @@ from scripts.run_requirement_analysis_v1_g4_sample import (
     _arguments,
     _prompt_sha256,
     _run,
+    _safe_finish_reason,
     _safe_model_parameters,
     _safe_provider_diagnostics,
     _safe_provider_error_code,
     _safe_provider_request_id,
-    _safe_finish_reason,
     _safe_response_format,
     _safe_validation_error,
     _write_result,
@@ -486,7 +486,6 @@ def test_g4_result_writer_cleans_temporary_file_when_publish_fails(
 
     assert not output_file.exists()
     assert list(tmp_path.iterdir()) == []
-
 
 
 def test_g4_provider_metadata_is_bounded_and_allowlisted() -> None:
