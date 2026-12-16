@@ -158,6 +158,7 @@ class OpenAICompatibleAdapter:
         response_content_length: int | None = None
         provider_request_id: str | None = None
         response_body_bytes_received = 0
+        response_body_complete = False
         first_response_byte_ms: float | None = None
         last_response_chunk_ms: float | None = None
         response_body = b""
@@ -171,6 +172,7 @@ class OpenAICompatibleAdapter:
                 "response_status_code": response_status_code,
                 "response_content_length": response_content_length,
                 "response_body_bytes_received": response_body_bytes_received,
+                "response_body_complete": response_body_complete,
                 "first_response_byte_ms": first_response_byte_ms,
                 "last_response_chunk_ms": last_response_chunk_ms,
                 "response_body_idle_ms": (
@@ -248,6 +250,7 @@ class OpenAICompatibleAdapter:
                         last_response_chunk_ms = now_ms
                         response_body_bytes_received += len(chunk)
                         chunks.append(chunk)
+                    response_body_complete = True
                     response_body = b"".join(chunks)
         except httpx.TimeoutException as exc:
             if not response_headers_received:
