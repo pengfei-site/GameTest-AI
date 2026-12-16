@@ -520,6 +520,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     revision_no=1,
                     is_current=True,
                     status="succeeded",
+                    analysis_contract_version="requirement-analysis-1.0",
                     analysis_schema_version="1.0",
                     analysis_result={
                         "summary": "Refund submission",
