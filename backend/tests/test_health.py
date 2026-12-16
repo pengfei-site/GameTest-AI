@@ -151,7 +151,7 @@ async def test_readiness_endpoint_returns_service_unavailable_when_database_fail
 
 
 @pytest.mark.asyncio
-async def test_requirement_analysis_contract_status_reports_gate_closed() -> None:
+async def test_requirement_analysis_contract_status_reports_gate_enabled() -> None:
     """验证只读契约状态接口准确报告当前 Gate 状态。"""
     settings = Settings(
         app_env="test",
@@ -169,5 +169,5 @@ async def test_requirement_analysis_contract_status_reports_gate_closed() -> Non
     assert response.status_code == 200
     assert response.json() == {
         "contract_version": "requirement-analysis-1.0",
-        "enabled": False,
+        "enabled": True,
     }
