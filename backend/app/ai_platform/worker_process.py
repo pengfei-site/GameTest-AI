@@ -62,15 +62,11 @@ async def run_worker_process() -> None:
             pool=settings.ai_provider_pool_timeout_seconds,
         )
         provider_registry = ProviderAdapterRegistry(timeout=provider_timeout)
-        executor = RequirementAnalysisTaskExecutor(
-            session_factory, secret_store, provider_registry
-        )
+        executor = RequirementAnalysisTaskExecutor(session_factory, secret_store, provider_registry)
         test_point_executor = TestPointTaskExecutor(
             session_factory, secret_store, provider_registry
         )
-        test_case_executor = TestCaseTaskExecutor(
-            session_factory, secret_store, provider_registry
-        )
+        test_case_executor = TestCaseTaskExecutor(session_factory, secret_store, provider_registry)
         targeted_task_id = os.getenv("AI_WORKER_TASK_ID")
         task_id_filter = UUID(targeted_task_id) if targeted_task_id else None
         runtime = AITaskRuntime(
