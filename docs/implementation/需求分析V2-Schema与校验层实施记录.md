@@ -1,5 +1,7 @@
 # 需求分析 V2 Schema 与运行链路实施记录
 
+> **已退役（2026-12-16）**：本文仅保留为历史实施记录，不代表当前支持状态。Requirement Analysis Schema 2.0 的新建、执行、Prompt 与 Validator 业务支持已废除；当前唯一正式标准为 Requirement Analysis 1.0。历史 V2 数据只读保留。详见 [V2 退役决策](../requirements/Requirement-Analysis-V2-Retirement.md)。
+
 - 当前状态：G1 静态审查、G2 真实 PostgreSQL 迁移验收、G3 合同与业务链路集成验收均已通过；V2 仍为候选版本，未启用
 - 工作分支：`feature/requirement-analysis-v2-contract`
 - 基线分支：`refactor/v2.0.0-architecture`
