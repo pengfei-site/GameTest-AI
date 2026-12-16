@@ -4,7 +4,9 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
 import sys
+import tempfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -224,10 +226,34 @@ def _safe_response_format(
 
 def _write_result(output_file: Path, result: dict[str, object]) -> None:
     output_file.parent.mkdir(parents=True, exist_ok=True)
-    output_file.write_text(
-        json.dumps(result, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    serialized = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            dir=output_file.parent,
+            prefix=f".{output_file.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+            temporary_file.write(serialized)
+            temporary_file.flush()
+            os.fsync(temporary_file.fileno())
+
+        # A same-directory hard link publishes the complete file atomically
+        # and fails if the destination already exists (no overwrite race).
+        try:
+            os.link(temporary_path, output_file)
+        except FileExistsError:
+            raise FileExistsError(
+                "Output file already exists; choose a new path to preserve prior evidence."
+            ) from None
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 async def _run(args: argparse.Namespace) -> int:
@@ -472,7 +498,7 @@ async def _run(args: argparse.Namespace) -> int:
                     analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
                     requirement_context=requirement_context,
                 )
-            except ProviderExecutionError:
+            except ProviderExecutionError as exc:
                 validation_status = "failed"
                 validation_error = _safe_validation_error(exc)
 
