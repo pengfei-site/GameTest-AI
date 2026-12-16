@@ -33,6 +33,7 @@ def test_analysis_request_dtos_require_formal_v1_identity() -> None:
             prompt_version_id=uuid4(),
             analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
             analysis_schema_version="2.0",
+            analysis_contract_version=None,
         )
 
 
@@ -71,7 +72,8 @@ def test_task_request_accepts_explicit_project_context_only_for_formal_v1() -> N
 
 
 def test_contract_schema_identity_matrix_is_explicit() -> None:
-    validate_requirement_analysis_identity(None, "1.0")
+    with pytest.raises(ValueError, match="Only the formal Requirement Analysis 1.0"):
+        validate_requirement_analysis_identity(None, "1.0")
     validate_requirement_analysis_identity(REQUIREMENT_ANALYSIS_CONTRACT_VERSION, "1.0")
 
     with pytest.raises(ValueError, match="Only the formal Requirement Analysis 1.0"):
@@ -113,6 +115,7 @@ async def test_v2_analysis_creation_is_rejected_before_database_access() -> None
             prompt_version_id=uuid4(),
             idempotency_key="v2-analysis-rejected",
             analysis_schema_version="2.0",
+            analysis_contract_version=None,
         )
     assert task_error.value.status_code == 422
     assert task_error.value.detail["code"] == "REQUIREMENT_ANALYSIS_CONTRACT_SCHEMA_UNSUPPORTED"
