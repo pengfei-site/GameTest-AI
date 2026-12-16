@@ -101,6 +101,15 @@ def _ra1_context(
 
 
 
+def _completion(payload: dict[str, object]) -> ProviderCompletion:
+    return ProviderCompletion(
+        content=json.dumps(payload, ensure_ascii=False),
+        usage={"total_tokens": 10},
+        request_id="request-ra1-test",
+        finish_reason="stop",
+    )
+
+
 def test_ra1_executor_parses_and_preserves_the_complete_contract() -> None:
     result = RequirementAnalysisTaskExecutor._parse_completion(
         _completion(_ra1_payload()),
