@@ -100,6 +100,7 @@ async def test_v2_analysis_creation_is_rejected_before_database_access() -> None
             analysis_result={},
             questions=[],
             analysis_schema_version="2.0",
+            analysis_contract_version=None,
         )
     assert direct_error.value.status_code == 422
     assert direct_error.value.detail["code"] == "REQUIREMENT_ANALYSIS_CONTRACT_SCHEMA_UNSUPPORTED"
