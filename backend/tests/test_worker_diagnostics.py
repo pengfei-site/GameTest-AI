@@ -28,6 +28,9 @@ async def test_provider_diagnostics_are_in_worker_log_message(caplog: pytest.Log
                 execution_snapshot={"safe": True},
             )
 
+        async def rollback(self) -> None:
+            return None
+
     class Worker:
         async def heartbeat(self, _attempt_id: object) -> bool:
             return True
