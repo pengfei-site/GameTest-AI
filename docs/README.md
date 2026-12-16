@@ -137,6 +137,7 @@
 - [E2E PostgreSQL Role Isolation 实施记录](implementation/E2E-PostgreSQL-Role-Isolation实施记录.md)
 - [AITask 快照不可变性与 Runtime 列级权限收紧实施记录](implementation/AITask快照不可变性与Runtime列级权限收紧实施记录.md)：AITask.execution_snapshot 不可变触发器、Runtime 列级 UPDATE 白名单及 Dev / E2E / Staging 验证。
 - [G4 真实需求样本与模型质量验收记录](implementation/G4-真实需求样本与模型质量验收记录.md)
+- [Requirement Analysis 1.0 验收过程与证据记录](implementation/Requirement-Analysis-1.0-验收过程与证据记录.md)：RA1 Gate、正式 API / Worker、真实 Provider 样本与前端浏览器验收的持续证据台账。
 - [需求分析 V2 Schema 与校验层实施记录](implementation/需求分析V2-Schema与校验层实施记录.md)
 - [需求分析与测试点 Prompt 现状审计记录](implementation/需求分析与测试点Prompt现状审计记录.md)
 - [G8-02 前端生产容器建设记录](implementation/G8-02-前端生产容器建设记录.md)
