@@ -252,6 +252,7 @@ def test_executor_rejects_v2_analysis_schema_version() -> None:
                 finish_reason="stop",
             ),
             analysis_schema_version="2.0",
+            analysis_contract_version=None,
         )
 
 
@@ -260,6 +261,7 @@ def test_executor_rejects_unsupported_analysis_schema_version() -> None:
         RequirementAnalysisTaskExecutor._parse_completion(
             _completion(_ra1_payload()),
             analysis_schema_version="3.0",
+            analysis_contract_version=None,
             requirement_text="玩家每日领取签到奖励。",
         )
 
