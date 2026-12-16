@@ -275,17 +275,14 @@ class RequirementService:
                     ),
                 },
             )
-        validated_contract_payload: RequirementAnalysisV1Payload
         if contract_payload is None:
-                raise HTTPException(
-                    status_code=422,
-                    detail={
-                        "code": "REQUIREMENT_ANALYSIS_V1_PAYLOAD_REQUIRED",
-                        "message": (
-                            "Requirement Analysis 1.0 requires its complete contract payload."
-                        ),
-                    },
-                )
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "REQUIREMENT_ANALYSIS_V1_PAYLOAD_REQUIRED",
+                    "message": "Requirement Analysis 1.0 requires its complete contract payload.",
+                },
+            )
         try:
             validated_contract_payload = RequirementAnalysisV1Payload.model_validate(
                 contract_payload
@@ -442,7 +439,7 @@ class RequirementService:
                     "message": str(exc),
                 },
             ) from exc
-        if analysis_contract_version is not None and not REQUIREMENT_ANALYSIS_CONTRACT_ENABLED:
+        if not REQUIREMENT_ANALYSIS_CONTRACT_ENABLED:
             raise HTTPException(
                 status_code=422,
                 detail={
@@ -565,7 +562,7 @@ class RequirementService:
         if prompt_row is None:
             raise HTTPException(status_code=422, detail="Enabled prompt version not found")
         prompt, template = prompt_row
-        if (
+        if analysis_contract_version == "requirement-analysis-1.0" and (
             template.business_type != "requirement_analysis"
             or prompt.output_schema != prompt_output_schema_v1()
             or prompt.variables_schema != PROMPT_VARIABLES_SCHEMA_V1
@@ -583,135 +580,135 @@ class RequirementService:
             )
 
         requirement_context_text: str
-            project_context = []
-            if project.description and project.description.strip():
-                project_context.append(
-                    {
-                        "source_type": "project_context",
-                        "source_ref": {
-                            "source_id": str(project.id),
-                            "source_name": project.name,
-                            "source_version": project.updated_at.isoformat(),
-                            "location": "Project.description",
-                        },
-                        "content": project.description,
-                        "origin_kind": "project_description",
-                    }
-                )
-            for item in normalized_project_context_sources:
-                context_source_ref = {
-                    "source_id": item["source_id"],
-                    "source_name": item["source_name"],
-                    "source_version": item["source_version"],
-                    "location": item["location"],
+        project_context = []
+        if project.description and project.description.strip():
+            project_context.append(
+                {
+                    "source_type": "project_context",
+                    "source_ref": {
+                        "source_id": str(project.id),
+                        "source_name": project.name,
+                        "source_version": project.updated_at.isoformat(),
+                        "location": "Project.description",
+                    },
+                    "content": project.description,
+                    "origin_kind": "project_description",
                 }
-                source_id_collision = False
-                for existing_context_source in project_context:
-                    existing_context_ref = existing_context_source.get("source_ref")
-                    if (
-                        isinstance(existing_context_ref, dict)
-                        and existing_context_ref.get("source_id") == context_source_ref["source_id"]
-                    ):
-                        source_id_collision = True
-                        break
-                if source_id_collision:
-                    raise HTTPException(
-                        status_code=422,
-                        detail={
-                            "code": "REQUIREMENT_ANALYSIS_PROJECT_CONTEXT_INVALID",
-                            "message": (
-                                "Project context source IDs must not collide with project metadata."
-                            ),
-                        },
-                    )
-                project_context.append(
-                    {
-                        "source_type": "project_context",
-                        "source_ref": context_source_ref,
-                        "content": item["content"],
-                        "origin_kind": "explicit_task_context",
-                    }
+            )
+        for item in normalized_project_context_sources:
+            context_source_ref = {
+                "source_id": item["source_id"],
+                "source_name": item["source_name"],
+                "source_version": item["source_version"],
+                "location": item["location"],
+            }
+            source_id_collision = False
+            for existing_context_source in project_context:
+                existing_context_ref = existing_context_source.get("source_ref")
+                if (
+                    isinstance(existing_context_ref, dict)
+                    and existing_context_ref.get("source_id") == context_source_ref["source_id"]
+                ):
+                    source_id_collision = True
+                    break
+            if source_id_collision:
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "code": "REQUIREMENT_ANALYSIS_PROJECT_CONTEXT_INVALID",
+                        "message": (
+                            "Project context source IDs must not collide with project metadata."
+                        ),
+                    },
                 )
+            project_context.append(
+                {
+                    "source_type": "project_context",
+                    "source_ref": context_source_ref,
+                    "content": item["content"],
+                    "origin_kind": "explicit_task_context",
+                }
+            )
 
-            prior_analysis_ids = list(
+        prior_analysis_ids = list(
+            (
+                await self.session.scalars(
+                    select(RequirementAnalysis.id).where(
+                        RequirementAnalysis.document_version_id == version.id,
+                        RequirementAnalysis.is_current.is_(True),
+                        RequirementAnalysis.status == "succeeded",
+                        RequirementAnalysis.analysis_contract_version == "requirement-analysis-1.0",
+                    )
+                )
+            ).all()
+        )
+        confirmed_clarifications: list[dict[str, object]] = []
+        if prior_analysis_ids:
+            prior_questions = list(
                 (
                     await self.session.scalars(
-                        select(RequirementAnalysis.id).where(
-                            RequirementAnalysis.document_version_id == version.id,
-                            RequirementAnalysis.is_current.is_(True),
-                            RequirementAnalysis.status == "succeeded",
-                            RequirementAnalysis.analysis_contract_version == "requirement-analysis-1.0",
+                        select(RequirementQuestion).where(
+                            RequirementQuestion.analysis_id.in_(prior_analysis_ids)
                         )
                     )
                 ).all()
             )
-            confirmed_clarifications: list[dict[str, object]] = []
-            if prior_analysis_ids:
-                prior_questions = list(
-                    (
-                        await self.session.scalars(
-                            select(RequirementQuestion).where(
-                                RequirementQuestion.analysis_id.in_(prior_analysis_ids)
-                            )
+            prior_events = list(
+                (
+                    await self.session.scalars(
+                        select(QuestionResolutionEvent)
+                        .where(QuestionResolutionEvent.analysis_id.in_(prior_analysis_ids))
+                        .order_by(
+                            QuestionResolutionEvent.revision_no,
+                            QuestionResolutionEvent.created_at,
                         )
-                    ).all()
-                )
-                prior_events = list(
-                    (
-                        await self.session.scalars(
-                            select(QuestionResolutionEvent)
-                            .where(QuestionResolutionEvent.analysis_id.in_(prior_analysis_ids))
-                            .order_by(
-                                QuestionResolutionEvent.revision_no,
-                                QuestionResolutionEvent.created_at,
-                            )
-                        )
-                    ).all()
-                )
-                latest_events: dict[UUID, QuestionResolutionEvent] = {}
-                for prior_event in prior_events:
-                    latest_events[prior_event.question_id] = prior_event
-                for question in prior_questions:
-                    latest_event = latest_events.get(question.id)
-                    if latest_event is None or latest_event.action not in {"resolved", "revised"}:
-                        continue
-                    if not latest_event.resolution_text or not latest_event.resolution_text.strip():
-                        continue
-                    confirmed_clarifications.append(
-                        {
-                            "question_id": question.question_key,
-                            "question_text": question.question_text,
-                            "source_type": "project_context",
-                            "source_ref": {
-                                "source_id": str(latest_event.id),
-                                "source_name": f"已确认需求补充：{question.question_key}",
-                                "source_version": f"revision-{latest_event.revision_no}",
-                                "location": (
-                                    f"question:{question.question_key}/event:{latest_event.id}"
-                                ),
-                            },
-                            "content": latest_event.resolution_text,
-                            "origin_kind": "confirmed_clarification",
-                        }
                     )
-            confirmed_clarifications.sort(
-                key=lambda item: (str(item["question_id"]), str(item["source_ref"]))
+                ).all()
             )
-            requirement_context = {
-                "requirement_source": {
-                    "source_type": "requirement_text",
-                    "source_ref": {
-                        "source_id": str(version.id),
-                        "source_name": document.title,
-                        "source_version": str(version.version_no),
-                        "location": f"document_version:{version.id}",
-                    },
-                    "content": version.extracted_text,
+            latest_events: dict[UUID, QuestionResolutionEvent] = {}
+            for prior_event in prior_events:
+                latest_events[prior_event.question_id] = prior_event
+            for question in prior_questions:
+                latest_event = latest_events.get(question.id)
+                if latest_event is None or latest_event.action not in {"resolved", "revised"}:
+                    continue
+                if not latest_event.resolution_text or not latest_event.resolution_text.strip():
+                    continue
+                confirmed_clarifications.append(
+                    {
+                        "question_id": question.question_key,
+                        "question_text": question.question_text,
+                        "source_type": "project_context",
+                        "source_ref": {
+                            "source_id": str(latest_event.id),
+                            "source_name": f"已确认需求补充：{question.question_key}",
+                            "source_version": f"revision-{latest_event.revision_no}",
+                            "location": (
+                                f"question:{question.question_key}/event:{latest_event.id}"
+                            ),
+                        },
+                        "content": latest_event.resolution_text,
+                        "origin_kind": "confirmed_clarification",
+                    }
+                )
+        confirmed_clarifications.sort(
+            key=lambda item: (str(item["question_id"]), str(item["source_ref"]))
+        )
+        requirement_context = {
+            "requirement_source": {
+                "source_type": "requirement_text",
+                "source_ref": {
+                    "source_id": str(version.id),
+                    "source_name": document.title,
+                    "source_version": str(version.version_no),
+                    "location": f"document_version:{version.id}",
                 },
-                "project_context_sources": project_context,
-                "confirmed_clarifications": confirmed_clarifications,
-            }
-            requirement_context_text = serialize_requirement_context_v1(requirement_context)
+                "content": version.extracted_text,
+            },
+            "project_context_sources": project_context,
+            "confirmed_clarifications": confirmed_clarifications,
+        }
+        requirement_context_text = serialize_requirement_context_v1(requirement_context)
 
         previous = await self.session.execute(
             select(RequirementAnalysis)
