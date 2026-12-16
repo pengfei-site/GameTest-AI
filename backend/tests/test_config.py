@@ -16,6 +16,34 @@ def test_secrets_are_masked_in_settings_repr() -> None:
     assert "a-sensitive-jwt-signing-secret" not in repr(settings)
 
 
+def test_provider_http_timeouts_are_independently_configurable() -> None:
+    """验证 Provider 连接、读取、写入及连接池超时可独立配置。"""
+    settings = Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
+        ai_provider_connect_timeout_seconds=5,
+        ai_provider_read_timeout_seconds=120,
+        ai_provider_write_timeout_seconds=30,
+        ai_provider_pool_timeout_seconds=8,
+    )
+    assert settings.ai_provider_connect_timeout_seconds == 5
+    assert settings.ai_provider_read_timeout_seconds == 120
+    assert settings.ai_provider_write_timeout_seconds == 30
+    assert settings.ai_provider_pool_timeout_seconds == 8
+
+
+def test_provider_http_timeout_must_be_positive() -> None:
+    """验证 Provider HTTP 超时不能配置为零或负数。"""
+    with pytest.raises(ValidationError):
+        Settings(
+            app_env="test",
+            database_url="postgresql+asyncpg://test:test@localhost/test_db",
+            auth_jwt_secret="test-secret",
+            ai_provider_read_timeout_seconds=0,
+        )
+
+
 def test_pool_size_must_be_positive() -> None:
     """验证数据库连接池大小必须为正数。"""
     with pytest.raises(ValidationError):
