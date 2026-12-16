@@ -201,7 +201,38 @@ async def test_openai_compatible_adapter_maps_network_errors_to_retryable_failur
 
     assert exc_info.value.code == "PROVIDER_UNAVAILABLE"
     assert exc_info.value.retryable is True
+    assert exc_info.value.diagnostics == {
+        "diagnostic_stage": "provider_http_network_error",
+        "exception_type": "ConnectError",
+    }
     assert "network details" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_reports_timeout_after_success_status_safely() -> None:
+    """HTTP 200 后读取响应体超时时，保留超时类型而不暴露上游正文。"""
+
+    class TimeoutStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'{"choices":'
+            raise httpx.ReadTimeout("private timeout detail")
+
+        async def aclose(self) -> None:
+            return None
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, stream=TimeoutStream())
+
+    adapter = OpenAICompatibleAdapter(transport=httpx.MockTransport(handler))
+
+    with pytest.raises(ProviderUnavailableError) as exc_info:
+        await adapter.complete(_request())
+
+    assert exc_info.value.diagnostics == {
+        "diagnostic_stage": "provider_http_timeout",
+        "exception_type": "ReadTimeout",
+    }
+    assert "private timeout detail" not in str(exc_info.value)
 
 
 @pytest.mark.asyncio
