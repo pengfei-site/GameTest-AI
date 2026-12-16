@@ -573,6 +573,45 @@ def test_g4_provider_metadata_is_bounded_and_allowlisted() -> None:
         None,
     ],
 )
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (
+            {"prompt_tokens": 12, "completion_tokens": 34, "total_tokens": 46},
+            {"prompt_tokens": 12, "completion_tokens": 34, "total_tokens": 46},
+        ),
+        (
+            {
+                "prompt_tokens": True,
+                "completion_tokens": -1,
+                "total_tokens": 10**12,
+                "unknown": 999,
+                "nested": {"secret": "SIMULATED_SECRET"},
+            },
+            {},
+        ),
+        (
+            {
+                "prompt_tokens": 7,
+                "completion_tokens": 1.5,
+                "total_tokens": "8",
+                "unknown": "SIMULATED_SECRET",
+            },
+            {"prompt_tokens": 7},
+        ),
+        (["provider supplied usage"], {}),
+        ("SIMULATED_SECRET", {}),
+        (None, {}),
+    ],
+)
+def test_g4_provider_usage_is_bounded_and_allowlisted(
+    value: object, expected: dict[str, int]
+) -> None:
+    safe = _safe_provider_usage(value)
+    assert safe == expected
+    assert "SIMULATED_SECRET" not in json.dumps(safe)
+
+
 def test_g4_provider_diagnostics_reject_invalid_shapes_and_values(value: object) -> None:
     safe = _safe_provider_diagnostics(value)
     assert isinstance(safe, dict)
@@ -672,7 +711,7 @@ def test_g4_success_path_filters_provider_metadata_in_audit_and_console(
         content='{"validated": true}',
         request_id="https://provider.example/?token=SIMULATED_SECRET",
         finish_reason="provider-state-SIMULATED_SECRET",
-        usage={"prompt_tokens": 12, "completion_tokens": 34},
+        usage={\n            "prompt_tokens": 12,\n            "completion_tokens": 34,\n            "total_tokens": 46,\n            "unknown": "SIMULATED_SECRET",\n            "nested": {"secret": "SIMULATED_SECRET"},\n        },
         diagnostics={
             "content_length": 23,
             "content_blank": False,
