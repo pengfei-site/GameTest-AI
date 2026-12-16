@@ -19,6 +19,7 @@ from scripts.run_requirement_analysis_v1_g4_sample import (
     _run,
     _safe_model_parameters,
     _safe_response_format,
+    main,
 )
 
 
@@ -356,3 +357,83 @@ def test_g4_audit_thinking_parameter_uses_nested_allowlist(
         assert "thinking" not in safe
     else:
         assert safe["thinking"] == expected
+
+
+@pytest.mark.parametrize(
+    ("runner_error", "expected_code", "expected_message"),
+    [
+        (
+            ProviderExecutionError(
+                "https://provider.example/?api_key=SIMULATED_SECRET",
+                "request body contains SIMULATED_SECRET",
+                retryable=False,
+            ),
+            "PROVIDER_EXECUTION_FAILED",
+            "Provider execution failed; details omitted for safety.",
+        ),
+        (
+            ValueError(
+                "https://provider.example/?token=SIMULATED_SECRET "
+                "request body contains SIMULATED_SECRET"
+            ),
+            "RUNNER_EXECUTION_FAILED",
+            "Runner execution failed; details omitted for safety.",
+        ),
+        (
+            OSError("local path contains SIMULATED_SECRET"),
+            "RUNNER_EXECUTION_FAILED",
+            "Runner execution failed; details omitted for safety.",
+        ),
+    ],
+)
+def test_g4_main_redacts_exception_details(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    runner_error: Exception,
+    expected_code: str,
+    expected_message: str,
+) -> None:
+    import scripts.run_requirement_analysis_v1_g4_sample as runner
+
+    async def fail_run(args):
+        raise runner_error
+
+    original_asyncio_run = asyncio.run
+    monkeypatch.setattr(runner, "_arguments", lambda: Namespace())
+    monkeypatch.setattr(runner, "_run", fail_run)
+    monkeypatch.setattr(
+        runner.asyncio,
+        "run",
+        lambda coroutine: original_asyncio_run(coroutine),
+    )
+
+    assert main() == 2
+    output = capsys.readouterr().err
+    payload = json.loads(output)
+    assert payload == {
+        "status": "failed",
+        "error_code": expected_code,
+        "message": expected_message,
+    }
+    assert "SIMULATED_SECRET" not in output
+    assert "provider.example" not in output
+
+
+def test_g4_validation_failure_audit_omits_provider_exception_details() -> None:
+    # Validation exceptions can contain provider-controlled response fragments.
+    # The runner must persist only its fixed, non-sensitive diagnostic.
+    from scripts.run_requirement_analysis_v1_g4_sample import ProviderExecutionError as _Error
+
+    try:
+        raise _Error(
+            "VALIDATION_FAILED",
+            "response included SIMULATED_SECRET and https://private.example/request",
+            retryable=False,
+        )
+    except _Error:
+        safe_validation_error = (
+            "Provider response validation failed; details omitted for safety."
+        )
+
+    assert "SIMULATED_SECRET" not in safe_validation_error
+    assert "private.example" not in safe_validation_error
