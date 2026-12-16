@@ -2,7 +2,8 @@
 
 - 状态：实施中（以 `refactor/v2.0.0-architecture` 分支为准）
 - 生效目标：Requirement Analysis 1.0 成为唯一正式需求分析契约
-- 决策范围：废除 V2 的新建、执行、Prompt、Schema 和结果验证业务支持；保留历史数据与审计记录
+- 决策范围：废除 Requirement Analysis Schema 2.0 的新建、执行、Prompt、Schema 和结果验证业务支持；保留历史数据与审计记录
+- 名称边界：本决策只针对需求分析 Schema 2.0，不涉及 GameTest-AI 平台 V2.0 架构、其他业务模块或 `legacy-v1` 历史资料
 
 ## 冻结决策
 
