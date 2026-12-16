@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import json
 import sys
+from argparse import Namespace
+from pathlib import Path
+from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 
@@ -11,7 +17,10 @@ from scripts.run_requirement_analysis_v1_g4_sample import (
     _prompt_sha256,
     _safe_model_parameters,
     _safe_response_format,
+    _run,
 )
+from app.ai_platform.provider_adapters import ProviderExecutionError
+
 
 
 def test_g4_experimental_overrides_are_opt_in_and_preserve_model_defaults() -> None:
@@ -141,3 +150,136 @@ def test_g4_audit_records_effective_response_format_without_nested_secrets() -> 
         )
         is None
     )
+
+
+@pytest.mark.parametrize(
+    ("provider_error", "expected_code", "expected_message"),
+    [
+        (
+            ProviderExecutionError(
+                "PROVIDER_UNAVAILABLE",
+                "sensitive provider diagnostic",
+                retryable=True,
+            ),
+            "PROVIDER_UNAVAILABLE",
+            "Provider execution failed; details omitted for safety.",
+        ),
+        (
+            RuntimeError("sensitive unexpected diagnostic"),
+            "PROVIDER_EXECUTION_FAILED",
+            "Provider execution failed unexpectedly; details omitted for safety.",
+        ),
+    ],
+)
+def test_g4_provider_call_failure_writes_safe_audit_json(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    provider_error: Exception,
+    expected_code: str,
+    expected_message: str,
+) -> None:
+    import scripts.run_requirement_analysis_v1_g4_sample as runner
+
+    organization_id = UUID("87eafd46-cf05-4c55-a369-542419f5d1fd")
+    model_config_id = UUID("054c4838-aaba-4d10-81e2-e770d49e0482")
+    output_file = tmp_path / "failure-audit.json"
+    input_file = tmp_path / "frozen-sample.docx"
+
+    model = SimpleNamespace(
+        id=model_config_id,
+        model_code="test-model",
+        parameters={"temperature": 0.1, "response_format": {"type": "json_object"}},
+        capabilities={"json_mode": True},
+    )
+    provider = SimpleNamespace(
+        id=UUID("11111111-1111-1111-1111-111111111111"),
+        display_name="Test Provider",
+        base_url="https://provider.example/v1",
+    )
+    catalog = SimpleNamespace(code="test_catalog", adapter_key="openai_compatible")
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return False
+
+        async def execute(self, statement):
+            return None
+
+        async def rollback(self):
+            return None
+
+    class FakeEngine:
+        async def dispose(self):
+            return None
+
+    class FakeExecutionService:
+        def __init__(self, session, secret_store):
+            pass
+
+        async def complete_snapshot(self, **kwargs):
+            raise provider_error
+
+    monkeypatch.setattr(runner, "get_settings", lambda: object())
+    monkeypatch.setattr(runner, "create_engine", lambda settings: FakeEngine())
+    monkeypatch.setattr(runner, "create_session_factory", lambda engine: FakeSession)
+    monkeypatch.setattr(
+        runner,
+        "_load_model_rows",
+        lambda session, org_id: asyncio.sleep(0, result=[(model, provider, catalog)]),
+    )
+    monkeypatch.setattr(
+        runner,
+        "_load_frozen_sample",
+        lambda path: (
+            b"frozen-docx",
+            "frozen requirement text",
+            {
+                "context": {"requirement_source": {"content": "frozen requirement text"}},
+                "source_sha256": "source-hash",
+                "extracted_text_sha256": "text-hash",
+            },
+        ),
+    )
+    monkeypatch.setattr(
+        runner,
+        "serialize_requirement_context_v1",
+        lambda context: "serialized frozen context",
+    )
+    monkeypatch.setattr(runner, "create_secret_store", lambda settings: object())
+    monkeypatch.setattr(runner, "AIModelExecutionService", FakeExecutionService)
+
+    args = Namespace(
+        organization_id=organization_id,
+        model_config_id=model_config_id,
+        input_file=input_file,
+        output_file=output_file,
+        list_models=False,
+        experimental_max_tokens=None,
+        disable_thinking=False,
+        confirm_send=True,
+    )
+
+    exit_code = asyncio.run(_run(args))
+
+    assert exit_code == 2
+    result = json.loads(output_file.read_text(encoding="utf-8"))
+    audit = result["audit"]
+    assert audit["attempt_status"] == "provider_call_failed"
+    assert audit["validation_status"] == "not_run"
+    assert audit["error_code"] == expected_code
+    assert audit["error_message"] == expected_message
+    assert audit["response_format"] == {"type": "json_object"}
+    assert len(audit["system_prompt_sha256"]) == 64
+    assert len(audit["user_prompt_sha256"]) == 64
+    assert audit["database_access"] == "read_only"
+    assert audit["database_writes"] is False
+    assert audit["aitask_created"] is False
+    assert audit["requirement_analysis_created"] is False
+    assert result["provider_response_raw"] is None
+    assert result["validated_result"] is None
+    serialized = output_file.read_text(encoding="utf-8")
+    assert "sensitive provider diagnostic" not in serialized
+    assert "sensitive unexpected diagnostic" not in serialized
