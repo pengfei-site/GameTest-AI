@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import sys
 
 import pytest
@@ -112,8 +113,6 @@ def test_g4_prompt_hashes_cover_exact_role_content() -> None:
         {"role": "user", "content": "rendered user prompt"},
     ]
 
-    import hashlib
-
     assert _prompt_sha256(messages, "system") == hashlib.sha256(
         b"system prompt"
     ).hexdigest()
@@ -123,10 +122,12 @@ def test_g4_prompt_hashes_cover_exact_role_content() -> None:
 
 
 def test_g4_prompt_hash_rejects_missing_or_ambiguous_role_content() -> None:
+    messages = [
+        {"role": "user", "content": "one"},
+        {"role": "user", "content": "two"},
+    ]
     with pytest.raises(ValueError, match="exactly one text prompt"):
-        _prompt_sha256([{"role": "user", "content": "one"}, {
-            "role": "user", "content": "two"
-        }], "user")
+        _prompt_sha256(messages, "user")
 
 
 def test_g4_audit_records_effective_response_format_without_nested_secrets() -> None:
