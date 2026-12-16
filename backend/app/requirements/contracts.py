@@ -31,9 +31,9 @@ def ensure_requirement_analysis_contract_enabled(
     analysis_contract_version: str | None,
 ) -> None:
     """Keep the formal contract gated until sample validation and user approval."""
-    if analysis_contract_version != REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
+    if analysis_contract_version not in (None, REQUIREMENT_ANALYSIS_CONTRACT_VERSION):
         raise ValueError("Only Requirement Analysis 1.0 can be executed")
-    if not REQUIREMENT_ANALYSIS_CONTRACT_ENABLED:
+    if analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION and not REQUIREMENT_ANALYSIS_CONTRACT_ENABLED:
         raise ValueError(
             "Requirement Analysis 1.0 is implemented but not enabled; "
             "complete sample validation and obtain explicit activation approval"
