@@ -85,7 +85,7 @@ class RequirementAnalysisTaskExecutor:
         completion: ProviderCompletion,
         *,
         analysis_schema_version: str = "1.0",
-        analysis_contract_version: str | None = None,
+        analysis_contract_version: str,
         requirement_text: str = "",
         requirement_context: str = "",
     ) -> dict[str, object]:
@@ -124,36 +124,7 @@ class RequirementAnalysisTaskExecutor:
                 "provider_request_id": completion.request_id,
                 "finish_reason": completion.finish_reason,
             }
-        if analysis_schema_version != "1.0":
-            raise ProviderResponseError("Unsupported requirement analysis schema version")
-        analysis_result = payload.get("analysis_result")
-        questions = payload.get("questions", [])
-        if not isinstance(analysis_result, dict) or not isinstance(questions, list):
-            raise ProviderResponseError("AI model response does not match the analysis contract")
-        normalized_questions: list[dict[str, object]] = []
-        for question in questions:
-            if not isinstance(question, dict):
-                raise ProviderResponseError("AI model returned an invalid clarification question")
-            question_text = question.get("question_text")
-            if not isinstance(question_text, str) or not question_text.strip():
-                raise ProviderResponseError("AI model returned a question without question_text")
-            item: dict[str, object] = {"question_text": question_text.strip()}
-            question_key = question.get("question_key")
-            source_text = question.get("source_text")
-            if isinstance(question_key, str) and question_key.strip():
-                item["question_key"] = question_key.strip()
-            if isinstance(source_text, str):
-                item["source_text"] = source_text
-            normalized_questions.append(item)
-        return {
-            "analysis_result": analysis_result,
-            "questions": normalized_questions,
-            "analysis_contract_version": analysis_contract_version,
-            "analysis_schema_version": analysis_schema_version,
-            "usage": completion.usage,
-            "provider_request_id": completion.request_id,
-            "finish_reason": completion.finish_reason,
-        }
+        raise ProviderResponseError("Only the formal Requirement Analysis 1.0 contract is executable")
 
     async def execute(
         self,
@@ -171,7 +142,10 @@ class RequirementAnalysisTaskExecutor:
             )
         analysis_schema_version = execution_snapshot.get("analysis_schema_version", "1.0")
         analysis_contract_version = execution_snapshot.get("analysis_contract_version")
-        if analysis_contract_version is not None and not isinstance(analysis_contract_version, str):
+        if (
+            not isinstance(analysis_contract_version, str)
+            or analysis_contract_version != REQUIREMENT_ANALYSIS_CONTRACT_VERSION
+        ):
             raise ProviderExecutionError(
                 "AI_EXECUTION_SNAPSHOT_INVALID",
                 "Analysis contract version is invalid",
@@ -251,14 +225,11 @@ class RequirementAnalysisTaskExecutor:
                 variables={"requirement_context": requirement_context},
             )
         else:
-            # Schema-only 1.0 records are retained for internal compatibility;
-            # no V2 identity or prompt path is supported.
-            system_prompt = (
-                "You are a senior software requirements analyst. Return only a JSON object "
-                "with analysis_result (object) and questions (array). Each question must "
-                "include question_text and may include question_key and source_text."
+            raise ProviderExecutionError(
+                "AI_ANALYSIS_CONTRACT_UNSUPPORTED",
+                "Only the formal Requirement Analysis 1.0 contract is executable",
+                retryable=False,
             )
-            rendered_prompt = self._render_prompt(prompt_text, requirement_text)
         messages: list[dict[str, object]] = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": rendered_prompt},
