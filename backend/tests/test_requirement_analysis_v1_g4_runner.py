@@ -20,6 +20,7 @@ from scripts.run_requirement_analysis_v1_g4_sample import (
     _safe_model_parameters,
     _safe_response_format,
     _safe_validation_error,
+    _write_result,
     main,
 )
 
@@ -432,3 +433,53 @@ def test_g4_validation_failure_error_is_redacted() -> None:
     assert safe_message == ("Provider response validation failed; details omitted for safety.")
     assert "SIMULATED_SECRET" not in safe_message
     assert "private.example" not in safe_message
+
+
+
+def test_g4_result_writer_publishes_complete_json_without_temp_artifacts(
+    tmp_path: Path,
+) -> None:
+    output_file = tmp_path / "nested" / "result.json"
+
+    _write_result(output_file, {"status": "complete", "value": "测试"})
+
+    assert json.loads(output_file.read_text(encoding="utf-8")) == {
+        "status": "complete",
+        "value": "测试",
+    }
+    assert list(output_file.parent.iterdir()) == [output_file]
+
+
+def test_g4_result_writer_never_overwrites_existing_output(
+    tmp_path: Path,
+) -> None:
+    output_file = tmp_path / "result.json"
+    original = '{"original": true}\n'
+    output_file.write_text(original, encoding="utf-8")
+
+    with pytest.raises(FileExistsError, match="already exists"):
+        _write_result(output_file, {"replacement": True})
+
+    assert output_file.read_text(encoding="utf-8") == original
+    assert list(tmp_path.iterdir()) == [output_file]
+
+
+def test_g4_result_writer_cleans_temporary_file_when_publish_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import scripts.run_requirement_analysis_v1_g4_sample as runner
+
+    output_file = tmp_path / "result.json"
+
+    def fail_publish(source, destination):
+        assert Path(source).exists()
+        raise OSError("simulated publish interruption")
+
+    monkeypatch.setattr(runner.os, "link", fail_publish)
+
+    with pytest.raises(OSError, match="simulated publish interruption"):
+        _write_result(output_file, {"status": "complete"})
+
+    assert not output_file.exists()
+    assert list(tmp_path.iterdir()) == []
