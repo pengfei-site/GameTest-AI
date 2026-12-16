@@ -792,7 +792,6 @@ class RequirementService:
                 prompt_version_id=prompt.id,
                 execution_snapshot=execution_snapshot,
                 task_id=task_id,
-                legacy_request_hash=legacy_request_hash,
             )
         except HTTPException:
             await self.session.rollback()
