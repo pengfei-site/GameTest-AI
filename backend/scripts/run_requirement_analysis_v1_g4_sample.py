@@ -467,9 +467,11 @@ async def _run(args: argparse.Namespace) -> int:
                     analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
                     requirement_context=requirement_context,
                 )
-            except ProviderExecutionError as exc:
+            except ProviderExecutionError:
                 validation_status = "failed"
-                validation_error = str(exc)
+                validation_error = (
+                    "Provider response validation failed; details omitted for safety."
+                )
 
             manifest = sample["manifest"]
             audit: dict[str, object] = {
@@ -546,11 +548,30 @@ def main() -> int:
     args = _arguments()
     try:
         return asyncio.run(_run(args))
-    except (ProviderExecutionError, ValueError, OSError) as exc:
-        code = getattr(exc, "code", None)
+    except ProviderExecutionError:
+        # Provider error codes and messages may originate outside this process.
+        # Do not echo either into terminal output without an explicit safe mapping.
         print(
             json.dumps(
-                {"status": "failed", "error_code": code, "message": str(exc)},
+                {
+                    "status": "failed",
+                    "error_code": "PROVIDER_EXECUTION_FAILED",
+                    "message": "Provider execution failed; details omitted for safety.",
+                },
+                ensure_ascii=False,
+            ),
+            file=sys.stderr,
+        )
+        return 2
+    except (ValueError, OSError):
+        # Exception text may contain paths, URLs, request data, or credentials.
+        print(
+            json.dumps(
+                {
+                    "status": "failed",
+                    "error_code": "RUNNER_EXECUTION_FAILED",
+                    "message": "Runner execution failed; details omitted for safety.",
+                },
                 ensure_ascii=False,
             ),
             file=sys.stderr,
