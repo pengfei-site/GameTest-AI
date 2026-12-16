@@ -782,18 +782,20 @@ def test_g4_success_path_filters_provider_metadata_in_audit_and_console(
         input_file=tmp_path / "frozen-sample.docx",
         output_file=output_file,
         list_models=False,
-        experimental_max_tokens=None,
+        experimental_max_tokens=8000,
         disable_thinking=True,
         confirm_send=True,
     )
 
     assert asyncio.run(runner._run(args)) == 0
 
+    assert captured_execution_snapshot["model_parameters"]["max_tokens"] == 8000
     assert captured_execution_snapshot["model_parameters"]["thinking"] == {"type": "disabled"}
 
     result = json.loads(output_file.read_text(encoding="utf-8"))
     audit = result["audit"]
     assert audit["model_parameters"] == {
+        "max_tokens": 8000,
         "temperature": 0.1,
         "thinking": {"type": "disabled"},
     }
