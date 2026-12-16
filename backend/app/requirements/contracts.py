@@ -1,43 +1,40 @@
-"""Requirement-analysis business contract identity and compatibility rules."""
+"""Requirement Analysis 1.0 is the only supported business contract."""
 
 from __future__ import annotations
 
 REQUIREMENT_ANALYSIS_CONTRACT_VERSION = "requirement-analysis-1.0"
 REQUIREMENT_ANALYSIS_CONTRACT_ENABLED = False
-LEGACY_REQUIREMENT_ANALYSIS_SCHEMA_VERSIONS = frozenset({"1.0", "2.0"})
 
 
 def validate_requirement_analysis_identity(
     analysis_contract_version: str | None,
     analysis_schema_version: str,
 ) -> None:
-    """Validate the only recognized contract/schema identity combinations.
+    """Reject legacy and V2 identities; recognize only the frozen 1.0 contract.
 
-    The formal 1.0 contract is recognized as an identity. Its dedicated
-    schema, validator, prompt, and execution adapters are implemented, but
-    creation and execution remain gated pending sample regression and explicit
-    activation approval.
+    The formal 1.0 contract remains gated until sample regression and explicit
+    activation approval. Historical records are read without re-validating
+    their stored contract identity.
     """
-    if analysis_contract_version is None:
-        if analysis_schema_version in LEGACY_REQUIREMENT_ANALYSIS_SCHEMA_VERSIONS:
-            return
-        raise ValueError("Unsupported requirement analysis schema version for legacy contract")
-
     if (
         analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION
         and analysis_schema_version == "1.0"
     ):
         return
 
-    raise ValueError("Unsupported requirement analysis contract/schema combination")
+    raise ValueError(
+        "Only the formal Requirement Analysis 1.0 contract is supported for new work"
+    )
 
 
 def ensure_requirement_analysis_contract_enabled(
     analysis_contract_version: str | None,
 ) -> None:
-    """Keep the formal contract gated until sample validation and user activation."""
-    if analysis_contract_version is not None and not REQUIREMENT_ANALYSIS_CONTRACT_ENABLED:
+    """Keep the formal contract gated until sample validation and user approval."""
+    if analysis_contract_version != REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
+        raise ValueError("Only Requirement Analysis 1.0 can be executed")
+    if not REQUIREMENT_ANALYSIS_CONTRACT_ENABLED:
         raise ValueError(
             "Requirement Analysis 1.0 is implemented but not enabled; "
-            "register and activate its Prompt Version only after validation and approval"
+            "complete sample validation and obtain explicit activation approval"
         )
