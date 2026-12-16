@@ -387,7 +387,6 @@ async def test_complete_snapshot_uses_current_secret_with_frozen_provider_routin
     assert request.parameters == {
         "temperature": 0.25,
         "thinking": {"type": "disabled"},
-        "response_format": {"type": "json_object"},
     }
     assert "current-secret-value" not in repr(request)
 
