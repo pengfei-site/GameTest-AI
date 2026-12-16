@@ -18,6 +18,10 @@ from scripts.run_requirement_analysis_v1_g4_sample import (
     _prompt_sha256,
     _run,
     _safe_model_parameters,
+    _safe_provider_diagnostics,
+    _safe_provider_error_code,
+    _safe_provider_request_id,
+    _safe_finish_reason,
     _safe_response_format,
     _safe_validation_error,
     _write_result,
@@ -482,3 +486,101 @@ def test_g4_result_writer_cleans_temporary_file_when_publish_fails(
 
     assert not output_file.exists()
     assert list(tmp_path.iterdir()) == []
+
+
+
+def test_g4_provider_metadata_is_bounded_and_allowlisted() -> None:
+    diagnostics = _safe_provider_diagnostics(
+        {
+            "content_length": 123,
+            "content_blank": False,
+            "reasoning_content_present": True,
+            "reasoning_content_length": 456,
+            "reasoning_tokens": 78,
+            "message_keys": [
+                "role",
+                "content",
+                "reasoning_content",
+                "api_key",
+                "SIMULATED_SECRET",
+            ],
+            "provider_error": "https://private.example/?token=SIMULATED_SECRET",
+            "nested": {"secret": "SIMULATED_SECRET"},
+        }
+    )
+
+    assert diagnostics == {
+        "content_length": 123,
+        "reasoning_content_length": 456,
+        "reasoning_tokens": 78,
+        "content_blank": False,
+        "reasoning_content_present": True,
+        "message_keys": ["content", "reasoning_content", "role"],
+    }
+    assert "SIMULATED_SECRET" not in json.dumps(diagnostics)
+    assert "provider_error" not in diagnostics
+    assert "nested" not in diagnostics
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"content_length": True, "reasoning_tokens": -1, "reasoning_content_length": 10**12},
+        {"content_length": "123", "reasoning_tokens": 1.5, "reasoning_content_length": None},
+        ["provider supplied diagnostic"],
+        "provider supplied diagnostic",
+        None,
+    ],
+)
+def test_g4_provider_diagnostics_reject_invalid_shapes_and_values(value: object) -> None:
+    safe = _safe_provider_diagnostics(value)
+    assert isinstance(safe, dict)
+    assert "provider supplied diagnostic" not in json.dumps(safe)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("chatcmpl-123._:-", "chatcmpl-123._:-"),
+        ("", None),
+        ("x" * 257, None),
+        ("request id with spaces", None),
+        ("https://provider.example/?token=SIMULATED_SECRET", None),
+        (123, None),
+        (None, None),
+    ],
+)
+def test_g4_provider_request_id_is_constrained(value: object, expected: str | None) -> None:
+    assert _safe_provider_request_id(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("stop", "stop"),
+        ("length", "length"),
+        ("tool_calls", "tool_calls"),
+        ("content_filter", "content_filter"),
+        ("function_call", "function_call"),
+        ("https://private.example/?token=SIMULATED_SECRET", None),
+        ("unknown-provider-state", None),
+        (["stop"], None),
+        (None, None),
+    ],
+)
+def test_g4_finish_reason_uses_known_values_only(value: object, expected: str | None) -> None:
+    assert _safe_finish_reason(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("PROVIDER_UNAVAILABLE", "PROVIDER_UNAVAILABLE"),
+        ("PROVIDER_AUTHENTICATION_FAILED", "PROVIDER_AUTHENTICATION_FAILED"),
+        ("https://provider.example/?token=SIMULATED_SECRET", "PROVIDER_EXECUTION_FAILED"),
+        ("CUSTOM_SECRET_LEAK", "PROVIDER_EXECUTION_FAILED"),
+        (None, "PROVIDER_EXECUTION_FAILED"),
+    ],
+)
+def test_g4_provider_error_code_uses_fixed_allowlist(value: object, expected: str) -> None:
+    assert _safe_provider_error_code(value) == expected
