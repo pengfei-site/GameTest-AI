@@ -199,6 +199,64 @@ def _safe_model_parameters(parameters: dict[str, object]) -> dict[str, object]:
     return safe
 
 
+def _safe_provider_request_id(value: object) -> str | None:
+    if not isinstance(value, str) or not 1 <= len(value) <= 256:
+        return None
+    if not all(char.isascii() and (char.isalnum() or char in "._:-") for char in value):
+        return None
+    return value
+
+
+def _safe_finish_reason(value: object) -> str | None:
+    allowed = {"stop", "length", "tool_calls", "content_filter", "function_call"}
+    return value if isinstance(value, str) and value in allowed else None
+
+
+def _safe_provider_error_code(value: object) -> str:
+    allowed = {
+        "PROVIDER_AUTHENTICATION_FAILED",
+        "PROVIDER_RATE_LIMITED",
+        "PROVIDER_UNAVAILABLE",
+        "PROVIDER_INVALID_RESPONSE",
+        "PROVIDER_REQUEST_REJECTED",
+        "PROVIDER_ADAPTER_UNAVAILABLE",
+        "PROVIDER_CREDENTIALS_UNAVAILABLE",
+        "PROVIDER_API_KEY_MISSING",
+        "PROVIDER_CONFIGURATION_UNAVAILABLE",
+        "PROVIDER_CREDENTIALS_REVOKED",
+        "PROVIDER_BASE_URL_MISSING",
+        "AI_EXECUTION_SNAPSHOT_INVALID",
+        "AI_MODEL_CONFIGURATION_UNAVAILABLE",
+    }
+    return value if isinstance(value, str) and value in allowed else "PROVIDER_EXECUTION_FAILED"
+
+
+def _safe_provider_diagnostics(value: object) -> dict[str, object]:
+    if not isinstance(value, dict):
+        return {}
+
+    safe: dict[str, object] = {}
+    for key in ("content_length", "reasoning_content_length", "reasoning_tokens"):
+        item = value.get(key)
+        if isinstance(item, int) and not isinstance(item, bool) and 0 <= item <= 1_000_000_000:
+            safe[key] = item
+
+    for key in ("content_blank", "reasoning_content_present"):
+        item = value.get(key)
+        if isinstance(item, bool):
+            safe[key] = item
+
+    message_keys = value.get("message_keys")
+    if isinstance(message_keys, list):
+        allowed_message_keys = {"role", "content", "reasoning_content"}
+        safe["message_keys"] = sorted({
+            item for item in message_keys
+            if isinstance(item, str) and item in allowed_message_keys
+        })
+
+    return safe
+
+
 def _prompt_sha256(messages: list[dict[str, object]], role: str) -> str:
     contents = [
         message.get("content")
@@ -394,7 +452,7 @@ async def _run(args: argparse.Namespace) -> int:
                     "provider_diagnostics": {},
                     "attempt_status": "provider_call_failed",
                     "validation_status": "not_run",
-                    "error_code": exc.code,
+                    "error_code": _safe_provider_error_code(exc.code),
                     "error_message": "Provider execution failed; details omitted for safety.",
                     "database_access": "read_only",
                     "database_writes": False,
@@ -411,7 +469,7 @@ async def _run(args: argparse.Namespace) -> int:
                 print(json.dumps({
                     "status": "failed",
                     "output_file": str(args.output_file.resolve()),
-                    "error_code": exc.code,
+                    "error_code": _safe_provider_error_code(exc.code),
                     "message": "Provider execution failed; details omitted for safety.",
                     "database_writes": False,
                 }, ensure_ascii=False, indent=2), file=sys.stderr)
@@ -531,10 +589,10 @@ async def _run(args: argparse.Namespace) -> int:
                 "user_prompt_version": USER_PROMPT_VERSION_V1,
                 "schema_version": "1.0",
                 "analysis_contract_version": REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
-                "provider_request_id": completion.request_id,
-                "finish_reason": completion.finish_reason,
+                "provider_request_id": _safe_provider_request_id(completion.request_id),
+                "finish_reason": _safe_finish_reason(completion.finish_reason),
                 "usage": completion.usage,
-                "provider_diagnostics": completion.diagnostics,
+                "provider_diagnostics": _safe_provider_diagnostics(completion.diagnostics),
                 "validation_status": validation_status,
                 "validation_error": validation_error,
                 "database_access": "read_only",
