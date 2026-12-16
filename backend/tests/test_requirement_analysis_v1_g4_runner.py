@@ -943,6 +943,7 @@ def test_g4_validation_unexpected_exception_is_redacted(
     )
     monkeypatch.setattr(runner, "create_secret_store", lambda settings: object())
     monkeypatch.setattr(runner, "AIModelExecutionService", FakeExecutionService)
+
     def fail_parse(completion, **kwargs):
         raise RuntimeError("parser failed with SIMULATED_SECRET and https://private.example/trace")
 
@@ -972,7 +973,10 @@ def test_g4_validation_unexpected_exception_is_redacted(
     audit = result["audit"]
     assert audit["attempt_status"] == "provider_call_succeeded"
     assert audit["validation_status"] == "failed"
-    assert audit["validation_error"] == "Provider response validation failed; details omitted for safety."
+    assert (
+        audit["validation_error"]
+        == "Provider response validation failed; details omitted for safety."
+    )
     assert audit["usage"] == {
         "prompt_tokens": 12,
         "completion_tokens": 34,
