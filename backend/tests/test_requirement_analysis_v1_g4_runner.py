@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import sys
+
+import pytest
+
 from scripts.run_requirement_analysis_v1_g4_sample import (
+    _arguments,
     _apply_g4_experimental_overrides,
     _safe_model_parameters,
 )
@@ -51,3 +56,49 @@ def test_g4_audit_records_effective_parameters_without_unrelated_values() -> Non
         "temperature": 0.1,
         "thinking": {"type": "disabled"},
     }
+
+
+
+def test_g4_real_provider_run_requires_explicit_send_confirmation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_requirement_analysis_v1_g4_sample",
+            "--organization-id",
+            "87eafd46-cf05-4c55-a369-542419f5d1fd",
+            "--model-config-id",
+            "18fb7271-9fa7-4c84-85f2-192f72f8d4f2",
+            "--input-file",
+            str(tmp_path / "sample.docx"),
+            "--output-file",
+            str(tmp_path / "result.json"),
+        ],
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        _arguments()
+
+    assert exc.value.code == 2
+
+
+def test_g4_list_models_is_available_without_provider_send_confirmation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_requirement_analysis_v1_g4_sample",
+            "--organization-id",
+            "87eafd46-cf05-4c55-a369-542419f5d1fd",
+            "--list-models",
+        ],
+    )
+
+    args = _arguments()
+
+    assert args.list_models is True
+    assert args.confirm_send is False
