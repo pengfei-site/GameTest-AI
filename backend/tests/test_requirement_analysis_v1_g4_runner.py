@@ -435,7 +435,6 @@ def test_g4_validation_failure_error_is_redacted() -> None:
     assert "private.example" not in safe_message
 
 
-
 def test_g4_result_writer_publishes_complete_json_without_temp_artifacts(
     tmp_path: Path,
 ) -> None:
