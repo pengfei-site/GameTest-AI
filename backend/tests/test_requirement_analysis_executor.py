@@ -242,6 +242,15 @@ async def test_ra1_result_writer_persists_full_question_and_payload_hash() -> No
     assert analysis.analysis_sha256 == expected_hash
 
 
+def test_executor_rejects_schema_only_v1_identity() -> None:
+    with pytest.raises(ProviderResponseError, match="Only the formal Requirement Analysis 1.0"):
+        RequirementAnalysisTaskExecutor._parse_completion(
+            _completion(_ra1_payload()),
+            analysis_schema_version="1.0",
+            analysis_contract_version=None,
+        )
+
+
 def test_executor_rejects_v2_analysis_schema_version() -> None:
     with pytest.raises(ProviderResponseError, match="Only the formal Requirement Analysis 1.0"):
         RequirementAnalysisTaskExecutor._parse_completion(
