@@ -452,7 +452,7 @@ async def _run(args: argparse.Namespace) -> int:
                     "provider_diagnostics": {},
                     "attempt_status": "provider_call_failed",
                     "validation_status": "not_run",
-                    "error_code": _safe_provider_error_code(exc.code),
+                    "error_code": _safe_provider_error_code(_safe_provider_error_code(exc.code)),
                     "error_message": "Provider execution failed; details omitted for safety.",
                     "database_access": "read_only",
                     "database_writes": False,
@@ -469,7 +469,7 @@ async def _run(args: argparse.Namespace) -> int:
                 print(json.dumps({
                     "status": "failed",
                     "output_file": str(args.output_file.resolve()),
-                    "error_code": _safe_provider_error_code(exc.code),
+                    "error_code": _safe_provider_error_code(_safe_provider_error_code(exc.code)),
                     "message": "Provider execution failed; details omitted for safety.",
                     "database_writes": False,
                 }, ensure_ascii=False, indent=2), file=sys.stderr)
@@ -538,8 +538,8 @@ async def _run(args: argparse.Namespace) -> int:
             validation_error: str | None = None
             validated: dict[str, object] | None = None
             try:
-                if completion.diagnostics.get("content_blank") is True:
-                    if completion.finish_reason == "length":
+                if _safe_provider_diagnostics(completion.diagnostics).get("content_blank") is True:
+                    if _safe_finish_reason(completion.finish_reason) == "length":
                         raise ProviderExecutionError(
                             "PROVIDER_RESPONSE_TRUNCATED",
                             "Provider returned blank JSON content after reaching the output token limit.",
@@ -589,10 +589,10 @@ async def _run(args: argparse.Namespace) -> int:
                 "user_prompt_version": USER_PROMPT_VERSION_V1,
                 "schema_version": "1.0",
                 "analysis_contract_version": REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
-                "provider_request_id": _safe_provider_request_id(completion.request_id),
-                "finish_reason": _safe_finish_reason(completion.finish_reason),
+                "provider_request_id": _safe_provider_request_id(_safe_provider_request_id(completion.request_id)),
+                "finish_reason": _safe_finish_reason(_safe_finish_reason(completion.finish_reason)),
                 "usage": completion.usage,
-                "provider_diagnostics": _safe_provider_diagnostics(completion.diagnostics),
+                "provider_diagnostics": _safe_provider_diagnostics(_safe_provider_diagnostics(completion.diagnostics)),
                 "validation_status": validation_status,
                 "validation_error": validation_error,
                 "database_access": "read_only",
@@ -613,10 +613,10 @@ async def _run(args: argparse.Namespace) -> int:
                     {
                         "status": "success" if validation_status == "passed" else "validation_failed",
                         "output_file": str(args.output_file.resolve()),
-                        "provider_request_id": completion.request_id,
-                        "finish_reason": completion.finish_reason,
+                        "provider_request_id": _safe_provider_request_id(completion.request_id),
+                        "finish_reason": _safe_finish_reason(completion.finish_reason),
                         "usage": completion.usage,
-                        "provider_diagnostics": completion.diagnostics,
+                        "provider_diagnostics": _safe_provider_diagnostics(completion.diagnostics),
                         "duration_ms": duration_ms,
                         "schema_version": "1.0",
                         "validation_status": validation_status,
