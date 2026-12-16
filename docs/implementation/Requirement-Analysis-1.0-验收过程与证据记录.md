@@ -48,7 +48,7 @@
 | Backend CI | 通过（用户确认） | [GitHub Actions run 49791451580](https://github.com/pengfei-site/GameTest-AI/actions/runs/49791451580)；对应 HEAD `69e120ee12a12c5b4a990dd62443c392b88c802e` |
 | 本地分支、工作区与 HEAD 同步核对 | 待验收 | 尚未取得本轮用户终端输出 |
 | 本地服务、数据库、Worker 健康检查 | 待验收 | 不推断 Docker 容器当前运行状态 |
-| 正式上传 API 与 DocumentVersion | 待验收 | 尚无本轮 API 响应证据 |
+| 正式上传 API 与 DocumentVersion | 上传与解析通过；文件名编码待核实 | Document `ecc5a910-69b2-4542-bccb-e4f0f20487d1`；Version `9c3df26c-2729-4316-85cb-68bb7338b639`；version 1；parse_status `succeeded`；python-docx 1.2.0；1,059 字符、91 段落、1 个表格；SHA-256 `40855aa280fa049e51fadfd90afdccf187e520fe122126b3b8efd8a79adcd337`。API 返回的 original_filename 出现乱码，待只读核验 |
 | 正式分析任务创建与 RA1 身份快照 | 待验收 | 尚无本轮任务 ID / 快照证据 |
 | Worker + Provider + ResultWriter 正式链路 | 待验收 | 尚无本轮真实执行证据 |
 | 数据库结果持久化与关联核验 | 待验收 | 尚无本轮 SQL / API 读取证据 |
@@ -70,6 +70,21 @@
 - 本条证据只证明该 HEAD 的 Backend CI 通过，不代表本地 E2E、真实 Provider、前端浏览器或生产验收通过。
 - 本地工作区、容器、数据库和 Worker 状态尚未取得本轮执行证据。
 - **本阶段结论：** 代码 CI 门禁通过；进入本地正式链路验收准备。尚不能宣布 RA1 端到端验收通过。
+
+
+### 2026-12-16 — 正式需求文档创建与 DOCX 上传
+
+- 执行环境：用户本地 Windows PowerShell 5.1；本地 E2E API `http://127.0.0.1:8000`。
+- 目标项目：`DeepSeek E2E e5b6b276ed`；project_id `30e75535-c1a4-452f-a4fd-3ef7f89955e2`；organization_id `0a729237-fbb5-410e-a627-a1835c9caee5`。
+- 操作授权：用户明确授权仅创建需求文档记录并上传 DOCX；未授权创建分析任务或触发 Provider。
+- 输入文件：`游戏功能策划案：每日签到系统.docx`（用户本地路径）；原文件大小此前只读检查为 13,578 bytes。
+- Document ID：`ecc5a910-69b2-4542-bccb-e4f0f20487d1`。
+- Version ID：`9c3df26c-2729-4316-85cb-68bb7338b639`；version_no `1`。
+- 上传响应：`parse_status=succeeded`；parser `python-docx` version `1.2.0`；`content_type=application/vnd.openxmlformats-officedocument.wordprocessingml.document`。
+- 解析元数据：`character_count=1059`、`paragraph_count=91`、`table_count=1`；content SHA-256 `40855aa280fa049e51fadfd90afdccf187e520fe122126b3b8efd8a79adcd337`。
+- 异常：API 响应的 `original_filename` 显示为乱码（`娓告垙鍔熻兘绛栧垝妗堬細姣忔棩绛惧埌绯荤粺.docx`）。解析成功不等于原始文件名编码正确；需通过只读 GET / DB 记录核实并定位编码发生层，不要重传或创建重复文档。
+- 结论：文档创建、文件上传及 DOCX 解析成功；文件名编码问题待核实。该步骤不包含分析任务创建，也没有本轮 Provider 请求证据。
+- 下一步：只读核验 document/version API 返回及持久化文件名；确认后再单独请求用户授权创建 RA1 分析任务。
 
 ## 4. 后续逐次执行日志模板
 
