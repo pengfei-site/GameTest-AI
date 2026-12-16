@@ -359,6 +359,7 @@ export function RequirementsPage() {
         {
           model_config_id: modelConfigId,
           prompt_version_id: promptVersionId,
+          analysis_contract_version: "requirement-analysis-1.0",
           analysis_schema_version: "1.0",
         },
         createSecureIdempotencyKey(),
