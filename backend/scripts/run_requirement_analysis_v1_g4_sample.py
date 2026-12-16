@@ -182,6 +182,31 @@ def _safe_model_parameters(parameters: dict[str, object]) -> dict[str, object]:
     return {key: value for key, value in parameters.items() if key in allowed}
 
 
+def _prompt_sha256(messages: list[dict[str, object]], role: str) -> str:
+    contents = [
+        message.get("content")
+        for message in messages
+        if message.get("role") == role
+    ]
+    if len(contents) != 1 or not isinstance(contents[0], str):
+        raise ValueError(f"Expected exactly one text prompt for role {role}.")
+    return hashlib.sha256(contents[0].encode("utf-8")).hexdigest()
+
+
+def _safe_response_format(
+    parameters: dict[str, object], capabilities: dict[str, object]
+) -> dict[str, str] | None:
+    value = parameters.get("response_format")
+    if value is None and capabilities.get("json_mode") is True:
+        value = {"type": "json_object"}
+    if not isinstance(value, dict):
+        return None
+    format_type = value.get("type")
+    if format_type not in {"json_object", "json_schema", "text"}:
+        return None
+    return {"type": format_type}
+
+
 def _write_result(output_file: Path, result: dict[str, object]) -> None:
     output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(
@@ -264,19 +289,141 @@ async def _run(args: argparse.Namespace) -> int:
             audit_model_parameters = _safe_model_parameters(
                 dict(execution_snapshot["model_parameters"])
             )
+            audit_response_format = _safe_response_format(
+                dict(execution_snapshot["model_parameters"]),
+                dict(execution_snapshot["model_capabilities"]),
+            )
+            prompt_hashes = {
+                "system_prompt_sha256": _prompt_sha256(messages, "system"),
+                "user_prompt_sha256": _prompt_sha256(messages, "user"),
+            }
 
             await session.rollback()
             await session.execute(text("SET TRANSACTION READ ONLY"))
             secret_store = create_secret_store(settings)
             started_at = datetime.now(UTC)
             started = time.perf_counter()
-            completion = await AIModelExecutionService(
-                session, secret_store
-            ).complete_snapshot(
-                organization_id=args.organization_id,
-                execution_snapshot=execution_snapshot,
-                messages=messages,
-            )
+            try:
+                completion = await AIModelExecutionService(
+                    session, secret_store
+                ).complete_snapshot(
+                    organization_id=args.organization_id,
+                    execution_snapshot=execution_snapshot,
+                    messages=messages,
+                )
+            except ProviderExecutionError as exc:
+                duration_ms = round((time.perf_counter() - started) * 1000, 2)
+                finished_at = datetime.now(UTC)
+                failure_audit: dict[str, object] = {
+                    "sample_id": SAMPLE_ID,
+                    "run_type": "real_provider_requirement_analysis_v1_isolated",
+                    "started_at": started_at.isoformat(),
+                    "finished_at": finished_at.isoformat(),
+                    "duration_ms": duration_ms,
+                    "organization_id": str(args.organization_id),
+                    "model_config_id": audit_model_config_id,
+                    "provider_name": audit_provider_name,
+                    "provider_catalog": audit_provider_catalog,
+                    "provider_adapter_key": audit_provider_adapter_key,
+                    "provider_host": audit_provider_host,
+                    "model_code": audit_model_code,
+                    "model_parameters": audit_model_parameters,
+                    "response_format": audit_response_format,
+                    **prompt_hashes,
+                    "source_filename": args.input_file.name,
+                    "source_size_bytes": EXPECTED_SOURCE_SIZE,
+                    "source_sha256": sample["source_sha256"],
+                    "extracted_text_sha256": sample["extracted_text_sha256"],
+                    "prompt_contract_version": REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+                    "system_prompt_version": SYSTEM_PROMPT_VERSION_V1,
+                    "user_prompt_version": USER_PROMPT_VERSION_V1,
+                    "schema_version": "1.0",
+                    "analysis_contract_version": REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
+                    "provider_request_id": None,
+                    "finish_reason": None,
+                    "usage": {},
+                    "provider_diagnostics": {},
+                    "attempt_status": "provider_call_failed",
+                    "validation_status": "not_run",
+                    "error_code": exc.code,
+                    "error_message": str(exc),
+                    "database_access": "read_only",
+                    "database_writes": False,
+                    "aitask_created": False,
+                    "requirement_analysis_created": False,
+                    "prompt_version_registered": False,
+                    "formal_contract_gate_changed": False,
+                }
+                _write_result(args.output_file, {
+                    "audit": failure_audit,
+                    "provider_response_raw": None,
+                    "validated_result": None,
+                })
+                print(json.dumps({
+                    "status": "failed",
+                    "output_file": str(args.output_file.resolve()),
+                    "error_code": exc.code,
+                    "message": str(exc),
+                    "database_writes": False,
+                }, ensure_ascii=False, indent=2), file=sys.stderr)
+                return 2
+            except Exception:
+                duration_ms = round((time.perf_counter() - started) * 1000, 2)
+                finished_at = datetime.now(UTC)
+                failure_audit = {
+                    "sample_id": SAMPLE_ID,
+                    "run_type": "real_provider_requirement_analysis_v1_isolated",
+                    "started_at": started_at.isoformat(),
+                    "finished_at": finished_at.isoformat(),
+                    "duration_ms": duration_ms,
+                    "organization_id": str(args.organization_id),
+                    "model_config_id": audit_model_config_id,
+                    "provider_name": audit_provider_name,
+                    "provider_catalog": audit_provider_catalog,
+                    "provider_adapter_key": audit_provider_adapter_key,
+                    "provider_host": audit_provider_host,
+                    "model_code": audit_model_code,
+                    "model_parameters": audit_model_parameters,
+                    "response_format": audit_response_format,
+                    **prompt_hashes,
+                    "source_filename": args.input_file.name,
+                    "source_size_bytes": EXPECTED_SOURCE_SIZE,
+                    "source_sha256": sample["source_sha256"],
+                    "extracted_text_sha256": sample["extracted_text_sha256"],
+                    "prompt_contract_version": REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1,
+                    "system_prompt_version": SYSTEM_PROMPT_VERSION_V1,
+                    "user_prompt_version": USER_PROMPT_VERSION_V1,
+                    "schema_version": "1.0",
+                    "analysis_contract_version": REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
+                    "provider_request_id": None,
+                    "finish_reason": None,
+                    "usage": {},
+                    "provider_diagnostics": {},
+                    "attempt_status": "provider_call_failed",
+                    "validation_status": "not_run",
+                    "error_code": "PROVIDER_EXECUTION_FAILED",
+                    "error_message": "Provider execution failed unexpectedly; details omitted for safety.",
+                    "database_access": "read_only",
+                    "database_writes": False,
+                    "aitask_created": False,
+                    "requirement_analysis_created": False,
+                    "prompt_version_registered": False,
+                    "formal_contract_gate_changed": False,
+                }
+                _write_result(args.output_file, {
+                    "audit": failure_audit,
+                    "provider_response_raw": None,
+                    "validated_result": None,
+                })
+                print(json.dumps({
+                    "status": "failed",
+                    "output_file": str(args.output_file.resolve()),
+                    "error_code": "PROVIDER_EXECUTION_FAILED",
+                    "message": "Provider execution failed unexpectedly; details omitted for safety.",
+                    "database_writes": False,
+                }, ensure_ascii=False, indent=2), file=sys.stderr)
+                return 2
+
             duration_ms = round((time.perf_counter() - started) * 1000, 2)
             finished_at = datetime.now(UTC)
 
@@ -321,6 +468,9 @@ async def _run(args: argparse.Namespace) -> int:
                 "provider_host": audit_provider_host,
                 "model_code": audit_model_code,
                 "model_parameters": audit_model_parameters,
+                "response_format": audit_response_format,
+                **prompt_hashes,
+                "attempt_status": "provider_call_succeeded",
                 "source_filename": args.input_file.name,
                 "source_size_bytes": EXPECTED_SOURCE_SIZE,
                 "source_sha256": sample["source_sha256"],
