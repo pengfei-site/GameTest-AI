@@ -9,7 +9,6 @@ import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select, text
-from sqlalchemy.exc import DBAPIError
 
 from app.ai_platform.execution import (
     RequirementAnalysisResultWriter,
@@ -27,7 +26,6 @@ from app.ai_platform.models import (
     PromptVersion,
 )
 from app.ai_platform.task_service import AITaskService
-from app.ai_platform.worker import AITaskWorker
 from app.core.config import Settings
 from app.files.models import StoredFile
 from app.identity.models import Membership, Organization, Role, User, UserSession
