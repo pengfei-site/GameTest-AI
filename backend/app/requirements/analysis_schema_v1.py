@@ -1,6 +1,6 @@
 """Frozen Requirement Analysis 1.0 structural schema.
 
-This module is intentionally isolated from the historical V2 payload models.
+This module defines the sole supported Requirement Analysis business schema.
 Cross-object and evidence sufficiency rules belong to the Business Validator.
 """
 
