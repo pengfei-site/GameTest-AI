@@ -180,8 +180,9 @@ def _apply_g4_experimental_overrides(
     return effective
 
 
-def _safe_validation_error(exc: ProviderExecutionError) -> str:
-    # Validation diagnostics may contain provider-controlled response fragments.
+def _safe_validation_error(exc: Exception) -> str:
+    # Validation diagnostics may contain provider-controlled response fragments
+    # or arbitrary exception details. Never include the exception text in audit.
     return "Provider response validation failed; details omitted for safety."
 
 
@@ -607,7 +608,9 @@ async def _run(args: argparse.Namespace) -> int:
                     analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
                     requirement_context=requirement_context,
                 )
-            except ProviderExecutionError as exc:
+            except Exception as exc:
+                # Parser and schema-validation failures can originate in code paths
+                # beyond ProviderExecutionError; keep all such details out of audit.
                 validation_status = "failed"
                 validation_error = _safe_validation_error(exc)
 
@@ -701,8 +704,8 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
-    except (ValueError, OSError):
-        # Exception text may contain paths, URLs, request data, or credentials.
+    except Exception:
+        # Unexpected exceptions may contain paths, URLs, request data, or credentials.
         print(
             json.dumps(
                 {
