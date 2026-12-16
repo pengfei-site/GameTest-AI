@@ -790,6 +790,11 @@ def test_g4_success_path_filters_provider_metadata_in_audit_and_console(
     audit = result["audit"]
     assert audit["provider_request_id"] is None
     assert audit["finish_reason"] is None
+    assert audit["usage"] == {
+        "prompt_tokens": 12,
+        "completion_tokens": 34,
+        "total_tokens": 46,
+    }
     assert audit["provider_diagnostics"] == {
         "content_length": 23,
         "reasoning_content_length": 7,
@@ -804,6 +809,12 @@ def test_g4_success_path_filters_provider_metadata_in_audit_and_console(
     console = json.loads(capsys.readouterr().out)
     assert console["provider_request_id"] is None
     assert console["finish_reason"] is None
+    assert console["usage"] == {
+        "prompt_tokens": 12,
+        "completion_tokens": 34,
+        "total_tokens": 46,
+    }
+    assert console["usage"] == audit["usage"]
     assert console["provider_diagnostics"] == audit["provider_diagnostics"]
     assert "SIMULATED_SECRET" not in json.dumps(audit)
     assert "SIMULATED_SECRET" not in json.dumps(console)
