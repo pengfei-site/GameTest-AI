@@ -177,6 +177,11 @@ def _apply_g4_experimental_overrides(
     return effective
 
 
+def _safe_validation_error(exc: ProviderExecutionError) -> str:
+    # Validation diagnostics may contain provider-controlled response fragments.
+    return "Provider response validation failed; details omitted for safety."
+
+
 def _safe_model_parameters(parameters: dict[str, object]) -> dict[str, object]:
     allowed = {"temperature", "top_p", "max_tokens", "seed"}
     safe = {key: value for key, value in parameters.items() if key in allowed}
@@ -469,9 +474,7 @@ async def _run(args: argparse.Namespace) -> int:
                 )
             except ProviderExecutionError:
                 validation_status = "failed"
-                validation_error = (
-                    "Provider response validation failed; details omitted for safety."
-                )
+                validation_error = _safe_validation_error(exc)
 
             manifest = sample["manifest"]
             audit: dict[str, object] = {
