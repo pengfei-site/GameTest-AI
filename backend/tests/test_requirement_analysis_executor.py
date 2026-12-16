@@ -123,6 +123,35 @@ def test_ra1_executor_parses_and_preserves_the_complete_contract() -> None:
     assert result["questions"] == _ra1_payload()["questions"]
 
 
+def test_ra1_executor_exposes_safe_diagnostics_for_invalid_json() -> None:
+    completion = ProviderCompletion(
+        content='{"analysis_result":',
+        usage={"prompt_tokens": 100, "completion_tokens": 200},
+        request_id="request-invalid-json",
+        finish_reason="length",
+        diagnostics={"content_length": 20, "content_blank": False},
+    )
+
+    with pytest.raises(ProviderResponseError) as exc_info:
+        RequirementAnalysisTaskExecutor._parse_completion(
+            completion,
+            analysis_schema_version="1.0",
+            analysis_contract_version="requirement-analysis-1.0",
+            requirement_context=_ra1_context(),
+        )
+
+    assert exc_info.value.code == "PROVIDER_INVALID_RESPONSE"
+    assert exc_info.value.diagnostics == {
+        "finish_reason": "length",
+        "content_length": 20,
+        "content_blank": False,
+        "provider_request_id": "request-invalid-json",
+        "usage": {"prompt_tokens": 100, "completion_tokens": 200},
+        "diagnostic_stage": "completion_json_parse_failed",
+    }
+    assert "analysis_result" not in str(exc_info.value)
+
+
 def test_ra1_executor_rejects_invalid_business_contract() -> None:
     payload = _ra1_payload()
     questions = cast(list[dict[str, object]], payload["questions"])
