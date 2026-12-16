@@ -249,7 +249,7 @@ class RequirementService:
         analysis_result: dict[str, object],
         questions: list[dict[str, object]],
         analysis_schema_version: str,
-        analysis_contract_version: str | None = None,
+        analysis_contract_version: str,
         contract_payload: dict[str, object] | None = None,
     ) -> RequirementAnalysis:
         try:
@@ -264,7 +264,7 @@ class RequirementService:
                     "message": str(exc),
                 },
             ) from exc
-        if analysis_contract_version is not None and not REQUIREMENT_ANALYSIS_CONTRACT_ENABLED:
+        if not REQUIREMENT_ANALYSIS_CONTRACT_ENABLED:
             raise HTTPException(
                 status_code=422,
                 detail={
@@ -275,9 +275,8 @@ class RequirementService:
                     ),
                 },
             )
-        validated_contract_payload: RequirementAnalysisV1Payload | None = None
-        if analysis_contract_version is not None:
-            if contract_payload is None:
+        validated_contract_payload: RequirementAnalysisV1Payload
+        if contract_payload is None:
                 raise HTTPException(
                     status_code=422,
                     detail={
@@ -287,27 +286,21 @@ class RequirementService:
                         ),
                     },
                 )
-            try:
-                validated_contract_payload = RequirementAnalysisV1Payload.model_validate(
-                    contract_payload
-                )
-                RequirementAnalysisV1BusinessValidator().validate_or_raise(
-                    validated_contract_payload
-                )
-            except (ValueError, TypeError) as exc:
-                raise HTTPException(
-                    status_code=422,
-                    detail={
-                        "code": "REQUIREMENT_ANALYSIS_V1_INVALID",
-                        "message": str(exc),
-                    },
-                ) from exc
-            analysis_result = validated_contract_payload.analysis_result.model_dump(mode="json")
-            questions = [
-                item.model_dump(mode="json") for item in validated_contract_payload.questions
-            ]
-        elif analysis_result is None:
-            raise HTTPException(status_code=422, detail="analysis_result is required")
+        try:
+            validated_contract_payload = RequirementAnalysisV1Payload.model_validate(
+                contract_payload
+            )
+            RequirementAnalysisV1BusinessValidator().validate_or_raise(validated_contract_payload)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "REQUIREMENT_ANALYSIS_V1_INVALID",
+                    "message": str(exc),
+                },
+            ) from exc
+        analysis_result = validated_contract_payload.analysis_result.model_dump(mode="json")
+        questions = [item.model_dump(mode="json") for item in validated_contract_payload.questions]
         await self._project(organization_id, project_id)
         await self._lock_analysis_version(version_id)
         version_result = await self.session.execute(
@@ -351,8 +344,6 @@ class RequirementService:
             analysis_result=analysis_result,
             analysis_sha256=_canonical_sha256(
                 validated_contract_payload.model_dump(mode="json")
-                if validated_contract_payload is not None
-                else analysis_result
             ),
             source_content_sha256=version.content_sha256,
             created_by=actor_user_id,
@@ -435,7 +426,7 @@ class RequirementService:
         prompt_version_id: UUID,
         idempotency_key: str,
         analysis_schema_version: str,
-        analysis_contract_version: str | None = None,
+        analysis_contract_version: str,
         task_id: UUID | None = None,
         project_context_sources: list[dict[str, str]] | None = None,
     ) -> tuple[RequirementAnalysis, AITask]:
@@ -490,18 +481,6 @@ class RequirementService:
             "project_context_sources": normalized_project_context_sources,
         }
         request_hash = canonical_request_hash(request_payload)
-        legacy_request_hash = (
-            canonical_request_hash(
-                {
-                    "document_version_id": str(version_id),
-                    "model_config_id": str(model_config_id),
-                    "prompt_version_id": str(prompt_version_id),
-                    "analysis_schema_version": analysis_schema_version,
-                }
-            )
-            if analysis_contract_version is None
-            else None
-        )
         endpoint_key = "requirements.analysis.create"
         task_service = AITaskService(self.session)
         existing = await task_service._existing_idempotency(
@@ -510,7 +489,6 @@ class RequirementService:
             endpoint_key=endpoint_key,
             idempotency_key=idempotency_key,
             request_hash=request_hash,
-            legacy_request_hash=legacy_request_hash,
         )
         if existing is not None:
             analysis = await self.session.scalar(
@@ -587,7 +565,7 @@ class RequirementService:
         if prompt_row is None:
             raise HTTPException(status_code=422, detail="Enabled prompt version not found")
         prompt, template = prompt_row
-        if analysis_contract_version == "requirement-analysis-1.0" and (
+        if (
             template.business_type != "requirement_analysis"
             or prompt.output_schema != prompt_output_schema_v1()
             or prompt.variables_schema != PROMPT_VARIABLES_SCHEMA_V1
@@ -604,8 +582,7 @@ class RequirementService:
                 },
             )
 
-        requirement_context_text: str | None = None
-        if analysis_contract_version == "requirement-analysis-1.0":
+        requirement_context_text: str
             project_context = []
             if project.description and project.description.strip():
                 project_context.append(
@@ -663,7 +640,7 @@ class RequirementService:
                             RequirementAnalysis.document_version_id == version.id,
                             RequirementAnalysis.is_current.is_(True),
                             RequirementAnalysis.status == "succeeded",
-                            RequirementAnalysis.analysis_schema_version == "1.0",
+                            RequirementAnalysis.analysis_contract_version == "requirement-analysis-1.0",
                         )
                     )
                 ).all()
@@ -976,7 +953,10 @@ class RequirementService:
                     "message": "Analysis is not ready for clarification",
                 },
             )
-        if analysis.analysis_schema_version != "1.0":
+        if (
+            analysis.analysis_schema_version != "1.0"
+            or analysis.analysis_contract_version != "requirement-analysis-1.0"
+        ):
             raise HTTPException(
                 status_code=409,
                 detail={
