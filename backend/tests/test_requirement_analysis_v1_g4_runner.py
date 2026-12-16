@@ -574,6 +574,12 @@ def test_g4_provider_metadata_is_bounded_and_allowlisted() -> None:
         None,
     ],
 )
+def test_g4_provider_diagnostics_reject_invalid_shapes_and_values(value: object) -> None:
+    safe = _safe_provider_diagnostics(value)
+    assert isinstance(safe, dict)
+    assert "provider supplied diagnostic" not in json.dumps(safe)
+
+
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
@@ -611,12 +617,6 @@ def test_g4_provider_usage_is_bounded_and_allowlisted(
     safe = _safe_provider_usage(value)
     assert safe == expected
     assert "SIMULATED_SECRET" not in json.dumps(safe)
-
-
-def test_g4_provider_diagnostics_reject_invalid_shapes_and_values(value: object) -> None:
-    safe = _safe_provider_diagnostics(value)
-    assert isinstance(safe, dict)
-    assert "provider supplied diagnostic" not in json.dumps(safe)
 
 
 @pytest.mark.parametrize(
@@ -712,7 +712,13 @@ def test_g4_success_path_filters_provider_metadata_in_audit_and_console(
         content='{"validated": true}',
         request_id="https://provider.example/?token=SIMULATED_SECRET",
         finish_reason="provider-state-SIMULATED_SECRET",
-        usage={\n            "prompt_tokens": 12,\n            "completion_tokens": 34,\n            "total_tokens": 46,\n            "unknown": "SIMULATED_SECRET",\n            "nested": {"secret": "SIMULATED_SECRET"},\n        },
+        usage={
+            "prompt_tokens": 12,
+            "completion_tokens": 34,
+            "total_tokens": 46,
+            "unknown": "SIMULATED_SECRET",
+            "nested": {"secret": "SIMULATED_SECRET"},
+        },
         diagnostics={
             "content_length": 23,
             "content_blank": False,
