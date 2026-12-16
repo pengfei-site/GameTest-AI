@@ -405,6 +405,7 @@ async def test_openai_compatible_adapter_success_records_response_phase_metrics(
     assert result.diagnostics["last_response_chunk_ms"] is not None
     assert result.diagnostics["provider_request_id"] == "provider-request-success"
 
+
 @pytest.mark.asyncio
 async def test_complete_snapshot_rejects_revoked_credentials_before_decrypt_or_provider_call() -> (
     None
