@@ -223,6 +223,36 @@ async def test_openai_compatible_adapter_maps_network_errors_to_retryable_failur
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("exception_type", "diagnostic_stage"),
+    [
+        ("ConnectTimeout", "provider_http_connect_timeout"),
+        ("PoolTimeout", "provider_http_connection_pool_timeout"),
+        ("WriteTimeout", "provider_http_request_write_timeout"),
+    ],
+)
+async def test_openai_compatible_adapter_identifies_pre_response_timeout_phase(
+    exception_type: str,
+    diagnostic_stage: str,
+) -> None:
+    """连接、连接池和请求体写入超时必须与等待响应头超时区分。"""
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        timeout_error = getattr(httpx, exception_type)
+        raise timeout_error("private timeout details")
+
+    adapter = OpenAICompatibleAdapter(transport=httpx.MockTransport(handler))
+
+    with pytest.raises(ProviderUnavailableError) as exc_info:
+        await adapter.complete(_request())
+
+    assert exc_info.value.diagnostics["diagnostic_stage"] == diagnostic_stage
+    assert exc_info.value.diagnostics["exception_type"] == exception_type
+    assert exc_info.value.diagnostics["response_headers_received"] is False
+    assert "private timeout details" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
 async def test_openai_compatible_adapter_distinguishes_timeout_before_response_headers() -> None:
     """响应头尚未到达时，诊断应定位在等待响应头阶段。"""
 
