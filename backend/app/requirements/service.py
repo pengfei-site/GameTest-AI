@@ -27,7 +27,6 @@ from app.requirements.analysis_schema_v2 import (
 from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
 from app.requirements.contracts import (
     REQUIREMENT_ANALYSIS_CONTRACT_ENABLED,
-    ensure_requirement_analysis_contract_enabled,
     validate_requirement_analysis_identity,
 )
 from app.requirements.models import (
@@ -275,16 +274,17 @@ class RequirementService:
                     "message": str(exc),
                 },
             ) from exc
-        try:
-            ensure_requirement_analysis_contract_enabled(analysis_contract_version)
-        except ValueError as exc:
+        if analysis_contract_version is not None and not REQUIREMENT_ANALYSIS_CONTRACT_ENABLED:
             raise HTTPException(
                 status_code=422,
                 detail={
                     "code": "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED",
-                    "message": str(exc),
+                    "message": (
+                        "Requirement Analysis 1.0 is implemented but remains gated pending "
+                        "sample validation and explicit activation approval."
+                    ),
                 },
-            ) from exc
+            )
         validated_contract_payload: RequirementAnalysisV1Payload | None = None
         if analysis_contract_version is not None:
             if contract_payload is None:
