@@ -22,6 +22,7 @@ def _request() -> ProviderCompletionRequest:
         messages=[{"role": "user", "content": "Summarize this requirement"}],
         parameters={
             "temperature": 0.2,
+            "max_tokens": 8000,
             "model": "must-not-override",
             "stream": True,
             "thinking": {"type": "disabled"},
@@ -68,6 +69,7 @@ async def test_openai_compatible_adapter_sends_chat_completion_and_parses_usage(
     assert payload["model"] == "compatible-model"
     assert "stream" not in payload
     assert payload["temperature"] == 0.2
+    assert payload["max_tokens"] == 8000
     assert payload["thinking"] == {"type": "disabled"}
     assert result.content == "Analysis complete"
     assert result.usage == {
@@ -368,6 +370,7 @@ async def test_complete_snapshot_uses_current_secret_with_frozen_provider_routin
             "model_code": "frozen-model",
             "model_parameters": {
                 "temperature": 0.25,
+                "max_tokens": 8000,
                 "thinking": {"type": "disabled"},
             },
         },
@@ -386,6 +389,7 @@ async def test_complete_snapshot_uses_current_secret_with_frozen_provider_routin
     assert request.api_key == "current-secret-value"
     assert request.parameters == {
         "temperature": 0.25,
+        "max_tokens": 8000,
         "thinking": {"type": "disabled"},
     }
     assert "current-secret-value" not in repr(request)
