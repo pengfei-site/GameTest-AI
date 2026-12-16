@@ -452,7 +452,7 @@ async def _run(args: argparse.Namespace) -> int:
                     "provider_diagnostics": {},
                     "attempt_status": "provider_call_failed",
                     "validation_status": "not_run",
-                    "error_code": _safe_provider_error_code(_safe_provider_error_code(exc.code)),
+                    "error_code": _safe_provider_error_code(exc.code),
                     "error_message": "Provider execution failed; details omitted for safety.",
                     "database_access": "read_only",
                     "database_writes": False,
@@ -469,7 +469,7 @@ async def _run(args: argparse.Namespace) -> int:
                 print(json.dumps({
                     "status": "failed",
                     "output_file": str(args.output_file.resolve()),
-                    "error_code": _safe_provider_error_code(_safe_provider_error_code(exc.code)),
+                    "error_code": _safe_provider_error_code(exc.code),
                     "message": "Provider execution failed; details omitted for safety.",
                     "database_writes": False,
                 }, ensure_ascii=False, indent=2), file=sys.stderr)
