@@ -15,17 +15,23 @@ from app.requirements.models import RequirementQuestion
 from app.requirements.service import RequirementService
 
 
-def test_analysis_request_dtos_keep_legacy_defaults_and_optional_contract() -> None:
-    direct = AnalysisCreateRequest(analysis_result={})
-    task = AnalysisTaskCreateRequest(
-        model_config_id=uuid4(),
-        prompt_version_id=uuid4(),
-    )
+def test_analysis_request_dtos_require_formal_v1_identity() -> None:
+    with pytest.raises(ValueError):
+        AnalysisCreateRequest(analysis_result={})
 
-    assert direct.analysis_contract_version is None
-    assert direct.analysis_schema_version == "1.0"
-    assert task.analysis_contract_version is None
-    assert task.analysis_schema_version == "1.0"
+    with pytest.raises(ValueError):
+        AnalysisTaskCreateRequest(
+            model_config_id=uuid4(),
+            prompt_version_id=uuid4(),
+        )
+
+    with pytest.raises(ValueError):
+        AnalysisTaskCreateRequest(
+            model_config_id=uuid4(),
+            prompt_version_id=uuid4(),
+            analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
+            analysis_schema_version="2.0",
+        )
 
 
 def test_task_request_accepts_explicit_project_context_only_for_formal_v1() -> None:
@@ -45,7 +51,7 @@ def test_task_request_accepts_explicit_project_context_only_for_formal_v1() -> N
     )
     assert request.project_context_sources[0].source_id == "CTX001"
 
-    with pytest.raises(ValueError, match="only supported"):
+    with pytest.raises(ValueError):
         AnalysisTaskCreateRequest(
             model_config_id=uuid4(),
             prompt_version_id=uuid4(),
@@ -64,10 +70,11 @@ def test_task_request_accepts_explicit_project_context_only_for_formal_v1() -> N
 
 def test_contract_schema_identity_matrix_is_explicit() -> None:
     validate_requirement_analysis_identity(None, "1.0")
-    validate_requirement_analysis_identity(None, "2.0")
     validate_requirement_analysis_identity(REQUIREMENT_ANALYSIS_CONTRACT_VERSION, "1.0")
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Only the formal Requirement Analysis 1.0"):
+        validate_requirement_analysis_identity(None, "2.0")
+    with pytest.raises(ValueError, match="Only the formal Requirement Analysis 1.0"):
         validate_requirement_analysis_identity(REQUIREMENT_ANALYSIS_CONTRACT_VERSION, "2.0")
     with pytest.raises(ValueError):
         validate_requirement_analysis_identity("unknown-contract", "1.0")
@@ -170,37 +177,19 @@ def test_direct_analysis_dto_accepts_complete_formal_v1_payload() -> None:
     )
     assert request.contract_payload is not None
     assert request.contract_payload.questions[0].question_id == "Q001"
-    assert request.analysis_result is None
 
 
-def test_direct_analysis_dto_rejects_mixed_or_incomplete_contract_shapes() -> None:
-    with pytest.raises(ValueError, match="complete payload"):
+def test_direct_analysis_dto_rejects_missing_payload_and_v2_identity() -> None:
+    with pytest.raises(ValueError):
         AnalysisCreateRequest(
             analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
-            analysis_schema_version="1.0",
-            analysis_result={},
         )
 
-    with pytest.raises(ValueError, match="only valid"):
+    with pytest.raises(ValueError):
         AnalysisCreateRequest(
-            analysis_result={},
-            contract_payload={
-                "schema_version": "1.0",
-                "analysis_result": {
-                    "module": "M",
-                    "summary": "S",
-                    "business_rules": [],
-                    "preconditions": [],
-                    "states": [],
-                    "state_transitions": [],
-                    "numeric_constraints": [],
-                    "exception_cases": [],
-                    "non_functional_requirements": [],
-                    "design_risks": [],
-                    "analysis_warnings": [],
-                },
-                "questions": [],
-            },
+            analysis_contract_version="requirement-analysis-2.0",
+            analysis_schema_version="2.0",
+            contract_payload={},
         )
 
 
