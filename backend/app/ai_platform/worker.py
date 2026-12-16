@@ -689,6 +689,15 @@ class AITaskRuntime:
                 result=result,
             )
         except ProviderExecutionError as exc:
+            logger.warning(
+                "AI task provider execution failed",
+                extra={
+                    "task_id": str(task_id),
+                    "error_code": exc.code,
+                    "retryable": exc.retryable,
+                    "provider_diagnostics": exc.diagnostics,
+                },
+            )
             await self.worker.finish_attempt(
                 attempt_id,
                 outcome="failed",
