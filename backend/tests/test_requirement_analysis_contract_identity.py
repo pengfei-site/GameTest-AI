@@ -121,15 +121,19 @@ async def test_v2_analysis_creation_is_rejected_before_database_access() -> None
     assert task_error.value.detail["code"] == "REQUIREMENT_ANALYSIS_CONTRACT_SCHEMA_UNSUPPORTED"
 
 
-def test_formal_requirement_analysis_contract_remains_gated_pending_activation() -> None:
-    with pytest.raises(ValueError, match="implemented but not enabled"):
-        ensure_requirement_analysis_contract_enabled(REQUIREMENT_ANALYSIS_CONTRACT_VERSION)
+def test_formal_requirement_analysis_contract_is_enabled() -> None:
+    ensure_requirement_analysis_contract_enabled(REQUIREMENT_ANALYSIS_CONTRACT_VERSION)
+
+
+def test_formal_requirement_analysis_contract_rejects_other_execution_identities() -> None:
+    with pytest.raises(ValueError, match="Only Requirement Analysis 1.0"):
+        ensure_requirement_analysis_contract_enabled(None)
+    with pytest.raises(ValueError, match="Only Requirement Analysis 1.0"):
+        ensure_requirement_analysis_contract_enabled("requirement-analysis-2.0")
 
 
 @pytest.mark.asyncio
-async def test_direct_analysis_creation_rejects_disabled_contract_before_payload_validation() -> (
-    None
-):
+async def test_direct_analysis_creation_passes_gate_and_requires_contract_payload() -> None:
     with pytest.raises(HTTPException) as exc_info:
         await RequirementService(None).create_analysis(
             uuid4(),
@@ -144,13 +148,16 @@ async def test_direct_analysis_creation_rejects_disabled_contract_before_payload
         )
 
     assert exc_info.value.status_code == 422
-    assert exc_info.value.detail["code"] == "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED"
+    assert exc_info.value.detail["code"] == "REQUIREMENT_ANALYSIS_V1_PAYLOAD_REQUIRED"
 
 
 @pytest.mark.asyncio
-async def test_analysis_task_creation_rejects_disabled_formal_contract() -> None:
-    with pytest.raises(HTTPException) as exc_info:
-        await RequirementService(None).create_analysis_task(
+async def test_analysis_task_creation_passes_gate_before_project_validation() -> None:
+    service = RequirementService(None)
+    service._project = AsyncMock(side_effect=RuntimeError("project validation reached"))
+
+    with pytest.raises(RuntimeError, match="project validation reached"):
+        await service.create_analysis_task(
             uuid4(),
             uuid4(),
             uuid4(),
@@ -158,13 +165,12 @@ async def test_analysis_task_creation_rejects_disabled_formal_contract() -> None
             uuid4(),
             model_config_id=uuid4(),
             prompt_version_id=uuid4(),
-            idempotency_key="formal-contract-gated",
+            idempotency_key="formal-contract-enabled",
             analysis_schema_version="1.0",
             analysis_contract_version=REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
         )
 
-    assert exc_info.value.status_code == 422
-    assert exc_info.value.detail["code"] == "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED"
+    service._project.assert_awaited_once()
 
 
 def test_direct_analysis_dto_accepts_complete_formal_v1_payload() -> None:
