@@ -3,9 +3,9 @@
 - 契约版本：`requirement-analysis-1.0`
 - Schema 版本：`1.0`
 - Prompt 合同标识：`requirement-analysis-prompt-1.0`
-- System Prompt 版本：`1`
+- System Prompt 版本：`3`
 - User Prompt 版本：`1`
-- 状态：代码实现完成，待 CI 验收；尚未注册数据库 Prompt Version，未执行真实模型调用
+- 状态：Prompt V3 代码实现及专项回归已通过；数据库已有正式 PromptTemplate / PromptVersion（User Prompt V1）；G4 真实 Provider 样本尚未通过，正式业务 Gate 仍关闭
 - System Prompt 权威实现：`backend/app/requirements/prompt_v1.py`
 - 输入证据校验：`backend/app/requirements/analysis_evidence_v1.py`
 - Schema：[Requirement Analysis 1.0 Schema 与 Validator 契约](./Requirement-Analysis-1.0-Schema与Validator契约.md)
@@ -147,13 +147,39 @@ Worker 只读取该快照，不在执行时重新查询当前项目描述或重�
 
 ## 8. 注册与启用边界
 
-代码实现不等于数据库 Prompt Version 已注册。
+### 8.1 当前代码版本
 
-当前不自动创建或修改数据库中的 PromptTemplate / PromptVersion，不切换默认 Prompt，不执行真实 LLM / DeepSeek 调用。正式启用前仍需：
+截至 2026-12-16，权威实现位于 `backend/app/requirements/prompt_v1.py`：
 
-- CI 通过；
-- 使用真实原始需求资料完成 Prompt 输出回归，不能从历史结构化结果反向编造原文；
-- 检查生成结果在 Schema、Business Validator 和输入证据校验下通过；
-- 经用户明确确认后，才注册数据库 Prompt Version 并安排受控任务验证。
+- Prompt 合同标识：`requirement-analysis-prompt-1.0`。
+- System Prompt 版本：`3`。V3 在 V1 基础上强化 Evidence 首次定义与全局复用约束，并补充 ConditionItem 的合法 / 非法结构示例。
+- User Prompt 版本：`1`，正文和唯一变量未因 System Prompt V3 而改变。
+- Schema 版本：`1.0`；Variables Schema 与 Output Schema 继续由代码权威定义。
+- Prompt 版本元数据由 `prompt_version_metadata_v1()` 输出；System Prompt 版本独立于数据库 PromptVersion 的 `version_no`。
+
+### 8.2 数据库注册现状
+
+数据库中已经存在正式 Prompt 注册记录，不应再将其描述为“尚未注册”：
+
+- Organization ID：`0a729237-fbb5-410e-a627-a1835c9caee5`。
+- PromptTemplate ID：`b7e47fcd-41c7-4476-95f7-bb71402acab8`。
+- PromptTemplate code：`requirement_analysis_1_0a729237`。
+- PromptVersion ID：`5f256328-07b4-4102-bc8f-119d877157ca`。
+- 当前已知数据库版本号：`version_no=1`。
+
+PromptVersion 保存 User Prompt 正文、Variables Schema 和 Output Schema；System Prompt 正文及其版本由代码常量和任务执行快照管理。因此，System Prompt 从 V1 升至 V3，并不意味着必须仅为此创建新的数据库 PromptVersion。当前 User Prompt V1、变量契约和输出 Schema 未因本轮优化而改变。本轮不创建重复 PromptVersion，也不修改数据库记录。
+
+### 8.3 验收与启用状态
+
+截至 2026-12-16：
+
+- Backend CI：通过。
+- 本地专项回归：`48 passed`。
+- 上述结果证明代码与专项测试通过，不代表真实 Provider 输出质量通过。
+- G4-SAMPLE-001 已进行五次真实 Provider 实验；第五次输出因长度截断而 JSON 无法解析，且仍发现 Evidence 复用不一致及 ConditionItem 结构违规。
+- 第六次 Provider 调用尚未获得授权，不得自动发起。
+- `REQUIREMENT_ANALYSIS_CONTRACT_ENABLED` 仍为 `False`；不得创建正式 Requirement Analysis 1.0 任务或切换默认执行路径。
+
+后续启用前仍需使用真实原始需求资料完成受控回归，并确保模型输出通过 Schema、Business Validator 和输入证据来源校验；Provider 调用须取得用户明确授权。代码测试通过、Prompt 注册存在和正式业务 Gate 开启是三个不同状态，不得混为一谈。
 
 本文件与 `prompt_v1.py` 共同维护 Prompt 1.0 设计；不得将旧 V2 Prompt 文本改名后充当正式 Prompt 1.0。
