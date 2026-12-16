@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -225,6 +227,37 @@ def test_direct_analysis_dto_rejects_missing_payload_and_v2_identity() -> None:
             analysis_schema_version="2.0",
             contract_payload={},
         )
+
+
+@pytest.mark.asyncio
+async def test_historical_v2_analysis_is_read_only() -> None:
+    project_result = Mock()
+    project_result.scalar_one_or_none.return_value = object()
+    analysis_result = Mock()
+    analysis_result.scalar_one_or_none.return_value = SimpleNamespace(
+        status="succeeded",
+        analysis_schema_version="2.0",
+    )
+    session = SimpleNamespace(
+        execute=AsyncMock(side_effect=[project_result, analysis_result]),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await RequirementService(session).append_resolution_event(
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            action="resolved",
+            resolution_text="Historical V2 clarification",
+            comment=None,
+            expected_clarification_revision=0,
+        )
+
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail["code"] == "HISTORICAL_ANALYSIS_READ_ONLY"
+    assert session.execute.await_count == 2
 
 
 def test_requirement_question_model_has_nullable_full_contract_payload() -> None:
