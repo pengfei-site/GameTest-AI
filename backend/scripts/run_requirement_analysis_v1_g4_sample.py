@@ -265,6 +265,23 @@ def _safe_provider_error_code(value: object) -> str:
     return value if isinstance(value, str) and value in allowed else "PROVIDER_EXECUTION_FAILED"
 
 
+def _safe_provider_usage(value: object) -> dict[str, int]:
+    """Keep only bounded, non-negative token counters in Runner audit output."""
+    if not isinstance(value, dict):
+        return {}
+
+    safe: dict[str, int] = {}
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        item = value.get(key)
+        if (
+            isinstance(item, int)
+            and not isinstance(item, bool)
+            and 0 <= item <= 1_000_000_000
+        ):
+            safe[key] = item
+    return safe
+
+
 def _safe_provider_diagnostics(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
         return {}
@@ -625,7 +642,7 @@ async def _run(args: argparse.Namespace) -> int:
                 "analysis_contract_version": REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
                 "provider_request_id": _safe_provider_request_id(completion.request_id),
                 "finish_reason": _safe_finish_reason(completion.finish_reason),
-                "usage": completion.usage,
+                "usage": _safe_provider_usage(completion.usage),
                 "provider_diagnostics": _safe_provider_diagnostics(completion.diagnostics),
                 "validation_status": validation_status,
                 "validation_error": validation_error,
@@ -649,7 +666,7 @@ async def _run(args: argparse.Namespace) -> int:
                         "output_file": str(args.output_file.resolve()),
                         "provider_request_id": _safe_provider_request_id(completion.request_id),
                         "finish_reason": _safe_finish_reason(completion.finish_reason),
-                        "usage": completion.usage,
+                        "usage": _safe_provider_usage(completion.usage),
                         "provider_diagnostics": _safe_provider_diagnostics(completion.diagnostics),
                         "duration_ms": duration_ms,
                         "schema_version": "1.0",
