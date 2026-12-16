@@ -7,7 +7,9 @@ import pytest
 from scripts.run_requirement_analysis_v1_g4_sample import (
     _apply_g4_experimental_overrides,
     _arguments,
+    _prompt_sha256,
     _safe_model_parameters,
+    _safe_response_format,
 )
 
 
@@ -101,3 +103,42 @@ def test_g4_list_models_is_available_without_provider_send_confirmation(
 
     assert args.list_models is True
     assert args.confirm_send is False
+
+
+
+def test_g4_prompt_hashes_cover_exact_role_content() -> None:
+    messages = [
+        {"role": "system", "content": "system prompt"},
+        {"role": "user", "content": "rendered user prompt"},
+    ]
+
+    import hashlib
+
+    assert _prompt_sha256(messages, "system") == hashlib.sha256(
+        b"system prompt"
+    ).hexdigest()
+    assert _prompt_sha256(messages, "user") == hashlib.sha256(
+        b"rendered user prompt"
+    ).hexdigest()
+
+
+def test_g4_prompt_hash_rejects_missing_or_ambiguous_role_content() -> None:
+    with pytest.raises(ValueError, match="exactly one text prompt"):
+        _prompt_sha256([{"role": "user", "content": "one"}, {
+            "role": "user", "content": "two"
+        }], "user")
+
+
+def test_g4_audit_records_effective_response_format_without_nested_secrets() -> None:
+    assert _safe_response_format(
+        {"response_format": {"type": "json_object", "api_key": "never-audit"}},
+        {},
+    ) == {"type": "json_object"}
+    assert _safe_response_format(
+        {},
+        {"json_mode": True},
+    ) == {"type": "json_object"}
+    assert _safe_response_format(
+        {"response_format": {"type": "unknown", "secret": "never-audit"}},
+        {},
+    ) is None
