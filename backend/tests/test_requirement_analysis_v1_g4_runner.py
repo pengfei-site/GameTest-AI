@@ -585,7 +585,6 @@ def test_g4_provider_error_code_uses_fixed_allowlist(value: object, expected: st
     assert _safe_provider_error_code(value) == expected
 
 
-
 def test_g4_success_path_filters_provider_metadata_in_audit_and_console(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
