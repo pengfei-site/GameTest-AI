@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import math
 import os
 import sys
 import tempfile
@@ -185,8 +186,41 @@ def _safe_validation_error(exc: ProviderExecutionError) -> str:
 
 
 def _safe_model_parameters(parameters: dict[str, object]) -> dict[str, object]:
-    allowed = {"temperature", "top_p", "max_tokens", "seed"}
-    safe = {key: value for key, value in parameters.items() if key in allowed}
+    safe: dict[str, object] = {}
+
+    temperature = parameters.get("temperature")
+    if (
+        isinstance(temperature, (int, float))
+        and not isinstance(temperature, bool)
+        and (not isinstance(temperature, float) or math.isfinite(temperature))
+        and 0 <= temperature <= 2
+    ):
+        safe["temperature"] = temperature
+
+    top_p = parameters.get("top_p")
+    if (
+        isinstance(top_p, (int, float))
+        and not isinstance(top_p, bool)
+        and (not isinstance(top_p, float) or math.isfinite(top_p))
+        and 0 <= top_p <= 1
+    ):
+        safe["top_p"] = top_p
+
+    max_tokens = parameters.get("max_tokens")
+    if (
+        isinstance(max_tokens, int)
+        and not isinstance(max_tokens, bool)
+        and 1 <= max_tokens <= 384000
+    ):
+        safe["max_tokens"] = max_tokens
+
+    seed = parameters.get("seed")
+    if (
+        isinstance(seed, int)
+        and not isinstance(seed, bool)
+        and 0 <= seed <= 2_147_483_647
+    ):
+        safe["seed"] = seed
 
     # Thinking is a nested Provider parameter. Keep only its documented mode
     # discriminator; never copy arbitrary nested values into the audit record.
