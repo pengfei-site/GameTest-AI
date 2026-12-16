@@ -690,7 +690,14 @@ class AITaskRuntime:
             )
         except ProviderExecutionError as exc:
             logger.warning(
-                "AI task provider execution failed",
+                (
+                    "AI task provider execution failed "
+                    "task_id=%s error_code=%s retryable=%s provider_diagnostics=%s"
+                ),
+                str(task_id),
+                exc.code,
+                exc.retryable,
+                exc.diagnostics,
                 extra={
                     "task_id": str(task_id),
                     "error_code": exc.code,
