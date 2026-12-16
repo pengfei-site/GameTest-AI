@@ -247,6 +247,7 @@ export function createRequirementAnalysisTask(
   input: {
     model_config_id: string;
     prompt_version_id: string;
+    analysis_contract_version: "requirement-analysis-1.0";
     analysis_schema_version?: string;
   },
   idempotencyKey: string,
