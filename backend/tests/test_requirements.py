@@ -357,7 +357,6 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             session.add(prompt)
             await session.flush()
             prompt_version_id = prompt.id
-            prompt_template_id = template.id
 
             queued_analysis, queued_task = await RequirementService(session).create_analysis_task(
                 organization_id,
