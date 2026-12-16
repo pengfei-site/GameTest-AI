@@ -16,10 +16,18 @@ from app.ai_platform.secrets import SecretDecryptionError, SecretStore
 
 
 class ProviderExecutionError(Exception):
-    def __init__(self, code: str, message: str, *, retryable: bool) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        retryable: bool,
+        diagnostics: dict[str, object] | None = None,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.retryable = retryable
+        self.diagnostics = dict(diagnostics or {})
 
 
 class ProviderAuthenticationError(ProviderExecutionError):
@@ -41,11 +49,23 @@ class ProviderRateLimitError(ProviderExecutionError):
 
 
 class ProviderUnavailableError(ProviderExecutionError):
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        diagnostic_stage: str,
+        exception_type: str,
+    ) -> None:
         super().__init__(
             "PROVIDER_UNAVAILABLE",
-            "AI provider is temporarily unavailable",
+            (
+                "AI provider is temporarily unavailable "
+                f"(diagnostic_stage={diagnostic_stage}, exception_type={exception_type})"
+            ),
             retryable=True,
+            diagnostics={
+                "diagnostic_stage": diagnostic_stage,
+                "exception_type": exception_type,
+            },
         )
 
 
@@ -55,10 +75,19 @@ class ProviderResponseError(ProviderExecutionError):
         message: str = "AI provider returned an invalid response",
         *,
         diagnostic_stage: str | None = None,
+        diagnostics: dict[str, object] | None = None,
     ) -> None:
         if diagnostic_stage is not None:
             message = f"{message} (diagnostic_stage={diagnostic_stage})"
-        super().__init__("PROVIDER_INVALID_RESPONSE", message, retryable=False)
+        safe_diagnostics = dict(diagnostics or {})
+        if diagnostic_stage is not None:
+            safe_diagnostics.setdefault("diagnostic_stage", diagnostic_stage)
+        super().__init__(
+            "PROVIDER_INVALID_RESPONSE",
+            message,
+            retryable=False,
+            diagnostics=safe_diagnostics,
+        )
 
 
 @dataclass(frozen=True)
@@ -127,10 +156,21 @@ class OpenAICompatibleAdapter:
                     },
                     json=payload,
                 )
-        except (httpx.TimeoutException, httpx.NetworkError):
-            raise ProviderUnavailableError() from None
-        except httpx.HTTPError:
-            raise ProviderUnavailableError() from None
+        except httpx.TimeoutException as exc:
+            raise ProviderUnavailableError(
+                diagnostic_stage="provider_http_timeout",
+                exception_type=type(exc).__name__,
+            ) from None
+        except httpx.NetworkError as exc:
+            raise ProviderUnavailableError(
+                diagnostic_stage="provider_http_network_error",
+                exception_type=type(exc).__name__,
+            ) from None
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(
+                diagnostic_stage="provider_http_transport_error",
+                exception_type=type(exc).__name__,
+            ) from None
 
         if response.status_code in {401, 403}:
             raise ProviderAuthenticationError()
