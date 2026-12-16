@@ -30,6 +30,17 @@ def _request() -> ProviderCompletionRequest:
     )
 
 
+def test_openai_compatible_adapter_accepts_independent_http_timeouts() -> None:
+    """验证 HTTPX 的连接、读取、写入及连接池超时分别传入适配器。"""
+    timeout = httpx.Timeout(connect=5, read=120, write=30, pool=8)
+    adapter = OpenAICompatibleAdapter(timeout=timeout)
+
+    assert adapter.timeout.connect == 5
+    assert adapter.timeout.read == 120
+    assert adapter.timeout.write == 30
+    assert adapter.timeout.pool == 8
+
+
 @pytest.mark.asyncio
 async def test_openai_compatible_adapter_sends_chat_completion_and_parses_usage() -> None:
     """验证 OpenAI 兼容适配器发送正确的 Chat Completions 请求，
