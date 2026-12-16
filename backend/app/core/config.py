@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     ai_outbox_poll_interval_seconds: float = Field(default=1.0, gt=0, le=60)
     ai_worker_process_heartbeat_interval_seconds: float = Field(default=10.0, gt=1, le=60)
     ai_worker_process_heartbeat_stale_seconds: int = Field(default=45, ge=5, le=600)
+    ai_provider_connect_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
+    ai_provider_read_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
+    ai_provider_write_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
+    ai_provider_pool_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
     ai_metrics_token: SecretStr | None = Field(default=None, min_length=32)
 
 
