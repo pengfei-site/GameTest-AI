@@ -253,7 +253,14 @@ class OpenAICompatibleAdapter:
                     response_body_complete = True
                     response_body = b"".join(chunks)
         except httpx.TimeoutException as exc:
-            if not response_headers_received:
+            exception_type = type(exc).__name__
+            if exception_type == "ConnectTimeout":
+                diagnostic_stage = "provider_http_connect_timeout"
+            elif exception_type == "PoolTimeout":
+                diagnostic_stage = "provider_http_connection_pool_timeout"
+            elif exception_type == "WriteTimeout":
+                diagnostic_stage = "provider_http_request_write_timeout"
+            elif not response_headers_received:
                 diagnostic_stage = "provider_http_response_headers_timeout"
             elif response_body_bytes_received == 0:
                 diagnostic_stage = "provider_http_response_body_timeout_no_bytes"
@@ -261,7 +268,7 @@ class OpenAICompatibleAdapter:
                 diagnostic_stage = "provider_http_response_body_timeout_partial"
             raise ProviderUnavailableError(
                 diagnostic_stage=diagnostic_stage,
-                exception_type=type(exc).__name__,
+                exception_type=exception_type,
                 diagnostics=response_diagnostics(),
             ) from None
         except httpx.NetworkError as exc:
