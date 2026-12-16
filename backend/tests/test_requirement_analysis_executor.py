@@ -248,7 +248,7 @@ def test_executor_rejects_v2_analysis_schema_version() -> None:
 
 
 def test_executor_rejects_unsupported_analysis_schema_version() -> None:
-    with pytest.raises(ProviderResponseError, match="Unsupported requirement analysis schema"):
+    with pytest.raises(ProviderResponseError, match="Only the formal Requirement Analysis 1.0"):
         RequirementAnalysisTaskExecutor._parse_completion(
             _completion(_ra1_payload()),
             analysis_schema_version="3.0",
