@@ -82,6 +82,40 @@ def test_contract_schema_identity_matrix_is_explicit() -> None:
         validate_requirement_analysis_identity(None, "3.0")
 
 
+@pytest.mark.asyncio
+async def test_v2_analysis_creation_is_rejected_before_database_access() -> None:
+    service = RequirementService(None)
+
+    with pytest.raises(HTTPException) as direct_error:
+        await service.create_analysis(
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            analysis_result={},
+            questions=[],
+            analysis_schema_version="2.0",
+        )
+    assert direct_error.value.status_code == 422
+    assert direct_error.value.detail["code"] == "REQUIREMENT_ANALYSIS_CONTRACT_SCHEMA_UNSUPPORTED"
+
+    with pytest.raises(HTTPException) as task_error:
+        await service.create_analysis_task(
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            model_config_id=uuid4(),
+            prompt_version_id=uuid4(),
+            idempotency_key="v2-analysis-rejected",
+            analysis_schema_version="2.0",
+        )
+    assert task_error.value.status_code == 422
+    assert task_error.value.detail["code"] == "REQUIREMENT_ANALYSIS_CONTRACT_SCHEMA_UNSUPPORTED"
+
+
 def test_formal_requirement_analysis_contract_remains_gated_pending_activation() -> None:
     with pytest.raises(ValueError, match="implemented but not enabled"):
         ensure_requirement_analysis_contract_enabled(REQUIREMENT_ANALYSIS_CONTRACT_VERSION)
