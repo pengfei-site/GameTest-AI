@@ -789,9 +789,7 @@ def test_g4_success_path_filters_provider_metadata_in_audit_and_console(
 
     assert asyncio.run(runner._run(args)) == 0
 
-    assert captured_execution_snapshot["model_parameters"]["thinking"] == {
-        "type": "disabled"
-    }
+    assert captured_execution_snapshot["model_parameters"]["thinking"] == {"type": "disabled"}
 
     result = json.loads(output_file.read_text(encoding="utf-8"))
     audit = result["audit"]
