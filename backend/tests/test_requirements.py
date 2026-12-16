@@ -464,7 +464,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                     organization_id,
                     project_id,
                     document_id,
-                    version_id,
+                    concurrent_version_id,
                     user_id,
                     model_config_id=model.id,
                     prompt_version_id=prompt.id,
