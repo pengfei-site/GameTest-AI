@@ -10,7 +10,7 @@ def validate_requirement_analysis_identity(
     analysis_contract_version: str | None,
     analysis_schema_version: str,
 ) -> None:
-    """Reject legacy and V2 identities; recognize only the frozen 1.0 contract.
+    """Reject V2 identities; recognize only the frozen 1.0 contract for new work.
 
     The formal 1.0 contract remains gated until sample regression and explicit
     activation approval. Historical records are read without re-validating
