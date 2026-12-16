@@ -94,6 +94,41 @@ def test_g4_real_provider_run_requires_explicit_send_confirmation(
     assert exc.value.code == 2
 
 
+def test_g4_runner_rejects_unconfirmed_direct_invocation_before_initialization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import scripts.run_requirement_analysis_v1_g4_sample as runner
+
+    initialization_calls: list[str] = []
+
+    def unexpected_settings():
+        initialization_calls.append("get_settings")
+        pytest.fail("Settings must not be loaded before send confirmation.")
+
+    def unexpected_engine(settings):
+        initialization_calls.append("create_engine")
+        pytest.fail("Database engine must not be created before send confirmation.")
+
+    monkeypatch.setattr(runner, "get_settings", unexpected_settings)
+    monkeypatch.setattr(runner, "create_engine", unexpected_engine)
+
+    args = Namespace(
+        organization_id=UUID("87eafd46-cf05-4c55-a369-542419f5d1fd"),
+        model_config_id=UUID("18fb7271-9fa7-4c84-85f2-192f72f8d4f2"),
+        input_file=Path("sample.docx"),
+        output_file=Path("result.json"),
+        list_models=False,
+        experimental_max_tokens=None,
+        disable_thinking=False,
+        confirm_send=False,
+    )
+
+    with pytest.raises(ValueError, match="pass --confirm-send"):
+        asyncio.run(_run(args))
+
+    assert initialization_calls == []
+
+
 def test_g4_list_models_is_available_without_provider_send_confirmation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
