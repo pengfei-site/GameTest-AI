@@ -317,3 +317,42 @@ def test_g4_provider_call_failure_writes_safe_audit_json(
     serialized = output_file.read_text(encoding="utf-8")
     assert "sensitive provider diagnostic" not in serialized
     assert "sensitive unexpected diagnostic" not in serialized
+
+
+@pytest.mark.parametrize(
+    ("thinking", "expected"),
+    [
+        (
+            {
+                "type": "enabled",
+                "api_key": "never-audit",
+                "secret": "never-audit",
+                "budget_tokens": 8192,
+                "metadata": {"credential": "never-audit"},
+            },
+            {"type": "enabled"},
+        ),
+        ({"type": "disabled", "secret": "never-audit"}, {"type": "disabled"}),
+        ({"type": "unknown", "secret": "never-audit"}, None),
+        ({"type": ["enabled"], "secret": "never-audit"}, None),
+        ("enabled", None),
+        (None, None),
+    ],
+)
+def test_g4_audit_thinking_parameter_uses_nested_allowlist(
+    thinking: object, expected: dict[str, str] | None
+) -> None:
+    safe = _safe_model_parameters(
+        {
+            "temperature": 0.1,
+            "api_key": "never-audit",
+            "thinking": thinking,
+        }
+    )
+
+    assert safe.get("temperature") == 0.1
+    assert "api_key" not in safe
+    if expected is None:
+        assert "thinking" not in safe
+    else:
+        assert safe["thinking"] == expected
