@@ -25,6 +25,7 @@
 - `REQUIREMENT_ANALYSIS_CONTRACT_ENABLED` 继续保持 `False`。
 - 本次代码清理不代表批准启用 Requirement Analysis 1.0。
 - 不创建正式分析任务，不调用真实 Provider。
+- 依赖 Requirement Analysis 执行的 Docker Worker 恢复 E2E 在 Gate 关闭期间跳过；不得通过旧 Schema-only 路径绕过 Gate。
 - V1 样本回归、Gate 启用和真实 Provider 验证仍需独立授权。
 
 ## 验收标准
