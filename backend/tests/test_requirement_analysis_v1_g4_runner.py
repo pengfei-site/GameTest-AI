@@ -433,6 +433,11 @@ def test_g4_audit_thinking_parameter_uses_nested_allowlist(
             "RUNNER_EXECUTION_FAILED",
             "Runner execution failed; details omitted for safety.",
         ),
+        (
+            RuntimeError("unexpected failure contains SIMULATED_SECRET"),
+            "RUNNER_EXECUTION_FAILED",
+            "Runner execution failed; details omitted for safety.",
+        ),
     ],
 )
 def test_g4_main_redacts_exception_details(
@@ -469,17 +474,21 @@ def test_g4_main_redacts_exception_details(
 
 
 def test_g4_validation_failure_error_is_redacted() -> None:
-    error = ProviderExecutionError(
-        "VALIDATION_FAILED",
-        "response included SIMULATED_SECRET and https://private.example/request",
-        retryable=False,
-    )
+    errors = [
+        ProviderExecutionError(
+            "VALIDATION_FAILED",
+            "response included SIMULATED_SECRET and https://private.example/request",
+            retryable=False,
+        ),
+        RuntimeError("parser traceback contains SIMULATED_SECRET and private path"),
+    ]
 
-    safe_message = _safe_validation_error(error)
-
-    assert safe_message == ("Provider response validation failed; details omitted for safety.")
-    assert "SIMULATED_SECRET" not in safe_message
-    assert "private.example" not in safe_message
+    for error in errors:
+        safe_message = _safe_validation_error(error)
+        assert safe_message == "Provider response validation failed; details omitted for safety."
+        assert "SIMULATED_SECRET" not in safe_message
+        assert "private.example" not in safe_message
+        assert "private path" not in safe_message
 
 
 def test_g4_result_writer_publishes_complete_json_without_temp_artifacts(
