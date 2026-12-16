@@ -128,14 +128,15 @@ async def test_openai_compatible_adapter_records_safe_reasoning_and_blank_conten
 
     assert result.content == "   "
     assert result.finish_reason == "length"
-    assert result.diagnostics == {
-        "content_length": 3,
-        "content_blank": True,
-        "reasoning_content_present": True,
-        "reasoning_content_length": len("private reasoning text"),
-        "reasoning_tokens": 92,
-        "message_keys": ["content", "reasoning_content", "role"],
-    }
+    assert result.diagnostics["content_length"] == 3
+    assert result.diagnostics["content_blank"] is True
+    assert result.diagnostics["reasoning_content_present"] is True
+    assert result.diagnostics["reasoning_content_length"] == len("private reasoning text")
+    assert result.diagnostics["reasoning_tokens"] == 92
+    assert result.diagnostics["message_keys"] == ["content", "reasoning_content", "role"]
+    assert result.diagnostics["response_headers_received"] is True
+    assert result.diagnostics["response_status_code"] == 200
+    assert result.diagnostics["response_body_bytes_received"] > 0
     assert "private reasoning text" not in repr(result.diagnostics)
 
 
@@ -222,31 +223,155 @@ async def test_openai_compatible_adapter_maps_network_errors_to_retryable_failur
 
 
 @pytest.mark.asyncio
-async def test_openai_compatible_adapter_reports_timeout_after_success_status_safely() -> None:
-    """HTTP 200 后读取响应体超时时，保留超时类型而不暴露上游正文。"""
-
-    class TimeoutStream(httpx.AsyncByteStream):
-        async def __aiter__(self):
-            yield b'{"choices":'
-            raise httpx.ReadTimeout("private timeout detail")
-
-        async def aclose(self) -> None:
-            return None
+async def test_openai_compatible_adapter_distinguishes_timeout_before_response_headers() -> None:
+    """响应头尚未到达时，诊断应定位在等待响应头阶段。"""
 
     def handler(_: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, stream=TimeoutStream())
+        raise httpx.ReadTimeout("private header timeout")
 
     adapter = OpenAICompatibleAdapter(transport=httpx.MockTransport(handler))
 
     with pytest.raises(ProviderUnavailableError) as exc_info:
         await adapter.complete(_request())
 
-    assert exc_info.value.diagnostics == {
-        "diagnostic_stage": "provider_http_timeout",
-        "exception_type": "ReadTimeout",
-    }
-    assert "private timeout detail" not in str(exc_info.value)
+    diagnostics = exc_info.value.diagnostics
+    assert diagnostics["diagnostic_stage"] == "provider_http_response_headers_timeout"
+    assert diagnostics["exception_type"] == "ReadTimeout"
+    assert diagnostics["response_headers_received"] is False
+    assert diagnostics["response_body_bytes_received"] == 0
+    assert "private header timeout" not in str(exc_info.value)
 
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_distinguishes_body_timeout_before_first_byte() -> None:
+    """HTTP 响应头已到达但响应体尚无字节时，单独标记该阶段。"""
+
+    class TimeoutStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            raise httpx.ReadTimeout("private empty body timeout")
+            yield b""
+
+        async def aclose(self) -> None:
+            return None
+
+    adapter = OpenAICompatibleAdapter(
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(
+                200,
+                headers={"x-request-id": "provider-request-empty"},
+                stream=TimeoutStream(),
+            )
+        )
+    )
+
+    with pytest.raises(ProviderUnavailableError) as exc_info:
+        await adapter.complete(_request())
+
+    diagnostics = exc_info.value.diagnostics
+    assert diagnostics["diagnostic_stage"] == "provider_http_response_body_timeout_no_bytes"
+    assert diagnostics["response_headers_received"] is True
+    assert diagnostics["response_status_code"] == 200
+    assert diagnostics["response_body_bytes_received"] == 0
+    assert diagnostics["provider_request_id"] == "provider-request-empty"
+    assert "private empty body timeout" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_reports_partial_body_timeout_safely() -> None:
+    """HTTP 200 后已收到部分响应体再超时时，记录字节数和阶段。"""
+
+    class TimeoutStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'{"choices":'
+            raise httpx.ReadTimeout("private partial body timeout")
+
+        async def aclose(self) -> None:
+            return None
+
+    adapter = OpenAICompatibleAdapter(
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(
+                200,
+                headers={"x-request-id": "provider-request-partial"},
+                stream=TimeoutStream(),
+            )
+        )
+    )
+
+    with pytest.raises(ProviderUnavailableError) as exc_info:
+        await adapter.complete(_request())
+
+    diagnostics = exc_info.value.diagnostics
+    assert diagnostics["diagnostic_stage"] == "provider_http_response_body_timeout_partial"
+    assert diagnostics["exception_type"] == "ReadTimeout"
+    assert diagnostics["response_headers_received"] is True
+    assert diagnostics["response_status_code"] == 200
+    assert diagnostics["response_body_bytes_received"] == len(b'{"choices":')
+    assert diagnostics["first_response_byte_ms"] is not None
+    assert diagnostics["last_response_chunk_ms"] is not None
+    assert diagnostics["provider_request_id"] == "provider-request-partial"
+    assert "private partial body timeout" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_records_complete_truncated_json_response() -> None:
+    """完整收到但 JSON 内容截断时，保留响应完整性元数据而不回显正文。"""
+    response_body = b'{"choices":'
+
+    adapter = OpenAICompatibleAdapter(
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(
+                200,
+                headers={"x-request-id": "provider-request-truncated"},
+                content=response_body,
+            )
+        )
+    )
+
+    with pytest.raises(ProviderResponseError) as exc_info:
+        await adapter.complete(_request())
+
+    diagnostics = exc_info.value.diagnostics
+    assert diagnostics["diagnostic_stage"] == "provider_response_envelope_invalid"
+    assert diagnostics["response_headers_received"] is True
+    assert diagnostics["response_status_code"] == 200
+    assert diagnostics["response_body_bytes_received"] == len(response_body)
+    assert diagnostics["response_body_complete"] is True
+    assert diagnostics["provider_request_id"] == "provider-request-truncated"
+    assert response_body.decode() not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_success_records_response_phase_metrics() -> None:
+    """完整响应成功时，保留响应头、首字节、末块和请求 ID 等安全指标。"""
+    adapter = OpenAICompatibleAdapter(
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(
+                200,
+                headers={"x-request-id": "provider-request-success"},
+                json={
+                    "id": "chatcmpl-success",
+                    "choices": [
+                        {
+                            "message": {"role": "assistant", "content": '{"ok":true}'},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                },
+            )
+        )
+    )
+
+    result = await adapter.complete(_request())
+
+    assert result.request_id == "chatcmpl-success"
+    assert result.finish_reason == "stop"
+    assert result.diagnostics["response_headers_received"] is True
+    assert result.diagnostics["response_status_code"] == 200
+    assert result.diagnostics["response_body_bytes_received"] > 0
+    assert result.diagnostics["first_response_byte_ms"] is not None
+    assert result.diagnostics["last_response_chunk_ms"] is not None
+    assert result.diagnostics["provider_request_id"] == "provider-request-success"
 
 @pytest.mark.asyncio
 async def test_complete_snapshot_rejects_revoked_credentials_before_decrypt_or_provider_call() -> (
