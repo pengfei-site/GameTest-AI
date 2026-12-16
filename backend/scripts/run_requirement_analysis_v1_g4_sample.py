@@ -186,7 +186,7 @@ def _safe_model_parameters(parameters: dict[str, object]) -> dict[str, object]:
     thinking = parameters.get("thinking")
     if isinstance(thinking, dict):
         thinking_type = thinking.get("type")
-        if thinking_type in {"enabled", "disabled"}:
+        if isinstance(thinking_type, str) and thinking_type in {"enabled", "disabled"}:
             safe["thinking"] = {"type": thinking_type}
 
     return safe
