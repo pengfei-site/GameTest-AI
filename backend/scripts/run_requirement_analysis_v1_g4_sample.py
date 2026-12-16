@@ -346,7 +346,7 @@ async def _run(args: argparse.Namespace) -> int:
                     "attempt_status": "provider_call_failed",
                     "validation_status": "not_run",
                     "error_code": exc.code,
-                    "error_message": str(exc),
+                    "error_message": "Provider execution failed; details omitted for safety.",
                     "database_access": "read_only",
                     "database_writes": False,
                     "aitask_created": False,
@@ -363,7 +363,7 @@ async def _run(args: argparse.Namespace) -> int:
                     "status": "failed",
                     "output_file": str(args.output_file.resolve()),
                     "error_code": exc.code,
-                    "message": str(exc),
+                    "message": "Provider execution failed; details omitted for safety.",
                     "database_writes": False,
                 }, ensure_ascii=False, indent=2), file=sys.stderr)
                 return 2
