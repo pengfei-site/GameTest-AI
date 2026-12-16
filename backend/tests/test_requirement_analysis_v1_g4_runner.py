@@ -106,19 +106,14 @@ def test_g4_list_models_is_available_without_provider_send_confirmation(
     assert args.confirm_send is False
 
 
-
 def test_g4_prompt_hashes_cover_exact_role_content() -> None:
     messages = [
         {"role": "system", "content": "system prompt"},
         {"role": "user", "content": "rendered user prompt"},
     ]
 
-    assert _prompt_sha256(messages, "system") == hashlib.sha256(
-        b"system prompt"
-    ).hexdigest()
-    assert _prompt_sha256(messages, "user") == hashlib.sha256(
-        b"rendered user prompt"
-    ).hexdigest()
+    assert _prompt_sha256(messages, "system") == hashlib.sha256(b"system prompt").hexdigest()
+    assert _prompt_sha256(messages, "user") == hashlib.sha256(b"rendered user prompt").hexdigest()
 
 
 def test_g4_prompt_hash_rejects_missing_or_ambiguous_role_content() -> None:
@@ -139,7 +134,10 @@ def test_g4_audit_records_effective_response_format_without_nested_secrets() -> 
         {},
         {"json_mode": True},
     ) == {"type": "json_object"}
-    assert _safe_response_format(
-        {"response_format": {"type": "unknown", "secret": "never-audit"}},
-        {},
-    ) is None
+    assert (
+        _safe_response_format(
+            {"response_format": {"type": "unknown", "secret": "never-audit"}},
+            {},
+        )
+        is None
+    )
