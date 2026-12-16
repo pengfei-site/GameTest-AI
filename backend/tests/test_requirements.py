@@ -412,45 +412,8 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                     "contract_payload": ra1_payload,
                 }
 
-                # The direct-save API must enforce the same disabled formal
-                # contract gate as asynchronous task creation. No new analysis
-                # row may be added while the gate is disabled.
-                blocked_ra1_response = await client.post(
-                    ra1_analysis_url,
-                    headers=headers,
-                    json=ra1_request_body,
-                )
-                assert blocked_ra1_response.status_code == 422
-                assert "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED" in blocked_ra1_response.text
-
-                async with factory() as verify_session:
-                    analyses_after_block = (
-                        (
-                            await verify_session.execute(
-                                select(RequirementAnalysis.id).where(
-                                    RequirementAnalysis.document_version_id == uploaded_data["id"]
-                                )
-                            )
-                        )
-                        .scalars()
-                        .all()
-                    )
-                    current_after_block = await verify_session.scalar(
-                        select(RequirementAnalysis).where(
-                            RequirementAnalysis.document_version_id == uploaded_data["id"],
-                            RequirementAnalysis.is_current.is_(True),
-                        )
-                    )
-                    assert analyses_after_block == []
-                    assert current_after_block is None
-
-                # Explicitly enable the module-level gate only inside this
-                # integration test to retain coverage of the V1 persistence
-                # and clarification-event path after activation.
-                monkeypatch.setattr(
-                    "app.requirements.service.REQUIREMENT_ANALYSIS_CONTRACT_ENABLED",
-                    True,
-                )
+                # The formal RA1 gate is enabled: direct persistence must accept
+                # the frozen 1.0 payload and exercise the normal persistence path.
                 ra1_response = await client.post(
                     ra1_analysis_url,
                     headers=headers,
