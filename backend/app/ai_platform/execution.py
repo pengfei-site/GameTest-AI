@@ -102,6 +102,7 @@ class RequirementAnalysisTaskExecutor:
                 "AI model response is not valid JSON",
                 diagnostic_stage="completion_json_parse_failed",
                 diagnostics={
+                    **completion.diagnostics,
                     "finish_reason": completion.finish_reason,
                     "content_length": completion.diagnostics.get(
                         "content_length", len(completion.content)
