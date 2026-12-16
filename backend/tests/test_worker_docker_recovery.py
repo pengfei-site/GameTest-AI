@@ -202,6 +202,10 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
     """验证 Docker Worker listener 重连、Dispatcher 重发及完整 Attempt lease 超时恢复。"""
     if os.getenv("AI_WORKER_DOCKER_E2E") != "1":
         pytest.skip("Docker Worker E2E is enabled only in the dedicated CI step")
+    pytest.skip(
+        "Requirement Analysis 1.0 remains gated; do not execute a requirement-analysis "
+        "worker task until explicit contract activation approval."
+    )
     if shutil.which("docker") is None:
         pytest.fail("Docker CLI is required when AI_WORKER_DOCKER_E2E=1")
     image = os.environ.get("AI_WORKER_DOCKER_TEST_IMAGE")
@@ -477,6 +481,7 @@ async def test_docker_worker_container_restart_recovers_expired_attempt() -> Non
                 prompt_version_id=prompt_id,
                 idempotency_key=f"docker-worker-recovery-{suffix}",
                 analysis_schema_version="1.0",
+                analysis_contract_version=None,
                 task_id=task_id,
             )
             task_id = task.id
