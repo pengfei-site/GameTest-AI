@@ -12,7 +12,6 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.ai_platform.execution import (
-    AIModelExecutionService,
     RequirementAnalysisResultWriter,
     RequirementAnalysisTaskExecutor,
 )
@@ -28,7 +27,6 @@ from app.ai_platform.models import (
     PromptTemplate,
     PromptVersion,
 )
-from app.ai_platform.provider_adapters import ProviderCompletion, ProviderExecutionError
 from app.ai_platform.task_service import AITaskService
 from app.ai_platform.worker import AITaskWorker
 from app.core.config import Settings
