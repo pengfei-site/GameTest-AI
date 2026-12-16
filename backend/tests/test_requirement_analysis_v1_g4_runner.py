@@ -76,6 +76,48 @@ def test_g4_audit_records_effective_parameters_without_unrelated_values() -> Non
     }
 
 
+@pytest.mark.parametrize(
+    ("parameters", "expected"),
+    [
+        (
+            {"temperature": 0.1, "top_p": 1, "max_tokens": 1800, "seed": 42},
+            {"temperature": 0.1, "top_p": 1, "max_tokens": 1800, "seed": 42},
+        ),
+        (
+            {
+                "temperature": "SIMULATED_SECRET",
+                "top_p": float("nan"),
+                "max_tokens": "unexpected-sensitive-value",
+                "seed": True,
+                "api_key": "SIMULATED_SECRET",
+                "metadata": {"token": "SIMULATED_SECRET"},
+            },
+            {},
+        ),
+        (
+            {"temperature": -0.1, "top_p": 1.1, "max_tokens": 0, "seed": -1},
+            {},
+        ),
+        (
+            {
+                "temperature": 2.1,
+                "top_p": float("inf"),
+                "max_tokens": 384001,
+                "seed": 2_147_483_648,
+            },
+            {},
+        ),
+    ],
+)
+def test_g4_audit_model_parameters_validate_value_types_and_ranges(
+    parameters: dict[str, object], expected: dict[str, object]
+) -> None:
+    safe = _safe_model_parameters(parameters)
+
+    assert safe == expected
+    assert "SIMULATED_SECRET" not in json.dumps(safe)
+
+
 def test_g4_real_provider_run_requires_explicit_send_confirmation(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
