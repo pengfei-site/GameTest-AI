@@ -429,8 +429,6 @@ def test_g4_validation_failure_error_is_redacted() -> None:
 
     safe_message = _safe_validation_error(error)
 
-    assert safe_message == (
-        "Provider response validation failed; details omitted for safety."
-    )
+    assert safe_message == ("Provider response validation failed; details omitted for safety.")
     assert "SIMULATED_SECRET" not in safe_message
     assert "private.example" not in safe_message
