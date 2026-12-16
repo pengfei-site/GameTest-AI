@@ -178,8 +178,18 @@ def _apply_g4_experimental_overrides(
 
 
 def _safe_model_parameters(parameters: dict[str, object]) -> dict[str, object]:
-    allowed = {"temperature", "top_p", "max_tokens", "seed", "thinking"}
-    return {key: value for key, value in parameters.items() if key in allowed}
+    allowed = {"temperature", "top_p", "max_tokens", "seed"}
+    safe = {key: value for key, value in parameters.items() if key in allowed}
+
+    # Thinking is a nested Provider parameter. Keep only its documented mode
+    # discriminator; never copy arbitrary nested values into the audit record.
+    thinking = parameters.get("thinking")
+    if isinstance(thinking, dict):
+        thinking_type = thinking.get("type")
+        if thinking_type in {"enabled", "disabled"}:
+            safe["thinking"] = {"type": thinking_type}
+
+    return safe
 
 
 def _prompt_sha256(messages: list[dict[str, object]], role: str) -> str:
