@@ -81,7 +81,9 @@ def test_formal_requirement_analysis_contract_remains_gated_pending_activation()
 
 
 @pytest.mark.asyncio
-async def test_direct_analysis_creation_rejects_disabled_contract_before_payload_validation() -> None:
+async def test_direct_analysis_creation_rejects_disabled_contract_before_payload_validation() -> (
+    None
+):
     with pytest.raises(HTTPException) as exc_info:
         await RequirementService(None).create_analysis(
             uuid4(),

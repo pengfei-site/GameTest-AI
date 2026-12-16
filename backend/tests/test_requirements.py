@@ -1237,28 +1237,27 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                     json=ra1_request_body,
                 )
                 assert blocked_ra1_response.status_code == 422
-                assert (
-                    "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED"
-                    in blocked_ra1_response.text
-                )
+                assert "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED" in blocked_ra1_response.text
 
                 async with factory() as verify_session:
                     analyses_after_block = (
-                        await verify_session.execute(
-                            select(RequirementAnalysis.id).where(
-                                RequirementAnalysis.document_version_id == uploaded_data["id"]
+                        (
+                            await verify_session.execute(
+                                select(RequirementAnalysis.id).where(
+                                    RequirementAnalysis.document_version_id == uploaded_data["id"]
+                                )
                             )
                         )
-                    ).scalars().all()
+                        .scalars()
+                        .all()
+                    )
                     current_after_block = await verify_session.scalar(
                         select(RequirementAnalysis).where(
                             RequirementAnalysis.document_version_id == uploaded_data["id"],
                             RequirementAnalysis.is_current.is_(True),
                         )
                     )
-                    assert [str(item) for item in analyses_after_block] == [
-                        v2_api_analysis_id
-                    ]
+                    assert [str(item) for item in analyses_after_block] == [v2_api_analysis_id]
                     assert current_after_block is not None
                     assert str(current_after_block.id) == v2_api_analysis_id
                     assert current_after_block.analysis_schema_version == "2.0"
