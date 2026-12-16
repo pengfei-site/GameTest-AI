@@ -153,6 +153,7 @@ class OpenAICompatibleAdapter:
 
         started_at = time.perf_counter()
         response_headers_received = False
+        response_headers_received_ms: float | None = None
         response_status_code: int | None = None
         response_content_length: int | None = None
         provider_request_id: str | None = None
@@ -162,14 +163,21 @@ class OpenAICompatibleAdapter:
         response_body = b""
 
         def response_diagnostics() -> dict[str, object]:
+            elapsed_ms = round((time.perf_counter() - started_at) * 1000, 2)
             return {
-                "request_elapsed_ms": round((time.perf_counter() - started_at) * 1000, 2),
+                "request_elapsed_ms": elapsed_ms,
                 "response_headers_received": response_headers_received,
+                "response_headers_received_ms": response_headers_received_ms,
                 "response_status_code": response_status_code,
                 "response_content_length": response_content_length,
                 "response_body_bytes_received": response_body_bytes_received,
                 "first_response_byte_ms": first_response_byte_ms,
                 "last_response_chunk_ms": last_response_chunk_ms,
+                "response_body_idle_ms": (
+                    round(elapsed_ms - last_response_chunk_ms, 2)
+                    if last_response_chunk_ms is not None
+                    else None
+                ),
                 "provider_request_id": provider_request_id,
             }
 
@@ -188,6 +196,9 @@ class OpenAICompatibleAdapter:
                     json=payload,
                 ) as response:
                     response_headers_received = True
+                    response_headers_received_ms = round(
+                        (time.perf_counter() - started_at) * 1000, 2
+                    )
                     response_status_code = response.status_code
                     raw_content_length = response.headers.get("content-length")
                     if raw_content_length and raw_content_length.isdigit():
