@@ -7,7 +7,10 @@ import os
 import signal
 from uuid import UUID, uuid4
 
+import httpx
+
 from app.ai_platform.execution import RequirementAnalysisTaskExecutor
+from app.ai_platform.provider_adapters import ProviderAdapterRegistry
 from app.ai_platform.secrets import create_secret_store
 from app.ai_platform.worker import (
     AITaskRuntime,
@@ -52,9 +55,22 @@ async def run_worker_process() -> None:
             result_writer=result_writer,
             organization_id=organization_id,
         )
-        executor = RequirementAnalysisTaskExecutor(session_factory, secret_store)
-        test_point_executor = TestPointTaskExecutor(session_factory, secret_store)
-        test_case_executor = TestCaseTaskExecutor(session_factory, secret_store)
+        provider_timeout = httpx.Timeout(
+            connect=settings.ai_provider_connect_timeout_seconds,
+            read=settings.ai_provider_read_timeout_seconds,
+            write=settings.ai_provider_write_timeout_seconds,
+            pool=settings.ai_provider_pool_timeout_seconds,
+        )
+        provider_registry = ProviderAdapterRegistry(timeout=provider_timeout)
+        executor = RequirementAnalysisTaskExecutor(
+            session_factory, secret_store, provider_registry
+        )
+        test_point_executor = TestPointTaskExecutor(
+            session_factory, secret_store, provider_registry
+        )
+        test_case_executor = TestCaseTaskExecutor(
+            session_factory, secret_store, provider_registry
+        )
         targeted_task_id = os.getenv("AI_WORKER_TASK_ID")
         task_id_filter = UUID(targeted_task_id) if targeted_task_id else None
         runtime = AITaskRuntime(
