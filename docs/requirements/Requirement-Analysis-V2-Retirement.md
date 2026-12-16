@@ -1,6 +1,6 @@
 # Requirement Analysis V2 退役决策
 
-- 状态：实施中（V2 Schema 退役与 RA1-only 服务执行收口已提交，待 CI 和本地验收）
+- 状态：代码退役与本地针对性验收已完成；正式 RA1 Worker 执行仍受 Gate 关闭约束
 - 生效目标：Requirement Analysis 1.0 成为唯一正式需求分析契约
 - 决策范围：废除 Requirement Analysis Schema 2.0 的新建、执行、Prompt、Schema 和结果验证业务支持；保留历史数据与审计记录
 - 名称边界：本决策只针对需求分析 Schema 2.0，不涉及 GameTest-AI 平台 V2.0 架构、其他业务模块或 `legacy-v1` 历史资料
@@ -27,6 +27,12 @@
 - 不创建正式分析任务，不调用真实 Provider。
 - 依赖 Requirement Analysis 执行的 Docker Worker 恢复 E2E 在 Gate 关闭期间跳过；不得通过旧 Schema-only 路径绕过 Gate。
 - V1 样本回归、Gate 启用和真实 Provider 验证仍需独立授权。
+
+## 当前验收记录
+
+- 本地针对性测试：`25 passed, 1 skipped`；唯一跳过项为依赖正式 RA1 Worker 任务执行的 Docker Worker 恢复 E2E，原因是 Gate 仍关闭。
+- Backend CI：目标分支代码收口提交对应的 Backend CI 已通过；Docker Worker 正式 RA1 执行路径未因测试跳过而视为通过。
+- 当前 Gate：`REQUIREMENT_ANALYSIS_CONTRACT_ENABLED=False`。本记录不构成启用授权。
 
 ## 验收标准
 
