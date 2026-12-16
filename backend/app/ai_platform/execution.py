@@ -316,69 +316,65 @@ class RequirementAnalysisResultWriter:
             prompt_template_id
         ):
             raise RuntimeError("Requirement analysis PromptTemplate does not match its snapshot")
-        if analysis.analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
-            if (
-                snapshot.get("prompt_contract_version")
-                != REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1
-                or snapshot.get("system_prompt_version") != SYSTEM_PROMPT_VERSION_V1
-                or snapshot.get("system_prompt_text") != SYSTEM_PROMPT_V1
-                or snapshot.get("user_prompt_version") != USER_PROMPT_VERSION_V1
-                or snapshot.get("prompt_text") != USER_PROMPT_TEMPLATE_V1
-                or not isinstance(snapshot.get("requirement_context"), str)
-                or not str(snapshot.get("requirement_context")).strip()
-            ):
-                raise RuntimeError("Requirement Analysis 1.0 prompt snapshot is invalid")
-            try:
-                context = json.loads(str(snapshot["requirement_context"]))
-            except (json.JSONDecodeError, TypeError) as exc:
-                raise RuntimeError("Requirement Analysis 1.0 source context is invalid") from exc
-            if not isinstance(context, dict):
-                raise RuntimeError("Requirement Analysis 1.0 source context is invalid")
-            requirement_source = context.get("requirement_source")
-            source_version = await session.scalar(
-                select(RequirementDocumentVersion).where(
-                    RequirementDocumentVersion.id == analysis.document_version_id,
-                    RequirementDocumentVersion.organization_id == analysis.organization_id,
-                    RequirementDocumentVersion.project_id == analysis.project_id,
-                )
-            )
-            source_document = await session.scalar(
-                select(RequirementDocument).where(
-                    RequirementDocument.id == analysis.requirement_document_id,
-                    RequirementDocument.organization_id == analysis.organization_id,
-                    RequirementDocument.project_id == analysis.project_id,
-                )
-            )
-            source_ref = (
-                requirement_source.get("source_ref")
-                if isinstance(requirement_source, dict)
-                else None
-            )
-            requirement_text = snapshot.get("requirement_text")
-            if (
-                source_version is None
-                or source_document is None
-                or not isinstance(requirement_source, dict)
-                or requirement_source.get("source_type") != "requirement_text"
-                or not isinstance(source_ref, dict)
-                or source_ref.get("source_id") != str(analysis.document_version_id)
-                or source_ref.get("source_name") != source_document.title
-                or source_ref.get("source_version") != str(source_version.version_no)
-                or source_ref.get("location") != f"document_version:{analysis.document_version_id}"
-                or requirement_source.get("content") != source_version.extracted_text
-                or requirement_text != source_version.extracted_text
-                or snapshot.get("source_content_sha256") != source_version.content_sha256
-                or analysis.source_content_sha256 != source_version.content_sha256
-                or hashlib.sha256(source_version.extracted_text.encode("utf-8")).hexdigest()
-                != source_version.content_sha256
-            ):
-                raise RuntimeError(
-                    "Requirement Analysis 1.0 requirement source does not match its snapshot"
-                )
-        if result is not None and result.get("analysis_contract_version") not in (
-            None,
-            analysis.analysis_contract_version,
+        if (
+            snapshot.get("prompt_contract_version")
+            != REQUIREMENT_ANALYSIS_PROMPT_CONTRACT_VERSION_V1
+            or snapshot.get("system_prompt_version") != SYSTEM_PROMPT_VERSION_V1
+            or snapshot.get("system_prompt_text") != SYSTEM_PROMPT_V1
+            or snapshot.get("user_prompt_version") != USER_PROMPT_VERSION_V1
+            or snapshot.get("prompt_text") != USER_PROMPT_TEMPLATE_V1
+            or not isinstance(snapshot.get("requirement_context"), str)
+            or not str(snapshot.get("requirement_context")).strip()
         ):
+            raise RuntimeError("Requirement Analysis 1.0 prompt snapshot is invalid")
+        try:
+            context = json.loads(str(snapshot["requirement_context"]))
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise RuntimeError("Requirement Analysis 1.0 source context is invalid") from exc
+        if not isinstance(context, dict):
+            raise RuntimeError("Requirement Analysis 1.0 source context is invalid")
+        requirement_source = context.get("requirement_source")
+        source_version = await session.scalar(
+            select(RequirementDocumentVersion).where(
+                RequirementDocumentVersion.id == analysis.document_version_id,
+                RequirementDocumentVersion.organization_id == analysis.organization_id,
+                RequirementDocumentVersion.project_id == analysis.project_id,
+            )
+        )
+        source_document = await session.scalar(
+            select(RequirementDocument).where(
+                RequirementDocument.id == analysis.requirement_document_id,
+                RequirementDocument.organization_id == analysis.organization_id,
+                RequirementDocument.project_id == analysis.project_id,
+            )
+        )
+        source_ref = (
+            requirement_source.get("source_ref")
+            if isinstance(requirement_source, dict)
+            else None
+        )
+        requirement_text = snapshot.get("requirement_text")
+        if (
+            source_version is None
+            or source_document is None
+            or not isinstance(requirement_source, dict)
+            or requirement_source.get("source_type") != "requirement_text"
+            or not isinstance(source_ref, dict)
+            or source_ref.get("source_id") != str(analysis.document_version_id)
+            or source_ref.get("source_name") != source_document.title
+            or source_ref.get("source_version") != str(source_version.version_no)
+            or source_ref.get("location") != f"document_version:{analysis.document_version_id}"
+            or requirement_source.get("content") != source_version.extracted_text
+            or requirement_text != source_version.extracted_text
+            or snapshot.get("source_content_sha256") != source_version.content_sha256
+            or analysis.source_content_sha256 != source_version.content_sha256
+            or hashlib.sha256(source_version.extracted_text.encode("utf-8")).hexdigest()
+            != source_version.content_sha256
+        ):
+            raise RuntimeError(
+                "Requirement Analysis 1.0 requirement source does not match its snapshot"
+            )
+        if result is not None and result.get("analysis_contract_version") != analysis.analysis_contract_version:
             raise RuntimeError("Requirement analysis result contract identity is invalid")
         now = datetime.now(UTC)
         if outcome == "succeeded":
@@ -388,33 +384,31 @@ class RequirementAnalysisResultWriter:
             questions = result.get("questions", [])
             if not isinstance(analysis_result, dict) or not isinstance(questions, list):
                 raise RuntimeError("Requirement analysis result payload is invalid")
-            validated_v1: RequirementAnalysisV1Payload | None = None
-            if analysis.analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
-                if (
-                    result.get("analysis_contract_version") != REQUIREMENT_ANALYSIS_CONTRACT_VERSION
-                    or result.get("analysis_schema_version") != "1.0"
-                ):
-                    raise RuntimeError(
-                        "Requirement Analysis 1.0 result identity does not match its snapshot"
-                    )
-                try:
-                    validated_v1 = RequirementAnalysisV1Payload.model_validate(
-                        {
-                            "schema_version": "1.0",
-                            "analysis_result": analysis_result,
-                            "questions": questions,
-                        }
-                    )
-                    RequirementAnalysisV1BusinessValidator().validate_or_raise(validated_v1)
-                    validate_requirement_analysis_v1_evidence_sources(validated_v1, context)
-                except (ValueError, TypeError) as exc:
-                    raise RuntimeError(
-                        f"Requirement Analysis 1.0 result failed validation: {exc}"
-                    ) from exc
-                analysis_result = validated_v1.analysis_result.model_dump(mode="json")
-                questions = [
-                    question.model_dump(mode="json") for question in validated_v1.questions
-                ]
+            if (
+                result.get("analysis_contract_version") != REQUIREMENT_ANALYSIS_CONTRACT_VERSION
+                or result.get("analysis_schema_version") != "1.0"
+            ):
+                raise RuntimeError(
+                    "Requirement Analysis 1.0 result identity does not match its snapshot"
+                )
+            try:
+                validated_v1 = RequirementAnalysisV1Payload.model_validate(
+                    {
+                        "schema_version": "1.0",
+                        "analysis_result": analysis_result,
+                        "questions": questions,
+                    }
+                )
+                RequirementAnalysisV1BusinessValidator().validate_or_raise(validated_v1)
+                validate_requirement_analysis_v1_evidence_sources(validated_v1, context)
+            except (ValueError, TypeError) as exc:
+                raise RuntimeError(
+                    f"Requirement Analysis 1.0 result failed validation: {exc}"
+                ) from exc
+            analysis_result = validated_v1.analysis_result.model_dump(mode="json")
+            questions = [
+                question.model_dump(mode="json") for question in validated_v1.questions
+            ]
             seen_keys: set[str] = set()
             normalized: list[dict[str, object]] = []
             for index, question in enumerate(questions, start=1):
@@ -423,22 +417,16 @@ class RequirementAnalysisResultWriter:
                 question_text = question.get("question_text")
                 if not isinstance(question_text, str) or not question_text.strip():
                     raise RuntimeError("Requirement analysis question text is missing")
-                key = (
-                    question.get("question_id")
-                    if validated_v1 is not None
-                    else question.get("question_key")
-                )
+                key = question.get("question_id")
                 if not isinstance(key, str) or not key.strip():
                     key = f"Q-{index:03d}"
                 if key in seen_keys:
                     raise RuntimeError("Requirement analysis question keys are not unique")
                 seen_keys.add(key)
-                source_text = None if validated_v1 is not None else question.get("source_text")
+                source_text = None
                 question_type = question.get("question_type")
-                related_rule_ids = (
-                    [] if validated_v1 is not None else question.get("related_rule_ids", [])
-                )
-                impact = None if validated_v1 is not None else question.get("impact")
+                related_rule_ids: list[object] = []
+                impact = None
                 suggested_resolution = question.get("suggested_resolution")
                 if question_type is not None and not isinstance(question_type, str):
                     raise RuntimeError("Requirement analysis question_type is invalid")
@@ -460,14 +448,10 @@ class RequirementAnalysisResultWriter:
                         "related_rule_ids": related_rule_ids,
                         "impact": impact,
                         "suggested_resolution": suggested_resolution,
-                        "contract_payload": question if validated_v1 is not None else None,
+                        "contract_payload": question,
                     }
                 )
-            hash_payload: dict[str, object] = (
-                validated_v1.model_dump(mode="json")
-                if validated_v1 is not None
-                else analysis_result
-            )
+            hash_payload = validated_v1.model_dump(mode="json")
             encoded = json.dumps(
                 hash_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
             )
