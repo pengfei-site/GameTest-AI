@@ -81,7 +81,7 @@ def test_formal_requirement_analysis_contract_remains_gated_pending_activation()
 
 
 @pytest.mark.asyncio
-async def test_direct_analysis_creation_requires_complete_formal_payload() -> None:
+async def test_direct_analysis_creation_rejects_disabled_contract_before_payload_validation() -> None:
     with pytest.raises(HTTPException) as exc_info:
         await RequirementService(None).create_analysis(
             uuid4(),
@@ -96,7 +96,7 @@ async def test_direct_analysis_creation_requires_complete_formal_payload() -> No
         )
 
     assert exc_info.value.status_code == 422
-    assert exc_info.value.detail["code"] == "REQUIREMENT_ANALYSIS_V1_PAYLOAD_REQUIRED"
+    assert exc_info.value.detail["code"] == "REQUIREMENT_ANALYSIS_CONTRACT_NOT_ENABLED"
 
 
 @pytest.mark.asyncio
