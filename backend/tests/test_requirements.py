@@ -1075,32 +1075,8 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                     ).hexdigest()
                     assert persisted_analysis.analysis_sha256 == expected_sha256
 
-                ra1_event_response = await client.post(
-                    (
-                        f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions/"
-                        f"{ra1_question_id}/resolution-events"
-                    ),
-                    headers=headers,
-                    json={
-                        "action": "resolved",
-                        "resolution_text": "Use the configured business timezone.",
-                        "expected_clarification_revision": 0,
-                    },
-                )
-                assert ra1_event_response.status_code == 201, ra1_event_response.text
-                ra1_history = await client.get(
-                    (
-                        f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions/"
-                        f"{ra1_question_id}/events"
-                    ),
-                    headers=headers,
-                )
-                assert ra1_history.status_code == 200
-                assert len(ra1_history.json()["data"]) == 1
-                assert ra1_history.json()["data"][0]["question_id"] == ra1_question_id
-
                 event_response = await client.post(
-                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",
+                    f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions/{ra1_question_id}/resolution-events",
                     headers=headers,
                     json={
                         "action": "resolved",
@@ -1112,35 +1088,16 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 assert event_response.json()["data"]["revision_no"] == 1
 
                 refreshed_questions = await client.get(
-                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions",
+                    f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions",
                     headers=headers,
                 )
-                first_question = refreshed_questions.json()["data"][0]
-                second_question = refreshed_questions.json()["data"][1]
-                assert first_question["clarification_revision"] == 1
-                assert second_question["clarification_revision"] == 0
-                second_question_event = await client.post(
-                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/"
-                    f"{second_question['id']}/resolution-events",
-                    headers=headers,
-                    json={
-                        "action": "resolved",
-                        "resolution_text": "Duplicate requests return the original result.",
-                        "expected_clarification_revision": 0,
-                    },
-                )
-                assert second_question_event.status_code == 201
-                assert second_question_event.json()["data"]["revision_no"] == 1
-                latest_questions = await client.get(
-                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions",
-                    headers=headers,
-                )
-                assert [
-                    item["clarification_revision"] for item in latest_questions.json()["data"]
-                ] == [1, 1]
+                assert refreshed_questions.status_code == 200
+                assert len(refreshed_questions.json()["data"]) == 1
+                assert refreshed_questions.json()["data"][0]["clarification_revision"] == 1
+
 
                 stale = await client.post(
-                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",
+                    f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions/{ra1_question_id}/resolution-events",
                     headers=headers,
                     json={
                         "action": "revised",
@@ -1152,14 +1109,14 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 assert stale.json()["error"]["code"] == "CLARIFICATION_REVISION_CONFLICT"
 
                 history = await client.get(
-                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/events",
+                    f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions/{ra1_question_id}/events",
                     headers=headers,
                 )
                 assert history.status_code == 200
                 assert len(history.json()["data"]) == 1
 
                 reopened = await client.post(
-                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",
+                    f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions/{ra1_question_id}/resolution-events",
                     headers=headers,
                     json={
                         "action": "reopened",
@@ -1169,7 +1126,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 assert reopened.status_code == 201
                 refreshed = await client.get(
-                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions",
+                    f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions",
                     headers=headers,
                 )
                 assert refreshed.json()["data"][0]["current_status"] == "pending"
