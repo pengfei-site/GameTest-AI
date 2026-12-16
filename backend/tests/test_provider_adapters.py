@@ -307,6 +307,7 @@ async def test_openai_compatible_adapter_reports_partial_body_timeout_safely() -
     assert diagnostics["response_headers_received"] is True
     assert diagnostics["response_status_code"] == 200
     assert diagnostics["response_body_bytes_received"] == len(b'{"choices":')
+    assert diagnostics["response_body_complete"] is False
     assert diagnostics["first_response_byte_ms"] is not None
     assert diagnostics["last_response_chunk_ms"] is not None
     assert diagnostics["provider_request_id"] == "provider-request-partial"
@@ -369,6 +370,7 @@ async def test_openai_compatible_adapter_success_records_response_phase_metrics(
     assert result.diagnostics["response_headers_received"] is True
     assert result.diagnostics["response_status_code"] == 200
     assert result.diagnostics["response_body_bytes_received"] > 0
+    assert result.diagnostics["response_body_complete"] is True
     assert result.diagnostics["first_response_byte_ms"] is not None
     assert result.diagnostics["last_response_chunk_ms"] is not None
     assert result.diagnostics["provider_request_id"] == "provider-request-success"
