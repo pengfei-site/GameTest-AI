@@ -19,6 +19,7 @@ from scripts.run_requirement_analysis_v1_g4_sample import (
     _run,
     _safe_model_parameters,
     _safe_response_format,
+    _safe_validation_error,
     main,
 )
 
@@ -419,21 +420,17 @@ def test_g4_main_redacts_exception_details(
     assert "provider.example" not in output
 
 
-def test_g4_validation_failure_audit_omits_provider_exception_details() -> None:
-    # Validation exceptions can contain provider-controlled response fragments.
-    # The runner must persist only its fixed, non-sensitive diagnostic.
-    from scripts.run_requirement_analysis_v1_g4_sample import ProviderExecutionError as _Error
+def test_g4_validation_failure_error_is_redacted() -> None:
+    error = ProviderExecutionError(
+        "VALIDATION_FAILED",
+        "response included SIMULATED_SECRET and https://private.example/request",
+        retryable=False,
+    )
 
-    try:
-        raise _Error(
-            "VALIDATION_FAILED",
-            "response included SIMULATED_SECRET and https://private.example/request",
-            retryable=False,
-        )
-    except _Error:
-        safe_validation_error = (
-            "Provider response validation failed; details omitted for safety."
-        )
+    safe_message = _safe_validation_error(error)
 
-    assert "SIMULATED_SECRET" not in safe_validation_error
-    assert "private.example" not in safe_validation_error
+    assert safe_message == (
+        "Provider response validation failed; details omitted for safety."
+    )
+    assert "SIMULATED_SECRET" not in safe_message
+    assert "private.example" not in safe_message
