@@ -23,11 +23,6 @@ from app.requirements.analysis_evidence_v1 import (
     validate_requirement_analysis_v1_evidence_sources,
 )
 from app.requirements.analysis_schema_v1 import RequirementAnalysisV1Payload
-from app.requirements.analysis_schema_v2 import (
-    REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
-    RequirementAnalysisV2Payload,
-    validate_requirement_analysis_v2_evidence,
-)
 from app.requirements.analysis_validator_v1 import RequirementAnalysisV1BusinessValidator
 from app.requirements.contracts import (
     REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
@@ -129,36 +124,6 @@ class RequirementAnalysisTaskExecutor:
                 "provider_request_id": completion.request_id,
                 "finish_reason": completion.finish_reason,
             }
-        if analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
-            try:
-                validated = RequirementAnalysisV2Payload.model_validate(payload)
-                validate_requirement_analysis_v2_evidence(validated, requirement_text)
-            except (ValueError, TypeError) as exc:
-                raise ProviderResponseError(
-                    f"AI model response does not match requirement analysis V2: {exc}"
-                ) from None
-            normalized_v2_questions: list[dict[str, object]] = []
-            for question in validated.questions:
-                normalized_v2_questions.append(
-                    {
-                        "question_key": question.question_id,
-                        "question_text": question.question_text,
-                        "question_type": question.question_type,
-                        "related_rule_ids": question.related_rule_ids,
-                        "source_text": question.source_text,
-                        "impact": question.impact,
-                        "suggested_resolution": question.suggested_resolution,
-                    }
-                )
-            return {
-                "analysis_result": validated.analysis_result.model_dump(mode="json"),
-                "questions": normalized_v2_questions,
-                "analysis_contract_version": analysis_contract_version,
-                "analysis_schema_version": REQUIREMENT_ANALYSIS_SCHEMA_VERSION,
-                "usage": completion.usage,
-                "provider_request_id": completion.request_id,
-                "finish_reason": completion.finish_reason,
-            }
         if analysis_schema_version != "1.0":
             raise ProviderResponseError("Unsupported requirement analysis schema version")
         analysis_result = payload.get("analysis_result")
@@ -229,7 +194,7 @@ class RequirementAnalysisTaskExecutor:
                 str(exc),
                 retryable=False,
             ) from exc
-        if analysis_schema_version not in {"1.0", REQUIREMENT_ANALYSIS_SCHEMA_VERSION}:
+        if analysis_schema_version != "1.0":
             raise ProviderExecutionError(
                 "AI_ANALYSIS_SCHEMA_UNSUPPORTED",
                 "Unsupported requirement analysis schema version",
@@ -285,28 +250,6 @@ class RequirementAnalysisTaskExecutor:
                 requirement_text,
                 variables={"requirement_context": requirement_context},
             )
-        elif analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
-            system_prompt = execution_snapshot.get("system_prompt_text")
-            system_prompt_version = execution_snapshot.get("system_prompt_version")
-            if (
-                not isinstance(system_prompt, str)
-                or not system_prompt.strip()
-                or not isinstance(system_prompt_version, str)
-                or not system_prompt_version.strip()
-            ):
-                raise ProviderExecutionError(
-                    "AI_PROMPT_SNAPSHOT_INVALID",
-                    "V2 system prompt snapshot is missing or unsupported",
-                    retryable=False,
-                )
-            rendered_prompt = self._render_prompt(prompt_text, requirement_text)
-        else:
-            system_prompt = (
-                "You are a senior software requirements analyst. Return only a JSON object "
-                "with analysis_result (object) and questions (array). Each question must "
-                "include question_text and may include question_key and source_text."
-            )
-            rendered_prompt = self._render_prompt(prompt_text, requirement_text)
         messages: list[dict[str, object]] = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": rendered_prompt},
@@ -492,48 +435,6 @@ class RequirementAnalysisResultWriter:
                 questions = [
                     question.model_dump(mode="json") for question in validated_v1.questions
                 ]
-            elif analysis.analysis_schema_version == REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
-                if result.get("analysis_schema_version") != REQUIREMENT_ANALYSIS_SCHEMA_VERSION:
-                    raise RuntimeError(
-                        "Requirement analysis schema version does not match its snapshot"
-                    )
-                source_version = await session.scalar(
-                    select(RequirementDocumentVersion).where(
-                        RequirementDocumentVersion.id == analysis.document_version_id,
-                        RequirementDocumentVersion.organization_id == analysis.organization_id,
-                        RequirementDocumentVersion.project_id == analysis.project_id,
-                    )
-                )
-                if source_version is None:
-                    raise RuntimeError("Requirement analysis source version was not found")
-                try:
-                    validated_v2 = RequirementAnalysisV2Payload.model_validate(
-                        {
-                            "analysis_result": analysis_result,
-                            "questions": [
-                                {
-                                    "question_id": question.get("question_key"),
-                                    "question_text": question.get("question_text"),
-                                    "question_type": question.get("question_type"),
-                                    "related_rule_ids": question.get("related_rule_ids", []),
-                                    "source_text": question.get("source_text", ""),
-                                    "impact": question.get("impact"),
-                                    "suggested_resolution": question.get("suggested_resolution"),
-                                }
-                                for question in questions
-                                if isinstance(question, dict)
-                            ],
-                        }
-                    )
-                    validate_requirement_analysis_v2_evidence(
-                        validated_v2, source_version.extracted_text
-                    )
-                except (ValueError, TypeError) as exc:
-                    raise RuntimeError(
-                        f"Requirement analysis V2 result failed validation: {exc}"
-                    ) from exc
-            elif analysis.analysis_schema_version != "1.0":
-                raise RuntimeError("Unsupported requirement analysis schema version")
             seen_keys: set[str] = set()
             normalized: list[dict[str, object]] = []
             for index, question in enumerate(questions, start=1):
