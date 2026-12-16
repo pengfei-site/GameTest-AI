@@ -110,8 +110,8 @@ jobs:
         run: uv sync --locked --all-extras
       - name: Validate G4 real-provider runner entry point
         run: |
-          uv run python -m py_compile scripts/run_requirement_analysis_g4_sample.py
-          uv run python -m scripts.run_requirement_analysis_g4_sample --help
+          uv run python -m py_compile scripts/run_requirement_analysis_v1_g4_sample.py
+          uv run python -m scripts.run_requirement_analysis_v1_g4_sample --help
       - name: Validate local Provider E2E runner entry point
         run: uv run python -m py_compile ../scripts/local_provider_e2e.py ../scripts/local_test_point_provider_e2e.py
       - name: Format and autofix Python sources (branch pushes only)
