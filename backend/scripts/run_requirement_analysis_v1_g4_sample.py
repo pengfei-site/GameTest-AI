@@ -202,7 +202,7 @@ def _safe_response_format(
     if not isinstance(value, dict):
         return None
     format_type = value.get("type")
-    if format_type not in {"json_object", "json_schema", "text"}:
+    if not isinstance(format_type, str) or format_type not in {"json_object", "json_schema", "text"}:
         return None
     return {"type": format_type}
 
