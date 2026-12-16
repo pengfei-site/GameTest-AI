@@ -13,7 +13,6 @@ from sqlalchemy.exc import DBAPIError
 
 from app.ai_platform.execution import (
     RequirementAnalysisResultWriter,
-    RequirementAnalysisTaskExecutor,
 )
 from app.ai_platform.models import (
     AIModelConfig,
@@ -1093,7 +1092,6 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 assert refreshed_questions.status_code == 200
                 assert len(refreshed_questions.json()["data"]) == 1
                 assert refreshed_questions.json()["data"][0]["clarification_revision"] == 1
-
 
                 stale = await client.post(
                     f"/api/v1/projects/{project_id}/analyses/{ra1_analysis_id}/questions/{ra1_question_id}/resolution-events",

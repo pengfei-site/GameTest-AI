@@ -100,7 +100,6 @@ def _ra1_context(
     )
 
 
-
 def _completion(payload: dict[str, object]) -> ProviderCompletion:
     return ProviderCompletion(
         content=json.dumps(payload, ensure_ascii=False),

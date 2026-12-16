@@ -22,9 +22,7 @@ def validate_requirement_analysis_identity(
     ):
         return
 
-    raise ValueError(
-        "Only the formal Requirement Analysis 1.0 contract is supported for new work"
-    )
+    raise ValueError("Only the formal Requirement Analysis 1.0 contract is supported for new work")
 
 
 def ensure_requirement_analysis_contract_enabled(
