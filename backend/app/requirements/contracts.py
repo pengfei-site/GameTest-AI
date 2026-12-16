@@ -16,9 +16,9 @@ def validate_requirement_analysis_identity(
     activation approval. Historical records are read without re-validating
     their stored contract identity.
     """
-    if (
-        analysis_contract_version == REQUIREMENT_ANALYSIS_CONTRACT_VERSION
-        and analysis_schema_version == "1.0"
+    if analysis_schema_version == "1.0" and analysis_contract_version in (
+        None,
+        REQUIREMENT_ANALYSIS_CONTRACT_VERSION,
     ):
         return
 
