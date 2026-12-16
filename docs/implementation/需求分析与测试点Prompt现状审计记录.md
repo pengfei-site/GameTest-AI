@@ -266,3 +266,33 @@ A 与 B～E 可以并行准备；在 G4 完成之前，不得把需求分析 V2 
 - 2026-12-15 对应 Backend CI、Staging Compose Validation、PostgreSQL 16.16 E2E Role Isolation Drill 和 Shell Script Line Endings 均已通过。历史 D08 记录中“CI 尚待执行”的描述仅代表当时状态，以本更新为准。
 - 未切换默认版本、未注册或启用新正式 Prompt、未调用真实 Provider。
 - 下一阶段应先完成九类业务对象专属字段与跨对象约束的最终规格核对，再实现新 1.0 专属 Schema / Validator / Prompt，并分别验收 Legacy 1.0、历史 V2 2.0 和新正式 1.0 的隔离行为。
+
+
+## 12. Requirement Analysis 1.0 Prompt V3 与当前验收状态（2026-12-16）
+
+本节为当前状态更新；若与早期审计章节中的阶段性描述冲突，以本节及正式设计文件 [Requirement Analysis 1.0 Prompt 设计与变量契约](../requirements/Requirement-Analysis-1.0-Prompt设计与变量契约.md) 为准。早期章节保留为历史审计记录，不追溯改写当时结论。
+
+### 12.1 当前 Prompt 资产
+
+- 正式 Requirement Analysis 1.0 Prompt 已实现，权威代码为 `backend/app/requirements/prompt_v1.py`。
+- Prompt 合同标识为 `requirement-analysis-prompt-1.0`，Schema 版本为 `1.0`。
+- System Prompt 版本为 `3`；User Prompt 版本仍为 `1`。
+- V3 强化 Evidence 首次定义与全局复用约束，并增加 ConditionItem 合法 / 非法结构示例；没有改变冻结 Schema、54 项业务规则、User Prompt 变量契约或业务流程。
+- 数据库已有正式 PromptTemplate：`b7e47fcd-41c7-4476-95f7-bb71402acab8`；其 PromptVersion 为 `5f256328-07b4-4102-bc8f-119d877157ca`，当前已知 `version_no=1`。该 PromptVersion 保存 User Prompt 正文、Variables Schema 和 Output Schema；System Prompt 正文及版本由代码和任务快照管理。
+- 因 User Prompt V1、变量 Schema 和 Output Schema 未因 System Prompt V3 优化而改变，本轮不重复创建数据库 PromptVersion，不修改数据库注册记录。
+
+### 12.2 当前自动化验收状态
+
+- Backend CI：通过。
+- 本地专项回归：48 passed。
+- 专项范围包括 Prompt、Prompt Contract、Contract Identity、G4 Fixture、G4 Runner 和 Provider Adapter。
+- 以上仅证明代码和专项测试通过，不代表真实 Provider 输出通过。
+
+### 12.3 G4 真实样本与正式 Gate
+
+- G4-SAMPLE-001 已完成五次真实 Provider 实验；第五次输出以 `finish_reason=length` 结束，JSON 被截断，未通过解析和验证，并暴露 Evidence 对象复用不一致及 ConditionItem 结构违规。
+- 第六次 Provider 调用尚未取得用户明确授权，不得自动执行。
+- `REQUIREMENT_ANALYSIS_CONTRACT_ENABLED` 仍为 `False`。正式 Requirement Analysis 1.0 创建与执行门禁继续关闭；不得因 CI 或本地专项回归通过而启用正式业务路径。
+- 后续需在用户明确授权后开展下一次真实 Provider 实验，并以 Schema、Business Validator、输入 Evidence 来源校验及样本回归结果作为质量判定依据。
+
+本节只更新 Prompt 资产和验收状态，不修改冻结业务规则、Schema、Validator、数据库记录、默认版本或正式 Gate。
