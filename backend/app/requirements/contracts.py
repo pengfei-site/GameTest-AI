@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 REQUIREMENT_ANALYSIS_CONTRACT_VERSION = "requirement-analysis-1.0"
-REQUIREMENT_ANALYSIS_CONTRACT_ENABLED = False
+REQUIREMENT_ANALYSIS_CONTRACT_ENABLED = True
 
 
 def validate_requirement_analysis_identity(
@@ -12,9 +12,8 @@ def validate_requirement_analysis_identity(
 ) -> None:
     """Reject V2 identities; recognize only the frozen 1.0 contract for new work.
 
-    The formal 1.0 contract remains gated until sample regression and explicit
-    activation approval. Historical records are read without re-validating
-    their stored contract identity.
+    Only the frozen 1.0 identity is accepted for new work. Historical records
+    are read without re-validating their stored contract identity.
     """
     if (
         analysis_schema_version == "1.0"
@@ -28,7 +27,7 @@ def validate_requirement_analysis_identity(
 def ensure_requirement_analysis_contract_enabled(
     analysis_contract_version: str | None,
 ) -> None:
-    """Keep the formal contract gated until sample validation and user approval."""
+    """Allow only the explicitly supported and enabled formal 1.0 contract."""
     if analysis_contract_version != REQUIREMENT_ANALYSIS_CONTRACT_VERSION:
         raise ValueError("Only Requirement Analysis 1.0 can be executed")
     if (
