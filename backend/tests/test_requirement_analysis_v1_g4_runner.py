@@ -22,6 +22,7 @@ from scripts.run_requirement_analysis_v1_g4_sample import (
     _safe_provider_diagnostics,
     _safe_provider_error_code,
     _safe_provider_request_id,
+    _safe_provider_usage,
     _safe_response_format,
     _safe_validation_error,
     _write_result,
