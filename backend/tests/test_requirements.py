@@ -45,12 +45,6 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
-from app.requirements.prompt_v2 import (
-    PROMPT_VARIABLES_SCHEMA_V2,
-    SYSTEM_PROMPT_V2,
-    USER_PROMPT_TEMPLATE_V2,
-    prompt_output_schema_v2,
-)
 from app.requirements.service import RequirementService
 from db_config import get_test_database_url
 
@@ -479,7 +473,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                     model_config_id=model.id,
                     prompt_version_id=prompt.id,
                     idempotency_key="analysis-request-001",
-                    analysis_schema_version="2.0",
+                    analysis_schema_version="1.0",
                 )
             assert reused_key.value.status_code == 409
             await session.rollback()
@@ -564,159 +558,6 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert questions[0]["impact"] == "high"
             assert questions[0]["suggested_resolution"] == "Define retry and final-state behavior."
             assert questions[0]["current_status"] == "pending"
-
-        # G3: V2 must use the exact immutable prompt contract, then survive the
-        # real task/worker/ResultWriter/PostgreSQL/service read path.
-        async with factory() as session:
-            with pytest.raises(HTTPException) as prompt_mismatch:
-                await RequirementService(session).create_analysis_task(
-                    organization_id,
-                    project_id,
-                    document_id,
-                    version_id,
-                    user_id,
-                    model_config_id=model_config_id,
-                    prompt_version_id=prompt_version_id,
-                    idempotency_key="analysis-v2-wrong-prompt",
-                    analysis_schema_version="2.0",
-                )
-            assert prompt_mismatch.value.status_code == 422
-            await session.rollback()
-
-            v2_prompt = PromptVersion(
-                organization_id=organization_id,
-                prompt_template_id=prompt_template_id,
-                version_no=2,
-                template_text=USER_PROMPT_TEMPLATE_V2,
-                variables_schema=PROMPT_VARIABLES_SCHEMA_V2,
-                output_schema=prompt_output_schema_v2(),
-                created_by=user_id,
-            )
-            session.add(v2_prompt)
-            await session.flush()
-            v2_analysis, v2_task = await RequirementService(session).create_analysis_task(
-                organization_id,
-                project_id,
-                document_id,
-                version_id,
-                user_id,
-                model_config_id=model_config_id,
-                prompt_version_id=v2_prompt.id,
-                idempotency_key="analysis-v2-valid-prompt",
-                analysis_schema_version="2.0",
-            )
-            assert v2_analysis.analysis_contract_version is None
-            assert v2_analysis.analysis_schema_version == "2.0"
-            assert v2_task.execution_snapshot["analysis_contract_version"] is None
-            assert v2_task.execution_snapshot["analysis_schema_version"] == "2.0"
-            assert v2_task.execution_snapshot["prompt_text"] == USER_PROMPT_TEMPLATE_V2
-            assert v2_task.execution_snapshot["system_prompt_version"] == "2"
-            assert v2_task.execution_snapshot["system_prompt_text"] == SYSTEM_PROMPT_V2
-            v2_analysis_id = v2_analysis.id
-            v2_task_id = v2_task.id
-            v2_snapshot = dict(v2_task.execution_snapshot)
-
-        v2_model_payload = {
-            "analysis_result": {
-                "module": "Refund",
-                "summary": "Refund may be retried.",
-                "business_rules": [
-                    {
-                        "status": "confirmed",
-                        "rule_id": "R001",
-                        "rule_text": "Refund may be retried.",
-                        "source_text": "Refund may be retried.",
-                    }
-                ],
-                "preconditions": [],
-                "states": [],
-                "numeric_constraints": [],
-                "exception_cases": [],
-                "non_functional_requirements": [],
-                "design_intents": [],
-                "design_risks": [],
-                "analysis_warnings": [],
-            },
-            "questions": [
-                {
-                    "question_id": "Q001",
-                    "question_text": "What is the retry limit?",
-                    "question_type": "missing_information",
-                    "related_rule_ids": ["R001"],
-                    "source_text": "",
-                    "impact": "medium",
-                    "suggested_resolution": "Define the retry limit.",
-                }
-            ],
-        }
-
-        async def fake_complete_snapshot(
-            _service: AIModelExecutionService,
-            *,
-            organization_id: object,
-            execution_snapshot: dict[str, object],
-            messages: list[dict[str, object]],
-        ) -> ProviderCompletion:
-            assert execution_snapshot["analysis_schema_version"] == "2.0"
-            assert messages[0]["content"] == SYSTEM_PROMPT_V2
-            assert "Refund may be retried." in str(messages[1]["content"])
-            return ProviderCompletion(
-                content=json.dumps(v2_model_payload, ensure_ascii=False),
-                usage={"total_tokens": 24},
-                request_id="g3-v2-integration",
-                finish_reason="stop",
-            )
-
-        broken_v2_snapshot = dict(v2_snapshot)
-        broken_v2_snapshot.pop("system_prompt_text")
-        with pytest.raises(ProviderExecutionError, match="system prompt snapshot"):
-            await RequirementAnalysisTaskExecutor(
-                factory,
-                object(),  # type: ignore[arg-type]
-            ).execute(
-                organization_id=organization_id,
-                execution_snapshot=broken_v2_snapshot,
-            )
-
-        monkeypatch.setattr(AIModelExecutionService, "complete_snapshot", fake_complete_snapshot)
-        v2_result = await RequirementAnalysisTaskExecutor(
-            factory,
-            object(),  # type: ignore[arg-type]
-        ).execute(
-            organization_id=organization_id,
-            execution_snapshot=v2_snapshot,
-        )
-        assert v2_result["analysis_schema_version"] == "2.0"
-
-        v2_claimed = await analysis_worker.claim_one(task_id=v2_task_id)
-        assert v2_claimed is not None
-        v2_claimed_task_id, v2_attempt_id = v2_claimed
-        assert v2_claimed_task_id == v2_task_id
-        assert (
-            await analysis_worker.finish_attempt(
-                v2_attempt_id,
-                outcome="succeeded",
-                result=v2_result,
-            )
-            == "succeeded"
-        )
-
-        async with factory() as session:
-            completed_v2 = await session.get(RequirementAnalysis, v2_analysis_id)
-            assert completed_v2 is not None
-            assert completed_v2.status == "succeeded"
-            assert completed_v2.analysis_schema_version == "2.0"
-            assert completed_v2.analysis_result == v2_model_payload["analysis_result"]
-            persisted_v2_questions = await RequirementService(session).list_questions(
-                organization_id, project_id, v2_analysis_id
-            )
-            assert len(persisted_v2_questions) == 1
-            assert persisted_v2_questions[0]["question_key"] == "Q001"
-            assert persisted_v2_questions[0]["question_type"] == "missing_information"
-            assert persisted_v2_questions[0]["related_rule_ids"] == ["R001"]
-            assert persisted_v2_questions[0]["source_text"] == ""
-            assert persisted_v2_questions[0]["impact"] == "medium"
-            assert persisted_v2_questions[0]["suggested_resolution"] == "Define the retry limit."
 
         async with factory() as session:
             cancelled_analysis, cancelled_task = await RequirementService(
@@ -1064,39 +905,15 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 assert missing_version.status_code == 404
 
-                analysis_response = await client.post(
+                legacy_analysis_response = await client.post(
                     f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analyses",
                     headers=headers,
                     json={
-                        "analysis_result": {"summary": "Refund workflow"},
-                        "questions": [
-                            {
-                                "question_key": "Q-API-01",
-                                "question_text": "Can a refund be submitted twice?",
-                            },
-                            {
-                                "question_key": "Q-API-02",
-                                "question_text": "How should a duplicate refund be reported?",
-                            },
-                        ],
+                        "analysis_result": {"summary": "Legacy analysis must be rejected"},
+                        "questions": [],
                     },
                 )
-                assert analysis_response.status_code == 201
-                analysis_id = analysis_response.json()["data"]["id"]
-                detail = await client.get(
-                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}",
-                    headers=headers,
-                )
-                assert detail.status_code == 200
-                assert detail.json()["data"]["revision_no"] == 1
-
-                questions = await client.get(
-                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions",
-                    headers=headers,
-                )
-                assert questions.status_code == 200
-                question = questions.json()["data"][0]
-                assert question["current_status"] == "pending"
+                assert legacy_analysis_response.status_code == 422
 
                 v2_api_analysis = await client.post(
                     (
@@ -1106,62 +923,11 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                     headers=headers,
                     json={
                         "analysis_schema_version": "2.0",
-                        "analysis_result": {
-                            "module": "Refund",
-                            "summary": "Refund requests must be idempotent.",
-                            "business_rules": [
-                                {
-                                    "status": "confirmed",
-                                    "rule_id": "R001",
-                                    "rule_text": "Refund requests must be idempotent.",
-                                    "source_text": "Refund requests must be idempotent.",
-                                }
-                            ],
-                            "preconditions": [],
-                            "states": [],
-                            "numeric_constraints": [],
-                            "exception_cases": [],
-                            "non_functional_requirements": [],
-                            "design_intents": [],
-                            "design_risks": [],
-                            "analysis_warnings": [],
-                        },
-                        "questions": [
-                            {
-                                "question_id": "Q001",
-                                "question_text": "How should duplicate refund requests be handled?",
-                                "question_type": "missing_information",
-                                "related_rule_ids": ["R001"],
-                                "source_text": "Refund requests must be idempotent.",
-                                "impact": "medium",
-                                "suggested_resolution": "Specify the duplicate request response.",
-                            }
-                        ],
+                        "analysis_result": {"module": "Refund", "summary": "V2 must be rejected"},
+                        "questions": [],
                     },
                 )
-                assert v2_api_analysis.status_code == 201
-                v2_api_analysis_id = v2_api_analysis.json()["data"]["id"]
-                v2_detail = await client.get(
-                    f"/api/v1/projects/{project_id}/analyses/{v2_api_analysis_id}",
-                    headers=headers,
-                )
-                assert v2_detail.status_code == 200
-                assert v2_detail.json()["data"]["analysis_schema_version"] == "2.0"
-                assert "clarification_revision" not in v2_detail.json()["data"]
-                v2_questions = await client.get(
-                    f"/api/v1/projects/{project_id}/analyses/{v2_api_analysis_id}/questions",
-                    headers=headers,
-                )
-                assert v2_questions.status_code == 200
-                v2_question = v2_questions.json()["data"][0]
-                assert v2_question["question_id"] == "Q001"
-                assert v2_question["question_type"] == "missing_information"
-                assert v2_question["related_rule_ids"] == ["R001"]
-                assert v2_question["source_text"] == "Refund requests must be idempotent."
-                assert v2_question["impact"] == "medium"
-                assert (
-                    v2_question["suggested_resolution"] == "Specify the duplicate request response."
-                )
+                assert v2_api_analysis.status_code == 422
 
                 # Formal Requirement Analysis 1.0 direct-save API: preserve the
                 # complete Question contract, hash the complete payload, and keep
@@ -1229,8 +995,8 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 }
 
                 # The direct-save API must enforce the same disabled formal
-                # contract gate as asynchronous task creation. The existing
-                # V2 analysis must remain current and no V1 row may be added.
+                # contract gate as asynchronous task creation. No new analysis
+                # row may be added while the gate is disabled.
                 blocked_ra1_response = await client.post(
                     ra1_analysis_url,
                     headers=headers,
@@ -1257,10 +1023,8 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                             RequirementAnalysis.is_current.is_(True),
                         )
                     )
-                    assert [str(item) for item in analyses_after_block] == [v2_api_analysis_id]
-                    assert current_after_block is not None
-                    assert str(current_after_block.id) == v2_api_analysis_id
-                    assert current_after_block.analysis_schema_version == "2.0"
+                    assert analyses_after_block == []
+                    assert current_after_block is None
 
                 # Explicitly enable the module-level gate only inside this
                 # integration test to retain coverage of the V1 persistence
