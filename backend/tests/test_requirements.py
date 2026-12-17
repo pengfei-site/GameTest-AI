@@ -442,7 +442,23 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 attempt_id,
                 outcome="succeeded",
                 result={
-                    "analysis_result": {"summary": "Refunds must be idempotent"},
+                    "analysis_result": {
+                        "module": "Refund",
+                        "summary": "Refunds must be idempotent",
+                        "business_rules": [
+                            {
+                                "rule_id": "R-REFUND-01",
+                                "rule_text": "A refund must be idempotent.",
+                                "source_text": "Refunds must be idempotent.",
+                                "status": "confirmed",
+                            }
+                        ],
+                        "preconditions": [],
+                        "states": ["pending", "completed"],
+                        "numeric_constraints": [],
+                        "exception_cases": ["A refund request times out."],
+                        "open_questions": [],
+                    },
                     "questions": [
                         {
                             "question_key": "Q-AI-01",
@@ -459,7 +475,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             completed = await session.get(RequirementAnalysis, queued_analysis_id)
             assert completed is not None
             assert completed.status == "succeeded"
-            assert completed.analysis_result == {"summary": "Refunds must be idempotent"}
+            assert completed.analysis_result["module"] == "Refund"
+            assert completed.analysis_result["business_rules"][0]["rule_id"] == "R-REFUND-01"
             assert completed.analysis_sha256 is not None
             with pytest.raises(DBAPIError):
                 await session.execute(
