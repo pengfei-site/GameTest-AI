@@ -129,7 +129,6 @@ def _result(batch: SimpleNamespace, items: list[SimpleNamespace]) -> dict[str, o
                         "candidates": [
                             {
                                 "title": f"Case {index}",
-                                "steps": [{"step_no": 1, "action": "Submit valid credentials"}],
                                 "objective": "Verify successful authentication",
                                 "postconditions": [],
                                 "steps": [{"step_no": 1, "action": "Submit valid credentials", "expected_result": "The user is authenticated"}],
@@ -377,3 +376,25 @@ async def test_apply_replays_same_terminal_result_without_overwriting() -> None:
     assert batch.status == "succeeded"
     assert items[0].validation_summary == summary
     assert sum(len(call.args[0]) for call in session.add_all.call_args_list) == inserted_count
+
+
+@pytest.mark.asyncio
+async def test_apply_persists_empty_candidate_result_as_success_with_warning() -> None:
+    batch = _batch()
+    items = [_item(batch, uuid4())]
+    snapshot, source_batch = _source(batch, items[0])
+    session = _apply_session(batch, items, [snapshot], source_batch)
+    result = _result(batch, items)
+    result["snapshot_results"][0]["raw_output"] = {"candidates": []}
+    result["snapshot_results"][0]["raw_content"] = json.dumps({"candidates": []})
+
+    await TestCaseTaskResultWriter().apply(
+        session, _task(batch), outcome="succeeded", result=result
+    )
+
+    assert batch.status == "succeeded"
+    assert items[0].status == "succeeded"
+    assert items[0].generated_count == 0
+    assert items[0].validation_summary["validation"]["result"] == "passed_with_warnings"
+    assert items[0].validation_summary["validation"]["warnings"][0]["code"] == "TEST_CASES_EMPTY"
+    session.add_all.assert_not_called()
