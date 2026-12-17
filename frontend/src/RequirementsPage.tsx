@@ -340,12 +340,17 @@ export function RequirementsPage() {
     }
   }, [availablePrompts, promptTemplateId]);
 
+  const compatiblePromptVersions = (
+    promptVersionsQuery.data?.data ?? []
+  ).filter((version) => version.requirement_analysis_1_0_compatible);
+
   useEffect(() => {
-    const promptVersions = promptVersionsQuery.data?.data ?? [];
-    if (!promptVersions.some((version) => version.id === promptVersionId)) {
-      setPromptVersionId(promptVersions[0]?.id ?? "");
+    if (
+      !compatiblePromptVersions.some((version) => version.id === promptVersionId)
+    ) {
+      setPromptVersionId(compatiblePromptVersions[0]?.id ?? "");
     }
-  }, [promptVersionsQuery.data, promptVersionId]);
+  }, [compatiblePromptVersions, promptVersionId]);
 
   const createAnalysisMutation = useMutation({
     mutationFn: () => {
@@ -1000,10 +1005,10 @@ export function RequirementsPage() {
                           }
                           disabled={
                             promptVersionsQuery.isPending ||
-                            !promptVersionsQuery.data?.data.length
+                            !compatiblePromptVersions.length
                           }
                         >
-                          {(promptVersionsQuery.data?.data ?? []).map(
+                          {compatiblePromptVersions.map(
                             (version) => (
                               <option key={version.id} value={version.id}>
                                 V{version.version_no}
@@ -1017,9 +1022,11 @@ export function RequirementsPage() {
                           {errorMessage(promptVersionsQuery.error)}
                         </p>
                       ) : null}
-                      {promptVersionsQuery.data?.data.length === 0 ? (
-                        <p className="empty-state">
-                          该 Prompt 模板尚无可用版本。
+                      {!promptVersionsQuery.isPending &&
+                      !promptVersionsQuery.isError &&
+                      compatiblePromptVersions.length === 0 ? (
+                        <p className="empty-state" role="status">
+                          该模板没有符合冻结 Requirement Analysis 1.0 契约的 Prompt 版本。请注册标准 RA1 Prompt 后再发起分析；历史版本不会被用于执行。
                         </p>
                       ) : null}
                     </div>
@@ -1037,6 +1044,9 @@ export function RequirementsPage() {
                         createAnalysisMutation.isPending ||
                         !modelConfigId ||
                         !promptVersionId ||
+                        !compatiblePromptVersions.some(
+                          (version) => version.id === promptVersionId,
+                        ) ||
                         availableModels.length === 0 ||
                         availablePrompts.length === 0
                       }
