@@ -437,7 +437,7 @@ def run(args: argparse.Namespace) -> None:
             "provider_config_id": provider_id,
             "model_code": "deepseek-flash",
             "display_name": "DeepSeek Flash (E2E)",
-            "parameters": {"temperature": 0.1, "max_tokens": 8000, "response_format": {"type": "json_object"}},
+            "parameters": {"temperature": 0.1, "max_tokens": 1800, "response_format": {"type": "json_object"}},
             "capabilities": {"json_mode": True},
         },
         expected=(201,),
@@ -451,74 +451,20 @@ def run(args: argparse.Namespace) -> None:
             "description": "Temporary prompt created by the local real-provider acceptance script",
             "business_type": "requirement_analysis",
             "template_text": (
-                "请严格按照 System Prompt 中的游戏需求分析规范，分析以下原始策划需求。"
-                "只分析原文明确表达的内容；不要生成测试用例、测试步骤或实现方案。"
-                "保持业务规则原子化，并确保 questions 与 analysis_result.open_questions 完全一致。"
-                "\n\n原始需求：\n{{requirement}}"
+                "Analyze the following software requirement. Return a JSON object only, "
+                "with exactly these top-level keys: analysis_result (object) and questions (array). "
+                "analysis_result should contain a concise summary, key functional requirements, "
+                "and important constraints. questions should contain only genuine ambiguities; "
+                "if none exist, return an empty array.\n\nRequirement:\n{{requirement}}"
             ),
             "variables_schema": {"requirement": {"type": "string"}},
             "output_schema": {
                 "type": "object",
-                "additionalProperties": false,
                 "required": ["analysis_result", "questions"],
                 "properties": {
-                    "analysis_result": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                            "module", "summary", "business_rules", "preconditions",
-                            "states", "numeric_constraints", "exception_cases", "open_questions"
-                        ],
-                        "properties": {
-                            "module": {"type": "string"},
-                            "summary": {"type": "string"},
-                            "business_rules": {
-                                "type": "array",
-                                "items": {
-                                    "type": "object",
-                                    "additionalProperties": false,
-                                    "required": ["rule_id", "rule_text", "source_text", "status"],
-                                    "properties": {
-                                        "rule_id": {"type": "string"},
-                                        "rule_text": {"type": "string"},
-                                        "source_text": {"type": "string"},
-                                        "status": {"type": "string", "enum": ["confirmed", "needs_confirmation"]}
-                                    }
-                                }
-                            },
-                            "preconditions": {"type": "array", "items": {"type": "string"}},
-                            "states": {"type": "array", "items": {"type": "string"}},
-                            "numeric_constraints": {
-                                "type": "array",
-                                "items": {
-                                    "type": "object",
-                                    "additionalProperties": false,
-                                    "required": ["name", "value", "unit", "description"],
-                                    "properties": {
-                                        "name": {"type": "string"},
-                                        "value": {"type": ["string", "number"]},
-                                        "unit": {"type": "string"},
-                                        "description": {"type": "string"}
-                                    }
-                                }
-                            },
-                            "exception_cases": {"type": "array", "items": {"type": "string"}},
-                            "open_questions": {"type": "array", "items": {"type": "string"}}
-                        }
-                    },
-                    "questions": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "required": ["question_text"],
-                            "properties": {
-                                "question_text": {"type": "string"},
-                                "question_key": {"type": "string"},
-                                "source_text": {"type": "string"}
-                            }
-                        }
-                    }
-                }
+                    "analysis_result": {"type": "object"},
+                    "questions": {"type": "array"},
+                },
             },
             "change_summary": "Created automatically for one local DeepSeek E2E run",
         },
