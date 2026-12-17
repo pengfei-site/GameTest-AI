@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -340,9 +341,13 @@ export function RequirementsPage() {
     }
   }, [availablePrompts, promptTemplateId]);
 
-  const compatiblePromptVersions = (
-    promptVersionsQuery.data?.data ?? []
-  ).filter((version) => version.requirement_analysis_1_0_compatible);
+  const compatiblePromptVersions = useMemo(
+    () =>
+      (promptVersionsQuery.data?.data ?? []).filter(
+        (version) => version.requirement_analysis_1_0_compatible,
+      ),
+    [promptVersionsQuery.data?.data],
+  );
 
   useEffect(() => {
     if (
