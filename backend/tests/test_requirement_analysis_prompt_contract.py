@@ -26,6 +26,18 @@ def test_requirement_analysis_prompt_contract_accepts_canonical_assets() -> None
     validate_requirement_analysis_prompt_contract(**_canonical_assets())
 
 
+def test_requirement_analysis_prompt_compatibility_identifies_only_canonical_assets() -> None:
+    from app.requirements.prompt_contract import (
+        is_requirement_analysis_prompt_contract_compatible,
+    )
+
+    assets = _canonical_assets()
+    assert is_requirement_analysis_prompt_contract_compatible(**assets) is True
+
+    assets["template_text"] = "Analyze {{ requirement }}"
+    assert is_requirement_analysis_prompt_contract_compatible(**assets) is False
+
+
 @pytest.mark.parametrize(
     "field",
     ["template_text", "variables_schema", "output_schema"],
