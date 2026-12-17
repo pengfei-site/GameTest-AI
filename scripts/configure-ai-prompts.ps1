@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
-    [string]$ApiBaseUrl = "http://127.0.0.1:8000"
+    [string]$ApiBaseUrl = "http://127.0.0.1:8000",
+    [ValidateSet("G5", "G6", "G7")]
+    [string[]]$Stages = @("G5", "G6", "G7")
 )
 
 $ErrorActionPreference = "Stop"
@@ -47,9 +49,14 @@ function ConvertTo-CanonicalJson {
 }
 
 $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$selectedPrompts = @($config.prompts | Where-Object { $Stages -contains $_.stage })
+if ($selectedPrompts.Count -eq 0) {
+    throw "No prompt stages selected. Choose one or more of G5, G6, G7."
+}
 $api = $ApiBaseUrl.TrimEnd("/") + "/api/v1"
 
-Write-Host "GameTest AI G5/G6/G7 prompt configuration"
+Write-Host "GameTest AI prompt configuration"
+Write-Host "Stages: $($Stages -join ', ')"
 Write-Host "API: $api"
 Write-Host "Organization: $($config.target.organization_name) ($($config.target.organization_id))"
 Write-Host "No provider, model, credential, project data, or AI Review setting will be changed."
@@ -90,7 +97,7 @@ try {
     }
 
     $existingPrompts = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers).data
-    foreach ($prompt in $config.prompts) {
+    foreach ($prompt in $selectedPrompts) {
         $template = $null
 
         if ($prompt.stage -eq "G5") {
