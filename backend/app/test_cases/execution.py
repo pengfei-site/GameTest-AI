@@ -22,9 +22,10 @@ from app.test_points.service import _sha256
 
 
 class TestCaseTaskExecutor:
-    """Generate one raw TestCase payload per immutable TestPoint snapshot.
+    """Generate and validate one TestCase payload per immutable TestPoint snapshot.
 
-    Validation and asset persistence are deliberately deferred to G7-07/G7-08.
+    Deterministic content validation runs inside each Snapshot Item loop.
+    Asset persistence remains delegated to the transactional ResultWriter.
     """
 
     __test__ = False
