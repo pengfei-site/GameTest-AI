@@ -12,6 +12,8 @@ from app.test_cases.models import TestCase as _TestCase
 from app.test_cases.models import TestCaseVersion as _TestCaseVersion
 from app.test_cases.result_writer import (
     TestCaseTaskResultWriter,
+)
+from app.test_cases.result_writer import (
     TestCaseTaskResultWriterRouter as _TestCaseTaskResultWriterRouter,
 )
 from app.test_points.service import _sha256
