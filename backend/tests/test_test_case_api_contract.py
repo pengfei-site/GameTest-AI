@@ -174,9 +174,10 @@ def test_versioned_test_case_patch_requires_expected_version_and_strict_content(
             "expected_version_no": 1,
             "content": {
                 "title": "Refund a completed order",
+                "objective": "Verify a completed order can be refunded",
                 "preconditions": [],
-                "steps": [{"step_no": 1, "action": "Open the completed order"}],
-                "expected_results": ["The refund is accepted"],
+                "steps": [{"step_no": 1, "action": "Open the completed order", "expected_result": "The completed order details are displayed"}],
+                "postconditions": [],
                 "priority": "P1",
                 "test_data": {},
             },
@@ -191,8 +192,8 @@ def test_versioned_test_case_patch_requires_expected_version_and_strict_content(
                 "expected_version_no": 0,
                 "content": {
                     "title": "Invalid",
-                    "steps": [{"step_no": 1, "action": "Act"}],
-                    "expected_results": ["Done"],
+                    "objective": "Invalid objective",
+                    "steps": [{"step_no": 1, "action": "Act", "expected_result": "Done"}],
                     "priority": "P1",
                     "unexpected": True,
                 },
@@ -205,8 +206,8 @@ def test_versioned_test_case_patch_requires_expected_version_and_strict_content(
                 "expected_version_no": 1,
                 "content": {
                     "title": "Invalid",
-                    "steps": [{"step_no": 1, "action": "Act", "extra": "no"}],
-                    "expected_results": ["Done"],
+                    "objective": "Invalid objective",
+                    "steps": [{"step_no": 1, "action": "Act", "expected_result": "Done", "extra": "no"}],
                     "priority": "P1",
                 },
             }
