@@ -197,7 +197,7 @@ async def test_apply_validates_each_snapshot_and_aggregates_success() -> None:
     session = _apply_session(batch, items, [snapshot], source_batch)
 
     result = _result(batch, items)
-    raw_cases = result["snapshot_results"][0]["raw_output"]["test_cases"]
+    raw_cases = result["snapshot_results"][0]["raw_output"]["candidates"]
     raw_cases.append(
         {
             "title": "Case 1 additional path",
@@ -244,7 +244,7 @@ async def test_apply_isolates_invalid_item_and_aggregates_partial() -> None:
     result = _result(batch, items)
     raw_results = result["snapshot_results"]
     assert isinstance(raw_results, list)
-    raw_results[1]["raw_output"]["test_cases"][0]["unexpected"] = True
+    raw_results[1]["raw_output"]["candidates"][0]["unexpected"] = True
     session = _apply_session(
         batch,
         items,
