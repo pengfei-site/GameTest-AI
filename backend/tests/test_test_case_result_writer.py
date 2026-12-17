@@ -130,7 +130,9 @@ def _result(batch: SimpleNamespace, items: list[SimpleNamespace]) -> dict[str, o
                             {
                                 "title": f"Case {index}",
                                 "steps": [{"step_no": 1, "action": "Submit valid credentials"}],
-                                "expected_results": ["The user is authenticated"],
+                                "objective": "Verify successful authentication",
+                                "postconditions": [],
+                                "steps": [{"step_no": 1, "action": "Submit valid credentials", "expected_result": "The user is authenticated"}],
                                 "priority": "P1",
                             }
                         ]
