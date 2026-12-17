@@ -13,7 +13,7 @@ class TestCaseContentValidator:
     __test__ = False
 
     NAME = "test_case_content"
-    VERSION = "1.0.0"
+    VERSION = "1.1.0"
     PRIORITIES = frozenset({"P0", "P1", "P2", "P3"})
     CASE_FIELDS = frozenset(
         {"title", "objective", "preconditions", "steps", "postconditions", "priority", "test_data"}
