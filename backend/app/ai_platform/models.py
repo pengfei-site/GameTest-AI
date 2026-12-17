@@ -143,14 +143,16 @@ class PromptTemplate(Base):
     __table_args__ = (
         UniqueConstraint("id", "organization_id", name="uq_prompt_templates_scope"),
         Index(
-            "uq_prompt_templates_system_code",
+            "uq_prompt_templates_system_business_code",
+            "business_type",
             "code",
             unique=True,
             postgresql_where=text("organization_id IS NULL"),
         ),
         Index(
-            "uq_prompt_templates_org_code",
+            "uq_prompt_templates_org_business_code",
             "organization_id",
+            "business_type",
             "code",
             unique=True,
             postgresql_where=text("organization_id IS NOT NULL"),
