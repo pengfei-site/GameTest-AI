@@ -347,3 +347,78 @@ async def test_execute_rejects_changed_frozen_g6_context_before_provider_call() 
         monkeypatch.undo()
 
     assert exc_info.value.code == "SOURCE_CONTEXT_INTEGRITY_FAILED"
+
+
+@pytest.mark.asyncio
+async def test_execute_repairs_invalid_output_and_stops_after_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """校验失败后应把具体错误反馈给模型，并在修复成功后停止重试。"""
+    from app.test_cases import execution
+
+    context = {
+        "business_rules": [{"rule_id": "R1", "rule_text": "User can claim a daily reward"}]
+    }
+    content = {
+        "module": "Daily reward",
+        "point_id": "TP001",
+        "requirement_id": "R1",
+        "category": "positive",
+        "title": "Claim daily reward",
+        "test_objective": "Verify a player can claim a daily reward",
+        "coverage_description": "Claim one reward",
+        "priority": "P1",
+        "source_rule": "User can claim a daily reward",
+    }
+    row = _SnapshotRow(content)
+    row.context_snapshot = context
+    row.context_sha256 = _sha256(context)
+    snapshot = _snapshot(content)
+    snapshot["context_snapshot"] = context
+    snapshot["context_sha256"] = row.context_sha256
+    source_snapshots = cast(list[dict[str, object]], snapshot["source_snapshots"])
+    snapshot["source_snapshots"] = [{**source_snapshots[0], "content_sha256": row.content_sha256}]
+
+    valid_case = {
+        "title": "Claim daily reward",
+        "objective": "Verify the player can claim the daily reward",
+        "priority": "P1",
+        "preconditions": [],
+        "steps": [
+            {
+                "step_no": 1,
+                "action": "Claim the daily reward",
+                "expected_result": "The daily reward is granted",
+            }
+        ],
+        "postconditions": [],
+    }
+
+    class _SequenceCompletionService:
+        calls: list[list[dict[str, object]]] = []
+        responses = [_completion({}), _completion({"candidates": [valid_case]})]
+
+        def __init__(self, *_args: object) -> None:
+            pass
+
+        async def complete_snapshot(self, **kwargs: object) -> ProviderCompletion:
+            messages = cast(list[dict[str, object]], kwargs["messages"])
+            self.calls.append(messages)
+            return self.responses.pop(0)
+
+    _SequenceCompletionService.calls = []
+    _SequenceCompletionService.responses = [_completion({}), _completion({"candidates": [valid_case]})]
+    monkeypatch.setattr(execution, "AIModelExecutionService", _SequenceCompletionService)
+    executor = TestCaseTaskExecutor(
+        cast(async_sessionmaker[AsyncSession], _SessionFactory(row)),
+        cast(SecretStore, object()),
+    )
+
+    result = await executor.execute(organization_id=uuid4(), execution_snapshot=snapshot)
+    entry = result["snapshot_results"][0]
+
+    assert entry["generation_attempt_count"] == 2
+    assert entry["executor_validation"]["passed"] is True
+    assert entry["raw_output"] == {"candidates": [valid_case]}
+    assert len(_SequenceCompletionService.calls) == 2
+    assert "校验错误" in str(_SequenceCompletionService.calls[1][-1]["content"])
