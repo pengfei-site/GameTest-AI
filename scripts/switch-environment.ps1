@@ -218,7 +218,10 @@ try {
     if (-not $healthy) { throw "Timed out waiting for PostgreSQL healthcheck." }
 
     Invoke-Compose ($composeArguments + @("--profile", "migration", "run", "--rm", "db-preflight")) "Database preflight failed; API/Worker remain stopped."
-    Invoke-Compose ($composeArguments + @("--profile", "migration", "run", "--rm", "migrate")) "Alembic migration failed; API/Worker remain stopped."
+    # The migration service has its own image. Build it from the checked-out
+    # source before running Alembic; otherwise Docker may reuse an older image
+    # that does not contain the newest migration files.
+    Invoke-Compose ($composeArguments + @("--profile", "migration", "run", "--rm", "--build", "migrate")) "Alembic migration failed; API/Worker remain stopped."
     Invoke-Compose ($composeArguments + @("--profile", "migration", "run", "--rm", "runtime-acl")) "Runtime ACL/catalog verification failed; API/Worker remain stopped."
 
     Invoke-Compose ($composeArguments + @("--profile", "runtime", "up", "-d", "--build", "--force-recreate", "api", "worker")) "API/Worker containers failed to start."
