@@ -136,15 +136,17 @@ class TestCaseStepPayload(BaseModel):
 
     step_no: int = Field(ge=1)
     action: str = Field(min_length=1, max_length=2000)
+    expected_result: str = Field(min_length=1, max_length=2000)
 
 
 class TestCaseContentPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str = Field(min_length=1, max_length=200)
+    objective: str = Field(min_length=1, max_length=2000)
     preconditions: list[str] = Field(default_factory=list)
     steps: list[TestCaseStepPayload] = Field(min_length=1)
-    expected_results: list[str] = Field(min_length=1)
+    postconditions: list[str] = Field(default_factory=list)
     priority: Literal["P0", "P1", "P2", "P3"]
     test_data: dict[str, object] = Field(default_factory=dict)
 
