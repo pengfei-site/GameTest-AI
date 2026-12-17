@@ -156,6 +156,8 @@ class OpenAICompatibleAdapter:
         response_headers_received_ms: float | None = None
         response_status_code: int | None = None
         response_content_length: int | None = None
+        response_http_version: str | None = None
+        response_header_diagnostics: dict[str, str] = {}
         provider_request_id: str | None = None
         response_body_bytes_received = 0
         response_body_complete = False
@@ -170,7 +172,9 @@ class OpenAICompatibleAdapter:
                 "response_headers_received": response_headers_received,
                 "response_headers_received_ms": response_headers_received_ms,
                 "response_status_code": response_status_code,
+                "response_http_version": response_http_version,
                 "response_content_length": response_content_length,
+                "response_header_diagnostics": dict(response_header_diagnostics),
                 "response_body_bytes_received": response_body_bytes_received,
                 "response_body_complete": response_body_complete,
                 "first_response_byte_ms": first_response_byte_ms,
@@ -202,6 +206,22 @@ class OpenAICompatibleAdapter:
                         (time.perf_counter() - started_at) * 1000, 2
                     )
                     response_status_code = response.status_code
+                    response_http_version = response.http_version
+                    for header_name in (
+                        "content-type",
+                        "transfer-encoding",
+                        "content-encoding",
+                        "server",
+                        "date",
+                    ):
+                        header_value = response.headers.get(header_name)
+                        if header_value is None:
+                            continue
+                        safe_value = header_value.strip()
+                        if len(safe_value) <= 200 and all(
+                            32 <= ord(character) <= 126 for character in safe_value
+                        ):
+                            response_header_diagnostics[header_name] = safe_value
                     raw_content_length = response.headers.get("content-length")
                     if raw_content_length and raw_content_length.isdigit():
                         response_content_length = int(raw_content_length)
