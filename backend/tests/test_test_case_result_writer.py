@@ -117,8 +117,9 @@ def _result(batch: SimpleNamespace, items: list[SimpleNamespace]) -> dict[str, o
                     "test_cases": [
                         {
                             "title": f"Case {index}",
-                            "steps": [{"step_no": 1, "action": "Submit valid credentials"}],
-                            "expected_results": ["The user is authenticated"],
+                            "objective": "Verify successful authentication",
+                            "steps": [{"step_no": 1, "action": "Submit valid credentials", "expected_result": "The user is authenticated"}],
+                            "postconditions": [],
                             "priority": "P1",
                         }
                     ]
@@ -198,8 +199,9 @@ async def test_apply_validates_each_snapshot_and_aggregates_success() -> None:
     raw_cases.append(
         {
             "title": "Case 1 additional path",
-            "steps": [{"step_no": 1, "action": "Submit invalid credentials"}],
-            "expected_results": ["The user remains unauthenticated"],
+            "objective": "Verify invalid credentials are rejected",
+            "steps": [{"step_no": 1, "action": "Submit invalid credentials", "expected_result": "The user remains unauthenticated"}],
+            "postconditions": [],
             "priority": "P2",
         }
     )
