@@ -691,8 +691,13 @@ class TestCaseGenerationService:
         ai_point_id = ai_point_id.strip()
         seen_ai_point_ids.add(ai_point_id)
 
+        source_point = {key: value for key, value in content.items() if key != "module"}
+        source_module = content.get("module")
         validation = self.validator.validate(
-            {"module": "source", "points": [content]},
+            {
+                "module": source_module if isinstance(source_module, str) else "source",
+                "points": [source_point],
+            },
             context_snapshot,
         )
         if validation.get("passed") is not True:
