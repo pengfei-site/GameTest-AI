@@ -4083,6 +4083,23 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             stored_item = await session.get(_TestCaseGenerationItem, g7_item_id)
             assert stored_task is not None and stored_item is not None
             original_validation_summary = dict(stored_item.validation_summary)
+            # Rebuild the exact executor payload, including the newly persisted
+            # bounded-correction diagnostics, so this exercises an identical
+            # terminal replay rather than a different result being rejected.
+            replay_result["snapshot_results"] = [
+                {
+                    **replay_result["snapshot_results"][0],
+                    "generation_attempts": original_validation_summary.get(
+                        "generation_attempts", []
+                    ),
+                    "generation_attempt_count": original_validation_summary.get(
+                        "generation_attempt_count", 1
+                    ),
+                    "executor_validation": original_validation_summary.get(
+                        "executor_validation"
+                    ),
+                }
+            ]
             await _TestCaseTaskResultWriterRouter().apply(
                 session,
                 stored_task,
