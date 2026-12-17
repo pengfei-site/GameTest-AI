@@ -373,14 +373,21 @@ class TestCaseContentValidator:
                 )
             raw_cases = raw_output.get("test_cases")
 
-        if not isinstance(raw_cases, list) or not raw_cases:
+        if not isinstance(raw_cases, list):
             errors.append(
                 self._issue(
-                    "TEST_CASES_EMPTY",
-                    "model output must contain at least one TestCase",
+                    "TEST_CASES_INVALID",
+                    "model output test_cases must be an array",
                 )
             )
             raw_cases = []
+        elif not raw_cases:
+            warnings.append(
+                self._issue(
+                    "TEST_CASES_EMPTY",
+                    "No candidate TestCase was generated for this TestPoint",
+                )
+            )
 
         normalized_cases: list[dict[str, object]] = []
         seen_hashes: set[str] = set()
@@ -415,19 +422,19 @@ class TestCaseContentValidator:
                 {"case_key": f"TC-{len(normalized_cases) + 1:04d}", "content": normalized}
             )
 
-        passed = not errors and bool(normalized_cases)
+        passed = not errors
         if not passed:
             normalized_cases = []
         return {
             "validator_name": self.NAME,
             "validator_version": self.VERSION,
-            "result": "passed" if passed else "failed",
+            "result": "failed" if errors else ("passed_with_warnings" if warnings else "passed"),
             "passed": passed,
             "total": len(raw_cases),
             "generated_count": len(normalized_cases),
             "error_count": len(errors),
-            "warning_count": 0,
+            "warning_count": len(warnings),
             "errors": errors,
-            "warnings": [],
+            "warnings": warnings,
             "validated_cases": normalized_cases,
         }
