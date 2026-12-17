@@ -122,15 +122,16 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
         ],
     }
     provider_case_output = {
-        "test_cases": [
+        "candidates": [
             {
                 "title": "Submit a valid refund request",
                 "preconditions": ["A user has an active account"],
                 "steps": [
-                    {"step_no": 1, "action": "Open the refund page"},
-                    {"step_no": 2, "action": "Submit a valid refund request"},
+                    {"step_no": 1, "action": "Open the refund page", "expected_result": "The refund page is displayed"},
+                    {"step_no": 2, "action": "Submit a valid refund request", "expected_result": "The refund request is accepted"},
                 ],
-                "expected_results": ["The refund request is accepted"],
+                "objective": "Verify a valid refund request is accepted",
+                "postconditions": [],
                 "priority": "P1",
                 "test_data": {"refund_amount": 25},
             }
@@ -625,9 +626,16 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
         snapshot_id, item_id, case_id, case_version_id = (uuid4(), uuid4(), uuid4(), uuid4())
         case_content = {
             "title": "Submit a valid refund",
+            "objective": "Verify a refund request is accepted",
             "preconditions": [],
-            "steps": [{"step_no": 1, "action": "Submit refund"}],
-            "expected_results": ["Refund is accepted"],
+            "steps": [
+                {
+                    "step_no": 1,
+                    "action": "Submit refund",
+                    "expected_result": "Refund is accepted",
+                }
+            ],
+            "postconditions": [],
             "priority": "P1",
             "test_data": {},
         }
@@ -3845,7 +3853,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     case_id=g7_case.id,
                     actor_user_id=user_id,
                     expected_version_no=1,
-                    content=provider_case_output["test_cases"][0],
+                    content=provider_case_output["candidates"][0],
                     change_summary="G7-09 concurrent edit acceptance",
                 )
 
@@ -3864,7 +3872,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             assert edited_case is not None
             assert edited_case.current_version_no == 2
             assert edited_case.current_version_id != g7_version.id
-            assert edited_case.current_content == provider_case_output["test_cases"][0]
+            assert edited_case.current_content == provider_case_output["candidates"][0]
             history = list(
                 (
                     await session.scalars(
@@ -3971,7 +3979,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     headers=read_only_headers,
                     json={
                         "expected_version_no": 2,
-                        "content": provider_case_output["test_cases"][0],
+                        "content": provider_case_output["candidates"][0],
                         "change_summary": "Must be denied without update permission",
                     },
                 )
@@ -3984,7 +3992,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     headers=update_only_headers,
                     json={
                         "expected_version_no": 2,
-                        "content": provider_case_output["test_cases"][0],
+                        "content": provider_case_output["candidates"][0],
                         "change_summary": "G7-09 update-only RBAC acceptance",
                     },
                 )
@@ -4020,7 +4028,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         headers=foreign_headers,
                         json={
                             "expected_version_no": 3,
-                            "content": provider_case_output["test_cases"][0],
+                            "content": provider_case_output["candidates"][0],
                         },
                     )
                     assert foreign_patch.status_code == 404
