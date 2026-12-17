@@ -147,10 +147,25 @@ class RequirementAnalysisResultWriter:
         if outcome == "succeeded":
             if result is None:
                 raise RuntimeError("Successful requirement analysis has no result payload")
-            analysis_result = result.get("analysis_result")
-            questions = result.get("questions", [])
-            if not isinstance(analysis_result, dict) or not isinstance(questions, list):
-                raise RuntimeError("Requirement analysis result payload is invalid")
+            from app.requirements.schemas import RequirementAnalysisCompletionPayload
+
+            try:
+                validated_payload = RequirementAnalysisCompletionPayload.model_validate(
+                    {
+                        "analysis_result": result.get("analysis_result"),
+                        "questions": result.get("questions", []),
+                    },
+                    strict=True,
+                )
+            except ValidationError as exc:
+                raise RuntimeError(
+                    "Requirement analysis result violates the strict output schema"
+                ) from exc
+            analysis_result = validated_payload.analysis_result.model_dump(mode="json")
+            questions = [
+                question.model_dump(mode="json", exclude_none=True)
+                for question in validated_payload.questions
+            ]
             seen_keys: set[str] = set()
             normalized: list[tuple[int, str, str, str | None]] = []
             for index, question in enumerate(questions, start=1):
