@@ -86,12 +86,15 @@ TO gametest_dev;
 
 GRANT SELECT, INSERT ON TABLE
   public.organizations, public.memberships,
-  public.requirement_documents, public.requirement_document_versions,
+  public.requirement_documents,
   public.requirement_questions, public.question_resolution_events,
   public.prompt_versions, public.ai_task_events,
   public.test_point_versions, public.test_point_snapshots,
   public.test_case_versions
 TO gametest_dev;
+
+-- The task-creation path takes a row lock (SELECT FOR UPDATE) on this version.
+GRANT SELECT, INSERT, UPDATE ON TABLE public.requirement_document_versions TO gametest_dev;
 
 GRANT SELECT, INSERT, UPDATE ON TABLE
   public.user_sessions, public.projects, public.requirement_analyses,
@@ -123,7 +126,7 @@ BEGIN
       ('role_permissions',true,false,false,false),
       ('projects',true,true,true,false),
       ('requirement_documents',true,true,false,false),
-      ('requirement_document_versions',true,true,false,false),
+      ('requirement_document_versions',true,true,true,false),
       ('requirement_analyses',true,true,true,false),
       ('requirement_questions',true,true,false,false),
       ('question_resolution_events',true,true,false,false),
