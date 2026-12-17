@@ -10,6 +10,42 @@ if (-not (Test-Path -LiteralPath $configPath)) {
     throw "Prompt pack not found: $configPath"
 }
 
+function ConvertTo-CanonicalJson {
+    param([AllowNull()][object]$Value)
+
+    if ($null -eq $Value) {
+        return "null"
+    }
+
+    if ($Value -is [System.Collections.IDictionary]) {
+        $parts = @()
+        foreach ($key in ($Value.Keys | Sort-Object -CaseSensitive)) {
+            $keyJson = ConvertTo-Json -InputObject ([string]$key) -Compress
+            $parts += ($keyJson + ":" + (ConvertTo-CanonicalJson -Value $Value[$key]))
+        }
+        return "{" + ($parts -join ",") + "}"
+    }
+
+    if ($Value -is [System.Array] -or ($Value -is [System.Collections.IList] -and $Value -isnot [string])) {
+        $parts = @()
+        foreach ($item in $Value) {
+            $parts += (ConvertTo-CanonicalJson -Value $item)
+        }
+        return "[" + ($parts -join ",") + "]"
+    }
+
+    if ($Value -is [System.Management.Automation.PSCustomObject]) {
+        $parts = @()
+        foreach ($property in ($Value.PSObject.Properties | Sort-Object -Property Name -CaseSensitive)) {
+            $keyJson = ConvertTo-Json -InputObject ([string]$property.Name) -Compress
+            $parts += ($keyJson + ":" + (ConvertTo-CanonicalJson -Value $property.Value))
+        }
+        return "{" + ($parts -join ",") + "}"
+    }
+
+    return ConvertTo-Json -InputObject $Value -Depth 100 -Compress
+}
+
 $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $api = $ApiBaseUrl.TrimEnd("/") + "/api/v1"
 
@@ -109,8 +145,8 @@ try {
         $sameVersion = $false
         foreach ($version in $versions) {
             $sameText = $version.template_text -ceq $prompt.template_text
-            $sameVariables = (ConvertTo-Json -InputObject $version.variables_schema -Depth 100 -Compress) -ceq (ConvertTo-Json -InputObject $prompt.variables_schema -Depth 100 -Compress)
-            $sameOutput = (ConvertTo-Json -InputObject $version.output_schema -Depth 100 -Compress) -ceq (ConvertTo-Json -InputObject $prompt.output_schema -Depth 100 -Compress)
+            $sameVariables = (ConvertTo-CanonicalJson -Value $version.variables_schema) -ceq (ConvertTo-CanonicalJson -Value $prompt.variables_schema)
+            $sameOutput = (ConvertTo-CanonicalJson -Value $version.output_schema) -ceq (ConvertTo-CanonicalJson -Value $prompt.output_schema)
             if ($sameText -and $sameVariables -and $sameOutput) {
                 $sameVersion = $true
                 break
