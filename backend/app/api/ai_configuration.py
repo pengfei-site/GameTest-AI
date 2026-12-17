@@ -21,10 +21,10 @@ from app.api.identity import (
     require_org_permission,
 )
 from app.core.config import Settings, get_settings
+from app.infrastructure.db.session import get_session
 from app.requirements.prompt_contract import (
     is_requirement_analysis_prompt_contract_compatible,
 )
-from app.infrastructure.db.session import get_session
 
 router = APIRouter(tags=["AI Configuration"])
 
