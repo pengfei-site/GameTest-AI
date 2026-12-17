@@ -85,8 +85,9 @@ class TestCaseContentValidator:
                 )
             )
 
+        source_point = {key: value for key, value in content.items() if key != "module"}
         source_report = TestPointContentValidator().validate(
-            {"module": content.get("module"), "points": [content]},
+            {"module": content.get("module"), "points": [source_point]},
             requirement_context,
         )
         if source_report.get("passed") is not True:
