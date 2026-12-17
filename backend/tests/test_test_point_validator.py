@@ -64,7 +64,7 @@ def test_valid_content_passes(
     assert report["passed"] is True
     assert report["error_count"] == 0
     assert report["validator_name"] == "test_point_content"
-    assert report["validator_version"] == "1.0.0"
+    assert report["validator_version"] == "1.1.0"
 
 
 @pytest.mark.parametrize(
@@ -224,3 +224,16 @@ def test_context_can_be_supplied_as_full_effective_snapshot(
     report = validator.validate(_content(_point()), context)
 
     assert report["result"] == "passed"
+
+
+def test_unknown_collection_and_point_fields_are_rejected(
+    validator: TestPointContentValidator,
+    requirement_context: dict[str, object],
+) -> None:
+    content = _content(_point())
+    content["unexpected"] = "not part of the legacy contract"
+    content["points"][0]["unexpected"] = True
+    report = validator.validate(content, requirement_context)
+    codes = {issue["code"] for issue in report["errors"]}
+    assert "COLLECTION_UNKNOWN_FIELDS" in codes
+    assert "POINT_UNKNOWN_FIELDS" in codes
