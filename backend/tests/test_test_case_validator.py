@@ -106,15 +106,16 @@ def test_step_numbers_must_be_contiguous_and_start_at_one() -> None:
     assert any(error["code"] == "CASE_STEP_SEQUENCE_INVALID" for error in report["errors"])
 
 
-def test_empty_model_result_is_rejected() -> None:
-    """模型返回空数组时应判定当前 Item 校验失败，不产生零用例成功项。"""
-    nodeid = "tests/test_test_case_validator.py::test_empty_model_result_is_rejected"
+def test_empty_model_result_is_valid_with_warning() -> None:
+    """旧版语义：空候选属于合法结果，产生警告但不伪造用例。"""
+    nodeid = "tests/test_test_case_validator.py::test_empty_model_result_is_valid_with_warning"
     _print_test_point(nodeid)
     report = _validate({"test_cases": []})
 
-    assert report["passed"] is False
+    assert report["passed"] is True
+    assert report["result"] == "passed_with_warnings"
     assert report["generated_count"] == 0
-    assert any(error["code"] == "TEST_CASES_EMPTY" for error in report["errors"])
+    assert any(warning["code"] == "TEST_CASES_EMPTY" for warning in report["warnings"])
 
 
 def test_duplicate_case_content_within_item_is_rejected() -> None:
