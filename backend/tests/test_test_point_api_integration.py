@@ -127,8 +127,16 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 "title": "Submit a valid refund request",
                 "preconditions": ["A user has an active account"],
                 "steps": [
-                    {"step_no": 1, "action": "Open the refund page", "expected_result": "The refund page is displayed"},
-                    {"step_no": 2, "action": "Submit a valid refund request", "expected_result": "The refund request is accepted"},
+                    {
+                        "step_no": 1,
+                        "action": "Open the refund page",
+                        "expected_result": "The refund page is displayed",
+                    },
+                    {
+                        "step_no": 2,
+                        "action": "Submit a valid refund request",
+                        "expected_result": "The refund request is accepted",
+                    },
                 ],
                 "objective": "Verify a valid refund request is accepted",
                 "postconditions": [],
