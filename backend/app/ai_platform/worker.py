@@ -441,12 +441,28 @@ class AITaskWorker:
                             )
                     except Exception:
                         result_write_failed = True
+                        task.status = "failed"
+                        attempt.status = "failed"
+                        event_type = "task.failed"
                         task.error_code = "RESULT_PERSISTENCE_FAILED"
                         task.error_message = "Task result could not be persisted"
                         logger.exception(
                             "Task result persistence failed",
                             extra={"task_id": str(task.id)},
                         )
+                        try:
+                            async with session.begin_nested():
+                                await self.result_writer.apply(
+                                    session,
+                                    task,
+                                    outcome="failed",
+                                    result=None,
+                                )
+                        except Exception:
+                            logger.exception(
+                                "Task failure projection persistence failed",
+                                extra={"task_id": str(task.id)},
+                            )
                 last_sequence = int(
                     await session.scalar(
                         select(func.coalesce(func.max(AITaskEvent.sequence_no), 0)).where(

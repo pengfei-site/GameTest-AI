@@ -178,6 +178,7 @@ async def test_execute_stages_unvalidated_raw_output(
     )
 
     assert result["business_type"] == "test_case_generation"
+    assert result["batch_id"] == snapshot["batch_id"]
     assert len(result["snapshot_results"]) == 1
     assert (
         result["snapshot_results"][0]["snapshot_id"]
