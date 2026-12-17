@@ -32,7 +32,8 @@ jobs:
         run: |
           $files = @(
             "scripts/test-runtime.ps1",
-            "scripts/configure-ai-prompts.ps1"
+            "scripts/configure-ai-prompts.ps1",
+            "scripts/switch-environment.ps1"
           )
           foreach ($file in $files) {
             $tokens = $null
