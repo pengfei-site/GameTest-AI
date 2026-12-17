@@ -16,7 +16,7 @@ class TestCaseContentValidator:
     VERSION = "1.0.0"
     PRIORITIES = frozenset({"P0", "P1", "P2", "P3"})
     CASE_FIELDS = frozenset(
-        {"title", "preconditions", "steps", "expected_results", "priority", "test_data"}
+        {"title", "objective", "preconditions", "steps", "postconditions", "priority", "test_data"}
     )
 
     @staticmethod
@@ -135,6 +135,15 @@ class TestCaseContentValidator:
                     index=index,
                 )
             )
+        objective = raw_case.get("objective")
+        if not self._non_empty_string(objective, maximum=2000):
+            errors.append(
+                self._issue(
+                    "CASE_OBJECTIVE_INVALID",
+                    f"test_cases[{index}].objective must contain 1 to 2000 characters",
+                    index=index,
+                )
+            )
 
         preconditions = raw_case.get("preconditions", [])
         normalized_preconditions: list[str] = []
@@ -182,7 +191,9 @@ class TestCaseContentValidator:
                         )
                     )
                     continue
-                unknown_step_fields = sorted(set(raw_step) - {"step_no", "action"})
+                unknown_step_fields = sorted(
+                    set(raw_step) - {"step_no", "action", "expected_result"}
+                )
                 if unknown_step_fields:
                     errors.append(
                         self._issue(
@@ -198,6 +209,7 @@ class TestCaseContentValidator:
                     )
                 step_no = raw_step.get("step_no")
                 action = raw_step.get("action")
+                expected_result = raw_step.get("expected_result")
                 if (
                     not isinstance(step_no, int)
                     or isinstance(step_no, bool)
@@ -221,39 +233,58 @@ class TestCaseContentValidator:
                             step_index=step_index,
                         )
                     )
+                if not self._non_empty_string(expected_result, maximum=2000):
+                    errors.append(
+                        self._issue(
+                            "CASE_STEP_EXPECTED_RESULT_INVALID",
+                            (
+                                f"test_cases[{index}].steps[{step_index - 1}]"
+                                ".expected_result is invalid"
+                            ),
+                            index=index,
+                            step_index=step_index,
+                        )
+                    )
                 if (
                     isinstance(step_no, int)
                     and not isinstance(step_no, bool)
                     and step_no == step_index
                     and isinstance(action, str)
                     and self._non_empty_string(action, maximum=2000)
+                    and self._non_empty_string(expected_result, maximum=2000)
                     and not unknown_step_fields
                 ):
-                    normalized_steps.append({"step_no": step_no, "action": action.strip()})
+                    normalized_steps.append(
+                        {
+                            "step_no": step_no,
+                            "action": action.strip(),
+                            "expected_result": expected_result.strip(),
+                        }
+                    )
 
-        expected_results = raw_case.get("expected_results")
-        normalized_expected: list[str] = []
-        if not isinstance(expected_results, list) or not expected_results:
+        postconditions = raw_case.get("postconditions", [])
+        normalized_postconditions: list[str] = []
+        if not isinstance(postconditions, list):
             errors.append(
                 self._issue(
-                    "CASE_EXPECTED_RESULTS_REQUIRED",
-                    f"test_cases[{index}].expected_results must contain at least one result",
+                    "CASE_POSTCONDITIONS_INVALID",
+                    f"test_cases[{index}].postconditions must be an array",
                     index=index,
                 )
             )
         else:
-            for item_index, value in enumerate(expected_results):
-                if not self._non_empty_string(value, maximum=2000):
+            for item_index, value in enumerate(postconditions):
+                if not self._non_empty_string(value, maximum=1000):
                     errors.append(
                         self._issue(
-                            "CASE_EXPECTED_RESULT_INVALID",
-                            f"test_cases[{index}].expected_results[{item_index}] is invalid",
+                            "CASE_POSTCONDITION_INVALID",
+                            f"test_cases[{index}].postconditions[{item_index}] is invalid",
                             index=index,
                             item_index=item_index,
                         )
                     )
                 else:
-                    normalized_expected.append(value.strip())
+                    normalized_postconditions.append(value.strip())
 
         priority = raw_case.get("priority")
         if not isinstance(priority, str) or priority not in self.PRIORITIES:
@@ -290,12 +321,11 @@ class TestCaseContentValidator:
         if (
             not isinstance(title, str)
             or not self._non_empty_string(title, maximum=200)
+            or not isinstance(objective, str)
+            or not self._non_empty_string(objective, maximum=2000)
             or not isinstance(raw_steps, list)
             or not raw_steps
             or len(normalized_steps) != len(raw_steps)
-            or not isinstance(expected_results, list)
-            or not expected_results
-            or len(normalized_expected) != len(expected_results)
             or not isinstance(priority, str)
             or priority not in self.PRIORITIES
             or unknown
@@ -304,9 +334,10 @@ class TestCaseContentValidator:
 
         return {
             "title": title.strip(),
+            "objective": objective.strip(),
             "preconditions": normalized_preconditions,
             "steps": normalized_steps,
-            "expected_results": normalized_expected,
+            "postconditions": normalized_postconditions,
             "priority": priority,
             "test_data": test_data,
         }
