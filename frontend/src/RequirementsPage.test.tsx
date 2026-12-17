@@ -316,9 +316,16 @@ describe("requirement document management", () => {
         ) {
           return response([
             {
+              id: "legacy-e2e-prompt-version",
+              prompt_template_id: promptId,
+              version_no: 2,
+              requirement_analysis_1_0_compatible: false,
+            },
+            {
               id: promptVersionId,
               prompt_template_id: promptId,
               version_no: 1,
+              requirement_analysis_1_0_compatible: true,
             },
           ]);
         }
@@ -366,6 +373,8 @@ describe("requirement document management", () => {
       expect(screen.getByLabelText("需求分析 Prompt 版本")).toHaveValue(
         promptVersionId,
       );
+      expect(screen.getByRole("option", { name: "V1" })).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: "V2" })).not.toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: "开始分析当前版本" }),
       ).toBeEnabled();
