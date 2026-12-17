@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from typing import TypeGuard
 
 from app.test_points.service import _sha256
 from app.test_points.validator import TestPointContentValidator
@@ -24,7 +25,7 @@ class TestCaseContentValidator:
         return {"code": code, "message": message, **details}
 
     @staticmethod
-    def _non_empty_string(value: object, *, maximum: int) -> bool:
+    def _non_empty_string(value: object, *, maximum: int) -> TypeGuard[str]:
         return isinstance(value, str) and 0 < len(value.strip()) <= maximum
 
     @staticmethod
