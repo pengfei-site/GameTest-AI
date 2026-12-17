@@ -10,8 +10,30 @@ import pytest
 
 from app.test_cases.models import TestCase as _TestCase
 from app.test_cases.models import TestCaseVersion as _TestCaseVersion
-from app.test_cases.result_writer import TestCaseTaskResultWriter
+from app.test_cases.result_writer import (
+    TestCaseTaskResultWriter,
+    TestCaseTaskResultWriterRouter as _TestCaseTaskResultWriterRouter,
+)
 from app.test_points.service import _sha256
+
+
+@pytest.mark.asyncio
+async def test_router_applies_test_point_results() -> None:
+    """共享结果路由器必须将测试点终态结果交给 G6 Writer 持久化。"""
+    router = _TestCaseTaskResultWriterRouter()
+    router.test_point_generation.apply = AsyncMock()
+    session = Mock()
+    task = SimpleNamespace(business_type="test_point_generation")
+    result = {"test_point_collection": {"points": []}}
+
+    await router.apply(session, task, outcome="succeeded", result=result)
+
+    router.test_point_generation.apply.assert_awaited_once_with(
+        session,
+        task,
+        outcome="succeeded",
+        result=result,
+    )
 
 
 def _batch() -> SimpleNamespace:

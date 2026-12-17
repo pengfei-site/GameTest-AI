@@ -447,7 +447,7 @@ class TestCaseGenerationService:
             "source_context_sha256": admission.source_context_sha256,
             "context_snapshot": deepcopy(admission.context_snapshot),
             "context_sha256": admission.source_context_sha256,
-            "batch_id": str(source_test_point_batch_id),
+            "batch_id": str(batch_id),
             "analysis_id": str(admission.analysis_id),
             "generation_profile": generation_profile,
             "options": deepcopy(options),
