@@ -106,6 +106,7 @@ export type PromptVersion = {
   id: string;
   prompt_template_id: string;
   version_no: number;
+  requirement_analysis_1_0_compatible: boolean;
 };
 
 export type RequirementAnalysis = {
