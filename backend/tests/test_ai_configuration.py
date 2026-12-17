@@ -29,7 +29,7 @@ from app.ai_platform.secrets import (
     SecretDecryptionError,
     create_secret_store,
 )
-from app.api.ai_configuration import ProviderCreateRequest
+from app.api.ai_configuration import ProviderCreateRequest, ProviderUpdateRequest
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Permission, Role, RolePermission, User
 from app.identity.service import OrganizationService, hash_password
@@ -64,6 +64,29 @@ def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> No
             base_url="https://user:password@example.com/v1",
             credentials={"api_key": "secret"},
         )
+
+
+@pytest.mark.parametrize(
+    "credentials",
+    [{}, {"api_key": ""}, {"api_key": "   "}, {"api_key": None}, {"api_key": 123}],
+)
+def test_provider_requests_reject_missing_or_empty_api_keys(
+    credentials: dict[str, object],
+) -> None:
+    """拒绝缺失、空白或非字符串的 Provider API Key，避免无效凭据入库。"""
+    with pytest.raises(ValidationError):
+        ProviderCreateRequest(
+            provider_catalog_id=uuid4(),
+            display_name="Invalid Credentials",
+            credentials=credentials,
+        )
+    with pytest.raises(ValidationError):
+        ProviderUpdateRequest(credentials=credentials)
+
+
+def test_provider_update_allows_omitting_credentials() -> None:
+    """更新非凭据字段时允许不提交 credentials。"""
+    assert ProviderUpdateRequest(status="disabled").credentials is None
 
 
 def test_ai_configuration_routes_are_registered() -> None:
