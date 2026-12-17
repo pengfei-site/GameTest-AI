@@ -27,6 +27,8 @@ class TestPointTaskExecutor:
     """
 
     _VARIABLE = re.compile(r"{{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*}}")
+    MAX_GENERATION_ATTEMPTS = 3
+
     _REQUIRED_SNAPSHOT_FIELDS = (
         "provider_config_id",
         "provider_adapter_key",
@@ -169,28 +171,76 @@ class TestPointTaskExecutor:
             {"role": "user", "content": rendered_prompt},
         ]
 
-        async with self.session_factory() as session:
-            completion = await AIModelExecutionService(
-                session, self.secret_store, self.registry
-            ).complete_snapshot(
-                organization_id=organization_id,
-                execution_snapshot=execution_snapshot,
-                messages=messages,
+        attempt_history: list[dict[str, object]] = []
+        parsed: dict[str, object] | None = None
+        validation: dict[str, object] = {}
+        for generation_attempt in range(1, self.MAX_GENERATION_ATTEMPTS + 1):
+            try:
+                async with self.session_factory() as session:
+                    completion = await AIModelExecutionService(
+                        session, self.secret_store, self.registry
+                    ).complete_snapshot(
+                        organization_id=organization_id,
+                        execution_snapshot=execution_snapshot,
+                        messages=messages,
+                    )
+                parsed = self._parse_completion(completion)
+                collection = parsed["test_point_collection"]
+                context = execution_snapshot["context_snapshot"]
+                validation = self.validator.validate(collection, context)
+            except ProviderResponseError as exc:
+                validation = {
+                    "passed": False,
+                    "errors": [{"code": exc.code, "message": str(exc)}],
+                }
+                completion = None
+            attempt_history.append(
+                {
+                    "attempt": generation_attempt,
+                    "passed": validation.get("passed") is True,
+                    "errors": validation.get("errors", []),
+                    "provider_request_id": completion.request_id if completion else None,
+                    "usage": completion.usage if completion else {},
+                }
             )
+            if validation.get("passed") is True and parsed is not None:
+                break
+            errors = validation.get("errors")
+            if generation_attempt >= self.MAX_GENERATION_ATTEMPTS:
+                break
+            correction = json.dumps(
+                errors if isinstance(errors, list) else [],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )[:6000]
+            messages = [
+                *messages,
+                *(
+                    [{"role": "assistant", "content": completion.content}]
+                    if completion is not None else []
+                ),
+                {
+                    "role": "user",
+                    "content": (
+                        "上一次测试点输出未通过确定性校验。请根据以下错误重新生成完整 "
+                        "TestPointCollection JSON。仅引用冻结上下文中 confirmed 的业务规则；"
+                        "不要改变需求上下文、规则 ID 或原文。\n"
+                        f"校验错误：{correction}"
+                    ),
+                },
+            ]
 
-        parsed = self._parse_completion(completion)
-        collection = parsed["test_point_collection"]
-        context = execution_snapshot["context_snapshot"]
-        validation = self.validator.validate(collection, context)
-        if validation.get("passed") is not True:
+        if parsed is None or validation.get("passed") is not True:
             raise ProviderExecutionError(
                 "TEST_POINT_VALIDATION_FAILED",
-                "Generated TestPointCollection failed content validation",
+                "Generated TestPointCollection failed content validation after bounded correction",
                 retryable=False,
             )
 
         return {
             **parsed,
+            "generation_attempts": attempt_history,
+            "generation_attempt_count": len(attempt_history),
             "validation": validation,
             "batch_id": str(execution_snapshot["batch_id"]),
             "context_sha256": str(execution_snapshot["context_sha256"]),
