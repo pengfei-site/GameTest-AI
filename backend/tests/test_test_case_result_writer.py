@@ -114,7 +114,7 @@ def _result(batch: SimpleNamespace, items: list[SimpleNamespace]) -> dict[str, o
             {
                 "snapshot_id": str(item.test_point_snapshot_id),
                 "raw_output": {
-                    "test_cases": [
+                    "candidates": [
                         {
                             "title": f"Case {index}",
                             "objective": "Verify successful authentication",
@@ -126,7 +126,7 @@ def _result(batch: SimpleNamespace, items: list[SimpleNamespace]) -> dict[str, o
                 },
                 "raw_content": json.dumps(
                     {
-                        "test_cases": [
+                        "candidates": [
                             {
                                 "title": f"Case {index}",
                                 "steps": [{"step_no": 1, "action": "Submit valid credentials"}],
