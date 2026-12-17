@@ -213,13 +213,10 @@ class TestPointTaskExecutor:
                 ensure_ascii=False,
                 separators=(",", ":"),
             )[:6000]
-            messages = [
-                *messages,
-                *(
-                    [{"role": "assistant", "content": completion.content}]
-                    if completion is not None
-                    else []
-                ),
+            messages = [*messages]
+            if completion is not None:
+                messages.append({"role": "assistant", "content": completion.content})
+            messages.append(
                 {
                     "role": "user",
                     "content": (
@@ -228,8 +225,8 @@ class TestPointTaskExecutor:
                         "不要改变需求上下文、规则 ID 或原文。\n"
                         f"校验错误：{correction}"
                     ),
-                },
-            ]
+                }
+            )
 
         if parsed is None or validation.get("passed") is not True:
             raise ProviderExecutionError(
