@@ -1,0 +1,142 @@
+[CmdletBinding()]
+param(
+    [string]$ApiBaseUrl = "http://127.0.0.1:8000"
+)
+
+$ErrorActionPreference = "Stop"
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$configPath = Join-Path $repoRoot "config/ai-prompts/g5-g6-g7-signin-v5.json"
+if (-not (Test-Path -LiteralPath $configPath)) {
+    throw "Prompt pack not found: $configPath"
+}
+
+$config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+$api = $ApiBaseUrl.TrimEnd("/") + "/api/v1"
+
+Write-Host "GameTest AI G5/G6/G7 prompt configuration"
+Write-Host "API: $api"
+Write-Host "Organization: $($config.target.organization_name) ($($config.target.organization_id))"
+Write-Host "No provider, model, credential, project data, or AI Review setting will be changed."
+
+$email = Read-Host "GameTest AI account email"
+$securePassword = Read-Host "Password (input is hidden)" -AsSecureString
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
+try {
+    $password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+    $loginBody = @{ email = $email; password = $password } | ConvertTo-Json -Compress
+    $login = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType "application/json" -Body $loginBody
+    $token = $login.data.access_token
+}
+finally {
+    if ($bstr -ne [IntPtr]::Zero) {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+    $password = $null
+    $loginBody = $null
+    $securePassword.Dispose()
+}
+
+if ([string]::IsNullOrWhiteSpace($token)) {
+    throw "Login succeeded without an access token."
+}
+$headers = @{ Authorization = "Bearer $token" }
+
+try {
+    $organizations = (Invoke-RestMethod -Method Get -Uri "$api/me/organizations" -Headers $headers).data
+    $organization = @($organizations | Where-Object {
+        $_.id -eq $config.target.organization_id -and $_.name -eq $config.target.organization_name
+    }) | Select-Object -First 1
+    if ($null -eq $organization) {
+        throw "The signed-in account cannot access the expected GameTest AI organization. No prompt data was changed."
+    }
+
+    $existingPrompts = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers).data
+    foreach ($prompt in $config.prompts) {
+        $template = $null
+
+        if ($prompt.stage -eq "G5") {
+            $template = @($existingPrompts | Where-Object { $_.id -eq $prompt.existing_template_id }) | Select-Object -First 1
+            if ($null -eq $template) {
+                throw "G5 template ID $($prompt.existing_template_id) was not found. Refusing to create a duplicate G5 template."
+            }
+            if ($template.code -ne $prompt.code -or $template.business_type -ne $prompt.business_type) {
+                throw "G5 template identity/type mismatch. No prompt version was written."
+            }
+        }
+        else {
+            $matches = @($existingPrompts | Where-Object {
+                $_.organization_id -eq $config.target.organization_id -and
+                $_.code -eq $prompt.code -and
+                $_.business_type -eq $prompt.business_type
+            })
+            if ($matches.Count -gt 1) {
+                throw "Multiple organization prompts match $($prompt.stage). Refusing ambiguous update."
+            }
+            if ($matches.Count -eq 1) {
+                $template = $matches[0]
+            }
+        }
+
+        if ($null -eq $template) {
+            $createBody = @{
+                code = $prompt.code
+                name = $prompt.name
+                description = $prompt.description
+                business_type = $prompt.business_type
+                template_text = $prompt.template_text
+                variables_schema = $prompt.variables_schema
+                output_schema = $prompt.output_schema
+                change_summary = "Install audited G5-G7 contract for Daily Sign-in System V5"
+            } | ConvertTo-Json -Depth 100
+            $created = Invoke-RestMethod -Method Post -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers -ContentType "application/json" -Body $createBody
+            $template = $created.data.template
+            Write-Host "CREATED $($prompt.stage): template=$($template.id), version=1"
+            continue
+        }
+
+        if (-not $template.is_enabled) {
+            $enableBody = @{ is_enabled = $true } | ConvertTo-Json -Compress
+            Invoke-RestMethod -Method Patch -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($template.id)" -Headers $headers -ContentType "application/json" -Body $enableBody | Out-Null
+            Write-Host "ENABLED $($prompt.stage) template $($template.id)"
+        }
+
+        $versions = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($template.id)/versions" -Headers $headers).data
+        $sameVersion = $false
+        foreach ($version in $versions) {
+            $sameText = $version.template_text -ceq $prompt.template_text
+            $sameVariables = (ConvertTo-Json -InputObject $version.variables_schema -Depth 100 -Compress) -ceq (ConvertTo-Json -InputObject $prompt.variables_schema -Depth 100 -Compress)
+            $sameOutput = (ConvertTo-Json -InputObject $version.output_schema -Depth 100 -Compress) -ceq (ConvertTo-Json -InputObject $prompt.output_schema -Depth 100 -Compress)
+            if ($sameText -and $sameVariables -and $sameOutput) {
+                $sameVersion = $true
+                break
+            }
+        }
+
+        if ($sameVersion) {
+            Write-Host "UNCHANGED $($prompt.stage): matching prompt text and schemas already exist."
+            continue
+        }
+
+        $versionBody = @{
+            template_text = $prompt.template_text
+            variables_schema = $prompt.variables_schema
+            output_schema = $prompt.output_schema
+            change_summary = "Audited G5-G7 contract for Daily Sign-in System V5; aligned with current executor validator."
+        } | ConvertTo-Json -Depth 100
+        $createdVersion = Invoke-RestMethod -Method Post -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($template.id)/versions" -Headers $headers -ContentType "application/json" -Body $versionBody
+        Write-Host "VERSIONED $($prompt.stage): template=$($template.id), version=$($createdVersion.data.version_no), version_id=$($createdVersion.data.id)"
+    }
+
+    Write-Host ""
+    Write-Host "Prompt configuration requests completed. Re-read prompt templates and versions to verify persisted content."
+}
+finally {
+    try {
+        Invoke-RestMethod -Method Post -Uri "$api/auth/logout" -Headers $headers -ContentType "application/json" | Out-Null
+    }
+    catch {
+        # Access-token expiry remains bounded; never print token or request headers.
+    }
+    $token = $null
+    $headers = $null
+}
