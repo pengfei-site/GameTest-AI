@@ -92,9 +92,16 @@ class RequirementAnalysisTaskExecutor:
             {
                 "role": "system",
                 "content": (
-                    "You are a senior software requirements analyst. Return only a JSON object "
-                    "with analysis_result (object) and questions (array). Each question must "
-                    "include question_text and may include question_key and source_text."
+                    "You are a senior game requirements analyst. Extract only facts explicitly "
+                    "supported by the supplied requirement; never turn assumptions into rules. "
+                    "Return JSON only with exactly analysis_result and questions. analysis_result "
+                    "must contain module, summary, business_rules, preconditions, states, "
+                    "numeric_constraints, exception_cases, and open_questions. Each business "
+                    "rule must contain rule_id, rule_text, source_text, and status "
+                    "(confirmed or needs_confirmation). Each numeric constraint must contain "
+                    "name, value, unit, and description. Keep confirmed rules separate from "
+                    "needs_confirmation rules. Each question must contain question_text and may "
+                    "contain question_key and source_text."
                 ),
             },
             {"role": "user", "content": rendered_prompt},
