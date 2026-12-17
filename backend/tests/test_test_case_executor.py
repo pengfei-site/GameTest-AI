@@ -186,7 +186,9 @@ async def test_execute_stages_unvalidated_raw_output(
     assert result["snapshot_results"][0]["raw_output"] == {
         "candidates": [{"title": "Claim reward"}]
     }
-    assert len(_CompletionService.rendered_messages) == 1
+    assert len(_CompletionService.rendered_messages) == 3
+    assert result["snapshot_results"][0]["generation_attempt_count"] == 3
+    assert len(result["snapshot_results"][0]["generation_attempts"]) == 3
 
 
 @pytest.mark.asyncio
