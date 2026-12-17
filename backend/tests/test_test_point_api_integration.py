@@ -4095,9 +4095,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     "generation_attempt_count": original_validation_summary.get(
                         "generation_attempt_count", 1
                     ),
-                    "executor_validation": original_validation_summary.get(
-                        "executor_validation"
-                    ),
+                    "executor_validation": original_validation_summary.get("executor_validation"),
                 }
             ]
             await _TestCaseTaskResultWriterRouter().apply(
