@@ -243,17 +243,21 @@ asyncio.run(main())
         "AI_WORKER_PROCESS_HEARTBEAT_INTERVAL_SECONDS",
         "AI_WORKER_PROCESS_HEARTBEAT_STALE_SECONDS", "AI_METRICS_TOKEN",
         "DEEPSEEK_API_KEY", "E2E_EMAIL", "E2E_PASSWORD",
-        "LOCAL_E2E_ADMIN_PASSWORD", "LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD",
+        "LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD",
         "LOCAL_E2E_MIGRATOR_PASSWORD",
     ):
         env.pop(setting_name, None)
     env["APP_SETTINGS_FILE"] = str(args.env_file.resolve())
-    user = os.environ.get("LOCAL_E2E_POSTGRES_USER", "gametest_e2e")
-    password_value = os.environ.get("LOCAL_E2E_POSTGRES_PASSWORD", "")
     database = os.environ.get("LOCAL_E2E_POSTGRES_DB", "gametest_ai_e2e")
+    if database != "gametest_ai_e2e":
+        raise RuntimeError("Refusing privileged E2E identity bootstrap outside gametest_ai_e2e")
+    user = os.environ.get("LOCAL_E2E_ADMIN_USER", "gametest_admin")
+    password_value = required_env("LOCAL_E2E_ADMIN_PASSWORD")
     port = os.environ.get("LOCAL_E2E_POSTGRES_PORT", "55432")
     from urllib.parse import quote
 
+    # The runtime role is intentionally read/write-restricted. Use the isolated
+    # E2E database administrator only for this local test-identity bootstrap.
     env["DATABASE_URL"] = (
         f"postgresql+asyncpg://{quote(user, safe='')}:{quote(password_value, safe='')}"
         f"@127.0.0.1:{port}/{database}"
