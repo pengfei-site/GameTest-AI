@@ -69,19 +69,19 @@ API 与 Worker 使用 `gametest_e2e` Runtime 身份、E2E 专属文件目录 `ba
 python scripts/local_provider_e2e.py
 ```
 
-脚本使用宿主机 Backend 虚拟环境初始化本地验收用户，再通过唯一 API 完成登录、组织/项目创建、Provider / Model / Prompt 配置、需求文档版本创建和 Analysis Task 提交。它只提交一个真实模型请求，并等待 Worker 完成。
+脚本使用宿主机 Backend 虚拟环境初始化本地验收用户，再通过唯一 API 完成登录、组织/项目创建、Provider / Model / Prompt 配置、需求文档版本创建和 Analysis Task 提交。脚本提交一个 Analysis Task；需求分析执行器在响应无法解析或不符合严格 Schema 时会反馈错误并重生成，最多产生 3 次 Provider completion 请求。该上限包括首次生成和最多 2 次修正生成；不应把一个 Task 误认为一次模型调用。
 
 自动验收：
 
 1. AITask 进入 `succeeded`
 2. RequirementAnalysis 结果及 source/result SHA-256 已持久化
 3. TaskEvent sequence_no 严格递增，且存在成功终态事件
-4. 恰好一个成功 AITaskAttempt
+4. 恰好一个成功 AITaskAttempt（Worker 执行 Attempt；内部 Provider completion 请求最多 3 次）
 5. 对应 OutboxEvent 全部进入 `dispatched`
 6. 对应 IdempotencyRecord 恰好一条
 7. Docker API / Worker 容器日志中未出现 DeepSeek API Key
 
-脚本只打印资源 ID、状态和验收结论，不打印密钥或 Provider 原始响应。真实模型调用会产生费用；每次运行预算为一次模型请求。
+脚本只打印资源 ID、状态和验收结论，不打印密钥或 Provider 原始响应。真实模型调用会产生费用；每次运行最多发出 3 次 Provider completion 请求。
 
 ## 5. 停止 E2E API / Worker
 

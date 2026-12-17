@@ -20,6 +20,8 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ENV_FILE = ROOT / ".env.local-e2e"
 DEFAULT_COMPOSE_FILE = ROOT / "docker-compose.local-e2e.yml"
+# Keep aligned with RequirementAnalysisTaskExecutor's bounded correction loop.
+MAX_REQUIREMENT_ANALYSIS_GENERATION_ATTEMPTS = 3
 
 
 def load_env_file(path: Path) -> None:
@@ -502,7 +504,11 @@ def run(args: argparse.Namespace) -> None:
         raise RuntimeError("Test requirement version was not created in succeeded parse state")
 
     idempotency_key = f"local-provider-e2e-{suffix}"
-    print("[验收] 提交唯一一次真实 DeepSeek 分析请求（预算：1 次模型调用）")
+    print(
+        "[验收] 提交一个真实 DeepSeek 分析任务 "
+        f"（Provider 调用预算上限：{MAX_REQUIREMENT_ANALYSIS_GENERATION_ATTEMPTS} 次，"
+        "包括 Schema 校验失败后的重生成）"
+    )
     created = data(api.request(
         "POST",
         f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analysis-tasks",

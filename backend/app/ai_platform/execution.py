@@ -23,6 +23,8 @@ from app.ai_platform.secrets import SecretStore
 from app.requirements.models import RequirementAnalysis, RequirementQuestion
 from app.requirements.schemas import RequirementAnalysisCompletionPayload
 
+MAX_REQUIREMENT_ANALYSIS_GENERATION_ATTEMPTS = 3
+
 
 class RequirementAnalysisTaskExecutor:
     """Executes a frozen requirement-analysis snapshot through its configured adapter."""
@@ -74,6 +76,30 @@ class RequirementAnalysisTaskExecutor:
             "finish_reason": completion.finish_reason,
         }
 
+    @staticmethod
+    def _safe_response_diagnostics(completion: ProviderCompletion) -> dict[str, object]:
+        """Describe response shape without retaining model text or credentials."""
+        content = completion.content
+        stripped = content.lstrip()
+        if not stripped:
+            prefix_kind = "empty"
+        elif stripped.startswith("{"):
+            prefix_kind = "json_object"
+        elif stripped.startswith("["):
+            prefix_kind = "json_array"
+        elif stripped.startswith("```"):
+            prefix_kind = "markdown_fence"
+        elif stripped.startswith("<"):
+            prefix_kind = "markup_or_error_page"
+        else:
+            prefix_kind = "other"
+        return {
+            "content_length": len(content),
+            "prefix_kind": prefix_kind,
+            "finish_reason": completion.finish_reason,
+            "usage": completion.usage,
+        }
+
     async def execute(
         self,
         *,
@@ -108,7 +134,8 @@ class RequirementAnalysisTaskExecutor:
             {"role": "user", "content": rendered_prompt},
         ]
         attempt_history: list[dict[str, object]] = []
-        for generation_attempt in range(1, 4):
+        for generation_attempt in range(1, MAX_REQUIREMENT_ANALYSIS_GENERATION_ATTEMPTS + 1):
+            completion: ProviderCompletion | None = None
             try:
                 async with self.session_factory() as session:
                     completion = await AIModelExecutionService(
@@ -137,10 +164,21 @@ class RequirementAnalysisTaskExecutor:
                         "passed": False,
                         "error_code": exc.code,
                         "error_message": str(exc),
+                        **(
+                            {"response_diagnostics": self._safe_response_diagnostics(completion)}
+                            if completion is not None
+                            else {}
+                        ),
                     }
                 )
-                if generation_attempt >= 3:
-                    raise
+                if generation_attempt >= MAX_REQUIREMENT_ANALYSIS_GENERATION_ATTEMPTS:
+                    safe_history = json.dumps(
+                        attempt_history, ensure_ascii=False, separators=(",", ":")
+                    )
+                    raise ProviderResponseError(
+                        "Requirement analysis response validation failed after "
+                        f"{generation_attempt} generation attempts; safe diagnostics={safe_history}"
+                    ) from None
                 correction = str(exc)[:4000]
                 messages = [
                     *messages,
