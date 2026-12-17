@@ -218,7 +218,12 @@ async def main():
                     status="active",
                     email_verified_at=datetime.now(UTC),
                 ))
-                await session.commit()
+            else:
+                # This database is dedicated to local E2E. Keep the existing
+                # test identity's password aligned with E2E_PASSWORD so login
+                # remains deterministic across repeated runs.
+                user.password_hash = hash_password(credentials["password"])
+            await session.commit()
     finally:
         await engine.dispose()
 
