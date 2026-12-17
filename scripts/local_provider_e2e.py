@@ -274,6 +274,65 @@ asyncio.run(main())
     print("[验收] 本地 E2E 测试身份已就绪")
 
 
+def sync_existing_provider(api: API, api_key: str) -> None:
+    organizations = data(api.request("GET", "/api/v1/me/organizations"))
+    if not isinstance(organizations, list):
+        raise RuntimeError("The current user organization list is invalid")
+
+    requested_slug = os.environ.get("E2E_ORGANIZATION_SLUG", "").strip()
+    if requested_slug:
+        matches = [org for org in organizations if org.get("slug") == requested_slug]
+    else:
+        matches = [org for org in organizations if org.get("name") == "GameTest AI"]
+        if not matches and len(organizations) == 1:
+            matches = organizations
+
+    if len(matches) != 1:
+        raise RuntimeError(
+            "Could not uniquely identify the target organization; set E2E_ORGANIZATION_SLUG in .env.local-e2e"
+        )
+    organization = matches[0]
+    organization_id = str(organization["id"])
+
+    catalogs = data(api.request("GET", "/api/v1/ai/providers/catalog"))
+    catalog = next(
+        (item for item in catalogs if item.get("code") == "openai_compatible"),
+        None,
+    )
+    if catalog is None:
+        raise RuntimeError("The OpenAI-compatible provider catalog entry is unavailable")
+
+    providers = data(
+        api.request("GET", f"/api/v1/organizations/{organization_id}/ai/providers")
+    )
+    matches = [
+        provider
+        for provider in providers
+        if provider.get("display_name", "").strip().casefold() == "deepseek"
+        and str(provider.get("provider_catalog_id")) == str(catalog["id"])
+    ]
+    if len(matches) != 1:
+        raise RuntimeError(
+            "Could not uniquely identify the existing DeepSeek provider in the target organization"
+        )
+
+    provider = matches[0]
+    updated = data(
+        api.request(
+            "PATCH",
+            f"/api/v1/organizations/{organization_id}/ai/providers/{provider['id']}",
+            payload={"credentials": {"api_key": api_key}},
+        )
+    )
+    if updated.get("credential_configured") is not True:
+        raise RuntimeError("The existing DeepSeek provider did not confirm configured credentials")
+
+    print("[同步] 已将 .env.local-e2e 中的 DeepSeek API Key 写入现有 Provider")
+    print(f"[同步] organization_id={organization_id}")
+    print(f"[同步] provider_id={provider['id']}")
+    print("[同步] 未创建新组织、Provider、Model 或 Prompt；未调用真实模型")
+
+
 def run(args: argparse.Namespace) -> None:
     load_env_file(args.env_file)
     base_url = "http://127.0.0.1:8000"
@@ -304,6 +363,10 @@ def run(args: argparse.Namespace) -> None:
     if not isinstance(token, str) or not token:
         raise RuntimeError("Login succeeded but no access token was returned")
     api = API(base_url, token)
+
+    if args.sync_existing_provider:
+        sync_existing_provider(api, api_key)
+        return
 
     suffix = uuid4().hex[:10]
     organization = data(api.request(
@@ -487,6 +550,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run one real DeepSeek Provider E2E acceptance")
     parser.add_argument("--env-file", type=Path, default=DEFAULT_ENV_FILE)
     parser.add_argument("--compose-file", type=Path, default=DEFAULT_COMPOSE_FILE)
+    parser.add_argument(
+        "--sync-existing-provider",
+        action="store_true",
+        help="Sync DEEPSEEK_API_KEY into the existing DeepSeek provider without running a model",
+    )
     args = parser.parse_args()
     try:
         run(args)
