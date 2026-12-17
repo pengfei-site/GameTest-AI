@@ -275,7 +275,24 @@ asyncio.run(main())
     except (OSError, subprocess.TimeoutExpired):
         raise RuntimeError("Could not bootstrap the isolated local E2E test identity") from None
     if result.returncode != 0:
-        raise RuntimeError("Could not bootstrap the isolated local E2E test identity")
+        # Surface a short, redacted diagnostic instead of hiding the cause.
+        diagnostic = (result.stderr or result.stdout or "").strip().splitlines()
+        safe_lines = diagnostic[-8:]
+        secrets_to_redact = (
+            password,
+            os.environ.get("LOCAL_E2E_POSTGRES_PASSWORD", ""),
+            os.environ.get("LOCAL_E2E_ADMIN_PASSWORD", ""),
+            os.environ.get("LOCAL_E2E_POSTGRES_BOOTSTRAP_PASSWORD", ""),
+            os.environ.get("LOCAL_E2E_MIGRATOR_PASSWORD", ""),
+            os.environ.get("DEEPSEEK_API_KEY", ""),
+        )
+        for secret in secrets_to_redact:
+            if secret:
+                safe_lines = [line.replace(secret, "[REDACTED]") for line in safe_lines]
+        detail = " | ".join(safe_lines) if safe_lines else "no subprocess diagnostic"
+        raise RuntimeError(
+            "Could not bootstrap the isolated local E2E test identity: " + detail
+        )
     print("[验收] 本地 E2E 测试身份已就绪")
 
 
