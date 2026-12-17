@@ -328,6 +328,8 @@ class TestCaseContentValidator:
             or len(normalized_steps) != len(raw_steps)
             or not isinstance(priority, str)
             or priority not in self.PRIORITIES
+            or not isinstance(postconditions, list)
+            or len(normalized_postconditions) != len(postconditions)
             or unknown
         ):
             return None
