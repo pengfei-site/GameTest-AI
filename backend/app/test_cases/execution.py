@@ -338,11 +338,16 @@ class TestCaseTaskExecutor:
                         break
 
                     errors = validation.get("errors")
-                    repairable_errors = [
-                        error for error in errors
-                        if isinstance(error, dict)
-                        and not str(error.get("code", "")).startswith("SOURCE_")
-                    ] if isinstance(errors, list) else []
+                    repairable_errors = (
+                        [
+                            error
+                            for error in errors
+                            if isinstance(error, dict)
+                            and not str(error.get("code", "")).startswith("SOURCE_")
+                        ]
+                        if isinstance(errors, list)
+                        else []
+                    )
                     if not repairable_errors or generation_attempt >= self.MAX_GENERATION_ATTEMPTS:
                         break
                     correction = json.dumps(

@@ -356,9 +356,7 @@ async def test_execute_repairs_invalid_output_and_stops_after_success(
     """校验失败后应把具体错误反馈给模型，并在修复成功后停止重试。"""
     from app.test_cases import execution
 
-    context = {
-        "business_rules": [{"rule_id": "R1", "rule_text": "User can claim a daily reward"}]
-    }
+    context = {"business_rules": [{"rule_id": "R1", "rule_text": "User can claim a daily reward"}]}
     content = {
         "module": "Daily reward",
         "point_id": "TP001",
@@ -407,7 +405,10 @@ async def test_execute_repairs_invalid_output_and_stops_after_success(
             return self.responses.pop(0)
 
     _SequenceCompletionService.calls = []
-    _SequenceCompletionService.responses = [_completion({}), _completion({"candidates": [valid_case]})]
+    _SequenceCompletionService.responses = [
+        _completion({}),
+        _completion({"candidates": [valid_case]}),
+    ]
     monkeypatch.setattr(execution, "AIModelExecutionService", _SequenceCompletionService)
     executor = TestCaseTaskExecutor(
         cast(async_sessionmaker[AsyncSession], _SessionFactory(row)),

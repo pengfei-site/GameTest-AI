@@ -217,7 +217,8 @@ class TestPointTaskExecutor:
                 *messages,
                 *(
                     [{"role": "assistant", "content": completion.content}]
-                    if completion is not None else []
+                    if completion is not None
+                    else []
                 ),
                 {
                     "role": "user",

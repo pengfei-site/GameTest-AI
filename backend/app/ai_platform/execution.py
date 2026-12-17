@@ -60,14 +60,11 @@ class RequirementAnalysisTaskExecutor:
             payload = json.loads(completion.content)
             validated = RequirementAnalysisCompletionPayload.model_validate(payload, strict=True)
         except json.JSONDecodeError as exc:
-            raise ProviderResponseError(
-                f"AI model response is not valid JSON: {exc.msg}"
-            ) from None
+            raise ProviderResponseError(f"AI model response is not valid JSON: {exc.msg}") from None
         except (TypeError, ValidationError) as exc:
             detail = str(exc)[:4000]
             raise ProviderResponseError(
-                "AI model response does not match the strict requirement-analysis schema: "
-                f"{detail}"
+                f"AI model response does not match the strict requirement-analysis schema: {detail}"
             ) from None
         normalized = validated.model_dump(mode="json", exclude_none=True)
         return {
