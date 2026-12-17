@@ -91,7 +91,9 @@ try {
                 output_schema = $prompt.output_schema
                 change_summary = "Install audited G5-G7 contract for Daily Sign-in System V5"
             } | ConvertTo-Json -Depth 100
-            $created = Invoke-RestMethod -Method Post -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers -ContentType "application/json" -Body $createBody
+            $createBodyBytes = [System.Text.Encoding]::UTF8.GetBytes($createBody)
+            $created = Invoke-RestMethod -Method Post -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers -ContentType "application/json; charset=utf-8" -Body $createBodyBytes
+            $createBodyBytes = $null
             $template = $created.data.template
             Write-Host "CREATED $($prompt.stage): template=$($template.id), version=1"
             continue
@@ -126,7 +128,9 @@ try {
             output_schema = $prompt.output_schema
             change_summary = "Audited G5-G7 contract for Daily Sign-in System V5; aligned with current executor validator."
         } | ConvertTo-Json -Depth 100
-        $createdVersion = Invoke-RestMethod -Method Post -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($template.id)/versions" -Headers $headers -ContentType "application/json" -Body $versionBody
+        $versionBodyBytes = [System.Text.Encoding]::UTF8.GetBytes($versionBody)
+        $createdVersion = Invoke-RestMethod -Method Post -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($template.id)/versions" -Headers $headers -ContentType "application/json; charset=utf-8" -Body $versionBodyBytes
+        $versionBodyBytes = $null
         Write-Host "VERSIONED $($prompt.stage): template=$($template.id), version=$($createdVersion.data.version_no), version_id=$($createdVersion.data.id)"
     }
 
