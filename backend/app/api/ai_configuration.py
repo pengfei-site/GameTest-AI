@@ -21,6 +21,9 @@ from app.api.identity import (
     require_org_permission,
 )
 from app.core.config import Settings, get_settings
+from app.requirements.prompt_contract import (
+    is_requirement_analysis_prompt_contract_compatible,
+)
 from app.infrastructure.db.session import get_session
 
 router = APIRouter(tags=["AI Configuration"])
@@ -179,6 +182,13 @@ def _version(item: PromptVersion) -> dict[str, object]:
         "id": item.id,
         "prompt_template_id": item.prompt_template_id,
         "version_no": item.version_no,
+        "requirement_analysis_1_0_compatible": (
+            is_requirement_analysis_prompt_contract_compatible(
+                template_text=item.template_text,
+                variables_schema=item.variables_schema,
+                output_schema=item.output_schema,
+            )
+        ),
         "template_text": item.template_text,
         "variables_schema": item.variables_schema,
         "output_schema": item.output_schema,
