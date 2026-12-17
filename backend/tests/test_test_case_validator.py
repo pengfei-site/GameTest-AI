@@ -65,7 +65,7 @@ def test_valid_case_is_normalized_with_defaults_and_stable_key() -> None:
         "test_valid_case_is_normalized_with_defaults_and_stable_key"
     )
     _print_test_point(nodeid)
-    report = _validate({"test_cases": [_case()]})
+    report = _validate({"candidates": [_case()]})
 
     assert report["passed"] is True
     assert report["generated_count"] == 1
@@ -86,7 +86,7 @@ def test_unknown_case_fields_are_rejected() -> None:
     nodeid = "tests/test_test_case_validator.py::test_unknown_case_fields_are_rejected"
     _print_test_point(nodeid)
     invalid = {**_case(), "untrusted_source_id": "forged"}
-    report = _validate({"test_cases": [invalid]})
+    report = _validate({"candidates": [invalid]})
 
     assert report["passed"] is False
     assert any(error["code"] == "CASE_UNKNOWN_FIELDS" for error in report["errors"])
@@ -100,7 +100,7 @@ def test_step_numbers_must_be_contiguous_and_start_at_one() -> None:
     _print_test_point(nodeid)
     invalid = _case()
     invalid["steps"] = [{"step_no": 2, "action": "Submit credentials", "expected_result": "Rejected"}]
-    report = _validate({"test_cases": [invalid]})
+    report = _validate({"candidates": [invalid]})
 
     assert report["passed"] is False
     assert any(error["code"] == "CASE_STEP_SEQUENCE_INVALID" for error in report["errors"])
@@ -110,7 +110,7 @@ def test_empty_model_result_is_valid_with_warning() -> None:
     """旧版语义：空候选属于合法结果，产生警告但不伪造用例。"""
     nodeid = "tests/test_test_case_validator.py::test_empty_model_result_is_valid_with_warning"
     _print_test_point(nodeid)
-    report = _validate({"test_cases": []})
+    report = _validate({"candidates": []})
 
     assert report["passed"] is True
     assert report["result"] == "passed_with_warnings"
@@ -124,7 +124,7 @@ def test_duplicate_case_content_within_item_is_rejected() -> None:
         "tests/test_test_case_validator.py::test_duplicate_case_content_within_item_is_rejected"
     )
     _print_test_point(nodeid)
-    report = _validate({"test_cases": [_case(), _case()]})
+    report = _validate({"candidates": [_case(), _case()]})
 
     assert report["passed"] is False
     assert report["generated_count"] == 0
@@ -138,7 +138,7 @@ def test_snapshot_hash_mismatch_is_rejected() -> None:
     snapshot, context = _source()
     snapshot["content_sha256"] = "0" * 64
     report = TestCaseContentValidator().validate(
-        {"test_cases": [_case()]},
+        {"candidates": [_case()]},
         source_snapshot=snapshot,
         requirement_context=context,
     )
@@ -160,7 +160,7 @@ def test_snapshot_source_rule_must_match_frozen_business_rules() -> None:
     snapshot["content_snapshot"] = content
     snapshot["content_sha256"] = _sha256(content)
     report = TestCaseContentValidator().validate(
-        {"test_cases": [_case()]},
+        {"candidates": [_case()]},
         source_snapshot=snapshot,
         requirement_context=context,
     )
@@ -175,7 +175,7 @@ def test_each_step_requires_its_own_expected_result() -> None:
         {"step_no": 1, "action": "Open the sign-in page", "expected_result": "Page shown"},
         {"step_no": 2, "action": "Submit valid credentials"},
     ]
-    report = _validate({"test_cases": [invalid]})
+    report = _validate({"candidates": [invalid]})
     assert report["passed"] is False
     assert any(
         error["code"] == "CASE_STEP_EXPECTED_RESULT_INVALID"
@@ -187,7 +187,7 @@ def test_each_step_requires_its_own_expected_result() -> None:
 def test_objective_and_postconditions_are_preserved() -> None:
     case = _case()
     case["postconditions"] = ["The authenticated session remains active"]
-    report = _validate({"test_cases": [case]})
+    report = _validate({"candidates": [case]})
     assert report["passed"] is True
     normalized = report["validated_cases"][0]["content"]
     assert normalized["objective"] == case["objective"]
