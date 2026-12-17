@@ -123,6 +123,8 @@ class TestPointTaskResultWriter:
             "usage": result.get("usage", {}),
             "provider_request_id": result.get("provider_request_id"),
             "finish_reason": result.get("finish_reason"),
+            "generation_attempts": result.get("generation_attempts", []),
+            "generation_attempt_count": result.get("generation_attempt_count", 1),
             "prompt_version_id": str(batch.prompt_version_id),
             "model_config_id": str(batch.model_config_id),
         }
