@@ -14,6 +14,20 @@ from app.requirements.prompt_v1 import (
 )
 
 
+def is_requirement_analysis_prompt_contract_compatible(
+    *,
+    template_text: str,
+    variables_schema: dict[str, object],
+    output_schema: dict[str, object],
+) -> bool:
+    """Return whether a stored PromptVersion matches the frozen RA 1.0 assets."""
+    return (
+        template_text == USER_PROMPT_TEMPLATE_V1
+        and variables_schema == PROMPT_VARIABLES_SCHEMA_V1
+        and output_schema == prompt_output_schema_v1()
+    )
+
+
 def validate_requirement_analysis_prompt_contract(
     *,
     template_text: str,
@@ -21,10 +35,10 @@ def validate_requirement_analysis_prompt_contract(
     output_schema: dict[str, object],
 ) -> None:
     """Reject PromptVersions that do not match the canonical Requirement Analysis 1.0 assets."""
-    if (
-        template_text != USER_PROMPT_TEMPLATE_V1
-        or variables_schema != PROMPT_VARIABLES_SCHEMA_V1
-        or output_schema != prompt_output_schema_v1()
+    if not is_requirement_analysis_prompt_contract_compatible(
+        template_text=template_text,
+        variables_schema=variables_schema,
+        output_schema=output_schema,
     ):
         raise HTTPException(
             status_code=422,
