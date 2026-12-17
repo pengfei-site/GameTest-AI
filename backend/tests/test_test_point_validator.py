@@ -237,3 +237,20 @@ def test_unknown_collection_and_point_fields_are_rejected(
     codes = {issue["code"] for issue in report["errors"]}
     assert "COLLECTION_UNKNOWN_FIELDS" in codes
     assert "POINT_UNKNOWN_FIELDS" in codes
+
+
+def test_unconfirmed_business_rules_cannot_be_used_as_test_point_sources(
+    validator: TestPointContentValidator,
+) -> None:
+    context = {
+        "business_rules": [
+            {
+                "rule_id": "R1",
+                "rule_text": "A player can claim a daily reward once per day.",
+                "source_text": "A player can claim one reward every day.",
+                "status": "needs_confirmation",
+            }
+        ]
+    }
+    report = validator.validate(_content(_point()), context)
+    assert "UNKNOWN_REQUIREMENT" in {issue["code"] for issue in report["errors"]}
