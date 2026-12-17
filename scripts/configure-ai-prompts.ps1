@@ -23,8 +23,10 @@ $securePassword = Read-Host "Password (input is hidden)" -AsSecureString
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
 try {
     $password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+    $email = $email.Trim()
     $loginBody = @{ email = $email; password = $password } | ConvertTo-Json -Compress
-    $login = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType "application/json" -Body $loginBody
+    $loginBodyBytes = [System.Text.Encoding]::UTF8.GetBytes($loginBody)
+    $login = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType "application/json; charset=utf-8" -Body $loginBodyBytes
     $token = $login.data.access_token
 }
 finally {
@@ -33,6 +35,7 @@ finally {
     }
     $password = $null
     $loginBody = $null
+    $loginBodyBytes = $null
     $securePassword.Dispose()
 }
 
