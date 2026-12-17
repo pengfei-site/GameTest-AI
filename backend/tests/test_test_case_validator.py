@@ -36,8 +36,16 @@ def _case() -> dict[str, object]:
         "title": "Sign in with valid credentials",
         "objective": "Verify that valid credentials authenticate the account",
         "steps": [
-            {"step_no": 1, "action": "Open the sign-in page", "expected_result": "The sign-in page is displayed"},
-            {"step_no": 2, "action": "Submit valid credentials", "expected_result": "The account is authenticated"},
+            {
+                "step_no": 1,
+                "action": "Open the sign-in page",
+                "expected_result": "The sign-in page is displayed",
+            },
+            {
+                "step_no": 2,
+                "action": "Submit valid credentials",
+                "expected_result": "The account is authenticated",
+            },
         ],
         "postconditions": [],
         "priority": "P1",
@@ -99,7 +107,9 @@ def test_step_numbers_must_be_contiguous_and_start_at_one() -> None:
     )
     _print_test_point(nodeid)
     invalid = _case()
-    invalid["steps"] = [{"step_no": 2, "action": "Submit credentials", "expected_result": "Rejected"}]
+    invalid["steps"] = [
+        {"step_no": 2, "action": "Submit credentials", "expected_result": "Rejected"}
+    ]
     report = _validate({"candidates": [invalid]})
 
     assert report["passed"] is False
@@ -178,8 +188,7 @@ def test_each_step_requires_its_own_expected_result() -> None:
     report = _validate({"candidates": [invalid]})
     assert report["passed"] is False
     assert any(
-        error["code"] == "CASE_STEP_EXPECTED_RESULT_INVALID"
-        and error.get("step_index") == 2
+        error["code"] == "CASE_STEP_EXPECTED_RESULT_INVALID" and error.get("step_index") == 2
         for error in report["errors"]
     )
 

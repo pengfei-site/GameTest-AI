@@ -118,7 +118,13 @@ def _result(batch: SimpleNamespace, items: list[SimpleNamespace]) -> dict[str, o
                         {
                             "title": f"Case {index}",
                             "objective": "Verify successful authentication",
-                            "steps": [{"step_no": 1, "action": "Submit valid credentials", "expected_result": "The user is authenticated"}],
+                            "steps": [
+                                {
+                                    "step_no": 1,
+                                    "action": "Submit valid credentials",
+                                    "expected_result": "The user is authenticated",
+                                }
+                            ],
                             "postconditions": [],
                             "priority": "P1",
                         }
@@ -131,7 +137,13 @@ def _result(batch: SimpleNamespace, items: list[SimpleNamespace]) -> dict[str, o
                                 "title": f"Case {index}",
                                 "objective": "Verify successful authentication",
                                 "postconditions": [],
-                                "steps": [{"step_no": 1, "action": "Submit valid credentials", "expected_result": "The user is authenticated"}],
+                                "steps": [
+                                    {
+                                        "step_no": 1,
+                                        "action": "Submit valid credentials",
+                                        "expected_result": "The user is authenticated",
+                                    }
+                                ],
                                 "priority": "P1",
                             }
                         ]
@@ -201,7 +213,13 @@ async def test_apply_validates_each_snapshot_and_aggregates_success() -> None:
         {
             "title": "Case 1 additional path",
             "objective": "Verify invalid credentials are rejected",
-            "steps": [{"step_no": 1, "action": "Submit invalid credentials", "expected_result": "The user remains unauthenticated"}],
+            "steps": [
+                {
+                    "step_no": 1,
+                    "action": "Submit invalid credentials",
+                    "expected_result": "The user remains unauthenticated",
+                }
+            ],
             "postconditions": [],
             "priority": "P2",
         }

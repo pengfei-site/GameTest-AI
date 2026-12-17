@@ -7,9 +7,9 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from pydantic import ValidationError
 
 from app.ai_platform.models import AITask
 from app.ai_platform.provider_adapters import (
@@ -58,9 +58,7 @@ class RequirementAnalysisTaskExecutor:
     def _parse_completion(completion: ProviderCompletion) -> dict[str, object]:
         try:
             payload = json.loads(completion.content)
-            validated = RequirementAnalysisCompletionPayload.model_validate(
-                payload, strict=True
-            )
+            validated = RequirementAnalysisCompletionPayload.model_validate(payload, strict=True)
         except (json.JSONDecodeError, TypeError, ValidationError):
             raise ProviderResponseError(
                 "AI model response does not match the strict requirement-analysis schema"

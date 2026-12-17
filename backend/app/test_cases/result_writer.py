@@ -259,7 +259,9 @@ class TestCaseTaskResultWriter:
             case_count = len(validated_cases) if passed and isinstance(validated_cases, list) else 0
             if passed:
                 if not isinstance(validated_cases, list):
-                    raise RuntimeError("A validated TestCase Item has an invalid normalized case list")
+                    raise RuntimeError(
+                        "A validated TestCase Item has an invalid normalized case list"
+                    )
                 for candidate in validated_cases:
                     if not isinstance(candidate, dict):
                         raise RuntimeError("A validated TestCase candidate is malformed")

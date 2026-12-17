@@ -176,7 +176,13 @@ def test_versioned_test_case_patch_requires_expected_version_and_strict_content(
                 "title": "Refund a completed order",
                 "objective": "Verify a completed order can be refunded",
                 "preconditions": [],
-                "steps": [{"step_no": 1, "action": "Open the completed order", "expected_result": "The completed order details are displayed"}],
+                "steps": [
+                    {
+                        "step_no": 1,
+                        "action": "Open the completed order",
+                        "expected_result": "The completed order details are displayed",
+                    }
+                ],
                 "postconditions": [],
                 "priority": "P1",
                 "test_data": {},
@@ -207,7 +213,9 @@ def test_versioned_test_case_patch_requires_expected_version_and_strict_content(
                 "content": {
                     "title": "Invalid",
                     "objective": "Invalid objective",
-                    "steps": [{"step_no": 1, "action": "Act", "expected_result": "Done", "extra": "no"}],
+                    "steps": [
+                        {"step_no": 1, "action": "Act", "expected_result": "Done", "extra": "no"}
+                    ],
                     "priority": "P1",
                 },
             }
