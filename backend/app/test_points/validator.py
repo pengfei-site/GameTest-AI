@@ -229,6 +229,18 @@ class TestPointContentValidator:
                     )
                 )
                 continue
+            status = raw_rule.get("status", "confirmed")
+            if status not in {"confirmed", "needs_confirmation"}:
+                errors.append(
+                    self._issue(
+                        "REQUIREMENT_CONTEXT_INVALID",
+                        f"business_rules[{index}].status is invalid",
+                    )
+                )
+                continue
+            if status == "needs_confirmation":
+                continue
+
             normalized_id = rule_id.strip()
             if normalized_id in rules:
                 errors.append(
