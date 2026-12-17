@@ -462,21 +462,26 @@ class AITaskWorker:
                             "generation_attempt_count": result.get("generation_attempt_count", 1),
                             "generation_attempts": result["generation_attempts"],
                         }
-                    elif isinstance(result.get("snapshot_results"), list):
-                        generation_diagnostics = {
-                            "items": [
-                                {
-                                    "snapshot_id": entry.get("snapshot_id"),
-                                    "generation_attempt_count": entry.get(
-                                        "generation_attempt_count", 1
-                                    ),
-                                    "generation_attempts": entry.get("generation_attempts", []),
-                                }
-                                for entry in result["snapshot_results"]
-                                if isinstance(entry, dict)
-                                and isinstance(entry.get("generation_attempts"), list)
-                            ]
-                        }
+                    else:
+                        snapshot_results = result.get("snapshot_results")
+                        if isinstance(snapshot_results, list):
+                            diagnostic_items: list[dict[str, object]] = []
+                            for entry in snapshot_results:
+                                if not isinstance(entry, dict):
+                                    continue
+                                attempts = entry.get("generation_attempts")
+                                if not isinstance(attempts, list):
+                                    continue
+                                diagnostic_items.append(
+                                    {
+                                        "snapshot_id": entry.get("snapshot_id"),
+                                        "generation_attempt_count": entry.get(
+                                            "generation_attempt_count", 1
+                                        ),
+                                        "generation_attempts": attempts,
+                                    }
+                                )
+                            generation_diagnostics = {"items": diagnostic_items}
                 event_payload: dict[str, object] = {
                     "attempt_no": attempt.attempt_no,
                     "to_status": task.status,
