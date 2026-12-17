@@ -164,7 +164,7 @@ async def test_execute_stages_unvalidated_raw_output(
     snapshot = _snapshot(content)
     source_snapshots = cast(list[dict[str, object]], snapshot["source_snapshots"])
     snapshot["source_snapshots"] = [{**source_snapshots[0], "content_sha256": row.content_sha256}]
-    _CompletionService.completion = _completion({"test_cases": [{"title": "Claim reward"}]})
+    _CompletionService.completion = _completion({"candidates": [{"title": "Claim reward"}]})
     _CompletionService.rendered_messages = []
     monkeypatch.setattr(execution, "AIModelExecutionService", _CompletionService)
     executor = TestCaseTaskExecutor(
@@ -184,7 +184,7 @@ async def test_execute_stages_unvalidated_raw_output(
         == snapshot["source_snapshots"][0]["snapshot_id"]
     )
     assert result["snapshot_results"][0]["raw_output"] == {
-        "test_cases": [{"title": "Claim reward"}]
+        "candidates": [{"title": "Claim reward"}]
     }
     assert len(_CompletionService.rendered_messages) == 1
 
@@ -326,7 +326,7 @@ async def test_execute_rejects_changed_frozen_g6_context_before_provider_call() 
     snapshot = _snapshot(content)
     snapshot["context_sha256"] = "0" * 64
     _CompletionService.completion = ProviderCompletion(
-        content=json.dumps({"test_cases": []}),
+        content=json.dumps({"candidates": []}),
         usage={},
         request_id="must-not-be-called",
         finish_reason="stop",
