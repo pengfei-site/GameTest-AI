@@ -150,7 +150,8 @@ class RequirementAnalysisTaskExecutor:
                     {
                         "role": "user",
                         "content": (
-                            "上一次需求分析输出未通过严格 Schema 校验。请依据原始需求重新生成完整 JSON，"
+                            "上一次需求分析输出未通过严格 Schema 校验。"
+                            "请依据原始需求重新生成完整 JSON，"
                             "不要添加推测，不要省略必需字段，并确保 analysis_result 与 questions "
                             "均符合约定结构。\n校验错误："
                             f"{correction}"
