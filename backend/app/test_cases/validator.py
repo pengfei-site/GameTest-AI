@@ -356,6 +356,7 @@ class TestCaseContentValidator:
         state is consulted by this pure component.
         """
         errors: list[dict[str, object]] = []
+        warnings: list[dict[str, object]] = []
         self._validate_source(source_snapshot, requirement_context, errors)
 
         if not isinstance(raw_output, dict):
