@@ -409,6 +409,90 @@ async def test_openai_compatible_adapter_success_records_response_phase_metrics(
 
 
 @pytest.mark.asyncio
+async def test_openai_compatible_adapter_records_safe_http_transport_metadata() -> None:
+    """响应成功时记录协议版本和白名单响应头，不暴露其他响应头。"""
+    response_headers = {
+        "content-type": "application/json; charset=utf-8",
+        "transfer-encoding": "chunked",
+        "content-encoding": "identity",
+        "server": "deepseek-edge",
+        "date": "Wed, 17 Dec 2026 02:00:00 GMT",
+        "set-cookie": "session=private-cookie",
+        "x-internal-token": "private-header-token",
+    }
+    adapter = OpenAICompatibleAdapter(
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(
+                200,
+                headers=response_headers,
+                json={
+                    "id": "chatcmpl-transport-metadata",
+                    "choices": [
+                        {
+                            "message": {"role": "assistant", "content": '{"ok":true}'},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                },
+            )
+        )
+    )
+
+    result = await adapter.complete(_request())
+
+    assert result.diagnostics["response_http_version"] == "HTTP/1.1"
+    assert result.diagnostics["response_header_diagnostics"] == {
+        "content-type": "application/json; charset=utf-8",
+        "transfer-encoding": "chunked",
+        "content-encoding": "identity",
+        "server": "deepseek-edge",
+        "date": "Wed, 17 Dec 2026 02:00:00 GMT",
+    }
+    assert "private-cookie" not in repr(result.diagnostics)
+    assert "private-header-token" not in repr(result.diagnostics)
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_includes_transport_metadata_on_body_timeout() -> None:
+    """响应体首字节超时时也保留已收到的协议和白名单响应头。"""
+
+    class TimeoutStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            raise httpx.ReadTimeout("private body timeout")
+            yield b""
+
+        async def aclose(self) -> None:
+            return None
+
+    adapter = OpenAICompatibleAdapter(
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(
+                200,
+                headers={
+                    "content-type": "application/json",
+                    "server": "deepseek-edge",
+                    "set-cookie": "private-cookie",
+                },
+                stream=TimeoutStream(),
+            )
+        )
+    )
+
+    with pytest.raises(ProviderUnavailableError) as exc_info:
+        await adapter.complete(_request())
+
+    diagnostics = exc_info.value.diagnostics
+    assert diagnostics["diagnostic_stage"] == "provider_http_response_body_timeout_no_bytes"
+    assert diagnostics["response_http_version"] == "HTTP/1.1"
+    assert diagnostics["response_header_diagnostics"] == {
+        "content-type": "application/json",
+        "server": "deepseek-edge",
+    }
+    assert "private-cookie" not in repr(diagnostics)
+    assert "private body timeout" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
 async def test_complete_snapshot_rejects_revoked_credentials_before_decrypt_or_provider_call() -> (
     None
 ):
