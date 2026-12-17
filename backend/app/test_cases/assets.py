@@ -219,7 +219,7 @@ class TestCaseAssetService:
                 status_code=409, detail="Frozen source requirement context is unavailable"
             )
         validation = TestCaseContentValidator().validate(
-            {"test_cases": [content]},
+            {"candidates": [content]},
             source_snapshot={
                 "snapshot_id": str(snapshot.id),
                 "source_test_point_id": str(snapshot.source_test_point_id),
