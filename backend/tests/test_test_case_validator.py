@@ -34,11 +34,12 @@ def _source() -> tuple[dict[str, object], dict[str, object]]:
 def _case() -> dict[str, object]:
     return {
         "title": "Sign in with valid credentials",
+        "objective": "Verify that valid credentials authenticate the account",
         "steps": [
-            {"step_no": 1, "action": "Open the sign-in page"},
-            {"step_no": 2, "action": "Submit valid credentials"},
+            {"step_no": 1, "action": "Open the sign-in page", "expected_result": "The sign-in page is displayed"},
+            {"step_no": 2, "action": "Submit valid credentials", "expected_result": "The account is authenticated"},
         ],
-        "expected_results": ["The account is authenticated"],
+        "postconditions": [],
         "priority": "P1",
     }
 
@@ -98,7 +99,7 @@ def test_step_numbers_must_be_contiguous_and_start_at_one() -> None:
     )
     _print_test_point(nodeid)
     invalid = _case()
-    invalid["steps"] = [{"step_no": 2, "action": "Submit credentials"}]
+    invalid["steps"] = [{"step_no": 2, "action": "Submit credentials", "expected_result": "Rejected"}]
     report = _validate({"test_cases": [invalid]})
 
     assert report["passed"] is False
@@ -165,3 +166,28 @@ def test_snapshot_source_rule_must_match_frozen_business_rules() -> None:
 
     assert report["passed"] is False
     assert any(error["code"] == "SOURCE_TEST_POINT_INVALID" for error in report["errors"])
+
+
+def test_each_step_requires_its_own_expected_result() -> None:
+    invalid = _case()
+    invalid["steps"] = [
+        {"step_no": 1, "action": "Open the sign-in page", "expected_result": "Page shown"},
+        {"step_no": 2, "action": "Submit valid credentials"},
+    ]
+    report = _validate({"test_cases": [invalid]})
+    assert report["passed"] is False
+    assert any(
+        error["code"] == "CASE_STEP_EXPECTED_RESULT_INVALID"
+        and error.get("step_index") == 2
+        for error in report["errors"]
+    )
+
+
+def test_objective_and_postconditions_are_preserved() -> None:
+    case = _case()
+    case["postconditions"] = ["The authenticated session remains active"]
+    report = _validate({"test_cases": [case]})
+    assert report["passed"] is True
+    normalized = report["validated_cases"][0]["content"]
+    assert normalized["objective"] == case["objective"]
+    assert normalized["postconditions"] == case["postconditions"]
