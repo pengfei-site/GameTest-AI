@@ -332,7 +332,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             shared_code_template, shared_code_version = await service.create_prompt(
                 organization_id=organization_id,
                 actor_user_id=user_id,
-                code=f"shared-{suffix}",
+                code=f"requirements-{suffix}",
                 name="Test Point Generation",
                 description="Same code, different business type",
                 business_type="test_point_generation",
@@ -341,14 +341,14 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 output_schema={"type": "object"},
                 change_summary="Initial test-point prompt",
             )
-            assert shared_code_template.code == f"shared-{suffix}"
+            assert shared_code_template.code == f"requirements-{suffix}"
             assert shared_code_version.version_no == 1
 
             with pytest.raises(HTTPException) as duplicate_same_type:
                 await service.create_prompt(
                     organization_id=organization_id,
                     actor_user_id=user_id,
-                    code=f"shared-{suffix}",
+                    code=f"requirements-{suffix}",
                     name="Duplicate Test Point Generation",
                     description=None,
                     business_type="test_point_generation",
