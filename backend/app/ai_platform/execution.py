@@ -25,7 +25,7 @@ from app.requirements.models import RequirementAnalysis, RequirementQuestion
 class RequirementAnalysisTaskExecutor:
     """Executes a frozen game-requirement analysis snapshot through its configured adapter."""
 
-    _VARIABLE = re.compile(r"{{\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*}}")
+    _VARIABLE = re.compile(r"{{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*}}")
 
     SYSTEM_PROMPT = """你是一名拥有多年经验的资深游戏测试工程师。
 
