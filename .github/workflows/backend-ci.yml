@@ -27,21 +27,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.head_ref || github.ref_name }}
-      - name: Parse Test Runtime entry with Windows PowerShell 5.1
+      - name: Parse PowerShell scripts with Windows PowerShell 5.1
         shell: powershell
         run: |
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $PWD "scripts/test-runtime.ps1"),
-            [ref]$tokens,
-            [ref]$errors
-          ) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | Format-List *
-            throw "scripts/test-runtime.ps1 has PowerShell parse errors."
+          $files = @(
+            "scripts/test-runtime.ps1",
+            "scripts/configure-ai-prompts.ps1"
+          )
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $file),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | Format-List *
+              throw "$file has PowerShell parse errors."
+            }
+            Write-Host "$file PowerShell syntax: PASS"
           }
-          Write-Host "Test Runtime PowerShell syntax: PASS"
 
   backend:
     runs-on: ubuntu-latest
