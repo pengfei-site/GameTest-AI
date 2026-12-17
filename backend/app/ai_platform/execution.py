@@ -59,9 +59,15 @@ class RequirementAnalysisTaskExecutor:
         try:
             payload = json.loads(completion.content)
             validated = RequirementAnalysisCompletionPayload.model_validate(payload, strict=True)
-        except (json.JSONDecodeError, TypeError, ValidationError):
+        except json.JSONDecodeError as exc:
             raise ProviderResponseError(
-                "AI model response does not match the strict requirement-analysis schema"
+                f"AI model response is not valid JSON: {exc.msg}"
+            ) from None
+        except (TypeError, ValidationError) as exc:
+            detail = str(exc)[:4000]
+            raise ProviderResponseError(
+                "AI model response does not match the strict requirement-analysis schema: "
+                f"{detail}"
             ) from None
         normalized = validated.model_dump(mode="json", exclude_none=True)
         return {
@@ -104,15 +110,58 @@ class RequirementAnalysisTaskExecutor:
             },
             {"role": "user", "content": rendered_prompt},
         ]
-        async with self.session_factory() as session:
-            completion = await AIModelExecutionService(
-                session, self.secret_store, self.registry
-            ).complete_snapshot(
-                organization_id=organization_id,
-                execution_snapshot=execution_snapshot,
-                messages=messages,
-            )
-        return self._parse_completion(completion)
+        attempt_history: list[dict[str, object]] = []
+        for generation_attempt in range(1, 4):
+            try:
+                async with self.session_factory() as session:
+                    completion = await AIModelExecutionService(
+                        session, self.secret_store, self.registry
+                    ).complete_snapshot(
+                        organization_id=organization_id,
+                        execution_snapshot=execution_snapshot,
+                        messages=messages,
+                    )
+                parsed = self._parse_completion(completion)
+                parsed["generation_attempts"] = [
+                    *attempt_history,
+                    {
+                        "attempt": generation_attempt,
+                        "passed": True,
+                        "provider_request_id": completion.request_id,
+                        "usage": completion.usage,
+                    },
+                ]
+                parsed["generation_attempt_count"] = generation_attempt
+                return parsed
+            except ProviderResponseError as exc:
+                attempt_history.append(
+                    {
+                        "attempt": generation_attempt,
+                        "passed": False,
+                        "error_code": exc.code,
+                        "error_message": str(exc),
+                    }
+                )
+                if generation_attempt >= 3:
+                    raise
+                correction = str(exc)[:4000]
+                messages = [
+                    *messages,
+                    {
+                        "role": "user",
+                        "content": (
+                            "上一次需求分析输出未通过严格 Schema 校验。请依据原始需求重新生成完整 JSON，"
+                            "不要添加推测，不要省略必需字段，并确保 analysis_result 与 questions "
+                            "均符合约定结构。\n校验错误："
+                            f"{correction}"
+                        ),
+                    },
+                ]
+        raise ProviderExecutionError(
+            "REQUIREMENT_ANALYSIS_VALIDATION_FAILED",
+            "Requirement analysis failed strict validation after bounded correction",
+            retryable=False,
+        )
 
 
 class TaskResultWriter(Protocol):
