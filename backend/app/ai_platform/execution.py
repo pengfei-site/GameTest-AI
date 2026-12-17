@@ -9,6 +9,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from pydantic import ValidationError
 
 from app.ai_platform.models import AITask
 from app.ai_platform.provider_adapters import (
@@ -20,6 +21,7 @@ from app.ai_platform.provider_adapters import (
 )
 from app.ai_platform.secrets import SecretStore
 from app.requirements.models import RequirementAnalysis, RequirementQuestion
+from app.requirements.schemas import RequirementAnalysisCompletionPayload
 
 
 class RequirementAnalysisTaskExecutor:
@@ -56,32 +58,16 @@ class RequirementAnalysisTaskExecutor:
     def _parse_completion(completion: ProviderCompletion) -> dict[str, object]:
         try:
             payload = json.loads(completion.content)
-        except (json.JSONDecodeError, TypeError):
-            raise ProviderResponseError("AI model response is not valid JSON") from None
-        if not isinstance(payload, dict):
-            raise ProviderResponseError("AI model response must be a JSON object")
-        analysis_result = payload.get("analysis_result")
-        questions = payload.get("questions", [])
-        if not isinstance(analysis_result, dict) or not isinstance(questions, list):
-            raise ProviderResponseError("AI model response does not match the analysis contract")
-        normalized_questions: list[dict[str, str]] = []
-        for question in questions:
-            if not isinstance(question, dict):
-                raise ProviderResponseError("AI model returned an invalid clarification question")
-            question_text = question.get("question_text")
-            if not isinstance(question_text, str) or not question_text.strip():
-                raise ProviderResponseError("AI model returned a question without question_text")
-            item = {"question_text": question_text.strip()}
-            question_key = question.get("question_key")
-            source_text = question.get("source_text")
-            if isinstance(question_key, str) and question_key.strip():
-                item["question_key"] = question_key.strip()
-            if isinstance(source_text, str):
-                item["source_text"] = source_text
-            normalized_questions.append(item)
+            validated = RequirementAnalysisCompletionPayload.model_validate(
+                payload, strict=True
+            )
+        except (json.JSONDecodeError, TypeError, ValidationError):
+            raise ProviderResponseError(
+                "AI model response does not match the strict requirement-analysis schema"
+            ) from None
+        normalized = validated.model_dump(mode="json", exclude_none=True)
         return {
-            "analysis_result": analysis_result,
-            "questions": normalized_questions,
+            **normalized,
             "usage": completion.usage,
             "provider_request_id": completion.request_id,
             "finish_reason": completion.finish_reason,
