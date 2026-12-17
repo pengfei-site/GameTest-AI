@@ -16,6 +16,7 @@ from app.ai_platform.provider_adapters import (
 )
 from app.ai_platform.secrets import SecretStore
 from app.test_cases.models import TestPointSnapshot
+from app.test_cases.validator import TestCaseContentValidator
 from app.test_points.models import TestPointGenerationBatch
 from app.test_points.service import _sha256
 
@@ -45,15 +46,19 @@ class TestCaseTaskExecutor:
         "source_snapshots",
     )
 
+    MAX_GENERATION_ATTEMPTS = 3
+
     def __init__(
         self,
         session_factory: async_sessionmaker[AsyncSession],
         secret_store: SecretStore,
         registry: ProviderAdapterRegistry | None = None,
+        validator: TestCaseContentValidator | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.secret_store = secret_store
         self.registry = registry or ProviderAdapterRegistry()
+        self.validator = validator or TestCaseContentValidator()
 
     @staticmethod
     def _json(value: object) -> str:
@@ -280,14 +285,84 @@ class TestCaseTaskExecutor:
                     },
                     {"role": "user", "content": rendered},
                 ]
-                async with self.session_factory() as session:
-                    completion = await AIModelExecutionService(
-                        session, self.secret_store, self.registry
-                    ).complete_snapshot(
-                        organization_id=organization_id,
-                        execution_snapshot=frozen_execution_snapshot,
-                        messages=messages,
+                attempt_history: list[dict[str, object]] = []
+                completion = None
+                raw_output: object = {"_invalid_json": True}
+                validation: dict[str, object] = {}
+                for generation_attempt in range(1, self.MAX_GENERATION_ATTEMPTS + 1):
+                    try:
+                        async with self.session_factory() as session:
+                            completion = await AIModelExecutionService(
+                                session, self.secret_store, self.registry
+                            ).complete_snapshot(
+                                organization_id=organization_id,
+                                execution_snapshot=frozen_execution_snapshot,
+                                messages=messages,
+                            )
+                    except ProviderExecutionError:
+                        # Provider/infrastructure failures remain owned by Worker retry policy.
+                        raise
+
+                    try:
+                        raw_output = json.loads(completion.content)
+                    except (json.JSONDecodeError, TypeError):
+                        raw_output = {"_invalid_json": True}
+                    if not isinstance(raw_output, (dict, list)):
+                        raw_output = {"_invalid_response_type": type(raw_output).__name__}
+
+                    source_projection = {
+                        "snapshot_id": str(frozen_source.get("snapshot_id", "")),
+                        "source_test_point_id": str(frozen_source.get("source_test_point_id", "")),
+                        "source_test_point_version_id": str(
+                            frozen_source.get("source_test_point_version_id", "")
+                        ),
+                        "point_key": str(frozen_source.get("point_key", "")),
+                        "content_sha256": str(frozen_source.get("content_sha256", "")),
+                        "content_snapshot": frozen_source.get("content_snapshot"),
+                    }
+                    validation = self.validator.validate(
+                        raw_output,
+                        source_snapshot=source_projection,
+                        requirement_context=frozen_context,
                     )
+                    attempt_history.append(
+                        {
+                            "attempt": generation_attempt,
+                            "passed": validation.get("passed") is True,
+                            "errors": validation.get("errors", []),
+                            "provider_request_id": completion.request_id,
+                            "usage": completion.usage,
+                        }
+                    )
+                    if validation.get("passed") is True:
+                        break
+
+                    errors = validation.get("errors")
+                    repairable_errors = [
+                        error for error in errors
+                        if isinstance(error, dict)
+                        and not str(error.get("code", "")).startswith("SOURCE_")
+                    ] if isinstance(errors, list) else []
+                    if not repairable_errors or generation_attempt >= self.MAX_GENERATION_ATTEMPTS:
+                        break
+                    correction = json.dumps(
+                        repairable_errors, ensure_ascii=False, separators=(",", ":")
+                    )[:6000]
+                    messages = [
+                        *messages,
+                        {
+                            "role": "assistant",
+                            "content": completion.content,
+                        },
+                        {
+                            "role": "user",
+                            "content": (
+                                "上一次输出未通过确定性校验。请根据以下校验错误重新生成完整 JSON，"
+                                "不要解释、不要只输出补丁。不得改变来源测试点或需求含义。\n"
+                                f"校验错误：{correction}"
+                            ),
+                        },
+                    ]
             except ProviderExecutionError as exc:
                 if exc.retryable:
                     raise
@@ -304,13 +379,7 @@ class TestCaseTaskExecutor:
                 )
                 continue
 
-            try:
-                raw_output = json.loads(completion.content)
-            except (json.JSONDecodeError, TypeError):
-                raw_output = {"_invalid_json": True}
-            if not isinstance(raw_output, (dict, list)):
-                raw_output = {"_invalid_response_type": type(raw_output).__name__}
-            # Preserve malformed payloads for deterministic Item-level validation.
+            assert completion is not None
             results.append(
                 {
                     "snapshot_id": snapshot_id,
@@ -319,6 +388,9 @@ class TestCaseTaskExecutor:
                     "usage": completion.usage,
                     "provider_request_id": completion.request_id,
                     "finish_reason": completion.finish_reason,
+                    "generation_attempts": attempt_history,
+                    "generation_attempt_count": len(attempt_history),
+                    "executor_validation": validation,
                 }
             )
 
