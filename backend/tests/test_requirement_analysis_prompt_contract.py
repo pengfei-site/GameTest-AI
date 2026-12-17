@@ -6,7 +6,10 @@ import pytest
 from fastapi import HTTPException
 
 from app.ai_platform.config_service import AIConfigurationService
-from app.requirements.prompt_contract import validate_requirement_analysis_prompt_contract
+from app.requirements.prompt_contract import (
+    is_requirement_analysis_prompt_contract_compatible,
+    validate_requirement_analysis_prompt_contract,
+)
 from app.requirements.prompt_v1 import (
     PROMPT_VARIABLES_SCHEMA_V1,
     USER_PROMPT_TEMPLATE_V1,
@@ -26,15 +29,20 @@ def test_requirement_analysis_prompt_contract_accepts_canonical_assets() -> None
     validate_requirement_analysis_prompt_contract(**_canonical_assets())
 
 
-def test_requirement_analysis_prompt_compatibility_identifies_only_canonical_assets() -> None:
-    from app.requirements.prompt_contract import (
-        is_requirement_analysis_prompt_contract_compatible,
-    )
-
+@pytest.mark.parametrize(
+    "field",
+    ["template_text", "variables_schema", "output_schema"],
+)
+def test_requirement_analysis_prompt_compatibility_rejects_noncanonical_assets(
+    field: str,
+) -> None:
     assets = _canonical_assets()
     assert is_requirement_analysis_prompt_contract_compatible(**assets) is True
 
-    assets["template_text"] = "Analyze {{ requirement }}"
+    if field == "template_text":
+        assets[field] = "Analyze {{ requirement }}"
+    else:
+        assets[field] = {"type": "object"}
     assert is_requirement_analysis_prompt_contract_compatible(**assets) is False
 
 
