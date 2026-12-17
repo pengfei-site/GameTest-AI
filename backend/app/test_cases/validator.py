@@ -109,7 +109,7 @@ class TestCaseContentValidator:
             errors.append(
                 self._issue(
                     "CASE_NOT_OBJECT",
-                    f"test_cases[{index}] must be an object",
+                    f"candidates[{index}] must be an object",
                     index=index,
                 )
             )
@@ -120,7 +120,7 @@ class TestCaseContentValidator:
             errors.append(
                 self._issue(
                     "CASE_UNKNOWN_FIELDS",
-                    f"test_cases[{index}] contains unsupported fields",
+                    f"candidates[{index}] contains unsupported fields",
                     index=index,
                     fields=unknown,
                 )
@@ -131,7 +131,7 @@ class TestCaseContentValidator:
             errors.append(
                 self._issue(
                     "CASE_TITLE_INVALID",
-                    f"test_cases[{index}].title must contain 1 to 200 characters",
+                    f"candidates[{index}].title must contain 1 to 200 characters",
                     index=index,
                 )
             )
@@ -140,7 +140,7 @@ class TestCaseContentValidator:
             errors.append(
                 self._issue(
                     "CASE_OBJECTIVE_INVALID",
-                    f"test_cases[{index}].objective must contain 1 to 2000 characters",
+                    f"candidates[{index}].objective must contain 1 to 2000 characters",
                     index=index,
                 )
             )
@@ -151,7 +151,7 @@ class TestCaseContentValidator:
             errors.append(
                 self._issue(
                     "CASE_PRECONDITIONS_INVALID",
-                    f"test_cases[{index}].preconditions must be an array",
+                    f"candidates[{index}].preconditions must be an array",
                     index=index,
                 )
             )
@@ -161,7 +161,7 @@ class TestCaseContentValidator:
                     errors.append(
                         self._issue(
                             "CASE_PRECONDITION_INVALID",
-                            f"test_cases[{index}].preconditions[{item_index}] is invalid",
+                            f"candidates[{index}].preconditions[{item_index}] is invalid",
                             index=index,
                             item_index=item_index,
                         )
@@ -175,7 +175,7 @@ class TestCaseContentValidator:
             errors.append(
                 self._issue(
                     "CASE_STEPS_REQUIRED",
-                    f"test_cases[{index}].steps must contain at least one step",
+                    f"candidates[{index}].steps must contain at least one step",
                     index=index,
                 )
             )
@@ -185,7 +185,7 @@ class TestCaseContentValidator:
                     errors.append(
                         self._issue(
                             "CASE_STEP_INVALID",
-                            f"test_cases[{index}].steps[{step_index - 1}] must be an object",
+                            f"candidates[{index}].steps[{step_index - 1}] must be an object",
                             index=index,
                             step_index=step_index,
                         )
@@ -199,7 +199,7 @@ class TestCaseContentValidator:
                         self._issue(
                             "CASE_STEP_UNKNOWN_FIELDS",
                             (
-                                f"test_cases[{index}].steps[{step_index - 1}] "
+                                f"candidates[{index}].steps[{step_index - 1}] "
                                 "contains unsupported fields"
                             ),
                             index=index,
@@ -218,7 +218,7 @@ class TestCaseContentValidator:
                     errors.append(
                         self._issue(
                             "CASE_STEP_SEQUENCE_INVALID",
-                            f"test_cases[{index}] step_no values must be continuous from 1",
+                            f"candidates[{index}] step_no values must be continuous from 1",
                             index=index,
                             step_index=step_index,
                             actual_step_no=step_no,
@@ -228,7 +228,7 @@ class TestCaseContentValidator:
                     errors.append(
                         self._issue(
                             "CASE_STEP_ACTION_INVALID",
-                            f"test_cases[{index}].steps[{step_index - 1}].action is invalid",
+                            f"candidates[{index}].steps[{step_index - 1}].action is invalid",
                             index=index,
                             step_index=step_index,
                         )
@@ -238,7 +238,7 @@ class TestCaseContentValidator:
                         self._issue(
                             "CASE_STEP_EXPECTED_RESULT_INVALID",
                             (
-                                f"test_cases[{index}].steps[{step_index - 1}]"
+                                f"candidates[{index}].steps[{step_index - 1}]"
                                 ".expected_result is invalid"
                             ),
                             index=index,
@@ -268,7 +268,7 @@ class TestCaseContentValidator:
             errors.append(
                 self._issue(
                     "CASE_POSTCONDITIONS_INVALID",
-                    f"test_cases[{index}].postconditions must be an array",
+                    f"candidates[{index}].postconditions must be an array",
                     index=index,
                 )
             )
@@ -278,7 +278,7 @@ class TestCaseContentValidator:
                     errors.append(
                         self._issue(
                             "CASE_POSTCONDITION_INVALID",
-                            f"test_cases[{index}].postconditions[{item_index}] is invalid",
+                            f"candidates[{index}].postconditions[{item_index}] is invalid",
                             index=index,
                             item_index=item_index,
                         )
@@ -291,7 +291,7 @@ class TestCaseContentValidator:
             errors.append(
                 self._issue(
                     "CASE_PRIORITY_INVALID",
-                    f"test_cases[{index}].priority must be one of P0, P1, P2, P3",
+                    f"candidates[{index}].priority must be one of P0, P1, P2, P3",
                     index=index,
                 )
             )
@@ -301,7 +301,7 @@ class TestCaseContentValidator:
             errors.append(
                 self._issue(
                     "CASE_TEST_DATA_INVALID",
-                    f"test_cases[{index}].test_data must be an object",
+                    f"candidates[{index}].test_data must be an object",
                     index=index,
                 )
             )
@@ -312,7 +312,7 @@ class TestCaseContentValidator:
             errors.append(
                 self._issue(
                     "CASE_TEST_DATA_NOT_JSON",
-                    f"test_cases[{index}].test_data must contain JSON-compatible values",
+                    f"candidates[{index}].test_data must contain JSON-compatible values",
                     index=index,
                 )
             )
@@ -365,7 +365,7 @@ class TestCaseContentValidator:
             errors.append(self._issue("OUTPUT_NOT_OBJECT", "model output must be a JSON object"))
             raw_cases: object = None
         else:
-            unknown_output_fields = sorted(set(raw_output) - {"test_cases"})
+            unknown_output_fields = sorted(set(raw_output) - {"candidates"})
             if unknown_output_fields:
                 errors.append(
                     self._issue(
@@ -374,13 +374,13 @@ class TestCaseContentValidator:
                         fields=unknown_output_fields,
                     )
                 )
-            raw_cases = raw_output.get("test_cases")
+            raw_cases = raw_output.get("candidates")
 
         if not isinstance(raw_cases, list):
             errors.append(
                 self._issue(
                     "TEST_CASES_INVALID",
-                    "model output test_cases must be an array",
+                    "model output candidates must be an array",
                 )
             )
             raw_cases = []
@@ -406,7 +406,7 @@ class TestCaseContentValidator:
                 errors.append(
                     self._issue(
                         "CASE_NOT_JSON_SERIALIZABLE",
-                        f"test_cases[{index}] cannot be represented as JSON",
+                        f"candidates[{index}] cannot be represented as JSON",
                         index=index,
                     )
                 )
@@ -415,7 +415,7 @@ class TestCaseContentValidator:
                 errors.append(
                     self._issue(
                         "DUPLICATE_CASE",
-                        f"test_cases[{index}] duplicates another case in this Item",
+                        f"candidates[{index}] duplicates another case in this Item",
                         index=index,
                     )
                 )
