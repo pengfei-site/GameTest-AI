@@ -265,7 +265,7 @@ class TestCaseTaskExecutor:
                         "content": (
                             "You are a senior game test analyst. Generate candidate test cases "
                             "only for the single supplied immutable TestPoint snapshot. Return one "
-                            "JSON object with exactly a test_cases array; the array may be empty "
+                            "JSON object with exactly a candidates array; the array may be empty "
                             "when no legitimate test case can be derived. Each candidate must "
                             "contain title, objective, priority, preconditions, steps, and "
                             "postconditions; each step must contain step_no, action, and its own "
