@@ -152,8 +152,6 @@ class RequirementAnalysisResultWriter:
         if outcome == "succeeded":
             if result is None:
                 raise RuntimeError("Successful requirement analysis has no result payload")
-            from app.requirements.schemas import RequirementAnalysisCompletionPayload
-
             try:
                 validated_payload = RequirementAnalysisCompletionPayload.model_validate(
                     {
