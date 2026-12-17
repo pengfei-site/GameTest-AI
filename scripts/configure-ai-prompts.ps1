@@ -10,7 +10,7 @@ if (-not (Test-Path -LiteralPath $configPath)) {
     throw "Prompt pack not found: $configPath"
 }
 
-$config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+$config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $api = $ApiBaseUrl.TrimEnd("/") + "/api/v1"
 
 Write-Host "GameTest AI G5/G6/G7 prompt configuration"
