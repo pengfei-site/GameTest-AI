@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
@@ -11,7 +13,7 @@ class BusinessRulePayload(StrictPayload):
     rule_id: str = Field(min_length=1, max_length=100)
     rule_text: str = Field(min_length=1, max_length=4000)
     source_text: str = Field(min_length=1, max_length=4000)
-    status: str
+    status: Literal["confirmed", "needs_confirmation"]
 
     @field_validator("rule_id", "rule_text", "source_text", "status")
     @classmethod
