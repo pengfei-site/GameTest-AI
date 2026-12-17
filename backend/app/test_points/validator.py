@@ -9,7 +9,7 @@ class TestPointContentValidator:
     """Pure-Python structural and requirement-traceability validator for G6."""
 
     NAME = "test_point_content"
-    VERSION = "1.0.0"
+    VERSION = "1.1.0"
 
     CATEGORIES = frozenset({"positive", "negative", "boundary", "exception", "state", "data"})
     PRIORITIES = frozenset({"P0", "P1", "P2", "P3"})
@@ -45,6 +45,16 @@ class TestPointContentValidator:
             errors.append(self._issue("CONTENT_NOT_OBJECT", "content must be an object"))
             return self._report(0, errors, warnings, parameterized_candidates)
 
+        unknown_collection_fields = sorted(set(content) - {"module", "points"})
+        if unknown_collection_fields:
+            errors.append(
+                self._issue(
+                    "COLLECTION_UNKNOWN_FIELDS",
+                    "TestPointCollection contains unsupported fields",
+                    fields=unknown_collection_fields,
+                )
+            )
+
         module = content.get("module")
         if not self._non_empty_string(module):
             errors.append(self._issue("MODULE_REQUIRED", "module must be a non-empty string"))
@@ -72,6 +82,17 @@ class TestPointContentValidator:
                 continue
 
             point_valid = True
+            unknown_point_fields = sorted(set(raw_point) - set(self.REQUIRED_POINT_FIELDS))
+            if unknown_point_fields:
+                errors.append(
+                    self._issue(
+                        "POINT_UNKNOWN_FIELDS",
+                        f"points[{index}] contains unsupported fields",
+                        index=index,
+                        fields=unknown_point_fields,
+                    )
+                )
+                point_valid = False
             values: dict[str, str] = {}
             for field in self.REQUIRED_POINT_FIELDS:
                 value = raw_point.get(field)
