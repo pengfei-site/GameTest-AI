@@ -327,6 +327,37 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 output_schema={"type": "object"},
                 change_summary="Refine instructions",
             )
+
+            # The same code may be reused by a different prompt business type.
+            shared_code_template, shared_code_version = await service.create_prompt(
+                organization_id=organization_id,
+                actor_user_id=user_id,
+                code=f"shared-{suffix}",
+                name="Test Point Generation",
+                description="Same code, different business type",
+                business_type="test_point_generation",
+                template_text="Generate test points",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                change_summary="Initial test-point prompt",
+            )
+            assert shared_code_template.code == f"shared-{suffix}"
+            assert shared_code_version.version_no == 1
+
+            with pytest.raises(HTTPException) as duplicate_same_type:
+                await service.create_prompt(
+                    organization_id=organization_id,
+                    actor_user_id=user_id,
+                    code=f"shared-{suffix}",
+                    name="Duplicate Test Point Generation",
+                    description=None,
+                    business_type="test_point_generation",
+                    template_text="Must not be created",
+                    variables_schema={"type": "object"},
+                    output_schema={"type": "object"},
+                    change_summary="Duplicate",
+                )
+            assert duplicate_same_type.value.status_code == 409
             assert first_version.version_no == 1
             assert second_version.version_no == 2
             versions = await service.list_prompt_versions(organization_id, template.id)
