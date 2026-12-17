@@ -69,7 +69,7 @@ API 与 Worker 使用 `gametest_e2e` Runtime 身份、E2E 专属文件目录 `ba
 python scripts/local_provider_e2e.py
 ```
 
-脚本使用宿主机 Backend 虚拟环境初始化本地验收用户，再通过唯一 API 完成登录、组织/项目创建、Provider / Model / Prompt 配置、需求文档版本创建和 Analysis Task 提交。脚本提交一个 Analysis Task；需求分析执行器在响应无法解析或不符合严格 Schema 时会反馈错误并重生成，最多产生 3 次 Provider completion 请求。该上限包括首次生成和最多 2 次修正生成；不应把一个 Task 误认为一次模型调用。
+脚本使用宿主机 Backend 虚拟环境初始化本地验收用户，再通过唯一 API 完成登录、组织/项目创建、Provider / Model / Prompt 配置、需求文档版本创建和 Analysis Task 提交。脚本提交一个 Analysis Task；需求分析执行器在响应无法解析或不符合严格 Schema 时会反馈错误并重生成，最多产生 3 次 Provider completion 请求。该上限包括首次生成和最多 2 次修正生成；不应把一个 Task 误认为一次模型调用。E2E 模型配置的 `max_tokens` 为 4096，避免较长结构化分析在 1800 tokens 处被截断。
 
 自动验收：
 
