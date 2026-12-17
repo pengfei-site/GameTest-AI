@@ -455,17 +455,42 @@ class AITaskWorker:
                     )
                     or 0
                 )
+                generation_diagnostics: dict[str, object] | None = None
+                if isinstance(result, dict):
+                    if isinstance(result.get("generation_attempts"), list):
+                        generation_diagnostics = {
+                            "generation_attempt_count": result.get("generation_attempt_count", 1),
+                            "generation_attempts": result["generation_attempts"],
+                        }
+                    elif isinstance(result.get("snapshot_results"), list):
+                        generation_diagnostics = {
+                            "items": [
+                                {
+                                    "snapshot_id": entry.get("snapshot_id"),
+                                    "generation_attempt_count": entry.get(
+                                        "generation_attempt_count", 1
+                                    ),
+                                    "generation_attempts": entry.get("generation_attempts", []),
+                                }
+                                for entry in result["snapshot_results"]
+                                if isinstance(entry, dict)
+                                and isinstance(entry.get("generation_attempts"), list)
+                            ]
+                        }
+                event_payload: dict[str, object] = {
+                    "attempt_no": attempt.attempt_no,
+                    "to_status": task.status,
+                    "error_code": task.error_code,
+                    "result_write_failed": result_write_failed,
+                }
+                if generation_diagnostics is not None:
+                    event_payload["generation_diagnostics"] = generation_diagnostics
                 session.add(
                     AITaskEvent(
                         task_id=task.id,
                         sequence_no=last_sequence + 1,
                         event_type=event_type,
-                        payload={
-                            "attempt_no": attempt.attempt_no,
-                            "to_status": task.status,
-                            "error_code": task.error_code,
-                            "result_write_failed": result_write_failed,
-                        },
+                        payload=event_payload,
                     )
                 )
                 return task.status
