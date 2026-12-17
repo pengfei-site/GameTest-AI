@@ -215,10 +215,12 @@ async def test_openai_compatible_adapter_maps_network_errors_to_retryable_failur
 
     assert exc_info.value.code == "PROVIDER_UNAVAILABLE"
     assert exc_info.value.retryable is True
-    assert exc_info.value.diagnostics == {
-        "diagnostic_stage": "provider_http_response_headers_network_error",
-        "exception_type": "ConnectError",
-    }
+    assert exc_info.value.diagnostics["diagnostic_stage"] == (
+        "provider_http_response_headers_network_error"
+    )
+    assert exc_info.value.diagnostics["exception_type"] == "ConnectError"
+    assert exc_info.value.diagnostics["response_headers_received"] is False
+    assert exc_info.value.diagnostics["response_body_bytes_received"] == 0
     assert "network details" not in str(exc_info.value)
 
 
