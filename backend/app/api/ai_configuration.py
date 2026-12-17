@@ -37,6 +37,15 @@ def _validate_base_url(value: str | None) -> str | None:
     return value.rstrip("/")
 
 
+def _validate_provider_credentials(value: dict[str, object] | None) -> dict[str, object] | None:
+    if value is None:
+        return None
+    api_key = value.get("api_key")
+    if not isinstance(api_key, str) or not api_key.strip():
+        raise ValueError("credentials.api_key must be a non-empty string")
+    return value
+
+
 class ProviderCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     provider_catalog_id: UUID
@@ -48,6 +57,11 @@ class ProviderCreateRequest(BaseModel):
     @classmethod
     def validate_base_url(cls, value: str | None) -> str | None:
         return _validate_base_url(value)
+
+    @field_validator("credentials")
+    @classmethod
+    def validate_credentials(cls, value: dict[str, object]) -> dict[str, object]:
+        return _validate_provider_credentials(value)  # type: ignore[return-value]
 
 
 class ProviderUpdateRequest(BaseModel):
@@ -61,6 +75,13 @@ class ProviderUpdateRequest(BaseModel):
     @classmethod
     def validate_base_url(cls, value: str | None) -> str | None:
         return _validate_base_url(value)
+
+    @field_validator("credentials")
+    @classmethod
+    def validate_credentials(
+        cls, value: dict[str, object] | None
+    ) -> dict[str, object] | None:
+        return _validate_provider_credentials(value)
 
 
 class ProviderCredentialRevokeRequest(BaseModel):
