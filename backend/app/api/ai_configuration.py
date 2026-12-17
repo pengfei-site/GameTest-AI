@@ -76,9 +76,7 @@ class ProviderUpdateRequest(BaseModel):
 
     @field_validator("credentials")
     @classmethod
-    def validate_credentials(
-        cls, value: dict[str, object] | None
-    ) -> dict[str, object] | None:
+    def validate_credentials(cls, value: dict[str, object] | None) -> dict[str, object] | None:
         if value is None:
             return None
         return _validate_provider_credentials(value)
