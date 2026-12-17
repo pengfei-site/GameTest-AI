@@ -225,3 +225,48 @@ async def test_execute_rejects_wrong_business_type(
 
     assert exc_info.value.code == "AI_EXECUTION_SNAPSHOT_INVALID"
     assert exc_info.value.retryable is False
+
+
+@pytest.mark.asyncio
+async def test_execute_repairs_invalid_collection_and_stops_after_success(
+    monkeypatch: pytest.MonkeyPatch,
+    snapshot: dict[str, object],
+) -> None:
+    """测试点校验失败时应定向反馈错误，修复通过后不再额外请求模型。"""
+    from app.test_points import execution
+
+    class _SequenceCompletionService:
+        calls: list[list[dict[str, object]]] = []
+        responses: list[ProviderCompletion] = []
+
+        def __init__(self, *_args: object) -> None:
+            pass
+
+        async def complete_snapshot(
+            self,
+            *,
+            organization_id: object,
+            execution_snapshot: dict[str, object],
+            messages: list[dict[str, object]],
+        ) -> ProviderCompletion:
+            self.calls.append(messages)
+            return self.responses.pop(0)
+
+    _SequenceCompletionService.calls = []
+    _SequenceCompletionService.responses = [
+        _completion({"module": "Daily reward", "points": []}),
+        _completion(_collection()),
+    ]
+    monkeypatch.setattr(execution, "AIModelExecutionService", _SequenceCompletionService)
+    executor = TestPointTaskExecutor(
+        cast(async_sessionmaker[AsyncSession], _SessionFactory()),
+        cast(SecretStore, object()),
+    )
+
+    result = await executor.execute(organization_id=uuid4(), execution_snapshot=snapshot)
+
+    assert result["validation"]["passed"] is True
+    assert result["generation_attempt_count"] == 2
+    assert len(result["generation_attempts"]) == 2
+    assert len(_SequenceCompletionService.calls) == 2
+    assert "校验错误" in str(_SequenceCompletionService.calls[1][-1]["content"])
