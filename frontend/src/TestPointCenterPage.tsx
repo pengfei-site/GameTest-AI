@@ -133,10 +133,7 @@ export function TestPointCenterPage() {
     visiblePoints.find((item) => item.id === pointChoice) ?? visiblePoints[0];
 
   useEffect(() => {
-    if (
-      pointChoice &&
-      !visiblePoints.some((item) => item.id === pointChoice)
-    ) {
+    if (pointChoice && !visiblePoints.some((item) => item.id === pointChoice)) {
       setPointChoice(visiblePoints[0]?.id ?? "");
     }
   }, [pointChoice, visiblePoints]);
@@ -339,11 +336,16 @@ export function TestPointCenterPage() {
 
           {batchId ? (
             <>
-              <section className="project-panel source-context-panel" aria-label="批次与来源诊断">
+              <section
+                className="project-panel source-context-panel"
+                aria-label="批次与来源诊断"
+              >
                 <div className="detail-header">
                   <div>
                     <h2>批次来源与上下文</h2>
-                    <p>以下信息来自生成批次冻结的输入快照，不会随当前需求文档变化。</p>
+                    <p>
+                      以下信息来自生成批次冻结的输入快照，不会随当前需求文档变化。
+                    </p>
                   </div>
                   {sourceQuery.isError ? (
                     <button
@@ -366,27 +368,60 @@ export function TestPointCenterPage() {
                 {sourceContext ? (
                   <>
                     <div className="test-point-content-grid">
-                      <div><small>需求分析 ID</small><p>{sourceContext.analysis_id}</p></div>
-                      <div><small>需求文档 / 版本</small><p>{sourceContext.document_id} / {sourceContext.document_version_id}</p></div>
-                      <div><small>澄清修订号</small><p>Revision {sourceContext.clarification_revision}</p></div>
-                      <div><small>上下文结构版本</small><p>{sourceContext.context_schema_version}</p></div>
-                      <div><small>需求版本 SHA-256</small><p>{sourceContext.document_version_sha256 ?? "未记录"}</p></div>
-                      <div><small>冻结上下文 SHA-256</small><p>{sourceContext.context_sha256}</p></div>
+                      <div>
+                        <small>需求分析 ID</small>
+                        <p>{sourceContext.analysis_id}</p>
+                      </div>
+                      <div>
+                        <small>需求文档 / 版本</small>
+                        <p>
+                          {sourceContext.document_id} /{" "}
+                          {sourceContext.document_version_id}
+                        </p>
+                      </div>
+                      <div>
+                        <small>澄清修订号</small>
+                        <p>Revision {sourceContext.clarification_revision}</p>
+                      </div>
+                      <div>
+                        <small>上下文结构版本</small>
+                        <p>{sourceContext.context_schema_version}</p>
+                      </div>
+                      <div>
+                        <small>需求版本 SHA-256</small>
+                        <p>
+                          {sourceContext.document_version_sha256 ?? "未记录"}
+                        </p>
+                      </div>
+                      <div>
+                        <small>冻结上下文 SHA-256</small>
+                        <p>{sourceContext.context_sha256}</p>
+                      </div>
                     </div>
                     <details>
-                      <summary>已确认需求问题（{sourceContext.resolved_questions.length}）</summary>
+                      <summary>
+                        已确认需求问题（
+                        {sourceContext.resolved_questions.length}）
+                      </summary>
                       {sourceContext.resolved_questions.length ? (
                         <ul>
                           {sourceContext.resolved_questions.map((question) => (
                             <li key={question.question_id}>
-                              <strong>{question.question_key ?? question.question_id}</strong>
+                              <strong>
+                                {question.question_key ?? question.question_id}
+                              </strong>
                               <p>{question.question_text}</p>
                               <p>确认结论：{question.resolution_text}</p>
-                              <small>修订号 {question.resolution_revision} · 事件 {question.resolution_event_id}</small>
+                              <small>
+                                修订号 {question.resolution_revision} · 事件{" "}
+                                {question.resolution_event_id}
+                              </small>
                             </li>
                           ))}
                         </ul>
-                      ) : <p>该批次没有关联已确认问题。</p>}
+                      ) : (
+                        <p>该批次没有关联已确认问题。</p>
+                      )}
                     </details>
                   </>
                 ) : null}
@@ -526,7 +561,9 @@ export function TestPointCenterPage() {
                         <select
                           aria-label="按测试类别筛选"
                           value={categoryFilter}
-                          onChange={(event) => setCategoryFilter(event.target.value)}
+                          onChange={(event) =>
+                            setCategoryFilter(event.target.value)
+                          }
                         >
                           <option value="">全部类别</option>
                           <option value="positive">正向</option>
@@ -542,7 +579,9 @@ export function TestPointCenterPage() {
                         <select
                           aria-label="按优先级筛选"
                           value={priorityFilter}
-                          onChange={(event) => setPriorityFilter(event.target.value)}
+                          onChange={(event) =>
+                            setPriorityFilter(event.target.value)
+                          }
                         >
                           <option value="">全部优先级</option>
                           <option value="P0">P0</option>
@@ -597,275 +636,286 @@ export function TestPointCenterPage() {
 
                   {point ? (
                     <div className="test-point-detail-column">
-                    <section className="project-panel test-point-detail">
-                      <div className="detail-header">
-                        <div>
-                          <small>
-                            {point.point_key} / {point.content.point_id}
-                          </small>
-                          <h2>{point.content.title}</h2>
-                          <p>
-                            当前版本 v{point.current_version_no} ·{" "}
-                            {point.content.category} · {point.content.priority}
-                          </p>
-                        </div>
-                        <div className="form-actions">
-                          <button
-                            className="secondary-button"
-                            onClick={() => {
-                              setSelectedVersionNo(null);
-                              setDraft({ ...point.content });
-                              setShowEditor((value) => !value);
-                            }}
-                          >
-                            {showEditor ? "取消编辑" : "编辑测试点"}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="test-point-content-grid">
-                        <div>
-                          <small>测试目标</small>
-                          <p>{point.content.test_objective}</p>
-                        </div>
-                        <div>
-                          <small>覆盖描述</small>
-                          <p>{point.content.coverage_description}</p>
-                        </div>
-                        <div>
-                          <small>需求规则 ID</small>
-                          <p>{point.content.requirement_id}</p>
-                        </div>
-                        <div>
-                          <small>权威来源规则</small>
-                          <p>
-                            {sourceRule?.rule_text ?? point.content.source_rule}
-                          </p>
-                        </div>
-                      </div>
-                      {!sourceQuery.isPending &&
-                      sourceQuery.isSuccess &&
-                      !sourceRule ? (
-                        <p className="form-error" role="status">
-                          冻结来源中未找到需求规则 {point.content.requirement_id}。当前内容保留原始来源文本；保存仍以服务端校验结果为准。
-                        </p>
-                      ) : null}
-                      {sourceRule &&
-                      sourceRule.rule_text !== point.content.source_rule ? (
-                        <p className="form-error">
-                          当前内容与批次冻结来源规则不一致。服务端会阻止保存，请检查来源链路。
-                        </p>
-                      ) : null}
-
-                      {showEditor && draft ? (
-                        <form
-                          className="test-point-editor"
-                          onSubmit={submitEdit}
-                        >
-                          <h3>编辑测试点 · 保存后生成新版本</h3>
-                          <label>
-                            测试点标题
-                            <input
-                              required
-                              maxLength={300}
-                              value={draft.title}
-                              onChange={(event) =>
-                                setDraft({
-                                  ...draft,
-                                  title: event.target.value,
-                                })
-                              }
-                            />
-                          </label>
-                          <label>
-                            测试目标
-                            <textarea
-                              required
-                              rows={3}
-                              value={draft.test_objective}
-                              onChange={(event) =>
-                                setDraft({
-                                  ...draft,
-                                  test_objective: event.target.value,
-                                })
-                              }
-                            />
-                          </label>
-                          <label>
-                            覆盖描述
-                            <textarea
-                              required
-                              rows={4}
-                              value={draft.coverage_description}
-                              onChange={(event) =>
-                                setDraft({
-                                  ...draft,
-                                  coverage_description: event.target.value,
-                                })
-                              }
-                            />
-                          </label>
-                          <div className="editor-fields">
-                            <label>
-                              测试类别
-                              <select
-                                value={draft.category}
-                                onChange={(event) =>
-                                  setDraft({
-                                    ...draft,
-                                    category: event.target
-                                      .value as TestPointContent["category"],
-                                  })
-                                }
-                              >
-                                <option value="positive">正向</option>
-                                <option value="negative">负向</option>
-                                <option value="boundary">边界</option>
-                                <option value="exception">异常</option>
-                                <option value="state">状态</option>
-                                <option value="data">数据</option>
-                              </select>
-                            </label>
-                            <label>
-                              优先级
-                              <select
-                                value={draft.priority}
-                                onChange={(event) =>
-                                  setDraft({
-                                    ...draft,
-                                    priority: event.target
-                                      .value as TestPointContent["priority"],
-                                  })
-                                }
-                              >
-                                <option value="P0">P0</option>
-                                <option value="P1">P1</option>
-                                <option value="P2">P2</option>
-                                <option value="P3">P3</option>
-                              </select>
-                            </label>
-                          </div>
-                          <div className="readonly-source">
-                            <span>不可编辑标识：{draft.point_id}</span>
-                            <span>批次模块：{draft.module}</span>
-                            <span>需求规则 ID / 原文由冻结来源上下文校验</span>
-                          </div>
-                          <label>
-                            修改说明
-                            <input
-                              maxLength={500}
-                              value={changeSummary}
-                              onChange={(event) =>
-                                setChangeSummary(event.target.value)
-                              }
-                              placeholder="说明本次修改原因（选填）"
-                            />
-                          </label>
-                          {updateMutation.isError ? (
-                            <p className="form-error" role="alert">
-                              {errorMessage(updateMutation.error)}
+                      <section className="project-panel test-point-detail">
+                        <div className="detail-header">
+                          <div>
+                            <small>
+                              {point.point_key} / {point.content.point_id}
+                            </small>
+                            <h2>{point.content.title}</h2>
+                            <p>
+                              当前版本 v{point.current_version_no} ·{" "}
+                              {point.content.category} ·{" "}
+                              {point.content.priority}
                             </p>
-                          ) : null}
+                          </div>
                           <div className="form-actions">
+                            <button
+                              className="secondary-button"
+                              onClick={() => {
+                                setSelectedVersionNo(null);
+                                setDraft({ ...point.content });
+                                setShowEditor((value) => !value);
+                              }}
+                            >
+                              {showEditor ? "取消编辑" : "编辑测试点"}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="test-point-content-grid">
+                          <div>
+                            <small>测试目标</small>
+                            <p>{point.content.test_objective}</p>
+                          </div>
+                          <div>
+                            <small>覆盖描述</small>
+                            <p>{point.content.coverage_description}</p>
+                          </div>
+                          <div>
+                            <small>需求规则 ID</small>
+                            <p>{point.content.requirement_id}</p>
+                          </div>
+                          <div>
+                            <small>权威来源规则</small>
+                            <p>
+                              {sourceRule?.rule_text ??
+                                point.content.source_rule}
+                            </p>
+                          </div>
+                        </div>
+                        {!sourceQuery.isPending &&
+                        sourceQuery.isSuccess &&
+                        !sourceRule ? (
+                          <p className="form-error" role="status">
+                            冻结来源中未找到需求规则{" "}
+                            {point.content.requirement_id}
+                            。当前内容保留原始来源文本；保存仍以服务端校验结果为准。
+                          </p>
+                        ) : null}
+                        {sourceRule &&
+                        sourceRule.rule_text !== point.content.source_rule ? (
+                          <p className="form-error">
+                            当前内容与批次冻结来源规则不一致。服务端会阻止保存，请检查来源链路。
+                          </p>
+                        ) : null}
+
+                        {showEditor && draft ? (
+                          <form
+                            className="test-point-editor"
+                            onSubmit={submitEdit}
+                          >
+                            <h3>编辑测试点 · 保存后生成新版本</h3>
+                            <label>
+                              测试点标题
+                              <input
+                                required
+                                maxLength={300}
+                                value={draft.title}
+                                onChange={(event) =>
+                                  setDraft({
+                                    ...draft,
+                                    title: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            <label>
+                              测试目标
+                              <textarea
+                                required
+                                rows={3}
+                                value={draft.test_objective}
+                                onChange={(event) =>
+                                  setDraft({
+                                    ...draft,
+                                    test_objective: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            <label>
+                              覆盖描述
+                              <textarea
+                                required
+                                rows={4}
+                                value={draft.coverage_description}
+                                onChange={(event) =>
+                                  setDraft({
+                                    ...draft,
+                                    coverage_description: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            <div className="editor-fields">
+                              <label>
+                                测试类别
+                                <select
+                                  value={draft.category}
+                                  onChange={(event) =>
+                                    setDraft({
+                                      ...draft,
+                                      category: event.target
+                                        .value as TestPointContent["category"],
+                                    })
+                                  }
+                                >
+                                  <option value="positive">正向</option>
+                                  <option value="negative">负向</option>
+                                  <option value="boundary">边界</option>
+                                  <option value="exception">异常</option>
+                                  <option value="state">状态</option>
+                                  <option value="data">数据</option>
+                                </select>
+                              </label>
+                              <label>
+                                优先级
+                                <select
+                                  value={draft.priority}
+                                  onChange={(event) =>
+                                    setDraft({
+                                      ...draft,
+                                      priority: event.target
+                                        .value as TestPointContent["priority"],
+                                    })
+                                  }
+                                >
+                                  <option value="P0">P0</option>
+                                  <option value="P1">P1</option>
+                                  <option value="P2">P2</option>
+                                  <option value="P3">P3</option>
+                                </select>
+                              </label>
+                            </div>
+                            <div className="readonly-source">
+                              <span>不可编辑标识：{draft.point_id}</span>
+                              <span>批次模块：{draft.module}</span>
+                              <span>
+                                需求规则 ID / 原文由冻结来源上下文校验
+                              </span>
+                            </div>
+                            <label>
+                              修改说明
+                              <input
+                                maxLength={500}
+                                value={changeSummary}
+                                onChange={(event) =>
+                                  setChangeSummary(event.target.value)
+                                }
+                                placeholder="说明本次修改原因（选填）"
+                              />
+                            </label>
+                            {updateMutation.isError ? (
+                              <p className="form-error" role="alert">
+                                {errorMessage(updateMutation.error)}
+                              </p>
+                            ) : null}
+                            <div className="form-actions">
+                              <button
+                                type="button"
+                                className="secondary-button"
+                                onClick={() => {
+                                  setDraft({ ...point.content });
+                                  setChangeSummary("");
+                                  setShowEditor(false);
+                                }}
+                              >
+                                放弃修改
+                              </button>
+                              <button
+                                type="submit"
+                                className="primary-button"
+                                disabled={updateMutation.isPending}
+                              >
+                                {updateMutation.isPending
+                                  ? "正在校验并保存…"
+                                  : "保存为新版本"}
+                              </button>
+                            </div>
+                            <p className="editor-hint">
+                              保存时服务端会校验完整批次的测试点结构、point_id
+                              唯一性和需求规则原文；校验失败不会创建版本。
+                            </p>
+                          </form>
+                        ) : null}
+                      </section>
+
+                      <section className="project-panel version-panel">
+                        <div className="detail-header">
+                          <div>
+                            <h2>版本历史</h2>
+                            <p>每次成功编辑都会追加不可变版本。</p>
+                          </div>
+                        </div>
+                        {versionsQuery.isPending ? (
+                          <p role="status">正在加载版本历史…</p>
+                        ) : null}
+                        {versionsQuery.isError ? (
+                          <div className="form-error" role="alert">
+                            <p>
+                              版本历史加载失败：
+                              {errorMessage(versionsQuery.error)}
+                            </p>
                             <button
                               type="button"
                               className="secondary-button"
+                              onClick={() => void versionsQuery.refetch()}
+                            >
+                              重试加载版本历史
+                            </button>
+                          </div>
+                        ) : null}
+                        {versionsQuery.isSuccess && versions.length === 0 ? (
+                          <p className="empty-filter-state">
+                            该测试点暂时没有可展示的版本记录。
+                          </p>
+                        ) : null}
+                        <div className="version-list">
+                          {versions.map((version) => (
+                            <button
+                              type="button"
+                              key={version.id}
+                              className={
+                                selectedVersionNo === version.version_no
+                                  ? "version-item selected"
+                                  : "version-item"
+                              }
                               onClick={() => {
-                                setDraft({ ...point.content });
-                                setChangeSummary("");
+                                setSelectedVersionNo(
+                                  version.version_no === selectedVersionNo
+                                    ? null
+                                    : version.version_no,
+                                );
                                 setShowEditor(false);
                               }}
                             >
-                              放弃修改
+                              <strong>
+                                v{version.version_no} ·{" "}
+                                {version.change_source === "generated"
+                                  ? "AI 生成"
+                                  : version.change_source === "user_edit"
+                                    ? "人工编辑"
+                                    : "系统更新"}
+                              </strong>
+                              <small>
+                                {new Date(version.created_at).toLocaleString()}{" "}
+                                · {version.change_summary || "无修改说明"}
+                              </small>
                             </button>
-                            <button
-                              type="submit"
-                              className="primary-button"
-                              disabled={updateMutation.isPending}
-                            >
-                              {updateMutation.isPending
-                                ? "正在校验并保存…"
-                                : "保存为新版本"}
-                            </button>
-                          </div>
-                          <p className="editor-hint">
-                            保存时服务端会校验完整批次的测试点结构、point_id
-                            唯一性和需求规则原文；校验失败不会创建版本。
-                          </p>
-                        </form>
-                      ) : null}
-                    </section>
-
-                    <section className="project-panel version-panel">
-                      <div className="detail-header">
-                        <div>
-                          <h2>版本历史</h2>
-                          <p>每次成功编辑都会追加不可变版本。</p>
+                          ))}
                         </div>
-                      </div>
-                      {versionsQuery.isPending ? (
-                        <p role="status">正在加载版本历史…</p>
-                      ) : null}
-                      {versionsQuery.isError ? (
-                        <div className="form-error" role="alert">
-                          <p>版本历史加载失败：{errorMessage(versionsQuery.error)}</p>
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={() => void versionsQuery.refetch()}
-                          >
-                            重试加载版本历史
-                          </button>
-                        </div>
-                      ) : null}
-                      {versionsQuery.isSuccess && versions.length === 0 ? (
-                        <p className="empty-filter-state">该测试点暂时没有可展示的版本记录。</p>
-                      ) : null}
-                      <div className="version-list">
-                        {versions.map((version) => (
-                          <button
-                            type="button"
-                            key={version.id}
-                            className={
-                              selectedVersionNo === version.version_no
-                                ? "version-item selected"
-                                : "version-item"
-                            }
-                            onClick={() => {
-                              setSelectedVersionNo(
-                                version.version_no === selectedVersionNo
-                                  ? null
-                                  : version.version_no,
-                              );
-                              setShowEditor(false);
-                            }}
-                          >
-                            <strong>
-                              v{version.version_no} ·{" "}
-                              {version.change_source === "generated"
-                                ? "AI 生成"
-                                : version.change_source === "user_edit"
-                                  ? "人工编辑"
-                                  : "系统更新"}
-                            </strong>
+                        {displayedVersion ? (
+                          <div className="version-preview">
+                            <h3>历史版本 v{displayedVersion.version_no}</h3>
+                            <p>{displayedVersion.content.title}</p>
+                            <p>{displayedVersion.content.test_objective}</p>
                             <small>
-                              {new Date(version.created_at).toLocaleString()} ·{" "}
-                              {version.change_summary || "无修改说明"}
+                              SHA-256：{displayedVersion.content_sha256}
                             </small>
-                          </button>
-                        ))}
-                      </div>
-                      {displayedVersion ? (
-                        <div className="version-preview">
-                          <h3>历史版本 v{displayedVersion.version_no}</h3>
-                          <p>{displayedVersion.content.title}</p>
-                          <p>{displayedVersion.content.test_objective}</p>
-                          <small>
-                            SHA-256：{displayedVersion.content_sha256}
-                          </small>
-                        </div>
-                      ) : null}
-                    </section>
+                          </div>
+                        ) : null}
+                      </section>
                     </div>
                   ) : (
                     <section className="project-panel empty-state">
