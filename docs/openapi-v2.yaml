@@ -1466,12 +1466,13 @@ components:
         meta: {$ref: "#/components/schemas/Meta"}
     Question:
       type: object
-      required: [id, analysis_id, question_key, content, current_status]
+      required: [id, analysis_id, question_no, question_key, question_text, source_text, current_status, latest_event]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
         analysis_id: {$ref: "#/components/schemas/UUID"}
-        question_key: {type: string}
-        question_text: {type: string}
+        question_no: {type: integer, minimum: 1}
+        question_key: {type: [string, "null"], maxLength: 100}
+        question_text: {type: string, minLength: 1}
         source_text: {type: [string, "null"]}
         current_status: {type: string, enum: [pending, confirmed]}
         latest_event: {oneOf: [{$ref: "#/components/schemas/ResolutionEvent"}, {type: "null"}]}
@@ -1492,13 +1493,14 @@ components:
         expected_clarification_revision: {type: integer, minimum: 0}
     ResolutionEvent:
       type: object
-      required: [id, question_id, analysis_id, action, revision_no, created_at]
+      required: [id, question_id, analysis_id, action, resolution_text, comment, revision_no, actor_user_id, created_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
         question_id: {$ref: "#/components/schemas/UUID"}
         analysis_id: {$ref: "#/components/schemas/UUID"}
         action: {type: string, enum: [resolved, revised, reopened]}
         resolution_text: {type: [string, "null"]}
+        comment: {type: [string, "null"]}
         revision_no: {type: integer, minimum: 1}
         actor_user_id: {$ref: "#/components/schemas/UUID"}
         created_at: {$ref: "#/components/schemas/Timestamp"}
@@ -1514,13 +1516,20 @@ components:
       properties:
         data: {type: array, items: {$ref: "#/components/schemas/ResolutionEvent"}}
         meta: {$ref: "#/components/schemas/Meta"}
+    ReadinessBlocker:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string, enum: [ANALYSIS_NOT_READY, UNRESOLVED_QUESTIONS]}
+        message: {type: string}
+        question_ids: {type: array, items: {$ref: "#/components/schemas/UUID"}}
     Readiness:
       type: object
       required: [analysis_id, can_generate_test_points, blockers, clarification_revision]
       properties:
         analysis_id: {$ref: "#/components/schemas/UUID"}
         can_generate_test_points: {type: boolean}
-        blockers: {type: array, items: {type: object, additionalProperties: true}}
+        blockers: {type: array, items: {$ref: "#/components/schemas/ReadinessBlocker"}}
         clarification_revision: {type: integer, minimum: 0}
     ReadinessEnvelope:
       type: object

@@ -5,7 +5,7 @@
 - 基线分支：`refactor/v2.0.0-architecture`
 - 工作方式：直接在 `refactor/v2.0.0-architecture` 主线提交，不另建功能分支。
 - 阶段：PR-08 / Slice 04-D
-- 状态：实施启动；当前提交仅建立本切片实施记录，不代表功能已交付或验收通过。
+- 状态：实施进行中；12 月 17 日 CI 恢复门槛已关闭，当前进入前端 DTO / API 契约对齐与需求确认工作区实现。功能尚未交付或验收通过。
 - 范围原则：不改造 Prompt；不启用 AI Review / Reviewer；不重建已经存在的后端澄清事件和测试点生成准入机制。
 
 ## 1. 本轮基线核对结论
@@ -28,7 +28,17 @@
    - 门禁失败不得创建 Batch、AITask、OutboxEvent 或 IdempotencyRecord。
 4. 本切片不重复实现上述后端领域模型、事件 API 或 P0 Gate；仅在前端联调和测试暴露真实缺陷时做最小修复。
 
-### 1.2 当前前端缺口
+### 1.2 OpenAPI 契约核对与修正
+
+只读对照后端序列化结果后，发现 OpenAPI 的 Question / ResolutionEvent 契约有字段偏差，已在本轮同步修正：
+
+1. Question 实际响应包含 `question_no`、可空的 `question_key`、`question_text`、可空的 `source_text`、`current_status` 和 `latest_event`；旧契约错误地要求不存在的 `content` 字段，并漏掉 `question_no`。
+2. ResolutionEvent 实际响应包含 `resolution_text`、`comment`、`actor_user_id` 和 `created_at`；旧契约漏掉 `comment`，且没有将必返的 `actor_user_id` 列为 required。
+3. Readiness blockers 目前只会返回 `ANALYSIS_NOT_READY` 或 `UNRESOLVED_QUESTIONS`，后者可带 `question_ids`；契约现已给出明确结构，不再使用任意对象。
+
+本次仅修正 OpenAPI 描述，不改变后端响应或业务行为。前端 TypeScript DTO 必须以修正后的契约和真实 API 响应为准。
+
+### 1.3 当前前端缺口
 
 1. `frontend/src/RequirementsPage.tsx` 已支持需求文档、版本、文件上传、AI 配置选择、发起需求分析、分析任务状态刷新和分析结果展示。
 2. `frontend/src/requirementApi.ts` 当前只封装文档、版本、AI 配置和分析任务 API；没有问题列表、澄清事件历史、追加确认事件、生成 readiness 和测试点生成 API。
@@ -108,26 +118,26 @@
 
 ## 6. 实施顺序
 
-1. 对照 `docs/openapi-v2.yaml` 与实际 API 响应，冻结本切片使用的 DTO / 请求字段。
+1. [x] 对照后端序列化结果修正 `docs/openapi-v2.yaml`，冻结 Question / ResolutionEvent / Readiness DTO 字段。
 2. 实现前端 API 封装及单元测试。
 3. 实现问题列表、确认编辑、事件历史和冲突处理。
 4. 接入 readiness 展示与测试点生成请求。
 5. 增加前端组件 / API 测试，覆盖 CLAR-01～UX-01。
 6. 执行 Frontend lint、typecheck、test、format、build。
 7. 执行后端澄清 / readiness / 生成 Gate 定向回归；必要时补最小后端修复。
-8. 更新本记录、PR-08 实施记录和总计划状态；提交 PR 并等待 CI，未经真实验收不标记 Slice 04-D 完成。
+8. 更新本记录、PR-08 实施记录和总计划状态；直接提交到主线并等待 CI，未经真实验收不标记 Slice 04-D 完成。
 
 ## 7. 当前进度
 
 - [x] 只读核对后端澄清事件 API 与测试点生成 Gate 已存在。
 - [x] 只读核对前端需求分析页面缺少澄清与 readiness 联动。
 - [x] 在主线建立本实施记录；后续代码与文档均直接提交到 `refactor/v2.0.0-architecture`。
-- [ ] 核对 OpenAPI DTO / API 响应字段。
+- [x] 核对并修正 OpenAPI DTO / API 响应字段。
 - [ ] 实现前端 API 封装与测试。
 - [ ] 实现需求确认工作区。
 - [ ] 接入 readiness 与测试点生成入口。
 - [ ] 前后端定向回归与 CI。
-- [ ] PR 合并及阶段交接。
+- [ ] 主线 CI 验收及阶段交接。
 
 ## 8. 重要业务不变量
 
