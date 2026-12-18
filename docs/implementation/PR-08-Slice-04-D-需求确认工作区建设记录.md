@@ -5,7 +5,7 @@
 - 基线分支：`refactor/v2.0.0-architecture`
 - 工作方式：直接在 `refactor/v2.0.0-architecture` 主线提交，不另建功能分支。
 - 阶段：PR-08 / Slice 04-D
-- 状态：实施进行中；12 月 17 日 CI 恢复门槛已关闭，当前进入前端 DTO / API 契约对齐与需求确认工作区实现。功能尚未交付或验收通过。
+- 状态：首轮功能实现与前端浏览器 Mock API 验收通过；Slice 04-D 仍在实施中，真实后端数据库 / Worker 浏览器联调和边界状态验收尚未关闭。
 - 范围原则：不改造 Prompt；不启用 AI Review / Reviewer；不重建已经存在的后端澄清事件和测试点生成准入机制。
 
 ## 1. 本轮基线核对结论
@@ -41,9 +41,9 @@
 ### 1.3 当前前端缺口
 
 1. `frontend/src/RequirementsPage.tsx` 已支持需求文档、版本、文件上传、AI 配置选择、发起需求分析、分析任务状态刷新和分析结果展示。
-2. `frontend/src/requirementApi.ts` 当前只封装文档、版本、AI 配置和分析任务 API；没有问题列表、澄清事件历史、追加确认事件、生成 readiness 和测试点生成 API。
-3. 当前需求页面未提供待确认问题工作区，用户无法在 UI 中逐项查看问题、填写确认结论、查看历史或重新打开问题。
-4. 前端尚未把确认 revision 与测试点生成 readiness 串联；测试点中心尚未开放。
+2. `frontend/src/requirementApi.ts` 已增加 Questions、Resolution Events、Readiness 和 TestPoint Generation Batch 请求封装。
+3. `RequirementClarificationWorkspace` 已接入已完成的分析详情，提供问题列表、来源原文、确认 / 修订 / 重新打开、事件历史和 409 刷新。
+4. 已接入服务端 readiness、最新 clarification revision 和测试点生成幂等请求；测试点中心和任务中心仍属于后续 Slice。
 
 ## 2. 本切片目标
 
@@ -59,11 +59,11 @@
 
 在 `frontend/src/requirementApi.ts` 增加与现有 OpenAPI / 后端路由一致的类型和请求函数：
 
-- 查询 Analysis 的 Questions；
-- 查询单个 Question 的 Resolution Events；
-- 追加 Resolution Event；
-- 查询 Analysis 的 TestPoint Generation Readiness；
-- 在 readiness 允许时创建 TestPoint Generation Batch。
+- [x] 查询 Analysis 的 Questions；
+- [x] 查询单个 Question 的 Resolution Events；
+- [x] 追加 Resolution Event；
+- [x] 查询 Analysis 的 TestPoint Generation Readiness；
+- [x] 在 readiness 允许时创建 TestPoint Generation Batch。
 
 不得在前端自行推断“已确认”；必须以服务端返回的最新事件和 readiness 为准。
 
@@ -71,23 +71,23 @@
 
 在 `RequirementsPage` 的已完成分析详情区域中增加：
 
-- 分析结果与待确认问题分区；
-- 问题文本、来源文本、当前确认状态、最新确认说明；
-- 逐项填写确认说明并提交；
-- 支持按现有 API 契约执行 `resolved`、`revised`、`reopened`；
-- 展示历史事件和 revision；
-- 提交成功后重新读取 Questions、Events、Analysis 与 Readiness；
-- 处理 409 revision conflict：提示数据已变化并刷新服务端状态，不静默覆盖。
+- [x] 分析结果与待确认问题分区；
+- [x] 问题文本、来源文本、当前确认状态、最新确认说明；
+- [x] 逐项填写确认说明并提交；
+- [x] 支持按现有 API 契约执行 `resolved`、`revised`、`reopened`；
+- [x] 展示历史事件和 revision；
+- [x] 提交成功后重新读取 Questions、Events、Analysis 与 Readiness；
+- [x] 处理 409 revision conflict：提示数据已变化并刷新服务端状态，不静默覆盖。
 
 确认记录必须由后端持久化。刷新页面、切换项目或重新进入分析时，页面必须重新读取服务端状态。
 
 ### 3.3 测试点生成准入联动
 
-- 页面展示服务端 readiness 的状态和阻断原因；
-- 存在未确认问题时禁用生成入口，并列出阻断问题；
-- 没有待确认问题或所有问题均满足服务端确认规则时，允许发起生成；
-- 发起生成时传入最新 `expected_clarification_revision`；
-- 即使前端状态过期，仍由后端 P0 Gate 做最终裁决；
+- [x] 页面展示服务端 readiness 的状态和阻断原因；
+- [x] 存在未确认问题时禁用生成入口，并列出阻断问题；
+- [x] readiness 允许时开放生成入口；
+- [x] 发起生成时传入 readiness 返回的最新 `expected_clarification_revision` 和幂等键；
+- [x] 即使前端状态过期，仍由后端 P0 Gate 做最终裁决；
 - 不创建或引入 AI Reviewer、人工审核状态或审核记录。
 
 ## 4. 验收矩阵
@@ -123,9 +123,9 @@
 3. 实现问题列表、确认编辑、事件历史和冲突处理。
 4. 接入 readiness 展示与测试点生成请求。
 5. 增加前端组件 / API 测试，覆盖 CLAR-01～UX-01。
-6. 执行 Frontend lint、typecheck、test、format、build。
-7. 执行后端澄清 / readiness / 生成 Gate 定向回归；必要时补最小后端修复。
-8. 更新本记录、PR-08 实施记录和总计划状态；直接提交到主线并等待 CI，未经真实验收不标记 Slice 04-D 完成。
+6. [x] 执行 Frontend lint、typecheck、test、format、build 和 Chromium 浏览器 Mock API 验收。
+7. [x] 执行后端澄清 / readiness / 生成 Gate 现有回归；Backend CI 通过。真实数据库后端浏览器联调仍待 Staging 环境。
+8. [x] 更新本记录、PR-08 实施记录和总计划状态；直接提交到主线并等待 CI。Slice 04-D 仍未整体关闭，须完成第 9 节剩余验收。
 
 ## 7. 当前进度
 
@@ -133,11 +133,37 @@
 - [x] 只读核对前端需求分析页面缺少澄清与 readiness 联动。
 - [x] 在主线建立本实施记录；后续代码与文档均直接提交到 `refactor/v2.0.0-architecture`。
 - [x] 核对并修正 OpenAPI DTO / API 响应字段。
-- [ ] 实现前端 API 封装与测试。
-- [ ] 实现需求确认工作区。
-- [ ] 接入 readiness 与测试点生成入口。
-- [ ] 前后端定向回归与 CI。
-- [ ] 主线 CI 验收及阶段交接。
+- [x] 实现前端 API 封装与组件测试（4 项新增；Frontend 总计 31 项通过）。
+- [x] 实现需求确认工作区并接入需求分析详情。
+- [x] 接入 readiness 与测试点生成入口。
+- [x] 前端 lint / typecheck / test / format / build / Chromium Mock API 浏览器 smoke。
+- [x] 主线 Backend CI、PostgreSQL Role Isolation Drill、Frontend CI、Staging Compose Validation、Shell Script Line Endings 均通过。
+- [ ] 真实后端数据库 / Worker 的浏览器联调。
+- [ ] 无问题、分析未完成、401 / 403 / 404 / 422、加载失败等边界状态补充测试。
+- [ ] 04-D 全量验收及阶段交接。
+
+## 9. 当前验收证据与未关闭范围
+
+### 9.1 已通过的实现与 CI
+
+- 前端代码：`requirementApi.ts`、`RequirementClarificationWorkspace.tsx`、`RequirementsPage.tsx` 和配套 CSS 已提交主线。
+- 组件测试：新增 4 项，覆盖待确认阻断、确认后生成、409 revision 冲突刷新、重新打开后重新阻断。
+- Frontend CI：[50246026360](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246026360) Success：6 个测试文件 / 31 tests passed；lint、typecheck、format、build、Vite smoke 均通过。
+- Chromium 浏览器 smoke（同一 Frontend CI）：模拟 409 并发冲突，验证页面刷新最新 revision、二次修订、生成请求携带最新 revision 与 Idempotency-Key、刷新后历史事件恢复。
+- Backend CI：[50244163284](https://github.com/pengfei-site/GameTest-AI/actions/runs/50244163284) Success：200 passed、2 skipped；DB-14 migration matrix、Docker Worker Recovery 和 G7 指定任务崩溃 / 恢复均通过。
+- PostgreSQL 16.16 Role Isolation Drill：[50242928266](https://github.com/pengfei-site/GameTest-AI/actions/runs/50242928266) Success。
+- Staging Compose Validation：[50246027488](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246027488) Success；Shell Script Line Endings：[50246026355](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246026355) Success。
+
+### 9.2 验收边界
+
+Chromium smoke 使用 Playwright route mock 模拟后端响应，不代表真实数据库写入或真实 Worker 生成已通过浏览器端到端验收。Staging Compose Validation 只验证 Compose 配置，不代表 VPS / Staging API 已部署。因此不能把 Slice 04-D 标记为整体完成。
+
+### 9.3 后续必须完成
+
+1. 在真实后端环境执行问题列表、事件追加、历史读取、readiness 和生成 API 的浏览器联调。
+2. 覆盖无问题、分析未成功、readiness 请求失败、401 / 403 / 404 / 422 等页面状态。
+3. 使用真实数据库验证刷新后确认事件与 revision 持久化，并验证两个浏览器会话的 409 并发处理。
+4. 确认生成任务创建后可通过后续 AI Task Center / TestPoint Batch 页面追踪；本切片当前只展示任务 ID 和批次 ID，不提前建设任务中心。
 
 ## 8. 重要业务不变量
 
