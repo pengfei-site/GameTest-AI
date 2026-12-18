@@ -35,7 +35,7 @@ def test_requirement_module_schema_binds_questions_and_resolution_events() -> No
 
 def test_requirement_module_migration_backfills_without_rewriting_analysis_snapshots() -> None:
     migration = (
-        REPO_ROOT / "backend" / "alembic" / "versions" / "0019_test_point_modules.py"
+        REPO_ROOT / "backend" / "alembic" / "versions" / "0018_requirement_modules.py"
     ).read_text(encoding="utf-8")
 
     assert 'down_revision: str | None = "0017_prompt_business_type_scope"' in migration
