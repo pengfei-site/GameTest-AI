@@ -201,14 +201,13 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             other_module_id = other_module.id
             assert question_row.module_id == other_module_id
             with pytest.raises(DBAPIError):
-                await session.execute(
-                    text(
-                        "UPDATE requirement_analysis_modules SET module_name='tampered' "
-                        "WHERE id=:id"
-                    ).bindparams(id=other_module.id)
-                )
-            await session.rollback()
-            await session.refresh(event)
+                async with session.begin_nested():
+                    await session.execute(
+                        text(
+                            "UPDATE requirement_analysis_modules SET module_name='tampered' "
+                            "WHERE id=:id"
+                        ).bindparams(id=other_module_id)
+                    )
             assert event.module_id == other_module_id
 
             async def concurrent_revision() -> QuestionResolutionEvent:
