@@ -2998,16 +2998,52 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             ).hexdigest()
                         )
 
-                        admitted_batch, _ = await g7_service.create_batch(
+                        # Persist a dedicated G7 batch fixture without consuming the
+                        # source batch's production batch-number allocation sequence used
+                        # by the remainder of this integration test.
+                        admitted_batch_id = uuid4()
+                        admitted_task_id = uuid4()
+                        admission_session.add(
+                            AITask(
+                                id=admitted_task_id,
+                                organization_id=organization_id,
+                                project_id=project_id,
+                                task_type="test_case_generation",
+                                status="queued",
+                                idempotency_key=f"g8-05-edited-source-admission-{suffix}",
+                                business_type="test_case_generation",
+                                business_id=admitted_batch_id,
+                                model_config_id=model_id,
+                                prompt_version_id=g7_prompt_version_id,
+                                execution_snapshot={
+                                    "business_type": "test_case_generation",
+                                    "source_test_point_batch_id": str(batch_id),
+                                },
+                                created_by=user_id,
+                            )
+                        )
+                        admitted_batch = _TestCaseGenerationBatch(
+                            id=admitted_batch_id,
                             organization_id=organization_id,
                             project_id=project_id,
+                            document_id=document_id,
+                            document_version_id=document_version_id,
+                            analysis_id=analysis_id,
                             source_test_point_batch_id=batch_id,
-                            actor_user_id=user_id,
-                            idempotency_key=f"g8-05-edited-source-admission-{suffix}",
-                            generation_profile=g7_generation_profile,
-                            options={"acceptance": "edited-current-version"},
+                            ai_task_id=admitted_task_id,
+                            batch_no=999,
+                            status="queued",
+                            prompt_version_id=g7_prompt_version_id,
+                            model_config_id=model_id,
+                            requested_by=user_id,
                         )
-                        admitted_batch_id = admitted_batch.id
+                        admission_session.add(admitted_batch)
+                        await admission_session.flush()
+                        admitted_snapshots = await g7_service.create_snapshots(
+                            test_case_generation_batch=admitted_batch,
+                            admission=edited_admission,
+                        )
+                        assert len(admitted_snapshots) == 1
 
                 async with factory() as verify_admission_session:
                     edited_snapshot = await verify_admission_session.scalar(
