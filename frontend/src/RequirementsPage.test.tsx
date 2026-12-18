@@ -400,31 +400,29 @@ describe("requirement document management", () => {
       analysis_schema_version: "2.0",
       analysis_result: {
         summary: "账号登录规则分析",
-        modules: [
-          {
-            module_id: "module-auth",
-            module_key: "AUTH",
-            module_name: "账号登录",
-            is_other: false,
-          },
-          {
-            module_id: "module-other",
-            module_key: "OTHER",
-            module_name: "其他模块",
-            is_other: true,
-          },
-        ],
         business_rules: [
           {
             rule_id: "BR-001",
-            module_id: "module-auth",
-            module_key: "AUTH",
             rule_text: "用户可以使用邮箱登录。",
             source_text: "支持邮箱登录。",
             status: "confirmed",
           },
         ],
       },
+      modules: [
+        {
+          module_id: "module-auth",
+          module_key: "AUTH",
+          module_name: "账号登录",
+          is_other: false,
+        },
+        {
+          module_id: "module-other",
+          module_key: "OTHER",
+          module_name: "其他模块",
+          is_other: true,
+        },
+      ],
       analysis_sha256: "d".repeat(64),
       source_content_sha256: version.content_sha256,
       clarification_revision: 0,
