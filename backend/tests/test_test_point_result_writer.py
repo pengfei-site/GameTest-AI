@@ -364,3 +364,17 @@ async def test_apply_rejects_source_rule_without_valid_module_mapping() -> None:
             session, _task(batch), outcome="succeeded", result=_result(batch)
         )
     session.add.assert_not_called()
+
+
+
+@pytest.mark.asyncio
+async def test_apply_rejects_source_rule_without_explicit_confirmation_status() -> None:
+    """缺少规则确认状态时不得将其默认视为已确认。"""
+    batch = _batch()
+    del batch.context_snapshot["business_rules"][0]["status"]
+    session = _session(batch)
+    with pytest.raises(RuntimeError, match="invalid confirmation status"):
+        await TestPointTaskResultWriter().apply(
+            session, _task(batch), outcome="succeeded", result=_result(batch)
+        )
+    session.add.assert_not_called()

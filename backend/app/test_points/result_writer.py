@@ -141,7 +141,7 @@ class TestPointTaskResultWriter:
                 raise RuntimeError("TestPoint frozen context contains an invalid business rule")
             rule_id, rule_text = raw_rule.get("rule_id"), raw_rule.get("rule_text")
             module_id, module_key = raw_rule.get("module_id"), raw_rule.get("module_key")
-            status = raw_rule.get("status", "confirmed")
+            status = raw_rule.get("status")
             if (
                 not isinstance(rule_id, str)
                 or not rule_id.strip()
