@@ -236,6 +236,8 @@ async def test_update_test_point_rejects_stale_expected_version() -> None:
 
     assert exc_info.value.status_code == 409
     assert exc_info.value.detail["code"] == "RESOURCE_VERSION_CONFLICT"
+    assert exc_info.value.detail["expected_version_no"] == 3
+    assert exc_info.value.detail["current_version_no"] == 4
     assert session.added == []
     assert session.commits == 0
 
