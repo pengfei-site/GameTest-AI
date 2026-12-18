@@ -226,6 +226,40 @@ class RequirementAnalysis(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class RequirementAnalysisModule(Base):
+    __tablename__ = "requirement_analysis_modules"
+    __table_args__ = (
+        UniqueConstraint("id", "analysis_id", "organization_id", "project_id", name="uq_requirement_analysis_modules_scope"),
+        UniqueConstraint("analysis_id", "module_key", name="uq_requirement_analysis_modules_analysis_key"),
+        ForeignKeyConstraint(
+            ["analysis_id", "organization_id", "project_id"],
+            ["requirement_analyses.id", "requirement_analyses.organization_id", "requirement_analyses.project_id"],
+            name="fk_requirement_analysis_modules_analysis_scope", ondelete="RESTRICT",
+        ),
+        CheckConstraint("btrim(module_key) <> ''", name="module_key_nonblank"),
+        CheckConstraint("btrim(module_name) <> ''", name="module_name_nonblank"),
+        CheckConstraint(
+            "(is_other AND module_key = 'OTHER' AND module_name = '其他模块') OR "
+            "(NOT is_other AND module_key <> 'OTHER')",
+            name="other_canonical",
+        ),
+        Index("uq_requirement_analysis_modules_single_other", "analysis_id", unique=True,
+              postgresql_where=text("is_other = true")),
+        Index("ix_requirement_analysis_modules_analysis", "analysis_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    project_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    analysis_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    module_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    module_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    is_other: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class RequirementQuestion(Base):
     __tablename__ = "requirement_questions"
     __table_args__ = (
@@ -237,6 +271,21 @@ class RequirementQuestion(Base):
             "organization_id",
             "project_id",
             name="uq_requirement_questions_scope",
+        ),
+        UniqueConstraint(
+            "id", "module_id", "analysis_id", "organization_id", "project_id",
+            name="uq_requirement_questions_module_scope",
+        ),
+        ForeignKeyConstraint(
+            ["module_id", "analysis_id", "organization_id", "project_id"],
+            [
+                "requirement_analysis_modules.id",
+                "requirement_analysis_modules.analysis_id",
+                "requirement_analysis_modules.organization_id",
+                "requirement_analysis_modules.project_id",
+            ],
+            name="fk_requirement_questions_module_scope",
+            ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
             ["analysis_id", "organization_id", "project_id"],
@@ -260,6 +309,7 @@ class RequirementQuestion(Base):
     organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     project_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     analysis_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    module_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     question_no: Mapped[int] = mapped_column(Integer, nullable=False)
     question_key: Mapped[str] = mapped_column(String(100), nullable=False)
     question_text: Mapped[str] = mapped_column(Text, nullable=False)
@@ -287,6 +337,18 @@ class QuestionResolutionEvent(Base):
             name="fk_question_resolution_events_question_scope",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["question_id", "module_id", "analysis_id", "organization_id", "project_id"],
+            [
+                "requirement_questions.id",
+                "requirement_questions.module_id",
+                "requirement_questions.analysis_id",
+                "requirement_questions.organization_id",
+                "requirement_questions.project_id",
+            ],
+            name="fk_question_resolution_events_question_module_scope",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint("revision_no >= 1", name="revision_positive"),
         CheckConstraint("action IN ('resolved', 'revised', 'reopened')", name="action"),
         CheckConstraint(
@@ -303,6 +365,7 @@ class QuestionResolutionEvent(Base):
     project_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     analysis_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     question_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    module_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     revision_no: Mapped[int] = mapped_column(Integer, nullable=False)
     action: Mapped[str] = mapped_column(String(20), nullable=False)
     resolution_text: Mapped[str | None] = mapped_column(Text)
