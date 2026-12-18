@@ -248,7 +248,7 @@ describe("requirement document management", () => {
       revision_no: 1,
       is_current: true,
       status: "queued",
-      analysis_schema_version: "1.0",
+      analysis_schema_version: "2.0",
       analysis_result: null,
       analysis_sha256: null,
       source_content_sha256: version.content_sha256,
