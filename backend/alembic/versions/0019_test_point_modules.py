@@ -42,7 +42,7 @@ def upgrade() -> None:
              LIMIT 1;
             IF invalid_batch_id IS NOT NULL THEN
                 RAISE EXCEPTION
-                    'G6-A module backfill: batch % does not match its source analysis',
+                    'DB-14 preflight failed: G6-A batch % does not match its source analysis',
                     invalid_batch_id;
             END IF;
         END
