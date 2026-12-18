@@ -189,7 +189,6 @@ export function createRequirementAnalysisTask(
   );
 }
 
-
 export type RequirementResolutionAction = "resolved" | "revised" | "reopened";
 
 export type RequirementResolutionEvent = {
@@ -244,7 +243,10 @@ export type TestPointGenerationTask = {
   events_url: string;
 };
 
-export function listRequirementQuestions(projectId: string, analysisId: string) {
+export function listRequirementQuestions(
+  projectId: string,
+  analysisId: string,
+) {
   return apiRequest<ApiEnvelope<RequirementQuestion[]>>(
     `/projects/${projectId}/analyses/${analysisId}/questions`,
   );

@@ -23,8 +23,10 @@ function errorMessage(error: unknown): string {
     if (error.status === 401) return "登录状态已失效，请重新登录。";
     if (error.status === 403) return "当前账号没有确认需求或生成测试点的权限。";
     if (error.status === 404) return "需求分析或问题记录不存在，请刷新页面。";
-    if (error.status === 409) return error.message || "需求确认状态已变化，请刷新后重试。";
-    if (error.status === 422) return error.message || "提交内容不符合要求，请检查输入。";
+    if (error.status === 409)
+      return error.message || "需求确认状态已变化，请刷新后重试。";
+    if (error.status === 422)
+      return error.message || "提交内容不符合要求，请检查输入。";
   }
   return error instanceof Error ? error.message : "请求失败，请稍后重试。";
 }
@@ -142,7 +144,9 @@ function RequirementQuestionCard({
       ) : null}
       {question.latest_event?.resolution_text ? (
         <div className="requirement-question-latest">
-          <strong>最新处理说明 · {actionLabel(question.latest_event.action)}</strong>
+          <strong>
+            最新处理说明 · {actionLabel(question.latest_event.action)}
+          </strong>
           <p>{question.latest_event.resolution_text}</p>
         </div>
       ) : null}
@@ -225,16 +229,23 @@ function RequirementQuestionCard({
           ) : null}
           {eventsQuery.data?.data.length ? (
             <ol className="clarification-event-history">
-              {eventsQuery.data.data.map((event: RequirementResolutionEvent) => (
-                <li key={event.id}>
-                  <strong>
-                    修订 {event.revision_no} · {actionLabel(event.action)}
-                  </strong>
-                  <span> · {new Date(event.created_at).toLocaleString()}</span>
-                  {event.resolution_text ? <p>{event.resolution_text}</p> : null}
-                  {event.comment ? <p>备注：{event.comment}</p> : null}
-                </li>
-              ))}
+              {eventsQuery.data.data.map(
+                (event: RequirementResolutionEvent) => (
+                  <li key={event.id}>
+                    <strong>
+                      修订 {event.revision_no} · {actionLabel(event.action)}
+                    </strong>
+                    <span>
+                      {" "}
+                      · {new Date(event.created_at).toLocaleString()}
+                    </span>
+                    {event.resolution_text ? (
+                      <p>{event.resolution_text}</p>
+                    ) : null}
+                    {event.comment ? <p>备注：{event.comment}</p> : null}
+                  </li>
+                ),
+              )}
             </ol>
           ) : null}
           {eventsQuery.isSuccess && eventsQuery.data.data.length === 0 ? (
@@ -274,7 +285,9 @@ export function RequirementClarificationWorkspace({
         throw new Error("当前需求分析尚未满足测试点生成条件。");
       }
       if (!globalThis.crypto?.randomUUID) {
-        throw new Error("当前浏览器不支持安全的幂等请求标识，请升级浏览器后重试。");
+        throw new Error(
+          "当前浏览器不支持安全的幂等请求标识，请升级浏览器后重试。",
+        );
       }
       return createTestPointGenerationBatch(
         projectId,
@@ -319,7 +332,8 @@ export function RequirementClarificationWorkspace({
       <div className="requirement-clarification-heading">
         <h3 id="requirement-clarification-heading">需求确认工作区</h3>
         <p>
-          逐项确认分析提出的问题。确认记录由服务端持久化；测试点生成是否放行以服务端 readiness 和 P0 Gate 为准。
+          逐项确认分析提出的问题。确认记录由服务端持久化；测试点生成是否放行以服务端
+          readiness 和 P0 Gate 为准。
         </p>
       </div>
       <div className="requirement-question-list">
@@ -368,7 +382,9 @@ export function RequirementClarificationWorkspace({
               <ul className="requirement-readiness-blockers">
                 {readiness.blockers.map((blocker) => {
                   const blockedNumbers = (blocker.question_ids ?? [])
-                    .map((id) => questions.find((question) => question.id === id))
+                    .map((id) =>
+                      questions.find((question) => question.id === id),
+                    )
                     .filter((question) => question !== undefined)
                     .map((question) => question.question_no);
                   return (
@@ -409,7 +425,9 @@ export function RequirementClarificationWorkspace({
             disabled={!canGenerate || generationMutation.isPending}
             onClick={() => generationMutation.mutate()}
           >
-            {generationMutation.isPending ? "正在创建生成任务…" : "开始生成测试点"}
+            {generationMutation.isPending
+              ? "正在创建生成任务…"
+              : "开始生成测试点"}
           </button>
         </div>
       </section>
