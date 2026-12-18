@@ -5,7 +5,7 @@
 - 基线分支：`refactor/v2.0.0-architecture`
 - 审查基线 HEAD：`6c8b6b04119144ba15e96d27ab7ec7a392bd0d17`
 - 阶段：PR-08 / G8-05
-- 状态：**G8-05 首轮纵向实现与管理工作区第一轮真实浏览器验收已通过；版本历史完整内容展示正在补齐，Slice 05 尚未关闭。**
+- 状态：**管理工作区第一轮真实浏览器验收已通过；版本历史完整展示、编辑成功 / 422 / 409、RBAC 和 G7 下游准入的代码与自动化验收正在补齐，等待 CI 与第二轮用户浏览器验收，Slice 05 尚未关闭。**
 - 前置阶段：PR-08 / Slice 04-D「需求确认工作区」已于 2026-12-18 经用户真实后端双标签页验收确认关闭。
 - 工作方式：继续直接在 `refactor/v2.0.0-architecture` 主线上实施，不创建额外功能分支。
 
@@ -171,9 +171,9 @@
 5. [x] 新增冻结来源追溯 DTO；补齐 `TestPointContent` / 编辑请求 / 响应 / 422 校验错误 OpenAPI 契约。
 6. [ ] 不新增人工审核 Migration / Service / API；仅在现有编辑模型无法满足版本 / 校验要求时评估最小必要的前向 Migration。
 7. [x] 新增 TestPoint API Client、`/test-points` 路由和首轮测试点中心工作区。
-8. [~] 已实现批次、测试点、来源追溯、诊断、版本历史和可编辑工作区；搜索 / 组合筛选、来源诊断和失败重试已通过用户真实浏览器验收；继续补齐版本历史完整内容与剩余验收矩阵；不实现人工审核。
+8. [~] 已实现批次、测试点、来源追溯、诊断、版本历史和可编辑工作区；搜索 / 组合筛选、来源诊断和失败重试已通过用户真实浏览器验收；版本历史完整展示、编辑成功 / 422 / 409、RBAC 和 G7 下游准入自动化验收正在补齐；不实现人工审核。
 9. [x] Backend CI：Ruff / Mypy / Alembic / Unit + PostgreSQL HTTP 集成 / DB-14 / Docker Worker Recovery E2E 全通过；Frontend CI：lint / typecheck / 41 tests / format / build / Vite smoke / Chromium auth smoke 全通过；OpenAPI Contract CI 与 Staging Compose Validation 通过。
-10. [~] 用户已完成管理工作区第一轮真实浏览器验收；继续完成版本历史展示、编辑 / 冲突 / 权限与端到端闭环验收，更新本记录后再关闭 Slice 05。
+10. [~] 用户已完成管理工作区第一轮真实浏览器验收；第二轮编辑 / 冲突 / 权限 / 下游准入的 CI 与真实浏览器验收尚未完成，全部证据齐备后再关闭 Slice 05。
 
 ## 8. 本轮审查结论
 
@@ -294,3 +294,57 @@
 - 版本历史完整展示：代码与自动化测试已补齐，等待 Frontend CI 结果及用户本地回归。
 - 编辑成功、服务端 422 拒绝、409 并发冲突恢复、RBAC / 租户隔离、编辑后 G7 下游准入和完整 API + PostgreSQL + Worker 闭环：仍按 TP-08 至 TP-16 逐项验收，不提前标记通过。
 - Staging Compose Validation run `50276934938` 后续已结束，结论为 Success；该结果不替代用户本机真实浏览器验收。
+
+
+## 14. 编辑、冲突恢复、RBAC 与 G7 下游准入补齐（2026-12-18）
+
+### 14.1 编辑冲突恢复的前端缺口与修复
+
+复核发现 PATCH 返回 409 后，页面虽然会 invalidate 测试点与版本历史查询，但 `point` 对象刷新会触发编辑初始化 effect，覆盖用户尚未提交的草稿并关闭编辑器。因此旧实现实际上没有提供可用的冲突恢复体验。
+
+本次修复：
+
+- 409 到达时先标记冲突，再刷新服务端测试点当前版本与版本历史。
+- 冲突期间保留用户草稿和修改说明，不自动覆盖。
+- 明确展示服务器最新版本号及最新标题，供用户比较。
+- 提供“放弃草稿并载入最新版本”和“保留草稿并基于最新版本重试”两个明确动作。
+- 用户选择保留草稿后，下一次 PATCH 使用刷新后的 `current_version_no`，仍由服务端 Validator 再次校验；不自动重放请求，也不静默覆盖。
+
+### 14.2 前端编辑交互自动化覆盖
+
+新增页面测试覆盖：
+
+- 合法编辑成功：请求携带当前 `expected_version_no`、编辑内容与修改说明；成功后详情更新并展示新的 user_edit 当前版本。
+- 422 服务端校验拒绝：显示服务端错误，保留用户输入，版本历史不重新加载，不产生新版本。
+- 409 并发冲突：模拟服务端当前版本已前进；页面保留草稿、展示新版本，用户明确选择后以新版本号重试；成功追加下一版本。
+
+### 14.3 PostgreSQL HTTP 集成与服务端权限
+
+扩展 `test_test_point_api_http_readiness_generation_and_versioned_edit_flow`：
+
+- 增加空标题结构校验失败的 HTTP 422 场景，断言返回 Validator 失败报告，且版本仍只有 V1。
+- 并发编辑继续通过两个独立 HTTP PATCH 竞争同一 `expected_version_no`，必须恰好一个 200、一个 409；冲突返回服务端当前版本号，历史只追加一个新版本。
+- 增加只读成员的 TestPoint GET / versions 成功与 PATCH 失败验证；被拒绝的编辑不能追加版本。
+- 直接核验 Migration 0003 的系统角色权限矩阵：Owner / Admin / Test Lead 拥有 `test_point.read` 与 `test_point.update`；Tester / Viewer 仅拥有 `test_point.read`。
+- 保持跨项目 / 跨组织资源访问 404 的既有集成覆盖。
+
+### 14.4 编辑后 G7 下游准入
+
+增加真实 PostgreSQL G7 服务层闭环：
+
+1. 通过 TestPoint HTTP PATCH 完成并发编辑，当前投影指向 V2。
+2. 对编辑后当前版本执行真实 `TestCaseGenerationService.inspect_source()`，断言它通过冻结需求规则 Validator、版本号 / 内容投影一致性及 SHA-256 检查。
+3. 使用 G7 `create_batch()` 创建用例生成批次和不可变来源快照。
+4. 重新读取 PostgreSQL，断言 G7 Snapshot 的 `source_test_point_version_id`、`content_snapshot` 和 `content_sha256` 均绑定编辑后的当前版本，而不是旧 V1。
+5. 将集成测试种子 V1 的内容哈希改为真实规范化 SHA-256，避免使用伪造哈希作为 G7 准入输入。
+
+该验收遵循既有 G7 契约：active TestPoint、当前版本 ID / 版本号 / 内容投影一致、不可变版本哈希正确、冻结需求来源通过 Python Validator。没有增加人工 approved 状态，也没有修改 ADR-021 D06 / G7 P0。
+
+### 14.5 当前验收边界
+
+- 已通过：第一轮管理工作区真实浏览器验收（搜索、组合筛选、来源诊断、失败重试）。
+- 已实现、等待 CI：版本历史完整展示与前端 200 / 422 / 409 交互测试。
+- 已实现、等待 Backend CI：PostgreSQL HTTP 422、并发 200 / 409、只读 RBAC、系统角色权限矩阵与编辑后 G7 Snapshot 准入。
+- 尚待用户第二轮真实浏览器验收：编辑成功、服务端 422 错误提示、409 草稿保留 / 刷新 / 明确重试。
+- 尚待完整真实环境复核：生产配置下的 Owner / Admin / Test Lead / Tester / Viewer 账号逐角色验收；CI 集成测试验证的是迁移权限矩阵与授权 / 拒绝路径。
+- 未修改 API 路由契约、数据库 Schema、Migration、数据卷或人工审核范围。
