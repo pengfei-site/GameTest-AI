@@ -70,7 +70,8 @@ function relaunchErrorText(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 401) return "登录状态已失效，请重新登录后再发起。";
     if (error.status === 403) return "当前账号没有重新发起该业务任务的权限。";
-    if (error.status === 404) return "原业务资源已不存在或当前账号无权访问，未创建新任务。";
+    if (error.status === 404)
+      return "原业务资源已不存在或当前账号无权访问，未创建新任务。";
     if (error.status === 409) {
       return "来源分析或澄清确认状态已变化，或仍有未确认问题。新任务未创建，请刷新需求中心并检查后重试。";
     }
@@ -78,7 +79,8 @@ function relaunchErrorText(error: unknown) {
       return `当前模型、Prompt 配置或来源条件不可用：${error.message}`;
     }
     if (error.status === 429) return "请求过于频繁，请稍后再试。";
-    if (error.status >= 500) return "服务暂时不可用，原任务未被修改；可以安全重试。";
+    if (error.status >= 500)
+      return "服务暂时不可用，原任务未被修改；可以安全重试。";
   }
   if (error instanceof TypeError) {
     return "网络连接中断，尚未确认新任务是否创建；再次点击会复用同一幂等请求标识，避免重复创建。";
@@ -171,7 +173,9 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
         throw new Error("只有失败、部分成功或已取消的终态任务可以重新发起。");
       }
       if (!globalThis.crypto?.randomUUID) {
-        throw new Error("当前浏览器不支持安全的幂等请求标识，请升级浏览器后重试。");
+        throw new Error(
+          "当前浏览器不支持安全的幂等请求标识，请升级浏览器后重试。",
+        );
       }
       const idempotencyKey =
         relaunchIdempotencyKeyRef.current ?? globalThis.crypto.randomUUID();
@@ -182,7 +186,9 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
         detail.result_resource.type === "requirement_analysis"
       ) {
         if (!detail.model_config_id || !detail.prompt_version_id) {
-          throw new Error("原需求分析任务缺少模型或 Prompt 配置，无法安全重新发起。");
+          throw new Error(
+            "原需求分析任务缺少模型或 Prompt 配置，无法安全重新发起。",
+          );
         }
         const analysisResponse = await getRequirementAnalysis(
           projectId,
