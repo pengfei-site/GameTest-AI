@@ -104,6 +104,12 @@ def test_requirement_analysis_normalizes_module_keys_and_other_name() -> None:
         lambda payload: payload["analysis_result"].update(
             open_questions=["Duplicate clarification source"]
         ),
+        lambda payload: payload.pop("questions"),
+        lambda payload: payload["analysis_result"]["modules"][0].update(module_name="   "),
+        lambda payload: payload["questions"].append(dict(payload["questions"][0])),
+        lambda payload: payload["analysis_result"]["modules"].append(
+            {"module_key": "other", "module_name": "重复 OTHER"}
+        ),
     ],
 )
 def test_requirement_analysis_rejects_invalid_module_references_or_unknown_fields(mutate) -> None:
@@ -136,3 +142,26 @@ def test_g5_prompt_pack_matches_module_aware_schema_v2() -> None:
     assert "module_id" not in analysis_schema["properties"]["modules"]["items"]["properties"]
     assert "OTHER" in g5_prompt["template_text"]
     assert "不要额外输出 open_questions" in g5_prompt["template_text"]
+
+
+def test_requirement_analysis_normalizes_whitespace_and_case_for_module_references() -> None:
+    payload = _payload()
+    payload["analysis_result"]["modules"][0]["module_key"] = "  reward  "
+    payload["analysis_result"]["business_rules"][0]["module_key"] = " reward "
+    payload["questions"][0]["module_key"] = " other "
+
+    result = RequirementAnalysisTaskExecutor._parse_completion(_completion(payload))
+
+    analysis = result["analysis_result"]
+    assert analysis["modules"][0]["module_key"] == "REWARD"
+    assert analysis["business_rules"][0]["module_key"] == "REWARD"
+    assert result["questions"][0]["module_key"] == "OTHER"
+
+
+def test_requirement_analysis_requires_questions_even_when_empty() -> None:
+    payload = _payload()
+    payload["questions"] = []
+
+    result = RequirementAnalysisTaskExecutor._parse_completion(_completion(payload))
+
+    assert result["questions"] == []
