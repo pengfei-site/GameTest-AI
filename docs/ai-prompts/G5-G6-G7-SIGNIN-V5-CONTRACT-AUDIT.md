@@ -13,7 +13,7 @@
 - G5 selects an explicit `prompt_version_id`; G6/G7 select the latest version under the enabled matching template.
 - G6/G7 output schemas document the accepted model-output payloads. Runtime deterministic validators remain authoritative; the executor does not use the stored JSON Schema as a replacement for code validation.
 
-## 2. G5 — Requirement Analysis
+## 2. G5 — Requirement Analysis (schema 2.0)
 
 ### Runtime input variables
 
@@ -23,39 +23,58 @@
 
 Only `{{requirement}}` is supported by `RequirementAnalysisTaskExecutor._render_prompt`. Unknown variables fail execution.
 
-### Output contract
+### AI output contract
 
-Top-level object: exactly `analysis_result`, `questions`.
+Top-level object: exactly `analysis_result`, `questions`. Unknown fields are rejected.
 
 | Path | Runtime type / constraints |
 |---|---|
-| `analysis_result.module` | required non-empty string, max 200 |
+| `analysis_result.modules[]` | required non-empty array; each item requires `module_key`, `module_name` |
+| `modules[].module_key` | unique within the analysis; normalized to uppercase; pattern `^[A-Z][A-Z0-9_-]{0,99}$` |
+| `modules[].module_name` | non-empty string, max 200; duplicate names are allowed |
 | `analysis_result.summary` | required non-empty string, max 8000 |
-| `analysis_result.business_rules[]` | optional array; each item requires `rule_id`, `rule_text`, `source_text`, `status` |
-| `business_rules[].rule_id` | non-empty string, max 100 |
+| `analysis_result.business_rules[]` | optional array; each item requires `rule_id`, `module_key`, `rule_text`, `source_text`, `status` |
+| `business_rules[].rule_id` | non-empty string, max 100; unique within the analysis |
+| `business_rules[].module_key` | must reference an item in `modules[]` |
 | `business_rules[].rule_text` | non-empty string, max 4000 |
 | `business_rules[].source_text` | non-empty string, max 4000 |
 | `business_rules[].status` | `confirmed` or `needs_confirmation` |
 | `analysis_result.preconditions[]` | optional array of nonblank strings |
 | `analysis_result.states[]` | optional array of nonblank strings |
 | `analysis_result.numeric_constraints[]` | optional array; each item requires `name`, `value`; optional `unit`, `description` |
-| `numeric_constraints[].name` | non-empty string, max 200 |
-| `numeric_constraints[].value` | strict string, integer, or number |
-| `numeric_constraints[].unit` | optional string, default empty |
-| `numeric_constraints[].description` | optional string, default empty |
 | `analysis_result.exception_cases[]` | optional array of nonblank strings |
-| `analysis_result.open_questions[]` | optional array of nonblank strings |
-| `questions[]` | optional array; each item requires `question_text`; optional `question_key`, `source_text` |
-| `questions[].question_text` | non-empty string, max 2000 |
-| `questions[].question_key` | optional non-empty string, max 100 |
+| `questions[]` | optional array; each item requires `question_text`, `module_key`; optional `question_key`, `source_text` |
+| `questions[].module_key` | must reference an item in `analysis_result.modules[]` |
+| `questions[].question_key` | optional non-empty string, max 100; supplied keys must be unique |
 | `questions[].source_text` | optional string, max 4000 |
 
-The Pydantic payload models use strict types and forbid extra fields. The prompt's schema mirrors required versus defaulted fields; the prompt asks the model to emit all analysis arrays even when empty for consistency.
+The reserved module is exactly `module_key=OTHER`, `module_name=其他模块`. If the model omits OTHER, the server appends it. If the model supplies OTHER with a different display name, the server normalizes its name to the canonical label. A non-OTHER module cannot use the reserved display name. Any rule or question that cannot be reliably classified must explicitly reference OTHER. Missing or unknown references are rejected; they are not guessed.
+
+The AI must not output `module_id` or `is_other`. The server generates UUIDs and persists module rows. The immutable `analysis_result.modules[]` snapshot then contains `module_id`, `module_key`, `module_name`, `is_other`; each business rule snapshot also receives its server-owned `module_id`. `RequirementQuestion.module_id` is persisted from its source question's module key. Confirmation events inherit the question's module ID in the service layer and the database enforces that relationship.
+
+`questions[]` is the only source of clarification questions. The new schema does not accept `analysis_result.open_questions[]`; historical analysis JSON is retained unchanged. The manual analysis API has a compatibility adapter for legacy `module` / `open_questions` input, but the AI executor accepts only schema 2.0.
 
 ### Runtime persistence
 
-The executor parses and validates the two top-level fields. The result writer persists `analysis_result` and creates one `RequirementQuestion` for each `questions[]` item. Missing question keys are assigned `Q-001` style keys; duplicate keys are rejected.
+The executor parses the exact top-level fields and validates all module references. The result writer:
+1. Reuses the OTHER module row created when the analysis task was queued.
+2. Creates additional module rows and server-generated IDs.
+3. Adds module IDs to the immutable analysis snapshot and each business-rule snapshot.
+4. Creates one clarification row per `questions[]` item using the referenced module ID.
+5. Commits the analysis result, hash, modules, and questions in the same transaction as task completion.
 
+Question keys missing from AI output are assigned `Q-001` style keys; duplicate keys are rejected. `analysis_schema_version` for new analyses is `2.0`. Historical schema 1.0 records are not rewritten.
+ 
+### Prompt database installation
+
+The repository prompt pack is updated to schema 2.0. To install its new immutable G5 PromptVersion in the local database, run from the repository root while the local API is available:
+
+```powershell
+.\scripts\configure-ai-prompts.ps1 -Stages G5
+```
+
+The script reuses the known G5 template and creates a new version only when the text or schemas differ. Prompt versions are listed newest-first, so the Requirements workspace defaults to the new version after installation. This repository change updates the prompt pack but does not claim that the user's local database has already been modified; the script's resulting version ID must be verified in the local API.
+ 
 ## 3. G6 — Test Point Generation
 
 ### Selector and runtime input variables
