@@ -75,8 +75,9 @@ def test_runtime_acl_scripts_allow_module_read_insert_but_not_mutation() -> None
         ).read_text(encoding="utf-8")
         assert "public.requirement_analysis_modules" in sql
         assert "('requirement_analysis_modules',true,true,false,false)" in sql
-        assert f"expected_count <> {table_count}" in sql or (
-            environment == "dev" and f"<> {table_count} THEN" in sql
+        normalized_sql = sql.replace(" ", "")
+        assert f"expected_count<>{table_count}" in normalized_sql or (
+            environment == "dev" and f"<>{table_count}THEN" in normalized_sql
         )
         if revision:
             assert revision in sql
