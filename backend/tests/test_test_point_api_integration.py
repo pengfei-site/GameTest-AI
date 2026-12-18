@@ -288,26 +288,69 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             )
             session.add_all([read_only_role, update_only_role])
             await session.flush()
-            test_case_permissions = list(
+            test_point_permissions = list(
                 (
                     await session.scalars(
                         select(Permission).where(
-                            Permission.code.in_(["test_case.read", "test_case.update"])
+                            Permission.code.in_(
+                                [
+                                    "test_case.read",
+                                    "test_case.update",
+                                    "test_point.read",
+                                    "test_point.update",
+                                ]
+                            )
                         )
                     )
                 ).all()
             )
-            assert {permission.code for permission in test_case_permissions} == {
+            permission_ids = {
+                permission.code: permission.id for permission in test_point_permissions
+            }
+            assert set(permission_ids) == {
                 "test_case.read",
                 "test_case.update",
+                "test_point.read",
+                "test_point.update",
             }
+
+            # Assert the migration-seeded TestPoint permission matrix itself:
+            # Owner / Admin / Test Lead can edit; Tester / Viewer remain read-only.
+            system_role_codes = ("owner", "admin", "test_lead", "tester", "viewer")
+            system_role_rows = list(
+                (
+                    await session.execute(
+                        select(Role.code, Permission.code)
+                        .join(RolePermission, RolePermission.role_id == Role.id)
+                        .join(Permission, Permission.id == RolePermission.permission_id)
+                        .where(
+                            Role.organization_id.is_(None),
+                            Role.is_system.is_(True),
+                            Role.code.in_(system_role_codes),
+                            Permission.code.in_(["test_point.read", "test_point.update"]),
+                        )
+                    )
+                ).all()
+            )
+            system_grants: dict[str, set[str]] = {
+                code: set() for code in system_role_codes
+            }
+            for role_code, permission_code in system_role_rows:
+                system_grants[role_code].add(permission_code)
+            for role_code in ("owner", "admin", "test_lead"):
+                assert system_grants[role_code] == {
+                    "test_point.read",
+                    "test_point.update",
+                }
+            for role_code in ("tester", "viewer"):
+                assert system_grants[role_code] == {"test_point.read"}
             session.add_all(
                 [
                     RolePermission(
                         role_id=read_only_role.id,
                         permission_id=next(
                             permission.id
-                            for permission in test_case_permissions
+                            for permission in test_point_permissions
                             if permission.code == "test_case.read"
                         ),
                     ),
@@ -315,9 +358,17 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         role_id=update_only_role.id,
                         permission_id=next(
                             permission.id
-                            for permission in test_case_permissions
+                            for permission in test_point_permissions
                             if permission.code == "test_case.update"
                         ),
+                    ),
+                    RolePermission(
+                        role_id=read_only_role.id,
+                        permission_id=permission_ids["test_point.read"],
+                    ),
+                    RolePermission(
+                        role_id=update_only_role.id,
+                        permission_id=permission_ids["test_point.update"],
                     ),
                     Membership(
                         organization_id=organization_id,
@@ -2797,6 +2848,27 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 assert [row["version_no"] for row in unchanged_versions.json()["data"]] == [1]
 
+                invalid_structure_edit = await client.patch(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}",
+                    headers=headers,
+                    json={
+                        "expected_version_no": 1,
+                        "content": {**point_content, "title": "   "},
+                    },
+                )
+                assert invalid_structure_edit.status_code == 422
+                assert invalid_structure_edit.json()["error"]["code"] == (
+                    "TEST_POINT_CONTENT_VALIDATION_FAILED"
+                )
+                assert invalid_structure_edit.json()["error"]["details"]["validation"][
+                    "passed"
+                ] is False
+                unchanged_after_structure_error = await client.get(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}/versions",
+                    headers=headers,
+                )
+                assert [row["version_no"] for row in unchanged_after_structure_error.json()["data"]] == [1]
+
                 concurrent_edit_responses = await asyncio.gather(
                     client.patch(
                         f"/api/v1/projects/{project_id}/test-points/{point_id}",
@@ -2825,6 +2897,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     if response.status_code == 409
                 )
                 assert edit_conflict.json()["error"]["code"] == "RESOURCE_VERSION_CONFLICT"
+                assert edit_conflict.json()["error"]["details"]["current_version_no"] == 2
                 edit_success = next(
                     response
                     for response in concurrent_edit_responses
@@ -2839,6 +2912,50 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert [row["version_no"] for row in history.json()["data"]] == [2, 1]
                 assert history.json()["data"][0]["change_source"] == "user_edit"
                 assert history.json()["data"][1]["version_no"] == 1
+
+                # A TestPoint read-only member may inspect the asset and its history,
+                # but cannot PATCH it. The denied write must not append a version.
+                read_only_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": f"g7-read-{suffix}@example.com",
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert read_only_login.status_code == 200
+                read_only_headers = {
+                    "Authorization": f"Bearer {read_only_login.json()['data']['access_token']}"
+                }
+                read_only_detail = await client.get(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}",
+                    headers=read_only_headers,
+                )
+                assert read_only_detail.status_code == 200
+                read_only_history = await client.get(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}/versions",
+                    headers=read_only_headers,
+                )
+                assert read_only_history.status_code == 200
+                denied_read_only_edit = await client.patch(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}",
+                    headers=read_only_headers,
+                    json={
+                        "expected_version_no": 2,
+                        "content": {
+                            **edit_success.json()["data"]["content"],
+                            "title": "Unauthorized read-only edit",
+                        },
+                    },
+                )
+                assert denied_read_only_edit.status_code == 404
+                history_after_denied_edit = await client.get(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}/versions",
+                    headers=headers,
+                )
+                assert [row["version_no"] for row in history_after_denied_edit.json()["data"]] == [
+                    2,
+                    1,
+                ]
 
         async with factory() as session:
             stored_point = await session.get(_TestPoint, point_id)
