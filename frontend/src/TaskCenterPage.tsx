@@ -474,7 +474,9 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
               <Link to={detail.result_resource.href}>
                 {detail.result_resource.type === "requirement_analysis"
                   ? "打开需求分析记录"
-                  : "打开测试点生成批次"}
+                  : detail.result_resource.type === "test_point_generation_batch"
+                    ? "打开测试点生成批次"
+                    : "打开测试用例生成批次"}
                 {" · "}
                 {detail.result_resource.id}
               </Link>

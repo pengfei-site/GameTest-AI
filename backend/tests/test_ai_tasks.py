@@ -25,7 +25,8 @@ from app.ai_platform.models import (
 )
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.ai_platform.worker import AITaskWorker, OutboxDispatcher
-from app.api.ai_tasks import _relaunch_context
+from app.api.ai_tasks import _relaunch_context, _task
+from app.test_cases.models import TestCaseGenerationBatch
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Role, User
 from app.identity.service import hash_password
@@ -33,6 +34,57 @@ from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
 from app.projects.models import Project
 from db_config import get_test_database_url
+
+
+
+@pytest.mark.asyncio
+async def test_task_result_resource_resolves_test_case_generation_batch() -> None:
+    organization_id = uuid4()
+    project_id = uuid4()
+    task_id = uuid4()
+    batch_id = uuid4()
+    batch = SimpleNamespace(id=batch_id)
+
+    class FakeSession:
+        async def scalar(self, statement):
+            return batch
+
+    task = SimpleNamespace(
+        id=task_id,
+        organization_id=organization_id,
+        project_id=project_id,
+        task_type="test_case_generation",
+        status="succeeded",
+        business_type="test_case_generation",
+        business_id=batch_id,
+        model_config_id=None,
+        prompt_version_id=None,
+        progress_current=1,
+        progress_total=1,
+        execution_snapshot={},
+        error_code=None,
+        error_message=None,
+        created_by=None,
+        created_at=datetime.now(UTC),
+        started_at=None,
+        finished_at=datetime.now(UTC),
+    )
+
+    result = await _task(task, FakeSession())
+
+    assert result["result_resource"] == {
+        "type": "test_case_generation_batch",
+        "id": str(batch_id),
+        "href": f"/test-cases?projectId={project_id}&batchId={batch_id}",
+    }
+    assert result["relaunch"] is None
+
+    class MissingBatchSession:
+        async def scalar(self, statement):
+            return None
+
+    missing = await _task(task, MissingBatchSession())
+    assert missing["result_resource"] is None
 
 
 def _settings() -> Settings:

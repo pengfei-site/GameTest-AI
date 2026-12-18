@@ -224,6 +224,42 @@ describe("TestCaseCenterPage", () => {
     expect(await screen.findByText(/生成 1 条/)).toBeInTheDocument();
   });
 
+
+
+  it("opens a test-case generation batch from the task-center deep link", async () => {
+    const deepLinkedBatch = {
+      ...batch,
+      id: "tc-batch-from-task",
+      batch_no: 7,
+      ai_task_id: "task-from-task-center",
+    };
+    vi.mocked(getTestCaseBatch).mockResolvedValueOnce({
+      data: deepLinkedBatch,
+      meta: { request_id: "deep-link-request" },
+    } as never);
+    window.history.pushState(
+      {},
+      "",
+      "/test-cases?projectId=project-1&batchId=tc-batch-from-task",
+    );
+
+    renderPage();
+
+    expect(
+      await screen.findByText(/Batch # 7 · Task task-from-task-center/),
+    ).toBeInTheDocument();
+    expect(getTestCaseBatch).toHaveBeenCalledWith(
+      "project-1",
+      "tc-batch-from-task",
+    );
+    expect(listGeneratedTestCases).toHaveBeenCalledWith(
+      "project-1",
+      "tc-batch-from-task",
+      1,
+      20,
+    );
+  });
+
   it("reuses one idempotency key when the same generation intent is retried", async () => {
     vi.mocked(createTestCaseGenerationBatch)
       .mockRejectedValueOnce(new Error("temporary network failure"))

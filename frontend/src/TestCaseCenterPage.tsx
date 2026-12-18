@@ -104,9 +104,13 @@ function initialContent(item: TestCase | undefined): TestCaseContent | null {
 export function TestCaseCenterPage() {
   const organizationId = useAuthStore((state) => state.activeOrganizationId);
   const queryClient = useQueryClient();
-  const [projectChoice, setProjectChoice] = useState("");
+  const initialSearchParams = new URLSearchParams(window.location.search);
+  const deepLinkBatchId = initialSearchParams.get("batchId") ?? "";
+  const [projectChoice, setProjectChoice] = useState(
+    () => initialSearchParams.get("projectId") ?? "",
+  );
   const [sourceBatchChoice, setSourceBatchChoice] = useState("");
-  const [batchChoice, setBatchChoice] = useState("");
+  const [batchChoice, setBatchChoice] = useState(deepLinkBatchId);
   const [caseChoice, setCaseChoice] = useState("");
   const [batchPage, setBatchPage] = useState(1);
   const [itemPage, setItemPage] = useState(1);
@@ -129,9 +133,9 @@ export function TestCaseCenterPage() {
   );
 
   useEffect(() => {
-    setProjectChoice("");
+    setProjectChoice(initialSearchParams.get("projectId") ?? "");
     setSourceBatchChoice("");
-    setBatchChoice("");
+    setBatchChoice(deepLinkBatchId);
     setCaseChoice("");
     setBatchPage(1);
     setItemPage(1);
@@ -191,13 +195,18 @@ export function TestCaseCenterPage() {
     [batchesQuery.data],
   );
   const selectedBatch =
-    batches.find((item) => item.id === batchChoice) ?? batches[0];
-  const batchId = selectedBatch?.id ?? "";
+    batches.find((item) => item.id === batchChoice) ??
+    (batchChoice ? undefined : batches[0]);
+  const batchId = batchChoice || selectedBatch?.id || "";
 
   useEffect(() => {
-    if (batchChoice && !batches.some((item) => item.id === batchChoice))
+    if (
+      batchChoice &&
+      batchChoice !== deepLinkBatchId &&
+      !batches.some((item) => item.id === batchChoice)
+    )
       setBatchChoice("");
-  }, [batchChoice, batches]);
+  }, [batchChoice, batches, deepLinkBatchId]);
 
   useEffect(() => {
     setItemPage(1);
@@ -217,7 +226,11 @@ export function TestCaseCenterPage() {
       return status === "queued" || status === "running" ? 2000 : false;
     },
   });
-  const batchDetail = batchDetailQuery.data?.data ?? selectedBatch;
+  const batchDetail =
+    batchDetailQuery.data?.data ??
+    (batchChoice === deepLinkBatchId && deepLinkBatchId
+      ? undefined
+      : selectedBatch);
   const previousBatchState = useRef<{
     batchId: string;
     status?: string;

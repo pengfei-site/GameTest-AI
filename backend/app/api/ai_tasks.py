@@ -19,6 +19,7 @@ from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 from app.requirements.models import RequirementAnalysis
 from app.test_points.models import TestPointGenerationBatch
+from app.test_cases.models import TestCaseGenerationBatch
 
 router = APIRouter(tags=["Tasks"])
 
@@ -93,6 +94,21 @@ async def _task(item: AITask, session: AsyncSession) -> dict[str, object]:
                     "type": "test_point_generation_batch",
                     "id": str(batch.id),
                     "href": f"/test-points?projectId={item.project_id}&batchId={batch.id}",
+                }
+        elif item.business_type == "test_case_generation":
+            batch = await session.scalar(
+                select(TestCaseGenerationBatch).where(
+                    TestCaseGenerationBatch.id == item.business_id,
+                    TestCaseGenerationBatch.ai_task_id == item.id,
+                    TestCaseGenerationBatch.organization_id == item.organization_id,
+                    TestCaseGenerationBatch.project_id == item.project_id,
+                )
+            )
+            if batch is not None:
+                result_resource = {
+                    "type": "test_case_generation_batch",
+                    "id": str(batch.id),
+                    "href": f"/test-cases?projectId={item.project_id}&batchId={batch.id}",
                 }
 
     return {
