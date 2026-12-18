@@ -144,6 +144,7 @@ export function subscribeTaskEventStream(
   const done = (async () => {
     let cursor = Math.max(0, options.afterSequence ?? 0);
     let retryDelay = 1000;
+    let serverRetryDelay: number | null = null;
     const maximumRetryDelay = 15000;
     const path =
       "/projects/" +
@@ -176,7 +177,10 @@ export function subscribeTaskEventStream(
         )) {
           if (controller.signal.aborted) return;
           if (message.retry !== undefined) {
-            retryDelay = Math.min(message.retry, maximumRetryDelay);
+            serverRetryDelay = Math.max(
+              250,
+              Math.min(message.retry, maximumRetryDelay),
+            );
           }
           let payload: Record<string, unknown>;
           try {
@@ -199,9 +203,9 @@ export function subscribeTaskEventStream(
             payload: (payload.payload ?? {}) as Record<string, unknown>,
             created_at: String(payload.created_at ?? new Date().toISOString()),
           };
-          cursor = sequence;
-          retryDelay = 1000;
           handlers.onEvent(event);
+          cursor = sequence;
+          if (serverRetryDelay === null) retryDelay = 1000;
           if (isTerminalEvent(event)) return;
         }
       } catch (error) {
@@ -219,8 +223,10 @@ export function subscribeTaskEventStream(
       }
 
       if (controller.signal.aborted) return;
-      await waitForRetry(retryDelay, controller.signal);
-      retryDelay = Math.min(retryDelay * 2, maximumRetryDelay);
+      await waitForRetry(serverRetryDelay ?? retryDelay, controller.signal);
+      if (serverRetryDelay === null) {
+        retryDelay = Math.min(retryDelay * 2, maximumRetryDelay);
+      }
     }
   })().finally(() => {
     options.signal?.removeEventListener("abort", abortFromParent);

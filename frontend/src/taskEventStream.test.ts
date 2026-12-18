@@ -27,12 +27,18 @@ function streamFrom(chunks: string[]): ReadableStream<Uint8Array> {
   });
 }
 
-function eventFrame(sequence: number, eventType: string, payload: object = {}) {
+function eventFrame(
+  sequence: number,
+  eventType: string,
+  payload: object = {},
+  retry?: number,
+) {
   return (
     "id: " +
     sequence +
     "\nevent: " +
     eventType +
+    (retry === undefined ? "" : "\nretry: " + retry) +
     "\ndata: " +
     JSON.stringify({
       id: "event-" + sequence,
@@ -118,7 +124,7 @@ describe("SSE parser and task event stream", () => {
       .mockResolvedValueOnce(
         eventResponse([
           eventFrame(5, "task.started"),
-          eventFrame(6, "task.attempt_started"),
+          eventFrame(6, "task.attempt_started", {}, 250),
         ]),
       )
       .mockResolvedValueOnce(
@@ -137,7 +143,9 @@ describe("SSE parser and task event stream", () => {
 
     await vi.advanceTimersByTimeAsync(0);
     expect(received).toEqual([5, 6]);
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(249);
+    expect(fetchStream).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
     await subscription.done;
 
     expect(received).toEqual([5, 6, 7]);
