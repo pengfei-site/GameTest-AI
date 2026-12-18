@@ -1313,6 +1313,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             project_id=project_id,
                             analysis_id=analysis_id,
                             question_id=question_id,
+                            module_id=analysis_module.id,
                             revision_no=3,
                             action="reopened",
                             resolution_text=None,
