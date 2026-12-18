@@ -74,7 +74,8 @@ class TestPointTaskResultWriter:
         if not isinstance(collection, dict) or not isinstance(validation, dict):
             raise RuntimeError("TestPoint result payload is missing collection or validation")
         if validation.get("passed") is not True or validation.get("result") not in {
-            "passed", "passed_with_warnings"
+            "passed",
+            "passed_with_warnings",
         }:
             raise RuntimeError("TestPoint result did not pass content validation")
         if set(collection) != {"points"}:
@@ -99,12 +100,17 @@ class TestPointTaskResultWriter:
             if not isinstance(raw_module, dict):
                 raise RuntimeError("TestPoint frozen context contains an invalid module")
             module_id, module_key, module_name = (
-                raw_module.get("module_id"), raw_module.get("module_key"), raw_module.get("module_name")
+                raw_module.get("module_id"),
+                raw_module.get("module_key"),
+                raw_module.get("module_name"),
             )
             if (
-                not isinstance(module_id, str) or not module_id.strip()
-                or not isinstance(module_key, str) or not module_key.strip()
-                or not isinstance(module_name, str) or not module_name.strip()
+                not isinstance(module_id, str)
+                or not module_id.strip()
+                or not isinstance(module_key, str)
+                or not module_key.strip()
+                or not isinstance(module_name, str)
+                or not module_name.strip()
             ):
                 raise RuntimeError(
                     "TestPoint frozen module requires module_id, module_key and module_name"
@@ -137,10 +143,14 @@ class TestPointTaskResultWriter:
             module_id, module_key = raw_rule.get("module_id"), raw_rule.get("module_key")
             status = raw_rule.get("status", "confirmed")
             if (
-                not isinstance(rule_id, str) or not rule_id.strip()
-                or not isinstance(rule_text, str) or not rule_text.strip()
-                or not isinstance(module_id, str) or not module_id.strip()
-                or not isinstance(module_key, str) or not module_key.strip()
+                not isinstance(rule_id, str)
+                or not rule_id.strip()
+                or not isinstance(rule_text, str)
+                or not rule_text.strip()
+                or not isinstance(module_id, str)
+                or not module_id.strip()
+                or not isinstance(module_key, str)
+                or not module_key.strip()
             ):
                 raise RuntimeError(
                     "TestPoint source rule requires rule_id, rule_text and module ownership"
@@ -158,14 +168,22 @@ class TestPointTaskResultWriter:
                     "TestPoint frozen context contains duplicate source rule identifiers"
                 )
             rules_by_id[normalized_rule_id] = (
-                rule_text.strip(), modules_by_id[normalized_module_id].id, module[1]
+                rule_text.strip(),
+                modules_by_id[normalized_module_id].id,
+                module[1],
             )
 
         normalized: list[tuple[str, UUID, dict[str, object]]] = []
         seen_point_ids: set[str] = set()
         allowed_point_fields = {
-            "point_id", "requirement_id", "category", "title",
-            "test_objective", "coverage_description", "priority", "source_rule",
+            "point_id",
+            "requirement_id",
+            "category",
+            "title",
+            "test_objective",
+            "coverage_description",
+            "priority",
+            "source_rule",
         }
         for index, raw_point in enumerate(raw_points, start=1):
             if not isinstance(raw_point, dict) or set(raw_point) != allowed_point_fields:
@@ -188,7 +206,7 @@ class TestPointTaskResultWriter:
                 )
             source_text, module_id, module_name = source
             if source_rule != source_text:
-                raise RuntimeError("TestPoint source_rule does not match its frozen source requirement")
+                raise RuntimeError(\n                    "TestPoint source_rule does not match its frozen source requirement"\n                )
             content = dict(raw_point)
             content["point_id"] = normalized_point_id
             content["module"] = module_name

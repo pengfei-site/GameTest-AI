@@ -148,7 +148,15 @@ def test_parse_completion_accepts_collection_wrapper() -> None:
     assert parsed["provider_request_id"] == "request-123"
 
 
-@pytest.mark.parametrize("payload", [[], {"test_point_collection": []}, {"module": "x", "points": []}, {"points": [], "unexpected": True}])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        [],
+        {"test_point_collection": []},
+        {"module": "x", "points": []},
+        {"points": [], "unexpected": True},
+    ],
+)
 def test_parse_completion_rejects_invalid_collection(payload: object) -> None:
     """Provider 响应不是合法 TestPointCollection 时应拒绝解析。"""
     with pytest.raises(ProviderExecutionError) as exc_info:

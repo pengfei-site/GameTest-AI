@@ -103,14 +103,13 @@ The executor supports exactly these prompt variables:
 
 ### Output contract
 
-The executor accepts either the root collection or a `test_point_collection` wrapper, but its fixed system message requests the root form. The output schema therefore describes the root form: exactly `module`, `points`.
+The executor accepts either the root collection or a `test_point_collection` wrapper, but its fixed system message requests the root form. The output schema therefore describes the root form: exactly `points`. The model must not output `module`, `module_id`, `module_key`, or any other module-ownership field.
 
 | Path | Runtime constraints |
 |---|---|
-| `module` | non-empty string |
 | `points` | non-empty array |
 | `points[].point_id` | non-empty string |
-| `points[].requirement_id` | non-empty string; must identify a source business rule |
+| `points[].requirement_id` | non-empty string; must identify exactly one confirmed source business rule |
 | `points[].category` | one of `positive`, `negative`, `boundary`, `exception`, `state`, `data` |
 | `points[].title` | non-empty string |
 | `points[].test_objective` | non-empty string |
@@ -118,13 +117,16 @@ The executor accepts either the root collection or a `test_point_collection` wra
 | `points[].priority` | one of `P0`, `P1`, `P2`, `P3` |
 | `points[].source_rule` | non-empty string; must exactly equal the referenced source rule's `rule_text` |
 
-No additional collection or point fields are accepted. Point IDs must be unique. The validator checks source-rule identity and exact source text, categories and priorities, plus duplicate/similarity diagnostics.
+No additional collection or point fields are accepted. Point IDs must be unique. The validator rejects unknown and duplicate source rule IDs, excludes `needs_confirmation` rules, enforces exact source text, categories and priorities, and retains duplicate/similarity diagnostics.
 
+### Server-owned module inheritance
+
+G6 no longer has a collection-level module. The ResultWriter reads the batch's immutable `context_snapshot`, verifies its analysis identity, validates the frozen module list against database module rows scoped to the same analysis/organization/project, and builds a unique confirmed-rule map. For each generated point it uses `requirement_id` to resolve the source rule, then derives `module_id` and the display module name from that rule. The AI cannot assign module ownership. TestPoint rows receive explicit `analysis_id` and `module_id`; the PostgreSQL insert trigger independently verifies that assignment against the frozen source rule. The module identity remains immutable after insertion.
 ### Clarification gate
 
 Before generation, the service requires every clarification question to have a latest `resolved` or `revised` event with non-empty `resolution_text`. The three unresolved questions in the supplied V5 requirement therefore correctly block G6.
 
-**Implementation gap found during audit:** the G6 validator's `_rule_map` currently indexes every business rule and does not itself reject `status=needs_confirmation`. The executor's fixed system instruction tells the model to use only confirmed rules, but that status restriction is not a deterministic validator invariant. The current prompt explicitly forbids using `needs_confirmation` rules. This should be strengthened in code before treating that restriction as hard enforcement.
+The deterministic validator excludes `needs_confirmation` rules. The ResultWriter independently revalidates the source-rule and module mapping before inserting any TestPoint.
 
 ## 4. G7 — Test Case Generation
 
@@ -199,7 +201,7 @@ No prompt may invent the answer to these questions. G6 must remain blocked until
 Run from the repository root after pulling this commit:
 
 ```powershell
-.scripts\configure-ai-prompts.ps1
+.\scripts\configure-ai-prompts.ps1 -Stages G5,G6
 ```
 
 The script authenticates interactively against the local API, verifies that the signed-in user can access the exact GameTest AI organization, and uses the supported AI configuration API. It:

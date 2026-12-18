@@ -278,7 +278,6 @@ async def test_apply_rejects_overlong_point_id_before_inserting() -> None:
     session.add.assert_not_called()
 
 
-
 @pytest.mark.asyncio
 async def test_apply_assigns_different_modules_from_each_source_rule() -> None:
     """同一批次中的测试点必须分别继承各自来源业务规则的模块。"""
@@ -308,24 +307,31 @@ async def test_apply_assigns_different_modules_from_each_source_rule() -> None:
     result = _result(batch)
     result["test_point_collection"] = {"points": [_point(), second_point]}
     session = _session(batch)
-    session.scalars = AsyncMock(return_value=[
-        SimpleNamespace(
-            id=batch.module_id, analysis_id=batch.analysis_id,
-            organization_id=batch.organization_id, project_id=batch.project_id,
-            module_key="REFUND", module_name="Refund",
-        ),
-        SimpleNamespace(
-            id=second_module_id, analysis_id=batch.analysis_id,
-            organization_id=batch.organization_id, project_id=batch.project_id,
-            module_key="LOGIN", module_name="Account login",
-        ),
-    ])
+    session.scalars = AsyncMock(
+        return_value=[
+            SimpleNamespace(
+                id=batch.module_id,
+                analysis_id=batch.analysis_id,
+                organization_id=batch.organization_id,
+                project_id=batch.project_id,
+                module_key="REFUND",
+                module_name="Refund",
+            ),
+            SimpleNamespace(
+                id=second_module_id,
+                analysis_id=batch.analysis_id,
+                organization_id=batch.organization_id,
+                project_id=batch.project_id,
+                module_key="LOGIN",
+                module_name="Account login",
+            ),
+        ]
+    )
     await TestPointTaskResultWriter().apply(
         session, _task(batch), outcome="succeeded", result=result
     )
     points = [
-        call.args[0] for call in session.add.call_args_list
-        if isinstance(call.args[0], TestPoint)
+        call.args[0] for call in session.add.call_args_list if isinstance(call.args[0], TestPoint)
     ]
     assert [point.module_id for point in points] == [batch.module_id, second_module_id]
     assert [point.current_content["module"] for point in points] == ["Refund", "Account login"]
