@@ -35,7 +35,6 @@ from app.projects.models import Project
 from db_config import get_test_database_url
 
 
-
 @pytest.mark.asyncio
 async def test_task_result_resource_resolves_test_case_generation_batch() -> None:
     organization_id = uuid4()
@@ -79,7 +78,7 @@ async def test_task_result_resource_resolves_test_case_generation_batch() -> Non
     assert result["relaunch"] is None
 
     class MissingBatchSession:
-        async def scalar(self, statement):
+        async def scalar(self, _statement):
             return None
 
     missing = await _task(task, MissingBatchSession())
