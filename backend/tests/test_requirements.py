@@ -351,6 +351,18 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 analysis_schema_version="1.0",
             )
             assert queued_analysis.status == "queued"
+            queued_modules = list(
+                (
+                    await session.scalars(
+                        select(RequirementAnalysisModule).where(
+                            RequirementAnalysisModule.analysis_id == queued_analysis.id
+                        )
+                    )
+                ).all()
+            )
+            assert len(queued_modules) == 1
+            assert queued_modules[0].module_key == "OTHER"
+            assert queued_modules[0].is_other is True
             assert queued_analysis.analysis_result is None
             assert queued_analysis.ai_task_id == queued_task.id
             assert queued_task.status == "queued"
@@ -502,6 +514,28 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert completed.analysis_result["module"] == "Refund"
             assert completed.analysis_result["business_rules"][0]["rule_id"] == "R-REFUND-01"
             assert completed.analysis_sha256 is not None
+            completed_modules = list(
+                (
+                    await session.scalars(
+                        select(RequirementAnalysisModule).where(
+                            RequirementAnalysisModule.analysis_id == queued_analysis_id
+                        )
+                    )
+                ).all()
+            )
+            assert {module.module_key for module in completed_modules} == {
+                "OTHER",
+                "LEGACY_MAIN",
+            }
+            completed_question = await session.scalar(
+                select(RequirementQuestion).where(
+                    RequirementQuestion.analysis_id == queued_analysis_id
+                )
+            )
+            assert completed_question is not None
+            assert completed_question.module_id == next(
+                module.id for module in completed_modules if module.module_key == "LEGACY_MAIN"
+            )
             with pytest.raises(DBAPIError):
                 await session.execute(
                     text(
