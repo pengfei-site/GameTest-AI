@@ -122,44 +122,74 @@ function renderPage() {
 }
 
 beforeEach(() => {
-  useAuthStore.getState().setIdentity(
-    { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-    [{ id: "org-1", name: "Test Org", slug: "test-org", status: "active", created_at: "2026-12-18T00:00:00Z" }],
-  );
+  useAuthStore
+    .getState()
+    .setIdentity(
+      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+      [
+        {
+          id: "org-1",
+          name: "Test Org",
+          slug: "test-org",
+          status: "active",
+          created_at: "2026-12-18T00:00:00Z",
+        },
+      ],
+    );
   useAuthStore.getState().selectOrganization("org-1");
   vi.mocked(listProjects).mockResolvedValue({
     data: [{ id: "project-1", name: "测试项目", key: "TEST" }],
     meta: { request_id: "req-1" },
   } as never);
   vi.mocked(listTestPointBatches).mockResolvedValue({
-    data: [{
-      id: "tp-batch-1",
-      project_id: "project-1",
-      analysis_id: "analysis-1",
-      document_id: "document-1",
-      document_version_id: "document-version-1",
-      ai_task_id: "tp-task-1",
-      batch_no: 3,
-      status: "succeeded",
-      clarification_revision: 1,
-      context_schema_version: "v1",
-      context_sha256: "c".repeat(64),
-      result_summary: {},
-      created_at: "2026-12-18T09:00:00Z",
-      finished_at: "2026-12-18T09:01:00Z",
-    }],
+    data: [
+      {
+        id: "tp-batch-1",
+        project_id: "project-1",
+        analysis_id: "analysis-1",
+        document_id: "document-1",
+        document_version_id: "document-version-1",
+        ai_task_id: "tp-task-1",
+        batch_no: 3,
+        status: "succeeded",
+        clarification_revision: 1,
+        context_schema_version: "v1",
+        context_sha256: "c".repeat(64),
+        result_summary: {},
+        created_at: "2026-12-18T09:00:00Z",
+        finished_at: "2026-12-18T09:01:00Z",
+      },
+    ],
     meta: { request_id: "req-2" },
   } as never);
   vi.mocked(listTestCaseBatches).mockResolvedValue({
     data: [batch],
     meta: { request_id: "req-3" },
   } as never);
-  vi.mocked(getTestCaseBatch).mockResolvedValue({ data: batch, meta: { request_id: "req-4" } } as never);
-  vi.mocked(listTestCaseItems).mockResolvedValue({ data: [item], meta: { request_id: "req-5" } } as never);
-  vi.mocked(listGeneratedTestCases).mockResolvedValue({ data: [testCase], meta: { request_id: "req-6" } } as never);
-  vi.mocked(getTestCase).mockResolvedValue({ data: testCase, meta: { request_id: "req-7" } } as never);
-  vi.mocked(getTestCaseItem).mockResolvedValue({ data: item, meta: { request_id: "req-8" } } as never);
-  vi.mocked(listTestCaseVersions).mockResolvedValue({ data: [version], meta: { request_id: "req-9" } } as never);
+  vi.mocked(getTestCaseBatch).mockResolvedValue({
+    data: batch,
+    meta: { request_id: "req-4" },
+  } as never);
+  vi.mocked(listTestCaseItems).mockResolvedValue({
+    data: [item],
+    meta: { request_id: "req-5" },
+  } as never);
+  vi.mocked(listGeneratedTestCases).mockResolvedValue({
+    data: [testCase],
+    meta: { request_id: "req-6" },
+  } as never);
+  vi.mocked(getTestCase).mockResolvedValue({
+    data: testCase,
+    meta: { request_id: "req-7" },
+  } as never);
+  vi.mocked(getTestCaseItem).mockResolvedValue({
+    data: item,
+    meta: { request_id: "req-8" },
+  } as never);
+  vi.mocked(listTestCaseVersions).mockResolvedValue({
+    data: [version],
+    meta: { request_id: "req-9" },
+  } as never);
 });
 
 afterEach(() => {
@@ -172,8 +202,12 @@ describe("TestCaseCenterPage", () => {
   it("shows generated cases and preserves each step's expected result as a separate field", async () => {
     renderPage();
 
-    expect(await screen.findByRole("heading", { name: "测试用例中心" })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "支付流程测试用例" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "测试用例中心" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "支付流程测试用例" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("进入支付页面")).toBeInTheDocument();
     expect(screen.getByText("显示支付页面")).toBeInTheDocument();
     expect(screen.getByText("点击确认支付")).toBeInTheDocument();

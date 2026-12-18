@@ -24,7 +24,8 @@ export type TestCaseGenerationBatch = {
   source_test_point_batch_id: string;
   ai_task_id: string;
   batch_no: number;
-  status: "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
+  status:
+    "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
   prompt_version_id: string;
   model_config_id: string;
   requested_by: string;
@@ -95,8 +96,15 @@ export type TestCaseGenerationAccepted = {
   events_url: string;
 };
 
-export function listTestCaseBatches(projectId: string, page = 1, pageSize = 20) {
-  const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+export function listTestCaseBatches(
+  projectId: string,
+  page = 1,
+  pageSize = 20,
+) {
+  const query = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
   return apiRequest<ApiEnvelope<TestCaseGenerationBatch[]>>(
     `/projects/${projectId}/test-case-generation-batches?${query}`,
   );
@@ -108,32 +116,62 @@ export function getTestCaseBatch(projectId: string, batchId: string) {
   );
 }
 
-export function listTestCaseItems(projectId: string, batchId: string, page = 1, pageSize = 20) {
-  const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+export function listTestCaseItems(
+  projectId: string,
+  batchId: string,
+  page = 1,
+  pageSize = 20,
+) {
+  const query = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
   return apiRequest<ApiEnvelope<TestCaseGenerationItem[]>>(
     `/projects/${projectId}/test-case-generation-batches/${batchId}/items?${query}`,
   );
 }
 
-export function getTestCaseItem(projectId: string, batchId: string, itemId: string) {
+export function getTestCaseItem(
+  projectId: string,
+  batchId: string,
+  itemId: string,
+) {
   return apiRequest<ApiEnvelope<TestCaseGenerationItem>>(
     `/projects/${projectId}/test-case-generation-batches/${batchId}/items/${itemId}`,
   );
 }
 
-export function listGeneratedTestCases(projectId: string, batchId: string, page = 1, pageSize = 20) {
-  const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+export function listGeneratedTestCases(
+  projectId: string,
+  batchId: string,
+  page = 1,
+  pageSize = 20,
+) {
+  const query = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
   return apiRequest<ApiEnvelope<TestCase[]>>(
     `/projects/${projectId}/test-case-generation-batches/${batchId}/test-cases?${query}`,
   );
 }
 
 export function getTestCase(projectId: string, caseId: string) {
-  return apiRequest<ApiEnvelope<TestCase>>(`/projects/${projectId}/test-cases/${caseId}`);
+  return apiRequest<ApiEnvelope<TestCase>>(
+    `/projects/${projectId}/test-cases/${caseId}`,
+  );
 }
 
-export function listTestCaseVersions(projectId: string, caseId: string, page = 1, pageSize = 20) {
-  const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+export function listTestCaseVersions(
+  projectId: string,
+  caseId: string,
+  page = 1,
+  pageSize = 20,
+) {
+  const query = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
   return apiRequest<ApiEnvelope<TestCaseVersion[]>>(
     `/projects/${projectId}/test-cases/${caseId}/versions?${query}`,
   );
