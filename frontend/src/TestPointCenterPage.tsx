@@ -897,6 +897,9 @@ export function TestPointCenterPage() {
                                   : version.change_source === "user_edit"
                                     ? "人工编辑"
                                     : "系统更新"}
+                                {version.version_no === point.current_version_no
+                                  ? " · 当前版本"
+                                  : ""}
                               </strong>
                               <small>
                                 {new Date(version.created_at).toLocaleString()}{" "}
@@ -907,12 +910,89 @@ export function TestPointCenterPage() {
                         </div>
                         {displayedVersion ? (
                           <div className="version-preview">
-                            <h3>历史版本 v{displayedVersion.version_no}</h3>
-                            <p>{displayedVersion.content.title}</p>
-                            <p>{displayedVersion.content.test_objective}</p>
-                            <small>
-                              SHA-256：{displayedVersion.content_sha256}
-                            </small>
+                            <div className="detail-header">
+                              <h3>
+                                版本 v{displayedVersion.version_no}
+                                {displayedVersion.version_no ===
+                                point.current_version_no
+                                  ? "（当前版本）"
+                                  : "（历史版本，只读）"}
+                              </h3>
+                              <small>
+                                {new Date(
+                                  displayedVersion.created_at,
+                                ).toLocaleString()}
+                              </small>
+                            </div>
+                            <div className="version-metadata-grid">
+                              <div>
+                                <small>版本来源</small>
+                                <p>
+                                  {displayedVersion.change_source === "generated"
+                                    ? "AI 生成"
+                                    : displayedVersion.change_source ===
+                                        "user_edit"
+                                      ? "人工编辑"
+                                      : "系统更新"}
+                                </p>
+                              </div>
+                              <div>
+                                <small>创建者 ID</small>
+                                <p>{displayedVersion.created_by ?? "未记录"}</p>
+                              </div>
+                              <div>
+                                <small>修改说明</small>
+                                <p>
+                                  {displayedVersion.change_summary || "无修改说明"}
+                                </p>
+                              </div>
+                              <div>
+                                <small>内容 SHA-256</small>
+                                <p className="version-hash">
+                                  {displayedVersion.content_sha256}
+                                </p>
+                              </div>
+                            </div>
+                            <h4>版本完整内容</h4>
+                            <div className="version-content-grid">
+                              <div>
+                                <small>测试点标题</small>
+                                <p>{displayedVersion.content.title}</p>
+                              </div>
+                              <div>
+                                <small>模块</small>
+                                <p>{displayedVersion.content.module}</p>
+                              </div>
+                              <div>
+                                <small>AI point_id</small>
+                                <p>{displayedVersion.content.point_id}</p>
+                              </div>
+                              <div>
+                                <small>需求规则 ID</small>
+                                <p>{displayedVersion.content.requirement_id}</p>
+                              </div>
+                              <div>
+                                <small>测试类别 / 优先级</small>
+                                <p>
+                                  {displayedVersion.content.category} ·{" "}
+                                  {displayedVersion.content.priority}
+                                </p>
+                              </div>
+                              <div>
+                                <small>测试目标</small>
+                                <p>{displayedVersion.content.test_objective}</p>
+                              </div>
+                              <div>
+                                <small>覆盖描述</small>
+                                <p>
+                                  {displayedVersion.content.coverage_description}
+                                </p>
+                              </div>
+                              <div>
+                                <small>来源规则原文</small>
+                                <p>{displayedVersion.content.source_rule}</p>
+                              </div>
+                            </div>
                           </div>
                         ) : null}
                       </section>
