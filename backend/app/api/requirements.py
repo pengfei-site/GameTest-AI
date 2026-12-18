@@ -145,6 +145,31 @@ def _analysis(item: RequirementAnalysis) -> dict[str, object]:
     }
 
 
+async def _analysis_data(
+    session: AsyncSession, item: RequirementAnalysis
+) -> dict[str, object]:
+    result = await session.execute(
+        select(
+            RequirementAnalysisModule.id,
+            RequirementAnalysisModule.module_key,
+            RequirementAnalysisModule.module_name,
+            RequirementAnalysisModule.is_other,
+        )
+        .where(RequirementAnalysisModule.analysis_id == item.id)
+        .order_by(RequirementAnalysisModule.module_key)
+    )
+    modules = [
+        {
+            "module_id": module_id,
+            "module_key": module_key,
+            "module_name": module_name,
+            "is_other": is_other,
+        }
+        for module_id, module_key, module_name, is_other in result.all()
+    ]
+    return {**_analysis(item), "modules": modules}
+
+
 def _event(item: QuestionResolutionEvent, module_name: str | None = None) -> dict[str, object]:
     return {
         "id": item.id,
@@ -353,7 +378,7 @@ async def create_analysis(
         questions=[q.model_dump(exclude_none=True) for q in payload.questions],
         analysis_schema_version=payload.analysis_schema_version,
     )
-    return {"data": _analysis(item), "meta": _meta(request)}
+    return {"data": await _analysis_data(session, item), "meta": _meta(request)}
 
 
 @router.post(
@@ -384,7 +409,7 @@ async def create_analysis_task(
     )
     return {
         "data": {
-            "analysis": _analysis(analysis),
+            "analysis": await _analysis_data(session, analysis),
             "task": {
                 "id": task.id,
                 "task_type": task.task_type,
@@ -410,7 +435,8 @@ async def list_analyses(
     items = await RequirementService(session).list_analyses(
         organization_id, project_id, document_id
     )
-    return {"data": [_analysis(x) for x in items], "meta": _meta(request)}
+    data = [await _analysis_data(session, item) for item in items]
+    return {"data": data, "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/analyses/{analysis_id}")
