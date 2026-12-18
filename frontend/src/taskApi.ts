@@ -21,7 +21,7 @@ export type AITask = {
   model_config_id: string | null;
   prompt_version_id: string | null;
   progress: { current: number; total: number };
-  result_resource: { type?: string; id?: string } | null;
+  result_resource: { type: "requirement_analysis" | "test_point_generation_batch"; id: string; href: string } | null;
   error: { code: string | null; message: string | null } | null;
   error_code: string | null;
   error_message: string | null;

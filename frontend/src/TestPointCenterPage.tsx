@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
+import { useSearchParams } from "react-router-dom";
 import { useAuthStore } from "./authStore";
 import { listProjects } from "./projectApi";
 import {
@@ -44,8 +45,9 @@ function initialDraft(point: TestPoint | undefined): TestPointContent | null {
 export function TestPointCenterPage() {
   const organizationId = useAuthStore((state) => state.activeOrganizationId);
   const queryClient = useQueryClient();
-  const [projectChoice, setProjectChoice] = useState("");
-  const [batchChoice, setBatchChoice] = useState("");
+  const [searchParams] = useSearchParams();
+  const [projectChoice, setProjectChoice] = useState(() => searchParams.get("projectId") ?? "");
+  const [batchChoice, setBatchChoice] = useState(() => searchParams.get("batchId") ?? "");
   const [pointChoice, setPointChoice] = useState("");
   const [pointSearch, setPointSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");

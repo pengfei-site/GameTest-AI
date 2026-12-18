@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
@@ -301,8 +302,13 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
           <div>
             <dt>结果资源</dt>
             <dd>
-              {detail.result_resource.type || "—"} ·{" "}
-              {detail.result_resource.id || "—"}
+              <Link to={detail.result_resource.href}>
+                {detail.result_resource.type === "requirement_analysis"
+                  ? "打开需求分析记录"
+                  : "打开测试点生成批次"}
+                {" · "}
+                {detail.result_resource.id}
+              </Link>
             </dd>
           </div>
         ) : null}

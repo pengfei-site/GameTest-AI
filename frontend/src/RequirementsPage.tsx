@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
+import { useSearchParams } from "react-router-dom";
 import { useAuthStore } from "./authStore";
 import { listProjects } from "./projectApi";
 import { RequirementClarificationWorkspace } from "./RequirementClarificationWorkspace";
@@ -70,23 +71,27 @@ function RequirementStatus({
 export function RequirementsPage() {
   const organizationId = useAuthStore((state) => state.activeOrganizationId);
   const queryClient = useQueryClient();
-  const [projectId, setProjectId] = useState("");
-  const [documentId, setDocumentId] = useState("");
-  const [selectedVersionId, setSelectedVersionId] = useState("");
+  const [searchParams] = useSearchParams();
+  const [projectId, setProjectId] = useState(() => searchParams.get("projectId") ?? "");
+  const [documentId, setDocumentId] = useState(() => searchParams.get("documentId") ?? "");
+  const [selectedVersionId, setSelectedVersionId] = useState(() => searchParams.get("versionId") ?? "");
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [versionText, setVersionText] = useState("");
   const [filename, setFilename] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [showAnalysis, setShowAnalysis] = useState(() => Boolean(searchParams.get("analysisId")));
   const [modelConfigId, setModelConfigId] = useState("");
   const [promptTemplateId, setPromptTemplateId] = useState("");
   const [promptVersionId, setPromptVersionId] = useState("");
-  const [selectedAnalysisId, setSelectedAnalysisId] = useState("");
+  const [selectedAnalysisId, setSelectedAnalysisId] = useState(() => searchParams.get("analysisId") ?? "");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const previousOrganizationId = useRef(organizationId);
 
   useEffect(() => {
+    if (previousOrganizationId.current === organizationId) return;
+    previousOrganizationId.current = organizationId;
     setProjectId("");
     setDocumentId("");
     setSelectedVersionId("");
@@ -116,7 +121,10 @@ export function RequirementsPage() {
     }
   }, [projectsQuery.data, projectId]);
 
+  const previousProjectId = useRef(projectId);
   useEffect(() => {
+    if (previousProjectId.current === projectId) return;
+    previousProjectId.current = projectId;
     setDocumentId("");
     setSelectedVersionId("");
     setVersionText("");
@@ -231,9 +239,24 @@ export function RequirementsPage() {
   const selectedVersion =
     versions?.find((item) => item.id === selectedVersionId) ?? firstVersion;
 
+  const previousAnalysisContext = useRef({
+    documentId,
+    versionId: selectedVersion?.id,
+  });
   useEffect(() => {
-    setShowAnalysis(false);
-    setSelectedAnalysisId("");
+    const previous = previousAnalysisContext.current;
+    const documentChanged = previous.documentId !== documentId;
+    const versionChanged = Boolean(
+      previous.versionId && previous.versionId !== selectedVersion?.id,
+    );
+    previousAnalysisContext.current = {
+      documentId,
+      versionId: selectedVersion?.id,
+    };
+    if (documentChanged || versionChanged) {
+      setShowAnalysis(false);
+      setSelectedAnalysisId("");
+    }
   }, [documentId, selectedVersion?.id]);
 
   const analysisWorkspaceEnabled =

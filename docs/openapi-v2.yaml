@@ -1767,7 +1767,13 @@ components:
           properties:
             current: {type: integer, minimum: 0}
             total: {type: integer, minimum: 0}
-        result_resource: {type: [object, "null"], additionalProperties: true}
+        result_resource:
+          type: [object, "null"]
+          required: [type, id, href]
+          properties:
+            type: {type: string, enum: [requirement_analysis, test_point_generation_batch]}
+            id: {$ref: "#/components/schemas/UUID"}
+            href: {type: string, format: uri-reference}
         error: {type: [object, "null"], additionalProperties: true}
         error_code: {type: [string, "null"]}
         error_message: {type: [string, "null"]}
