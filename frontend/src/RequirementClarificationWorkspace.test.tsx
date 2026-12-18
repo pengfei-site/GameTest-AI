@@ -18,6 +18,7 @@ import type {
 const projectId = "project-00000000-0000-4000-8000-000000000001";
 const analysisId = "analysis-00000000-0000-4000-8000-000000000001";
 const questionId = "question-00000000-0000-4000-8000-000000000001";
+const moduleId = "module-00000000-0000-4000-8000-000000000001";
 
 const analysis: RequirementAnalysis = {
   id: analysisId,
@@ -37,6 +38,8 @@ const analysis: RequirementAnalysis = {
 const pendingQuestion: RequirementQuestion = {
   id: questionId,
   analysis_id: analysisId,
+  module_id: moduleId,
+  module_name: "退款模块",
   question_no: 1,
   question_key: "REFUND_ELIGIBILITY",
   question_text: "退款申请需要明确哪些可退款条件？",
@@ -49,6 +52,8 @@ const confirmedEvent = {
   id: "event-1",
   question_id: questionId,
   analysis_id: analysisId,
+  module_id: moduleId,
+  module_name: "退款模块",
   action: "resolved" as const,
   resolution_text: "仅未发货订单可以申请退款。",
   comment: "产品确认",
@@ -141,6 +146,7 @@ describe("requirement clarification workspace", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByText("用户可申请退款。")).toBeInTheDocument();
+    expect(screen.getByText("所属模块：退款模块")).toBeInTheDocument();
     expect(screen.getByText("待确认")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "开始生成测试点" }),
