@@ -55,11 +55,12 @@ def _completion(content: str) -> ProviderCompletion:
 def _valid_payload() -> dict[str, object]:
     return {
         "analysis_result": {
-            "module": "Daily reward",
+            "modules": [{"module_key": "DAILY_REWARD", "module_name": "每日奖励"}],
             "summary": "A player can claim one daily reward.",
             "business_rules": [
                 {
                     "rule_id": "R1",
+                    "module_key": "DAILY_REWARD",
                     "rule_text": "A player can claim one daily reward.",
                     "source_text": "A player can claim one daily reward.",
                     "status": "confirmed",
@@ -69,11 +70,9 @@ def _valid_payload() -> dict[str, object]:
             "states": [],
             "numeric_constraints": [],
             "exception_cases": [],
-            "open_questions": [],
         },
         "questions": [],
     }
-
 
 @pytest.mark.asyncio
 async def test_execute_repairs_invalid_requirement_analysis_schema(
@@ -109,6 +108,8 @@ async def test_execute_repairs_invalid_requirement_analysis_schema(
     )
 
     assert result["analysis_result"]["business_rules"][0]["rule_id"] == "R1"
+    assert result["analysis_result"]["business_rules"][0]["module_key"] == "DAILY_REWARD"
+    assert result["analysis_result"]["modules"][-1]["module_key"] == "OTHER"
     assert result["generation_attempt_count"] == 2
     assert len(result["generation_attempts"]) == 2
     assert len(_SequenceCompletionService.calls) == 2
