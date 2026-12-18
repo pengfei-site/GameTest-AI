@@ -1,6 +1,6 @@
 import asyncio
 import json
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai_platform.models import AITask, AITaskEvent
+from app.ai_platform.models import AITask, AITaskAttempt, AITaskEvent
 from app.ai_platform.task_service import AITaskService
 from app.api.identity import (
     AuthenticatedPrincipal,
@@ -180,6 +180,7 @@ async def list_project_tasks(
     session: Annotated[AsyncSession, Depends(get_session)],
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    status: Literal["queued", "running", "succeeded", "partial", "failed", "cancel_requested", "cancelled"] | None = Query(default=None),
 ) -> dict[str, object]:
     from sqlalchemy import func
 
@@ -192,10 +193,12 @@ async def list_project_tasks(
         principal.user.id, project.organization_id, "ai_task.read"
     ):
         raise HTTPException(status_code=404, detail="Project not found")
-    filters = (
+    filters = [
         AITask.organization_id == project.organization_id,
         AITask.project_id == project_id,
-    )
+    ]
+    if status is not None:
+        filters.append(AITask.status == status)
     total = int(await session.scalar(select(func.count(AITask.id)).where(*filters)) or 0)
     result = await session.execute(
         select(AITask)
@@ -219,6 +222,37 @@ async def get_project_task(
 ) -> dict[str, object]:
     task = await _authorized_project_task(project_id, task_id, principal, session, "ai_task.read")
     return {"data": _task(task), "meta": _meta(request)}
+
+
+@router.get("/projects/{project_id}/tasks/{task_id}/attempts")
+async def list_project_task_attempts(
+    project_id: Annotated[UUID, Path()],
+    task_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    """Return the public execution history without exposing worker lease internals."""
+    task = await _authorized_project_task(project_id, task_id, principal, session, "ai_task.read")
+    result = await session.execute(
+        select(AITaskAttempt)
+        .where(AITaskAttempt.task_id == task.id)
+        .order_by(AITaskAttempt.attempt_no)
+    )
+    attempts = [
+        {
+            "id": item.id,
+            "task_id": item.task_id,
+            "attempt_no": item.attempt_no,
+            "status": item.status,
+            "started_at": item.started_at,
+            "finished_at": item.finished_at,
+            "error_code": item.error_code,
+            "error_message": item.error_message,
+        }
+        for item in result.scalars()
+    ]
+    return {"data": attempts, "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/tasks/{task_id}/events")
