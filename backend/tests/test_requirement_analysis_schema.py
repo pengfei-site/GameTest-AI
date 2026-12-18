@@ -107,8 +107,11 @@ def test_requirement_analysis_normalizes_module_keys_and_other_name() -> None:
         lambda payload: payload.pop("questions"),
         lambda payload: payload["analysis_result"]["modules"][0].update(module_name="   "),
         lambda payload: payload["questions"].append(dict(payload["questions"][0])),
-        lambda payload: payload["analysis_result"]["modules"].append(
-            {"module_key": "other", "module_name": "重复 OTHER"}
+        lambda payload: payload["analysis_result"]["modules"].extend(
+            [
+                {"module_key": "other", "module_name": "其他模块"},
+                {"module_key": "OTHER", "module_name": "重复 OTHER"},
+            ]
         ),
     ],
 )
