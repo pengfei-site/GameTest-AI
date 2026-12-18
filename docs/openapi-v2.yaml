@@ -834,6 +834,22 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+  /projects/{project_id}/test-point-generation-batches/{batch_id}/source-context:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/BatchId"}
+    get:
+      tags: [TestPoints]
+      operationId: getTestPointGenerationBatchSourceContext
+      description: Read-only projection of the immutable requirement context captured by this generation batch.
+      responses:
+        "200":
+          description: Frozen requirement rules and clarification resolutions
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TestPointSourceContextEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
   /projects/{project_id}/test-points/{test_point_id}/versions:
     parameters:
       - {$ref: "#/components/parameters/ProjectId"}
@@ -1607,8 +1623,8 @@ components:
       required: [expected_version_no, content]
       properties:
         expected_version_no: {type: integer, minimum: 1}
-        content: {type: object, additionalProperties: true}
-        change_summary: {type: [string, "null"]}
+        content: {$ref: "#/components/schemas/TestPointContent"}
+        change_summary: {type: [string, "null"], maxLength: 500}
     TestCaseVersionedContentUpdate:
       type: object
       additionalProperties: false
@@ -1617,6 +1633,59 @@ components:
         expected_version_no: {type: integer, minimum: 1}
         content: {$ref: "#/components/schemas/TestCaseContent"}
         change_summary: {type: [string, "null"]}
+    TestPointContent:
+      type: object
+      additionalProperties: false
+      required: [module, point_id, requirement_id, category, title, test_objective, coverage_description, priority, source_rule]
+      properties:
+        module: {type: string, minLength: 1}
+        point_id: {type: string, minLength: 1, maxLength: 80, description: Stable AI content identifier; immutable after generation}
+        requirement_id: {type: string, minLength: 1}
+        category: {type: string, enum: [positive, negative, boundary, exception, state, data]}
+        title: {type: string, minLength: 1}
+        test_objective: {type: string, minLength: 1}
+        coverage_description: {type: string, minLength: 1}
+        priority: {type: string, enum: [P0, P1, P2, P3]}
+        source_rule: {type: string, minLength: 1, description: Must exactly match the confirmed rule_text in the frozen batch context}
+    TestPointSourceContext:
+      type: object
+      required: [batch_id, analysis_id, document_id, document_version_id, clarification_revision, context_schema_version, context_sha256, business_rules, resolved_questions]
+      properties:
+        batch_id: {$ref: "#/components/schemas/UUID"}
+        analysis_id: {$ref: "#/components/schemas/UUID"}
+        document_id: {$ref: "#/components/schemas/UUID"}
+        document_version_id: {$ref: "#/components/schemas/UUID"}
+        clarification_revision: {type: integer, minimum: 0}
+        context_schema_version: {type: string}
+        context_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        document_version_sha256: {type: [string, "null"], pattern: "^[0-9a-f]{64}$"}
+        business_rules:
+          type: array
+          items:
+            type: object
+            required: [rule_id, rule_text]
+            properties:
+              rule_id: {type: string}
+              rule_text: {type: string}
+              status: {type: string}
+        resolved_questions:
+          type: array
+          items:
+            type: object
+            required: [question_id, question_text, resolution_event_id, resolution_revision, resolution_text]
+            properties:
+              question_id: {$ref: "#/components/schemas/UUID"}
+              question_key: {type: [string, "null"]}
+              question_text: {type: string}
+              resolution_event_id: {$ref: "#/components/schemas/UUID"}
+              resolution_revision: {type: integer, minimum: 1}
+              resolution_text: {type: string}
+    TestPointSourceContextEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/TestPointSourceContext"}
+        meta: {$ref: "#/components/schemas/Meta"}
     TestPoint:
       type: object
       required: [id, generation_batch_id, point_key, current_version_no, content, status, created_at, updated_at]
@@ -1625,7 +1694,7 @@ components:
         generation_batch_id: {$ref: "#/components/schemas/UUID"}
         point_key: {type: string, minLength: 1, maxLength: 80}
         current_version_no: {type: integer, minimum: 1}
-        content: {type: object, additionalProperties: true}
+        content: {$ref: "#/components/schemas/TestPointContent"}
         status: {type: string, enum: [active, deleted]}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
@@ -1648,7 +1717,7 @@ components:
         id: {$ref: "#/components/schemas/UUID"}
         test_point_id: {$ref: "#/components/schemas/UUID"}
         version_no: {type: integer, minimum: 1}
-        content: {type: object, additionalProperties: true}
+        content: {$ref: "#/components/schemas/TestPointContent"}
         content_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
         change_source: {type: string, enum: [generated, user_edit, system_update]}
         change_summary: {type: [string, "null"]}
