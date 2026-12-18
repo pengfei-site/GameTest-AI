@@ -1,7 +1,8 @@
 from pathlib import Path
 
 from app.requirements.models import RequirementAnalysisModule
-from app.test_points.models import TestPoint, TestPointGenerationBatch as _TestPointGenerationBatch
+from app.test_points.models import TestPoint
+from app.test_points.models import TestPointGenerationBatch as _TestPointGenerationBatch
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
