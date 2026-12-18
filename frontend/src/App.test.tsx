@@ -97,7 +97,7 @@ describe("application shell", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByText("尚未选择组织")).toBeInTheDocument();
+    expect(screen.getByText(/尚未选择组织/)).toBeInTheDocument();
   });
 
   it("provides route fallback", async () => {

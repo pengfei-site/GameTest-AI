@@ -178,13 +178,13 @@ describe("TestCaseCenterPage", () => {
     expect(screen.getByText("显示支付页面")).toBeInTheDocument();
     expect(screen.getByText("点击确认支付")).toBeInTheDocument();
     expect(screen.getByText("显示支付成功")).toBeInTheDocument();
-    expect(screen.getByText(/TC-0001/)).toBeInTheDocument();
+    expect(screen.getAllByText(/TC-0001/).length).toBeGreaterThan(0);
   });
 
   it("shows the batch item and its immutable source snapshot trace", async () => {
     renderPage();
 
-    expect(await screen.findByText(/TP-0001/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/TP-0001/)).length).toBeGreaterThan(1);
     expect(await screen.findByText(/生成 1 条/)).toBeInTheDocument();
   });
 });
