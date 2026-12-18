@@ -136,7 +136,7 @@ const version = {
   content_sha256: "d".repeat(64),
   change_source: "generated" as const,
   change_summary: null,
-  created_by: null,
+  created_by: "user-generator-1",
   created_at: "2026-12-01T00:00:00Z",
 };
 
@@ -269,5 +269,13 @@ describe("test point management workspace", () => {
       ).not.toBeInTheDocument();
     });
     expect(screen.getByText(/v1 · AI 生成/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "版本 v1（当前版本）" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("user-generator-1")).toBeInTheDocument();
+    expect(screen.getByText("来源规则原文")).toBeInTheDocument();
+    expect(screen.getByText("用户可以使用邮箱登录。")).toBeInTheDocument();
+    expect(screen.getByText("覆盖登录输入和结果反馈。")).toBeInTheDocument();
+    expect(screen.getByText("内容 SHA-256")).toBeInTheDocument();
   });
 });
