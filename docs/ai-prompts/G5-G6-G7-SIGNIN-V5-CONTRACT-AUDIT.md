@@ -43,7 +43,7 @@ Top-level object: exactly `analysis_result`, `questions`. Unknown fields are rej
 | `analysis_result.states[]` | optional array of nonblank strings |
 | `analysis_result.numeric_constraints[]` | optional array; each item requires `name`, `value`; optional `unit`, `description` |
 | `analysis_result.exception_cases[]` | optional array of nonblank strings |
-| `questions[]` | optional array; each item requires `question_text`, `module_key`; optional `question_key`, `source_text` |
+| `questions[]` | required array (may be empty); each item requires `question_text`, `module_key`; optional `question_key`, `source_text` |
 | `questions[].module_key` | must reference an item in `analysis_result.modules[]` |
 | `questions[].question_key` | optional non-empty string, max 100; supplied keys must be unique |
 | `questions[].source_text` | optional string, max 4000 |
