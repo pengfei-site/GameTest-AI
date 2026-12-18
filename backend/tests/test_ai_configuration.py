@@ -318,7 +318,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 output_schema={"type": "object"},
                 change_summary="Initial version",
             )
-            template_id = template_id
+            template_id = template.id
             first_version_no = first_version.version_no
             second_version = await service.create_prompt_version(
                 organization_id=organization_id,
