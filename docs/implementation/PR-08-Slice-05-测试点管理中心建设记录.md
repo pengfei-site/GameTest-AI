@@ -107,6 +107,8 @@
 
 ### 4.4 API / OpenAPI 及查询能力
 
+- **列表排序修复（2026-12-18）**：批次下 active TestPoint 列表由 `TestPointAssetService.list_points()` 在 SQL 查询层按服务端 `point_key ASC` 排序；不依赖 `created_at`、UUID 或 React 页面排序。`point_key` 是服务端生成的稳定批次内身份，当前格式为固定宽度编号（如 `TP-0001`），字典序与编号升序一致。列表查询先执行数据库排序，再将结果返回 API；当前接口尚未实现分页，因此不存在页面内排序导致跨页顺序不一致的问题。后续引入分页时必须保持 SQL `ORDER BY point_key ASC` 位于数据库分页之前，并增加跨页顺序集成测试。
+
 - 当前 Batch 序列化返回 result_summary，但 OpenAPI 的 Batch 响应仍使用 GenericSingleEnvelope / GenericListEnvelope，没有完整显式 TestPointGenerationBatch Schema。
 - OpenAPI 已新增严格 `TestPointContent` Schema，并将 TestPoint、Version 和 VersionedContentUpdate 的 content 绑定到该 Schema；change_summary 限制为 500 字符。
 - 当前批次列表无分页 / 筛选参数；批次下 TestPoint 列表无分页 / 搜索 / 类别 / 优先级筛选；没有跨批次的项目级 TestPoint 列表。
@@ -142,7 +144,7 @@
 | TP-01 | 测试点中心入口 | 登录后导航可用；页面按当前项目上下文加载；项目切换后数据正确刷新 |
 | TP-02 | 批次列表 | 显示 batch_no、状态、来源分析 / 需求版本、生成时间、测试点数量和可用质量摘要 |
 | TP-03 | 批次详情 | 显示来源、执行状态、context revision / hash、Task 关联和 result_summary |
-| TP-04 | 测试点列表 / 详情 | 展示 point_key、AI point_id、类别、标题、目标、覆盖、优先级和当前版本 |
+| TP-04 | 测试点列表 / 详情 | 按 `point_key` 编号升序展示；展示 point_key、AI point_id、类别、标题、目标、覆盖、优先级和当前版本 |
 | TP-05 | 需求规则追溯 | requirement_id 精确映射 business_rules.rule_id；source_rule 展示权威 rule_text；显示来源分析与冻结 revision，不使用后续变更覆盖历史 |
 | TP-06 | 质量诊断 | 展示 Validator 名称 / 版本 / 结果、warning、parameterized_candidates、metrics 和生成数量；失败批次显示真实错误摘要 |
 | TP-07 | 版本历史 | 显示每个不可变版本的内容、hash、change_source、change_summary、操作者与时间 |
@@ -183,7 +185,18 @@
 - 编辑 API 已复用 TestPointContentValidator，并以整个批次为校验单位，覆盖来源规则精确匹配、字段结构和批次内 point_id 唯一性。
 - 本轮已完成首轮业务实现，修改范围为 Asset Service、TestPoint API、相关测试、OpenAPI 和 React 工作区；未修改 ORM / Migration，不新增审核数据模型。CI 证据：Backend [#50270378898](https://github.com/pengfei-site/GameTest-AI/actions/runs/50270378898)、Frontend [#50271540705](https://github.com/pengfei-site/GameTest-AI/actions/runs/50271540705)、OpenAPI [#50269928297](https://github.com/pengfei-site/GameTest-AI/actions/runs/50269928297)、Staging Compose [#50271540745](https://github.com/pengfei-site/GameTest-AI/actions/runs/50271540745)、Shell [#50271540740](https://github.com/pengfei-site/GameTest-AI/actions/runs/50271540740) 均 Success。真实用户浏览器验收尚未执行，不宣称 Slice 05 已关闭。
 
-## 9. 关键源码与正式契约
+## 9. 本轮增量修复记录（2026-12-18）
+
+### 测试点列表按编号升序
+
+- 现象：用户提供的批次列表 API 响应中，`data` 数组的 `point_key` 顺序为 `TP-0025`、`TP-0015`、`TP-0016` 等，确认乱序发生在服务端返回数据，而非 React 渲染阶段。
+- 根因：`backend/app/test_points/assets.py` 的 `TestPointAssetService.list_points()` 原先按 `created_at, id` 排序，生成写入时间相同或不代表业务编号顺序时，不能保证编号升序。
+- 修复：查询改为 `.order_by(TestPoint.point_key.asc())`，由 PostgreSQL 在返回 API 前排序；未改动 `point_key`、AI `point_id`、版本内容、生成数据或前端排序逻辑。`point_key` 是服务端身份，不与内容字段 `point_id` 混用。
+- 回归测试：在 `backend/tests/test_test_point_assets.py` 增加 SQL 查询契约测试，检查列表 SQL 明确包含 `ORDER BY test_points.point_key ASC`，并拒绝旧的 `created_at` 排序。该测试验证数据库查询层承担排序，不以模拟数据的返回顺序冒充数据库执行结果。
+- 数据库 / API 影响：无 Schema、Migration、响应字段或路由变化；无分页参数，当前列表在单条 SQL 中完整排序后返回。
+- 验收状态：源码与回归测试已更新；测试执行及 CI 状态待本轮验证，不提前标记通过。真实浏览器刷新验收仍按 G8-05 原验收矩阵执行。
+
+## 10. 关键源码与正式契约
 
 - API：`backend/app/api/test_points.py`
 - React 页面：`frontend/src/TestPointCenterPage.tsx`
