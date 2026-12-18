@@ -964,6 +964,18 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 assert question["module_id"] == other_module_id
                 assert question["module_name"] == "其他模块"
 
+                client_module_override = await client.post(
+                    f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",
+                    headers=headers,
+                    json={
+                        "action": "resolved",
+                        "resolution_text": "A client must not choose module ownership.",
+                        "module_id": str(other_module_id),
+                        "expected_clarification_revision": 0,
+                    },
+                )
+                assert client_module_override.status_code == 422
+
                 event_response = await client.post(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",
                     headers=headers,
