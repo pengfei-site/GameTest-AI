@@ -725,9 +725,7 @@ export function TestPointCenterPage() {
                                   检测到并发修改，服务器当前版本已刷新为 v
                                   {point.current_version_no}
                                 </strong>
-                                <p>
-                                  服务器最新标题：{point.content.title}
-                                </p>
+                                <p>服务器最新标题：{point.content.title}</p>
                                 <p>
                                   你的编辑草稿仍被保留。请比较服务器最新内容与草稿，再决定如何处理。
                                 </p>

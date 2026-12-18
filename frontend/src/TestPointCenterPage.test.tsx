@@ -293,7 +293,6 @@ describe("test point management workspace", () => {
     expect(screen.getByText("内容 SHA-256")).toBeInTheDocument();
   });
 
-
   it("saves an edited test point as a new immutable version", async () => {
     const editedPoint = {
       ...firstPoint,
@@ -365,9 +364,9 @@ describe("test point management workspace", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "保存为新版本" }));
 
-    expect(
-      await screen.findByRole("alert"),
-    ).toHaveTextContent("Edited TestPoint content failed server-side validation");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Edited TestPoint content failed server-side validation",
+    );
     expect(listTestPointVersions).toHaveBeenCalledTimes(1);
     expect(
       screen.getByRole("heading", { name: "邮箱登录成功" }),
@@ -425,7 +424,11 @@ describe("test point management workspace", () => {
       });
     vi.mocked(updateTestPoint)
       .mockRejectedValueOnce(
-        new ApiError("TestPoint version changed; refresh and retry", 409, "RESOURCE_VERSION_CONFLICT"),
+        new ApiError(
+          "TestPoint version changed; refresh and retry",
+          409,
+          "RESOURCE_VERSION_CONFLICT",
+        ),
       )
       .mockResolvedValueOnce({
         data: retriedPoint,
@@ -443,7 +446,9 @@ describe("test point management workspace", () => {
     expect(
       await screen.findByText("服务器最新标题：服务器已更新的标题"),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("测试点标题")).toHaveValue("我的草稿（重试成功）");
+    expect(screen.getByLabelText("测试点标题")).toHaveValue(
+      "我的草稿（重试成功）",
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "保留草稿并基于最新版本重试" }),
     );
@@ -461,5 +466,4 @@ describe("test point management workspace", () => {
       await screen.findByRole("button", { name: /v3 · 人工编辑 · 当前版本/ }),
     ).toBeInTheDocument();
   });
-
 });
