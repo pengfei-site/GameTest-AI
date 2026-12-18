@@ -187,8 +187,39 @@ try {
         Write-Host "VERSIONED $($prompt.stage): template=$($template.id), version=$($createdVersion.data.version_no), version_id=$($createdVersion.data.id)"
     }
 
+    # Verify the persisted G5 template and immutable version through the authenticated API.
+    $g5Prompt = @($selectedPrompts | Where-Object { $_.stage -eq "G5" }) | Select-Object -First 1
+    if ($null -ne $g5Prompt) {
+        $promptsAfter = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers).data
+        $g5Template = @($promptsAfter | Where-Object { $_.id -eq $g5Prompt.existing_template_id }) | Select-Object -First 1
+        if ($null -eq $g5Template) {
+            throw "G5 prompt template disappeared after configuration."
+        }
+        if (-not $g5Template.is_enabled) {
+            throw "G5 prompt template is not enabled after configuration."
+        }
+
+        $persistedVersions = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($g5Template.id)/versions" -Headers $headers).data
+        $matchingVersions = @($persistedVersions | Where-Object {
+            $_.template_text -ceq $g5Prompt.template_text -and
+            (ConvertTo-CanonicalJson -Value $_.variables_schema) -ceq (ConvertTo-CanonicalJson -Value $g5Prompt.variables_schema) -and
+            (ConvertTo-CanonicalJson -Value $_.output_schema) -ceq (ConvertTo-CanonicalJson -Value $g5Prompt.output_schema)
+        })
+        if ($matchingVersions.Count -eq 0) {
+            throw "Persisted G5 PromptVersion content or schemas do not match the repository prompt pack."
+        }
+
+        $latestVersion = $persistedVersions | Sort-Object -Property version_no -Descending | Select-Object -First 1
+        $latestMatches = @($matchingVersions | Where-Object { $_.id -eq $latestVersion.id })
+        if ($latestMatches.Count -eq 0) {
+            throw "A newer G5 PromptVersion exists; the repository schema 2.0 prompt is not the latest default version."
+        }
+
+        Write-Host "VERIFIED G5: template=$($g5Template.id), enabled=$($g5Template.is_enabled), version=$($latestVersion.version_no), version_id=$($latestVersion.id), text/schema=match"
+    }
+
     Write-Host ""
-    Write-Host "Prompt configuration requests completed. Re-read prompt templates and versions to verify persisted content."
+    Write-Host "Prompt configuration and persisted-content verification completed successfully."
 }
 finally {
     try {
