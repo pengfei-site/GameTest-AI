@@ -145,7 +145,7 @@
 
 ## 7. 当前结论与下一步
 
-G8-07-A 已完成任务中心基础工作区：任务列表、服务端状态筛选、分页、详情、Attempt 历史和 TaskEvent 时间线已接入；用户完成本地真实浏览器验收。新增真实 PostgreSQL + FastAPI HTTP 集成测试覆盖状态筛选、筛选后 total、分页第二页、Attempt 排序和跨项目任务 / Attempt 隔离。Backend CI #1853、Frontend CI #714（对应本轮任务中心前端代码）、Staging Compose Validation #893、Shell Script Line Endings #1875 均有成功证据。浏览器端多页连续性因用户当前数据量不足暂缓实际点验，但后端 API 的第二页与筛选 total 已由集成测试验证。G8-07-A 完成验收，下一步进入 SSE 实时事件。
+G8-07-A 已完成并关闭。G8-07-B「SSE 实时事件」前端实现与自动化验证已完成：fetch + ReadableStream 复用 Bearer / Cookie refresh；解析 event / id / 多行 data / 注释 / retry / chunk 边界；基于 REST 事件历史最大 sequence_no 建立订阅，断线后通过 Last-Event-ID 续传并去重；任务详情实时追加事件并刷新任务 / Attempt 快照；任务切换与组件卸载时中止连接。Frontend CI #719（12 个测试文件 / 59 项测试）、Staging Compose Validation #898、Shell Script Line Endings #1881 均 Success。真实业务浏览器中的 SSE 实时事件展示与断线恢复尚未由用户验收，按既定路线保留到 G8-07-E；下一阶段进入 G8-07-C「状态恢复与操作闭环」。
 
 ## 8. 实施与验收日志
 
@@ -158,8 +158,10 @@ G8-07-A 已完成任务中心基础工作区：任务列表、服务端状态筛
 | 2026-12-18 | Backend CI 格式化门禁修复 | 移除 Backend CI 中会自动修改并提交 lockfile / Python 文件的 formatter 写入步骤，保留依赖锁一致性、ruff format --check 与 ruff check，避免并发 CI 自动提交造成 non-fast-forward。 | 提交 94654e0699fa4f082d11ec3a106a2da712dc356c；Backend CI #1851 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50295314837)，Shell Script Line Endings #1873 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50295320917)。 |
 | 2026-12-18 | G8-07-A 真实 API 集成测试与最终 CI | 新增 test_project_task_api_filters_attempt_order_and_project_scope，通过真实 PostgreSQL、FastAPI ASGITransport 和 Bearer 登录请求验证：状态筛选实际结果、筛选后 total、第二页结果、Attempt 按 attempt_no 升序，以及跨项目任务详情 / Attempt 返回 404、正确项目路径仍可访问。 | 最终代码提交 d28ffa0fbc00978e02193c0546555fed06f0c926；Backend CI #1853 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50308451871)：207 passed、2 skipped；Ruff format / Ruff / Mypy、Alembic 空库迁移、Unit / API、DB-14 非空迁移矩阵、Docker Worker restart recovery E2E（1 passed）均通过。Staging Compose Validation #893 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50308451954)；Shell Script Line Endings #1875 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50308451909)。首次提交 cc689d6 仅因 Ruff 格式检查失败，未执行测试；格式修正后以 d28ffa0 完整通过。 |
 
+| 2026-12-18 | G8-07-B SSE 实时事件客户端与自动化验证 | 新增 apiStreamRequest，复用内存 Bearer Token、Cookie refresh 与统一 API 错误处理；新增 taskEventStream.ts，使用 fetch + ReadableStream 解析 SSE event / id / 多行 data / 注释心跳 / retry / chunk 边界，按 Last-Event-ID 续传、按 sequence_no 去重并采用退避重连。任务详情在 REST 事件历史加载后以最大 sequence_no 建立订阅，实时追加事件并刷新任务详情、Attempt 与列表；组件清理时 AbortController 中止连接。未使用原生 EventSource，未将 Token 放入 URL，未伪造 task.progress。 | 实现提交 131479d，认证 / retry 修正 3c4b9aa，认证测试 c0acef0，续传测试 17dec9b，测试夹具修正 32ce405，CI 自动格式化提交 d791946。Frontend CI [#719](https://github.com/pengfei-site/GameTest-AI/actions/runs/50312264441) Success（12 个测试文件 / 59 项测试；Lint、TypeScript、Vitest、Prettier、Vite Build、Development Server Smoke、Chromium Authentication Lifecycle Smoke 全通过）；Staging Compose Validation [#898](https://github.com/pengfei-site/GameTest-AI/actions/runs/50312264403) Success；Shell Script Line Endings [#1881](https://github.com/pengfei-site/GameTest-AI/actions/runs/50312264435) Success。此前 #718 / #897 因续传测试夹具缺少导入与辅助函数导致 TypeScript / 镜像构建失败，已在 32ce405 修正并由 #719 / #898 完整通过。
+
 ### 当前未完成事项
 
 - 分页多页数据连续性因当前无下一页数据而暂缓，后续补测。
-- 当前真实浏览器验收覆盖任务中心页面、状态筛选、详情切换、Attempt 历史和 TaskEvent 时间线；尚未覆盖 SSE 实时更新、断线恢复、取消、重新发起和项目权限隔离。
-- **G8-07-A 已完成并关闭**：REST 任务中心、服务端筛选 / 分页、详情、Attempt / 事件历史、真实 PostgreSQL HTTP API 集成测试、CI 与用户本地浏览器验收均已具备证据。浏览器端多页点验因当前数据量不足暂缓，API 分页行为已由集成测试覆盖。下一步按既定顺序进入 G8-07-B SSE 实时事件；不回头扩展 G8-05 / G8-06，不插入人工审核功能。
+- 当前真实浏览器验收已覆盖 G8-07-A REST 工作区；G8-07-B SSE 实时更新、断线恢复尚未由用户在真实业务浏览器点验，按既定顺序在 G8-07-E 完成；取消 / 状态恢复归 G8-07-C，重新发起与异常边界归 G8-07-D。
+- **G8-07-A 已完成并关闭；G8-07-B 前端实现与自动化 CI 已完成**。下一步进入 G8-07-C「状态恢复与操作闭环」；不回头扩展 G8-05 / G8-06，不插入人工审核功能。
