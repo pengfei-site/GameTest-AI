@@ -5,7 +5,7 @@
 - 基线分支：`refactor/v2.0.0-architecture`
 - 工作方式：直接在 `refactor/v2.0.0-architecture` 主线提交，不另建功能分支。
 - 阶段：PR-08 / Slice 04-D
-- 状态：首轮功能实现与前端浏览器 Mock API 验收通过；Slice 04-D 仍在实施中，真实后端数据库 / Worker 浏览器联调和边界状态验收尚未关闭。
+- 状态：**已完成并通过验收**。前端自动化 / Mock 浏览器验收、隔离环境真实 DeepSeek Provider + PostgreSQL E2E、用户本机真实后端双标签页浏览器验收均已通过；本切片关闭。
 - 范围原则：不改造 Prompt；不启用 AI Review / Reviewer；不重建已经存在的后端澄清事件和测试点生成准入机制。
 
 ## 1. 本轮基线核对结论
@@ -124,8 +124,8 @@
 4. 接入 readiness 展示与测试点生成请求。
 5. 增加前端组件 / API 测试，覆盖 CLAR-01～UX-01。
 6. [x] 执行 Frontend lint、typecheck、test、format、build 和 Chromium 浏览器 Mock API 验收。
-7. [x] 执行后端澄清 / readiness / 生成 Gate 现有回归；Backend CI 通过。真实数据库后端浏览器联调仍待 Staging 环境。
-8. [x] 更新本记录、PR-08 实施记录和总计划状态；直接提交到主线并等待 CI。Slice 04-D 仍未整体关闭，须完成第 9 节剩余验收。
+7. [x] 执行后端澄清 / readiness / 生成 Gate 现有回归；Backend CI 通过；隔离 E2E 环境真实 DeepSeek Provider、PostgreSQL 持久化及 API / Worker 验收通过。
+8. [x] 更新本记录、PR-08 实施记录和总计划状态；真实后端双浏览器会话验收通过后，Slice 04-D 正式关闭。
 
 ## 7. 当前进度
 
@@ -138,10 +138,10 @@
 - [x] 接入 readiness 与测试点生成入口。
 - [x] 前端 lint / typecheck / test / format / build / Chromium Mock API 浏览器 smoke。
 - [x] 主线 Backend CI、PostgreSQL Role Isolation Drill、Frontend CI、Staging Compose Validation、Shell Script Line Endings 均通过。
-- [ ] 真实后端数据库 / Worker 的浏览器联调。
+- [x] 隔离 E2E 环境真实后端数据库 / Worker 联调及真实双标签页浏览器验收。
 - [x] 无待确认问题、分析未成功、403 权限拒绝、确认提交 401 / 404 / 422、生成 409 等边界测试。
 - [ ] Readiness 查询失败、网络断连、事件历史加载失败 / 重试等剩余边界测试。
-- [ ] 04-D 全量验收及阶段交接。
+- [x] 04-D 全量验收及阶段交接。
 
 ## 9. 当前验收证据与未关闭范围
 
@@ -157,14 +157,14 @@
 
 ### 9.2 验收边界
 
-Chromium smoke 使用 Playwright route mock 模拟后端响应，不代表真实数据库写入或真实 Worker 生成已通过浏览器端到端验收。Staging Compose Validation 只验证 Compose 配置，不代表 VPS / Staging API 已部署。因此不能把 Slice 04-D 标记为整体完成。
+Chromium smoke 使用 Playwright route mock，仅作为自动化 UI 回归证据；真实后端验收已另行完成：用户在本机隔离 E2E 环境运行真实 DeepSeek Provider / PostgreSQL / API / Worker 流程，并明确确认 React 真实后端双标签页浏览器验收通过。Staging Compose Validation 仍只代表 Compose 配置验证，不代表 VPS / Staging 已部署；Staging 部署不属于本 Slice 04-D 关闭条件。
 
-### 9.3 后续必须完成
+### 9.3 最终验收结论与后续边界
 
-1. 在隔离 E2E 环境运行扩展后的 `python scripts/local_provider_e2e.py`，完成真实 Provider 分析后的 Questions / Resolution Events / Readiness API 与 PostgreSQL 持久化验收（该脚本会产生 DeepSeek 调用费用，尚待用户本地执行）；随后按 [本地 E2E 真实后端浏览器联调步骤](../deployment/PR-05-local-provider-e2e.md) 完成两个真实浏览器会话的 409 冲突、刷新和历史持久化验收。
-2. 补充 readiness 查询失败、网络断连、事件历史加载失败 / 重试等剩余页面状态；无问题、分析未成功、403 与 401 / 404 / 422 已有组件测试。
-3. 使用真实数据库验证刷新后确认事件与 revision 持久化，并验证两个浏览器会话的 409 并发处理。
-4. 确认生成任务创建后可通过后续 AI Task Center / TestPoint Batch 页面追踪；本切片当前只展示任务 ID 和批次 ID，不提前建设任务中心。
+1. **真实 Provider / Worker / PostgreSQL 验收已完成**：用户本机运行 `python scripts/local_provider_e2e.py`，真实 DeepSeek 分析任务最终 `succeeded`；生成 1 条待确认问题；确认事件写入 PostgreSQL；revision 从 0 增至 1；旧 revision 写入返回 409；readiness 阻断解除；AITask / Attempt / Outbox / IdempotencyRecord 一致。
+2. **真实后端浏览器验收已完成**：用户明确确认本节第 6.1 节的浏览器验收通过。覆盖初始确认历史与 revision 恢复、两个独立标签页同时读取 revision 1、标签页 A 修订后 revision 变为 2、标签页 B 的旧 revision 写入收到 409 并刷新为 revision 2、历史持久化及 readiness / 生成入口一致性。
+3. readiness 查询失败、网络断连、事件历史加载失败 / 重试等故障注入场景未作为本次用户确认的验收项执行；保留为后续韧性测试增强项，不阻止本切片按既定业务验收矩阵关闭。
+4. 生成任务创建后的完整任务追踪属于后续 AI Task Center / TestPoint Batch 页面范围；本切片只负责生成准入与发起，不提前建设任务中心。
 
 ## 8. 重要业务不变量
 
@@ -173,3 +173,12 @@ Chromium smoke 使用 Playwright route mock 模拟后端响应，不代表真实
 3. 每次追加事件都必须携带当前 `expected_clarification_revision`；409 后重新读取，不自动重放旧写入。
 4. readiness 仅用于前端展示和提前反馈；创建生成批次时后端 P0 Gate 是唯一最终裁决。
 5. 不将 AI Review 作为确认问题或测试点生成的前置条件。
+
+### 9.4 2026-12-18 Slice 04-D 最终关闭记录
+
+- **用户验收确认**：用户明确回复“验收通过”，确认本地真实后端双标签页浏览器验收通过。
+- **真实 Provider E2E**：DeepSeek 分析任务 `b9ab880a-acf7-4e43-a193-610c5756e960` 最终状态 `succeeded`；Questions 数量 1；确认事件数量 1；PostgreSQL 中 clarification_revision=1。脚本验证事件持久化、revision 递增、旧 revision 返回 409、readiness 阻断解除和 AITask / Attempt / Outbox / IdempotencyRecord 一致；日志未发现 DeepSeek API Key。
+- **验收数据**：Project `dad955eb-86f9-4e20-91c9-fb7d7e03a6a2`；Document `40af6719-d39d-4ce3-b22b-fc398ca973d6`；Analysis `0187d18f-c862-4a95-967e-c2c9579b82ba`；Question `754f5ae2-82bd-4f05-aab7-3ca116329f43`。
+- **浏览器并发验收**：用户确认按本记录第 6.1 节完成双标签页 revision 1 → 2、旧 revision 409、服务端状态刷新、历史刷新恢复及 readiness / 生成入口一致性验证。
+- **关闭结论**：PR-08 / Slice 04-D「需求确认工作区」正式关闭。该结论不代表 PR-08 / G8 整体完成，也不代表 Staging / VPS 部署验收完成。
+- **下一阶段入口**：按既定顺序进入 G8-05「测试点管理中心」；开始前先核对当前主线 HEAD、Slice 04-D 交付边界及测试点 API / OpenAPI 契约，不另建功能分支。
