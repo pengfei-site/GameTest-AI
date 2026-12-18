@@ -44,7 +44,8 @@ SELECT jsonb_pretty(jsonb_build_object(
       FROM unnest(ARRAY[
         'users','user_sessions','organizations','memberships','roles','permissions',
         'role_permissions','projects','requirement_documents','requirement_document_versions',
-        'requirement_analyses','requirement_questions','question_resolution_events',
+        'requirement_analyses','requirement_analysis_modules',
+        'requirement_questions','question_resolution_events',
         'ai_provider_catalog','ai_provider_configs','ai_model_configs','prompt_templates',
         'prompt_versions','ai_tasks','ai_task_attempts','ai_task_events','outbox_events',
         'idempotency_records','ai_worker_heartbeats','stored_files',
