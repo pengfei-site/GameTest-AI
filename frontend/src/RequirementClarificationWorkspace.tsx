@@ -102,12 +102,17 @@ function RequirementQuestionCard({
       if (clarificationRevision === undefined) {
         throw new Error("正在读取最新确认修订，请稍后重试。");
       }
-      return appendRequirementResolutionEvent(projectId, analysisId, question.id, {
-        action,
-        resolution_text: action === "reopened" ? null : resolutionText.trim(),
-        comment: comment.trim() || null,
-        expected_clarification_revision: clarificationRevision,
-      });
+      return appendRequirementResolutionEvent(
+        projectId,
+        analysisId,
+        question.id,
+        {
+          action,
+          resolution_text: action === "reopened" ? null : resolutionText.trim(),
+          comment: comment.trim() || null,
+          expected_clarification_revision: clarificationRevision,
+        },
+      );
     },
     onSuccess: async () => {
       await refreshClarificationQueries(queryClient, projectId, analysisId);

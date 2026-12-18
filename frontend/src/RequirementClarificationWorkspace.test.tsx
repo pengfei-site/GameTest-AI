@@ -408,9 +408,7 @@ describe("requirement clarification workspace", () => {
       await screen.findByText("本次分析没有待确认问题。"),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "开始生成测试点" }));
-    expect(
-      await screen.findByText("测试点生成任务已创建"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("测试点生成任务已创建")).toBeInTheDocument();
     expect(generationRequest).toEqual({
       generation_profile: "default",
       options: {},
@@ -501,6 +499,4 @@ describe("requirement clarification workspace", () => {
     ).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
-
-
 });
