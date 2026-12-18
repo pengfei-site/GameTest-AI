@@ -215,7 +215,10 @@ export function TestCaseCenterPage() {
     },
   });
   const batchDetail = batchDetailQuery.data?.data ?? selectedBatch;
-  const previousBatchState = useRef<{ batchId: string; status?: string } | null>(null);
+  const previousBatchState = useRef<{
+    batchId: string;
+    status?: string;
+  } | null>(null);
   useEffect(() => {
     const currentStatus = batchDetail?.status;
     const previous = previousBatchState.current;
