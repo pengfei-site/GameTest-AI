@@ -5,7 +5,7 @@
 - 基线分支：`refactor/v2.0.0-architecture`
 - 审查基线 HEAD：`6c8b6b04119144ba15e96d27ab7ec7a392bd0d17`
 - 阶段：PR-08 / G8-05
-- 状态：**G8-05 首轮纵向实现已提交；Backend CI、Frontend CI、OpenAPI Contract CI、Staging Compose Validation 与 Shell Script Line Endings 均通过。真实用户本机后端浏览器验收尚未执行，Slice 05 尚未关闭。**
+- 状态：**G8-05 首轮纵向实现与管理工作区第一轮真实浏览器验收已通过；版本历史完整内容展示正在补齐，Slice 05 尚未关闭。**
 - 前置阶段：PR-08 / Slice 04-D「需求确认工作区」已于 2026-12-18 经用户真实后端双标签页验收确认关闭。
 - 工作方式：继续直接在 `refactor/v2.0.0-architecture` 主线上实施，不创建额外功能分支。
 
@@ -171,9 +171,9 @@
 5. [x] 新增冻结来源追溯 DTO；补齐 `TestPointContent` / 编辑请求 / 响应 / 422 校验错误 OpenAPI 契约。
 6. [ ] 不新增人工审核 Migration / Service / API；仅在现有编辑模型无法满足版本 / 校验要求时评估最小必要的前向 Migration。
 7. [x] 新增 TestPoint API Client、`/test-points` 路由和首轮测试点中心工作区。
-8. [~] 已实现批次、测试点、来源追溯、诊断、版本历史和可编辑工作区；继续完善异常交互、筛选和浏览器验收；不实现人工审核。
+8. [~] 已实现批次、测试点、来源追溯、诊断、版本历史和可编辑工作区；搜索 / 组合筛选、来源诊断和失败重试已通过用户真实浏览器验收；继续补齐版本历史完整内容与剩余验收矩阵；不实现人工审核。
 9. [x] Backend CI：Ruff / Mypy / Alembic / Unit + PostgreSQL HTTP 集成 / DB-14 / Docker Worker Recovery E2E 全通过；Frontend CI：lint / typecheck / 41 tests / format / build / Vite smoke / Chromium auth smoke 全通过；OpenAPI Contract CI 与 Staging Compose Validation 通过。
-10. [ ] 用户本机真实后端浏览器验收；更新本记录、PR-08 总记录与总计划，确认 CI 后再关闭 Slice 05。
+10. [~] 用户已完成管理工作区第一轮真实浏览器验收；继续完成版本历史展示、编辑 / 冲突 / 权限与端到端闭环验收，更新本记录后再关闭 Slice 05。
 
 ## 8. 本轮审查结论
 
@@ -257,3 +257,40 @@
 - 检查结果：ESLint、TypeScript typecheck、Vitest（8 个测试文件 / 43 个测试全部通过）、Prettier format、Vite production build、开发服务器 smoke test、Chromium 认证生命周期 smoke 全部通过。
 - CI 自动格式化提交：`d545ffe06fd915e67448c3e5c75d7465b440dd19`（`style: format frontend sources`），已进入当前主线。
 - Staging Compose Validation：[#50276934938](https://github.com/pengfei-site/GameTest-AI/actions/runs/50276934938) 在本补记时已通过 Compose / Caddy 验证及后端、生产 Web 镜像构建，PostgreSQL 角色 / Migration / ACL 验证仍在执行；不将其提前记为 Success。
+
+
+## 13. 第一轮管理工作区真实验收与版本历史补齐（2026-12-18）
+
+### 13.1 用户真实浏览器验收
+
+用户已明确确认本轮本地验收通过，覆盖此前交付的管理工作区能力：
+
+- 搜索测试点并按测试类别、优先级组合筛选。
+- 清除筛选后恢复完整列表。
+- 查看批次冻结来源诊断和已确认需求问题。
+- 来源上下文请求失败后可独立重试并恢复。
+- 版本历史请求失败后可独立重试并恢复。
+- 筛选仅改变可见集合，不改变服务端 `point_key` 编号及排序。
+
+本次验收只确认上述第一轮范围，不代表 TP-01 至 TP-18 全部完成，也不代表 G8-05 已关闭。
+
+### 13.2 后续代码审查发现的版本历史展示缺口
+
+对照 TP-07 / TP-11，发现原版本详情虽显示版本号、标题、测试目标和 SHA-256，但未完整呈现不可变版本内容，也未展示创建者标识、变更来源和修改说明的完整元数据。因此仅能确认“存在版本记录”，还不足以让测试人员独立审阅历史版本。
+
+本次补齐：
+
+- 版本列表明确标识当前版本，避免将当前投影与历史版本混淆。
+- 选中版本后展示完整不可变内容：module、point_id、requirement_id、category、title、test_objective、coverage_description、priority、source_rule。
+- 展示版本来源、created_by（以创建者 ID 原样呈现，不伪造用户显示名）、change_summary、created_at 和 content_sha256。
+- 历史版本只读展示，不提供覆盖旧版本或回写历史的入口。
+- 新增页面回归测试，覆盖创建者 ID、来源规则原文、覆盖描述、版本摘要和当前版本标记。
+
+本次只涉及 React 展示、样式和前端测试，不修改 API、数据库 Schema、Migration、版本存储或服务端编辑校验；未引入人工审核功能。
+
+### 13.3 当前验证边界
+
+- 第一轮搜索 / 筛选 / 来源诊断 / 重试：用户真实浏览器验收通过。
+- 版本历史完整展示：代码与自动化测试已补齐，等待 Frontend CI 结果及用户本地回归。
+- 编辑成功、服务端 422 拒绝、409 并发冲突恢复、RBAC / 租户隔离、编辑后 G7 下游准入和完整 API + PostgreSQL + Worker 闭环：仍按 TP-08 至 TP-16 逐项验收，不提前标记通过。
+- Staging Compose Validation run `50276934938` 后续已结束，结论为 Success；该结果不替代用户本机真实浏览器验收。
