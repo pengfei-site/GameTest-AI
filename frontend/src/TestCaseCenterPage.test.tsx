@@ -246,7 +246,7 @@ describe("TestCaseCenterPage", () => {
     renderPage();
 
     expect(
-      await screen.findByText(/Batch # 7 · Task task-from-task-center/),
+      await screen.findByText("task-from-task-center"),
     ).toBeInTheDocument();
     expect(getTestCaseBatch).toHaveBeenCalledWith(
       "project-1",
