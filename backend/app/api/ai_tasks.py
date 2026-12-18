@@ -178,7 +178,7 @@ async def cancel_task(
 ) -> dict[str, object]:
     await _authorized_task(task_id, principal, session, "ai_task.cancel")
     task = await AITaskService(session).request_cancel(task_id)
-    return {"data": _task(task), "meta": _meta(request)}
+    return {"data": await _task(task, session), "meta": _meta(request)}
 
 
 async def _authorized_project_task(
@@ -252,7 +252,8 @@ async def list_project_tasks(
     )
     meta = _meta(request)
     meta.update({"page": page, "page_size": page_size, "total": total})
-    return {"data": [_task(item) for item in result.scalars()], "meta": meta}
+    items = [await _task(item, session) for item in result.scalars()]
+    return {"data": items, "meta": meta}
 
 
 @router.get("/projects/{project_id}/tasks/{task_id}")
@@ -264,7 +265,7 @@ async def get_project_task(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
     task = await _authorized_project_task(project_id, task_id, principal, session, "ai_task.read")
-    return {"data": _task(task), "meta": _meta(request)}
+    return {"data": await _task(task, session), "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/tasks/{task_id}/attempts")
@@ -401,4 +402,4 @@ async def cancel_project_task(
 ) -> dict[str, object]:
     await _authorized_project_task(project_id, task_id, principal, session, "ai_task.cancel")
     task = await AITaskService(session).request_cancel(task_id)
-    return {"data": _task(task), "meta": _meta(request)}
+    return {"data": await _task(task, session), "meta": _meta(request)}
