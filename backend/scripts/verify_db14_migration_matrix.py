@@ -167,6 +167,15 @@ async def _seed_invalid_legacy_chain(database_name: str) -> None:
             ON test_point_generation_batches
             """
         )
+        # Remove the composite source-chain FK only in this disposable clone.
+        # This simulates invalid pre-constraint history so the 0019 migration
+        # preflight, rather than the already-installed 0018 FK, must reject it.
+        await connection.execute(
+            """
+            ALTER TABLE test_point_generation_batches
+            DROP CONSTRAINT IF EXISTS fk_test_point_generation_batches_analysis_source_chain
+            """
+        )
         await connection.execute(
             """
             UPDATE test_point_generation_batches
