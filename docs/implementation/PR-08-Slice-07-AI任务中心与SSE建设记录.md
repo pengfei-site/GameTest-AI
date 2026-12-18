@@ -4,7 +4,7 @@
 
 - **目标分支**：`refactor/v2.0.0-architecture`（直接在主线实施，不创建功能分支）。
 - **启动基线 HEAD**：`cd2f3bd088fc5e59b705538668f2bce3783ed4ff`。
-- **阶段状态**：G8-07-A「任务中心基础工作区」、G8-07-B「SSE 实时事件」、G8-07-C「状态恢复与操作闭环」已完成实现与自动化验收；G8-07-D「重新发起与异常边界」已完成实现与自动化验收。G8-07-B / C / D 的真实业务浏览器验收统一保留在 G8-07-E；下一阶段进入 G8-07-E「CI 与真实浏览器验收」。
+- **阶段状态**：G8-07-A「任务中心基础工作区」、G8-07-B「SSE 实时事件」、G8-07-C「状态恢复与操作闭环」已完成实现与自动化验收；G8-07-D「重新发起与异常边界」已完成实现与自动化验收。G8-07-E 已完成本轮本地真实浏览器验收记录：测试用例生成批次深链（含刷新恢复）通过；SSE 正常连接 / 事件接收与事件游标过滤通过；SSE 断线恢复、取消操作和重新发起的真实业务浏览器实测暂缓，分别保留代码审查结论与未实测原因。G8-07 整体暂不关闭，待保留项后续补验。
 - **前置阶段**：G8-05 测试点管理中心已关闭；G8-06 测试用例中心已于 2026-12-18 正式关闭。不得因 G8-07 工作重新打开前述切片。
 - **建设顺序**：G8-07-A REST 基础工作区 → G8-07-B SSE 实时事件 → G8-07-C 状态恢复与操作闭环 → G8-07-D 重新发起与异常边界 → G8-07-E CI 与真实浏览器验收。
 
@@ -168,7 +168,7 @@ G8-07-C 代码提交 `008d788`、`434d81a`、`2978ea0`、`57efc7b`、`5edef27`�
 
 G8-07-D 代码提交：`1256528`、`4a9c2fd`、`4244e93`、`817811e`、`67e2e22`、`fb974cd`。Frontend CI [#739](https://github.com/pengfei-site/GameTest-AI/actions/runs/50324700303) Success（12 个测试文件 / 71 项测试；Lint、TypeScript、Vitest、Prettier、Vite Build、Development Server Smoke、Chromium Authentication Lifecycle Smoke 全通过）。Backend CI [#1865](https://github.com/pengfei-site/GameTest-AI/actions/runs/50324700201) Success（208 passed、2 skipped；Ruff format / Ruff / Mypy、Alembic 空库迁移、Unit / API、DB-14 非空迁移矩阵、Docker Worker restart recovery E2E 均通过）。Staging Compose Validation [#925](https://github.com/pengfei-site/GameTest-AI/actions/runs/50324700192) Success；Shell Script Line Endings [#1914](https://github.com/pengfei-site/GameTest-AI/actions/runs/50324700326) Success。OpenAPI Contract CI [#427](https://github.com/pengfei-site/GameTest-AI/actions/runs/50323587953) Success（验证新增 Task.relaunch 契约）。无数据库迁移。
 
-真实业务浏览器中的 SSE 实时更新 / 断线恢复、取消操作、结果深链和重新发起仍统一留待 G8-07-E；Frontend CI Chromium 仅为认证生命周期 smoke，不代表真实业务 SSE / 取消 / 重新发起 E2E。G8-07-D 的实现与自动化验收完成；下一阶段进入 G8-07-E「CI 与真实浏览器验收」。
+G8-07-E 本轮本地真实浏览器验收（环境：用户本机 localhost:5173；不是 VPS / HTTPS Staging）已确认：SSE 正常连接与事件接收通过，事件游标过滤通过；测试用例生成批次深链能够选中 URL 指定批次，刷新页面后仍恢复该批次。SSE 断线后的事件补发、重连后序号连续 / 无重复尚未实测；取消操作仅完成代码审查，当前没有运行中任务，未为测试制造任务；重新发起仅完成代码审查，未触发 AI Provider，也未产生额外 Token 消耗。Frontend CI Chromium 仍仅为认证生命周期 smoke，不代表真实业务 SSE / 取消 / 重新发起 E2E。**G8-07-E 记录整理完成，但 G8-07 整体不关闭**；上述未实测项目留待后续统一补验。
 
 ## 8. 实施与验收日志
 
@@ -191,8 +191,9 @@ G8-07-D 代码提交：`1256528`、`4a9c2fd`、`4244e93`、`817811e`、`67e2e22`
 
 | 2026-12-18 | G8-07-E 前置修复：补齐测试用例生成批次结果深链 | E 阶段验收准备时发现 G8-07-C 的 `result_resource` 只覆盖需求分析和测试点生成，遗漏已存在的 `test_case_generation` 任务。后端新增 `TestCaseGenerationBatch` 真实关联查询，并校验 batch id、ai_task_id、organization_id、project_id；匹配后返回 `/test-cases?projectId=...&batchId=...`，不匹配仍返回 null。任务中心增加“打开测试用例生成批次”入口；测试用例中心从 URL 恢复项目与批次，目标批次不在当前列表页时仍直接按 ID 加载详情。新增后端资源关联测试与前端深链测试，无数据库迁移，不重新打开 G8-06。 | 提交 `e035760`、`caebd4e`、`b5b0455`、`5663e9b`、`5eba46e`、`5ab22e1`。Frontend CI [#742](https://github.com/pengfei-site/GameTest-AI/actions/runs/50327831657) Success（12 个测试文件 / 72 项测试；Lint、TypeScript、Vitest、Prettier、Vite Build、Development Server Smoke、Chromium Authentication Lifecycle Smoke 全通过）；Backend CI [#1869](https://github.com/pengfei-site/GameTest-AI/actions/runs/50328135488) Success（209 passed、2 skipped；Ruff format / Ruff / Mypy、Alembic 空库迁移、Unit / API、DB-14 非空迁移矩阵、Docker Worker restart recovery E2E 均通过，额外 Docker Worker 恢复集成用例 4 passed + 1 passed）；Staging Compose Validation [#931](https://github.com/pengfei-site/GameTest-AI/actions/runs/50328135520) Success；Shell Script Line Endings [#1922](https://github.com/pengfei-site/GameTest-AI/actions/runs/50328135487) Success。CI 中间曾发现并修正前端测试断言、Python 格式与 import 排序问题，以上为最终通过结果。真实业务浏览器验收仍待用户本机部署更新后继续执行。 |
 
+| 2026-12-19 | G8-07-E 本地真实浏览器验收与阶段记录整理 | 验收环境为用户本机 `http://localhost:5173`，本次结果不代表 VPS / HTTPS Staging 验收。SSE 正常连接与事件接收通过；事件游标过滤通过。测试用例生成批次深链使用项目 `4d2b38be-adf4-401b-b8f5-ea0f356a852f`、批次 `b7c5bd25-2110-4e08-8898-b018a3eb9e40` 验证：页面选中 URL 指定批次，按 F5 刷新后仍选中同一批次。 | **真实浏览器通过**：SSE 正常连接 / 事件接收、事件游标过滤、测试用例批次深链与刷新恢复。**未实测**：SSE 断线后的事件补发、重连后序号连续 / 无重复；本轮不再进行真实断线测试。**代码审查通过、浏览器实测暂缓**：取消操作（当前无运行中任务，不创建任务模拟）；重新发起（不触发 AI Provider，不产生额外 Token 消耗，留待后续有合适历史任务时统一验证）。本轮没有执行 VPS / HTTPS Staging 浏览器验收。 |
 ### 当前未完成事项
 
 - 任务中心分页多页数据连续性因当前真实业务数据不足而暂缓；REST API 分页契约已由 PostgreSQL HTTP 集成测试验证，浏览器多页交互点验留待有足够数据时补测。
-- G8-07-A REST 工作区已由用户真实浏览器验收；G8-07-B SSE 实时更新 / 断线恢复、G8-07-C 取消 / 状态恢复 / 结果深链、G8-07-D 重新发起均留待 G8-07-E 由用户在真实业务浏览器点验。Frontend CI Chromium 只验证认证生命周期，不代表任务业务 E2E。
-- G8-07-D 代码与自动化验收已完成；G8-07 整体尚未关闭，下一步仅进入 G8-07-E。继续保持 G8-05 / G8-06 关闭状态，不插入人工审核功能。
+- G8-07-A REST 工作区已由用户真实浏览器验收；G8-07-E 本轮真实浏览器已验证 SSE 正常连接 / 事件接收、事件游标过滤，以及测试用例生成批次深链和刷新恢复。SSE 断线恢复未实测；取消操作与重新发起仅完成代码审查，真实浏览器实测留待后续。Frontend CI Chromium 只验证认证生命周期，不代表任务业务 E2E。
+- G8-07-D 代码与自动化验收已完成；G8-07-E 本轮验收记录已整理，但因仍有约定的真实浏览器补验项，G8-07 整体尚未关闭。后续补验不得为了制造场景而额外创建 AI 任务；继续保持 G8-05 / G8-06 关闭状态，不插入人工审核功能。
