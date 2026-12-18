@@ -183,7 +183,9 @@ describe("AI task center route", () => {
     fireEvent.click(await screen.findByRole("button", { name: "取消任务" }));
 
     expect(await screen.findByText("任务已取消。")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /打开需求分析记录/ })).toHaveAttribute(
+    expect(
+      screen.getByRole("link", { name: /打开需求分析记录/ }),
+    ).toHaveAttribute(
       "href",
       "/requirements?projectId=project-task-cancel&documentId=document-1&versionId=version-1&analysisId=analysis-1",
     );
