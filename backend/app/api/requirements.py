@@ -145,9 +145,7 @@ def _analysis(item: RequirementAnalysis) -> dict[str, object]:
     }
 
 
-async def _analysis_data(
-    session: AsyncSession, item: RequirementAnalysis
-) -> dict[str, object]:
+async def _analysis_data(session: AsyncSession, item: RequirementAnalysis) -> dict[str, object]:
     result = await session.execute(
         select(
             RequirementAnalysisModule.id,
