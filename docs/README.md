@@ -22,6 +22,7 @@
 | 专项审计 | [audits/](audits/) |
 | 2026-12-18 CI 恢复审查 | [12 月 17 日 CI 失败审查与恢复记录](audits/2026-12-18-12-17-CI失败审查与恢复记录.md) |
 | PR-08 Slice 04-D 需求确认工作区 | [需求确认工作区实施与验收记录](implementation/PR-08-Slice-04-D-需求确认工作区建设记录.md) |
+| PR-08 Slice 05 测试点管理中心 | [测试点管理中心审查与建设基线](implementation/PR-08-Slice-05-测试点管理中心建设记录.md) |
 | Prompt 配置及审计 | [ai-prompts/](ai-prompts/) 与仓库 `config/ai-prompts/` |
 
 ## 当前状态核对
