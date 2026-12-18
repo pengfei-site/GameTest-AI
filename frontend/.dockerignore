@@ -1,9 +1,0 @@
-node_modules
-dist
-coverage
-.git
-.env
-.env.*
-!.env.example
-*.tsbuildinfo
-npm-debug.log*

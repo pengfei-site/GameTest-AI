@@ -707,6 +707,34 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             )
             await session.commit()
 
+        # G6-A: database derives module ownership from the frozen source rule.
+        async with factory() as verify_module_session:
+            stored_point = await verify_module_session.get(_TestPoint, point_id)
+            assert stored_point is not None
+            assert stored_point.analysis_id == analysis_id
+            assert stored_point.module_id == analysis_module.id
+
+        # A different valid module in the same analysis still cannot replace it.
+        alternate_module = RequirementAnalysisModule(
+            id=uuid4(), organization_id=organization_id, project_id=project_id,
+            analysis_id=analysis_id, module_key="G6-IMMUTABLE-PROBE",
+            module_name="G6 immutable assignment probe", is_other=False,
+        )
+        async with factory() as mutation_session:
+            with pytest.raises(DBAPIError):
+                async with mutation_session.begin():
+                    mutation_session.add(alternate_module)
+                    await mutation_session.flush()
+                    await mutation_session.execute(
+                        update(_TestPoint).where(_TestPoint.id == point_id)
+                        .values(module_id=alternate_module.id)
+                    )
+        async with factory() as verify_module_session:
+            unchanged_point = await verify_module_session.get(_TestPoint, point_id)
+            assert unchanged_point is not None
+            assert unchanged_point.analysis_id == analysis_id
+            assert unchanged_point.module_id == analysis_module.id
+
         # Exercise DB-14 append-only guards with a complete, valid source chain.
         case_batch_id, case_task_id = uuid4(), uuid4()
         snapshot_id, item_id, case_id, case_version_id = (uuid4(), uuid4(), uuid4(), uuid4())

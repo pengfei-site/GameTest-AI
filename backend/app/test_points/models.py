@@ -17,6 +17,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.schema import FetchedValue
 
 from app.infrastructure.db.base import Base
 
@@ -26,6 +27,10 @@ class TestPointGenerationBatch(Base):
     __table_args__ = (
         UniqueConstraint(
             "id", "organization_id", "project_id", name="uq_test_point_generation_batches_scope"
+        ),
+        UniqueConstraint(
+            "id", "analysis_id", "organization_id", "project_id",
+            name="uq_test_point_generation_batches_analysis_scope",
         ),
         UniqueConstraint(
             "id",
@@ -173,6 +178,16 @@ class TestPoint(Base):
     __tablename__ = "test_points"
     __table_args__ = (
         UniqueConstraint("id", "organization_id", "project_id", name="uq_test_points_scope"),
+        ForeignKeyConstraint(
+            ["generation_batch_id", "analysis_id", "organization_id", "project_id"],
+            ["test_point_generation_batches.id", "test_point_generation_batches.analysis_id", "test_point_generation_batches.organization_id", "test_point_generation_batches.project_id"],
+            name="fk_test_points_generation_batch_analysis_scope", ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["module_id", "analysis_id", "organization_id", "project_id"],
+            ["requirement_analysis_modules.id", "requirement_analysis_modules.analysis_id", "requirement_analysis_modules.organization_id", "requirement_analysis_modules.project_id"],
+            name="fk_test_points_module_scope", ondelete="RESTRICT",
+        ),
         UniqueConstraint(
             "id",
             "generation_batch_id",
@@ -208,12 +223,15 @@ class TestPoint(Base):
         CheckConstraint("current_version_no >= 1", name="current_version_no_positive"),
         CheckConstraint("status IN ('active', 'deleted')", name="status"),
         Index("ix_test_points_batch_status_created", "generation_batch_id", "status", "created_at"),
+        Index("ix_test_points_analysis_module", "analysis_id", "module_id"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     project_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     generation_batch_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    analysis_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False, server_default=FetchedValue())
+    module_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False, server_default=FetchedValue())
     point_key: Mapped[str] = mapped_column(String(80), nullable=False)
     current_version_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     current_version_no: Mapped[int] = mapped_column(Integer, nullable=False)

@@ -1,3 +1,0 @@
-# POSIX shell scripts must be checked out with LF, regardless of core.autocrlf.
-*.sh text eol=lf
-*.bash text eol=lf

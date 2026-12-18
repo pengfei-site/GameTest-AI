@@ -236,14 +236,14 @@ BEGIN
   ) THEN RAISE EXCEPTION 'PUBLIC relation ACL remains'; END IF;
 
   IF (SELECT count(*) FROM pg_constraint
-      WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 78
+      WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 80
   THEN RAISE EXCEPTION 'Validated foreign-key inventory differs from reviewed baseline'; END IF;
   IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
       JOIN pg_namespace n ON n.oid=c.relnamespace
-      WHERE n.nspname='public' AND NOT t.tgisinternal AND t.tgenabled='O') <> 14
+      WHERE n.nspname='public' AND NOT t.tgisinternal AND t.tgenabled='O') <> 15
   THEN RAISE EXCEPTION 'Enabled business-trigger inventory differs from reviewed baseline'; END IF;
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-      WHERE n.nspname='public' AND p.prokind='f') <> 11
+      WHERE n.nspname='public' AND p.prokind='f') <> 12
   THEN RAISE EXCEPTION 'Public function inventory differs from reviewed baseline'; END IF;
 END $$;
 

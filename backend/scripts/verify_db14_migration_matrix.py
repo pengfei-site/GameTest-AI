@@ -24,7 +24,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 ADMIN_DSN = "postgresql://gametest:gametest@localhost:5432/postgres"
 SOURCE_DATABASE = os.environ.get("DB14_SOURCE_DATABASE", "gametest_ai")
 REVISION_0013 = "0013_test_points"
-REVISION_HEAD = "0018_requirement_modules"
+REVISION_HEAD = "0019_test_point_modules"
 
 
 def _run_alembic(database_name: str, *arguments: str, expect_success: bool = True) -> str:
@@ -296,12 +296,103 @@ async def _verify_database_state(database_name: str, expected_revision: str) -> 
                  WHERE question.id IS NULL
                 """
             )
-            if analyses_without_one_other or invalid_question_modules or invalid_event_modules:
+            unassigned_test_points = await connection.fetchval(
+                "SELECT count(*) FROM test_points WHERE analysis_id IS NULL OR module_id IS NULL"
+            )
+            invalid_test_point_modules = await connection.fetchval(
+                """
+                SELECT count(*)
+                  FROM test_points AS point
+                  JOIN test_point_generation_batches AS batch
+                    ON batch.id = point.generation_batch_id
+                   AND batch.analysis_id = point.analysis_id
+                   AND batch.organization_id = point.organization_id
+                   AND batch.project_id = point.project_id
+                  LEFT JOIN requirement_analysis_modules AS module
+                    ON module.id = point.module_id
+                   AND module.analysis_id = point.analysis_id
+                   AND module.organization_id = point.organization_id
+                   AND module.project_id = point.project_id
+                 WHERE module.id IS NULL
+                """
+            )
+            invalid_test_point_sources = await connection.fetchval(
+                """
+                SELECT count(*)
+                  FROM (
+                    SELECT point.id
+                      FROM test_points AS point
+                      JOIN test_point_generation_batches AS batch
+                        ON batch.id = point.generation_batch_id
+                     CROSS JOIN LATERAL jsonb_array_elements(
+                       CASE
+                         WHEN jsonb_typeof(batch.context_snapshot -> 'business_rules') = 'array'
+                         THEN batch.context_snapshot -> 'business_rules'
+                         ELSE COALESCE(batch.context_snapshot #> '{analysis_result,business_rules}', '[]'::jsonb)
+                       END
+                     ) AS rule_item(value)
+                     WHERE rule_item.value ->> 'rule_id' = point.current_content ->> 'requirement_id'
+                     GROUP BY point.id
+                    HAVING count(*) <> 1
+                  ) AS invalid_sources
+                """
+            )
+            if (
+                analyses_without_one_other or invalid_question_modules or invalid_event_modules
+                or unassigned_test_points or invalid_test_point_modules or invalid_test_point_sources
+            ):
                 raise AssertionError(
-                    f"{database_name}: G5 module backfill integrity failed: "
-                    f"analyses={analyses_without_one_other}, "
-                    f"questions={invalid_question_modules}, events={invalid_event_modules}"
+                    f"{database_name}: module backfill integrity failed: "
+                    f"analyses={analyses_without_one_other}, questions={invalid_question_modules}, "
+                    f"events={invalid_event_modules}, unassigned_test_points={unassigned_test_points}, "
+                    f"invalid_test_point_modules={invalid_test_point_modules}, "
+                    f"invalid_test_point_sources={invalid_test_point_sources}"
                 )
+    finally:
+        await connection.close()
+
+
+async def _verify_test_point_module_assignment_immutable(database_name: str) -> None:
+    connection = await asyncpg.connect(
+        f"postgresql://gametest:gametest@localhost:5432/{database_name}"
+    )
+    try:
+        source = await connection.fetchrow(
+            "SELECT id, module_id, analysis_id, organization_id, project_id FROM test_points ORDER BY created_at, id LIMIT 1"
+        )
+        if source is None:
+            raise AssertionError(f"{database_name}: no TestPoint for immutability verification")
+        alternate_module_id = uuid4()
+        transaction = connection.transaction()
+        await transaction.start()
+        try:
+            await connection.execute(
+                """
+                INSERT INTO requirement_analysis_modules (
+                    id, organization_id, project_id, analysis_id,
+                    module_key, module_name, is_other
+                ) VALUES ($1, $2, $3, $4, $5, 'DB14 immutable assignment probe', false)
+                """,
+                alternate_module_id, source["organization_id"], source["project_id"],
+                source["analysis_id"], f"DB14-{alternate_module_id.hex[:12].upper()}",
+            )
+            try:
+                await connection.execute(
+                    "UPDATE test_points SET module_id = $1 WHERE id = $2",
+                    alternate_module_id, source["id"],
+                )
+            except asyncpg.PostgresError as error:
+                if "test point module assignment is immutable" not in str(error):
+                    raise
+            else:
+                raise AssertionError(f"{database_name}: TestPoint module update was not rejected")
+        finally:
+            await transaction.rollback()
+        current_module_id = await connection.fetchval(
+            "SELECT module_id FROM test_points WHERE id = $1", source["id"]
+        )
+        if current_module_id != source["module_id"]:
+            raise AssertionError(f"{database_name}: rejected update changed module assignment")
     finally:
         await connection.close()
 
@@ -343,6 +434,7 @@ async def main() -> None:
 
         _run_alembic(valid_database, "upgrade", "head")
         await _verify_database_state(valid_database, REVISION_HEAD)
+        await _verify_test_point_module_assignment_immutable(valid_database)
         await _verify_legacy_deleted_project_default(valid_database, legacy_project_id)
 
         await _seed_invalid_legacy_chain(invalid_database)
