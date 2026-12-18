@@ -161,7 +161,7 @@ Chromium smoke 使用 Playwright route mock 模拟后端响应，不代表真实
 
 ### 9.3 后续必须完成
 
-1. 在隔离 E2E 环境运行扩展后的 `python scripts/local_provider_e2e.py`，完成真实 Provider 分析后的 Questions / Resolution Events / Readiness API 与 PostgreSQL 持久化验收（该脚本会产生 DeepSeek 调用费用，尚待用户本地执行）；随后连接真实 FastAPI / PostgreSQL 完成 React 浏览器联调。
+1. 在隔离 E2E 环境运行扩展后的 `python scripts/local_provider_e2e.py`，完成真实 Provider 分析后的 Questions / Resolution Events / Readiness API 与 PostgreSQL 持久化验收（该脚本会产生 DeepSeek 调用费用，尚待用户本地执行）；随后按 [本地 E2E 真实后端浏览器联调步骤](../deployment/PR-05-local-provider-e2e.md) 完成两个真实浏览器会话的 409 冲突、刷新和历史持久化验收。
 2. 补充 readiness 查询失败、网络断连、事件历史加载失败 / 重试等剩余页面状态；无问题、分析未成功、403 与 401 / 404 / 422 已有组件测试。
 3. 使用真实数据库验证刷新后确认事件与 revision 持久化，并验证两个浏览器会话的 409 并发处理。
 4. 确认生成任务创建后可通过后续 AI Task Center / TestPoint Batch 页面追踪；本切片当前只展示任务 ID 和批次 ID，不提前建设任务中心。

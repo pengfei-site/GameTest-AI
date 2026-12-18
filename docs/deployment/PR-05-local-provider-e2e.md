@@ -125,3 +125,28 @@ python scripts/local_provider_e2e.py
 ```
 
 脚本结束时会输出 `document_id`、`analysis_id`、`question_id` 等测试资源 ID。脚本 helper 已纳入 Backend CI：3 项单测验证事件 / revision / 409 / readiness 流程与 PostgreSQL 查询检查，且 `py_compile` 语法检查通过；这不代表真实 DeepSeek Provider 脚本已在用户本地执行。只使用 `.env.local-e2e` 中的隔离测试账号和数据；不要对生产需求写入这类测试决策。该脚本验证真实 API / PostgreSQL 持久化，不替代 React Chromium 浏览器 Mock API smoke，也不替代真实后端连接下的 UI 浏览器验收。
+
+### 6.1 React 真实后端浏览器联调（04-D 最终验收）
+
+在同一隔离 E2E 环境完成上述脚本后，另开终端启动前端：
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+浏览器访问 Vite 地址并使用 `.env.local-e2e` 中的 E2E 账号登录；进入“需求中心”，按脚本输出的 `project_name`、`document_title` 选择项目与需求文档，选择该版本的最新成功分析修订并打开“需求确认工作区”。
+
+验收步骤：
+
+1. 核对问题文本与来源原文；展开确认历史，确认脚本已持久化的第一条 `resolved` 事件可见。
+2. 核对 readiness 已放行且 revision 为 1。
+3. 在两个独立浏览器标签页打开同一分析，等待两个标签页都加载 revision 1。
+4. 在标签页 A 提交一次 `revised` 确认，确认成功后服务端 revision 变为 2。
+5. 在仍持有 revision 1 的标签页 B 提交，必须收到 409 提示；页面应自动刷新为 revision 2，不能静默覆盖 A 的确认。
+6. 在标签页 B 核对最新事件，再按需重新提交修订；刷新页面后确认历史与 revision 仍由服务端持久化。
+7. 确认 readiness 仍由服务端返回，且“开始生成测试点”入口状态与 readiness 一致。
+
+该验收会在隔离 E2E 数据中追加真实确认事件。禁止在生产环境执行；不要把测试确认文本复制到真实需求。
+
