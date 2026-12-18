@@ -14,7 +14,7 @@ def test_requirement_module_schema_binds_questions_and_resolution_events() -> No
     question_table = RequirementQuestion.__table__
     event_table = QuestionResolutionEvent.__table__
 
-    assert {"module_id", "analysis_id", "organization_id", "project_id"} <= set(
+    assert {"id", "analysis_id", "organization_id", "project_id", "module_key"} <= set(
         module_table.columns.keys()
     )
     assert question_table.c.module_id.nullable is False
