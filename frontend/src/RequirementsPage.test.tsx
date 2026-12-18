@@ -391,6 +391,46 @@ describe("requirement document management", () => {
 
   it("opens the requested analysis, document and immutable version from a task result link", async () => {
     /** 验证任务结果深链可直接定位项目、需求文档、版本和分析工作区。 */
+    const analysis = {
+      id: "analysis-1",
+      document_version_id: version.id,
+      revision_no: 1,
+      is_current: true,
+      status: "succeeded",
+      analysis_schema_version: "2.0",
+      analysis_result: {
+        summary: "账号登录规则分析",
+        modules: [
+          {
+            module_id: "module-auth",
+            module_key: "AUTH",
+            module_name: "账号登录",
+            is_other: false,
+          },
+          {
+            module_id: "module-other",
+            module_key: "OTHER",
+            module_name: "其他模块",
+            is_other: true,
+          },
+        ],
+        business_rules: [
+          {
+            rule_id: "BR-001",
+            module_id: "module-auth",
+            module_key: "AUTH",
+            rule_text: "用户可以使用邮箱登录。",
+            source_text: "支持邮箱登录。",
+            status: "confirmed",
+          },
+        ],
+      },
+      analysis_sha256: "d".repeat(64),
+      source_content_sha256: version.content_sha256,
+      clarification_revision: 0,
+      created_at: "2026-12-01T00:00:00Z",
+      finished_at: "2026-12-01T00:00:01Z",
+    };
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input) => {
@@ -422,7 +462,18 @@ describe("requirement document management", () => {
             `/projects/${projectId}/requirement-documents/${documentId}/analyses`,
           )
         ) {
+          return response([analysis]);
+        }
+        if (url.endsWith(`/projects/${projectId}/analyses/analysis-1/questions`)) {
           return response([]);
+        }
+        if (url.endsWith(`/projects/${projectId}/analyses/analysis-1/generation-readiness`)) {
+          return response({
+            analysis_id: "analysis-1",
+            can_generate_test_points: true,
+            blockers: [],
+            clarification_revision: 0,
+          });
         }
         throw new Error(`Unexpected request: ${url}`);
       });
@@ -436,6 +487,10 @@ describe("requirement document management", () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText("需求所属项目")).toHaveValue(projectId);
     expect(screen.getByLabelText("当前需求文档")).toHaveValue(documentId);
+    expect(await screen.findByText("账号登录规则分析")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "功能模块" })).toBeInTheDocument();
+    expect(screen.getByText("账号登录")).toBeInTheDocument();
+    expect(screen.getByText("所属模块：账号登录")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "收起分析工作区" }),
     ).toHaveAttribute("aria-expanded", "true");
