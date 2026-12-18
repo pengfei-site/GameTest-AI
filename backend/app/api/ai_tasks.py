@@ -18,8 +18,8 @@ from app.api.identity import (
 from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 from app.requirements.models import RequirementAnalysis
-from app.test_points.models import TestPointGenerationBatch
 from app.test_cases.models import TestCaseGenerationBatch
+from app.test_points.models import TestPointGenerationBatch
 
 router = APIRouter(tags=["Tasks"])
 
