@@ -24,7 +24,7 @@ def upgrade() -> None:
     # deriving any TestPoint module ownership.
     op.execute(
         """
-        DO $
+        DO $g6$
         DECLARE
             invalid_batch_id uuid;
         BEGIN
@@ -46,7 +46,7 @@ def upgrade() -> None:
                     invalid_batch_id;
             END IF;
         END
-        $;
+        $g6$;
         """
     )
     op.create_unique_constraint(
