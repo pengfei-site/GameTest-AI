@@ -19,7 +19,6 @@ from app.ai_platform.models import (
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.files.models import StoredFile
 from app.projects.models import Project
-from app.requirements.module_service import create_legacy_analysis_modules
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
@@ -27,6 +26,7 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
+from app.requirements.module_service import create_legacy_analysis_modules
 
 
 def _sha256(value: str) -> str:
