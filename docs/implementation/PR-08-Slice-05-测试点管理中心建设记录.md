@@ -5,7 +5,7 @@
 - 基线分支：`refactor/v2.0.0-architecture`
 - 审查基线 HEAD：`6c8b6b04119144ba15e96d27ab7ec7a392bd0d17`
 - 阶段：PR-08 / G8-05
-- 状态：**G8-05 首轮纵向实现已提交：编辑服务端 Validator / 来源校验、冻结来源上下文 API、React 测试点工作区和版本编辑 UI 已落地；Backend 单元 / PostgreSQL API 集成测试通过，Docker Worker E2E 与 Frontend CI 尚待最终完成。**
+- 状态：**G8-05 首轮纵向实现已提交；Backend CI、Frontend CI、OpenAPI Contract CI、Staging Compose Validation 与 Shell Script Line Endings 均通过。真实用户本机后端浏览器验收尚未执行，Slice 05 尚未关闭。**
 - 前置阶段：PR-08 / Slice 04-D「需求确认工作区」已于 2026-12-18 经用户真实后端双标签页验收确认关闭。
 - 工作方式：继续直接在 `refactor/v2.0.0-architecture` 主线上实施，不创建额外功能分支。
 
@@ -170,7 +170,7 @@
 6. [ ] 不新增人工审核 Migration / Service / API；仅在现有编辑模型无法满足版本 / 校验要求时评估最小必要的前向 Migration。
 7. [x] 新增 TestPoint API Client、`/test-points` 路由和首轮测试点中心工作区。
 8. [~] 已实现批次、测试点、来源追溯、诊断、版本历史和可编辑工作区；继续完善异常交互、筛选和浏览器验收；不实现人工审核。
-9. [~] Backend Ruff / Mypy / Alembic / Unit + PostgreSQL HTTP 集成测试已通过；Docker Worker Recovery E2E 正在执行。Frontend lint / typecheck / test 已通过，完整 Frontend CI 尚待格式化提交稳定后复跑。
+9. [x] Backend CI：Ruff / Mypy / Alembic / Unit + PostgreSQL HTTP 集成 / DB-14 / Docker Worker Recovery E2E 全通过；Frontend CI：lint / typecheck / 41 tests / format / build / Vite smoke / Chromium auth smoke 全通过；OpenAPI Contract CI 与 Staging Compose Validation 通过。
 10. [ ] 用户本机真实后端浏览器验收；更新本记录、PR-08 总记录与总计划，确认 CI 后再关闭 Slice 05。
 
 ## 8. 本轮审查结论
@@ -181,7 +181,7 @@
 - 当前 P0 Validator 结果已在 Batch.result_summary；P1 ValidationRun 仍保持 P1。
 - 生成批次的 context_snapshot 已冻结；只读 source-context DTO 已实现，避免使用当前最新澄清状态冒充历史生成输入。
 - 编辑 API 已复用 TestPointContentValidator，并以整个批次为校验单位，覆盖来源规则精确匹配、字段结构和批次内 point_id 唯一性。
-- 本轮已进入业务代码实施，修改范围为 Asset Service、TestPoint API、相关测试、OpenAPI 和 React 工作区；未修改 ORM / Migration，不新增审核数据模型。Backend 单测与 PostgreSQL HTTP 集成通过；真实用户浏览器验收尚未执行，不宣称 Slice 05 已关闭。
+- 本轮已完成首轮业务实现，修改范围为 Asset Service、TestPoint API、相关测试、OpenAPI 和 React 工作区；未修改 ORM / Migration，不新增审核数据模型。CI 证据：Backend [#50270378898](https://github.com/pengfei-site/GameTest-AI/actions/runs/50270378898)、Frontend [#50271540705](https://github.com/pengfei-site/GameTest-AI/actions/runs/50271540705)、OpenAPI [#50269928297](https://github.com/pengfei-site/GameTest-AI/actions/runs/50269928297)、Staging Compose [#50271540745](https://github.com/pengfei-site/GameTest-AI/actions/runs/50271540745)、Shell [#50271540740](https://github.com/pengfei-site/GameTest-AI/actions/runs/50271540740) 均 Success。真实用户浏览器验收尚未执行，不宣称 Slice 05 已关闭。
 
 ## 9. 关键源码与正式契约
 
