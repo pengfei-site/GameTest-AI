@@ -439,13 +439,6 @@ class RequirementService:
             created_by=actor_user_id,
         )
         self.session.add(analysis)
-        await create_legacy_analysis_modules(
-            self.session,
-            analysis_id=analysis.id,
-            organization_id=organization_id,
-            project_id=project_id,
-            legacy_module_name=None,
-        )
         execution_snapshot: dict[str, object] = {
             "business_type": "requirement_analysis",
             "analysis_id": str(analysis_id),
@@ -505,6 +498,13 @@ class RequirementService:
                     status_code=409, detail="Idempotent analysis resource is unavailable"
                 )
             return existing_analysis, existing_task
+        await create_legacy_analysis_modules(
+            self.session,
+            analysis_id=analysis.id,
+            organization_id=organization_id,
+            project_id=project_id,
+            legacy_module_name=None,
+        )
         await self.session.refresh(analysis)
         return analysis, task
 
