@@ -578,7 +578,7 @@ export function TestPointCenterPage() {
                         type="button"
                         key={item.id}
                         className={
-                          item.id === point.id
+                          item.id === point?.id
                             ? "test-point-list-item selected"
                             : "test-point-list-item"
                         }
@@ -596,7 +596,7 @@ export function TestPointCenterPage() {
                   </aside>
 
                   {point ? (
-                  <div className="test-point-detail-column">
+                    <div className="test-point-detail-column">
                     <section className="project-panel test-point-detail">
                       <div className="detail-header">
                         <div>
@@ -878,7 +878,7 @@ export function TestPointCenterPage() {
                         </div>
                       ) : null}
                     </section>
-                  </div>
+                    </div>
                   ) : (
                     <section className="project-panel empty-state">
                       <h2>没有匹配的测试点</h2>
