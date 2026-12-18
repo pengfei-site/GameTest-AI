@@ -52,7 +52,7 @@ class QuestionInput(BaseModel):
 
 class AnalysisCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    analysis_schema_version: str = Field(default="1.0", min_length=1, max_length=40)
+    analysis_schema_version: str = Field(default="2.0", min_length=1, max_length=40)
     analysis_result: dict[str, object]
     questions: list[QuestionInput] = Field(default_factory=list)
 
@@ -61,7 +61,7 @@ class AnalysisTaskCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     model_config_id: UUID
     prompt_version_id: UUID
-    analysis_schema_version: str = Field(default="1.0", min_length=1, max_length=40)
+    analysis_schema_version: str = Field(default="2.0", min_length=1, max_length=40)
 
 
 class ResolutionEventCreateRequest(BaseModel):
