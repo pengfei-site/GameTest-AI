@@ -573,11 +573,14 @@ def run(args: argparse.Namespace) -> None:
             "template_text": (
                 "Analyze the following software requirement. Return a JSON object only, "
                 "with exactly these top-level keys: analysis_result (object) and questions (array). "
-                "analysis_result should contain a concise summary, key functional requirements, "
-                "and important constraints. questions should contain only genuine ambiguities; "
-                "if none exist, return an empty array. This disposable E2E requirement deliberately "
-                "leaves exactly one policy unresolved: whether a replacement invitation uses a new token "
-                "and invalidates the original. Return exactly one clarification question about that policy.\n\n"
+                "analysis_result must contain module, summary, business_rules, preconditions, states, "
+                "numeric_constraints, exception_cases, and open_questions. Each business_rules item must "
+                "contain rule_id, rule_text, source_text, and status (confirmed or needs_confirmation). "
+                "Each questions item must contain question_key, question_text, and source_text. "
+                "questions should contain only genuine ambiguities. This disposable E2E requirement "
+                "deliberately leaves exactly one policy unresolved: whether a replacement invitation uses "
+                "a new token and invalidates the original. Return exactly one clarification question about "
+                "that policy.\n\n"
                 "Requirement:\n{{requirement}}"
             ),
             "variables_schema": {"requirement": {"type": "string"}},
