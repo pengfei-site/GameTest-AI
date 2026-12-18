@@ -268,14 +268,22 @@ describe("test point management workspace", () => {
         screen.queryByRole("button", { name: "重试加载版本历史" }),
       ).not.toBeInTheDocument();
     });
-    expect(screen.getByText(/v1 · AI 生成/)).toBeInTheDocument();
+    const versionEntry = screen.getByRole("button", {
+      name: /v1 · AI 生成/,
+    });
+    expect(versionEntry).toBeInTheDocument();
+    fireEvent.click(versionEntry);
     expect(
       await screen.findByRole("heading", { name: "版本 v1（当前版本）" }),
     ).toBeInTheDocument();
     expect(screen.getByText("user-generator-1")).toBeInTheDocument();
     expect(screen.getByText("来源规则原文")).toBeInTheDocument();
-    expect(screen.getByText("用户可以使用邮箱登录。")).toBeInTheDocument();
-    expect(screen.getByText("覆盖登录输入和结果反馈。")).toBeInTheDocument();
+    expect(
+      screen.getAllByText("用户可以使用邮箱登录。").length,
+    ).toBeGreaterThan(1);
+    expect(
+      screen.getAllByText("覆盖登录输入和结果反馈。").length,
+    ).toBeGreaterThan(1);
     expect(screen.getByText("内容 SHA-256")).toBeInTheDocument();
   });
 });
