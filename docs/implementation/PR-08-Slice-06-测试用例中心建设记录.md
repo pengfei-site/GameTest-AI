@@ -1,0 +1,143 @@
+# PR-08 Slice 06 / G8-06：测试用例中心建设记录
+
+- 项目：GameTest AI V2.0.0
+- 仓库：`pengfei-site/GameTest-AI`
+- 主线：`refactor/v2.0.0-architecture`
+- 启动日期：2026-12-18
+- 前置阶段：G8-05 / Slice 05 测试点管理中心已正式关闭；G7 / PR-07 P0 已完成正式交接。
+- 状态：**启动审查完成，进入测试用例中心纵向实现。**
+- 工作方式：直接在主线推进，不创建额外功能分支；代码、测试与文档同步提交。
+
+## 1. 建设目标
+
+建设 React「测试用例中心」，承接 G7 已交付的 TestCaseGenerationBatch / Item / TestCase / TestCaseVersion API 与不可变来源 Snapshot，使测试人员能够：
+
+1. 从已完成的 G6 测试点生成批次发起 G7 测试用例生成。
+2. 查看测试用例生成批次、执行状态、结果摘要与失败信息。
+3. 按来源测试点查看 Generation Item、Validator 诊断和冻结 Snapshot。
+4. 浏览测试用例列表、完整详情与版本历史。
+5. 对授权用例执行版本化编辑；服务端继续执行 G7 Validator / 冻结来源校验。
+6. 通过版本 ID、内容和 SHA-256 追溯用例来源，不把当前上游状态覆盖为历史快照。
+
+## 2. 当前后端 API / Service 基线
+
+代码审查确认以下能力已经存在，本 Slice 优先复用，不重复建设后端领域模型：
+
+| 能力 | API |
+|---|---|
+| 从 G6 测试点批次发起 G7 生成 | `POST /projects/{project_id}/test-point-generation-batches/{batch_id}/test-case-generation-batches` |
+| 项目下 G7 批次列表 | `GET /projects/{project_id}/test-case-generation-batches?page=&page_size=` |
+| G7 批次详情 | `GET /projects/{project_id}/test-case-generation-batches/{batch_id}` |
+| 批次下逐来源点 Item 列表 / 详情 | `GET /projects/{project_id}/test-case-generation-batches/{batch_id}/items`、`.../items/{item_id}` |
+| 批次下生成用例列表 | `GET /projects/{project_id}/test-case-generation-batches/{batch_id}/test-cases` |
+| TestCase 详情 / 版本历史 | `GET /projects/{project_id}/test-cases/{test_case_id}`、`.../{test_case_id}/versions` |
+| TestCase 版本化编辑 | `PATCH /projects/{project_id}/test-cases/{test_case_id}` |
+
+### 2.1 生成请求契约
+
+- Header 必须携带 `Idempotency-Key`。
+- Body 仅使用既有契约：`generation_profile`、`options.include_test_data`、`options.include_preconditions`、`selection.mode=all_eligible`。
+- 成功返回 HTTP 202，提供 `task_id`、`resource_id`（G7 Batch ID）、Task / Events URL。
+- 服务端从来源 G6 批次的冻结执行配置和 G7 Prompt 解析规则确定执行配置；前端不读取 Provider Secret，不绕过服务端准入。
+- 生成准入由服务端重新检查来源 Batch、TestPoint 当前版本、hash 和冻结 Requirement Context；零 eligible 等业务拒绝必须展示真实错误，不由前端伪造通过状态。
+
+### 2.2 读取 / 编辑契约
+
+- G7 Batch 状态：queued / running / succeeded / partial / failed / cancelled。
+- Item 包含逐来源点状态、generated_count、validation_summary、错误摘要，以及只读 source_snapshot 投影。
+- TestCase 内容字段：title、objective、preconditions、steps、postconditions、priority、test_data。
+- `steps[]` 必须逐步展示 `step_no`、`action`、`expected_result`；不得把逐步预期结果压平为一段文本。
+- TestCase 版本历史包含 version_no、content、content_sha256、change_source、change_summary、created_by、created_at。
+- PATCH 使用 `expected_version_no`；成功追加不可变版本，409 返回当前版本信息，422 表示服务端 Validator / 来源校验失败。
+
+## 3. 权限与安全边界
+
+- 创建生成使用 `test_case.generate`；读取 Batch / Item / Case / Version 使用 `test_case.read`；编辑使用 `test_case.update`。
+- 项目组织范围由后端解析；越权或资源不存在按既有 API 返回 404，不在前端自行判定安全。
+- 前端不得暴露 Provider Secret、完整 Prompt、内部凭据或无关租户数据。
+- 不能把只读角色的页面隐藏等同于后端权限控制；服务端始终是最终授权边界。
+
+## 4. G8-06 首轮交付范围
+
+### 4.1 工作区与生成
+
+- 增加 TestCase API Client、`/test-cases` 路由和导航入口。
+- 项目选择、来源 G6 TestPoint Batch 选择、G7 TestCase Batch 列表 / 详情。
+- 对状态为 succeeded / partial 的来源批次提供生成入口；其余状态禁用入口。是否存在 eligible 点以服务端响应为准。
+- 生成成功后刷新 G7 Batch 列表并定位新批次；展示 Task ID、Batch 状态和服务端结果摘要。
+- queued / running 批次按有限间隔轮询 Batch 状态；终态停止轮询。不在本 Slice 重建全局 Task Center / SSE。
+
+### 4.2 Item / Snapshot / TestCase
+
+- 展示批次 Item 列表和单项状态、Validator 摘要、错误码 / 错误信息。
+- 展示每个 Item 对应的冻结 Snapshot：来源 TestPoint ID、Version ID、point_key、内容与 SHA-256。
+- 展示 TestCase 列表、完整内容详情和来源 Item / Snapshot 追溯。
+- 版本历史只读展示完整版本内容、逐步 expected_result、SHA-256 和版本元数据。
+
+### 4.3 版本化编辑
+
+- 对具有 `test_case.update` 权限的用户开放编辑入口。
+- 编辑只开放既有 TestCase 内容字段；提交 expected_version_no 与 change_summary。
+- 422 显示服务端校验错误并保留草稿，不创建新版本。
+- 409 刷新服务端当前版本并保留草稿；用户明确选择放弃草稿或基于最新版本重试，不静默覆盖、不自动重放。
+- 成功编辑追加新版本；历史版本保持不可变。
+
+## 5. 明确不纳入本 Slice
+
+- 不建设人工审核、AI Reviewer、人工 approved / rejected 状态、审核意见或审核历史。
+- 不实现 P1 TestCaseValidationRun 表 / API。
+- 不实现 Excel / CSV / 其他用例导出；不实现手工新建用例、物理删除或软删除管理入口。
+- 不重建 AI 配置 CRUD、全局 AI Task Center 或 SSE；只复用既有 Task URL / Batch 状态。
+- 不修改 ADR-021 D06 / G7 P0 来源准入、TestCase 数据模型、Migration 或现有 API 契约。若审查发现正式契约缺口，先记录证据并按 ADR / OpenAPI 流程处理。
+- 不回头扩展已关闭的 G8-05。
+
+## 6. 已知 API 表现与前端处理约束
+
+- Batch / Item / Case / Version 列表 API 接受 page / page_size，但当前响应 meta 不提供 total；前端采用 page_size 探测式“上一页 / 下一页”或加载更多，不伪造总数。
+- G7 Batch 列表与 Item / Case / Version 列表均为服务端分页；前端不可只请求第一页后宣称资产总量。
+- G7 Batch 列表不直接包含 Item 汇总列表；需要按选中 Batch 独立读取 Items。
+- Case 列表不内嵌 Item Snapshot；通过 Case.generation_item_id 请求对应 Item 详情完成来源追溯。
+- TestCase PATCH 的服务端 Asset Service 已通过行锁、expected_version_no、来源 Snapshot 和冻结 Requirement Context 调用 `TestCaseContentValidator`；前端校验不能替代该路径。
+
+## 7. 验收矩阵
+
+| 编号 | 场景 | 通过标准 |
+|---|---|---|
+| TC-01 | 导航 / 路由 | 登录后 TestCase 中心可打开；组织 / 项目切换隔离查询状态 |
+| TC-02 | G7 批次列表 | 正确展示状态、批次号、来源 G6 Batch、Task、创建 / 完成时间与结果摘要 |
+| TC-03 | 发起生成 | 仅对 succeeded / partial 来源批次提供入口；Idempotency-Key 正确；202 后定位新 Batch |
+| TC-04 | 生成拒绝 | 409 / 422 / 503 等服务端拒绝清晰展示；不伪造成功或重复创建 |
+| TC-05 | Batch 状态 | queued / running 轮询刷新；终态停止轮询；刷新页面可恢复 |
+| TC-06 | Item 结果 | 显示逐来源点状态、generated_count、validation_summary 与错误摘要 |
+| TC-07 | 来源快照 | 能追溯 source TestPoint / Version / point_key / content / SHA-256 |
+| TC-08 | TestCase 详情 | 完整显示字段；steps 的 action 与 expected_result 按步骤对应展示 |
+| TC-09 | 版本历史 | 显示不可变版本内容、SHA、来源、操作者、修改摘要与时间 |
+| TC-10 | 版本化编辑 | 成功创建新版本，旧版本不变 |
+| TC-11 | 服务端 422 | 显示校验错误、保留草稿、历史不新增版本 |
+| TC-12 | 并发 409 | 刷新最新版本、保留草稿、用户明确选择后再试 |
+| TC-13 | RBAC / 租户隔离 | read / generate / update 权限分别由后端强制；越权资源 404 |
+| TC-14 | 空 / 错误状态 | 无项目、无来源批次、无 G7 批次、无 Item、无 Case、网络错误均有真实反馈 |
+| TC-15 | 真实闭环 | 真实 API + PostgreSQL + Worker + React 浏览器覆盖生成、结果、来源追溯、编辑与版本历史 |
+| TC-16 | 禁止范围 | 无人工审核 / AI Reviewer / P1 ValidationRun / 导出 / 手工新建 / 删除入口 |
+
+## 8. 当前审查结论与执行顺序
+
+已核对的实现文件：
+
+- `backend/app/api/test_cases.py`：已具备生成 POST、Batch / Item / Case / Version GET 与 Case PATCH。
+- `backend/app/test_cases/assets.py`：已具备分页读取、行锁、版本冲突、来源 Snapshot / frozen context 校验、版本追加。
+- `backend/app/test_cases/service.py`：已具备 G7 来源准入、幂等创建、Provider / Prompt 执行配置和 Worker 生成服务。
+- `backend/app/test_cases/validator.py`：已具备独立 TestCase Schema / source snapshot / requirement context Validator。
+- `backend/app/test_cases/models.py`：G7 Batch / Snapshot / Item / Case / Version 模型已存在。
+- `docs/decisions/ADR-021-PR07-TestCase来源快照与版本契约.md`：D06 / D08 等约束为实现依据。
+- `docs/openapi-v2.yaml`：G7 生成、Batch / Item / Case / Version API 已有 OpenAPI 契约。
+- `frontend/src/App.tsx`：测试用例中心仍为“建设中”占位；无 TestCase 页面或 API Client。
+
+执行顺序：
+1. 先实现 API Client 与 TestCase 中心只读工作区（Batch / Item / Case / Snapshot / Version）。
+2. 接入 G7 生成入口与 Batch 状态恢复 / 有限轮询。
+3. 完成 TestCase 版本化编辑、422 / 409 草稿恢复。
+4. 增加页面 / API Client 自动化测试，运行 Frontend CI 与 Backend CI。
+5. 用户本机真实后端 / PostgreSQL / Worker 浏览器验收，关闭 Slice 06。
+
+G8-06 代码实现和 CI 尚未在本记录中宣称完成；每项以实际提交和 CI 结果更新本记录。
