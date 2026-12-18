@@ -73,7 +73,7 @@ function response(data: unknown, status = 200) {
   );
 }
 
-function renderPage() {
+function renderPage(initialEntry = "/requirements") {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -82,7 +82,7 @@ function renderPage() {
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/requirements"]}>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route path="/requirements" element={<RequirementsPage />} />
         </Routes>
@@ -386,6 +386,65 @@ describe("requirement document management", () => {
       model_config_id: modelId,
       prompt_version_id: promptVersionId,
       analysis_schema_version: "1.0",
+    });
+  });
+
+  it("opens the requested analysis, document and immutable version from a task result link", async () => {
+    /** 验证任务结果深链可直接定位项目、需求文档、版本和分析工作区。 */
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes(`/organizations/${organizationId}/projects?`)) {
+        return response([project]);
+      }
+      if (url.endsWith(`/projects/${projectId}/requirement-documents`)) {
+        return response([document]);
+      }
+      if (
+        url.endsWith(
+          `/projects/${projectId}/requirement-documents/${documentId}/versions`,
+        )
+      ) {
+        return response([version]);
+      }
+      if (url.endsWith(`/organizations/${organizationId}/ai/providers`)) {
+        return response([]);
+      }
+      if (url.endsWith(`/organizations/${organizationId}/ai/models`)) {
+        return response([]);
+      }
+      if (url.endsWith(`/organizations/${organizationId}/prompts`)) {
+        return response([]);
+      }
+      if (
+        url.endsWith(
+          `/projects/${projectId}/requirement-documents/${documentId}/analyses`,
+        )
+      ) {
+        return response([]);
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    renderPage(
+      `/requirements?projectId=${projectId}&documentId=${documentId}&versionId=${version.id}&analysisId=analysis-1`,
+    );
+
+    expect(
+      await screen.findByText("用户可以使用邮箱登录。"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("需求所属项目")).toHaveValue(projectId);
+    expect(screen.getByLabelText("当前需求文档")).toHaveValue(documentId);
+    expect(
+      screen.getByRole("button", { name: "收起分析工作区" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some((call) =>
+          String(call[0]).endsWith(
+            `/projects/${projectId}/requirement-documents/${documentId}/analyses`,
+          ),
+        ),
+      ).toBe(true);
     });
   });
 

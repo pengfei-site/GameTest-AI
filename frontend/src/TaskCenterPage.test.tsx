@@ -126,7 +126,11 @@ describe("AI task center route", () => {
       model_config_id: null,
       prompt_version_id: null,
       progress: { current: 0, total: 0 },
-      result_resource: null,
+      result_resource: {
+        type: "requirement_analysis" as const,
+        id: "analysis-1",
+        href: "/requirements?projectId=project-task-cancel&documentId=document-1&versionId=version-1&analysisId=analysis-1",
+      },
       error: null,
       error_code: null,
       error_message: null,
@@ -179,6 +183,10 @@ describe("AI task center route", () => {
     fireEvent.click(await screen.findByRole("button", { name: "取消任务" }));
 
     expect(await screen.findByText("任务已取消。")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /打开需求分析记录/ })).toHaveAttribute(
+      "href",
+      "/requirements?projectId=project-task-cancel&documentId=document-1&versionId=version-1&analysisId=analysis-1",
+    );
     expect(cancelProjectTask).toHaveBeenCalledWith(project.id, queuedTask.id);
     expect(
       within(screen.getByRole("region", { name: "任务列表" })).getByText(

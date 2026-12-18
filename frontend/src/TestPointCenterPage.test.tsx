@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
 import { TestPointCenterPage } from "./TestPointCenterPage";
@@ -146,7 +147,7 @@ const version = {
   created_at: "2026-12-01T00:00:00Z",
 };
 
-function renderPage() {
+function renderPage(initialEntry = "/test-points") {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -155,7 +156,9 @@ function renderPage() {
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <TestPointCenterPage />
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <TestPointCenterPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -205,6 +208,23 @@ afterEach(() => {
 });
 
 describe("test point management workspace", () => {
+  it("opens the batch selected by the task result deep link", async () => {
+    /** 验证测试点中心按任务结果链接中的项目与生成批次定位工作区。 */
+    const earlierBatch = { ...batch, id: "batch-earlier", batch_no: 2 };
+    vi.mocked(listTestPointBatches).mockResolvedValue({
+      data: [earlierBatch, batch],
+      meta: { request_id: "req-batch-deep-link" },
+    });
+
+    renderPage(`/test-points?projectId=${projectId}&batchId=${batchId}`);
+
+    await screen.findByRole("heading", { name: "邮箱登录成功" });
+    expect(screen.getByLabelText("当前项目")).toHaveValue(projectId);
+    expect(screen.getByLabelText("生成批次")).toHaveValue(batchId);
+    expect(getTestPointSourceContext).toHaveBeenCalledWith(projectId, batchId);
+    expect(listBatchTestPoints).toHaveBeenCalledWith(projectId, batchId);
+  });
+
   it("filters test points by keyword, category and priority without changing the source list", async () => {
     renderPage();
 
