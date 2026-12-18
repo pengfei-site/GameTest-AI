@@ -19,6 +19,7 @@ from app.ai_platform.models import (
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.files.models import StoredFile
 from app.projects.models import Project
+from app.requirements.module_service import create_legacy_analysis_modules
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
@@ -268,6 +269,13 @@ class RequirementService:
         )
         self.session.add(analysis)
         await self.session.flush()
+        legacy_module_id = await create_legacy_analysis_modules(
+            self.session,
+            analysis_id=analysis.id,
+            organization_id=organization_id,
+            project_id=project_id,
+            legacy_module_name=analysis_result.get("module"),
+        )
         seen_keys: set[str] = set()
         for index, item in enumerate(questions, start=1):
             key = item.get("question_key") or f"Q-{index:03d}"
@@ -282,6 +290,7 @@ class RequirementService:
                     organization_id=organization_id,
                     project_id=project_id,
                     analysis_id=analysis.id,
+                    module_id=legacy_module_id,
                     question_no=index,
                     question_key=key,
                     question_text=question_text,
@@ -664,6 +673,7 @@ class RequirementService:
             project_id=project_id,
             analysis_id=analysis_id,
             question_id=question_id,
+            module_id=question.module_id,
             revision_no=analysis.clarification_revision + 1,
             action=action,
             resolution_text=resolution_text.strip() if resolution_text else None,
