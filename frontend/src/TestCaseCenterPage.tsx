@@ -314,18 +314,33 @@ export function TestCaseCenterPage() {
   const generateMutation = useMutation({
     mutationFn: () => {
       if (!sourceBatch) throw new Error("请选择来源测试点批次。");
+      const input = {
+        generation_profile: "default",
+        options: {
+          include_test_data: includeTestData,
+          include_preconditions: includePreconditions,
+        },
+        selection: { mode: "all_eligible" as const },
+      };
+      const signature = JSON.stringify({
+        projectId,
+        sourceBatchId: sourceBatch.id,
+        input,
+      });
+      if (
+        !generationIntentKey.current ||
+        generationIntentKey.current.signature !== signature
+      ) {
+        generationIntentKey.current = {
+          signature,
+          key: crypto.randomUUID(),
+        };
+      }
       return createTestCaseGenerationBatch(
         projectId,
         sourceBatch.id,
-        {
-          generation_profile: "default",
-          options: {
-            include_test_data: includeTestData,
-            include_preconditions: includePreconditions,
-          },
-          selection: { mode: "all_eligible" },
-        },
-        crypto.randomUUID(),
+        input,
+        generationIntentKey.current.key,
       );
     },
     onSuccess: async (response) => {
