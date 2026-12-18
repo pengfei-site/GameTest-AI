@@ -151,3 +151,41 @@ G8-07 的后端任务查询、事件历史与 SSE 服务端基础能力已经存
 | 日期 | 切片 | 变更 / 结果 | Commit / CI / 验收 |
 |---|---|---|---|
 | 2026-12-18 | 启动审查 | 核对主线文档、App 路由、API Client 与后端任务 API；形成差异清单和 A-E 顺序 | 基线 HEAD `cd2f3bd088fc5e59b705538668f2bce3783ed4ff`。\n| 2026-12-18 | G8-07-A 首轮实现 | 新增 `taskApi.ts`、`TaskCenterPage.tsx`、路由测试；接入 `/tasks` 与导航；实现项目选择、任务状态筛选（当前加载页内筛选）、分页、任务详情和事件历史。复用 `apiRequest`，未改后端、OpenAPI 或数据库。 | 代码提交已进入主线；Frontend CI #50291095377 的 lint / typecheck / tests 通过，但 formatter 步骤失败；Frontend CI #50291102559 的测试通过，但 `npm run format` 失败。G8-07-A 尚未验收。\n| 2026-12-18 | G8-07-A 待补缺口 | 现有项目任务 API 不支持服务端 status filter，当前状态筛选只作用于当前分页结果；现有任务详情 DTO 不包含 Attempt 集合，当前页面仅展示 TaskEvent 时间线，尚未实现 Attempt 明细历史。需在后续实现前审查是否需要最小后端只读 API / 契约扩展，并补充相应测试。 | 不得将事件时间线称为 Attempt 历史；需完成格式门禁修复和真实数据验收后再关闭 A。
+
+
+### 2026-12-18 G8-07-A 状态筛选与 Attempt 只读契约补齐
+
+#### 契约审查结论
+
+- `AITaskAttempt` 已是 G5 持久化模型，具备 attempt_no、status、started_at、finished_at、error_code、error_message 等字段；无需新增表或迁移。
+- 项目任务列表原先只支持 page / page_size；增加可选 status 查询参数，并在 SQL 查询与 total 统计中共同应用筛选条件，保证服务端筛选后分页正确。
+- 新增项目范围只读接口 `GET /projects/{project_id}/tasks/{task_id}/attempts`，按 attempt_no 升序返回 Attempt 历史。
+- Attempt DTO 仅暴露 id、task_id、attempt_no、status、started_at、finished_at、error_code、error_message；不暴露 worker_id、heartbeat_at、lease_until 等 Worker 内部租约信息。
+- OpenAPI 已同步新增 status 参数、TaskAttempt / TaskAttemptListEnvelope schema 与 attempts 路径。
+- 前端任务中心已改用服务端 status filter，Attempt 历史与 TaskEvent 事件时间线分区展示；API Client 增加对应类型和查询方法。
+
+#### 代码变更
+
+- `backend/app/api/ai_tasks.py`
+- `backend/tests/test_ai_tasks.py`（OpenAPI 路由与 status 参数契约断言）
+- `docs/openapi-v2.yaml`
+- `frontend/src/taskApi.ts`
+- `frontend/src/taskApi.test.ts`
+- `frontend/src/TaskCenterPage.tsx`
+- `frontend/src/TaskCenterPage.test.tsx`、`frontend/src/styles.css`（CI Prettier 自动格式化）
+
+#### CI 当前观测
+
+- 前端 CI Run #50291901026：Lint、TypeScript、Vitest、Prettier check、生产构建、Vite smoke 均已报告 Success；Chromium 安装 / authentication lifecycle smoke 在最后一次检查时仍处于执行中，不能提前记为完整通过。
+- Staging Compose Validation Run #50291901035：Compose / Caddy 配置与 Backend / Web 镜像构建已报告 Success；PostgreSQL migrations / ACL、备份恢复和 hardened Web smoke 在最后一次检查时仍处于执行中。
+- Shell Script Line Endings Run #50291901084：Success。
+- CI 自动格式化提交：`a7d945bd37727d6922667a0b0e75a56c36ec8116`。该提交由 Frontend CI 自动格式化步骤产生；主线继续保持单分支工作流。
+
+#### 尚未完成的验收
+
+- 需要等待上述两个 workflow 终态并核对完整日志。
+- 目前没有证据证明 backend API 的数据库集成测试已执行；现有新增后端断言仅验证 OpenAPI 路由和查询参数契约。应补充针对 status 过滤分页总数、Attempt 顺序与项目权限隔离的 PostgreSQL HTTP 集成测试并实际执行。
+- 当前自动化 Chromium smoke 只验证现有 authentication lifecycle，不等于 AI 任务中心真实业务浏览器验收。
+- 真实业务浏览器验收尚未执行；必须在可访问的已部署 / 本地运行环境中，以真实项目和任务验证列表筛选、跨页总数、Attempt 历史、事件历史及项目切换隔离。
+- 因此 G8-07-A 仍为实施中，不得关闭。
+
