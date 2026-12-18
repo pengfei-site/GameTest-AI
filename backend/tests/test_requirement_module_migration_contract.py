@@ -28,19 +28,14 @@ def test_requirement_module_schema_binds_questions_and_resolution_events() -> No
         for constraint in event_table.foreign_key_constraints
     )
     assert any(
-        index.name == "uq_requirement_analysis_modules_single_other"
-        and index.unique
+        index.name == "uq_requirement_analysis_modules_single_other" and index.unique
         for index in module_table.indexes
     )
 
 
 def test_requirement_module_migration_backfills_without_rewriting_analysis_snapshots() -> None:
     migration = (
-        REPO_ROOT
-        / "backend"
-        / "alembic"
-        / "versions"
-        / "0018_requirement_modules.py"
+        REPO_ROOT / "backend" / "alembic" / "versions" / "0018_requirement_modules.py"
     ).read_text(encoding="utf-8")
 
     assert 'down_revision: str | None = "0017_prompt_business_type_scope"' in migration
@@ -65,14 +60,9 @@ def test_runtime_acl_scripts_allow_module_read_insert_but_not_mutation() -> None
         ("staging", "04_apply_runtime_acl.sql", "gametest_staging_runtime", None, 34),
     )
     for environment, filename, runtime_role, revision, table_count in scripts:
-        sql = (
-            REPO_ROOT
-            / "backend"
-            / "scripts"
-            / "postgres"
-            / environment
-            / filename
-        ).read_text(encoding="utf-8")
+        sql = (REPO_ROOT / "backend" / "scripts" / "postgres" / environment / filename).read_text(
+            encoding="utf-8"
+        )
         assert "public.requirement_analysis_modules" in sql
         assert "('requirement_analysis_modules',true,true,false,false)" in sql
         normalized_sql = sql.replace(" ", "")
