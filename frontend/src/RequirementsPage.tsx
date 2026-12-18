@@ -391,7 +391,7 @@ export function RequirementsPage() {
         {
           model_config_id: resolvedModelConfigId,
           prompt_version_id: resolvedPromptVersionId,
-          analysis_schema_version: "1.0",
+          analysis_schema_version: "2.0",
         },
         globalThis.crypto.randomUUID(),
       );
