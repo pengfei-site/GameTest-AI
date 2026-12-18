@@ -334,7 +334,7 @@
 
 1. 通过 TestPoint HTTP PATCH 完成并发编辑，当前投影指向 V2。
 2. 对编辑后当前版本执行真实 `TestCaseGenerationService.inspect_source()`，断言它通过冻结需求规则 Validator、版本号 / 内容投影一致性及 SHA-256 检查。
-3. 使用 G7 `create_batch()` 创建用例生成批次和不可变来源快照。
+3. 在同一 PostgreSQL 事务中使用 G7 `create_snapshots()` 创建不可变来源快照；集成测试使用独立测试批次 ID / 高位批次号，不消耗后续既有 G7 Batch 编号分配用例。
 4. 重新读取 PostgreSQL，断言 G7 Snapshot 的 `source_test_point_version_id`、`content_snapshot` 和 `content_sha256` 均绑定编辑后的当前版本，而不是旧 V1。
 5. 将集成测试种子 V1 的内容哈希改为真实规范化 SHA-256，避免使用伪造哈希作为 G7 准入输入。
 
