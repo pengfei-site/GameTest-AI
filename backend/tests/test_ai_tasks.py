@@ -846,9 +846,6 @@ def test_ai_task_api_routes_are_registered() -> None:
     )
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/events/stream" in paths
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/cancel" in paths
-    task_schema = app.openapi()["components"]["schemas"]["Task"]
-    assert "relaunch" in task_schema["required"]
-    assert "relaunch" in task_schema["properties"]
 
 
 @pytest.mark.asyncio

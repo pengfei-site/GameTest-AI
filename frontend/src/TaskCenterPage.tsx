@@ -98,6 +98,15 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
   const detailQuery = useQuery({
     queryKey: ["ai-task", projectId, task.id],
     queryFn: () => getProjectTask(projectId, task.id),
+    retry: (failureCount, error) => {
+      const fatalClientError =
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408 &&
+        error.status !== 429;
+      return !fatalClientError && failureCount < 2;
+    },
   });
   const attemptsQuery = useQuery({
     queryKey: ["ai-task-attempts", projectId, task.id],
