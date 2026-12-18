@@ -121,7 +121,9 @@ export function TestCaseCenterPage() {
   const [showEditor, setShowEditor] = useState(false);
   const [editConflict, setEditConflict] = useState(false);
   const preserveDraftOnConflict = useRef(false);
-  const generationIntentKey = useRef<{ signature: string; key: string } | null>(null);
+  const generationIntentKey = useRef<{ signature: string; key: string } | null>(
+    null,
+  );
   const [selectedVersionNo, setSelectedVersionNo] = useState<number | null>(
     null,
   );

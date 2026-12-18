@@ -241,12 +241,18 @@ describe("TestCaseCenterPage", () => {
     renderPage();
 
     await screen.findByRole("option", { name: /TP Batch #3/ });
-    const generateButton = await screen.findByRole("button", { name: "生成测试用例" });
+    const generateButton = await screen.findByRole("button", {
+      name: "生成测试用例",
+    });
     fireEvent.click(generateButton);
-    expect(await screen.findByText("temporary network failure")).toBeInTheDocument();
+    expect(
+      await screen.findByText("temporary network failure"),
+    ).toBeInTheDocument();
     fireEvent.click(generateButton);
 
-    await vi.waitFor(() => expect(createTestCaseGenerationBatch).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(createTestCaseGenerationBatch).toHaveBeenCalledTimes(2),
+    );
     const calls = vi.mocked(createTestCaseGenerationBatch).mock.calls;
     expect(calls[1]?.[3]).toBe(calls[0]?.[3]);
   });
