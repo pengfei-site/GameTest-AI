@@ -220,10 +220,8 @@ describe("test point management workspace", () => {
     expect(await screen.findByRole("button", { name: "重试加载版本历史" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "重试加载来源" }));
-    const resolvedQuestions = await screen.findByText("已确认需求问题（1）");
-    expect(resolvedQuestions).toBeInTheDocument();
-    fireEvent.click(resolvedQuestions);
-    expect(await screen.findByText("使用邮箱地址作为登录标识。")).toBeInTheDocument();
+    expect(await screen.findByText("analysis-1")).toBeInTheDocument();
+    expect(screen.getByText("冻结上下文 SHA-256")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "重试加载版本历史" }));
     await waitFor(() => {
