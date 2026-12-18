@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
 import { listProjects } from "./projectApi";
@@ -10,7 +10,9 @@ import {
   listProjectTasks,
   type AITask,
   type AITaskStatus,
+  type AITaskEvent,
 } from "./taskApi";
+import { subscribeTaskEventStream } from "./taskEventStream";
 
 const PAGE_SIZE = 20;
 
@@ -66,6 +68,51 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
   const detail = detailQuery.data?.data ?? task;
   const events = eventsQuery.data?.data ?? [];
   const attempts = attemptsQuery.data?.data ?? [];
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!eventsQuery.isSuccess || ["succeeded", "partial", "failed", "cancelled"].includes(detail.status)) {
+      return;
+    }
+    const initialCursor = events.reduce(
+      (maximum, event) => Math.max(maximum, event.sequence_no),
+      0,
+    );
+    const subscription = subscribeTaskEventStream(projectId, task.id, {
+      onEvent: (event) => {
+        queryClient.setQueryData(
+          ["ai-task-events", projectId, task.id],
+          (current: { data?: AITaskEvent[]; meta?: unknown } | undefined) => {
+            const currentEvents = current?.data ?? [];
+            if (currentEvents.some((item) => item.sequence_no === event.sequence_no)) {
+              return current;
+            }
+            return {
+              ...(current ?? {}),
+              data: [...currentEvents, event].sort(
+                (left, right) => left.sequence_no - right.sequence_no,
+              ),
+            };
+          },
+        );
+        void queryClient.invalidateQueries({
+          queryKey: ["ai-task", projectId, task.id],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ["ai-task-attempts", projectId, task.id],
+        });
+        void queryClient.invalidateQueries({ queryKey: ["ai-tasks"] });
+      },
+    }, { afterSequence: initialCursor });
+    return () => subscription.close();
+  }, [
+    detail.status,
+    events,
+    eventsQuery.isSuccess,
+    projectId,
+    queryClient,
+    task.id,
+  ]);
 
   return (
     <section className="project-panel task-detail" aria-label="任务详情">
