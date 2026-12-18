@@ -23,6 +23,7 @@ from app.projects.models import Project
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
+    RequirementAnalysisModule,
     RequirementDocument,
     RequirementDocumentVersion,
     RequirementQuestion,
@@ -615,7 +616,11 @@ class RequirementService:
     ) -> list[dict[str, object]]:
         await self.get_analysis(organization_id, project_id, analysis_id)
         result = await self.session.execute(
-            select(RequirementQuestion)
+            select(RequirementQuestion, RequirementAnalysisModule.module_name)
+            .join(
+                RequirementAnalysisModule,
+                RequirementAnalysisModule.id == RequirementQuestion.module_id,
+            )
             .where(
                 RequirementQuestion.analysis_id == analysis_id,
                 RequirementQuestion.organization_id == organization_id,
@@ -623,7 +628,7 @@ class RequirementService:
             )
             .order_by(RequirementQuestion.question_no)
         )
-        questions = list(result.scalars())
+        questions = list(result.all())
         events = await self.session.execute(
             select(QuestionResolutionEvent)
             .where(QuestionResolutionEvent.analysis_id == analysis_id)
@@ -634,18 +639,20 @@ class RequirementService:
             latest[event.question_id] = event
         return [
             {
-                "id": q.id,
-                "analysis_id": q.analysis_id,
-                "question_no": q.question_no,
-                "question_key": q.question_key,
-                "question_text": q.question_text,
-                "source_text": q.source_text,
+                "id": question.id,
+                "analysis_id": question.analysis_id,
+                "module_id": question.module_id,
+                "module_name": module_name,
+                "question_no": question.question_no,
+                "question_key": question.question_key,
+                "question_text": question.question_text,
+                "source_text": question.source_text,
                 "current_status": "pending"
-                if latest.get(q.id) is None or latest[q.id].action == "reopened"
+                if latest.get(question.id) is None or latest[question.id].action == "reopened"
                 else "confirmed",
-                "latest_event": latest.get(q.id),
+                "latest_event": latest.get(question.id),
             }
-            for q in questions
+            for question, module_name in questions
         ]
 
     async def list_events(
