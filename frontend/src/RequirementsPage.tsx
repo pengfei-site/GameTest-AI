@@ -1011,8 +1011,7 @@ export function RequirementsPage() {
                               aria-label="分析模块与业务规则"
                             >
                               <h5>功能模块</h5>
-                              {selectedAnalysis.analysis_result.modules
-                                ?.length ? (
+                              {analysisModules.length ? (
                                 <ul>
                                   {analysisModules.map(
                                     (module) => (
@@ -1036,10 +1035,22 @@ export function RequirementsPage() {
                                   {selectedAnalysis.analysis_result.business_rules.map(
                                     (rule) => {
                                       const module =
-                                        selectedAnalysis.analysis_result?.modules?.find(
+                                        analysisModules.find(
                                           (item) =>
-                                            item.module_id === rule.module_id,
-                                        );
+                                            (rule.module_id &&
+                                              item.module_id === rule.module_id) ||
+                                            (rule.module_key &&
+                                              item.module_key === rule.module_key),
+                                        ) ??
+                                        (() => {
+                                          const primaryModules =
+                                            analysisModules.filter(
+                                              (item) => !item.is_other,
+                                            );
+                                          return primaryModules.length === 1
+                                            ? primaryModules[0]
+                                            : undefined;
+                                        })();
                                       return (
                                         <li key={rule.rule_id}>
                                           <strong>{rule.rule_id}</strong>
