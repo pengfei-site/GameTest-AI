@@ -437,7 +437,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                     model_config_id=model.id,
                     prompt_version_id=prompt.id,
                     idempotency_key="analysis-request-001",
-                    analysis_schema_version="2.0",
+                    analysis_schema_version="2.1",
                 )
             assert reused_key.value.status_code == 409
             await session.rollback()
