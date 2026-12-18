@@ -54,7 +54,7 @@ export function TestPointCenterPage() {
     queryFn: () => listProjects(organizationId!, 1, 100),
     enabled: Boolean(organizationId),
   });
-  const projects = projectsQuery.data?.data ?? [];
+  const projects = useMemo(() => projectsQuery.data?.data ?? [], [projectsQuery.data]);
   const projectId =
     projects.find((project) => project.id === projectChoice)?.id ??
     projects[0]?.id ??
@@ -71,7 +71,7 @@ export function TestPointCenterPage() {
     queryFn: () => listTestPointBatches(projectId),
     enabled: Boolean(projectId),
   });
-  const batches = batchesQuery.data?.data ?? [];
+  const batches = useMemo(() => batchesQuery.data?.data ?? [], [batchesQuery.data]);
   const batchId =
     batches.find((batch) => batch.id === batchChoice)?.id ??
     batches[0]?.id ??
@@ -88,7 +88,7 @@ export function TestPointCenterPage() {
     queryFn: () => listBatchTestPoints(projectId, batchId),
     enabled: Boolean(projectId && batchId),
   });
-  const points = pointsQuery.data?.data ?? [];
+  const points = useMemo(() => pointsQuery.data?.data ?? [], [pointsQuery.data]);
   const point = points.find((item) => item.id === pointChoice) ?? points[0];
 
   useEffect(() => {
@@ -117,7 +117,7 @@ export function TestPointCenterPage() {
     setChangeSummary("");
     setShowEditor(false);
     setSelectedVersionNo(null);
-  }, [point?.id, point?.current_version_no]);
+  }, [point]);
 
   const updateMutation = useMutation({
     mutationFn: () => {
