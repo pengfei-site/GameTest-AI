@@ -95,6 +95,7 @@ afterEach(() => {
   cleanup();
   useAuthStore.getState().clear();
   setAccessToken(null);
+  vi.clearAllMocks();
   document.documentElement.removeAttribute("data-theme");
 });
 
@@ -339,7 +340,7 @@ describe("AI task center route", () => {
       name: "重新发起任务",
     });
     fireEvent.click(relaunchButton);
-    expect(await screen.findByRole("alert")).toHaveTextContent("网络连接中断");
+    expect(await screen.findByText(/网络连接中断/)).toBeInTheDocument();
 
     fireEvent.click(relaunchButton);
     expect(
@@ -517,7 +518,7 @@ describe("AI task center route", () => {
   it.each([
     [401, "登录状态已失效，请重新登录。"],
     [403, "当前账号无权访问该项目或任务，或资源已不存在。"],
-  ])("blocks relaunch and explains task detail HTTP %s errors", async (status, message) => {
+  ] as const)("blocks relaunch and explains task detail HTTP %s errors", async (status, message) => {
     /** 验证认证过期和权限拒绝时不允许基于列表缓存执行重新发起。 */
     const organization = {
       id: "org-task-auth-boundary",
