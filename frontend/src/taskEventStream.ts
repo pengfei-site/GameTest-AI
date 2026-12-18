@@ -163,8 +163,11 @@ export function subscribeTaskEventStream(
         }
         if (!response.body) throw new Error("任务事件流响应不包含可读取的数据流。");
 
-        for await (const message of parseSSEStream(response.body)) {
+        for await (const message of parseSSEStream(response.body, handlers.onComment)) {
           if (controller.signal.aborted) return;
+          if (message.retry !== undefined) {
+            retryDelay = Math.min(message.retry, maximumRetryDelay);
+          }
           let payload: Record<string, unknown>;
           try {
             payload = JSON.parse(message.data) as Record<string, unknown>;

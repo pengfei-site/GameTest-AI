@@ -151,7 +151,7 @@ export async function apiStreamRequest(
 
   let response = await request();
   const normalizedPath = path.replace(/^\/+/, "");
-  const isAuthEndpoint = /^auth\\/(login|refresh|logout)$/.test(normalizedPath);
+  const isAuthEndpoint = /^auth\/(login|refresh|logout)$/.test(normalizedPath);
   if (response.status === 401 && !isAuthEndpoint && (await refreshRequest())) {
     response = await request();
   }
