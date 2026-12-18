@@ -1056,9 +1056,14 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/Page"}
         - {$ref: "#/components/parameters/PageSize"}
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [queued, running, succeeded, partial, failed, cancel_requested, cancelled]
       responses:
         "200":
-          description: Task list
+          description: Task list filtered by task status before pagination
           content:
             application/json:
               schema: {$ref: "#/components/schemas/GenericListEnvelope"}
@@ -1075,6 +1080,20 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/SingleTaskEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/tasks/{task_id}/attempts:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/TaskId"}
+    get:
+      tags: [Tasks]
+      operationId: listTaskAttempts
+      responses:
+        "200":
+          description: Ordered execution attempts; worker lease internals are not exposed
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TaskAttemptListEnvelope"}
         "404": {$ref: "#/components/responses/NotFound"}
   /projects/{project_id}/tasks/{task_id}/events/stream:
     parameters:
@@ -1940,6 +1959,24 @@ components:
       required: [data, meta]
       properties:
         data: {$ref: "#/components/schemas/Task"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TaskAttempt:
+      type: object
+      required: [id, task_id, attempt_no, status, started_at, finished_at, error_code, error_message]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        task_id: {$ref: "#/components/schemas/UUID"}
+        attempt_no: {type: integer, minimum: 1}
+        status: {type: string, enum: [running, succeeded, failed, cancelled]}
+        started_at: {$ref: "#/components/schemas/Timestamp"}
+        finished_at: {type: [string, "null"], format: date-time}
+        error_code: {type: [string, "null"]}
+        error_message: {type: [string, "null"]}
+    TaskAttemptListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/TaskAttempt"}}
         meta: {$ref: "#/components/schemas/Meta"}
     TaskEvent:
       type: object
