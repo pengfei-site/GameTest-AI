@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, update
 
 from app.ai_platform.models import (
@@ -24,10 +25,11 @@ from app.ai_platform.models import (
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.ai_platform.worker import AITaskWorker, OutboxDispatcher
 from app.core.config import Settings
-from app.identity.models import Organization, User
+from app.identity.models import Membership, Organization, Role, User
 from app.identity.service import hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
+from app.projects.models import Project
 from db_config import get_test_database_url
 
 
@@ -792,3 +794,234 @@ def test_ai_task_api_routes_are_registered() -> None:
     )
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/events/stream" in paths
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/cancel" in paths
+
+
+@pytest.mark.asyncio
+async def test_project_task_api_filters_attempt_order_and_project_scope() -> None:
+    """通过真实 PostgreSQL 与 HTTP 请求验证任务筛选、Attempt 排序和项目隔离。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:12]
+    password = "Correct-Horse-Battery-12!"
+    try:
+        async with factory() as session:
+            now = datetime.now(UTC)
+            user = User(
+                email_normalized=f"ai-task-api-{suffix}@example.com",
+                password_hash=hash_password(password),
+                display_name="AI Task API Integration",
+                status="active",
+                email_verified_at=now,
+            )
+            organization = Organization(
+                name=f"AI Task API {suffix}",
+                slug=f"ai-task-api-{suffix}",
+            )
+            session.add_all([user, organization])
+            await session.flush()
+
+            owner_role = await session.scalar(
+                select(Role).where(
+                    Role.code == "owner",
+                    Role.organization_id.is_(None),
+                    Role.is_system.is_(True),
+                )
+            )
+            assert owner_role is not None
+            session.add(
+                Membership(
+                    organization_id=organization.id,
+                    user_id=user.id,
+                    role_id=owner_role.id,
+                    status="active",
+                    joined_at=now,
+                )
+            )
+
+            project_a = Project(
+                organization_id=organization.id,
+                name="AI Task API Project A",
+                key=f"TA{suffix[:10].upper()}",
+                created_by=user.id,
+            )
+            project_b = Project(
+                organization_id=organization.id,
+                name="AI Task API Project B",
+                key=f"TB{suffix[:10].upper()}",
+                created_by=user.id,
+            )
+            session.add_all([project_a, project_b])
+            await session.flush()
+
+            catalog = await session.scalar(
+                select(AIProviderCatalog).where(
+                    AIProviderCatalog.code == "openai_compatible"
+                )
+            )
+            assert catalog is not None
+            provider = AIProviderConfig(
+                organization_id=organization.id,
+                provider_catalog_id=catalog.id,
+                display_name="AI Task API Provider",
+                base_url="https://example.invalid/v1",
+                credential_secret_ref="test-envelope-not-a-real-secret",
+                created_by=user.id,
+            )
+            session.add(provider)
+            await session.flush()
+            model = AIModelConfig(
+                organization_id=organization.id,
+                provider_config_id=provider.id,
+                model_code=f"ai-task-api-{suffix}",
+                display_name="AI Task API Model",
+            )
+            template = PromptTemplate(
+                organization_id=organization.id,
+                code=f"ai-task-api-{suffix}",
+                name="AI Task API Prompt",
+                business_type="requirement_analysis",
+            )
+            session.add_all([model, template])
+            await session.flush()
+            prompt = PromptVersion(
+                organization_id=organization.id,
+                prompt_template_id=template.id,
+                version_no=1,
+                template_text="Analyze: {{ input }}",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                created_by=user.id,
+            )
+            session.add(prompt)
+            await session.flush()
+
+            def make_task(project_id: UUID, status: str, key: str) -> AITask:
+                return AITask(
+                    organization_id=organization.id,
+                    project_id=project_id,
+                    task_type="requirement_analysis",
+                    status=status,
+                    idempotency_key=f"{suffix}-{key}",
+                    business_type="requirement_analysis",
+                    business_id=uuid4(),
+                    model_config_id=model.id,
+                    prompt_version_id=prompt.id,
+                    execution_snapshot={"model_code": model.model_code},
+                    created_by=user.id,
+                )
+
+            failed_task_one = make_task(project_a.id, "failed", "failed-one")
+            queued_task = make_task(project_a.id, "queued", "queued")
+            failed_task_two = make_task(project_a.id, "failed", "failed-two")
+            foreign_project_task = make_task(project_b.id, "failed", "project-b")
+            session.add_all(
+                [
+                    failed_task_one,
+                    queued_task,
+                    failed_task_two,
+                    foreign_project_task,
+                ]
+            )
+            await session.flush()
+
+            # Insert in reverse order to prove the API applies ORDER BY attempt_no.
+            session.add_all(
+                [
+                    AITaskAttempt(
+                        task_id=failed_task_one.id,
+                        attempt_no=2,
+                        status="failed",
+                        started_at=now,
+                        finished_at=now,
+                        error_code="RETRYABLE",
+                        error_message="Second attempt",
+                    ),
+                    AITaskAttempt(
+                        task_id=failed_task_one.id,
+                        attempt_no=1,
+                        status="failed",
+                        started_at=now,
+                        finished_at=now,
+                        error_code="RETRYABLE",
+                        error_message="First attempt",
+                    ),
+                ]
+            )
+            await session.commit()
+            user_email = user.email_normalized
+            project_a_id = project_a.id
+            project_b_id = project_b.id
+            failed_task_one_id = failed_task_one.id
+            foreign_project_task_id = foreign_project_task.id
+
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app),
+                base_url="http://test",
+            ) as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={"email": user_email, "password": password},
+                )
+                assert login.status_code == 200
+                headers = {
+                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
+                }
+
+                filtered = await client.get(
+                    f"/api/v1/projects/{project_a_id}/tasks",
+                    params={"status": "failed", "page": 1, "page_size": 1},
+                    headers=headers,
+                )
+                assert filtered.status_code == 200
+                filtered_body = filtered.json()
+                assert filtered_body["meta"]["total"] == 2
+                assert filtered_body["meta"]["page"] == 1
+                assert filtered_body["meta"]["page_size"] == 1
+                assert len(filtered_body["data"]) == 1
+                assert filtered_body["data"][0]["status"] == "failed"
+                assert filtered_body["data"][0]["project_id"] == str(project_a_id)
+
+                second_page = await client.get(
+                    f"/api/v1/projects/{project_a_id}/tasks",
+                    params={"status": "failed", "page": 2, "page_size": 1},
+                    headers=headers,
+                )
+                assert second_page.status_code == 200
+                assert second_page.json()["meta"]["total"] == 2
+                assert len(second_page.json()["data"]) == 1
+                assert (
+                    second_page.json()["data"][0]["id"]
+                    != filtered_body["data"][0]["id"]
+                )
+
+                attempts = await client.get(
+                    f"/api/v1/projects/{project_a_id}/tasks/{failed_task_one_id}/attempts",
+                    headers=headers,
+                )
+                assert attempts.status_code == 200
+                assert [
+                    item["attempt_no"] for item in attempts.json()["data"]
+                ] == [1, 2]
+
+                foreign_detail = await client.get(
+                    f"/api/v1/projects/{project_a_id}/tasks/{foreign_project_task_id}",
+                    headers=headers,
+                )
+                assert foreign_detail.status_code == 404
+
+                foreign_attempts = await client.get(
+                    f"/api/v1/projects/{project_a_id}/tasks/{foreign_project_task_id}/attempts",
+                    headers=headers,
+                )
+                assert foreign_attempts.status_code == 404
+
+                valid_foreign_project_scope = await client.get(
+                    f"/api/v1/projects/{project_b_id}/tasks/{foreign_project_task_id}",
+                    headers=headers,
+                )
+                assert valid_foreign_project_scope.status_code == 200
+    finally:
+        await engine.dispose()
