@@ -31,6 +31,17 @@ export type AITask = {
   finished_at: string | null;
 };
 
+export type AITaskAttempt = {
+  id: string;
+  task_id: string;
+  attempt_no: number;
+  status: "running" | "succeeded" | "failed" | "cancelled";
+  started_at: string;
+  finished_at: string | null;
+  error_code: string | null;
+  error_message: string | null;
+};
+
 export type AITaskEvent = {
   id: string;
   task_id: string;
@@ -40,11 +51,17 @@ export type AITaskEvent = {
   created_at: string;
 };
 
-export function listProjectTasks(projectId: string, page = 1, pageSize = 20) {
+export function listProjectTasks(
+  projectId: string,
+  page = 1,
+  pageSize = 20,
+  status?: AITaskStatus,
+) {
   const query = new URLSearchParams({
     page: String(page),
     page_size: String(pageSize),
   });
+  if (status) query.set("status", status);
   return apiRequest<ApiEnvelope<AITask[]>>(
     `/projects/${projectId}/tasks?${query}`,
   );
@@ -53,6 +70,12 @@ export function listProjectTasks(projectId: string, page = 1, pageSize = 20) {
 export function getProjectTask(projectId: string, taskId: string) {
   return apiRequest<ApiEnvelope<AITask>>(
     `/projects/${projectId}/tasks/${taskId}`,
+  );
+}
+
+export function listProjectTaskAttempts(projectId: string, taskId: string) {
+  return apiRequest<ApiEnvelope<AITaskAttempt[]>>(
+    `/projects/${projectId}/tasks/${taskId}/attempts`,
   );
 }
 
