@@ -91,6 +91,7 @@ async def _task(item: AITask, session: AsyncSession) -> dict[str, object]:
         "finished_at": item.finished_at,
     }
 
+
 def _event(item: AITaskEvent) -> dict[str, object]:
     return {
         "id": item.id,
