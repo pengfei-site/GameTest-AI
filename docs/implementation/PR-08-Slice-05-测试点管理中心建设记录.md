@@ -5,7 +5,7 @@
 - 基线分支：`refactor/v2.0.0-architecture`
 - 审查基线 HEAD：`6c8b6b04119144ba15e96d27ab7ec7a392bd0d17`
 - 阶段：PR-08 / G8-05
-- 状态：**现有能力盘点与差异审查已完成；实施范围已形成初稿；后端人工审核契约与历史事件模型须先冻结，再进入代码实施。**
+- 状态：**现有能力盘点与差异审查已完成；用户已确认不建设人工审核、保留编辑；进入 API / Validator 契约修订与功能实施。**
 - 前置阶段：PR-08 / Slice 04-D「需求确认工作区」已于 2026-12-18 经用户真实后端双标签页验收确认关闭。
 - 工作方式：继续直接在 `refactor/v2.0.0-architecture` 主线上实施，不创建额外功能分支。
 
@@ -99,10 +99,10 @@
 ### 4.3 编辑校验与版本历史
 
 - 现有 PATCH 会锁定 TestPoint、比较 expected_version_no、追加 TestPointVersion 并更新 current-version 投影；冲突返回 409 RESOURCE_VERSION_CONFLICT。
-- 当前 `TestPointAssetService.update_point()` 没有调用 `TestPointContentValidator`，也没有对编辑内容执行同等结构 / 规则追溯校验。
+- 当前 `TestPointAssetService.update_point()` 没有调用 `TestPointContentValidator`，也没有对编辑内容执行同等结构 / 规则追溯校验。G8-05 必须在服务端补齐校验；Validator 不通过时拒绝创建新版本。
 - 当前 PATCH 将请求 content 原样写入新版本，没有像 Legacy V1 那样强制保留原 point_id；这可能破坏 AI point_id 在版本间的稳定引用。G8-05 必须冻结 point_id 是否不可编辑，并在服务端执行，不能只在表单中禁用输入。
 - 现有版本历史可支持版本对比和回滚前查看，但没有审核历史。
-- 实施前应明确：编辑是否必须复用 P0 Validator；若 Validator 失败，是否拒绝创建版本；编辑后的人工审核状态是否重置为 pending。不得仅靠前端校验代替服务端校验。
+- 用户已确认不建设人工审核，因此不存在审核状态重置逻辑。编辑必须复用服务端 P0 Validator / 权威来源规则校验；若 Validator 或来源校验失败，拒绝创建新版本。不得仅靠前端校验代替服务端校验。
 
 ### 4.4 API / OpenAPI 及查询能力
 
@@ -110,7 +110,7 @@
 - TestPoint.content 在 OpenAPI 中为通用 object；核心 API 文档列出了冻结字段，但没有完整、可复用的 TestPointContent Schema。
 - 当前批次列表无分页 / 筛选参数；批次下 TestPoint 列表无分页 / 搜索 / 类别 / 优先级筛选；没有跨批次的项目级 TestPoint 列表。
 - 当前模型含 TestPoint.status=deleted 与 deleted_at，但没有删除 / 恢复 API。不得仅因数据库存在字段就自行开放删除按钮或推断恢复语义。
-- API 需补齐真实 DTO、错误码、分页策略及人工审核事件契约，再生成 / 更新前端类型；不能由前端猜测字段。
+- API 需补齐真实 DTO、错误码、分页策略和编辑校验错误契约，再生成 / 更新前端类型；不能由前端猜测字段。
 
 ### 4.5 已知生成质量差异，不得伪装成 UI 已解决
 
@@ -131,7 +131,7 @@
 | Viewer | read |
 
 - 所有现有 TestPoint API 均从服务端 Project 解析 organization_id，并执行权限校验；跨项目 / 跨组织资源查询应继续 fail closed，统一避免泄露资源存在性。
-- 若用户批准恢复人工审核，建议新增独立 `test_point.review` 权限，默认授予 Owner / Admin / Test Lead；Tester / Viewer 保持只读。未获批准前不新增权限码或 Migration。
+- 本阶段不新增 `test_point.review` 权限码；编辑继续使用现有 `test_point.update` 权限。
 - 编辑权限 `test_point.update` 与审核权限应分离，不能默认让所有可编辑角色都拥有审核权。
 
 ## 6. G8-05 初始验收矩阵
@@ -153,7 +153,7 @@
 | TP-13 | 编辑后下游准入 | 编辑后的当前版本通过服务端 Validator / 来源规则校验后，继续满足现有 G7 来源准入；不要求人工 approved |
 | TP-14 | RBAC / 租户隔离 | Owner / Admin / Test Lead 按授权读写；Tester / Viewer 只读；跨项目 / 跨组织返回 404 |
 | TP-15 | 异常与并发 | 加载、空数据、网络失败、401 / 403 / 404 / 409 / 422 均有明确反馈；版本并发不覆盖 |
-| TP-16 | 真实闭环 | 真实 API + PostgreSQL + Worker + React 浏览器完成生成、查看、追溯、编辑、人工审核和刷新恢复 |
+| TP-16 | 真实闭环 | 真实 API + PostgreSQL + Worker + React 浏览器完成生成、查看、追溯、编辑、版本历史和刷新恢复；不包含人工审核 |
 | TP-17 | 禁止 AI Reviewer | 不引入 AI Reviewer、AI 审核状态或 AI 自动批准 / 驳回 |
 | TP-18 | P1 边界 | 不把 test_point_validation_runs 持久化伪装成 P0；若确需纳入，先单独评估范围和 ADR |
 
@@ -163,7 +163,7 @@
 
 1. [x] 核对当前主线 HEAD、Slice 04-D 关闭证据和前端导航基线。
 2. [x] 审查 TestPoint API、Asset Service、Generation Service、ORM / Migration、Validator、ResultWriter、OpenAPI、核心 API 契约、字段字典、RBAC 和现有集成测试。
-3. [x] 对照 Legacy V1 审查人工审核、批量审核、版本编辑与历史记录行为。
+3. [x] 对照 Legacy V1 审查历史能力，确认本阶段仅迁移版本编辑 / 历史所需行为，不迁移人工审核。
 4. [x] 确认本阶段不建设人工审核；保留编辑、版本历史和服务端校验能力，不新增审核 Migration / API / RBAC。
 5. [ ] 修订 TestPoint Batch / Content / Traceability DTO 与 OpenAPI；必要时新增只读来源追溯接口；补齐编辑请求 / 响应和错误契约。
 6. [ ] 不新增人工审核 Migration / Service / API；仅在现有编辑模型无法满足版本 / 校验要求时评估最小必要的前向 Migration。
@@ -180,7 +180,7 @@
 - 当前 P0 Validator 结果已在 Batch.result_summary；P1 ValidationRun 仍保持 P1。
 - 生成批次的 context_snapshot 已冻结但未直接暴露；必须设计可审计的只读追溯 DTO，避免使用当前最新澄清状态冒充历史生成输入。
 - 编辑 API 当前不复用 TestPointContentValidator；必须在实施前冻结服务端编辑校验规则。
-- 本轮为代码 / 契约静态审查与交付范围定义；尚未修改任何业务代码、ORM、Migration 或 OpenAPI，也未声称 G8-05 已开始功能实现。
+- 本轮为代码 / 契约静态审查与交付范围定义；尚未修改任何业务代码、ORM、Migration 或 OpenAPI。用户已确认不建设人工审核，下一步直接实施编辑服务端校验、来源追溯 DTO 和管理工作区。
 
 ## 9. 关键源码与正式契约
 
