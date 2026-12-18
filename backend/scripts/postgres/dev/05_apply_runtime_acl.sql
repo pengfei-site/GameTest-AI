@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
--- WRITE: run only after Alembic has completed successfully at revision 0016.
+-- WRITE: run only after Alembic has completed successfully at revision 0018.
 -- Connect to gametest_ai as gametest_admin.
 BEGIN;
 
@@ -50,12 +50,12 @@ BEGIN
     RAISE EXCEPTION 'alembic_version missing; run Alembic first';
   END IF;
   SELECT version_num INTO revision FROM public.alembic_version;
-  IF revision IS DISTINCT FROM '0016_auth_refresh_sessions' THEN
-    RAISE EXCEPTION 'Expected Alembic revision 0016_auth_refresh_sessions, found %', revision;
+  IF revision IS DISTINCT FROM '0018_requirement_modules' THEN
+    RAISE EXCEPTION 'Expected Alembic revision 0018_requirement_modules, found %', revision;
   END IF;
   IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-      WHERE n.nspname='public' AND c.relkind='r') <> 34 THEN
-    RAISE EXCEPTION 'Expected 34 ordinary tables (33 ORM + alembic_version)';
+      WHERE n.nspname='public' AND c.relkind='r') <> 35 THEN
+    RAISE EXCEPTION 'Expected 35 ordinary tables (34 ORM + alembic_version)';
   END IF;
   IF EXISTS (
     SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -87,6 +87,7 @@ TO gametest_dev;
 GRANT SELECT, INSERT ON TABLE
   public.organizations, public.memberships,
   public.requirement_documents,
+  public.requirement_analysis_modules,
   public.requirement_questions, public.question_resolution_events,
   public.prompt_versions, public.ai_task_events,
   public.test_point_versions, public.test_point_snapshots,
@@ -128,6 +129,7 @@ BEGIN
       ('requirement_documents',true,true,false,false),
       ('requirement_document_versions',true,true,true,false),
       ('requirement_analyses',true,true,true,false),
+      ('requirement_analysis_modules',true,true,false,false),
       ('requirement_questions',true,true,false,false),
       ('question_resolution_events',true,true,false,false),
       ('ai_provider_catalog',true,false,false,false),
@@ -197,7 +199,7 @@ BEGIN
       AND c.relname NOT IN (
         'users','user_sessions','organizations','memberships','roles','permissions',
         'role_permissions','projects','requirement_documents','requirement_document_versions',
-        'requirement_analyses','requirement_questions','question_resolution_events',
+        'requirement_analyses','requirement_analysis_modules','requirement_questions','question_resolution_events',
         'ai_provider_catalog','ai_provider_configs','ai_model_configs','prompt_templates',
         'prompt_versions','ai_tasks','ai_task_attempts','ai_task_events','outbox_events',
         'idempotency_records','ai_worker_heartbeats','stored_files',

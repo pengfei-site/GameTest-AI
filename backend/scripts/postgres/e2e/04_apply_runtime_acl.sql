@@ -46,6 +46,7 @@ TO gametest_e2e;
 GRANT SELECT,INSERT ON TABLE
   public.organizations, public.memberships,
   public.requirement_documents,
+  public.requirement_analysis_modules,
   public.requirement_questions, public.question_resolution_events,
   public.prompt_versions, public.ai_task_events,
   public.test_point_versions, public.test_point_snapshots,
@@ -97,6 +98,7 @@ BEGIN
       ('requirement_documents',true,true,false,false),
       ('requirement_document_versions',true,true,true,false),
       ('requirement_analyses',true,true,true,false),
+      ('requirement_analysis_modules',true,true,false,false),
       ('requirement_questions',true,true,false,false),
       ('question_resolution_events',true,true,false,false),
       ('ai_provider_catalog',true,false,false,false),
@@ -158,7 +160,7 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF expected_count <> 33 THEN
+  IF expected_count <> 34 THEN
     RAISE EXCEPTION 'Permission matrix row count changed: %',expected_count;
   END IF;
 
