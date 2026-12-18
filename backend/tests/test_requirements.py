@@ -580,6 +580,9 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                     text("ALTER TABLE requirement_questions DISABLE TRIGGER USER")
                 )
                 await session.execute(
+                    text("ALTER TABLE requirement_analysis_modules DISABLE TRIGGER USER")
+                )
+                await session.execute(
                     text("ALTER TABLE requirement_document_versions DISABLE TRIGGER USER")
                 )
                 await session.execute(text("ALTER TABLE requirement_analyses DISABLE TRIGGER USER"))
@@ -596,6 +599,11 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 await session.execute(
                     delete(RequirementQuestion).where(
                         RequirementQuestion.analysis_id.in_(analysis_ids)
+                    )
+                )
+                await session.execute(
+                    delete(RequirementAnalysisModule).where(
+                        RequirementAnalysisModule.analysis_id.in_(analysis_ids)
                     )
                 )
                 task_ids = select(AITask.id).where(AITask.organization_id == organization_id)
@@ -642,6 +650,9 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                     text("ALTER TABLE requirement_document_versions ENABLE TRIGGER USER")
                 )
                 await session.execute(text("ALTER TABLE requirement_questions ENABLE TRIGGER USER"))
+                await session.execute(
+                    text("ALTER TABLE requirement_analysis_modules ENABLE TRIGGER USER")
+                )
                 await session.execute(
                     text("ALTER TABLE question_resolution_events ENABLE TRIGGER USER")
                 )
@@ -1110,6 +1121,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 for table in (
                     "question_resolution_events",
                     "requirement_questions",
+                    "requirement_analysis_modules",
                     "requirement_document_versions",
                     "requirement_analyses",
                 ):
@@ -1128,6 +1140,11 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                     )
                 )
                 await session.execute(
+                    delete(RequirementAnalysisModule).where(
+                        RequirementAnalysisModule.analysis_id.in_(analysis_ids)
+                    )
+                )
+                await session.execute(
                     delete(RequirementAnalysis).where(
                         RequirementAnalysis.requirement_document_id == document_id
                     )
@@ -1142,6 +1159,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 for table in (
                     "requirement_analyses",
+                    "requirement_analysis_modules",
                     "requirement_document_versions",
                     "requirement_questions",
                     "question_resolution_events",
