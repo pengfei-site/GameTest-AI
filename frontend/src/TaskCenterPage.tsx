@@ -5,6 +5,7 @@ import { useAuthStore } from "./authStore";
 import { listProjects } from "./projectApi";
 import {
   getProjectTask,
+  listProjectTaskAttempts,
   listProjectTaskEvents,
   listProjectTasks,
   type AITask,
@@ -54,12 +55,17 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
     queryKey: ["ai-task", projectId, task.id],
     queryFn: () => getProjectTask(projectId, task.id),
   });
+  const attemptsQuery = useQuery({
+    queryKey: ["ai-task-attempts", projectId, task.id],
+    queryFn: () => listProjectTaskAttempts(projectId, task.id),
+  });
   const eventsQuery = useQuery({
     queryKey: ["ai-task-events", projectId, task.id],
     queryFn: () => listProjectTaskEvents(projectId, task.id, 0, 100),
   });
   const detail = detailQuery.data?.data ?? task;
   const events = eventsQuery.data?.data ?? [];
+  const attempts = attemptsQuery.data?.data ?? [];
 
   return (
     <section className="project-panel task-detail" aria-label="任务详情">
@@ -107,6 +113,35 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
           </strong>
           <p>{detail.error_message || detail.error?.message}</p>
         </div>
+      ) : null}
+      <div className="task-event-heading">
+        <h3>执行尝试</h3>
+        <span>{attempts.length} 次</span>
+      </div>
+      {attemptsQuery.isPending ? <p role="status">正在加载执行尝试…</p> : null}
+      {attemptsQuery.isError ? (
+        <div className="error-state" role="alert">
+          <p>{errorText(attemptsQuery.error)}</p>
+          <button className="secondary-button" onClick={() => void attemptsQuery.refetch()}>重试</button>
+        </div>
+      ) : null}
+      {attemptsQuery.isSuccess && attempts.length === 0 ? (
+        <p className="empty-filter-state">该任务尚无 Worker 执行尝试记录。</p>
+      ) : null}
+      {attempts.length > 0 ? (
+        <ol className="task-event-list">
+          {attempts.map((attempt) => (
+            <li key={attempt.id}>
+              <div>
+                <strong>第 {attempt.attempt_no} 次 · {attempt.status}</strong>
+                <small>{dateText(attempt.started_at)} – {dateText(attempt.finished_at)}</small>
+              </div>
+              {attempt.error_message ? (
+                <p className="task-error">{attempt.error_code || "执行失败"}：{attempt.error_message}</p>
+              ) : null}
+            </li>
+          ))}
+        </ol>
       ) : null}
       <div className="task-event-heading">
         <h3>任务事件</h3>
@@ -188,15 +223,17 @@ export function TaskCenterPage() {
   }, [projectId, statusChoice]);
 
   const tasksQuery = useQuery({
-    queryKey: ["ai-tasks", organizationId, projectId, page],
-    queryFn: () => listProjectTasks(projectId, page, PAGE_SIZE),
+    queryKey: ["ai-tasks", organizationId, projectId, page, statusChoice],
+    queryFn: () => listProjectTasks(
+      projectId,
+      page,
+      PAGE_SIZE,
+      statusChoice === "all" ? undefined : statusChoice,
+    ),
     enabled: Boolean(organizationId && projectId),
   });
   const allTasks = tasksQuery.data?.data ?? [];
-  const tasks =
-    statusChoice === "all"
-      ? allTasks
-      : allTasks.filter((task) => task.status === statusChoice);
+  const tasks = allTasks;
   const selectedTask =
     tasks.find((task) => task.id === selectedTaskId) ?? tasks[0];
   const total = tasksQuery.data?.meta.total ?? 0;
@@ -315,11 +352,11 @@ export function TaskCenterPage() {
                 >
                   <div className="task-list-heading">
                     <h2>任务列表</h2>
-                    <span>共 {total} 条</span>
+                    <span>筛选结果共 {total} 条</span>
                   </div>
                   {tasks.length === 0 ? (
                     <p className="empty-filter-state">
-                      当前页没有符合此状态的任务。
+                      没有符合当前筛选条件的任务。
                     </p>
                   ) : null}
                   <div className="task-list">
