@@ -2753,6 +2753,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 assert batch_detail.status_code == 200
                 assert batch_detail.json()["data"]["context_sha256"] == source_context_sha256
+                source_context = await client.get(
+                    f"/api/v1/projects/{project_id}/test-point-generation-batches/{batch_id}/source-context",
+                    headers=headers,
+                )
+                assert source_context.status_code == 200
+                assert source_context.json()["data"]["context_sha256"] == source_context_sha256
+                assert source_context.json()["data"]["business_rules"][0]["rule_id"] == "REQ-001"
 
                 points = await client.get(
                     f"/api/v1/projects/{project_id}/test-point-generation-batches/{batch_id}/test-points",
@@ -2771,6 +2778,24 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 assert versions.status_code == 200
                 assert [row["version_no"] for row in versions.json()["data"]] == [1]
+
+                rejected_edit = await client.patch(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}",
+                    headers=headers,
+                    json={
+                        "expected_version_no": 1,
+                        "content": {**point_content, "source_rule": "forged requirement text"},
+                    },
+                )
+                assert rejected_edit.status_code == 422
+                assert rejected_edit.json()["error"]["code"] == (
+                    "TEST_POINT_CONTENT_VALIDATION_FAILED"
+                )
+                unchanged_versions = await client.get(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}/versions",
+                    headers=headers,
+                )
+                assert [row["version_no"] for row in unchanged_versions.json()["data"]] == [1]
 
                 concurrent_edit_responses = await asyncio.gather(
                     client.patch(
