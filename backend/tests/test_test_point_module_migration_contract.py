@@ -52,9 +52,9 @@ def test_test_point_module_migration_backfills_from_source_rule_and_fails_closed
 
 
 def test_test_point_module_migration_does_not_rewrite_versions_or_batch_snapshots() -> None:
-    migration = (
-        REPO_ROOT / "backend/alembic/versions/0019_test_point_modules.py"
-    ).read_text(encoding="utf-8")
+    migration = (REPO_ROOT / "backend/alembic/versions/0019_test_point_modules.py").read_text(
+        encoding="utf-8"
+    )
 
     assert "UPDATE test_point_versions" not in migration
     assert "UPDATE test_point_generation_batches" not in migration
