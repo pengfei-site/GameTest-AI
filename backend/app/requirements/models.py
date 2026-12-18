@@ -229,12 +229,27 @@ class RequirementAnalysis(Base):
 class RequirementAnalysisModule(Base):
     __tablename__ = "requirement_analysis_modules"
     __table_args__ = (
-        UniqueConstraint("id", "analysis_id", "organization_id", "project_id", name="uq_requirement_analysis_modules_scope"),
-        UniqueConstraint("analysis_id", "module_key", name="uq_requirement_analysis_modules_analysis_key"),
+        UniqueConstraint(
+            "id",
+            "analysis_id",
+            "organization_id",
+            "project_id",
+            name="uq_requirement_analysis_modules_scope",
+        ),
+        UniqueConstraint(
+            "analysis_id",
+            "module_key",
+            name="uq_requirement_analysis_modules_analysis_key",
+        ),
         ForeignKeyConstraint(
             ["analysis_id", "organization_id", "project_id"],
-            ["requirement_analyses.id", "requirement_analyses.organization_id", "requirement_analyses.project_id"],
-            name="fk_requirement_analysis_modules_analysis_scope", ondelete="RESTRICT",
+            [
+                "requirement_analyses.id",
+                "requirement_analyses.organization_id",
+                "requirement_analyses.project_id",
+            ],
+            name="fk_requirement_analysis_modules_analysis_scope",
+            ondelete="RESTRICT",
         ),
         CheckConstraint("btrim(module_key) <> ''", name="module_key_nonblank"),
         CheckConstraint("btrim(module_name) <> ''", name="module_name_nonblank"),
