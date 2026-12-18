@@ -1,5 +1,21 @@
-import { describe, expect, it, vi } from "vitest";
-import { parseSSEStream } from "./taskEventStream";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { apiStreamRequest } from "./api";
+import { parseSSEStream, subscribeTaskEventStream } from "./taskEventStream";
+
+vi.mock("./api", () => {
+  class MockApiError extends Error {
+    constructor(
+      message: string,
+      public readonly status: number,
+    ) {
+      super(message);
+    }
+  }
+  return {
+    ApiError: MockApiError,
+    apiStreamRequest: vi.fn(),
+  };
+});
 
 function streamFrom(chunks: string[]): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
@@ -11,7 +27,38 @@ function streamFrom(chunks: string[]): ReadableStream<Uint8Array> {
   });
 }
 
-describe("SSE parser", () => {
+function eventFrame(sequence: number, eventType: string, payload: object = {}) {
+  return (
+    "id: " +
+    sequence +
+    "\nevent: " +
+    eventType +
+    "\ndata: " +
+    JSON.stringify({
+      id: "event-" + sequence,
+      task_id: "task-1",
+      sequence_no: sequence,
+      event_type: eventType,
+      payload,
+      created_at: "2026-12-18T00:00:00Z",
+    }) +
+    "\n\n"
+  );
+}
+
+function eventResponse(frames: string[]) {
+  return new Response(streamFrom(frames), {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+  });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+describe("SSE parser and task event stream", () => {
   it("parses fields split across chunks, multiline data, CRLF and comments", async () => {
     /** 验证 SSE 在任意网络分块下仍能解析多行数据、事件 ID 和心跳注释。 */
     const comments: string[] = [];
@@ -99,5 +146,4 @@ describe("SSE parser", () => {
     expect(new Headers(secondRequest?.headers).get("Last-Event-ID")).toBe("6");
     expect(String(fetchStream.mock.calls[0]?.[0])).toContain("after_sequence=4");
   });
-
 });
