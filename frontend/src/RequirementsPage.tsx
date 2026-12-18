@@ -282,16 +282,24 @@ export function RequirementsPage() {
     (provider) =>
       provider.status === "active" && provider.credential_configured,
   );
-  const availableModels = (analysisModelsQuery.data?.data ?? []).filter(
-    (model) =>
-      model.is_enabled &&
-      activeProviders.some(
-        (provider) => provider.id === model.provider_config_id,
+  const availableModels = useMemo(
+    () =>
+      (analysisModelsQuery.data?.data ?? []).filter(
+        (model) =>
+          model.is_enabled &&
+          activeProviders.some(
+            (provider) => provider.id === model.provider_config_id,
+          ),
       ),
+    [activeProviders, analysisModelsQuery.data],
   );
-  const availablePrompts = (analysisPromptsQuery.data?.data ?? []).filter(
-    (prompt) =>
-      prompt.is_enabled && prompt.business_type === "requirement_analysis",
+  const availablePrompts = useMemo(
+    () =>
+      (analysisPromptsQuery.data?.data ?? []).filter(
+        (prompt) =>
+          prompt.is_enabled && prompt.business_type === "requirement_analysis",
+      ),
+    [analysisPromptsQuery.data],
   );
 
   useEffect(() => {
@@ -316,7 +324,23 @@ export function RequirementsPage() {
 
   const createAnalysisMutation = useMutation({
     mutationFn: () => {
-      if (!selectedVersion || !modelConfigId || !promptVersionId) {
+      const resolvedVersion = selectedVersion ?? firstVersion;
+      const resolvedModelConfigId = availableModels.some(
+        (model) => model.id === modelConfigId,
+      )
+        ? modelConfigId
+        : (availableModels[0]?.id ?? "");
+      const promptVersions = promptVersionsQuery.data?.data ?? [];
+      const resolvedPromptVersionId = promptVersions.some(
+        (version) => version.id === promptVersionId,
+      )
+        ? promptVersionId
+        : (promptVersions[0]?.id ?? "");
+      if (
+        !resolvedVersion ||
+        !resolvedModelConfigId ||
+        !resolvedPromptVersionId
+      ) {
         throw new Error("请先选择可用的 AI 模型和需求分析 Prompt 版本。");
       }
       if (!globalThis.crypto?.randomUUID) {
@@ -327,10 +351,10 @@ export function RequirementsPage() {
       return createRequirementAnalysisTask(
         projectId,
         documentId,
-        selectedVersion.id,
+        resolvedVersion.id,
         {
-          model_config_id: modelConfigId,
-          prompt_version_id: promptVersionId,
+          model_config_id: resolvedModelConfigId,
+          prompt_version_id: resolvedPromptVersionId,
           analysis_schema_version: "1.0",
         },
         globalThis.crypto.randomUUID(),
