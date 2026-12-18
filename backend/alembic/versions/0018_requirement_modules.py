@@ -99,40 +99,9 @@ def upgrade() -> None:
         "DROP TRIGGER trg_question_resolution_events_immutable ON question_resolution_events"
     )
 
-    # Rebuild modern G5 modules from the immutable analysis JSON when present.
-    # This keeps a downgrade/upgrade round-trip lossless without rewriting the
-    # analysis snapshot or its hash. Pre-G5 analyses retain the legacy fallback.
-    op.execute(
-        """
-        INSERT INTO requirement_analysis_modules (
-            id, organization_id, project_id, analysis_id,
-            module_key, module_name, is_other
-        )
-        SELECT
-            (module_item.value ->> 'module_id')::uuid,
-            a.organization_id,
-            a.project_id,
-            a.id,
-            module_item.value ->> 'module_key',
-            module_item.value ->> 'module_name',
-            COALESCE(NULLIF(module_item.value ->> 'is_other', '')::boolean, false)
-        FROM requirement_analyses a
-        CROSS JOIN LATERAL jsonb_array_elements(
-            CASE
-                WHEN jsonb_typeof(a.analysis_result -> 'modules') = 'array'
-                THEN a.analysis_result -> 'modules'
-                ELSE '[]'::jsonb
-            END
-        ) AS module_item(value)
-        WHERE CASE
-                WHEN jsonb_typeof(a.analysis_result -> 'modules') = 'array'
-                THEN jsonb_array_length(a.analysis_result -> 'modules') > 0
-                ELSE false
-              END
-        """
-    )
-    # Every analysis must have one canonical OTHER module, including legacy rows
-    # and modern snapshots whose module list was malformed or omitted it.
+    # Preserve legacy analysis JSON and its SHA256 exactly. The legacy single
+    # module is mapped to LEGACY_MAIN; analyses with no reliable legacy module
+    # use OTHER. Every analysis receives exactly one canonical OTHER module.
     op.execute(
         """
         INSERT INTO requirement_analysis_modules (
@@ -143,16 +112,8 @@ def upgrade() -> None:
             gen_random_uuid(), a.organization_id, a.project_id, a.id,
             'OTHER', '其他模块', true
         FROM requirement_analyses a
-        WHERE NOT EXISTS (
-            SELECT 1
-            FROM requirement_analysis_modules existing
-            WHERE existing.analysis_id = a.id
-              AND existing.module_key = 'OTHER'
-        )
         """
     )
-    # Preserve the pre-G5 single-module fallback only when no modern module list
-    # is present. Modern module IDs and keys are restored from analysis_result.modules.
     op.execute(
         """
         INSERT INTO requirement_analysis_modules (
@@ -163,60 +124,27 @@ def upgrade() -> None:
             gen_random_uuid(), a.organization_id, a.project_id, a.id,
             'LEGACY_MAIN', left(btrim(a.analysis_result ->> 'module'), 200), false
         FROM requirement_analyses a
-        WHERE CASE
-                WHEN jsonb_typeof(a.analysis_result -> 'modules') = 'array'
-                THEN jsonb_array_length(a.analysis_result -> 'modules') = 0
-                ELSE true
-              END
-          AND jsonb_typeof(a.analysis_result -> 'module') = 'string'
+        WHERE jsonb_typeof(a.analysis_result -> 'module') = 'string'
           AND NULLIF(btrim(a.analysis_result ->> 'module'), '') IS NOT NULL
           AND btrim(a.analysis_result ->> 'module') <> '其他模块'
         """
     )
 
-    # G5 clarification questions carry module_key in the immutable analysis
-    # result. Restore that exact module first; legacy questions fall back only
-    # when the analysis has a single reliable legacy module.
     op.execute(
         """
         UPDATE requirement_questions q
-        SET module_id = (
-            SELECT m.id
-            FROM requirement_analyses a
-            JOIN requirement_analysis_modules m
-              ON m.analysis_id = a.id
-             AND m.module_key = COALESCE(
-                 (
-                     SELECT question_item.value ->> 'module_key'
-                     FROM jsonb_array_elements(
-                         CASE
-                             WHEN jsonb_typeof(a.analysis_result -> 'questions') = 'array'
-                             THEN a.analysis_result -> 'questions'
-                             ELSE '[]'::jsonb
-                         END
-                     ) WITH ORDINALITY AS question_item(value, ordinal)
-                     WHERE question_item.value ->> 'question_key' = q.question_key
-                        OR (
-                            question_item.value ->> 'question_key' IS NULL
-                            AND question_item.ordinal = q.question_no
-                        )
-                 ),
-                 CASE
-                     WHEN CASE
-                             WHEN jsonb_typeof(a.analysis_result -> 'modules') = 'array'
-                             THEN jsonb_array_length(a.analysis_result -> 'modules') > 0
-                             ELSE false
-                          END
-                     THEN NULL
-                     WHEN jsonb_typeof(a.analysis_result -> 'module') = 'string'
-                      AND NULLIF(btrim(a.analysis_result ->> 'module'), '') IS NOT NULL
-                      AND btrim(a.analysis_result ->> 'module') <> '其他模块'
-                     THEN 'LEGACY_MAIN'
-                     ELSE 'OTHER'
-                 END
-             )
-            WHERE a.id = q.analysis_id
-        )
+        SET module_id = m.id
+        FROM requirement_analyses a
+        JOIN requirement_analysis_modules m
+          ON m.analysis_id = a.id
+         AND m.module_key = CASE
+             WHEN jsonb_typeof(a.analysis_result -> 'module') = 'string'
+              AND NULLIF(btrim(a.analysis_result ->> 'module'), '') IS NOT NULL
+              AND btrim(a.analysis_result ->> 'module') <> '其他模块'
+             THEN 'LEGACY_MAIN'
+             ELSE 'OTHER'
+         END
+        WHERE q.analysis_id = a.id
         """
     )
     op.execute(
