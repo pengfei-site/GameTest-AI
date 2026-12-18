@@ -17,6 +17,7 @@ import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
 import { RequirementsPage } from "./RequirementsPage";
 import { TestPointCenterPage } from "./TestPointCenterPage";
 import { TestCaseCenterPage } from "./TestCaseCenterPage";
+import { TaskCenterPage } from "./TaskCenterPage";
 import { useAuthStore } from "./authStore";
 import { restoreSession } from "./api";
 import { getAccessToken } from "./authToken";
@@ -90,6 +91,7 @@ function AuthBootstrap() {
         <Route path="requirements" element={<RequirementsPage />} />
         <Route path="test-points" element={<TestPointCenterPage />} />
         <Route path="test-cases" element={<TestCaseCenterPage />} />
+        <Route path="tasks" element={<TaskCenterPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -102,6 +104,7 @@ function getPageTitle(pathname: string) {
   if (pathname.startsWith("/requirements")) return "需求中心";
   if (pathname.startsWith("/test-points")) return "测试点中心";
   if (pathname.startsWith("/test-cases")) return "测试用例中心";
+  if (pathname.startsWith("/tasks")) return "AI 任务中心";
   return "工作台";
 }
 
@@ -157,10 +160,9 @@ function Shell() {
           <NavLink to="/test-cases">
             <span aria-hidden="true">☷</span> 测试用例中心
           </NavLink>
-          <span aria-disabled="true">
-            <span>✧ AI 任务中心</span>
-            <small>建设中</small>
-          </span>
+          <NavLink to="/tasks">
+            <span aria-hidden="true">✧</span> AI 任务中心
+          </NavLink>
         </nav>
         <footer>GameTest AI · V2.0.0</footer>
       </aside>
