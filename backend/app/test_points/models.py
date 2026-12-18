@@ -189,7 +189,8 @@ class TestPoint(Base):
                 "test_point_generation_batches.organization_id",
                 "test_point_generation_batches.project_id",
             ],
-            name="fk_test_points_generation_batch_analysis_scope", ondelete="RESTRICT",
+            name="fk_test_points_generation_batch_analysis_scope",
+            ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
             ["module_id", "analysis_id", "organization_id", "project_id"],
@@ -199,7 +200,8 @@ class TestPoint(Base):
                 "requirement_analysis_modules.organization_id",
                 "requirement_analysis_modules.project_id",
             ],
-            name="fk_test_points_module_scope", ondelete="RESTRICT",
+            name="fk_test_points_module_scope",
+            ondelete="RESTRICT",
         ),
         UniqueConstraint(
             "id",
