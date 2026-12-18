@@ -16,6 +16,7 @@ import { LoginPage } from "./LoginPage";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
 import { RequirementsPage } from "./RequirementsPage";
 import { TestPointCenterPage } from "./TestPointCenterPage";
+import { TestCaseCenterPage } from "./TestCaseCenterPage";
 import { useAuthStore } from "./authStore";
 import { restoreSession } from "./api";
 import { getAccessToken } from "./authToken";
@@ -88,6 +89,7 @@ function AuthBootstrap() {
         <Route path="projects/:projectId" element={<ProjectDetailPage />} />
         <Route path="requirements" element={<RequirementsPage />} />
         <Route path="test-points" element={<TestPointCenterPage />} />
+        <Route path="test-cases" element={<TestCaseCenterPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -99,6 +101,7 @@ function getPageTitle(pathname: string) {
   if (pathname.startsWith("/projects")) return "项目中心";
   if (pathname.startsWith("/requirements")) return "需求中心";
   if (pathname.startsWith("/test-points")) return "测试点中心";
+  if (pathname.startsWith("/test-cases")) return "测试用例中心";
   return "工作台";
 }
 
@@ -151,10 +154,9 @@ function Shell() {
           <NavLink to="/test-points">
             <span aria-hidden="true">◎</span> 测试点中心
           </NavLink>
-          <span aria-disabled="true">
-            <span>☷ 测试用例中心</span>
-            <small>建设中</small>
-          </span>
+          <NavLink to="/test-cases">
+            <span aria-hidden="true">☷</span> 测试用例中心
+          </NavLink>
           <span aria-disabled="true">
             <span>✧ AI 任务中心</span>
             <small>建设中</small>
