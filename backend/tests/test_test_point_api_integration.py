@@ -332,9 +332,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     )
                 ).all()
             )
-            system_grants: dict[str, set[str]] = {
-                code: set() for code in system_role_codes
-            }
+            system_grants: dict[str, set[str]] = {code: set() for code in system_role_codes}
             for role_code, permission_code in system_role_rows:
                 system_grants[role_code].add(permission_code)
             for role_code in ("owner", "admin", "test_lead"):
@@ -2867,14 +2865,17 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert invalid_structure_edit.json()["error"]["code"] == (
                     "TEST_POINT_CONTENT_VALIDATION_FAILED"
                 )
-                assert invalid_structure_edit.json()["error"]["details"]["validation"][
-                    "passed"
-                ] is False
+                assert (
+                    invalid_structure_edit.json()["error"]["details"]["validation"]["passed"]
+                    is False
+                )
                 unchanged_after_structure_error = await client.get(
                     f"/api/v1/projects/{project_id}/test-points/{point_id}/versions",
                     headers=headers,
                 )
-                assert [row["version_no"] for row in unchanged_after_structure_error.json()["data"]] == [1]
+                assert [
+                    row["version_no"] for row in unchanged_after_structure_error.json()["data"]
+                ] == [1]
 
                 concurrent_edit_responses = await asyncio.gather(
                     client.patch(
@@ -2985,14 +2986,17 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             "Submit refund request A",
                             "Submit refund request B",
                         }
-                        assert admitted_source.content_sha256 == hashlib.sha256(
-                            json.dumps(
-                                admitted_source.content_snapshot,
-                                ensure_ascii=False,
-                                sort_keys=True,
-                                separators=(",", ":"),
-                            ).encode("utf-8")
-                        ).hexdigest()
+                        assert (
+                            admitted_source.content_sha256
+                            == hashlib.sha256(
+                                json.dumps(
+                                    admitted_source.content_snapshot,
+                                    ensure_ascii=False,
+                                    sort_keys=True,
+                                    separators=(",", ":"),
+                                ).encode("utf-8")
+                            ).hexdigest()
+                        )
 
                         admitted_batch, _ = await g7_service.create_batch(
                             organization_id=organization_id,
@@ -3008,12 +3012,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 async with factory() as verify_admission_session:
                     edited_snapshot = await verify_admission_session.scalar(
                         select(_TestPointSnapshot).where(
-                            _TestPointSnapshot.test_case_generation_batch_id
-                            == admitted_batch_id
+                            _TestPointSnapshot.test_case_generation_batch_id == admitted_batch_id
                         )
                     )
                     assert edited_snapshot is not None
-                    assert edited_snapshot.source_test_point_version_id == admitted_source.version_id
+                    assert (
+                        edited_snapshot.source_test_point_version_id == admitted_source.version_id
+                    )
                     assert edited_snapshot.content_snapshot == admitted_source.content_snapshot
                     assert edited_snapshot.content_sha256 == admitted_source.content_sha256
 
