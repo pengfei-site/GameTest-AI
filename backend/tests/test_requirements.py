@@ -948,6 +948,11 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 assert detail.status_code == 200
                 assert detail.json()["data"]["revision_no"] == 1
+                analysis_modules = detail.json()["data"]["analysis_result"]["modules"]
+                assert len(analysis_modules) == 1
+                assert analysis_modules[0]["module_key"] == "OTHER"
+                assert analysis_modules[0]["module_name"] == "其他模块"
+                other_module_id = analysis_modules[0]["module_id"]
 
                 questions = await client.get(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions",
@@ -956,6 +961,8 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 assert questions.status_code == 200
                 question = questions.json()["data"][0]
                 assert question["current_status"] == "pending"
+                assert question["module_id"] == other_module_id
+                assert question["module_name"] == "其他模块"
 
                 event_response = await client.post(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",
@@ -968,6 +975,8 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 assert event_response.status_code == 201
                 assert event_response.json()["data"]["revision_no"] == 1
+                assert event_response.json()["data"]["module_id"] == other_module_id
+                assert event_response.json()["data"]["module_name"] == "其他模块"
 
                 stale = await client.post(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",
@@ -987,6 +996,8 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 assert history.status_code == 200
                 assert len(history.json()["data"]) == 1
+                assert history.json()["data"][0]["module_id"] == other_module_id
+                assert history.json()["data"][0]["module_name"] == "其他模块"
 
                 reopened = await client.post(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question['id']}/resolution-events",
