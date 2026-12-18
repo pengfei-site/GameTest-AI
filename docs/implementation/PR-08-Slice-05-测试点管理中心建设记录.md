@@ -249,3 +249,11 @@
 - 关键词筛选针对当前批次已加载数据执行；当前列表接口未分页，因此不会出现跨页遗漏。未来若引入服务端分页，需将筛选条件纳入查询契约，并增加跨页一致性测试。
 - 真实浏览器需验收：切换项目 / 批次后筛选仍可正常使用；搜索和类别 / 优先级组合结果正确；无结果时可清除；来源与版本接口失败时重试可恢复；筛选切换不改变服务端编号与顺序。
 - G8-05 尚未整体关闭，仍需完成真实浏览器回归和剩余验收矩阵。
+
+
+### CI 验证补记（2026-12-18）
+
+- Frontend CI：[#50276935051](https://github.com/pengfei-site/GameTest-AI/actions/runs/50276935051) Success。
+- 检查结果：ESLint、TypeScript typecheck、Vitest（8 个测试文件 / 43 个测试全部通过）、Prettier format、Vite production build、开发服务器 smoke test、Chromium 认证生命周期 smoke 全部通过。
+- CI 自动格式化提交：`d545ffe06fd915e67448c3e5c75d7465b440dd19`（`style: format frontend sources`），已进入当前主线。
+- Staging Compose Validation：[#50276934938](https://github.com/pengfei-site/GameTest-AI/actions/runs/50276934938) 在本补记时已通过 Compose / Caddy 验证及后端、生产 Web 镜像构建，PostgreSQL 角色 / Migration / ACL 验证仍在执行；不将其提前记为 Success。
