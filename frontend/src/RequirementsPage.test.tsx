@@ -464,10 +464,16 @@ describe("requirement document management", () => {
         ) {
           return response([analysis]);
         }
-        if (url.endsWith(`/projects/${projectId}/analyses/analysis-1/questions`)) {
+        if (
+          url.endsWith(`/projects/${projectId}/analyses/analysis-1/questions`)
+        ) {
           return response([]);
         }
-        if (url.endsWith(`/projects/${projectId}/analyses/analysis-1/generation-readiness`)) {
+        if (
+          url.endsWith(
+            `/projects/${projectId}/analyses/analysis-1/generation-readiness`,
+          )
+        ) {
           return response({
             analysis_id: "analysis-1",
             can_generate_test_points: true,
@@ -488,7 +494,9 @@ describe("requirement document management", () => {
     expect(screen.getByLabelText("需求所属项目")).toHaveValue(projectId);
     expect(screen.getByLabelText("当前需求文档")).toHaveValue(documentId);
     expect(await screen.findByText("账号登录规则分析")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "功能模块" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "功能模块" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("账号登录")).toBeInTheDocument();
     expect(screen.getByText("所属模块：账号登录")).toBeInTheDocument();
     expect(
