@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.test_points.models import TestPoint, TestPointGenerationBatch, TestPointVersion
+from app.test_points.validator import TestPointContentValidator
 
 
 def _content_sha256(content: dict[str, object]) -> str:
@@ -17,7 +18,7 @@ def _content_sha256(content: dict[str, object]) -> str:
 
 
 class TestPointAssetService:
-    """Read TestPoint assets and append immutable user-edited versions."""
+    """Read TestPoint assets and append immutable, server-validated user-edited versions."""
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -98,6 +99,108 @@ class TestPointAssetService:
         )
         return list(result)
 
+    async def _validate_edit(
+        self,
+        *,
+        item: TestPoint,
+        organization_id: UUID,
+        project_id: UUID,
+        content: dict[str, object],
+    ) -> None:
+        current = item.current_content
+        if not isinstance(current, dict):
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "TEST_POINT_CURRENT_CONTENT_INVALID",
+                    "message": "The current TestPoint content cannot be edited safely",
+                },
+            )
+        if content.get("point_id") != current.get("point_id"):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "TEST_POINT_ID_IMMUTABLE",
+                    "message": "point_id is a stable content identifier and cannot be changed",
+                },
+            )
+        if content.get("module") != current.get("module"):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "TEST_POINT_MODULE_IMMUTABLE",
+                    "message": "module is inherited from the generation batch and cannot be changed",
+                },
+            )
+
+        batch = await self.get_batch(
+            organization_id, project_id, item.generation_batch_id
+        )
+        requirement_context = batch.context_snapshot
+        if not isinstance(requirement_context, dict) or not isinstance(
+            requirement_context.get("business_rules"), list
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "TEST_POINT_SOURCE_CONTEXT_UNAVAILABLE",
+                    "message": "The frozen requirement context is unavailable; edit was not saved",
+                },
+            )
+
+        sibling_result = await self.session.scalars(
+            select(TestPoint)
+            .where(
+                TestPoint.organization_id == organization_id,
+                TestPoint.project_id == project_id,
+                TestPoint.generation_batch_id == item.generation_batch_id,
+                TestPoint.status == "active",
+            )
+            .order_by(TestPoint.created_at, TestPoint.id)
+        )
+        siblings = list(sibling_result)
+        collection_points: list[dict[str, object]] = []
+        found_current = False
+        for sibling in siblings:
+            sibling_content = (
+                content if sibling.id == item.id else sibling.current_content
+            )
+            if sibling.id == item.id:
+                found_current = True
+            if not isinstance(sibling_content, dict):
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "TEST_POINT_BATCH_CONTENT_INVALID",
+                        "message": "A TestPoint in this batch has invalid content; edit was not saved",
+                    },
+                )
+            collection_points.append(
+                {key: value for key, value in sibling_content.items() if key != "module"}
+            )
+        if not found_current:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "TEST_POINT_BATCH_CONTENT_INVALID",
+                    "message": "The TestPoint is not present in its source batch",
+                },
+            )
+
+        report = TestPointContentValidator().validate(
+            {"module": current["module"], "points": collection_points},
+            requirement_context,
+        )
+        if report.get("passed") is not True:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "TEST_POINT_CONTENT_VALIDATION_FAILED",
+                    "message": "Edited TestPoint content failed server-side validation",
+                    "validation": report,
+                },
+            )
+
     async def update_point(
         self,
         *,
@@ -132,6 +235,13 @@ class TestPointAssetService:
                     "current_version_no": item.current_version_no,
                 },
             )
+
+        await self._validate_edit(
+            item=item,
+            organization_id=organization_id,
+            project_id=project_id,
+            content=content,
+        )
 
         next_version_no = item.current_version_no + 1
         version = TestPointVersion(
