@@ -172,7 +172,7 @@
 6. [ ] 不新增人工审核 Migration / Service / API；仅在现有编辑模型无法满足版本 / 校验要求时评估最小必要的前向 Migration。
 7. [x] 新增 TestPoint API Client、`/test-points` 路由和首轮测试点中心工作区。
 8. [~] 已实现批次、测试点、来源追溯、诊断、版本历史和可编辑工作区；搜索 / 组合筛选、来源诊断和失败重试已通过用户真实浏览器验收；版本历史完整展示、编辑成功 / 422 / 409、RBAC 和 G7 下游准入自动化验收正在补齐；不实现人工审核。
-9. [x] Backend CI：Ruff / Mypy / Alembic / Unit + PostgreSQL HTTP 集成 / DB-14 / Docker Worker Recovery E2E 全通过；Frontend CI：lint / typecheck / 41 tests / format / build / Vite smoke / Chromium auth smoke 全通过；OpenAPI Contract CI 与 Staging Compose Validation 通过。
+9. [~] Frontend CI #50279243419 Success：lint / typecheck / 46 tests / format / build / Vite smoke / Chromium auth smoke 全通过；Backend CI #50279415319 的 Ruff / Mypy / Alembic / Unit + PostgreSQL HTTP 集成 / DB-14 已通过，Docker Worker Recovery E2E 仍在执行；Staging Compose Validation #50279415401 Success。
 10. [~] 用户已完成管理工作区第一轮真实浏览器验收；第二轮编辑 / 冲突 / 权限 / 下游准入的 CI 与真实浏览器验收尚未完成，全部证据齐备后再关闭 Slice 05。
 
 ## 8. 本轮审查结论
@@ -343,8 +343,9 @@
 ### 14.5 当前验收边界
 
 - 已通过：第一轮管理工作区真实浏览器验收（搜索、组合筛选、来源诊断、失败重试）。
-- 已实现、等待 CI：版本历史完整展示与前端 200 / 422 / 409 交互测试。
-- 已实现、等待 Backend CI：PostgreSQL HTTP 422、并发 200 / 409、只读 RBAC、系统角色权限矩阵与编辑后 G7 Snapshot 准入。
+- 已通过 Frontend CI #50279243419：版本历史完整展示与前端 200 / 422 / 409 交互测试（8 files / 46 tests）。
+- Backend CI #50279415319 已通过 Ruff / Mypy / Alembic / Unit + PostgreSQL HTTP 集成 / DB-14；包含 PostgreSQL HTTP 422、并发 200 / 409、只读 RBAC、系统角色权限矩阵与编辑后 G7 Snapshot 准入；Docker Worker Recovery E2E 仍在执行。
+- Staging Compose Validation #50279415401 已通过（Compose / Caddy / 镜像构建 / PostgreSQL ACL / 备份恢复 / Web smoke）。
 - 尚待用户第二轮真实浏览器验收：编辑成功、服务端 422 错误提示、409 草稿保留 / 刷新 / 明确重试。
 - 尚待完整真实环境复核：生产配置下的 Owner / Admin / Test Lead / Tester / Viewer 账号逐角色验收；CI 集成测试验证的是迁移权限矩阵与授权 / 拒绝路径。
 - 未修改 API 路由契约、数据库 Schema、Migration、数据卷或人工审核范围。
