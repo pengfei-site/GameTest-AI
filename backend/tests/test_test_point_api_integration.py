@@ -46,6 +46,7 @@ from app.projects.models import Project
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
+    RequirementAnalysisModule,
     RequirementDocument,
     RequirementDocumentVersion,
     RequirementQuestion,
@@ -571,6 +572,26 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
             )
             await session.flush()
+            analysis_module = RequirementAnalysisModule(
+                id=uuid4(),
+                organization_id=organization_id,
+                project_id=project_id,
+                analysis_id=analysis_id,
+                module_key="OTHER",
+                module_name="其他模块",
+                is_other=True,
+            )
+            not_ready_module = RequirementAnalysisModule(
+                id=uuid4(),
+                organization_id=organization_id,
+                project_id=project_id,
+                analysis_id=not_ready_analysis_id,
+                module_key="OTHER",
+                module_name="其他模块",
+                is_other=True,
+            )
+            session.add_all([analysis_module, not_ready_module])
+            await session.flush()
             point_content = {
                 "module": "Refund",
                 "point_id": "TP-001",
@@ -606,6 +627,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         organization_id=organization_id,
                         project_id=project_id,
                         analysis_id=analysis_id,
+                        module_id=analysis_module.id,
                         question_no=1,
                         question_key="Q-001",
                         question_text="Can the same refund be submitted twice?",
@@ -989,6 +1011,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             project_id=project_id,
                             analysis_id=analysis_id,
                             question_id=question_id,
+                            module_id=analysis_module.id,
                             revision_no=1,
                             action="resolved",
                             resolution_text="Refund submission is idempotent per business request.",
