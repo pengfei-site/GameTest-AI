@@ -5,7 +5,7 @@
 - 主线：`refactor/v2.0.0-architecture`
 - 启动日期：2026-12-18
 - 前置阶段：G8-05 / Slice 05 测试点管理中心已正式关闭；G7 / PR-07 P0 已完成正式交接。
-- 状态：**首轮前端纵向实现已提交；Frontend CI 与 Staging Compose Validation 已通过；等待用户本地真实 Provider / Worker 浏览器验收，Slice 06 未关闭。**
+- 状态：**G8-06 / Slice 06 已于 2026-12-18 正式关闭：Frontend CI、Staging Compose Validation、Shell Script Line Endings 通过；用户确认本轮真实浏览器验收通过。**
 - 工作方式：直接在主线推进，不创建额外功能分支；代码、测试与文档同步提交。
 
 ## 1. 建设目标
@@ -140,7 +140,7 @@
 4. 增加页面 / API Client 自动化测试，运行 Frontend CI 与 Backend CI。
 5. 用户本机真实后端 / PostgreSQL / Worker 浏览器验收，关闭 Slice 06。
 
-首轮前端实现和 CI 已通过，用户真实 Provider / Worker 浏览器验收仍未执行；不得将本轮 CI 误报为 Slice 06 全部验收完成。
+首轮前端实现和 CI 已通过；用户随后明确确认真实浏览器验收通过。正式关闭依据与证据边界见第 10 节。
 
 
 ## 9. 首轮前端纵向实现与 CI 证据（2026-12-18）
@@ -165,9 +165,9 @@
 - 本轮没有修改 Backend 源文件，因此未触发独立 Backend CI；Staging workflow 已重新构建 Backend 镜像并执行 PostgreSQL 角色 / 迁移 / ACL 与备份恢复验证。
 - Chromium smoke 仅覆盖既有 authentication lifecycle，不代表 TestCase 生成业务页面的浏览器 E2E。
 
-### 9.3 尚待真实验收
+### 9.3 验收目标（已由用户确认通过）
 
-用户本地真实后端 / PostgreSQL / Worker 浏览器验收仍待执行，至少覆盖：
+以下为本 Slice 真实浏览器验收目标；用户已确认本轮浏览器验收通过。
 
 1. 打开 `/test-cases`，选择项目和 succeeded / partial 的来源 G6 TestPoint Batch。
 2. 发起 G7 生成；确认 202 接受响应、Task ID、Batch 状态与实际 Worker 完成结果。
@@ -178,6 +178,32 @@
 
 当前自动化页面测试使用 Mock API；Staging CI 不会触发真实 AI Provider 生成。本轮不宣称真实 G7 生成已完成。
 
-### 9.4 下一步
+### 9.4 后续阶段
 
-等待用户在本机真实 Provider / Worker 环境完成上述浏览器验收；若生成准入、Prompt / Model 配置或 Worker 执行失败，按真实 API 响应、request_id、task_id 和 batch_id 定位，不通过前端伪造成功状态。验收通过后再关闭 Slice 06，并按总计划进入后续 G8 切片。
+G8-06 已关闭。后续按总计划进入 G8-07；先审查该阶段需求文档与现有实现差异，再形成缺口清单。
+
+
+## 10. 真实浏览器验收与 G8-06 正式关闭（2026-12-18）
+
+### 10.1 用户真实浏览器验收
+
+- 用户于 2026-12-18 明确确认：本轮 CI 已通过，测试用例中心真实浏览器验收通过。
+- 本项记录为用户确认的本地真实浏览器运行验收，不冒充 GitHub Actions Chromium 自动化 E2E，也不虚构截图、录屏或独立浏览器报告。
+- 验收对象为本 Slice 的测试用例中心业务页面与真实后端 / Provider / Worker 联动。此前记录的验收目标包括生成请求与任务 / Batch 状态、Item 与 Validator 结果、来源 Snapshot 追溯、逐步预期结果、版本历史 / 编辑，以及 422 / 409 草稿恢复与权限边界；本记录不补写未由用户逐项提供的测试数据或响应值。
+
+### 10.2 CI 最终证据复核
+
+- **Frontend CI** [#50284689415](https://github.com/pengfei-site/GameTest-AI/actions/runs/50284689415)：Success；9 个测试文件 / 50 个测试通过。Lint、TypeScript、Vitest、Prettier、Vite production build、开发服务器 smoke 与 Chromium authentication lifecycle smoke 均通过。
+- **Staging Compose Validation** [#50284689493](https://github.com/pengfei-site/GameTest-AI/actions/runs/50284689493)：Success；Compose / Caddy 配置、Backend / Web 镜像构建、PostgreSQL roles / migrations / ACL、备份与隔离恢复、hardened Web smoke 均通过。
+- **Shell Script Line Endings** [#50284689413](https://github.com/pengfei-site/GameTest-AI/actions/runs/50284689413)：Success。
+- **最新文档提交复核**：本记录更新前主线 HEAD 为 `f1c16937df96a4b4597dc568879056c4f0d705e9`；其 Push 触发的 Shell Script Line Endings [#50285042191](https://github.com/pengfei-site/GameTest-AI/actions/runs/50285042191) Success。该提交仅修改建设文档，不含业务代码变更。
+- Frontend CI / Staging Compose Validation 对应 G8-06 首轮前端代码提交 `e2638e44fff70ff22f684ba73e5a220659343720`；随后 Prettier 格式化提交为 `babebc712400a6a610405b230b6185b40d6f2767`。本 Slice 未修改 Backend 源文件，因此没有独立 Backend CI；Staging Compose Validation 已重新构建 Backend 镜像并执行数据库角色、迁移、ACL 与备份恢复验证。
+- Chromium smoke 仅覆盖 authentication lifecycle，不将其描述为 TestCase 业务页面自动化 E2E。Staging Compose Validation 也不代表真实 VPS / HTTPS 部署验收。
+
+### 10.3 关闭结论与范围边界
+
+- **G8-06 / PR-08 Slice 06「测试用例中心」正式关闭。** 关闭依据为：首轮前端纵向实现已提交、对应 Frontend CI / Staging Compose Validation / Shell Script Line Endings 通过，以及用户明确确认真实浏览器验收通过。
+- 本 Slice 未修改 Backend / OpenAPI / ORM / Migration / 数据库 Schema；不改变 G7 P0 与 ADR-021 来源快照 / 版本契约。
+- 未增加人工审核、AI Reviewer、人工 approved / rejected 状态、P1 TestCaseValidationRun、导出、手工新建用例或删除入口；不回头扩展 G8-05。
+- G8-06 关闭不代表 G8 / PR-08 整体完成，也不代表真实 VPS / HTTPS 部署验收完成。
+- **下一阶段**：按总计划进入 G8-07；先核对 G8-07 需求文档与现有实现，形成差异清单，再开始该阶段工作。
