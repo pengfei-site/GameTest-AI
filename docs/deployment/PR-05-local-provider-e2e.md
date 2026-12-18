@@ -150,3 +150,11 @@ npm run dev
 
 该验收会在隔离 E2E 数据中追加真实确认事件。禁止在生产环境执行；不要把测试确认文本复制到真实需求。
 
+
+
+### 6.2 2026-12-18 真实后端浏览器验收结果
+
+- 用户已在本机隔离 E2E 环境成功执行 `python scripts/local_provider_e2e.py`；真实 DeepSeek 分析、确认事件 / revision 持久化、旧 revision 409、readiness 阻断解除及数据库一致性检查均通过。
+- 用户随后明确确认第 6.1 节 React 真实后端双标签页浏览器验收通过：revision 1 → 2、旧 revision 冲突返回 409、另一标签页刷新服务端状态、确认历史刷新恢复，以及 readiness / 生成入口一致性均完成验收。
+- **结论**：本地真实 Provider / PostgreSQL / API / Worker 与 React 浏览器联调通过，作为 PR-08 / Slice 04-D 关闭证据。该结果不代表 Staging / VPS 部署验收，也不授权在生产环境执行该脚本。
+- **数据保留提醒**：E2E PostgreSQL named volume 与 `backend/var/files/local-e2e` 文件仍保留；不得使用 `docker compose down -v` 清理，除非后续明确决定销毁这套 E2E 数据。
