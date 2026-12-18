@@ -418,7 +418,7 @@ export function RequirementsPage() {
   const analysisModules = selectedAnalysis
     ? selectedAnalysis.modules?.length
       ? selectedAnalysis.modules
-      : selectedAnalysis.analysis_result?.modules ?? []
+      : (selectedAnalysis.analysis_result?.modules ?? [])
     : [];
 
   useEffect(() => {
@@ -1000,7 +1000,8 @@ export function RequirementsPage() {
                         {selectedAnalysis.status === "succeeded" &&
                         selectedAnalysis.analysis_result ? (
                           <>
-                            {typeof selectedAnalysis.analysis_result.summary === "string" ? (
+                            {typeof selectedAnalysis.analysis_result.summary ===
+                            "string" ? (
                               <p className="requirement-analysis-summary">
                                 {selectedAnalysis.analysis_result.summary}
                               </p>
@@ -1026,7 +1027,8 @@ export function RequirementsPage() {
                                 <p>此历史分析没有模块快照。</p>
                               )}
                               <h5>业务规则</h5>
-                              {selectedAnalysis.analysis_result.business_rules?.length ? (
+                              {selectedAnalysis.analysis_result.business_rules
+                                ?.length ? (
                                 <ul>
                                   {selectedAnalysis.analysis_result.business_rules.map(
                                     (rule) => {
@@ -1034,14 +1036,17 @@ export function RequirementsPage() {
                                         analysisModules.find(
                                           (item) =>
                                             (rule.module_id &&
-                                              item.module_id === rule.module_id) ||
+                                              item.module_id ===
+                                                rule.module_id) ||
                                             (rule.module_key &&
-                                              item.module_key === rule.module_key),
+                                              item.module_key ===
+                                                rule.module_key),
                                         ) ??
                                         (() => {
-                                          const primaryModules = analysisModules.filter(
-                                            (item) => !item.is_other,
-                                          );
+                                          const primaryModules =
+                                            analysisModules.filter(
+                                              (item) => !item.is_other,
+                                            );
                                           return primaryModules.length === 1
                                             ? primaryModules[0]
                                             : undefined;
@@ -1052,7 +1057,8 @@ export function RequirementsPage() {
                                           <p>{rule.rule_text}</p>
                                           <small>
                                             所属模块：
-                                            {module?.module_name ?? rule.module_key}
+                                            {module?.module_name ??
+                                              rule.module_key}
                                           </small>
                                         </li>
                                       );
