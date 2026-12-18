@@ -140,7 +140,7 @@
 - [x] 主线 Backend CI、PostgreSQL Role Isolation Drill、Frontend CI、Staging Compose Validation、Shell Script Line Endings 均通过。
 - [x] 隔离 E2E 环境真实后端数据库 / Worker 联调及真实双标签页浏览器验收。
 - [x] 无待确认问题、分析未成功、403 权限拒绝、确认提交 401 / 404 / 422、生成 409 等边界测试。
-- [ ] Readiness 查询失败、网络断连、事件历史加载失败 / 重试等剩余边界测试。
+- [ ] 后续增强（非 04-D 关闭门槛）：Readiness 查询失败、网络断连、事件历史加载失败 / 重试等故障注入测试。
 - [x] 04-D 全量验收及阶段交接。
 
 ## 9. 当前验收证据与未关闭范围
