@@ -8,7 +8,6 @@ import {
   getProjectTask,
   listProjectTaskAttempts,
   listAllProjectTaskEvents,
-  listProjectTaskEvents,
   listProjectTasks,
   mergeTaskEvents,
   recoverProjectTaskEvents,
