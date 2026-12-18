@@ -138,4 +138,4 @@ def test_g5_prompt_pack_matches_module_aware_schema_v2() -> None:
     assert "module_key" in question_schema["required"]
     assert "module_id" not in analysis_schema["properties"]["modules"]["items"]["properties"]
     assert "OTHER" in g5_prompt["template_text"]
-    assert "open_questions" not in g5_prompt["template_text"]
+    assert "不要额外输出 open_questions" in g5_prompt["template_text"]
