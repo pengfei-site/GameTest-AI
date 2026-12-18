@@ -138,7 +138,7 @@ describe("SSE parser and task event stream", () => {
     const subscription = subscribeTaskEventStream(
       "project-1",
       "task-1",
-      { onEvent: (event) => received.push(event.sequence_no), onConnected },
+      { onEvent: (event) => { received.push(event.sequence_no); }, onConnected },
       { afterSequence: 4 },
     );
 
