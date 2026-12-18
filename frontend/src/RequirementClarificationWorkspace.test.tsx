@@ -136,7 +136,7 @@ describe("requirement clarification workspace", () => {
     renderWorkspace();
 
     expect(
-      await screen.findByText(pendingQuestion.question_text),
+      await screen.findByRole("heading", { name: /退款申请需要明确哪些可退款条件/ }),
     ).toBeInTheDocument();
     expect(screen.getByText("用户可申请退款。")).toBeInTheDocument();
     expect(screen.getByText("待确认")).toBeInTheDocument();
@@ -216,7 +216,7 @@ describe("requirement clarification workspace", () => {
     });
 
     renderWorkspace();
-    await screen.findByText(pendingQuestion.question_text);
+    await screen.findByRole("heading", { name: /退款申请需要明确哪些可退款条件/ });
     fireEvent.change(screen.getByLabelText("确认说明"), {
       target: { value: "仅未发货订单可以申请退款。" },
     });
@@ -288,7 +288,7 @@ describe("requirement clarification workspace", () => {
     });
 
     renderWorkspace();
-    await screen.findByText(pendingQuestion.question_text);
+    await screen.findByRole("heading", { name: /退款申请需要明确哪些可退款条件/ });
     fireEvent.change(screen.getByLabelText("确认说明"), {
       target: { value: "仅未发货订单可以申请退款。" },
     });
@@ -347,7 +347,7 @@ describe("requirement clarification workspace", () => {
     });
 
     renderWorkspace();
-    await screen.findByText(pendingQuestion.question_text);
+    await screen.findByRole("heading", { name: /退款申请需要明确哪些可退款条件/ });
     fireEvent.change(screen.getByLabelText("确认操作"), {
       target: { value: "reopened" },
     });
