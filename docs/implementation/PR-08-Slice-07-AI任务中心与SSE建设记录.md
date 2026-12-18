@@ -32,8 +32,9 @@
 - AITask、Attempt、TaskEvent 数据模型和 Task Service 已存在。
 - Outbox / Dispatcher / Worker、自动 Attempt 重试和持久化恢复已存在。
 - 项目任务 REST API 已存在：
-  - `GET /projects/{project_id}/tasks?page=&page_size=`
+  - `GET /projects/{project_id}/tasks?page=&page_size=&status=`
   - `GET /projects/{project_id}/tasks/{task_id}`
+  - `GET /projects/{project_id}/tasks/{task_id}/attempts`
   - `GET /projects/{project_id}/tasks/{task_id}/events?after_sequence=&limit=`
   - `POST /projects/{project_id}/tasks/{task_id}/cancel`
 - SSE API 已存在：`GET /projects/{project_id}/tasks/{task_id}/events/stream`，支持 Last-Event-ID / after_sequence、持久化事件序号、keep-alive 和终态事件排空。
@@ -43,10 +44,10 @@
 
 ### 2.2 前端现状
 
-- `App.tsx` 已有 React Router、应用壳、组织切换、登录态与错误边界；AI 任务中心仍为“建设中”占位，没有实际路由。
-- `api.ts` 已有通用 JSON API Client、Bearer Token 注入、Cookie refresh 和 401 后重试；尚无任务 API 模块或 SSE Client。
-- 浏览器原生 EventSource 不支持自定义 Authorization header，不能直接用原生 EventSource 访问当前受 Bearer 认证保护的 SSE API。
-- 任务列表、筛选、分页、详情、Attempt / 事件时间线、取消操作和任务结果导航尚未形成前端工作区。
+- AI 任务中心已接入真实导航与 `/tasks` 路由。
+- 任务 API Client 复用现有 `apiRequest` 认证、刷新与错误处理。
+- 任务中心已实现项目选择、状态筛选、任务列表、详情、Attempt 执行历史和 TaskEvent 时间线。
+- SSE Client、断线续传和实时恢复仍属于后续 G8-07-B / C 工作。
 
 ## 3. 差异清单
 
@@ -67,7 +68,7 @@
 
 ## 4. 实施切片与顺序
 
-### G8-07-A：任务中心基础工作区（当前）
+### G8-07-A：任务中心基础工作区
 
 - 新增任务 API Client，复用现有 `apiRequest` 认证、刷新与错误处理。
 - 新增任务中心页面和真实导航 / 路由。
@@ -144,48 +145,21 @@
 
 ## 7. 当前结论与下一步
 
-G8-07 的后端任务查询、事件历史与 SSE 服务端基础能力已经存在，主要差异集中在前端工作区、认证兼容 SSE 客户端、事件恢复和业务操作体验。当前进入 G8-07-A：先实现基于 REST 的任务列表、筛选分页、详情、Attempt 与事件历史，再按顺序接入 SSE。
+G8-07 的后端任务查询、事件历史与 SSE 服务端基础能力已经存在，主要差异集中在前端工作区、认证兼容 SSE 客户端、事件恢复和业务操作体验。G8-07-A 已完成主要页面与 REST 查询能力，正在进行 CI 与真实浏览器验收；分页多页数据连续性因当前数据量不足暂缓验证。
 
 ## 8. 实施与验收日志
 
 | 日期 | 切片 | 变更 / 结果 | Commit / CI / 验收 |
 |---|---|---|---|
-| 2026-12-18 | 启动审查 | 核对主线文档、App 路由、API Client 与后端任务 API；形成差异清单和 A-E 顺序 | 基线 HEAD `cd2f3bd088fc5e59b705538668f2bce3783ed4ff`。\n| 2026-12-18 | G8-07-A 首轮实现 | 新增 `taskApi.ts`、`TaskCenterPage.tsx`、路由测试；接入 `/tasks` 与导航；实现项目选择、任务状态筛选（当前加载页内筛选）、分页、任务详情和事件历史。复用 `apiRequest`，未改后端、OpenAPI 或数据库。 | 代码提交已进入主线；Frontend CI #50291095377 的 lint / typecheck / tests 通过，但 formatter 步骤失败；Frontend CI #50291102559 的测试通过，但 `npm run format` 失败。G8-07-A 尚未验收。\n| 2026-12-18 | G8-07-A 待补缺口 | 现有项目任务 API 不支持服务端 status filter，当前状态筛选只作用于当前分页结果；现有任务详情 DTO 不包含 Attempt 集合，当前页面仅展示 TaskEvent 时间线，尚未实现 Attempt 明细历史。需在后续实现前审查是否需要最小后端只读 API / 契约扩展，并补充相应测试。 | 不得将事件时间线称为 Attempt 历史；需完成格式门禁修复和真实数据验收后再关闭 A。
+| 2026-12-18 | G8-07-A 首轮实现 | 新增任务 API Client、任务中心页面、路由及导航；实现项目选择、任务状态筛选、分页、任务详情和事件历史。 | 代码已进入主线。 |
+| 2026-12-18 | G8-07-A 状态筛选与 Attempt 契约补齐 | 任务列表增加服务端 status filter；新增 Attempt 只读查询接口；同步 OpenAPI 与前端，详情分别展示 Attempt 历史和 TaskEvent 时间线。无数据库表或迁移变更。 | Frontend CI #50291901026：11 个测试文件 / 53 个测试通过，Lint、TypeScript、Prettier、构建及 smoke 通过。Staging Compose Validation #50291901035：Success。Shell Script Line Endings #50291901084：Success。Backend CI #50291883950 因 CI formatter 自动提交发生 non-fast-forward 失败，不能记为后端测试通过，需重新验证。 |
+| 2026-12-18 | G8-07-A 真实浏览器验收（用户口述确认） | 用户在本地 `http://localhost:5173/tasks` 验收：任务中心页面可打开；项目选择器和任务列表加载正常（当前显示 17 条）；服务端状态筛选符合预期；任务详情切换正常；Attempt 执行历史独立展示且状态 / 时间符合预期；切换任务后 TaskEvent 时间线同步更新，事件顺序与内容符合预期。 | 用户逐项确认符合预期。当前验收基于用户本地浏览器实际操作与口述结果，未声称助手直接连接 localhost。 |
+| 2026-12-18 | G8-07-A 分页连续性 | 当前任务数据不足以提供可验证的下一页数据。用户认为该项可在后续数据量充足时再验证。 | **暂缓 / 未验证**，不标记为通过；暂不作为当前继续推进的阻塞项，后续有足够数据时补测。 |
 
+### 当前未完成事项
 
-### 2026-12-18 G8-07-A 状态筛选与 Attempt 只读契约补齐
-
-#### 契约审查结论
-
-- `AITaskAttempt` 已是 G5 持久化模型，具备 attempt_no、status、started_at、finished_at、error_code、error_message 等字段；无需新增表或迁移。
-- 项目任务列表原先只支持 page / page_size；增加可选 status 查询参数，并在 SQL 查询与 total 统计中共同应用筛选条件，保证服务端筛选后分页正确。
-- 新增项目范围只读接口 `GET /projects/{project_id}/tasks/{task_id}/attempts`，按 attempt_no 升序返回 Attempt 历史。
-- Attempt DTO 仅暴露 id、task_id、attempt_no、status、started_at、finished_at、error_code、error_message；不暴露 worker_id、heartbeat_at、lease_until 等 Worker 内部租约信息。
-- OpenAPI 已同步新增 status 参数、TaskAttempt / TaskAttemptListEnvelope schema 与 attempts 路径。
-- 前端任务中心已改用服务端 status filter，Attempt 历史与 TaskEvent 事件时间线分区展示；API Client 增加对应类型和查询方法。
-
-#### 代码变更
-
-- `backend/app/api/ai_tasks.py`
-- `backend/tests/test_ai_tasks.py`（OpenAPI 路由与 status 参数契约断言）
-- `docs/openapi-v2.yaml`
-- `frontend/src/taskApi.ts`
-- `frontend/src/taskApi.test.ts`
-- `frontend/src/TaskCenterPage.tsx`
-- `frontend/src/TaskCenterPage.test.tsx`、`frontend/src/styles.css`（CI Prettier 自动格式化）
-
-#### CI 当前观测
-
-- 前端 CI Run #50291901026：Lint、TypeScript、Vitest、Prettier check、生产构建、Vite smoke 均已报告 Success；Chromium 安装 / authentication lifecycle smoke 在最后一次检查时仍处于执行中，不能提前记为完整通过。
-- Staging Compose Validation Run #50291901035：Compose / Caddy 配置与 Backend / Web 镜像构建已报告 Success；PostgreSQL migrations / ACL、备份恢复和 hardened Web smoke 在最后一次检查时仍处于执行中。
-- Shell Script Line Endings Run #50291901084：Success。
-- CI 自动格式化提交：`a7d945bd37727d6922667a0b0e75a56c36ec8116`。该提交由 Frontend CI 自动格式化步骤产生；主线继续保持单分支工作流。
-
-#### 尚未完成的验收
-
-- 需要等待上述两个 workflow 终态并核对完整日志。
-- 目前没有证据证明 backend API 的数据库集成测试已执行；现有新增后端断言仅验证 OpenAPI 路由和查询参数契约。应补充针对 status 过滤分页总数、Attempt 顺序与项目权限隔离的 PostgreSQL HTTP 集成测试并实际执行。
-- 当前自动化 Chromium smoke 只验证现有 authentication lifecycle，不等于 AI 任务中心真实业务浏览器验收。
-- 真实业务浏览器验收尚未执行；必须在可访问的已部署 / 本地运行环境中，以真实项目和任务验证列表筛选、跨页总数、Attempt 历史、事件历史及项目切换隔离。
-- 因此 G8-07-A 仍为实施中，不得关闭。
-
+- Backend CI 需重新触发并确认后端测试实际通过；此前 formatter push non-fast-forward 不是代码测试通过的证据。
+- 现有后端新增测试主要验证 OpenAPI 路由与 status 参数契约，尚不能替代数据库 HTTP 集成测试；仍需确认状态过滤、过滤后 total、Attempt 顺序和跨项目权限隔离的实际 API 行为。
+- 分页多页数据连续性因当前无下一页数据而暂缓，后续补测。
+- 当前真实浏览器验收覆盖任务中心页面、状态筛选、详情切换、Attempt 历史和 TaskEvent 时间线；尚未覆盖 SSE 实时更新、断线恢复、取消、重新发起和项目权限隔离。
+- 因此 G8-07-A 仍为实施中，不得关闭；按既定顺序继续，不回头扩展 G8-05，不插入人工审核功能。
