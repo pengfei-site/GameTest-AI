@@ -121,6 +121,7 @@ export function TestCaseCenterPage() {
   const [showEditor, setShowEditor] = useState(false);
   const [editConflict, setEditConflict] = useState(false);
   const preserveDraftOnConflict = useRef(false);
+  const generationIntentKey = useRef<{ signature: string; key: string } | null>(null);
   const [selectedVersionNo, setSelectedVersionNo] = useState<number | null>(
     null,
   );
@@ -328,6 +329,7 @@ export function TestCaseCenterPage() {
       );
     },
     onSuccess: async (response) => {
+      generationIntentKey.current = null;
       setBatchPage(1);
       await queryClient.invalidateQueries({
         queryKey: ["test-case-batches", organizationId, projectId],

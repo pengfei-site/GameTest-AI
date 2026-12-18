@@ -6,6 +6,7 @@ import { useAuthStore } from "./authStore";
 import { listProjects } from "./projectApi";
 import { listTestPointBatches } from "./testPointApi";
 import {
+  createTestCaseGenerationBatch,
   getTestCase,
   getTestCaseBatch,
   getTestCaseItem,
@@ -137,6 +138,7 @@ beforeEach(() => {
       ],
     );
   useAuthStore.getState().selectOrganization("org-1");
+  vi.mocked(createTestCaseGenerationBatch).mockReset();
   vi.mocked(listProjects).mockResolvedValue({
     data: [{ id: "project-1", name: "测试项目", key: "TEST" }],
     meta: { request_id: "req-1" },
@@ -220,5 +222,32 @@ describe("TestCaseCenterPage", () => {
 
     expect((await screen.findAllByText(/TP-0001/)).length).toBeGreaterThan(1);
     expect(await screen.findByText(/生成 1 条/)).toBeInTheDocument();
+  });
+
+  it("reuses one idempotency key when the same generation intent is retried", async () => {
+    vi.mocked(createTestCaseGenerationBatch)
+      .mockRejectedValueOnce(new Error("temporary network failure"))
+      .mockResolvedValueOnce({
+        data: {
+          task_id: "task-2",
+          resource_type: "test_case_generation_batch",
+          resource_id: "tc-batch-2",
+          status: "queued",
+          status_url: "/api/v1/ai-tasks/task-2",
+          events_url: "/api/v1/ai-tasks/task-2/events",
+        },
+        meta: { request_id: "req-10" },
+      } as never);
+    renderPage();
+
+    const generateButton = await screen.findByRole("button", { name: "生成测试用例" });
+    generateButton.click();
+    expect(await screen.findByText("temporary network failure")).toBeInTheDocument();
+    generateButton.click();
+
+    await vi.waitFor(() => expect(createTestCaseGenerationBatch).toHaveBeenCalledTimes(2));
+    const firstKey = vi.mocked(createTestCaseGenerationBatch).mock.calls[0][3];
+    const retryKey = vi.mocked(createTestCaseGenerationBatch).mock.calls[1][3];
+    expect(retryKey).toBe(firstKey);
   });
 });
