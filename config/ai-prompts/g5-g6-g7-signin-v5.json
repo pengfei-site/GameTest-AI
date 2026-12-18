@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "2.0.0",
   "target": {
     "organization_id": "8e7fe89e-3b79-4f13-afff-e8162c151da1",
     "organization_name": "GameTest AI",
@@ -13,7 +13,7 @@
       "existing_template_id": "879cd716-b059-4645-bce3-e43e878b5f68",
       "name": "Requirement Analysis Acceptance",
       "business_type": "requirement_analysis",
-      "description": "Strict requirement analysis contract for explicit rules, constraints, exceptions and clarification questions.",
+      "description": "Module-aware requirement analysis contract with server-owned module IDs and structured clarification questions.",
       "variables_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -40,15 +40,10 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "module",
+              "modules",
               "summary"
             ],
             "properties": {
-              "module": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
-              },
               "summary": {
                 "type": "string",
                 "minLength": 1,
@@ -61,6 +56,7 @@
                   "additionalProperties": false,
                   "required": [
                     "rule_id",
+                    "module_key",
                     "rule_text",
                     "source_text",
                     "status"
@@ -87,6 +83,12 @@
                         "confirmed",
                         "needs_confirmation"
                       ]
+                    },
+                    "module_key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "pattern": "^[A-Z][A-Z0-9_-]{0,99}$"
                     }
                   }
                 }
@@ -139,10 +141,29 @@
                   "type": "string"
                 }
               },
-              "open_questions": {
+              "modules": {
                 "type": "array",
+                "minItems": 1,
                 "items": {
-                  "type": "string"
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "module_key",
+                    "module_name"
+                  ],
+                  "properties": {
+                    "module_key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "pattern": "^[A-Z][A-Z0-9_-]{0,99}$"
+                    },
+                    "module_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
                 }
               }
             }
@@ -153,7 +174,8 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "question_text"
+                "question_text",
+                "module_key"
               ],
               "properties": {
                 "question_text": {
@@ -169,13 +191,19 @@
                 "source_text": {
                   "type": "string",
                   "maxLength": 4000
+                },
+                "module_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[A-Z][A-Z0-9_-]{0,99}$"
                 }
               }
             }
           }
         }
       },
-      "template_text": "你是资深游戏需求分析师。请只依据下方原始需求文本进行结构化分析，不得引入行业惯例、常见做法或个人推测来补齐需求。\n\n【分析目标】\n1. 提取功能模块、目标和完整业务规则，保持原文语义；每条规则单独编号。\n2. 每条 business_rule 必须包含 rule_id、rule_text、source_text、status。source_text 必须是需求原文中能直接支持该规则的短句或原文片段。\n3. 只有原文明确规定的行为才能标记 confirmed。存在歧义、条件缺失、口径不清或依赖产品决策的内容必须标记 needs_confirmation。\n4. 提取前置条件、状态、数值约束和异常场景。数值约束的 value 保留原始数值或原文表达，unit 与 description 不得擅自补全。\n5. 对每一个影响实现、测试预期或验收口径的未决事项，生成一个 questions 条目。问题应具体、可回答，并尽量提供 question_key（如 Q-001）和对应 source_text。\n6. analysis_result.open_questions 应列出尚未确定的事项；questions 是需要业务方明确回答的结构化问题。两者保持一致。\n7. 不要把待确认事项改写成已确认规则；不要根据待确认问题推导额外功能、测试预期或实现方案。\n8. 不得遗漏需求中的页面入口、界面状态、业务边界、失败处理、幂等/重复提交要求和验收标准。对验收标准应映射到相关业务规则或约束。\n9. 如果需求没有说明某项信息，应明确保留为空或提出问题，不得假设默认值。\n\n【输出约束】\n仅输出一个 JSON 对象，且顶层只能有 analysis_result、questions。\nanalysis_result 必须符合：module、summary、business_rules、preconditions、states、numeric_constraints、exception_cases、open_questions。\nbusiness_rules.status 只能是 confirmed 或 needs_confirmation。\nquestions 每项必须有 question_text，可附 question_key、source_text。\n不要输出 Markdown、代码围栏、解释文字或额外字段。\n\n【原始需求】\n{{requirement}}"
+      "template_text": "你是资深游戏需求分析师。请只依据下方原始需求文本进行结构化分析，不得引入行业惯例、常见做法或个人推测来补齐需求。\n\n【功能模块归属规则】\n1. 先识别需求涉及的平级功能模块。模块只用于功能归属，不创建父子层级。\n2. 输出 modules 数组，每项只包含 module_key、module_name。module_key 使用唯一的大写英文标识，可采用 M-001、M-002 等形式；module_key 在本次分析内唯一，module_name 为清晰、简短的中文模块名称。\n3. 必须包含且只包含一个 module_key 为 OTHER、module_name 为「其他模块」的模块。OTHER 是正式模块，不是空值或错误标记。\n4. 能明确判断归属的业务规则和待确认问题，必须关联对应真实模块；无法可靠判断归属的规则或问题，必须关联 OTHER。不得留空、猜测或强行归类。\n5. 每条 business_rule 和每条 question 都必须提供 module_key，且必须引用 modules 中存在的 module_key。不要在 AI 输出中生成 module_id、is_other 或数据库 ID；这些字段由服务端生成。\n\n【分析目标】\n1. 提取完整业务规则，保持原文语义；每条规则单独编号，并归属一个功能模块。\n2. 每条 business_rule 必须包含 rule_id、module_key、rule_text、source_text、status。source_text 必须是需求原文中能直接支持该规则的短句或原文片段。\n3. 只有原文明确规定的行为才能标记 confirmed。存在歧义、条件缺失、口径不清或依赖产品决策的内容必须标记 needs_confirmation。\n4. 提取前置条件、状态、数值约束和异常场景。数值约束的 value 保留原始数值或原文表达，unit 与 description 不得擅自补全。\n5. 对每一个影响实现、测试预期或验收口径的未决事项，生成一个 questions 条目。问题应具体、可回答，并提供 question_text、module_key；尽量提供唯一 question_key（如 Q-001）和对应 source_text。\n6. questions 是待确认问题的唯一事实来源。不要额外输出 open_questions 或其他重复的问题列表。\n7. 不要把待确认事项改写成已确认规则；不要根据待确认问题推导额外功能、测试预期或实现方案。\n8. 不得遗漏需求中的页面入口、界面状态、业务边界、失败处理、幂等/重复提交要求和验收标准。对验收标准应映射到相关业务规则或约束。\n9. 如果需求没有说明某项信息，应明确保留为空或提出问题，不得假设默认值。\n10. 不同模块可以使用相同的 module_name，但 module_key 必须唯一；不要把「其他模块」作为普通模块名称使用。\n\n【输出约束】\n仅输出一个 JSON 对象，且顶层只能有 analysis_result、questions。\nanalysis_result 必须包含 modules、summary；可包含 business_rules、preconditions、states、numeric_constraints、exception_cases。\nmodules 每项只能包含 module_key、module_name。\nbusiness_rules 每项必须包含 rule_id、module_key、rule_text、source_text、status；status 只能是 confirmed 或 needs_confirmation。\nquestions 每项必须包含 question_text、module_key，可附 question_key、source_text。\n不得输出 module_id、is_other、open_questions、Markdown、代码围栏、解释文字或额外字段。\n\n【原始需求】\n{{requirement}}"
     },
     {
       "stage": "G6",
