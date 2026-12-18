@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
@@ -53,6 +53,8 @@ export function TestPointCenterPage() {
   const [draft, setDraft] = useState<TestPointContent | null>(null);
   const [changeSummary, setChangeSummary] = useState("");
   const [showEditor, setShowEditor] = useState(false);
+  const [editConflict, setEditConflict] = useState(false);
+  const preserveDraftOnConflict = useRef(false);
   const [selectedVersionNo, setSelectedVersionNo] = useState<number | null>(
     null,
   );
@@ -156,9 +158,14 @@ export function TestPointCenterPage() {
         null);
 
   useEffect(() => {
+    if (preserveDraftOnConflict.current) {
+      preserveDraftOnConflict.current = false;
+      return;
+    }
     setDraft(initialDraft(point));
     setChangeSummary("");
     setShowEditor(false);
+    setEditConflict(false);
     setSelectedVersionNo(null);
   }, [point]);
 
@@ -195,10 +202,14 @@ export function TestPointCenterPage() {
       setDraft({ ...response.data.content });
       setChangeSummary("");
       setShowEditor(false);
+      setEditConflict(false);
+      preserveDraftOnConflict.current = false;
       setSelectedVersionNo(null);
     },
     onError: async (error) => {
       if (error instanceof ApiError && error.status === 409) {
+        preserveDraftOnConflict.current = true;
+        setEditConflict(true);
         await Promise.all([
           queryClient.invalidateQueries({
             queryKey: ["test-points", projectId, batchId],
@@ -655,6 +666,9 @@ export function TestPointCenterPage() {
                               onClick={() => {
                                 setSelectedVersionNo(null);
                                 setDraft({ ...point.content });
+                                setChangeSummary("");
+                                setEditConflict(false);
+                                updateMutation.reset();
                                 setShowEditor((value) => !value);
                               }}
                             >
@@ -705,6 +719,44 @@ export function TestPointCenterPage() {
                             className="test-point-editor"
                             onSubmit={submitEdit}
                           >
+                            {editConflict ? (
+                              <div className="form-error" role="alert">
+                                <strong>
+                                  检测到并发修改，服务器当前版本已刷新为 v
+                                  {point.current_version_no}
+                                </strong>
+                                <p>
+                                  服务器最新标题：{point.content.title}
+                                </p>
+                                <p>
+                                  你的编辑草稿仍被保留。请比较服务器最新内容与草稿，再决定如何处理。
+                                </p>
+                                <div className="form-actions">
+                                  <button
+                                    type="button"
+                                    className="secondary-button"
+                                    onClick={() => {
+                                      setDraft({ ...point.content });
+                                      setChangeSummary("");
+                                      setEditConflict(false);
+                                      updateMutation.reset();
+                                    }}
+                                  >
+                                    放弃草稿并载入最新版本
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="primary-button"
+                                    onClick={() => {
+                                      setEditConflict(false);
+                                      updateMutation.reset();
+                                    }}
+                                  >
+                                    保留草稿并基于最新版本重试
+                                  </button>
+                                </div>
+                              </div>
+                            ) : null}
                             <h3>编辑测试点 · 保存后生成新版本</h3>
                             <label>
                               测试点标题
@@ -806,7 +858,7 @@ export function TestPointCenterPage() {
                                 placeholder="说明本次修改原因（选填）"
                               />
                             </label>
-                            {updateMutation.isError ? (
+                            {updateMutation.isError && !editConflict ? (
                               <p className="form-error" role="alert">
                                 {errorMessage(updateMutation.error)}
                               </p>
