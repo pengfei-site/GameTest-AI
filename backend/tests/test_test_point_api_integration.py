@@ -672,7 +672,14 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         test_point_id=point_id,
                         version_no=1,
                         content=point_content,
-                        content_sha256="e" * 64,
+                        content_sha256=hashlib.sha256(
+                            json.dumps(
+                                point_content,
+                                ensure_ascii=False,
+                                sort_keys=True,
+                                separators=(",", ":"),
+                            ).encode("utf-8")
+                        ).hexdigest(),
                         change_source="generated",
                         created_by=user_id,
                     ),
@@ -2956,6 +2963,59 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     2,
                     1,
                 ]
+
+                # The edited current version must remain eligible for the real G7
+                # TestCase source-admission path, and its immutable snapshot must
+                # bind to that exact edited version rather than the original V1.
+                async with factory() as admission_session:
+                    async with admission_session.begin():
+                        g7_service = _TestCaseGenerationService(
+                            _TestCaseGenerationRepository(admission_session),
+                            secret_store=secret_store,
+                        )
+                        edited_admission = await g7_service.inspect_source(
+                            organization_id=organization_id,
+                            project_id=project_id,
+                            source_test_point_batch_id=batch_id,
+                        )
+                        assert len(edited_admission.eligible) == 1
+                        admitted_source = edited_admission.eligible[0]
+                        assert admitted_source.version_no == 2
+                        assert admitted_source.content_snapshot["title"] in {
+                            "Submit refund request A",
+                            "Submit refund request B",
+                        }
+                        assert admitted_source.content_sha256 == hashlib.sha256(
+                            json.dumps(
+                                admitted_source.content_snapshot,
+                                ensure_ascii=False,
+                                sort_keys=True,
+                                separators=(",", ":"),
+                            ).encode("utf-8")
+                        ).hexdigest()
+
+                        admitted_batch, _ = await g7_service.create_batch(
+                            organization_id=organization_id,
+                            project_id=project_id,
+                            source_test_point_batch_id=batch_id,
+                            actor_user_id=user_id,
+                            idempotency_key=f"g8-05-edited-source-admission-{suffix}",
+                            generation_profile=g7_generation_profile,
+                            options={"acceptance": "edited-current-version"},
+                        )
+                        admitted_batch_id = admitted_batch.id
+
+                async with factory() as verify_admission_session:
+                    edited_snapshot = await verify_admission_session.scalar(
+                        select(_TestPointSnapshot).where(
+                            _TestPointSnapshot.test_case_generation_batch_id
+                            == admitted_batch_id
+                        )
+                    )
+                    assert edited_snapshot is not None
+                    assert edited_snapshot.source_test_point_version_id == admitted_source.version_id
+                    assert edited_snapshot.content_snapshot == admitted_source.content_snapshot
+                    assert edited_snapshot.content_sha256 == admitted_source.content_sha256
 
         async with factory() as session:
             stored_point = await session.get(_TestPoint, point_id)
