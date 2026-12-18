@@ -540,7 +540,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             }
             completed_question = await session.scalar(
                 select(RequirementQuestion).where(
-                    RequirementQuestion.analysis_id == queued_analysis_id
+                    RequirementQuestion.analysis_id == queued_analysis_id,
+                    RequirementQuestion.question_key == "Q-AI-01",
                 )
             )
             assert completed_question is not None
