@@ -1871,3 +1871,44 @@ body {
     flex-direction: column;
   }
 }
+
+
+/* PR-08 Slice 05: complete immutable version history detail. */
+.version-metadata-grid,
+.version-content-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.version-metadata-grid > div,
+.version-content-grid > div {
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.version-metadata-grid p,
+.version-content-grid p {
+  margin: 6px 0 0;
+  color: var(--gt-text);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.version-hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px !important;
+}
+.version-preview h4 {
+  margin: 4px 0 0;
+  color: var(--gt-text);
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .version-metadata-grid,
+  .version-content-grid {
+    grid-template-columns: 1fr;
+  }
+}
