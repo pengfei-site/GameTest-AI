@@ -35,7 +35,7 @@ def test_requirement_module_schema_binds_questions_and_resolution_events() -> No
 
 def test_requirement_module_migration_backfills_without_rewriting_analysis_snapshots() -> None:
     migration = (
-        REPO_ROOT / "backend" / "alembic" / "versions" / "0018_requirement_modules.py"
+        REPO_ROOT / "backend" / "alembic" / "versions" / "0019_test_point_modules.py"
     ).read_text(encoding="utf-8")
 
     assert 'down_revision: str | None = "0017_prompt_business_type_scope"' in migration
@@ -55,7 +55,7 @@ def test_requirement_module_migration_backfills_without_rewriting_analysis_snaps
 
 def test_runtime_acl_scripts_allow_module_read_insert_but_not_mutation() -> None:
     scripts = (
-        ("dev", "05_apply_runtime_acl.sql", "gametest_dev", "0018_requirement_modules", 35),
+        ("dev", "05_apply_runtime_acl.sql", "gametest_dev", "0019_test_point_modules", 35),
         ("e2e", "04_apply_runtime_acl.sql", "gametest_e2e", None, 34),
         ("staging", "04_apply_runtime_acl.sql", "gametest_staging_runtime", None, 34),
     )

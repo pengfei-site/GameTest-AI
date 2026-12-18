@@ -1,14 +1,14 @@
 from pathlib import Path
 
 from app.requirements.models import RequirementAnalysisModule
-from app.test_points.models import TestPoint, TestPointGenerationBatch
+from app.test_points.models import TestPoint, TestPointGenerationBatch as _TestPointGenerationBatch
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_test_points_have_analysis_scoped_module_ownership() -> None:
     point_table = TestPoint.__table__
-    batch_table = TestPointGenerationBatch.__table__
+    batch_table = _TestPointGenerationBatch.__table__
     module_table = RequirementAnalysisModule.__table__
 
     assert point_table.c.analysis_id.nullable is False
