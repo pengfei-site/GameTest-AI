@@ -358,7 +358,7 @@ describe("requirement clarification workspace", () => {
         action: "reopened",
         resolution_text: null,
         comment: null,
-        expected_clarification_revision: 2,
+        expected_clarification_revision: 3,
       });
     });
     expect(await screen.findByText("待确认")).toBeInTheDocument();

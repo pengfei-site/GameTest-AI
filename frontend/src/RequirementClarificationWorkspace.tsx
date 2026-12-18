@@ -57,7 +57,7 @@ async function refreshClarificationQueries(
 type QuestionCardProps = {
   projectId: string;
   analysisId: string;
-  clarificationRevision: number;
+  clarificationRevision: number | undefined;
   question: RequirementQuestion;
 };
 
@@ -101,7 +101,7 @@ function RequirementQuestionCard({
         action,
         resolution_text: action === "reopened" ? null : resolutionText.trim(),
         comment: comment.trim() || null,
-        expected_clarification_revision: clarificationRevision,
+        expected_clarification_revision: clarificationRevision ?? 0,
       }),
     onSuccess: async () => {
       await refreshClarificationQueries(queryClient, projectId, analysisId);
@@ -120,6 +120,7 @@ function RequirementQuestionCard({
 
   const resolutionRequired = action !== "reopened";
   const canSubmit =
+    clarificationRevision !== undefined &&
     !mutation.isPending &&
     (!resolutionRequired || Boolean(resolutionText.trim()));
 
@@ -335,7 +336,7 @@ export function RequirementClarificationWorkspace({
             key={question.id}
             projectId={projectId}
             analysisId={analysis.id}
-            clarificationRevision={analysis.clarification_revision}
+            clarificationRevision={readiness?.clarification_revision}
             question={question}
           />
         ))}
