@@ -34,6 +34,7 @@ from app.projects.models import Project
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
+    RequirementAnalysisModule,
     RequirementDocument,
     RequirementDocumentVersion,
     RequirementQuestion,
@@ -185,6 +186,29 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 expected_clarification_revision=0,
             )
             assert event.revision_no == 1
+            question_row = await session.scalar(
+                select(RequirementQuestion).where(RequirementQuestion.id == event.question_id)
+            )
+            assert question_row is not None
+            assert event.module_id == question_row.module_id
+            other_module = await session.scalar(
+                select(RequirementAnalysisModule).where(
+                    RequirementAnalysisModule.analysis_id == analysis_a.id,
+                    RequirementAnalysisModule.is_other.is_(True),
+                )
+            )
+            assert other_module is not None
+            assert question_row.module_id == other_module.id
+            with pytest.raises(DBAPIError):
+                await session.execute(
+                    text(
+                        "UPDATE requirement_analysis_modules SET module_name='tampered' "
+                        "WHERE id=:id"
+                    ).bindparams(id=other_module.id)
+                )
+            await session.rollback()
+            await session.refresh(event)
+            assert event.module_id == other_module.id
 
             async def concurrent_revision() -> QuestionResolutionEvent:
                 async with factory() as concurrent_session:
