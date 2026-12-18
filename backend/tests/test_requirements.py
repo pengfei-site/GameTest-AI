@@ -963,6 +963,13 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 assert analysis_response.status_code == 201
                 analysis_id = analysis_response.json()["data"]["id"]
+                assert analysis_response.json()["data"]["modules"][0]["module_key"] == "OTHER"
+                analysis_list = await client.get(
+                    f"/api/v1/projects/{project_id}/requirement-documents/{document_id}/analyses",
+                    headers=headers,
+                )
+                assert analysis_list.status_code == 200
+                assert analysis_list.json()["data"][0]["modules"][0]["module_key"] == "OTHER"
                 detail = await client.get(
                     f"/api/v1/projects/{project_id}/analyses/{analysis_id}",
                     headers=headers,
