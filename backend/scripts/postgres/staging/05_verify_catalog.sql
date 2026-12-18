@@ -130,7 +130,7 @@ BEGIN
     END IF;
   END LOOP;
   IF expected_count<>34 THEN
-    RAISE EXCEPTION 'Expected 33 ORM tables, found %',expected_count;
+    RAISE EXCEPTION 'Expected 34 ORM tables, found %',expected_count;
   END IF;
 
   IF EXISTS (
