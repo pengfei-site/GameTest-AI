@@ -1750,7 +1750,7 @@ components:
         meta: {$ref: "#/components/schemas/Meta"}
     Task:
       type: object
-      required: [id, organization_id, project_id, task_type, status, business_type, business_id, model_config_id, prompt_version_id, progress, result_resource, error, error_code, error_message, created_by, created_at, started_at, finished_at]
+      required: [id, organization_id, project_id, task_type, status, business_type, business_id, model_config_id, prompt_version_id, progress, result_resource, relaunch, error, error_code, error_message, created_by, created_at, started_at, finished_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
         organization_id: {$ref: "#/components/schemas/UUID"}
@@ -1774,6 +1774,19 @@ components:
             type: {type: string, enum: [requirement_analysis, test_point_generation_batch]}
             id: {$ref: "#/components/schemas/UUID"}
             href: {type: string, format: uri-reference}
+        relaunch:
+          oneOf:
+            - type: object
+              required: [type]
+              properties:
+                type: {type: string, enum: [requirement_analysis]}
+            - type: object
+              required: [type, generation_profile, options]
+              properties:
+                type: {type: string, enum: [test_point_generation]}
+                generation_profile: {type: string}
+                options: {type: object, additionalProperties: true}
+            - type: "null"
         error: {type: [object, "null"], additionalProperties: true}
         error_code: {type: [string, "null"]}
         error_message: {type: [string, "null"]}

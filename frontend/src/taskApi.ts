@@ -10,6 +10,14 @@ export type AITaskStatus =
   | "cancel_requested"
   | "cancelled";
 
+export type AITaskRelaunch =
+  | { type: "requirement_analysis" }
+  | {
+      type: "test_point_generation";
+      generation_profile: string;
+      options: Record<string, unknown>;
+    };
+
 export type AITask = {
   id: string;
   organization_id: string;
@@ -21,6 +29,7 @@ export type AITask = {
   model_config_id: string | null;
   prompt_version_id: string | null;
   progress: { current: number; total: number };
+  relaunch?: AITaskRelaunch | null;
   result_resource: {
     type: "requirement_analysis" | "test_point_generation_batch";
     id: string;

@@ -17,6 +17,12 @@ import {
   type AITaskEvent,
 } from "./taskApi";
 import { subscribeTaskEventStream } from "./taskEventStream";
+import {
+  createRequirementAnalysisTask,
+  createTestPointGenerationBatch,
+  getRequirementAnalysis,
+} from "./requirementApi";
+import { getTestPointBatch } from "./testPointApi";
 
 const PAGE_SIZE = 20;
 
@@ -60,6 +66,26 @@ function errorText(error: unknown) {
   return error instanceof Error ? error.message : "请求失败，请稍后重试。";
 }
 
+function relaunchErrorText(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return "登录状态已失效，请重新登录后再发起。";
+    if (error.status === 403) return "当前账号没有重新发起该业务任务的权限。";
+    if (error.status === 404) return "原业务资源已不存在或当前账号无权访问，未创建新任务。";
+    if (error.status === 409) {
+      return "来源分析或澄清确认状态已变化，或仍有未确认问题。新任务未创建，请刷新需求中心并检查后重试。";
+    }
+    if (error.status === 422) {
+      return `当前模型、Prompt 配置或来源条件不可用：${error.message}`;
+    }
+    if (error.status === 429) return "请求过于频繁，请稍后再试。";
+    if (error.status >= 500) return "服务暂时不可用，原任务未被修改；可以安全重试。";
+  }
+  if (error instanceof TypeError) {
+    return "网络连接中断，尚未确认新任务是否创建；再次点击会复用同一幂等请求标识，避免重复创建。";
+  }
+  return error instanceof Error ? error.message : "重新发起失败，请稍后重试。";
+}
+
 function TaskStatus({ status }: { status: AITaskStatus }) {
   return (
     <span className={`task-status ${status}`}>{STATUS_LABELS[status]}</span>
@@ -89,6 +115,8 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
   const initialCursorRef = useRef(0);
   const [streamMessage, setStreamMessage] = useState<string | null>(null);
   const [eventSyncMessage, setEventSyncMessage] = useState<string | null>(null);
+  const [relaunchMessage, setRelaunchMessage] = useState<string | null>(null);
+  const relaunchIdempotencyKeyRef = useRef<string | null>(null);
 
   const invalidateTaskSnapshot = useCallback(() => {
     void queryClient.invalidateQueries({
@@ -131,6 +159,91 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
       void queryClient.invalidateQueries({
         queryKey: ["ai-task-events", projectId, task.id],
       });
+    },
+  });
+
+  const relaunchMutation = useMutation({
+    mutationFn: async () => {
+      if (!detail.result_resource || !detail.relaunch) {
+        throw new Error("当前任务没有可重新发起的真实业务资源。");
+      }
+      if (!["failed", "partial", "cancelled"].includes(detail.status)) {
+        throw new Error("只有失败、部分成功或已取消的终态任务可以重新发起。");
+      }
+      if (!globalThis.crypto?.randomUUID) {
+        throw new Error("当前浏览器不支持安全的幂等请求标识，请升级浏览器后重试。");
+      }
+      const idempotencyKey =
+        relaunchIdempotencyKeyRef.current ?? globalThis.crypto.randomUUID();
+      relaunchIdempotencyKeyRef.current = idempotencyKey;
+
+      if (
+        detail.relaunch.type === "requirement_analysis" &&
+        detail.result_resource.type === "requirement_analysis"
+      ) {
+        if (!detail.model_config_id || !detail.prompt_version_id) {
+          throw new Error("原需求分析任务缺少模型或 Prompt 配置，无法安全重新发起。");
+        }
+        const analysisResponse = await getRequirementAnalysis(
+          projectId,
+          detail.result_resource.id,
+        );
+        const analysis = analysisResponse.data;
+        if (analysis.id !== detail.result_resource.id) {
+          throw new Error("需求分析资源与原任务不匹配，已停止重新发起。");
+        }
+        const created = await createRequirementAnalysisTask(
+          projectId,
+          analysis.requirement_document_id,
+          analysis.document_version_id,
+          {
+            model_config_id: detail.model_config_id,
+            prompt_version_id: detail.prompt_version_id,
+            analysis_schema_version: analysis.analysis_schema_version,
+          },
+          idempotencyKey,
+        );
+        return created.data.task.id;
+      }
+
+      if (
+        detail.relaunch.type === "test_point_generation" &&
+        detail.result_resource.type === "test_point_generation_batch"
+      ) {
+        const batchResponse = await getTestPointBatch(
+          projectId,
+          detail.result_resource.id,
+        );
+        const batch = batchResponse.data;
+        if (batch.id !== detail.result_resource.id) {
+          throw new Error("测试点生成批次与原任务不匹配，已停止重新发起。");
+        }
+        const analysisResponse = await getRequirementAnalysis(
+          projectId,
+          batch.analysis_id,
+        );
+        const created = await createTestPointGenerationBatch(
+          projectId,
+          batch.analysis_id,
+          {
+            expected_clarification_revision:
+              analysisResponse.data.clarification_revision,
+            generation_profile: detail.relaunch.generation_profile,
+            options: detail.relaunch.options,
+          },
+          idempotencyKey,
+        );
+        return created.data.task_id;
+      }
+
+      throw new Error("任务类型与业务资源类型不匹配，已停止重新发起。");
+    },
+    onSuccess: async (newTaskId) => {
+      relaunchIdempotencyKeyRef.current = null;
+      setRelaunchMessage(
+        `已创建新任务 ${newTaskId}。原任务、Attempt 和事件历史均保持不变。`,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["ai-tasks"] });
     },
   });
 
@@ -253,6 +366,21 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
         </div>
         <div className="task-detail-actions">
           <TaskStatus status={detail.status} />
+          {detail.result_resource &&
+          detail.relaunch &&
+          ["failed", "partial", "cancelled"].includes(detail.status) ? (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={relaunchMutation.isPending}
+              onClick={() => {
+                setRelaunchMessage(null);
+                relaunchMutation.mutate();
+              }}
+            >
+              {relaunchMutation.isPending ? "正在创建新任务…" : "重新发起任务"}
+            </button>
+          ) : null}
           {detail.status === "queued" || detail.status === "running" ? (
             <button
               type="button"
@@ -283,6 +411,16 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
         <p className="task-stream-message" role="status">
           {eventSyncMessage}
         </p>
+      ) : null}
+      {relaunchMessage ? (
+        <p className="task-stream-message" role="status">
+          {relaunchMessage}
+        </p>
+      ) : null}
+      {relaunchMutation.error ? (
+        <div className="task-error" role="alert">
+          重新发起失败：{relaunchErrorText(relaunchMutation.error)}
+        </div>
       ) : null}
       {cancelError ? (
         <div className="task-error" role="alert">

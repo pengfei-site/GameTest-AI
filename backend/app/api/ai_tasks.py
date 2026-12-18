@@ -27,6 +27,35 @@ def _meta(request: Request) -> dict[str, object]:
     return {"request_id": getattr(request.state, "request_id", None)}
 
 
+def _relaunch_context(item: AITask, has_result_resource: bool) -> dict[str, object] | None:
+    """仅为可重新发起且存在真实业务资源的终态任务暴露最小必要上下文。"""
+    if not has_result_resource or item.status not in {"failed", "partial", "cancelled"}:
+        return None
+
+    if item.task_type == "requirement_analysis" and item.business_type == "requirement_analysis":
+        return {"type": "requirement_analysis"}
+
+    if item.task_type == "test_point_generation" and item.business_type == "test_point_generation":
+        snapshot = item.execution_snapshot
+        if not isinstance(snapshot, dict):
+            return None
+        generation_profile = snapshot.get("generation_profile")
+        options = snapshot.get("options")
+        if (
+            not isinstance(generation_profile, str)
+            or not generation_profile.strip()
+            or not isinstance(options, dict)
+        ):
+            return None
+        return {
+            "type": "test_point_generation",
+            "generation_profile": generation_profile,
+            "options": options,
+        }
+
+    return None
+
+
 async def _task(item: AITask, session: AsyncSession) -> dict[str, object]:
     result_resource: dict[str, str] | None = None
     if item.project_id is not None and item.business_id is not None:
@@ -78,6 +107,7 @@ async def _task(item: AITask, session: AsyncSession) -> dict[str, object]:
         "prompt_version_id": item.prompt_version_id,
         "progress": {"current": item.progress_current, "total": item.progress_total},
         "result_resource": result_resource,
+        "relaunch": _relaunch_context(item, result_resource is not None),
         "error": (
             {"code": item.error_code, "message": item.error_message}
             if item.error_code or item.error_message

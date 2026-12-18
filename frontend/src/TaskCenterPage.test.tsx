@@ -12,11 +12,18 @@ import { setAccessToken } from "./authToken";
 import { listProjects } from "./projectApi";
 import { listMyOrganizations } from "./identity";
 import {
+  createRequirementAnalysisTask,
+  createTestPointGenerationBatch,
+  getRequirementAnalysis,
+} from "./requirementApi";
+import { getTestPointBatch } from "./testPointApi";
+import {
   cancelProjectTask,
   getProjectTask,
   listProjectTaskAttempts,
   listProjectTaskEvents,
   listProjectTasks,
+  type AITask,
 } from "./taskApi";
 
 vi.mock("./api", async (importOriginal) => ({
@@ -39,6 +46,18 @@ vi.mock("./taskApi", async (importOriginal) => ({
   listProjectTaskAttempts: vi.fn(),
   listProjectTaskEvents: vi.fn(),
   listProjectTasks: vi.fn(),
+}));
+
+vi.mock("./requirementApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./requirementApi")>()),
+  createRequirementAnalysisTask: vi.fn(),
+  createTestPointGenerationBatch: vi.fn(),
+  getRequirementAnalysis: vi.fn(),
+}));
+
+vi.mock("./testPointApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./testPointApi")>()),
+  getTestPointBatch: vi.fn(),
 }));
 
 vi.mock("./taskEventStream", () => ({
@@ -126,6 +145,7 @@ describe("AI task center route", () => {
       model_config_id: null,
       prompt_version_id: null,
       progress: { current: 0, total: 0 },
+      relaunch: null,
       result_resource: {
         type: "requirement_analysis" as const,
         id: "analysis-1",
@@ -200,5 +220,285 @@ describe("AI task center route", () => {
         "已取消",
       ),
     ).toBeInTheDocument();
+
+
+  it("relaunches a failed requirement analysis through the business creation API", async () => {
+    /** 验证失败的需求分析通过原文档版本和原配置创建新分析任务，不修改旧任务。 */
+    const organization = {
+      id: "org-relaunch-requirement",
+      name: "Relaunch Org",
+      slug: "relaunch-org",
+      status: "active" as const,
+      created_at: "2026-12-18T00:00:00Z",
+    };
+    const project = {
+      id: "project-relaunch-requirement",
+      organization_id: organization.id,
+      name: "Relaunch Project",
+      key: "RLP",
+      description: null,
+      status: "active" as const,
+      created_by: "user-1",
+      created_at: "2026-12-18T00:00:00Z",
+      updated_at: "2026-12-18T00:00:00Z",
+      deleted_at: null,
+      deleted_previous_status: null,
+    };
+    const task: AITask = {
+      id: "task-failed-requirement",
+      organization_id: organization.id,
+      project_id: project.id,
+      task_type: "requirement_analysis",
+      status: "failed",
+      business_type: "requirement_analysis",
+      business_id: "analysis-failed",
+      model_config_id: "model-1",
+      prompt_version_id: "prompt-1",
+      progress: { current: 0, total: 0 },
+      relaunch: { type: "requirement_analysis" },
+      result_resource: {
+        type: "requirement_analysis",
+        id: "analysis-failed",
+        href: "/requirements?projectId=project-relaunch-requirement&documentId=document-1&versionId=version-1&analysisId=analysis-failed",
+      },
+      error: { code: "PROVIDER_ERROR", message: "Provider unavailable" },
+      error_code: "PROVIDER_ERROR",
+      error_message: "Provider unavailable",
+      created_by: "user-1",
+      created_at: "2026-12-18T00:00:00Z",
+      started_at: "2026-12-18T00:00:01Z",
+      finished_at: "2026-12-18T00:00:02Z",
+    };
+    const analysis = {
+      id: "analysis-failed",
+      requirement_document_id: "document-1",
+      document_version_id: "version-1",
+      revision_no: 2,
+      is_current: true,
+      status: "failed" as const,
+      analysis_schema_version: "1.0",
+      analysis_result: null,
+      analysis_sha256: null,
+      source_content_sha256: "a".repeat(64),
+      clarification_revision: 0,
+      created_at: "2026-12-18T00:00:00Z",
+      finished_at: "2026-12-18T00:00:02Z",
+    };
+    vi.mocked(listMyOrganizations).mockResolvedValue({
+      data: [organization],
+      meta: { request_id: "org" },
+    });
+    vi.mocked(listProjects).mockResolvedValue({
+      data: [project],
+      meta: { request_id: "project" },
+    });
+    vi.mocked(listProjectTasks).mockResolvedValue({
+      data: [task],
+      meta: { request_id: "tasks", total: 1 },
+    });
+    vi.mocked(getProjectTask).mockResolvedValue({
+      data: task,
+      meta: { request_id: "task-detail" },
+    });
+    vi.mocked(listProjectTaskAttempts).mockResolvedValue({
+      data: [],
+      meta: { request_id: "attempts" },
+    });
+    vi.mocked(listProjectTaskEvents).mockResolvedValue({
+      data: [],
+      meta: { request_id: "events" },
+    });
+    vi.mocked(getRequirementAnalysis).mockResolvedValue({
+      data: analysis,
+      meta: { request_id: "analysis" },
+    });
+    vi.mocked(createRequirementAnalysisTask).mockResolvedValue({
+      data: {
+        analysis: { ...analysis, id: "analysis-new", status: "queued" },
+        task: {
+          id: "task-new-requirement",
+          task_type: "requirement_analysis",
+          status: "queued",
+          business_type: "requirement_analysis",
+          business_id: "analysis-new",
+          created_at: "2026-12-18T00:01:00Z",
+        },
+      },
+      meta: { request_id: "create-analysis" },
+    });
+
+    window.history.pushState({}, "", "/tasks");
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "重新发起任务" }),
+    );
+
+    expect(
+      await screen.findByText(/已创建新任务 task-new-requirement/),
+    ).toBeInTheDocument();
+    expect(createRequirementAnalysisTask).toHaveBeenCalledWith(
+      project.id,
+      "document-1",
+      "version-1",
+      {
+        model_config_id: "model-1",
+        prompt_version_id: "prompt-1",
+        analysis_schema_version: "1.0",
+      },
+      expect.any(String),
+    );
+  });
+
+  it("relaunches test point generation using the latest clarification revision and frozen options", async () => {
+    /** 验证测试点重新发起读取当前确认修订，并复用原生成配置创建全新批次任务。 */
+    const organization = {
+      id: "org-relaunch-test-points",
+      name: "Relaunch Org",
+      slug: "relaunch-test-points",
+      status: "active" as const,
+      created_at: "2026-12-18T00:00:00Z",
+    };
+    const project = {
+      id: "project-relaunch-test-points",
+      organization_id: organization.id,
+      name: "Relaunch Project",
+      key: "RTP",
+      description: null,
+      status: "active" as const,
+      created_by: "user-1",
+      created_at: "2026-12-18T00:00:00Z",
+      updated_at: "2026-12-18T00:00:00Z",
+      deleted_at: null,
+      deleted_previous_status: null,
+    };
+    const task: AITask = {
+      id: "task-failed-test-points",
+      organization_id: organization.id,
+      project_id: project.id,
+      task_type: "test_point_generation",
+      status: "failed",
+      business_type: "test_point_generation",
+      business_id: "batch-failed",
+      model_config_id: "model-1",
+      prompt_version_id: "prompt-2",
+      progress: { current: 0, total: 0 },
+      relaunch: {
+        type: "test_point_generation",
+        generation_profile: "default",
+        options: {
+          include_boundary_cases: true,
+          include_negative_cases: false,
+        },
+      },
+      result_resource: {
+        type: "test_point_generation_batch",
+        id: "batch-failed",
+        href: "/test-points?projectId=project-relaunch-test-points&batchId=batch-failed",
+      },
+      error: { code: "PROVIDER_ERROR", message: "Provider unavailable" },
+      error_code: "PROVIDER_ERROR",
+      error_message: "Provider unavailable",
+      created_by: "user-1",
+      created_at: "2026-12-18T00:00:00Z",
+      started_at: "2026-12-18T00:00:01Z",
+      finished_at: "2026-12-18T00:00:02Z",
+    };
+    const analysis = {
+      id: "analysis-source",
+      requirement_document_id: "document-1",
+      document_version_id: "version-1",
+      revision_no: 1,
+      is_current: true,
+      status: "succeeded" as const,
+      analysis_schema_version: "1.0",
+      analysis_result: {},
+      analysis_sha256: "b".repeat(64),
+      source_content_sha256: "a".repeat(64),
+      clarification_revision: 7,
+      created_at: "2026-12-18T00:00:00Z",
+      finished_at: "2026-12-18T00:00:02Z",
+    };
+    vi.mocked(listMyOrganizations).mockResolvedValue({
+      data: [organization],
+      meta: { request_id: "org" },
+    });
+    vi.mocked(listProjects).mockResolvedValue({
+      data: [project],
+      meta: { request_id: "project" },
+    });
+    vi.mocked(listProjectTasks).mockResolvedValue({
+      data: [task],
+      meta: { request_id: "tasks", total: 1 },
+    });
+    vi.mocked(getProjectTask).mockResolvedValue({
+      data: task,
+      meta: { request_id: "task-detail" },
+    });
+    vi.mocked(listProjectTaskAttempts).mockResolvedValue({
+      data: [],
+      meta: { request_id: "attempts" },
+    });
+    vi.mocked(listProjectTaskEvents).mockResolvedValue({
+      data: [],
+      meta: { request_id: "events" },
+    });
+    vi.mocked(getTestPointBatch).mockResolvedValue({
+      data: {
+        id: "batch-failed",
+        project_id: project.id,
+        analysis_id: "analysis-source",
+        document_id: "document-1",
+        document_version_id: "version-1",
+        ai_task_id: task.id,
+        batch_no: 3,
+        status: "failed",
+        clarification_revision: 6,
+        context_schema_version: "1.0",
+        context_sha256: "c".repeat(64),
+        result_summary: {},
+        created_at: "2026-12-18T00:00:00Z",
+        finished_at: "2026-12-18T00:00:02Z",
+      },
+      meta: { request_id: "batch" },
+    });
+    vi.mocked(getRequirementAnalysis).mockResolvedValue({
+      data: analysis,
+      meta: { request_id: "analysis" },
+    });
+    vi.mocked(createTestPointGenerationBatch).mockResolvedValue({
+      data: {
+        task_id: "task-new-test-points",
+        resource_type: "test_point_generation_batch",
+        resource_id: "batch-new",
+        status: "queued",
+        status_url: "/api/v1/ai-tasks/task-new-test-points",
+        events_url: "/api/v1/ai-tasks/task-new-test-points/events",
+      },
+      meta: { request_id: "create-batch" },
+    });
+
+    window.history.pushState({}, "", "/tasks");
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "重新发起任务" }),
+    );
+
+    expect(
+      await screen.findByText(/已创建新任务 task-new-test-points/),
+    ).toBeInTheDocument();
+    expect(createTestPointGenerationBatch).toHaveBeenCalledWith(
+      project.id,
+      "analysis-source",
+      {
+        expected_clarification_revision: 7,
+        generation_profile: "default",
+        options: {
+          include_boundary_cases: true,
+          include_negative_cases: false,
+        },
+      },
+      expect.any(String),
+    );
+  });
   });
 });

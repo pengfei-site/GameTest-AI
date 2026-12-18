@@ -1,6 +1,7 @@
 import asyncio
 import os
 import sys
+from types import SimpleNamespace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -24,6 +25,7 @@ from app.ai_platform.models import (
 )
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.ai_platform.worker import AITaskWorker, OutboxDispatcher
+from app.api.ai_tasks import _relaunch_context
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Role, User
 from app.identity.service import hash_password
@@ -39,6 +41,50 @@ def _settings() -> Settings:
         database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
     )
+
+
+def test_relaunch_context_is_limited_to_supported_terminal_tasks() -> None:
+    """验证重新发起上下文只对具备真实业务资源的可重试终态任务开放。"""
+    requirement_task = SimpleNamespace(
+        status="failed",
+        task_type="requirement_analysis",
+        business_type="requirement_analysis",
+        execution_snapshot={},
+    )
+    assert _relaunch_context(requirement_task, True) == {"type": "requirement_analysis"}
+    assert _relaunch_context(requirement_task, False) is None
+
+    test_point_task = SimpleNamespace(
+        status="partial",
+        task_type="test_point_generation",
+        business_type="test_point_generation",
+        execution_snapshot={
+            "generation_profile": "default",
+            "options": {"include_boundary_cases": True, "include_negative_cases": False},
+        },
+    )
+    assert _relaunch_context(test_point_task, True) == {
+        "type": "test_point_generation",
+        "generation_profile": "default",
+        "options": {"include_boundary_cases": True, "include_negative_cases": False},
+    }
+
+    for status in ("queued", "running", "succeeded", "cancel_requested"):
+        active_or_successful = SimpleNamespace(
+            status=status,
+            task_type="requirement_analysis",
+            business_type="requirement_analysis",
+            execution_snapshot={},
+        )
+        assert _relaunch_context(active_or_successful, True) is None
+
+    missing_snapshot = SimpleNamespace(
+        status="failed",
+        task_type="test_point_generation",
+        business_type="test_point_generation",
+        execution_snapshot={"options": {}},
+    )
+    assert _relaunch_context(missing_snapshot, True) is None
 
 
 def test_canonical_request_hash_is_order_independent() -> None:
@@ -794,6 +840,9 @@ def test_ai_task_api_routes_are_registered() -> None:
     )
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/events/stream" in paths
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/cancel" in paths
+    task_schema = app.openapi()["components"]["schemas"]["Task"]
+    assert "relaunch" in task_schema["required"]
+    assert "relaunch" in task_schema["properties"]
 
 
 @pytest.mark.asyncio
@@ -980,6 +1029,7 @@ async def test_project_task_api_filters_attempt_order_and_project_scope() -> Non
                 assert filtered_body["data"][0]["status"] == "failed"
                 assert filtered_body["data"][0]["project_id"] == str(project_a_id)
                 assert filtered_body["data"][0]["result_resource"] is None
+                assert filtered_body["data"][0]["relaunch"] is None
 
                 second_page = await client.get(
                     f"/api/v1/projects/{project_a_id}/tasks",
