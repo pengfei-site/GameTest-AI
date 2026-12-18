@@ -3285,7 +3285,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             encoded_key = settings.ai_secret_encryption_key.get_secret_value()
             containers = (crashed_container, recovered_container)
 
-            def run_worker_container(container_name: str, *, poll_interval: str) -> None:
+            def run_worker_container(
+                container_name: str, *, poll_interval: str, task_id: UUID
+            ) -> None:
                 command = [
                     "docker",
                     "run",
@@ -3308,6 +3310,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     f"AI_WORKER_ID={worker_id}",
                     "--env",
                     "AI_WORKER_TASK_TYPE=test_case_generation",
+                    "--env",
+                    f"AI_WORKER_TASK_ID={task_id}",
                     "--env",
                     "AI_WORKER_LEASE_SECONDS=30",
                     "--env",
@@ -3335,7 +3339,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
             try:
                 g7_crash_gate_enabled.set()
-                run_worker_container(crashed_container, poll_interval="60")
+                run_worker_container(crashed_container, poll_interval="60", task_id=crash_task_id)
                 provider_reached = await asyncio.to_thread(g7_crash_provider_entered.wait, 30)
                 if not provider_reached:
                     logs = subprocess.run(
@@ -3404,7 +3408,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     await asyncio.sleep(0.2)
                 assert lease_expired, "Killed G7 Worker Attempt lease did not expire naturally"
 
-                run_worker_container(recovered_container, poll_interval="0.1")
+                run_worker_container(recovered_container, poll_interval="0.1", task_id=crash_task_id)
                 recovered = False
                 recovery_deadline = asyncio.get_running_loop().time() + 100
                 while asyncio.get_running_loop().time() < recovery_deadline:

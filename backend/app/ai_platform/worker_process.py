@@ -73,6 +73,7 @@ async def run_worker_process() -> None:
             poll_interval_seconds=settings.ai_worker_poll_interval_seconds,
             heartbeat_interval_seconds=settings.ai_worker_heartbeat_interval_seconds,
             task_type="test_point_generation",
+            task_id=task_id_filter,
         )
         test_case_runtime = AITaskRuntime(
             worker,
@@ -81,6 +82,7 @@ async def run_worker_process() -> None:
             poll_interval_seconds=settings.ai_worker_poll_interval_seconds,
             heartbeat_interval_seconds=settings.ai_worker_heartbeat_interval_seconds,
             task_type="test_case_generation",
+            task_id=task_id_filter,
         )
         dispatcher = OutboxDispatcher(
             session_factory,
