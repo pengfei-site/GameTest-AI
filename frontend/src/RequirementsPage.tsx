@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
 import { listProjects } from "./projectApi";
+import { RequirementClarificationWorkspace } from "./RequirementClarificationWorkspace";
 import {
   createRequirementDocument,
   createRequirementVersion,
@@ -950,6 +951,10 @@ export function RequirementsPage() {
                           <span>来源版本 SHA-256</span>
                           <code>{selectedAnalysis.source_content_sha256}</code>
                         </div>
+                        <RequirementClarificationWorkspace
+                          projectId={projectId}
+                          analysis={selectedAnalysis}
+                        />
                       </article>
                     ) : null}
                   </div>

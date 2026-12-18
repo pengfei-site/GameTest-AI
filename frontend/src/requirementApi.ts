@@ -188,3 +188,115 @@ export function createRequirementAnalysisTask(
     },
   );
 }
+
+
+export type RequirementResolutionAction = "resolved" | "revised" | "reopened";
+
+export type RequirementResolutionEvent = {
+  id: string;
+  question_id: string;
+  analysis_id: string;
+  action: RequirementResolutionAction;
+  resolution_text: string | null;
+  comment: string | null;
+  revision_no: number;
+  actor_user_id: string;
+  created_at: string;
+};
+
+export type RequirementQuestion = {
+  id: string;
+  analysis_id: string;
+  question_no: number;
+  question_key: string | null;
+  question_text: string;
+  source_text: string | null;
+  current_status: "pending" | "confirmed";
+  latest_event: RequirementResolutionEvent | null;
+};
+
+export type RequirementReadinessBlocker = {
+  code: "ANALYSIS_NOT_READY" | "UNRESOLVED_QUESTIONS";
+  message: string;
+  question_ids?: string[];
+};
+
+export type RequirementGenerationReadiness = {
+  analysis_id: string;
+  can_generate_test_points: boolean;
+  blockers: RequirementReadinessBlocker[];
+  clarification_revision: number;
+};
+
+export type RequirementResolutionEventInput = {
+  action: RequirementResolutionAction;
+  resolution_text?: string | null;
+  comment?: string | null;
+  expected_clarification_revision: number;
+};
+
+export type TestPointGenerationTask = {
+  task_id: string;
+  resource_type: "test_point_generation_batch";
+  resource_id: string;
+  status: "queued";
+  status_url: string;
+  events_url: string;
+};
+
+export function listRequirementQuestions(projectId: string, analysisId: string) {
+  return apiRequest<ApiEnvelope<RequirementQuestion[]>>(
+    `/projects/${projectId}/analyses/${analysisId}/questions`,
+  );
+}
+
+export function listRequirementResolutionEvents(
+  projectId: string,
+  analysisId: string,
+  questionId: string,
+) {
+  return apiRequest<ApiEnvelope<RequirementResolutionEvent[]>>(
+    `/projects/${projectId}/analyses/${analysisId}/questions/${questionId}/events`,
+  );
+}
+
+export function appendRequirementResolutionEvent(
+  projectId: string,
+  analysisId: string,
+  questionId: string,
+  input: RequirementResolutionEventInput,
+) {
+  return apiRequest<ApiEnvelope<RequirementResolutionEvent>>(
+    `/projects/${projectId}/analyses/${analysisId}/questions/${questionId}/resolution-events`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
+export function getRequirementGenerationReadiness(
+  projectId: string,
+  analysisId: string,
+) {
+  return apiRequest<ApiEnvelope<RequirementGenerationReadiness>>(
+    `/projects/${projectId}/analyses/${analysisId}/generation-readiness`,
+  );
+}
+
+export function createTestPointGenerationBatch(
+  projectId: string,
+  analysisId: string,
+  input: {
+    expected_clarification_revision: number;
+    generation_profile?: string;
+    options?: Record<string, unknown>;
+  },
+  idempotencyKey: string,
+) {
+  return apiRequest<ApiEnvelope<TestPointGenerationTask>>(
+    `/projects/${projectId}/analyses/${analysisId}/test-point-generation-batches`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(input),
+    },
+  );
+}
