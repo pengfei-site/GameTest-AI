@@ -190,6 +190,120 @@ def check_database_consistency(
     print("[验收] AITask / Attempt / Outbox / IdempotencyRecord 数据一致")
 
 
+def verify_clarification_flow(
+    api: API, project_id: str, analysis_id: str, questions: list[dict[str, Any]]
+) -> str:
+    """Exercise the real clarification API, revision conflict, and readiness gate."""
+    if len(questions) != 1:
+        raise RuntimeError(
+            "The disposable clarification fixture must produce exactly one question; "
+            f"got {len(questions)}"
+        )
+
+    question_id = str(questions[0]["id"])
+    question_path = (
+        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions/{question_id}"
+    )
+    readiness_path = (
+        f"/api/v1/projects/{project_id}/analyses/{analysis_id}/generation-readiness"
+    )
+    initial_readiness = data(api.request("GET", readiness_path))
+    initial_revision = int(initial_readiness["clarification_revision"])
+    if initial_readiness["can_generate_test_points"] is not False:
+        raise RuntimeError("Unresolved clarification question did not block generation")
+    if not any(
+        blocker.get("code") == "UNRESOLVED_QUESTIONS"
+        for blocker in initial_readiness.get("blockers", [])
+    ):
+        raise RuntimeError("Readiness response is missing the unresolved-question blocker")
+
+    initial_events = data(api.request("GET", f"{question_path}/events"))
+    if initial_events:
+        raise RuntimeError("Fresh E2E clarification question unexpectedly has prior events")
+
+    resolution_text = (
+        "本地 E2E 测试决策：每次补发邀请都创建新的唯一 token；补发成功后立即使原邀请失效。"
+    )
+    created_event = data(api.request(
+        "POST",
+        f"{question_path}/resolution-events",
+        payload={
+            "action": "resolved",
+            "resolution_text": resolution_text,
+            "comment": "Disposable local E2E fixture decision; not production requirement data.",
+            "expected_clarification_revision": initial_revision,
+        },
+        expected=(201,),
+    ))
+    if created_event.get("action") != "resolved":
+        raise RuntimeError("Clarification resolution event was not persisted as resolved")
+    if int(created_event.get("revision_no", -1)) != initial_revision + 1:
+        raise RuntimeError("Clarification event did not advance the expected revision")
+
+    persisted_events = data(api.request("GET", f"{question_path}/events"))
+    if len(persisted_events) != 1 or persisted_events[0].get("id") != created_event.get("id"):
+        raise RuntimeError("Clarification event history did not persist the appended event")
+
+    stale = api.request(
+        "POST",
+        f"{question_path}/resolution-events",
+        payload={
+            "action": "revised",
+            "resolution_text": "This stale revision must not overwrite the decision.",
+            "comment": "Expected 409 conflict probe.",
+            "expected_clarification_revision": initial_revision,
+        },
+        expected=(409,),
+    )
+    if stale.get("error", {}).get("code") != "CLARIFICATION_REVISION_CONFLICT":
+        raise RuntimeError("Stale clarification revision did not return the stable 409 conflict")
+
+    final_readiness = data(api.request("GET", readiness_path))
+    if final_readiness.get("can_generate_test_points") is not True:
+        raise RuntimeError("Resolved clarification did not unlock TestPoint readiness")
+    if int(final_readiness.get("clarification_revision", -1)) != initial_revision + 1:
+        raise RuntimeError("Readiness did not return the persisted clarification revision")
+
+    final_questions = data(api.request(
+        "GET", f"/api/v1/projects/{project_id}/analyses/{analysis_id}/questions"
+    ))
+    resolved = next((item for item in final_questions if str(item.get("id")) == question_id), None)
+    if resolved is None or resolved.get("current_status") != "confirmed":
+        raise RuntimeError("Question list did not reflect the persisted resolved status")
+
+    final_events = data(api.request("GET", f"{question_path}/events"))
+    if len(final_events) != 1:
+        raise RuntimeError("Stale 409 request unexpectedly appended a clarification event")
+
+    print(
+        "[验收] 真实需求确认 API：事件持久化、revision 递增、旧 revision 返回 409、"
+        "readiness 阻断解除均通过"
+    )
+    return question_id
+
+
+def check_clarification_database(
+    args: argparse.Namespace, *, analysis_id: str, question_id: str
+) -> None:
+    event_count = database_query(
+        args,
+        "SELECT count(*) FROM question_resolution_events "
+        f"WHERE analysis_id = '{analysis_id}'::uuid "
+        f"AND question_id = '{question_id}'::uuid",
+    )
+    revision = database_query(
+        args,
+        "SELECT clarification_revision FROM requirement_analyses "
+        f"WHERE id = '{analysis_id}'::uuid",
+    )
+    if event_count != "1" or revision != "1":
+        raise RuntimeError(
+            "PostgreSQL clarification persistence mismatch "
+            f"(events={event_count}, revision={revision})"
+        )
+    print("[验收] PostgreSQL 已持久化 1 条确认事件，Analysis clarification_revision=1")
+
+
 def bootstrap_local_test_user(args: argparse.Namespace, email: str, password: str) -> None:
     credentials_json = json.dumps({"email": email, "password": password})
     bootstrap_source = f"""
@@ -461,7 +575,10 @@ def run(args: argparse.Namespace) -> None:
                 "with exactly these top-level keys: analysis_result (object) and questions (array). "
                 "analysis_result should contain a concise summary, key functional requirements, "
                 "and important constraints. questions should contain only genuine ambiguities; "
-                "if none exist, return an empty array.\n\nRequirement:\n{{requirement}}"
+                "if none exist, return an empty array. This disposable E2E requirement deliberately "
+                "leaves exactly one policy unresolved: whether a replacement invitation uses a new token "
+                "and invalidates the original. Return exactly one clarification question about that policy.\n\n"
+                "Requirement:\n{{requirement}}"
             ),
             "variables_schema": {"requirement": {"type": "string"}},
             "output_schema": {
@@ -492,8 +609,10 @@ def run(args: argparse.Namespace) -> None:
         payload={
             "extracted_text": (
                 "The application shall allow a project administrator to invite a member by email. "
-                "The invitation must expire after 72 hours. An expired invitation cannot be accepted "
-                "and the administrator can issue a replacement invitation."
+                "The invitation expires 72 hours after creation. An expired invitation cannot be accepted. "
+                "The administrator can issue a replacement invitation. The requirement intentionally does "
+                "not specify whether a replacement invitation reuses the original token or creates a new "
+                "token, nor whether issuing a replacement immediately invalidates the original invitation."
             ),
             "original_filename": "local-provider-e2e.txt",
             "content_type": "text/plain",
@@ -564,6 +683,10 @@ def run(args: argparse.Namespace) -> None:
     ))
     if not isinstance(questions, list):
         raise RuntimeError("Requirement analysis questions endpoint returned an invalid payload")
+    question_id = verify_clarification_flow(api, project_id, analysis_id, questions)
+    check_clarification_database(
+        args, analysis_id=analysis_id, question_id=question_id
+    )
 
     check_database_consistency(
         args,
@@ -575,8 +698,10 @@ def run(args: argparse.Namespace) -> None:
     print("[验收] 真实 Provider E2E 通过")
     print(f"[结果] organization_id={organization_id}")
     print(f"[结果] project_id={project_id}")
+    print(f"[结果] document_id={document_id}")
     print(f"[结果] document_version_id={version_id}")
     print(f"[结果] analysis_id={analysis_id}")
+    print(f"[结果] question_id={question_id}")
     print(f"[结果] task_id={task_id}")
     print(f"[结果] task_events={len(events)}, questions={len(questions)}")
     print("[说明] PostgreSQL 数据保留在 E2E named volume；文件数据位于 backend/var/files/local-e2e；不要使用 down -v 清理。")
