@@ -103,8 +103,8 @@ BEGIN
   ) THEN RAISE EXCEPTION 'PUBLIC schema ACL remains'; END IF;
 
   IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-      WHERE n.nspname='public' AND c.relkind='r') <> 34 THEN
-    RAISE EXCEPTION 'Expected 34 ordinary tables (33 ORM + alembic_version)';
+      WHERE n.nspname='public' AND c.relkind='r') <> 35 THEN
+    RAISE EXCEPTION 'Expected 35 ordinary tables (34 ORM + alembic_version)';
   END IF;
   IF EXISTS (
     SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -113,7 +113,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Table owner mismatch'; END IF;
 
   SELECT version_num INTO revision FROM public.alembic_version;
-  IF revision IS DISTINCT FROM '0016_auth_refresh_sessions' THEN
+  IF revision IS DISTINCT FROM '0018_requirement_modules' THEN
     RAISE EXCEPTION 'Unexpected Alembic revision: %', revision;
   END IF;
 
@@ -130,6 +130,7 @@ BEGIN
       ('requirement_documents',true,true,false,false),
       ('requirement_document_versions',true,true,false,false),
       ('requirement_analyses',true,true,true,false),
+      ('requirement_analysis_modules',true,true,false,false),
       ('requirement_questions',true,true,false,false),
       ('question_resolution_events',true,true,false,false),
       ('ai_provider_catalog',true,false,false,false),
