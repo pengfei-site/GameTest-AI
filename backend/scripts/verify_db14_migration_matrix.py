@@ -24,7 +24,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 ADMIN_DSN = "postgresql://gametest:gametest@localhost:5432/postgres"
 SOURCE_DATABASE = os.environ.get("DB14_SOURCE_DATABASE", "gametest_ai")
 REVISION_0013 = "0013_test_points"
-REVISION_0017 = "0017_prompt_business_type_scope"
+REVISION_HEAD = "0018_requirement_modules"
 
 
 def _run_alembic(database_name: str, *arguments: str, expect_success: bool = True) -> str:
@@ -296,7 +296,7 @@ async def main() -> None:
             await valid_connection.close()
 
         _run_alembic(valid_database, "upgrade", "head")
-        await _verify_database_state(valid_database, REVISION_0017)
+        await _verify_database_state(valid_database, REVISION_HEAD)
         await _verify_legacy_deleted_project_default(valid_database, legacy_project_id)
 
         await _seed_invalid_legacy_chain(invalid_database)
