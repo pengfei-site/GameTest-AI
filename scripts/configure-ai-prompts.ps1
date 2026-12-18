@@ -12,6 +12,81 @@ if (-not (Test-Path -LiteralPath $configPath)) {
     throw "Prompt pack not found: $configPath"
 }
 
+function Invoke-JsonApiRequest {
+    param(
+        [Parameter(Mandatory = $true)][ValidateSet("Post", "Patch", "Put")][string]$Method,
+        [Parameter(Mandatory = $true)][string]$Uri,
+        [hashtable]$Headers = @{},
+        [string]$BodyJson
+    )
+
+    # Write UTF-8 bytes directly to the request stream. Windows PowerShell 5.1
+    # can coerce a byte[] passed to Invoke-RestMethod -Body through the system
+    # ANSI encoding, corrupting non-ASCII prompt text before it reaches the API.
+    $request = [System.Net.HttpWebRequest]::Create($Uri)
+    $request.Method = $Method
+    $request.ContentType = "application/json; charset=utf-8"
+    $request.Accept = "application/json"
+    foreach ($headerName in $Headers.Keys) {
+        $request.Headers[$headerName] = [string]$Headers[$headerName]
+    }
+
+    if ($null -ne $BodyJson) {
+        $bodyBytes = [System.Text.Encoding]::UTF8.GetBytes($BodyJson)
+        $request.ContentLength = $bodyBytes.Length
+        $requestStream = $request.GetRequestStream()
+        try {
+            $requestStream.Write($bodyBytes, 0, $bodyBytes.Length)
+        }
+        finally {
+            $requestStream.Dispose()
+            $bodyBytes = $null
+        }
+    }
+
+    try {
+        $response = $request.GetResponse()
+    }
+    catch [System.Net.WebException] {
+        $errorResponse = $_.Exception.Response
+        if ($null -ne $errorResponse) {
+            $errorStream = $errorResponse.GetResponseStream()
+            if ($null -ne $errorStream) {
+                $reader = New-Object System.IO.StreamReader(
+                    $errorStream,
+                    [System.Text.Encoding]::UTF8
+                )
+                try {
+                    $errorBody = $reader.ReadToEnd()
+                }
+                finally {
+                    $reader.Dispose()
+                }
+                throw "API request failed ($([int]$errorResponse.StatusCode)): $errorBody"
+            }
+        }
+        throw
+    }
+
+    $responseStream = $response.GetResponseStream()
+    $reader = New-Object System.IO.StreamReader(
+        $responseStream,
+        [System.Text.Encoding]::UTF8
+    )
+    try {
+        $responseText = $reader.ReadToEnd()
+    }
+    finally {
+        $reader.Dispose()
+        $response.Dispose()
+    }
+
+    if ([string]::IsNullOrWhiteSpace($responseText)) {
+        return $null
+    }
+    return ($responseText | ConvertFrom-Json)
+}
+
 function ConvertTo-CanonicalJson {
     param([AllowNull()][object]$Value)
 
@@ -139,9 +214,7 @@ try {
                 output_schema = $prompt.output_schema
                 change_summary = $createSummary
             } | ConvertTo-Json -Depth 100
-            $createBodyBytes = [System.Text.Encoding]::UTF8.GetBytes($createBody)
-            $created = Invoke-RestMethod -Method Post -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers -ContentType "application/json; charset=utf-8" -Body $createBodyBytes
-            $createBodyBytes = $null
+            $created = Invoke-JsonApiRequest -Method Post -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers -BodyJson $createBody
             $template = $created.data.template
             Write-Host "CREATED $($prompt.stage): template=$($template.id), version=1"
             continue
@@ -181,9 +254,7 @@ try {
             output_schema = $prompt.output_schema
             change_summary = $changeSummary
         } | ConvertTo-Json -Depth 100
-        $versionBodyBytes = [System.Text.Encoding]::UTF8.GetBytes($versionBody)
-        $createdVersion = Invoke-RestMethod -Method Post -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($template.id)/versions" -Headers $headers -ContentType "application/json; charset=utf-8" -Body $versionBodyBytes
-        $versionBodyBytes = $null
+        $createdVersion = Invoke-JsonApiRequest -Method Post -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($template.id)/versions" -Headers $headers -BodyJson $versionBody
         Write-Host "VERSIONED $($prompt.stage): template=$($template.id), version=$($createdVersion.data.version_no), version_id=$($createdVersion.data.id)"
     }
 
