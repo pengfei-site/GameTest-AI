@@ -1,3 +1,4 @@
+// Browser smoke also covers Slice 04-D clarification and TestPoint readiness.
 import process from "node:process";
 import { URL } from "node:url";
 import { Console } from "node:console";
