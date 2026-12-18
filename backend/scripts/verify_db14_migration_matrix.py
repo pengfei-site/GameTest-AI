@@ -128,11 +128,6 @@ async def _seed_invalid_legacy_chain(database_name: str) -> None:
                AND analysis.requirement_document_id = batch.document_id
                AND analysis.organization_id = batch.organization_id
                AND analysis.project_id = batch.project_id
-             WHERE NOT EXISTS (
-                 SELECT 1
-                   FROM test_case_generation_batches AS case_batch
-                  WHERE case_batch.source_test_point_batch_id = batch.id
-             )
              ORDER BY batch.created_at, batch.id
              LIMIT 1
             """
@@ -174,6 +169,12 @@ async def _seed_invalid_legacy_chain(database_name: str) -> None:
             """
             ALTER TABLE test_point_generation_batches
             DROP CONSTRAINT IF EXISTS fk_test_point_generation_batches_analysis_source_chain
+            """
+        )
+        await connection.execute(
+            """
+            ALTER TABLE test_case_generation_batches
+            DROP CONSTRAINT IF EXISTS fk_test_case_generation_batches_source_chain
             """
         )
         await connection.execute(
