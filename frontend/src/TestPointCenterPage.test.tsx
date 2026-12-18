@@ -101,10 +101,14 @@ const firstPoint = testPoint(
   "positive",
   "P1",
 );
-const points = [
-  firstPoint,
-  testPoint(pointId2, "TP-0002", "邮箱登录失败提示", "negative", "P0"),
-];
+const secondPoint = testPoint(
+  pointId2,
+  "TP-0002",
+  "邮箱登录失败提示",
+  "negative",
+  "P0",
+);
+const points = [firstPoint, secondPoint];
 
 const sourceContext = {
   batch_id: batchId,
@@ -436,7 +440,9 @@ describe("test point management workspace", () => {
 
     await screen.findByRole("heading", { name: "我的草稿（重试成功）" });
     expect(updateTestPoint).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(updateTestPoint).mock.calls[1][2]).toMatchObject({
+    const retryCall = vi.mocked(updateTestPoint).mock.calls.at(1);
+    expect(retryCall).toBeDefined();
+    expect(retryCall?.[2]).toMatchObject({
       expected_version_no: 2,
       content: { title: "我的草稿（重试成功）" },
     });
