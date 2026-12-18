@@ -4,7 +4,7 @@
 
 - **目标分支**：`refactor/v2.0.0-architecture`（直接在主线实施，不创建功能分支）。
 - **启动基线 HEAD**：`cd2f3bd088fc5e59b705538668f2bce3783ed4ff`。
-- **阶段状态**：G8-07 需求与实现审查已完成；G8-07-A「任务中心基础工作区」实施中。
+- **阶段状态**：G8-07-A「任务中心基础工作区」已完成验收并关闭；真实 PostgreSQL HTTP API 集成测试、Frontend CI、Backend CI、Staging Compose Validation、Shell Script Line Endings 与用户本地浏览器验收均有通过证据。下一阶段进入 G8-07-B「SSE 实时事件」。
 - **前置阶段**：G8-05 测试点管理中心已关闭；G8-06 测试用例中心已于 2026-12-18 正式关闭。不得因 G8-07 工作重新打开前述切片。
 - **建设顺序**：G8-07-A REST 基础工作区 → G8-07-B SSE 实时事件 → G8-07-C 状态恢复与操作闭环 → G8-07-D 重新发起与异常边界 → G8-07-E CI 与真实浏览器验收。
 
@@ -145,7 +145,7 @@
 
 ## 7. 当前结论与下一步
 
-G8-07 的后端任务查询、事件历史与 SSE 服务端基础能力已经存在，主要差异集中在前端工作区、认证兼容 SSE 客户端、事件恢复和业务操作体验。G8-07-A 已完成主要页面与 REST 查询能力，正在进行 CI 与真实浏览器验收；分页多页数据连续性因当前数据量不足暂缓验证。
+G8-07-A 已完成任务中心基础工作区：任务列表、服务端状态筛选、分页、详情、Attempt 历史和 TaskEvent 时间线已接入；用户完成本地真实浏览器验收。新增真实 PostgreSQL + FastAPI HTTP 集成测试覆盖状态筛选、筛选后 total、分页第二页、Attempt 排序和跨项目任务 / Attempt 隔离。Backend CI #1853、Frontend CI #714（对应本轮任务中心前端代码）、Staging Compose Validation #893、Shell Script Line Endings #1875 均有成功证据。浏览器端多页连续性因用户当前数据量不足暂缓实际点验，但后端 API 的第二页与筛选 total 已由集成测试验证。G8-07-A 完成验收，下一步进入 SSE 实时事件。
 
 ## 8. 实施与验收日志
 
@@ -154,12 +154,12 @@ G8-07 的后端任务查询、事件历史与 SSE 服务端基础能力已经存
 | 2026-12-18 | G8-07-A 首轮实现 | 新增任务 API Client、任务中心页面、路由及导航；实现项目选择、任务状态筛选、分页、任务详情和事件历史。 | 代码已进入主线。 |
 | 2026-12-18 | G8-07-A 状态筛选与 Attempt 契约补齐 | 任务列表增加服务端 status filter；新增 Attempt 只读查询接口；同步 OpenAPI 与前端，详情分别展示 Attempt 历史和 TaskEvent 时间线。无数据库表或迁移变更。 | Frontend CI #50291901026：11 个测试文件 / 53 个测试通过，Lint、TypeScript、Prettier、构建及 smoke 通过。Staging Compose Validation #50291901035：Success。Shell Script Line Endings #50291901084：Success。Backend CI #50291883950 因 CI formatter 自动提交发生 non-fast-forward 失败，不能记为后端测试通过，需重新验证。 |
 | 2026-12-18 | G8-07-A 真实浏览器验收（用户口述确认） | 用户在本地 `http://localhost:5173/tasks` 验收：任务中心页面可打开；项目选择器和任务列表加载正常（当前显示 17 条）；服务端状态筛选符合预期；任务详情切换正常；Attempt 执行历史独立展示且状态 / 时间符合预期；切换任务后 TaskEvent 时间线同步更新，事件顺序与内容符合预期。 | 用户逐项确认符合预期。当前验收基于用户本地浏览器实际操作与口述结果，未声称助手直接连接 localhost。 |
-| 2026-12-18 | G8-07-A 分页连续性 | 当前任务数据不足以提供可验证的下一页数据。用户认为该项可在后续数据量充足时再验证。 | **暂缓 / 未验证**，不标记为通过；暂不作为当前继续推进的阻塞项，后续有足够数据时补测。 |
+| 2026-12-18 | G8-07-A 分页连续性 | 当前任务数据不足以在浏览器中点验下一页。随后新增真实 PostgreSQL HTTP 集成测试，使用 page_size=1 验证筛选后的 meta.total=2、第二页返回另一条记录。 | **API 分页契约已验证；浏览器多页交互点验暂缓**，后续数据量充足时补测，不阻断 A 切片关闭。 |
+| 2026-12-18 | Backend CI 格式化门禁修复 | 移除 Backend CI 中会自动修改并提交 lockfile / Python 文件的 formatter 写入步骤，保留依赖锁一致性、ruff format --check 与 ruff check，避免并发 CI 自动提交造成 non-fast-forward。 | 提交 94654e0699fa4f082d11ec3a106a2da712dc356c；Backend CI #1851 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50295314837)，Shell Script Line Endings #1873 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50295320917)。 |
+| 2026-12-18 | G8-07-A 真实 API 集成测试与最终 CI | 新增 test_project_task_api_filters_attempt_order_and_project_scope，通过真实 PostgreSQL、FastAPI ASGITransport 和 Bearer 登录请求验证：状态筛选实际结果、筛选后 total、第二页结果、Attempt 按 attempt_no 升序，以及跨项目任务详情 / Attempt 返回 404、正确项目路径仍可访问。 | 最终代码提交 d28ffa0fbc00978e02193c0546555fed06f0c926；Backend CI #1853 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50308451871)：207 passed、2 skipped；Ruff format / Ruff / Mypy、Alembic 空库迁移、Unit / API、DB-14 非空迁移矩阵、Docker Worker restart recovery E2E（1 passed）均通过。Staging Compose Validation #893 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50308451954)；Shell Script Line Endings #1875 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50308451909)。首次提交 cc689d6 仅因 Ruff 格式检查失败，未执行测试；格式修正后以 d28ffa0 完整通过。 |
 
 ### 当前未完成事项
 
-- Backend CI 需重新触发并确认后端测试实际通过；此前 formatter push non-fast-forward 不是代码测试通过的证据。
-- 现有后端新增测试主要验证 OpenAPI 路由与 status 参数契约，尚不能替代数据库 HTTP 集成测试；仍需确认状态过滤、过滤后 total、Attempt 顺序和跨项目权限隔离的实际 API 行为。
 - 分页多页数据连续性因当前无下一页数据而暂缓，后续补测。
 - 当前真实浏览器验收覆盖任务中心页面、状态筛选、详情切换、Attempt 历史和 TaskEvent 时间线；尚未覆盖 SSE 实时更新、断线恢复、取消、重新发起和项目权限隔离。
-- 因此 G8-07-A 仍为实施中，不得关闭；按既定顺序继续，不回头扩展 G8-05，不插入人工审核功能。
+- **G8-07-A 已完成并关闭**：REST 任务中心、服务端筛选 / 分页、详情、Attempt / 事件历史、真实 PostgreSQL HTTP API 集成测试、CI 与用户本地浏览器验收均已具备证据。浏览器端多页点验因当前数据量不足暂缓，API 分页行为已由集成测试覆盖。下一步按既定顺序进入 G8-07-B SSE 实时事件；不回头扩展 G8-05 / G8-06，不插入人工审核功能。
