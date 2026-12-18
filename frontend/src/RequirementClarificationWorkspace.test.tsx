@@ -548,6 +548,4 @@ describe("requirement clarification workspace", () => {
       ).toBeEnabled();
     },
   );
-
-
 });
