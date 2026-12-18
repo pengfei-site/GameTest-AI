@@ -88,19 +88,6 @@ jobs:
           cache-dependency-glob: backend/pyproject.toml
       - name: Verify local Provider E2E script syntax
         run: python -m py_compile ../scripts/local_provider_e2e.py
-      - name: Resolve and commit dependency lock (branch pushes only)
-        if: github.event_name == 'push'
-        run: |
-          uv lock
-          uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file requirements.txt
-          uv export --locked --all-extras --no-emit-project --format requirements-txt --output-file requirements-dev.txt
-          if [ -n "$(git status --short -- uv.lock requirements.txt requirements-dev.txt)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add uv.lock requirements.txt requirements-dev.txt
-            git commit -m "build: sync pinned Python requirements from uv lock"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
       - name: Verify dependency lock and pip requirement exports
         run: |
           uv lock --check
@@ -115,18 +102,6 @@ jobs:
           diff -u /tmp/requirements-dev.body /tmp/dev-export.body
       - name: Install locked backend dependencies
         run: uv sync --locked --all-extras
-      - name: Format and autofix Python sources (branch pushes only)
-        if: github.event_name == 'push'
-        run: |
-          uv run ruff format app tests
-          uv run ruff check --fix app tests
-          if ! git diff --quiet -- app tests; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add app tests
-            git commit -m "style: format backend Python sources"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
       - name: Ruff format check
         run: uv run ruff format --check app tests
       - name: Ruff
