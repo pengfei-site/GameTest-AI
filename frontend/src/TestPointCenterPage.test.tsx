@@ -86,8 +86,15 @@ function testPoint(id: string, pointKey: string, title: string, category: "posit
   };
 }
 
+const firstPoint = testPoint(
+  pointId1,
+  "TP-0001",
+  "邮箱登录成功",
+  "positive",
+  "P1",
+);
 const points = [
-  testPoint(pointId1, "TP-0001", "邮箱登录成功", "positive", "P1"),
+  firstPoint,
   testPoint(pointId2, "TP-0002", "邮箱登录失败提示", "negative", "P0"),
 ];
 
@@ -119,7 +126,7 @@ const version = {
   id: "version-1",
   test_point_id: pointId1,
   version_no: 1,
-  content: points[0].content,
+  content: firstPoint.content,
   content_sha256: "d".repeat(64),
   change_source: "generated" as const,
   change_summary: null,
