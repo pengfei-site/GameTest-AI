@@ -150,4 +150,4 @@ G8-07 的后端任务查询、事件历史与 SSE 服务端基础能力已经存
 
 | 日期 | 切片 | 变更 / 结果 | Commit / CI / 验收 |
 |---|---|---|---|
-| 2026-12-18 | 启动审查 | 核对主线文档、App 路由、API Client 与后端任务 API；形成差异清单和 A-E 顺序 | 基线 HEAD `cd2f3bd088fc5e59b705538668f2bce3783ed4ff`；代码实施与 CI 待记录 |
+| 2026-12-18 | 启动审查 | 核对主线文档、App 路由、API Client 与后端任务 API；形成差异清单和 A-E 顺序 | 基线 HEAD `cd2f3bd088fc5e59b705538668f2bce3783ed4ff`。\n| 2026-12-18 | G8-07-A 首轮实现 | 新增 `taskApi.ts`、`TaskCenterPage.tsx`、路由测试；接入 `/tasks` 与导航；实现项目选择、任务状态筛选（当前加载页内筛选）、分页、任务详情和事件历史。复用 `apiRequest`，未改后端、OpenAPI 或数据库。 | 代码提交已进入主线；Frontend CI #50291095377 的 lint / typecheck / tests 通过，但 formatter 步骤失败；Frontend CI #50291102559 的测试通过，但 `npm run format` 失败。G8-07-A 尚未验收。\n| 2026-12-18 | G8-07-A 待补缺口 | 现有项目任务 API 不支持服务端 status filter，当前状态筛选只作用于当前分页结果；现有任务详情 DTO 不包含 Attempt 集合，当前页面仅展示 TaskEvent 时间线，尚未实现 Attempt 明细历史。需在后续实现前审查是否需要最小后端只读 API / 契约扩展，并补充相应测试。 | 不得将事件时间线称为 Attempt 历史；需完成格式门禁修复和真实数据验收后再关闭 A。
