@@ -145,6 +145,9 @@ function RequirementQuestionCard({
           {question.current_status === "confirmed" ? "已确认" : "待确认"}
         </span>
       </div>
+      <p className="requirement-question-module">
+        所属模块：{question.module_name}
+      </p>
       {question.source_text ? (
         <div className="requirement-question-source">
           <strong>来源原文</strong>
@@ -244,6 +247,7 @@ function RequirementQuestionCard({
                     <strong>
                       修订 {event.revision_no} · {actionLabel(event.action)}
                     </strong>
+                    <span> · 所属模块：{event.module_name}</span>
                     <span>
                       {" "}
                       · {new Date(event.created_at).toLocaleString()}
