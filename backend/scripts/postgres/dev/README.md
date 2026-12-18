@@ -28,7 +28,7 @@
 | 3 | `03_create_database.sql` | postgres | 创建 `gametest_ai`，Owner 指定为 dev_owner | 是 |
 | 4 | `04_configure_owner_defaults.sql` | gametest_ai | 配置 DB / Schema ACL、Owner 和函数默认权限 | 是 |
 | 5 | Alembic upgrade | gametest_ai | 以 Migrator 登录并显式 SET ROLE Owner，创建 schema objects | 是 |
-| 6 | `05_apply_runtime_acl.sql` | gametest_ai | 应用 33 张业务表逐表 ACL，收紧函数 PUBLIC EXECUTE | 是 |
+| 6 | `05_apply_runtime_acl.sql` | gametest_ai | 应用 34 张业务表逐表 ACL，收紧函数 PUBLIC EXECUTE | 是 |
 | 7 | `06_verify_catalog.sql` | gametest_ai | 检查角色、Owner、表 ACL、函数、Trigger、FK 和 Alembic revision | 否 |
 
 所有 SQL 文件均使用 `psql -X -v ON_ERROR_STOP=1`；任何断言失败都应停止，不得跳过错误继续执行。脚本不设置密码，也不在仓库中保存密码。
