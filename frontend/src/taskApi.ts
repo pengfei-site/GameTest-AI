@@ -94,7 +94,6 @@ export function listProjectTaskEvents(
   );
 }
 
-
 /** 请求取消任务；最终状态以服务端响应为准。 */
 export function cancelProjectTask(projectId: string, taskId: string) {
   return apiRequest<ApiEnvelope<AITask>>(
@@ -112,7 +111,12 @@ export async function listAllProjectTaskEvents(
   let cursor = 0;
   let meta: ApiEnvelope<AITaskEvent[]>["meta"] = { request_id: "" };
   while (true) {
-    const response = await listProjectTaskEvents(projectId, taskId, cursor, 100);
+    const response = await listProjectTaskEvents(
+      projectId,
+      taskId,
+      cursor,
+      100,
+    );
     allEvents.push(...response.data);
     meta = response.meta;
     const nextCursor = response.data.reduce(
@@ -152,7 +156,12 @@ export async function recoverProjectTaskEvents(
   const recovered: AITaskEvent[] = [];
   let cursor = afterSequence;
   while (cursor < beforeSequence - 1) {
-    const response = await listProjectTaskEvents(projectId, taskId, cursor, 100);
+    const response = await listProjectTaskEvents(
+      projectId,
+      taskId,
+      cursor,
+      100,
+    );
     if (response.data.length === 0) break;
     recovered.push(...response.data);
     const nextCursor = response.data.reduce(

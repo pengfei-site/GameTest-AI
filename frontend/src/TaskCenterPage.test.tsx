@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { useAuthStore } from "./authStore";
@@ -36,7 +42,10 @@ vi.mock("./taskApi", async (importOriginal) => ({
 }));
 
 vi.mock("./taskEventStream", () => ({
-  subscribeTaskEventStream: vi.fn(() => ({ close: vi.fn(), done: Promise.resolve() })),
+  subscribeTaskEventStream: vi.fn(() => ({
+    close: vi.fn(),
+    done: Promise.resolve(),
+  })),
 }));
 
 vi.mock("./identity", () => ({
@@ -172,11 +181,14 @@ describe("AI task center route", () => {
     expect(await screen.findByText("任务已取消。")).toBeInTheDocument();
     expect(cancelProjectTask).toHaveBeenCalledWith(project.id, queuedTask.id);
     expect(
-      within(screen.getByRole("region", { name: "任务列表" })).getByText("已取消"),
+      within(screen.getByRole("region", { name: "任务列表" })).getByText(
+        "已取消",
+      ),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByRole("region", { name: "任务详情" })).getByText("已取消"),
+      within(screen.getByRole("region", { name: "任务详情" })).getByText(
+        "已取消",
+      ),
     ).toBeInTheDocument();
   });
-
 });

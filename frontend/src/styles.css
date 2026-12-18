@@ -2424,7 +2424,6 @@ body {
   }
 }
 
-
 /* PR-08 Slice 07-C: task state recovery and cancellation feedback. */
 .task-detail-actions {
   display: flex;

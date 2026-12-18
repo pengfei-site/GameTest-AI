@@ -186,7 +186,9 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
           const appendEvents = (incoming: AITaskEvent[]) => {
             queryClient.setQueryData(
               eventKey,
-              (current: { data?: AITaskEvent[]; meta?: unknown } | undefined) => ({
+              (
+                current: { data?: AITaskEvent[]; meta?: unknown } | undefined,
+              ) => ({
                 ...(current ?? {}),
                 data: mergeTaskEvents(current?.data ?? [], incoming),
               }),
@@ -208,7 +210,9 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
               setEventSyncMessage(
                 "检测到事件序号缺口，持久化历史暂未返回全部缺失事件；正在从原游标重试。",
               );
-              throw new Error("Task event history recovery returned an incomplete sequence.");
+              throw new Error(
+                "Task event history recovery returned an incomplete sequence.",
+              );
             }
             appendEvents([...recovered, event]);
           } else {
@@ -265,7 +269,8 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
       </p>
       {detail.status === "cancel_requested" ? (
         <p className="task-stream-message" role="status">
-          取消请求已提交，正在等待 Worker 安全停止；任务最终状态以服务端确认为准。
+          取消请求已提交，正在等待 Worker
+          安全停止；任务最终状态以服务端确认为准。
         </p>
       ) : null}
       {streamMessage ? (

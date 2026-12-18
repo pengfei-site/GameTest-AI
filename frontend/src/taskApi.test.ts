@@ -49,8 +49,22 @@ describe("AI task API client", () => {
   it("recovers missing events using the persisted sequence cursor", async () => {
     /** 验证发现事件序号缺口时从最后连续序号后分页补读。 */
     const recovered = [
-      { id: "event-11", task_id: "task-1", sequence_no: 11, event_type: "task.started", payload: {}, created_at: "2026-12-18T00:00:00Z" },
-      { id: "event-12", task_id: "task-1", sequence_no: 12, event_type: "task.failed", payload: {}, created_at: "2026-12-18T00:00:01Z" },
+      {
+        id: "event-11",
+        task_id: "task-1",
+        sequence_no: 11,
+        event_type: "task.started",
+        payload: {},
+        created_at: "2026-12-18T00:00:00Z",
+      },
+      {
+        id: "event-12",
+        task_id: "task-1",
+        sequence_no: 12,
+        event_type: "task.failed",
+        payload: {},
+        created_at: "2026-12-18T00:00:01Z",
+      },
     ] satisfies AITaskEvent[];
     vi.mocked(apiRequest).mockResolvedValue({ data: recovered, meta: {} });
     await expect(
@@ -63,11 +77,22 @@ describe("AI task API client", () => {
 
   it("merges events in sequence order without duplicating replayed events", () => {
     /** 验证 REST 补读与 SSE 重放合并后顺序稳定且序号唯一。 */
-    const first = { id: "event-1", task_id: "task-1", sequence_no: 1, event_type: "task.queued", payload: {}, created_at: "2026-12-18T00:00:00Z" } satisfies AITaskEvent;
-    const second = { ...first, id: "event-2", sequence_no: 2, event_type: "task.started" };
+    const first = {
+      id: "event-1",
+      task_id: "task-1",
+      sequence_no: 1,
+      event_type: "task.queued",
+      payload: {},
+      created_at: "2026-12-18T00:00:00Z",
+    } satisfies AITaskEvent;
+    const second = {
+      ...first,
+      id: "event-2",
+      sequence_no: 2,
+      event_type: "task.started",
+    };
     expect(mergeTaskEvents([second], [first, second])).toEqual([first, second]);
   });
-
 
   it("loads the complete event history across REST pages", async () => {
     /** 验证终态任务的事件历史超过单页上限时仍会连续读取后续页。 */
@@ -79,17 +104,25 @@ describe("AI task API client", () => {
       payload: {},
       created_at: "2026-12-18T00:00:00Z",
     })) satisfies AITaskEvent[];
-    const secondPage = [{
-      id: "event-101",
-      task_id: "task-1",
-      sequence_no: 101,
-      event_type: "task.succeeded",
-      payload: {},
-      created_at: "2026-12-18T00:01:00Z",
-    }] satisfies AITaskEvent[];
+    const secondPage = [
+      {
+        id: "event-101",
+        task_id: "task-1",
+        sequence_no: 101,
+        event_type: "task.succeeded",
+        payload: {},
+        created_at: "2026-12-18T00:01:00Z",
+      },
+    ] satisfies AITaskEvent[];
     vi.mocked(apiRequest)
-      .mockResolvedValueOnce({ data: firstPage, meta: { request_id: "page-1" } })
-      .mockResolvedValueOnce({ data: secondPage, meta: { request_id: "page-2" } });
+      .mockResolvedValueOnce({
+        data: firstPage,
+        meta: { request_id: "page-1" },
+      })
+      .mockResolvedValueOnce({
+        data: secondPage,
+        meta: { request_id: "page-2" },
+      });
 
     const result = await listAllProjectTaskEvents("project-1", "task-1");
     expect(result.data).toHaveLength(101);
@@ -103,5 +136,4 @@ describe("AI task API client", () => {
       "/projects/project-1/tasks/task-1/events?after_sequence=100&limit=100",
     );
   });
-
 });
