@@ -133,7 +133,7 @@
 - [x] 只读核对前端需求分析页面缺少澄清与 readiness 联动。
 - [x] 在主线建立本实施记录；后续代码与文档均直接提交到 `refactor/v2.0.0-architecture`。
 - [x] 核对并修正 OpenAPI DTO / API 响应字段。
-- [x] 实现前端 API 封装与组件测试（4 项新增；Frontend 总计 31 项通过）。
+- [x] 实现前端 API 封装与组件测试（4 项新增；Frontend 总计 35 项通过）。
 - [x] 实现需求确认工作区并接入需求分析详情。
 - [x] 接入 readiness 与测试点生成入口。
 - [x] 前端 lint / typecheck / test / format / build / Chromium Mock API 浏览器 smoke。
@@ -148,11 +148,11 @@
 
 - 前端代码：`requirementApi.ts`、`RequirementClarificationWorkspace.tsx`、`RequirementsPage.tsx` 和配套 CSS 已提交主线。
 - 组件测试：新增 4 项，覆盖待确认阻断、确认后生成、409 revision 冲突刷新、重新打开后重新阻断。
-- Frontend CI：[50246026360](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246026360) Success：6 个测试文件 / 31 tests passed；lint、typecheck、format、build、Vite smoke 均通过。
+- Frontend CI：[50246698752](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246698752) Success：6 个测试文件 / 35 tests passed；lint、typecheck、format、build、Vite smoke 均通过。
 - Chromium 浏览器 smoke（同一 Frontend CI）：模拟 409 并发冲突，验证页面刷新最新 revision、二次修订、生成请求携带最新 revision 与 Idempotency-Key、刷新后历史事件恢复。
 - Backend CI：[50244163284](https://github.com/pengfei-site/GameTest-AI/actions/runs/50244163284) Success：200 passed、2 skipped；DB-14 migration matrix、Docker Worker Recovery 和 G7 指定任务崩溃 / 恢复均通过。
 - PostgreSQL 16.16 Role Isolation Drill：[50242928266](https://github.com/pengfei-site/GameTest-AI/actions/runs/50242928266) Success。
-- Staging Compose Validation：[50246027488](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246027488) Success；Shell Script Line Endings：[50246026355](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246026355) Success。
+- Staging Compose Validation：[50246698630](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246698630) Success；Shell Script Line Endings：[50246698502](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246698502) Success。
 
 ### 9.2 验收边界
 
