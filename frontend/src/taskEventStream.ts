@@ -9,7 +9,7 @@ export type SSEMessage = {
 };
 
 export type TaskEventStreamHandlers = {
-  onEvent: (event: AITaskEvent) => void;
+  onEvent: (event: AITaskEvent) => void | Promise<void>;
   onConnected?: () => void;
   onComment?: (comment: string) => void;
   onError?: (error: unknown) => void;
@@ -205,7 +205,7 @@ export function subscribeTaskEventStream(
             payload: (payload.payload ?? {}) as Record<string, unknown>,
             created_at: String(payload.created_at ?? new Date().toISOString()),
           };
-          handlers.onEvent(event);
+          await handlers.onEvent(event);
           cursor = sequence;
           if (serverRetryDelay === null) retryDelay = 1000;
           if (isTerminalEvent(event)) return;

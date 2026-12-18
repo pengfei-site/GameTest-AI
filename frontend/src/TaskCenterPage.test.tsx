@@ -95,9 +95,16 @@ describe("AI task center route", () => {
     };
     const project = {
       id: "project-task-cancel",
+      organization_id: organization.id,
       name: "Task Cancel Project",
       key: "TCP",
-      status: "active",
+      description: null,
+      status: "active" as const,
+      created_by: "user-1",
+      created_at: "2026-12-18T00:00:00Z",
+      updated_at: "2026-12-18T00:00:00Z",
+      deleted_at: null,
+      deleted_previous_status: null,
     };
     const queuedTask = {
       id: "task-cancel",

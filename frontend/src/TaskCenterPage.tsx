@@ -169,7 +169,7 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
           );
           invalidateTaskSnapshot();
         },
-        onEvent: (event) => {
+        onEvent: async (event) => {
           setStreamMessage(null);
           const cached = queryClient.getQueryData<{
             data?: AITaskEvent[];
@@ -191,35 +191,27 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
           };
 
           if (event.sequence_no > currentCursor + 1) {
-            void recoverProjectTaskEvents(
+            const recovered = await recoverProjectTaskEvents(
               projectId,
               task.id,
               currentCursor,
               event.sequence_no,
-            )
-              .then((recovered) => {
-                const recoveredCursor = recovered.reduce(
-                  (maximum, item) => Math.max(maximum, item.sequence_no),
-                  currentCursor,
-                );
-                appendEvents([...recovered, event]);
-                setEventSyncMessage(
-                  recoveredCursor < event.sequence_no - 1
-                    ? "检测到事件序号缺口，部分历史事件尚未补齐；可重试加载事件历史。"
-                    : null,
-                );
-              })
-              .catch(() => {
-                setEventSyncMessage(
-                  "事件历史补读失败，正在重新加载持久化事件记录。",
-                );
-                void queryClient.invalidateQueries({ queryKey: eventKey });
-                appendEvents([event]);
-              });
+            );
+            const recoveredCursor = recovered.reduce(
+              (maximum, item) => Math.max(maximum, item.sequence_no),
+              currentCursor,
+            );
+            if (recoveredCursor < event.sequence_no - 1) {
+              setEventSyncMessage(
+                "检测到事件序号缺口，持久化历史暂未返回全部缺失事件；正在从原游标重试。",
+              );
+              throw new Error("Task event history recovery returned an incomplete sequence.");
+            }
+            appendEvents([...recovered, event]);
           } else {
             appendEvents([event]);
           }
-
+          setEventSyncMessage(null);
           invalidateTaskSnapshot();
         },
       },
