@@ -116,6 +116,48 @@ describe("SSE parser and task event stream", () => {
     expect(messages).toEqual([]);
   });
 
+  it("does not advance the resume cursor when asynchronous event recovery fails", async () => {
+    /** 验证异步事件补读失败后重连仍从最后确认序号恢复，不会跳过缺失事件。 */
+    vi.useFakeTimers();
+    const fetchStream = vi.mocked(apiStreamRequest);
+    fetchStream
+      .mockResolvedValueOnce(eventResponse([eventFrame(1, "task.started")]))
+      .mockResolvedValueOnce(
+        eventResponse([
+          eventFrame(1, "task.started"),
+          eventFrame(2, "task.failed", { to_status: "failed" }),
+        ]),
+      );
+    const accepted: number[] = [];
+    let firstDelivery = true;
+    const onError = vi.fn();
+    const subscription = subscribeTaskEventStream("project-1", "task-1", {
+      onEvent: async (event) => {
+        if (event.sequence_no === 1 && firstDelivery) {
+          firstDelivery = false;
+          throw new Error("REST event recovery failed");
+        }
+        accepted.push(event.sequence_no);
+      },
+      onError,
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(accepted).toEqual([]);
+    expect(onError).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    await subscription.done;
+
+    expect(accepted).toEqual([1, 2]);
+    expect(fetchStream).toHaveBeenCalledTimes(2);
+    expect(String(fetchStream.mock.calls[1]?.[0])).toContain(
+      "after_sequence=0",
+    );
+    expect(
+      new Headers(fetchStream.mock.calls[1]?.[1]?.headers).get("Last-Event-ID"),
+    ).toBeNull();
+  });
+
   it("resumes with Last-Event-ID and drops duplicate events after reconnecting", async () => {
     /** 验证断线重连携带最后确认序号，重复事件被丢弃且终态事件停止连接。 */
     vi.useFakeTimers();

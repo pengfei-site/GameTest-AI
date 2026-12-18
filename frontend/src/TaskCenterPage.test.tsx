@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
 import { setAccessToken } from "./authToken";
 import { listProjects } from "./projectApi";
@@ -200,6 +201,9 @@ describe("AI task center route", () => {
 
     window.history.pushState({}, "", "/tasks");
     render(<App />);
+    expect(
+      screen.queryByRole("button", { name: "重新发起任务" }),
+    ).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "取消任务" }));
 
     expect(await screen.findByText("任务已取消。")).toBeInTheDocument();
@@ -312,7 +316,9 @@ describe("AI task center route", () => {
       data: analysis,
       meta: { request_id: "analysis" },
     });
-    vi.mocked(createRequirementAnalysisTask).mockResolvedValue({
+    vi.mocked(createRequirementAnalysisTask)
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({
       data: {
         analysis: { ...analysis, id: "analysis-new", status: "queued" },
         task: {
@@ -329,13 +335,19 @@ describe("AI task center route", () => {
 
     window.history.pushState({}, "", "/tasks");
     render(<App />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "重新发起任务" }),
-    );
+    const relaunchButton = await screen.findByRole("button", {
+      name: "重新发起任务",
+    });
+    fireEvent.click(relaunchButton);
+    expect(await screen.findByRole("alert")).toHaveTextContent("网络连接中断");
 
+    fireEvent.click(relaunchButton);
     expect(
       await screen.findByText(/已创建新任务 task-new-requirement/),
     ).toBeInTheDocument();
+    const relaunchCalls = vi.mocked(createRequirementAnalysisTask).mock.calls;
+    expect(relaunchCalls).toHaveLength(2);
+    expect(relaunchCalls[0]?.[4]).toBe(relaunchCalls[1]?.[4]);
     expect(createRequirementAnalysisTask).toHaveBeenCalledWith(
       project.id,
       "document-1",
@@ -499,5 +511,90 @@ describe("AI task center route", () => {
       },
       expect.any(String),
     );
+  });
+
+
+  it.each([
+    [401, "登录状态已失效，请重新登录。"],
+    [403, "当前账号无权访问该项目或任务，或资源已不存在。"],
+  ])("blocks relaunch and explains task detail HTTP %s errors", async (status, message) => {
+    /** 验证认证过期和权限拒绝时不允许基于列表缓存执行重新发起。 */
+    const organization = {
+      id: "org-task-auth-boundary",
+      name: "Task Auth Boundary",
+      slug: "task-auth-boundary",
+      status: "active" as const,
+      created_at: "2026-12-18T00:00:00Z",
+    };
+    const project = {
+      id: "project-task-auth-boundary",
+      organization_id: organization.id,
+      name: "Task Auth Project",
+      key: "TAP",
+      description: null,
+      status: "active" as const,
+      created_by: "user-1",
+      created_at: "2026-12-18T00:00:00Z",
+      updated_at: "2026-12-18T00:00:00Z",
+      deleted_at: null,
+      deleted_previous_status: null,
+    };
+    const task: AITask = {
+      id: "task-auth-boundary",
+      organization_id: organization.id,
+      project_id: project.id,
+      task_type: "requirement_analysis",
+      status: "failed",
+      business_type: "requirement_analysis",
+      business_id: "analysis-auth-boundary",
+      model_config_id: "model-1",
+      prompt_version_id: "prompt-1",
+      progress: { current: 0, total: 0 },
+      relaunch: { type: "requirement_analysis" },
+      result_resource: {
+        type: "requirement_analysis",
+        id: "analysis-auth-boundary",
+        href: "/requirements?projectId=project-task-auth-boundary&documentId=document-1&versionId=version-1&analysisId=analysis-auth-boundary",
+      },
+      error: null,
+      error_code: null,
+      error_message: null,
+      created_by: "user-1",
+      created_at: "2026-12-18T00:00:00Z",
+      started_at: "2026-12-18T00:00:01Z",
+      finished_at: "2026-12-18T00:00:02Z",
+    };
+    vi.mocked(listMyOrganizations).mockResolvedValue({
+      data: [organization],
+      meta: { request_id: "org" },
+    });
+    vi.mocked(listProjects).mockResolvedValue({
+      data: [project],
+      meta: { request_id: "project" },
+    });
+    vi.mocked(listProjectTasks).mockResolvedValue({
+      data: [task],
+      meta: { request_id: "tasks", total: 1 },
+    });
+    vi.mocked(getProjectTask).mockRejectedValue(
+      new ApiError("Request rejected", status),
+    );
+    vi.mocked(listProjectTaskAttempts).mockResolvedValue({
+      data: [],
+      meta: { request_id: "attempts" },
+    });
+    vi.mocked(listProjectTaskEvents).mockResolvedValue({
+      data: [],
+      meta: { request_id: "events" },
+    });
+
+    window.history.pushState({}, "", "/tasks");
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(
+      screen.queryByRole("button", { name: "重新发起任务" }),
+    ).not.toBeInTheDocument();
+    expect(createRequirementAnalysisTask).not.toHaveBeenCalled();
   });
 });
