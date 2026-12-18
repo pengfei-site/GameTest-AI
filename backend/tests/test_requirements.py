@@ -198,7 +198,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 )
             )
             assert other_module is not None
-            assert question_row.module_id == other_module.id
+            other_module_id = other_module.id
+            assert question_row.module_id == other_module_id
             with pytest.raises(DBAPIError):
                 await session.execute(
                     text(
@@ -208,7 +209,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 )
             await session.rollback()
             await session.refresh(event)
-            assert event.module_id == other_module.id
+            assert event.module_id == other_module_id
 
             async def concurrent_revision() -> QuestionResolutionEvent:
                 async with factory() as concurrent_session:
