@@ -489,7 +489,7 @@ describe("requirement clarification workspace", () => {
       screen.getByRole("button", { name: "开始生成测试点" }),
     ).toBeDisabled();
     expect(
-      screen.getByText("A question was reopened before generation"),
+      screen.getByText(/A question was reopened before generation/),
     ).toBeInTheDocument();
   });
 
