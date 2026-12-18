@@ -194,8 +194,12 @@ def upgrade() -> None:
                              THEN a.analysis_result -> 'questions'
                              ELSE '[]'::jsonb
                          END
-                     ) AS question_item(value)
+                     ) WITH ORDINALITY AS question_item(value, ordinal)
                      WHERE question_item.value ->> 'question_key' = q.question_key
+                        OR (
+                            question_item.value ->> 'question_key' IS NULL
+                            AND question_item.ordinal = q.question_no
+                        )
                  ),
                  CASE
                      WHEN CASE
