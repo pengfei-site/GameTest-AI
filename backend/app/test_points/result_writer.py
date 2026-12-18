@@ -206,7 +206,9 @@ class TestPointTaskResultWriter:
                 )
             source_text, module_id, module_name = source
             if source_rule != source_text:
-                raise RuntimeError(\n                    "TestPoint source_rule does not match its frozen source requirement"\n                )
+                raise RuntimeError(
+                    "TestPoint source_rule does not match its frozen source requirement"
+                )
             content = dict(raw_point)
             content["point_id"] = normalized_point_id
             content["module"] = module_name
