@@ -96,7 +96,7 @@ export function TestCaseCenterPage() {
     queryFn: () => listProjects(organizationId!, 1, 100),
     enabled: Boolean(organizationId),
   });
-  const projects = projectsQuery.data?.data ?? [];
+  const projects = useMemo(() => projectsQuery.data?.data ?? [], [projectsQuery.data]);
   const projectId = projects.find((item) => item.id === projectChoice)?.id ?? projects[0]?.id ?? "";
 
   useEffect(() => {
@@ -108,7 +108,7 @@ export function TestCaseCenterPage() {
     queryFn: () => listTestPointBatches(projectId),
     enabled: Boolean(projectId),
   });
-  const sourceBatches = sourceBatchesQuery.data?.data ?? [];
+  const sourceBatches = useMemo(() => sourceBatchesQuery.data?.data ?? [], [sourceBatchesQuery.data]);
   const sourceBatch = sourceBatches.find((item) => item.id === sourceBatchChoice) ?? sourceBatches[0];
   useEffect(() => {
     if (sourceBatchChoice && !sourceBatches.some((item) => item.id === sourceBatchChoice)) setSourceBatchChoice("");
@@ -119,7 +119,7 @@ export function TestCaseCenterPage() {
     queryFn: () => listTestCaseBatches(projectId, batchPage, PAGE_SIZE),
     enabled: Boolean(projectId),
   });
-  const batches = batchesQuery.data?.data ?? [];
+  const batches = useMemo(() => batchesQuery.data?.data ?? [], [batchesQuery.data]);
   const selectedBatch = batches.find((item) => item.id === batchChoice) ?? batches[0];
   const batchId = selectedBatch?.id ?? "";
 
@@ -130,6 +130,7 @@ export function TestCaseCenterPage() {
   useEffect(() => {
     setItemPage(1);
     setCasePage(1);
+    setVersionPage(1);
     setCaseChoice("");
   }, [batchId]);
 
@@ -157,7 +158,7 @@ export function TestCaseCenterPage() {
     queryFn: () => listGeneratedTestCases(projectId, batchId, casePage, PAGE_SIZE),
     enabled: Boolean(projectId && batchId),
   });
-  const cases = casesQuery.data?.data ?? [];
+  const cases = useMemo(() => casesQuery.data?.data ?? [], [casesQuery.data]);
   const selectedCase = cases.find((item) => item.id === caseChoice) ?? cases[0];
 
   useEffect(() => {
@@ -216,9 +217,9 @@ export function TestCaseCenterPage() {
       );
     },
     onSuccess: async (response) => {
-      setBatchChoice(response.data.resource_id);
       setBatchPage(1);
       await queryClient.invalidateQueries({ queryKey: ["test-case-batches", organizationId, projectId] });
+      setBatchChoice(response.data.resource_id);
     },
   });
 
@@ -305,7 +306,7 @@ export function TestCaseCenterPage() {
               <span className={eligibleSource ? "tc-status ready" : "tc-status"}>{sourceBatch ? statusText(sourceBatch.status) : "暂无来源批次"}</span>
             </div>
             <div className="tc-toolbar">
-              <label>项目<select value={projectId} onChange={(event) => { setProjectChoice(event.target.value); setBatchChoice(""); setSourceBatchChoice(""); }} aria-label="测试用例项目">
+              <label>项目<select value={projectId} onChange={(event) => { setProjectChoice(event.target.value); setBatchChoice(""); setSourceBatchChoice(""); setBatchPage(1); }} aria-label="测试用例项目">
                 {projects.map((item) => <option key={item.id} value={item.id}>{item.name}（{item.key}）</option>)}
               </select></label>
               <label>来源测试点批次<select value={sourceBatch?.id ?? ""} onChange={(event) => setSourceBatchChoice(event.target.value)} aria-label="来源测试点批次">
