@@ -499,4 +499,55 @@ describe("requirement clarification workspace", () => {
     ).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  it.each([
+    {
+      status: 401,
+      code: "UNAUTHENTICATED",
+      message: "Authentication required",
+      expected: "登录状态已失效，请重新登录。",
+    },
+    {
+      status: 404,
+      code: "NOT_FOUND",
+      message: "Requirement question not found",
+      expected: "需求分析或问题记录不存在，请刷新页面。",
+    },
+    {
+      status: 422,
+      code: "VALIDATION_ERROR",
+      message: "Resolution text is too vague",
+      expected: "Resolution text is too vague",
+    },
+  ])(
+    "shows a clear ${status} response when saving a clarification",
+    async ({ status, code, message, expected }) => {
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url.endsWith("/questions")) return response([pendingQuestion]);
+        if (url.endsWith("/generation-readiness")) {
+          return response(readiness(true, 2));
+        }
+        if (url.endsWith("/resolution-events") && init?.method === "POST") {
+          return errorResponse(status, code, message);
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      });
+
+      renderWorkspace();
+      await screen.findByRole("heading", {
+        name: /退款申请需要明确哪些可退款条件/,
+      });
+      fireEvent.change(screen.getByLabelText("确认说明"), {
+        target: { value: "仅未发货订单可以申请退款。" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "提交确认记录" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+      expect(
+        screen.getByRole("button", { name: "开始生成测试点" }),
+      ).toBeEnabled();
+    },
+  );
+
+
 });
