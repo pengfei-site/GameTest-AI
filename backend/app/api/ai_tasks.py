@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_platform.models import AITask, AITaskAttempt, AITaskEvent
 from app.ai_platform.task_service import AITaskService
+from app.requirements.models import RequirementAnalysis
+from app.test_points.models import TestPointGenerationBatch
 from app.api.identity import (
     AuthenticatedPrincipal,
     get_current_principal,
@@ -25,7 +27,45 @@ def _meta(request: Request) -> dict[str, object]:
     return {"request_id": getattr(request.state, "request_id", None)}
 
 
-def _task(item: AITask) -> dict[str, object]:
+async def _task(item: AITask, session: AsyncSession) -> dict[str, object]:
+    result_resource: dict[str, str] | None = None
+    if item.project_id is not None and item.business_id is not None:
+        if item.business_type == "requirement_analysis":
+            analysis = await session.scalar(
+                select(RequirementAnalysis).where(
+                    RequirementAnalysis.id == item.business_id,
+                    RequirementAnalysis.ai_task_id == item.id,
+                    RequirementAnalysis.organization_id == item.organization_id,
+                    RequirementAnalysis.project_id == item.project_id,
+                )
+            )
+            if analysis is not None:
+                result_resource = {
+                    "type": "requirement_analysis",
+                    "id": str(analysis.id),
+                    "href": (
+                        f"/requirements?projectId={item.project_id}"
+                        f"&documentId={analysis.requirement_document_id}"
+                        f"&versionId={analysis.document_version_id}"
+                        f"&analysisId={analysis.id}"
+                    ),
+                }
+        elif item.business_type == "test_point_generation":
+            batch = await session.scalar(
+                select(TestPointGenerationBatch).where(
+                    TestPointGenerationBatch.id == item.business_id,
+                    TestPointGenerationBatch.ai_task_id == item.id,
+                    TestPointGenerationBatch.organization_id == item.organization_id,
+                    TestPointGenerationBatch.project_id == item.project_id,
+                )
+            )
+            if batch is not None:
+                result_resource = {
+                    "type": "test_point_generation_batch",
+                    "id": str(batch.id),
+                    "href": f"/test-points?projectId={item.project_id}&batchId={batch.id}",
+                }
+
     return {
         "id": item.id,
         "organization_id": item.organization_id,
@@ -37,7 +77,7 @@ def _task(item: AITask) -> dict[str, object]:
         "model_config_id": item.model_config_id,
         "prompt_version_id": item.prompt_version_id,
         "progress": {"current": item.progress_current, "total": item.progress_total},
-        "result_resource": None,
+        "result_resource": result_resource,
         "error": (
             {"code": item.error_code, "message": item.error_message}
             if item.error_code or item.error_message
@@ -50,7 +90,6 @@ def _task(item: AITask) -> dict[str, object]:
         "started_at": item.started_at,
         "finished_at": item.finished_at,
     }
-
 
 def _event(item: AITaskEvent) -> dict[str, object]:
     return {
@@ -87,7 +126,8 @@ async def list_tasks(
     )
     meta = _meta(request)
     meta.update({"page": page, "page_size": page_size, "total": total})
-    return {"data": [_task(item) for item in result.scalars()], "meta": meta}
+    items = [await _task(item, session) for item in result.scalars()]
+    return {"data": items, "meta": meta}
 
 
 async def _authorized_task(
@@ -112,7 +152,7 @@ async def get_task(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
     task = await _authorized_task(task_id, principal, session, "ai_task.read")
-    return {"data": _task(task), "meta": _meta(request)}
+    return {"data": await _task(task, session), "meta": _meta(request)}
 
 
 @router.get("/ai-tasks/{task_id}/events")
