@@ -62,4 +62,42 @@ describe("SSE parser", () => {
     expect(onComment).toHaveBeenCalledWith("heartbeat");
     expect(messages).toEqual([]);
   });
+
+  it("resumes with Last-Event-ID and drops duplicate events after reconnecting", async () => {
+    /** 验证断线重连携带最后确认序号，重复事件被丢弃且终态事件停止连接。 */
+    vi.useFakeTimers();
+    const fetchStream = vi.mocked(apiStreamRequest);
+    fetchStream
+      .mockResolvedValueOnce(
+        eventResponse([
+          eventFrame(5, "task.started"),
+          eventFrame(6, "task.attempt_started"),
+        ]),
+      )
+      .mockResolvedValueOnce(
+        eventResponse([
+          eventFrame(6, "task.attempt_started"),
+          eventFrame(7, "task.failed", { to_status: "failed" }),
+        ]),
+      );
+    const received: number[] = [];
+    const subscription = subscribeTaskEventStream(
+      "project-1",
+      "task-1",
+      { onEvent: (event) => received.push(event.sequence_no) },
+      { afterSequence: 4 },
+    );
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(received).toEqual([5, 6]);
+    await vi.advanceTimersByTimeAsync(1000);
+    await subscription.done;
+
+    expect(received).toEqual([5, 6, 7]);
+    expect(fetchStream).toHaveBeenCalledTimes(2);
+    const secondRequest = fetchStream.mock.calls[1]?.[1];
+    expect(new Headers(secondRequest?.headers).get("Last-Event-ID")).toBe("6");
+    expect(String(fetchStream.mock.calls[0]?.[0])).toContain("after_sequence=4");
+  });
+
 });
