@@ -125,6 +125,7 @@ export function RequirementsPage() {
   });
 
   useEffect(() => {
+    if (!projectsQuery.isSuccess) return;
     const projects = projectsQuery.data?.data ?? [];
     if (!projectId || !projects.some((item) => item.id === projectId)) {
       setProjectId(projects[0]?.id ?? "");
@@ -151,6 +152,7 @@ export function RequirementsPage() {
   });
 
   useEffect(() => {
+    if (!documentsQuery.isSuccess) return;
     const documents = documentsQuery.data?.data ?? [];
     if (!documentId || !documents.some((item) => item.id === documentId)) {
       setDocumentId(documents[0]?.id ?? "");

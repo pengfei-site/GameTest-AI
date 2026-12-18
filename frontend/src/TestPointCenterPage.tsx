@@ -80,6 +80,7 @@ export function TestPointCenterPage() {
     "";
 
   useEffect(() => {
+    if (!projectsQuery.isSuccess) return;
     if (
       projectChoice &&
       !projects.some((project) => project.id === projectChoice)
@@ -103,6 +104,7 @@ export function TestPointCenterPage() {
     "";
 
   useEffect(() => {
+    if (!batchesQuery.isSuccess) return;
     if (batchChoice && !batches.some((batch) => batch.id === batchChoice)) {
       setBatchChoice("");
     }
