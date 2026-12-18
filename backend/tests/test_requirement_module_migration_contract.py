@@ -44,6 +44,9 @@ def test_requirement_module_migration_backfills_without_rewriting_analysis_snaps
     assert "DROP TRIGGER trg_question_resolution_events_immutable" in migration
     assert "'OTHER', '其他模块', true" in migration
     assert "'LEGACY_MAIN'" in migration
+    assert "jsonb_array_elements(" in migration
+    assert "analysis_result -> 'modules'" in migration
+    assert "question_item.value ->> 'module_key'" in migration
     assert "UPDATE requirement_questions q" in migration
     assert "UPDATE question_resolution_events e" in migration
     assert "analysis_sha256" not in migration
