@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiRequest, restoreSession } from "./api";
+import { ApiError, apiRequest, apiStreamRequest, restoreSession } from "./api";
 import { getAccessToken, setAccessToken } from "./authToken";
 import { useAuthStore } from "./authStore";
 
@@ -186,4 +186,51 @@ describe("API client", () => {
     expect(await restoreSession()).toBe(false);
     expect(getAccessToken()).toBeNull();
   });
+
+  it("sends bearer authentication on SSE requests without exposing tokens in the URL", async () => {
+    /** 验证 SSE 请求携带内存中的 Bearer Token，且不会把 Token 写入 URL。 */
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(": keep-alive\n\n", {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setAccessToken("sse-access-token");
+    await apiStreamRequest("/projects/project-1/tasks/task-1/events/stream");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(init.headers).get("Authorization")).toBe(
+      "Bearer sse-access-token",
+    );
+    expect(url).not.toContain("sse-access-token");
+    expect(init.credentials).toBe("include");
+  });
+
+  it("refreshes an expired bearer token before retrying an SSE request", async () => {
+    /** 验证 SSE 收到 401 后复用 HttpOnly Refresh Cookie 更新 Token 并重试。 */
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("expired", { status: 401 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: { access_token: "refreshed-sse-token" } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(": keep-alive\n\n", {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    setAccessToken("expired-sse-token");
+    const response = await apiStreamRequest("/projects/project-1/tasks/task-1/events/stream");
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(
+      new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get("Authorization"),
+    ).toBe("Bearer refreshed-sse-token");
+  });
+
 });

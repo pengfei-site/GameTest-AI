@@ -66,7 +66,7 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
     queryFn: () => listProjectTaskEvents(projectId, task.id, 0, 100),
   });
   const detail = detailQuery.data?.data ?? task;
-  const events = eventsQuery.data?.data ?? [];
+  const events = useMemo(() => eventsQuery.data?.data ?? [], [eventsQuery.data]);
   const attempts = attemptsQuery.data?.data ?? [];
   const queryClient = useQueryClient();
 
