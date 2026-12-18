@@ -98,9 +98,7 @@ def test_requirement_analysis_normalizes_module_keys_and_other_name() -> None:
         lambda payload: payload["analysis_result"]["business_rules"].append(
             dict(payload["analysis_result"]["business_rules"][0])
         ),
-        lambda payload: payload["analysis_result"]["modules"][0].update(
-            module_name="其他模块"
-        ),
+        lambda payload: payload["analysis_result"]["modules"][0].update(module_name="其他模块"),
         lambda payload: payload["analysis_result"]["modules"][0].update(module_key="bad key"),
         lambda payload: payload["questions"][0].pop("module_key"),
         lambda payload: payload["analysis_result"].update(
