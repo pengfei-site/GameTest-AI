@@ -117,8 +117,8 @@ export type RequirementAnalysisModule = {
 
 export type RequirementBusinessRule = {
   rule_id: string;
-  module_id: string;
-  module_key: string;
+  module_id?: string;
+  module_key?: string;
   rule_text: string;
   source_text: string;
   status: "confirmed" | "needs_confirmation";
@@ -139,6 +139,7 @@ export type RequirementAnalysis = {
   status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
   analysis_schema_version: string;
   analysis_result: RequirementAnalysisResult | null;
+  modules?: RequirementAnalysisModule[];
   analysis_sha256: string | null;
   source_content_sha256: string;
   clarification_revision: number;
