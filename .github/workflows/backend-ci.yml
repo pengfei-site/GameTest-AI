@@ -7,11 +7,13 @@ on:
     paths:
       - "backend/**"
       - "scripts/local_provider_e2e.py"
+      - "scripts/configure-ai-prompts.ps1"
       - ".github/workflows/backend-ci.yml"
   pull_request:
     branches: [refactor/v2.0.0-architecture]
     paths:
       - "backend/**"
+      - "scripts/configure-ai-prompts.ps1"
       - ".github/workflows/backend-ci.yml"
 
 permissions:
