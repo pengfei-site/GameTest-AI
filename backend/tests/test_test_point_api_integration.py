@@ -3408,7 +3408,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     await asyncio.sleep(0.2)
                 assert lease_expired, "Killed G7 Worker Attempt lease did not expire naturally"
 
-                run_worker_container(recovered_container, poll_interval="0.1", task_id=crash_task_id)
+                run_worker_container(
+                    recovered_container, poll_interval="0.1", task_id=crash_task_id
+                )
                 recovered = False
                 recovery_deadline = asyncio.get_running_loop().time() + 100
                 while asyncio.get_running_loop().time() < recovery_deadline:
