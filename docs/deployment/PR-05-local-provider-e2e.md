@@ -124,4 +124,4 @@ python scripts/local_provider_e2e.py
 python scripts/local_provider_e2e.py
 ```
 
-脚本结束时会输出 `document_id`、`analysis_id`、`question_id` 等测试资源 ID。只使用 `.env.local-e2e` 中的隔离测试账号和数据；不要对生产需求写入这类测试决策。该脚本验证真实 API / PostgreSQL 持久化，不替代 React Chromium 浏览器 Mock API smoke，也不替代真实后端连接下的 UI 浏览器验收。
+脚本结束时会输出 `document_id`、`analysis_id`、`question_id` 等测试资源 ID。脚本 helper 已纳入 Backend CI：3 项单测验证事件 / revision / 409 / readiness 流程与 PostgreSQL 查询检查，且 `py_compile` 语法检查通过；这不代表真实 DeepSeek Provider 脚本已在用户本地执行。只使用 `.env.local-e2e` 中的隔离测试账号和数据；不要对生产需求写入这类测试决策。该脚本验证真实 API / PostgreSQL 持久化，不替代 React Chromium 浏览器 Mock API smoke，也不替代真实后端连接下的 UI 浏览器验收。

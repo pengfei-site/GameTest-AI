@@ -151,9 +151,9 @@
 - 组件测试：RequirementClarificationWorkspace 共 11 项；覆盖待确认阻断、确认后生成、确认事件 409、重新打开、无问题生成、403 权限拒绝、生成 409、分析状态，以及确认提交 401 / 404 / 422。
 - Frontend CI：[50248361533](https://github.com/pengfei-site/GameTest-AI/actions/runs/50248361533) Success：6 个测试文件 / 38 tests passed；lint、typecheck、format、build、Vite smoke 均通过。
 - Chromium 浏览器 smoke（同一 Frontend CI）：模拟 409 并发冲突，验证页面刷新最新 revision、二次修订、生成请求携带最新 revision 与 Idempotency-Key、刷新后历史事件恢复。
-- Backend CI：[50248948618](https://github.com/pengfei-site/GameTest-AI/actions/runs/50248948618) Success：200 passed、2 skipped；DB-14 migration matrix、Docker Worker Recovery、G7 指定任务崩溃 / 恢复和本地 E2E 脚本语法检查均通过。
-- PostgreSQL 16.16 Role Isolation Drill：[50248856316](https://github.com/pengfei-site/GameTest-AI/actions/runs/50248856316) Success。
-- Staging Compose Validation：[50248361638](https://github.com/pengfei-site/GameTest-AI/actions/runs/50248361638) Success；Shell Script Line Endings：[50249365213](https://github.com/pengfei-site/GameTest-AI/actions/runs/50249365213) Success。
+- Backend CI：[50249739325](https://github.com/pengfei-site/GameTest-AI/actions/runs/50249739325) Success：203 passed、2 skipped；DB-14 migration matrix、Docker Worker Recovery、G7 指定任务崩溃 / 恢复、本地 E2E 脚本语法检查和 3 项脚本 helper 单测均通过。
+- PostgreSQL 16.16 Role Isolation Drill：[50249739338](https://github.com/pengfei-site/GameTest-AI/actions/runs/50249739338) Success。
+- Staging Compose Validation：[50249620382](https://github.com/pengfei-site/GameTest-AI/actions/runs/50249620382) Success；Shell Script Line Endings：[50249876236](https://github.com/pengfei-site/GameTest-AI/actions/runs/50249876236) Success。
 
 ### 9.2 验收边界
 
