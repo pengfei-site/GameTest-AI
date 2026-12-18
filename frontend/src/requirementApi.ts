@@ -108,6 +108,28 @@ export type PromptVersion = {
   version_no: number;
 };
 
+export type RequirementAnalysisModule = {
+  module_id: string;
+  module_key: string;
+  module_name: string;
+  is_other: boolean;
+};
+
+export type RequirementBusinessRule = {
+  rule_id: string;
+  module_id: string;
+  module_key: string;
+  rule_text: string;
+  source_text: string;
+  status: "confirmed" | "needs_confirmation";
+};
+
+export type RequirementAnalysisResult = Record<string, unknown> & {
+  summary?: string;
+  modules?: RequirementAnalysisModule[];
+  business_rules?: RequirementBusinessRule[];
+};
+
 export type RequirementAnalysis = {
   id: string;
   requirement_document_id?: string;
@@ -116,7 +138,7 @@ export type RequirementAnalysis = {
   is_current: boolean;
   status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
   analysis_schema_version: string;
-  analysis_result: Record<string, unknown> | null;
+  analysis_result: RequirementAnalysisResult | null;
   analysis_sha256: string | null;
   source_content_sha256: string;
   clarification_revision: number;
@@ -202,6 +224,8 @@ export type RequirementResolutionEvent = {
   id: string;
   question_id: string;
   analysis_id: string;
+  module_id: string;
+  module_name: string;
   action: RequirementResolutionAction;
   resolution_text: string | null;
   comment: string | null;
@@ -213,6 +237,8 @@ export type RequirementResolutionEvent = {
 export type RequirementQuestion = {
   id: string;
   analysis_id: string;
+  module_id: string;
+  module_name: string;
   question_no: number;
   question_key: string | null;
   question_text: string;
