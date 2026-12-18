@@ -995,6 +995,11 @@ export function RequirementsPage() {
                         {selectedAnalysis.status === "succeeded" &&
                         selectedAnalysis.analysis_result ? (
                           <>
+                            {typeof selectedAnalysis.analysis_result.summary === "string" ? (
+                              <p className="requirement-analysis-summary">
+                                {selectedAnalysis.analysis_result.summary}
+                              </p>
+                            ) : null}
                             <section
                               className="requirement-analysis-module-summary"
                               aria-label="分析模块与业务规则"
