@@ -292,7 +292,11 @@ class RequirementQuestion(Base):
             name="uq_requirement_questions_scope",
         ),
         UniqueConstraint(
-            "id", "module_id", "analysis_id", "organization_id", "project_id",
+            "id",
+            "module_id",
+            "analysis_id",
+            "organization_id",
+            "project_id",
             name="uq_requirement_questions_module_scope",
         ),
         ForeignKeyConstraint(
