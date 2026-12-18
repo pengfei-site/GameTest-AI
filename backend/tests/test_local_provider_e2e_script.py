@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 
-
 SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "local_provider_e2e.py"
 SPEC = importlib.util.spec_from_file_location("local_provider_e2e", SCRIPT_PATH)
 assert SPEC is not None and SPEC.loader is not None
@@ -35,9 +34,7 @@ class FakeAPI:
     ) -> dict[str, Any]:
         self.calls.append((method, path, payload, expected))
         if path.endswith("/generation-readiness"):
-            if method == "GET" and len(
-                [call for call in self.calls if call[1] == path]
-            ) == 1:
+            if method == "GET" and len([call for call in self.calls if call[1] == path]) == 1:
                 return {
                     "data": {
                         "can_generate_test_points": False,
@@ -60,7 +57,8 @@ class FakeAPI:
             event_posts = [
                 call
                 for call in self.calls
-                if call[0] == "POST" and call[1].endswith("/resolution-events")
+                if call[0] == "POST"
+                and call[1].endswith("/resolution-events")
                 and call[3] == (201,)
             ]
             return {"data": [self.event] if event_posts else []}
@@ -86,10 +84,7 @@ def test_local_provider_script_verifies_real_clarification_api_flow() -> None:
     )
 
     assert question_id == api.question_id
-    stale_posts = [
-        call for call in api.calls
-        if call[0] == "POST" and call[3] == (409,)
-    ]
+    stale_posts = [call for call in api.calls if call[0] == "POST" and call[3] == (409,)]
     assert len(stale_posts) == 1
     assert stale_posts[0][2]["expected_clarification_revision"] == 0
     assert stale_posts[0][2]["action"] == "revised"
