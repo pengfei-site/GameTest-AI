@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { apiRequest } from "./api";
-import {
-  listProjectTaskAttempts,
-  listProjectTasks,
-} from "./taskApi";
+import { listProjectTaskAttempts, listProjectTasks } from "./taskApi";
 
 vi.mock("./api", () => ({
   apiRequest: vi.fn(),

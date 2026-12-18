@@ -13,15 +13,13 @@ vi.mock("./api", async (importOriginal) => ({
 }));
 
 vi.mock("./identity", () => ({
-  getCurrentUser: vi
-    .fn()
-    .mockResolvedValue({
-      data: {
-        id: "user-1",
-        email: "tester@example.com",
-        display_name: "Tester",
-      },
-    }),
+  getCurrentUser: vi.fn().mockResolvedValue({
+    data: {
+      id: "user-1",
+      email: "tester@example.com",
+      display_name: "Tester",
+    },
+  }),
   listMyOrganizations: vi.fn().mockResolvedValue({ data: [] }),
   logout: vi.fn(),
 }));

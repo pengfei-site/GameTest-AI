@@ -122,7 +122,12 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
       {attemptsQuery.isError ? (
         <div className="error-state" role="alert">
           <p>{errorText(attemptsQuery.error)}</p>
-          <button className="secondary-button" onClick={() => void attemptsQuery.refetch()}>重试</button>
+          <button
+            className="secondary-button"
+            onClick={() => void attemptsQuery.refetch()}
+          >
+            重试
+          </button>
         </div>
       ) : null}
       {attemptsQuery.isSuccess && attempts.length === 0 ? (
@@ -133,11 +138,18 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
           {attempts.map((attempt) => (
             <li key={attempt.id}>
               <div>
-                <strong>第 {attempt.attempt_no} 次 · {attempt.status}</strong>
-                <small>{dateText(attempt.started_at)} – {dateText(attempt.finished_at)}</small>
+                <strong>
+                  第 {attempt.attempt_no} 次 · {attempt.status}
+                </strong>
+                <small>
+                  {dateText(attempt.started_at)} –{" "}
+                  {dateText(attempt.finished_at)}
+                </small>
               </div>
               {attempt.error_message ? (
-                <p className="task-error">{attempt.error_code || "执行失败"}：{attempt.error_message}</p>
+                <p className="task-error">
+                  {attempt.error_code || "执行失败"}：{attempt.error_message}
+                </p>
               ) : null}
             </li>
           ))}
@@ -224,12 +236,13 @@ export function TaskCenterPage() {
 
   const tasksQuery = useQuery({
     queryKey: ["ai-tasks", organizationId, projectId, page, statusChoice],
-    queryFn: () => listProjectTasks(
-      projectId,
-      page,
-      PAGE_SIZE,
-      statusChoice === "all" ? undefined : statusChoice,
-    ),
+    queryFn: () =>
+      listProjectTasks(
+        projectId,
+        page,
+        PAGE_SIZE,
+        statusChoice === "all" ? undefined : statusChoice,
+      ),
     enabled: Boolean(organizationId && projectId),
   });
   const allTasks = tasksQuery.data?.data ?? [];
