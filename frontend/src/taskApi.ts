@@ -31,7 +31,10 @@ export type AITask = {
   progress: { current: number; total: number };
   relaunch?: AITaskRelaunch | null;
   result_resource: {
-    type: "requirement_analysis" | "test_point_generation_batch" | "test_case_generation_batch";
+    type:
+      | "requirement_analysis"
+      | "test_point_generation_batch"
+      | "test_case_generation_batch";
     id: string;
     href: string;
   } | null;

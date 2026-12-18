@@ -224,8 +224,6 @@ describe("TestCaseCenterPage", () => {
     expect(await screen.findByText(/生成 1 条/)).toBeInTheDocument();
   });
 
-
-
   it("opens a test-case generation batch from the task-center deep link", async () => {
     const deepLinkedBatch = {
       ...batch,
