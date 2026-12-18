@@ -10,7 +10,7 @@
 | Controlled DBA | gametest_staging_admin | LOGIN / SUPERUSER；仅受控运维使用 |
 | Owner | gametest_staging_owner | NOLOGIN；拥有数据库、public schema、Migration 对象 |
 | Migrator | gametest_staging_migrator | LOGIN、NOINHERIT；仅能 SET ROLE 到 Owner |
-| Runtime | gametest_staging_runtime | LOGIN、NOINHERIT；按 33 张业务表精确授权 |
+| Runtime | gametest_staging_runtime | LOGIN、NOINHERIT；按 34 张业务表精确授权 |
 
 Runtime 不得拥有 Owner / Migrator 成员关系、数据库 CREATE/TEMP、schema CREATE、Alembic version 访问、Sequence 直接 ACL 或函数 EXECUTE。Controlled DBA 不得用于 API / Worker / Migration。
 
