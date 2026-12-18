@@ -855,9 +855,7 @@ async def test_project_task_api_filters_attempt_order_and_project_scope() -> Non
             await session.flush()
 
             catalog = await session.scalar(
-                select(AIProviderCatalog).where(
-                    AIProviderCatalog.code == "openai_compatible"
-                )
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
             )
             assert catalog is not None
             provider = AIProviderConfig(
@@ -966,9 +964,7 @@ async def test_project_task_api_filters_attempt_order_and_project_scope() -> Non
                     json={"email": user_email, "password": password},
                 )
                 assert login.status_code == 200
-                headers = {
-                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
-                }
+                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
 
                 filtered = await client.get(
                     f"/api/v1/projects/{project_a_id}/tasks",
@@ -992,19 +988,14 @@ async def test_project_task_api_filters_attempt_order_and_project_scope() -> Non
                 assert second_page.status_code == 200
                 assert second_page.json()["meta"]["total"] == 2
                 assert len(second_page.json()["data"]) == 1
-                assert (
-                    second_page.json()["data"][0]["id"]
-                    != filtered_body["data"][0]["id"]
-                )
+                assert second_page.json()["data"][0]["id"] != filtered_body["data"][0]["id"]
 
                 attempts = await client.get(
                     f"/api/v1/projects/{project_a_id}/tasks/{failed_task_one_id}/attempts",
                     headers=headers,
                 )
                 assert attempts.status_code == 200
-                assert [
-                    item["attempt_no"] for item in attempts.json()["data"]
-                ] == [1, 2]
+                assert [item["attempt_no"] for item in attempts.json()["data"]] == [1, 2]
 
                 foreign_detail = await client.get(
                     f"/api/v1/projects/{project_a_id}/tasks/{foreign_project_task_id}",
