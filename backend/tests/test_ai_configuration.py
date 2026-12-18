@@ -318,6 +318,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 output_schema={"type": "object"},
                 change_summary="Initial version",
             )
+            first_version_no = first_version.version_no
             second_version = await service.create_prompt_version(
                 organization_id=organization_id,
                 prompt_template_id=template.id,
@@ -327,6 +328,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 output_schema={"type": "object"},
                 change_summary="Refine instructions",
             )
+            second_version_no = second_version.version_no
 
             # The same code may be reused by a different prompt business type.
             shared_code_template, shared_code_version = await service.create_prompt(
@@ -358,8 +360,8 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                     change_summary="Duplicate",
                 )
             assert duplicate_same_type.value.status_code == 409
-            assert first_version.version_no == 1
-            assert second_version.version_no == 2
+            assert first_version_no == 1
+            assert second_version_no == 2
             versions = await service.list_prompt_versions(organization_id, template.id)
             assert [item.version_no for item in versions] == [2, 1]
             assert versions[1].template_text == "Analyze {{ requirement }}"
