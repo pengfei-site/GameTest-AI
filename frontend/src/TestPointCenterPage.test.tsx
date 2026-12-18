@@ -182,6 +182,11 @@ describe("test point management workspace", () => {
     expect(await screen.findByRole("heading", { name: "邮箱登录失败提示" })).toBeInTheDocument();
     expect(screen.getByText("显示 1 / 2 个测试点")).toBeInTheDocument();
 
+    fireEvent.change(screen.getByRole("combobox", { name: "按测试类别筛选" }), {
+      target: { value: "negative" },
+    });
+    expect(screen.getByText("显示 1 / 2 个测试点")).toBeInTheDocument();
+
     fireEvent.change(screen.getByRole("combobox", { name: "按优先级筛选" }), {
       target: { value: "P1" },
     });
