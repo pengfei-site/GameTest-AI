@@ -147,7 +147,7 @@ class ClarificationQuestionPayload(StrictPayload):
 
 class RequirementAnalysisCompletionPayload(StrictPayload):
     analysis_result: RequirementAnalysisPayload
-    questions: list[ClarificationQuestionPayload] = Field(default_factory=list)
+    questions: list[ClarificationQuestionPayload]
 
     @model_validator(mode="after")
     def validate_question_modules(self) -> RequirementAnalysisCompletionPayload:
