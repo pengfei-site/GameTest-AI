@@ -129,7 +129,9 @@ class TestPointAssetService:
                 status_code=422,
                 detail={
                     "code": "TEST_POINT_MODULE_IMMUTABLE",
-                    "message": (\n                        "module is inherited from the generation batch and cannot be changed"\n                    ),
+                    "message": (
+                        "module is inherited from the generation batch and cannot be changed"
+                    ),
                 },
             )
 
@@ -172,7 +174,9 @@ class TestPointAssetService:
                     status_code=409,
                     detail={
                         "code": "TEST_POINT_BATCH_CONTENT_INVALID",
-                        "message": (\n                            "A TestPoint in this batch has invalid content; edit was not saved"\n                        ),
+                        "message": (
+                            "A TestPoint in this batch has invalid content; edit was not saved"
+                        ),
                     },
                 )
             collection_points.append(
