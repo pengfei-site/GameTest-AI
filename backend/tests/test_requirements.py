@@ -172,7 +172,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 user_id,
                 analysis_result=result,
                 questions=questions,
-                analysis_schema_version="1.0",
+                analysis_schema_version="2.0",
             )
             event = await service.append_resolution_event(
                 organization_id,
@@ -273,7 +273,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 user_id,
                 analysis_result=result,
                 questions=questions,
-                analysis_schema_version="1.0",
+                analysis_schema_version="2.0",
             )
             assert analysis_b.revision_no == 2
             assert analysis_b.id != analysis_a.id
@@ -348,7 +348,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 model_config_id=model.id,
                 prompt_version_id=prompt.id,
                 idempotency_key="analysis-request-001",
-                analysis_schema_version="1.0",
+                analysis_schema_version="2.0",
             )
             assert queued_analysis.status == "queued"
             queued_modules = list(
@@ -384,7 +384,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 model_config_id=model.id,
                 prompt_version_id=prompt.id,
                 idempotency_key="analysis-request-001",
-                analysis_schema_version="1.0",
+                analysis_schema_version="2.0",
             )
             assert repeated_analysis.id == queued_analysis.id
             assert repeated_task.id == queued_task.id
@@ -417,7 +417,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                         model_config_id=model_config_id,
                         prompt_version_id=prompt_version_id,
                         idempotency_key="analysis-request-concurrent-001",
-                        analysis_schema_version="1.0",
+                        analysis_schema_version="2.0",
                     )
                     return str(analysis_item.id), str(task_item.id)
 
@@ -565,7 +565,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 model_config_id=model_config_id,
                 prompt_version_id=prompt_version_id,
                 idempotency_key="analysis-request-cancel-001",
-                analysis_schema_version="1.0",
+                analysis_schema_version="2.0",
             )
             cancelled_task = await AITaskService(session).request_cancel(cancelled_task.id)
             assert cancelled_task.status == "cancelled"
