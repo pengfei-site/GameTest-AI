@@ -502,7 +502,13 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                             "module_key": "OTHER",
                             "question_text": "What happens when a refund times out?",
                             "source_text": "Refund timeout handling",
-                        }
+                        },
+                        {
+                            "question_key": "Q-AI-02",
+                            "module_key": "REFUND",
+                            "question_text": "Which order states allow a refund?",
+                            "source_text": "Refund eligibility",
+                        },
                     ],
                     "usage": {"total_tokens": 42},
                 },
@@ -544,6 +550,18 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             refund_module_id = next(
                 module.id for module in completed_modules if module.module_key == "REFUND"
             )
+            completed_questions = list(
+                (
+                    await session.scalars(
+                        select(RequirementQuestion)
+                        .where(RequirementQuestion.analysis_id == queued_analysis_id)
+                        .order_by(RequirementQuestion.question_no)
+                    )
+                ).all()
+            )
+            assert len(completed_questions) == 2
+            assert completed_questions[0].module_id == other_module_id
+            assert completed_questions[1].module_id == refund_module_id
             assert completed_question.module_id == other_module_id
             assert completed.analysis_result["business_rules"][0]["module_id"] == str(
                 refund_module_id
@@ -565,9 +583,12 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             questions = await RequirementService(session).list_questions(
                 organization_id, project_id, queued_analysis_id
             )
-            assert len(questions) == 1
-            assert questions[0]["question_key"] == "Q-AI-01"
-            assert questions[0]["current_status"] == "pending"
+            assert len(questions) == 2
+            assert [question["question_key"] for question in questions] == [
+                "Q-AI-01",
+                "Q-AI-02",
+            ]
+            assert all(question["current_status"] == "pending" for question in questions)
 
         async with factory() as session:
             cancelled_analysis, cancelled_task = await RequirementService(
