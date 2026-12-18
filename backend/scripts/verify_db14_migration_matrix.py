@@ -256,6 +256,52 @@ async def _verify_database_state(database_name: str, expected_revision: str) -> 
                 f"{database_name}: G7 table presence {has_g7_tables} "
                 f"does not match revision {expected_revision}"
             )
+        if expected_revision == REVISION_HEAD:
+            analyses_without_one_other = await connection.fetchval(
+                """
+                SELECT count(*)
+                  FROM requirement_analyses AS analysis
+                 WHERE (
+                     SELECT count(*)
+                       FROM requirement_analysis_modules AS module
+                      WHERE module.analysis_id = analysis.id
+                        AND module.organization_id = analysis.organization_id
+                        AND module.project_id = analysis.project_id
+                        AND module.is_other
+                 ) <> 1
+                """
+            )
+            invalid_question_modules = await connection.fetchval(
+                """
+                SELECT count(*)
+                  FROM requirement_questions AS question
+                  LEFT JOIN requirement_analysis_modules AS module
+                    ON module.id = question.module_id
+                   AND module.analysis_id = question.analysis_id
+                   AND module.organization_id = question.organization_id
+                   AND module.project_id = question.project_id
+                 WHERE module.id IS NULL
+                """
+            )
+            invalid_event_modules = await connection.fetchval(
+                """
+                SELECT count(*)
+                  FROM question_resolution_events AS event
+                  LEFT JOIN requirement_questions AS question
+                    ON question.id = event.question_id
+                   AND question.module_id = event.module_id
+                   AND question.analysis_id = event.analysis_id
+                   AND question.organization_id = event.organization_id
+                   AND question.project_id = event.project_id
+                 WHERE question.id IS NULL
+                """
+            )
+            if analyses_without_one_other or invalid_question_modules or invalid_event_modules:
+                raise AssertionError(
+                    f"{database_name}: G5 module backfill integrity failed: "
+                    f"analyses={analyses_without_one_other}, "
+                    f"questions={invalid_question_modules}, events={invalid_event_modules}"
+                )
     finally:
         await connection.close()
 
