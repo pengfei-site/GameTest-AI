@@ -255,7 +255,7 @@ class RequirementAnalysisModule(Base):
         CheckConstraint("btrim(module_name) <> ''", name="module_name_nonblank"),
         CheckConstraint(
             "(is_other AND module_key = 'OTHER' AND module_name = '其他模块') OR "
-            "(NOT is_other AND module_key <> 'OTHER')",
+            "(NOT is_other AND module_key <> 'OTHER' AND btrim(module_name) <> '其他模块')",
             name="other_canonical",
         ),
         Index(
