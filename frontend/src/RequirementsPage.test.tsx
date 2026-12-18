@@ -385,7 +385,7 @@ describe("requirement document management", () => {
     expect(JSON.parse(String(createAnalysisCall?.[1]?.body))).toEqual({
       model_config_id: modelId,
       prompt_version_id: promptVersionId,
-      analysis_schema_version: "1.0",
+      analysis_schema_version: "2.0",
     });
   });
 
