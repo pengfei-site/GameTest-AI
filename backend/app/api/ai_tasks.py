@@ -10,8 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_platform.models import AITask, AITaskAttempt, AITaskEvent
 from app.ai_platform.task_service import AITaskService
-from app.requirements.models import RequirementAnalysis
-from app.test_points.models import TestPointGenerationBatch
 from app.api.identity import (
     AuthenticatedPrincipal,
     get_current_principal,
@@ -19,6 +17,8 @@ from app.api.identity import (
 )
 from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
+from app.requirements.models import RequirementAnalysis
+from app.test_points.models import TestPointGenerationBatch
 
 router = APIRouter(tags=["Tasks"])
 
