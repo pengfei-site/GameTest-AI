@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,7 +27,12 @@ from app.requirements.models import (
     RequirementDocumentVersion,
     RequirementQuestion,
 )
-from app.requirements.module_service import create_legacy_analysis_modules
+from app.requirements.module_service import (
+    build_analysis_result_snapshot,
+    ensure_other_analysis_module,
+    persist_analysis_modules,
+)
+from app.requirements.schemas import RequirementAnalysisCompletionPayload
 
 
 def _sha256(value: str) -> str:
@@ -252,6 +258,66 @@ class RequirementService:
                 RequirementAnalysis.document_version_id == version_id
             )
         )
+
+        manual_result = dict(analysis_result)
+        legacy_module_name = manual_result.pop("module", None)
+        legacy_open_questions = manual_result.pop("open_questions", [])
+        if "modules" not in manual_result:
+            if (
+                isinstance(legacy_module_name, str)
+                and legacy_module_name.strip()
+                and legacy_module_name.strip() != "其他模块"
+            ):
+                manual_result["modules"] = [
+                    {
+                        "module_key": "LEGACY_MAIN",
+                        "module_name": legacy_module_name.strip(),
+                    }
+                ]
+                default_module_key = "LEGACY_MAIN"
+            else:
+                manual_result["modules"] = [
+                    {"module_key": "OTHER", "module_name": "其他模块"}
+                ]
+                default_module_key = "OTHER"
+        else:
+            default_module_key = "OTHER"
+
+        business_rules = manual_result.get("business_rules", [])
+        if isinstance(business_rules, list):
+            for rule in business_rules:
+                if isinstance(rule, dict):
+                    rule.setdefault("module_key", default_module_key)
+
+        normalized_questions: list[dict[str, str]] = []
+        for question in questions:
+            normalized_question = dict(question)
+            normalized_question.setdefault("module_key", default_module_key)
+            normalized_questions.append(normalized_question)
+        if not normalized_questions and isinstance(legacy_open_questions, list):
+            for question_text in legacy_open_questions:
+                if isinstance(question_text, str) and question_text.strip():
+                    normalized_questions.append(
+                        {
+                            "question_text": question_text.strip(),
+                            "module_key": default_module_key,
+                        }
+                    )
+
+        try:
+            validated_payload = RequirementAnalysisCompletionPayload.model_validate(
+                {
+                    "analysis_result": manual_result,
+                    "questions": normalized_questions,
+                },
+                strict=True,
+            )
+        except ValidationError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Manual requirement analysis does not match the module-aware schema",
+            ) from exc
+
         analysis = RequirementAnalysis(
             organization_id=organization_id,
             project_id=project_id,
@@ -259,42 +325,50 @@ class RequirementService:
             document_version_id=version_id,
             revision_no=int(revision or 1),
             is_current=True,
-            status="succeeded",
+            status="queued",
             analysis_schema_version=analysis_schema_version,
-            analysis_result=analysis_result,
-            analysis_sha256=_canonical_sha256(analysis_result),
+            analysis_result=None,
+            analysis_sha256=None,
             source_content_sha256=version.content_sha256,
             created_by=actor_user_id,
-            finished_at=datetime.now(UTC),
         )
         self.session.add(analysis)
         await self.session.flush()
-        legacy_module_id = await create_legacy_analysis_modules(
+        module_records = await persist_analysis_modules(
             self.session,
             analysis_id=analysis.id,
             organization_id=organization_id,
             project_id=project_id,
-            legacy_module_name=analysis_result.get("module"),
+            modules=validated_payload.analysis_result.modules,
         )
+        normalized_result = build_analysis_result_snapshot(
+            validated_payload.analysis_result,
+            module_records,
+        )
+        analysis.analysis_result = normalized_result
+        analysis.analysis_sha256 = _canonical_sha256(normalized_result)
+        analysis.status = "succeeded"
+        analysis.finished_at = datetime.now(UTC)
+
         seen_keys: set[str] = set()
-        for index, item in enumerate(questions, start=1):
-            key = item.get("question_key") or f"Q-{index:03d}"
+        for index, question in enumerate(validated_payload.questions, start=1):
+            key = question.question_key or f"Q-{index:03d}"
             if key in seen_keys:
                 raise HTTPException(
                     status_code=422, detail="Question keys must be unique within an analysis"
                 )
             seen_keys.add(key)
-            question_text = item["question_text"].strip()
+            question_text = question.question_text.strip()
             self.session.add(
                 RequirementQuestion(
                     organization_id=organization_id,
                     project_id=project_id,
                     analysis_id=analysis.id,
-                    module_id=legacy_module_id,
+                    module_id=module_records[question.module_key].id,
                     question_no=index,
                     question_key=key,
                     question_text=question_text,
-                    source_text=item.get("source_text"),
+                    source_text=question.source_text,
                     question_fingerprint=_sha256(question_text),
                 )
             )
@@ -498,12 +572,11 @@ class RequirementService:
                     status_code=409, detail="Idempotent analysis resource is unavailable"
                 )
             return existing_analysis, existing_task
-        await create_legacy_analysis_modules(
+        await ensure_other_analysis_module(
             self.session,
             analysis_id=analysis.id,
             organization_id=organization_id,
             project_id=project_id,
-            legacy_module_name=None,
         )
         await self.session.refresh(analysis)
         return analysis, task
