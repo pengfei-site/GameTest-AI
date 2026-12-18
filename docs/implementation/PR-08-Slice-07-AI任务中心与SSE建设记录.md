@@ -4,7 +4,7 @@
 
 - **目标分支**：`refactor/v2.0.0-architecture`（直接在主线实施，不创建功能分支）。
 - **启动基线 HEAD**：`cd2f3bd088fc5e59b705538668f2bce3783ed4ff`。
-- **阶段状态**：G8-07-A「任务中心基础工作区」已完成验收并关闭；G8-07-B「SSE 实时事件」前端实现与自动化验证已完成；G8-07-C「状态恢复与操作闭环」第一轮实现及自动化 CI 已通过，目前仍在补齐业务结果深链契约，暂不关闭 C。
+- **阶段状态**：G8-07-A「任务中心基础工作区」、G8-07-B「SSE 实时事件」、G8-07-C「状态恢复与操作闭环」的实现与自动化验收均已完成并关闭。G8-07-B / C 的真实业务浏览器验收统一保留在 G8-07-E；下一阶段按顺序进入 G8-07-D「重新发起与异常边界」。
 - **前置阶段**：G8-05 测试点管理中心已关闭；G8-06 测试用例中心已于 2026-12-18 正式关闭。不得因 G8-07 工作重新打开前述切片。
 - **建设顺序**：G8-07-A REST 基础工作区 → G8-07-B SSE 实时事件 → G8-07-C 状态恢复与操作闭环 → G8-07-D 重新发起与异常边界 → G8-07-E CI 与真实浏览器验收。
 
@@ -61,7 +61,7 @@
 | G807-06 | 任务快照与事件恢复同步 | P0 | 前后端联动（G8-07-C 第一轮已实现，待真实浏览器验收） |
 | G807-07 | 取消任务与终态反馈 | P0 | 前端（G8-07-C 第一轮已实现，待真实浏览器验收） |
 | G807-08 | 失败任务重新发起入口 | P1 | 复用既有业务创建 API，需明确业务语义 |
-| G807-09 | 任务与业务结果跳转 | P1 | 前端 |
+| G807-09 | 任务与业务结果跳转 | P1 | 已完成：服务端校验业务资源关联并返回前端深链 |
 | G807-10 | SSE cursor 过期处理 | 待论证 | 服务端契约 / 前端恢复 |
 | G807-11 | 页面离开、切换组织、登出时连接清理 | P0 | 前端 |
 | G807-12 | 完整进度事件 | 后续 | 以业务真实进度来源为前提 |
@@ -88,6 +88,8 @@
 - 将 REST 任务快照与 SSE 事件流协调，处理首次连接、断线恢复和任务终态。
 - 实现取消任务、cancel_requested / cancelled / 不可取消状态的明确反馈。
 - 展示 Attempt 历史、失败信息和业务结果导航所需的真实关联数据。
+- 从 `AITask.business_type / business_id` 追溯真实业务记录，校验资源的 `ai_task_id`、组织和项目范围后生成 `result_resource`；需求分析任务定位 `RequirementAnalysis`，测试点生成任务定位 `TestPointGenerationBatch`。无真实匹配记录时返回 `null`，不构造猜测链接。
+- `result_resource` 统一包含 `type`、`id`、`href`；需求分析深链携带项目、需求文档、不可变版本和分析 ID，测试点生成深链携带项目和生成批次 ID。任务中心详情提供可点击入口，需求中心 / 测试点中心从 URL 查询参数恢复对应业务上下文。
 - 页面离开、任务切换、组织切换、登出时释放请求与流连接。
 - **第一轮已实现**：每次 SSE 成功连接 / 重连后刷新 REST 任务详情、Attempt 和任务列表；检测事件序号缺口时按 `after_sequence` 分页补读；补读不完整时不推进 SSE 确认游标；完整事件历史按 100 条分页读取；接入项目级取消 API，并以服务端响应更新详情和列表；明确呈现全部任务状态与失败信息。
 - **仍待补齐**：后端 `_task()` 当前将 `result_resource` 固定为 `null`，需求中心 / 测试点中心页面也尚无统一的任务结果深链契约。当前仅展示真实 `business_type` / `business_id`，不伪造可点击结果链接；需完成真实资源关联与页面深链设计后，才能关闭 C。
@@ -136,6 +138,7 @@
 - 断线后从最后确认的事件序号恢复；重复事件不会重复呈现；事件遗漏时通过 REST 快照 / 历史重新同步。
 - 任务终态后停止无意义重连；任务切换、页面卸载、组织切换和登出释放连接。
 - 取消操作呈现服务端真实状态与错误；不在客户端自行推断取消成功。
+- 任务结果资源必须来自已持久化业务关联并通过组织 / 项目 / task_id 校验；需求分析与测试点生成任务均可从任务详情直达正确业务工作区。
 
 ### 6.3 G8-07-D / E 验收
 
@@ -147,7 +150,11 @@
 
 ## 7. 当前结论与下一步
 
-G8-07-A 已完成并关闭；G8-07-B 前端实现与自动化 CI 已完成。G8-07-C 第一轮实现已进入主线：SSE 首次连接 / 重连后 REST 快照同步；事件序号缺口通过 REST 历史补读，补读未完成时保留原 SSE cursor；任务事件历史完整分页；项目级取消操作与服务端状态反馈；终态、失败信息、Attempt 和任务列表同步。代码提交 a07b842（CI 格式化提交 87bdad1 仅包含 Prettier 格式调整）。Frontend CI #730 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50318174581)：12 个测试文件 / 64 项测试通过，Lint、TypeScript、Vitest、Prettier、Vite Build、Development Server Smoke、Chromium Authentication Lifecycle Smoke 全通过。Staging Compose Validation #909 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50318174698)，Shell Script Line Endings #1895 [Success](https://github.com/pengfei-site/GameTest-AI/actions/runs/50318174666)。真实业务浏览器 SSE / 取消操作验收留待 G8-07-E。当前 C 尚不关闭：后端 `result_resource` 仍固定为 null，现有需求 / 测试点页面缺少任务结果深链契约；当前只展示真实 business_type / business_id，不伪造结果链接。下一步继续完成真实业务资源关联和深链设计。
+G8-07-A、G8-07-B、G8-07-C 的实现与自动化验收均已完成并关闭。G8-07-C 结果资源契约已落地：`requirement_analysis` 通过 `RequirementAnalysis.ai_task_id` 关联真实分析记录；`test_point_generation` 通过 `TestPointGenerationBatch.ai_task_id` 关联真实生成批次。任务 DTO 在读取时同时校验业务资源 ID、task_id、organization_id、project_id；匹配成功返回 `{type, id, href}`，不匹配返回 null。需求分析深链携带 projectId / documentId / versionId / analysisId；测试点生成深链携带 projectId / batchId。任务中心详情已提供可点击入口，需求中心与测试点中心按 URL 参数恢复对应上下文。OpenAPI 已定义 result_resource 结构，无数据库迁移。
+
+本轮代码提交：后端资源解析 `008d788`，前端深链和 OpenAPI `434d81a`，API 集成测试 `2978ea0`，页面测试 `57efc7b`，深链数据加载竞态修正 `5edef27`，Ruff / import 修正 `e7535ad`、`ef9638b`。Frontend CI [#734](https://github.com/pengfei-site/GameTest-AI/actions/runs/50320547902) Success（12 个测试文件 / 66 项测试；Lint、TypeScript、Vitest、Prettier、Vite Build、Development Server Smoke、Chromium Authentication Lifecycle Smoke 全通过）。Backend CI [#1861](https://github.com/pengfei-site/GameTest-AI/actions/runs/50321376277) Success（207 passed、2 skipped；Ruff format / Ruff / Mypy、Alembic 空库迁移、DB-14 非空迁移矩阵及 Docker Worker restart recovery E2E 均通过，Docker Worker E2E 1 passed）。Staging Compose Validation [#919](https://github.com/pengfei-site/GameTest-AI/actions/runs/50321376157) Success；Shell Script Line Endings [#1907](https://github.com/pengfei-site/GameTest-AI/actions/runs/50321376293) Success；OpenAPI Contract CI [#426](https://github.com/pengfei-site/GameTest-AI/actions/runs/50319953477) Success。
+
+真实业务浏览器中的 SSE 实时更新 / 断线恢复、取消操作与任务结果深链点验仍统一留待 G8-07-E；Frontend CI Chromium 仅为认证生命周期 smoke，不代表真实业务 SSE / 取消 E2E。按既定路线，下一阶段进入 G8-07-D「重新发起与异常边界」，不在本轮提前实施 D。
 
 ## 8. 实施与验收日志
 
@@ -163,6 +170,8 @@ G8-07-A 已完成并关闭；G8-07-B 前端实现与自动化 CI 已完成。G8-
 | 2026-12-18 | G8-07-B SSE 实时事件客户端与自动化验证 | 新增 apiStreamRequest，复用内存 Bearer Token、Cookie refresh 与统一 API 错误处理；新增 taskEventStream.ts，使用 fetch + ReadableStream 解析 SSE event / id / 多行 data / 注释心跳 / retry / chunk 边界，按 Last-Event-ID 续传、按 sequence_no 去重并采用退避重连。任务详情在 REST 事件历史加载后以最大 sequence_no 建立订阅，实时追加事件并刷新任务详情、Attempt 与列表；组件清理时 AbortController 中止连接。未使用原生 EventSource，未将 Token 放入 URL，未伪造 task.progress。 | 实现提交 131479d，认证 / retry 修正 3c4b9aa，认证测试 c0acef0，续传测试 17dec9b，测试夹具修正 32ce405，CI 自动格式化提交 d791946，最终修正服务端 retry 间隔与重连测试 3c2c18f。最终 Frontend CI [#720](https://github.com/pengfei-site/GameTest-AI/actions/runs/50312869474) Success（12 个测试文件 / 59 项测试；Lint、TypeScript、Vitest、Prettier、Vite Build、Development Server Smoke、Chromium Authentication Lifecycle Smoke 全通过）；Staging Compose Validation [#899](https://github.com/pengfei-site/GameTest-AI/actions/runs/50312869505) Success；Shell Script Line Endings [#1884](https://github.com/pengfei-site/GameTest-AI/actions/runs/50312869518) Success。此前 #718 / #897 因续传测试夹具缺少导入与辅助函数导致 TypeScript / 镜像构建失败，已在 32ce405 修正并由 #719 / #898 完整通过。
 
 | 2026-12-18 | G8-07-C 第一轮：REST / SSE 状态恢复与取消操作闭环 | SSE 每次成功连接 / 重连后触发 REST 任务详情、Attempt 和列表快照刷新；事件序号发现缺口时调用 `after_sequence` REST 历史接口分页补读，并将 SSE `onEvent` 改为可等待回调，只有补读完整后才推进 Last-Event-ID cursor；事件历史按 100 条分页完整加载，覆盖终态任务超过 100 条事件的情况。新增项目级取消 API Client 与任务详情取消入口：queued 以服务端 cancelled 响应更新；running 显示 cancel_requested 并等待 Worker 终态；409 状态竞争后重新同步服务端快照。任务列表 / 详情、Attempt、事件历史与状态说明同步。未改后端状态机、数据库或 OpenAPI。 | 代码提交 `74c885d`、`f89ad46`、`2093f76`、`b8159b9`、`2b1856d`、`f78cac0`、`29c387a`、`eb10deb`、`861c2c6`、`a07b842`；CI Prettier 自动格式化提交 `87bdad1`。Frontend CI [#730](https://github.com/pengfei-site/GameTest-AI/actions/runs/50318174581) Success（12 个测试文件 / 64 项测试）；Staging Compose Validation [#909](https://github.com/pengfei-site/GameTest-AI/actions/runs/50318174698) Success；Shell Script Line Endings [#1895](https://github.com/pengfei-site/GameTest-AI/actions/runs/50318174666) Success。Frontend CI Chromium 仅为认证生命周期 smoke，不代表真实业务 SSE / 取消 E2E。此前 #721–#729 的中间提交分别暴露格式、类型与组件测试断言问题，均已修正；最终 #730 全部通过。
+
+| 2026-12-18 | G8-07-C 第二轮：真实业务结果资源契约与深链 | 确认需求分析任务 `business_id = RequirementAnalysis.id` 且 `RequirementAnalysis.ai_task_id = AITask.id`；测试点生成任务 `business_id = TestPointGenerationBatch.id` 且 `TestPointGenerationBatch.ai_task_id = AITask.id`。任务 DTO 查询真实业务记录，并校验业务 ID、task_id、organization_id、project_id；返回 `result_resource={type,id,href}`，未关联资源返回 null。需求分析 href 包含 projectId / documentId / versionId / analysisId；测试点生成 href 包含 projectId / batchId。TaskCenterPage 显示可点击结果入口；RequirementsPage / TestPointCenterPage 从 URL 查询参数恢复上下文。OpenAPI 更新，无数据库迁移。 | 代码提交 `008d788`、`434d81a`、`2978ea0`、`57efc7b`、`5edef27`、`e7535ad`、`ef9638b`。Frontend CI [#734](https://github.com/pengfei-site/GameTest-AI/actions/runs/50320547902) Success（12 files / 66 tests）；Backend CI [#1861](https://github.com/pengfei-site/GameTest-AI/actions/runs/50321376277) Success（207 passed / 2 skipped，含 Docker Worker restart recovery E2E 1 passed）；Staging Compose [#919](https://github.com/pengfei-site/GameTest-AI/actions/runs/50321376157) Success；Shell Script Line Endings [#1907](https://github.com/pengfei-site/GameTest-AI/actions/runs/50321376293) Success；OpenAPI Contract CI [#426](https://github.com/pengfei-site/GameTest-AI/actions/runs/50319953477) Success。
 
 ### 当前未完成事项
 
