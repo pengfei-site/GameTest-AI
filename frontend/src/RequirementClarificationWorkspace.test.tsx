@@ -249,6 +249,10 @@ describe("requirement clarification workspace", () => {
       ).toBeEnabled();
     });
 
+    fireEvent.click(screen.getByRole("button", { name: "查看确认历史" }));
+    expect(await screen.findByText(/修订 3 · 确认/)).toBeInTheDocument();
+    expect(screen.getAllByText(" · 所属模块：退款模块").length).toBeGreaterThan(0);
+
     fireEvent.click(screen.getByRole("button", { name: "开始生成测试点" }));
     expect(await screen.findByText("测试点生成任务已创建")).toBeInTheDocument();
     expect(generationRequest).toEqual({
