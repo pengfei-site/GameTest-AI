@@ -975,9 +975,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                         prompt_version_id=prompt.id,
                         execution_snapshot={"analysis_id": analysis_id},
                     )
-                    linked_analysis = await session.get(
-                        RequirementAnalysis, UUID(analysis_id)
-                    )
+                    linked_analysis = await session.get(RequirementAnalysis, UUID(analysis_id))
                     assert linked_analysis is not None
                     linked_analysis.ai_task_id = linked_analysis_task.id
                     await session.commit()

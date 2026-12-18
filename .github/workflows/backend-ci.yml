@@ -103,7 +103,7 @@ jobs:
       - name: Install locked backend dependencies
         run: uv sync --locked --all-extras
       - name: Ruff format check
-        run: uv run ruff format --check --diff app tests
+        run: uv run ruff format --check app tests
       - name: Ruff
         run: uv run ruff check app tests
       - name: Mypy
