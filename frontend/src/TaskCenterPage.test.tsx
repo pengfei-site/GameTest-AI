@@ -171,7 +171,12 @@ describe("AI task center route", () => {
 
     expect(await screen.findByText("任务已取消。")).toBeInTheDocument();
     expect(cancelProjectTask).toHaveBeenCalledWith(project.id, queuedTask.id);
-    expect(\n      within(screen.getByRole("region", { name: "任务列表" })).getByText("已取消"),\n    ).toBeInTheDocument();\n    expect(\n      within(screen.getByRole("region", { name: "任务详情" })).getByText("已取消"),\n    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "任务列表" })).getByText("已取消"),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "任务详情" })).getByText("已取消"),
+    ).toBeInTheDocument();
   });
 
 });
