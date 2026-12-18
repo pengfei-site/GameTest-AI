@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { useAuthStore } from "./authStore";
@@ -171,7 +171,7 @@ describe("AI task center route", () => {
 
     expect(await screen.findByText("任务已取消。")).toBeInTheDocument();
     expect(cancelProjectTask).toHaveBeenCalledWith(project.id, queuedTask.id);
-    expect(screen.getAllByText("已取消")).toHaveLength(2);
+    expect(\n      within(screen.getByRole("region", { name: "任务列表" })).getByText("已取消"),\n    ).toBeInTheDocument();\n    expect(\n      within(screen.getByRole("region", { name: "任务详情" })).getByText("已取消"),\n    ).toBeInTheDocument();
   });
 
 });
