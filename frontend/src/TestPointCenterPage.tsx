@@ -928,7 +928,8 @@ export function TestPointCenterPage() {
                               <div>
                                 <small>版本来源</small>
                                 <p>
-                                  {displayedVersion.change_source === "generated"
+                                  {displayedVersion.change_source ===
+                                  "generated"
                                     ? "AI 生成"
                                     : displayedVersion.change_source ===
                                         "user_edit"
@@ -943,7 +944,8 @@ export function TestPointCenterPage() {
                               <div>
                                 <small>修改说明</small>
                                 <p>
-                                  {displayedVersion.change_summary || "无修改说明"}
+                                  {displayedVersion.change_summary ||
+                                    "无修改说明"}
                                 </p>
                               </div>
                               <div>
@@ -985,7 +987,10 @@ export function TestPointCenterPage() {
                               <div>
                                 <small>覆盖描述</small>
                                 <p>
-                                  {displayedVersion.content.coverage_description}
+                                  {
+                                    displayedVersion.content
+                                      .coverage_description
+                                  }
                                 </p>
                               </div>
                               <div>
