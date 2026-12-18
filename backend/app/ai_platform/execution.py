@@ -20,8 +20,8 @@ from app.ai_platform.provider_adapters import (
     ProviderResponseError,
 )
 from app.ai_platform.secrets import SecretStore
-from app.requirements.module_service import create_legacy_analysis_modules
 from app.requirements.models import RequirementAnalysis, RequirementQuestion
+from app.requirements.module_service import create_legacy_analysis_modules
 from app.requirements.schemas import RequirementAnalysisCompletionPayload
 
 MAX_REQUIREMENT_ANALYSIS_GENERATION_ATTEMPTS = 3
