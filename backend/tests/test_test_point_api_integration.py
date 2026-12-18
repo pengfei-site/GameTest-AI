@@ -716,9 +716,13 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
 
         # A different valid module in the same analysis still cannot replace it.
         alternate_module = RequirementAnalysisModule(
-            id=uuid4(), organization_id=organization_id, project_id=project_id,
-            analysis_id=analysis_id, module_key="G6-IMMUTABLE-PROBE",
-            module_name="G6 immutable assignment probe", is_other=False,
+            id=uuid4(),
+            organization_id=organization_id,
+            project_id=project_id,
+            analysis_id=analysis_id,
+            module_key="G6-IMMUTABLE-PROBE",
+            module_name="G6 immutable assignment probe",
+            is_other=False,
         )
         async with factory() as mutation_session:
             with pytest.raises(DBAPIError):
@@ -726,7 +730,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     mutation_session.add(alternate_module)
                     await mutation_session.flush()
                     await mutation_session.execute(
-                        update(_TestPoint).where(_TestPoint.id == point_id)
+                        update(_TestPoint)
+                        .where(_TestPoint.id == point_id)
                         .values(module_id=alternate_module.id)
                     )
         async with factory() as verify_module_session:
