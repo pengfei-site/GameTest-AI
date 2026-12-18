@@ -194,7 +194,7 @@
 - 修复：查询改为 `.order_by(TestPoint.point_key.asc())`，由 PostgreSQL 在返回 API 前排序；未改动 `point_key`、AI `point_id`、版本内容、生成数据或前端排序逻辑。`point_key` 是服务端身份，不与内容字段 `point_id` 混用。
 - 回归测试：在 `backend/tests/test_test_point_assets.py` 增加 SQL 查询契约测试，检查列表 SQL 明确包含 `ORDER BY test_points.point_key ASC`，并拒绝旧的 `created_at` 排序。该测试验证数据库查询层承担排序，不以模拟数据的返回顺序冒充数据库执行结果。
 - 数据库 / API 影响：无 Schema、Migration、响应字段或路由变化；无分页参数，当前列表在单条 SQL 中完整排序后返回。
-- 验收状态：源码与回归测试已更新；测试执行及 CI 状态待本轮验证，不提前标记通过。真实浏览器刷新验收仍按 G8-05 原验收矩阵执行。
+- 验收状态：Backend CI 已由用户确认通过；用户已在本机完成 API 重建与真实浏览器刷新验收，确认测试点列表按 `TP-0001` 至 `TP-0029` 升序显示，数量与编号保持不变，编辑保存及刷新后排序稳定。该验收仅关闭本节排序修复，不代表 G8-05 整体关闭。
 
 ## 10. 关键源码与正式契约
 
@@ -214,3 +214,11 @@
 - G6 交付记录：`docs/implementation/PR-06-测试点生成与质量校验建设记录.md`
 - Legacy V1 人工审核：`legacy-v1/core/testpoint_review_service.py`、`legacy-v1/database/repositories/test_point_repository.py`、`legacy-v1/tests/test_test_point_management_page.py`、`legacy-v1/tests/test_test_point_batch_history_page.py`
 - 三阶段质量差异审计：`docs/audits/需求分析-测试点-测试用例生成链路新旧版本执行闭环审计.md`
+
+
+## 11. 本机排序验收补记（2026-12-18）
+
+- 用户已确认本机验收通过：拉取主线最新提交、仅重建 API 服务后，真实浏览器刷新原批次，测试点按服务端 `point_key ASC` 顺序展示。
+- 验收覆盖：编号升序、数量不变、编号不变、编辑保存后位置不变、刷新后仍保持升序。
+- 本次只验收测试点列表排序修复；G8-05 仍需继续完成管理工作区异常交互、筛选能力及完整验收矩阵，不提前关闭 Slice 05。
+- 下一步实施：先保留现有服务端编辑校验与不可变版本逻辑，避免重复重写；继续补齐工作区批次 / 测试点筛选、详情诊断信息及来源 / 版本加载异常反馈，并增加对应前端交互测试。
