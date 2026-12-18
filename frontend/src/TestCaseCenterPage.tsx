@@ -24,6 +24,24 @@ const PAGE_SIZE = 20;
 
 function messageOf(error: unknown) {
   if (error instanceof ApiError) {
+    const body = error.body as { detail?: unknown } | undefined;
+    const detail = body?.detail;
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      const payload = detail as { code?: unknown; message?: unknown; errors?: unknown };
+      const parts: string[] = [];
+      if (typeof payload.message === "string") parts.push(payload.message);
+      else if (typeof payload.code === "string") parts.push(payload.code);
+      if (Array.isArray(payload.errors)) {
+        for (const issue of payload.errors) {
+          if (!issue || typeof issue !== "object") continue;
+          const entry = issue as { field?: unknown; message?: unknown; code?: unknown };
+          const label = typeof entry.field === "string" ? `${entry.field}: ` : "";
+          const text = typeof entry.message === "string" ? entry.message : typeof entry.code === "string" ? entry.code : "";
+          if (text) parts.push(`${label}${text}`);
+        }
+      }
+      if (parts.length) return parts.join("；");
+    }
     if (error.status === 401) return "登录状态已失效，请重新登录。";
     if (error.status === 403 || error.status === 404) return "当前账号无权访问该资源，或资源已不存在。";
     if (error.status === 409) return error.message || "资源版本或幂等请求发生冲突，请刷新后重试。";
@@ -250,6 +268,7 @@ export function TestCaseCenterPage() {
       ]);
       setDraft(structuredClone(response.data.current_content));
       setTestDataText(jsonText(response.data.current_content.test_data));
+      setVersionPage(1);
       setChangeSummary("");
       setShowEditor(false);
       setEditConflict(false);
@@ -305,6 +324,7 @@ export function TestCaseCenterPage() {
               <div><h2>发起测试用例生成</h2><p>选择已成功或部分成功的测试点批次；最终准入由服务端执行。</p></div>
               <span className={eligibleSource ? "tc-status ready" : "tc-status"}>{sourceBatch ? statusText(sourceBatch.status) : "暂无来源批次"}</span>
             </div>
+            {sourceBatchesQuery.isError ? <p className="tc-error" role="alert">{messageOf(sourceBatchesQuery.error)} <button type="button" className="text-button" onClick={() => void sourceBatchesQuery.refetch()}>重试</button></p> : null}
             <div className="tc-toolbar">
               <label>项目<select value={projectId} onChange={(event) => { setProjectChoice(event.target.value); setBatchChoice(""); setSourceBatchChoice(""); setBatchPage(1); }} aria-label="测试用例项目">
                 {projects.map((item) => <option key={item.id} value={item.id}>{item.name}（{item.key}）</option>)}
