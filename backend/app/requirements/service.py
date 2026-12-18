@@ -276,9 +276,7 @@ class RequirementService:
                 ]
                 default_module_key = "LEGACY_MAIN"
             else:
-                manual_result["modules"] = [
-                    {"module_key": "OTHER", "module_name": "其他模块"}
-                ]
+                manual_result["modules"] = [{"module_key": "OTHER", "module_name": "其他模块"}]
                 default_module_key = "OTHER"
         else:
             default_module_key = "OTHER"
