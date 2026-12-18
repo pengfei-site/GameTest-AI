@@ -258,8 +258,12 @@ class RequirementAnalysisModule(Base):
             "(NOT is_other AND module_key <> 'OTHER')",
             name="other_canonical",
         ),
-        Index("uq_requirement_analysis_modules_single_other", "analysis_id", unique=True,
-              postgresql_where=text("is_other = true")),
+        Index(
+            "uq_requirement_analysis_modules_single_other",
+            "analysis_id",
+            unique=True,
+            postgresql_where=text("is_other = true"),
+        ),
         Index("ix_requirement_analysis_modules_analysis", "analysis_id"),
     )
 
