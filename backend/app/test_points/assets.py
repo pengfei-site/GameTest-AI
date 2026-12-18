@@ -65,7 +65,7 @@ class TestPointAssetService:
                 TestPoint.generation_batch_id == batch_id,
                 TestPoint.status == "active",
             )
-            .order_by(TestPoint.created_at, TestPoint.id)
+            .order_by(TestPoint.point_key.asc())
         )
         return list(result)
 
