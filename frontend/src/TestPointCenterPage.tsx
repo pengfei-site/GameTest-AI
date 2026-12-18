@@ -46,8 +46,12 @@ export function TestPointCenterPage() {
   const organizationId = useAuthStore((state) => state.activeOrganizationId);
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
-  const [projectChoice, setProjectChoice] = useState(() => searchParams.get("projectId") ?? "");
-  const [batchChoice, setBatchChoice] = useState(() => searchParams.get("batchId") ?? "");
+  const [projectChoice, setProjectChoice] = useState(
+    () => searchParams.get("projectId") ?? "",
+  );
+  const [batchChoice, setBatchChoice] = useState(
+    () => searchParams.get("batchId") ?? "",
+  );
   const [pointChoice, setPointChoice] = useState("");
   const [pointSearch, setPointSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");

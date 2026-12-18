@@ -72,20 +72,30 @@ export function RequirementsPage() {
   const organizationId = useAuthStore((state) => state.activeOrganizationId);
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
-  const [projectId, setProjectId] = useState(() => searchParams.get("projectId") ?? "");
-  const [documentId, setDocumentId] = useState(() => searchParams.get("documentId") ?? "");
-  const [selectedVersionId, setSelectedVersionId] = useState(() => searchParams.get("versionId") ?? "");
+  const [projectId, setProjectId] = useState(
+    () => searchParams.get("projectId") ?? "",
+  );
+  const [documentId, setDocumentId] = useState(
+    () => searchParams.get("documentId") ?? "",
+  );
+  const [selectedVersionId, setSelectedVersionId] = useState(
+    () => searchParams.get("versionId") ?? "",
+  );
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [versionText, setVersionText] = useState("");
   const [filename, setFilename] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [showAnalysis, setShowAnalysis] = useState(() => Boolean(searchParams.get("analysisId")));
+  const [showAnalysis, setShowAnalysis] = useState(() =>
+    Boolean(searchParams.get("analysisId")),
+  );
   const [modelConfigId, setModelConfigId] = useState("");
   const [promptTemplateId, setPromptTemplateId] = useState("");
   const [promptVersionId, setPromptVersionId] = useState("");
-  const [selectedAnalysisId, setSelectedAnalysisId] = useState(() => searchParams.get("analysisId") ?? "");
+  const [selectedAnalysisId, setSelectedAnalysisId] = useState(
+    () => searchParams.get("analysisId") ?? "",
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previousOrganizationId = useRef(organizationId);
 

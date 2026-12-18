@@ -979,6 +979,7 @@ async def test_project_task_api_filters_attempt_order_and_project_scope() -> Non
                 assert len(filtered_body["data"]) == 1
                 assert filtered_body["data"][0]["status"] == "failed"
                 assert filtered_body["data"][0]["project_id"] == str(project_a_id)
+                assert filtered_body["data"][0]["result_resource"] is None
 
                 second_page = await client.get(
                     f"/api/v1/projects/{project_a_id}/tasks",
