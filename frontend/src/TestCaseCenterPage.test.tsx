@@ -246,8 +246,7 @@ describe("TestCaseCenterPage", () => {
     generateButton.click();
 
     await vi.waitFor(() => expect(createTestCaseGenerationBatch).toHaveBeenCalledTimes(2));
-    const firstKey = vi.mocked(createTestCaseGenerationBatch).mock.calls[0][3];
-    const retryKey = vi.mocked(createTestCaseGenerationBatch).mock.calls[1][3];
-    expect(retryKey).toBe(firstKey);
+    const calls = vi.mocked(createTestCaseGenerationBatch).mock.calls;
+    expect(calls[1]?.[3]).toBe(calls[0]?.[3]);
   });
 });
