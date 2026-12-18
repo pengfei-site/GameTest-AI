@@ -449,7 +449,7 @@ async def get_analysis(
 ) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "requirement.read")
     item = await RequirementService(session).get_analysis(organization_id, project_id, analysis_id)
-    return {"data": _analysis(item), "meta": _meta(request)}
+    return {"data": await _analysis_data(session, item), "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/analyses/{analysis_id}/questions")
