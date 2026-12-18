@@ -118,9 +118,9 @@ def test_requirement_analysis_rejects_invalid_module_references_or_unknown_field
 def test_g5_prompt_pack_matches_module_aware_schema_v2() -> None:
     repository_root = Path(__file__).resolve().parents[2]
     prompt_pack = json.loads(
-        (
-            repository_root / "config" / "ai-prompts" / "g5-g6-g7-signin-v5.json"
-        ).read_text(encoding="utf-8")
+        (repository_root / "config" / "ai-prompts" / "g5-g6-g7-signin-v5.json").read_text(
+            encoding="utf-8"
+        )
     )
     g5_prompt = next(prompt for prompt in prompt_pack["prompts"] if prompt["stage"] == "G5")
     output_schema = g5_prompt["output_schema"]
