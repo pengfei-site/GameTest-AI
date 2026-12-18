@@ -6,6 +6,7 @@ on:
     branches: [refactor/v2.0.0-architecture]
     paths:
       - "backend/**"
+      - "scripts/local_provider_e2e.py"
       - ".github/workflows/backend-ci.yml"
   pull_request:
     branches: [refactor/v2.0.0-architecture]
@@ -85,6 +86,8 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: backend/pyproject.toml
+      - name: Verify local Provider E2E script syntax
+        run: python -m py_compile ../scripts/local_provider_e2e.py
       - name: Resolve and commit dependency lock (branch pushes only)
         if: github.event_name == 'push'
         run: |

@@ -105,3 +105,23 @@ python scripts/local_provider_e2e.py
 
 实施记录中已记录 2026-12-03 的一次本地隔离 Compose 环境真实 DeepSeek 正常路径调用。该历史记录证明当时旧运行方式下的一次成功路径，不代表当前统一宿主机 API / Worker 架构已重新验收。新架构通过后，应追加新的日期、分支/HEAD、任务 ID、终态、Attempt、事件顺序、Outbox 终态和日志脱敏结果，不覆盖历史记录。
 
+
+
+## 6. 需求确认工作区真实 API / PostgreSQL 验收
+
+从 2026-12-18 起，`scripts/local_provider_e2e.py` 在真实 Provider 需求分析成功后，继续对同一隔离 E2E 数据库执行需求确认 API 验收：
+
+1. 本地测试需求明确包含一个待确认策略：补发邀请是否创建新 token，以及原邀请是否失效；专用 E2E Prompt 要求生成一个对应问题。
+2. 查询 Questions、Generation Readiness 和空的 Resolution Event 历史；确认未解决问题会阻止测试点生成。
+3. 通过真实 API 追加 `resolved` 事件，确认事件 revision 递增、历史读取可见。
+4. 使用旧 revision 再次提交，必须收到 `409 CLARIFICATION_REVISION_CONFLICT`，且不能追加第二条事件。
+5. 再次查询 Readiness，确认阻断解除、revision 更新。
+6. 直接查询隔离 PostgreSQL，确认 `question_resolution_events` 恰好一条记录，`requirement_analyses.clarification_revision` 已持久化为 1。
+
+该脚本需要本地隔离 E2E 环境及真实 DeepSeek 凭据，会产生真实 Provider 调用费用。运行方式仍为：
+
+```powershell
+python scripts/local_provider_e2e.py
+```
+
+脚本结束时会输出 `document_id`、`analysis_id`、`question_id` 等测试资源 ID。只使用 `.env.local-e2e` 中的隔离测试账号和数据；不要对生产需求写入这类测试决策。该脚本验证真实 API / PostgreSQL 持久化，不替代 React Chromium 浏览器 Mock API smoke，也不替代真实后端连接下的 UI 浏览器验收。
