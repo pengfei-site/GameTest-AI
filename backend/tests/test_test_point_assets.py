@@ -9,7 +9,6 @@ from app.api.test_points import _project_scope
 from app.identity.service import IdentityRepository
 from app.test_points.assets import TestPointAssetService as _TestPointAssetService
 from app.test_points.assets import _content_sha256
-from app.test_points.models import TestPoint as _TestPoint
 from app.test_points.models import TestPointVersion as _TestPointVersion
 
 
