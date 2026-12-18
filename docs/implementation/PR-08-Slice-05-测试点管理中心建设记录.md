@@ -101,6 +101,7 @@ Legacy V1 相关代码包含单条审核、批量审核、审核统计、单条 
 
 - 现有 PATCH 会锁定 TestPoint、比较 expected_version_no、追加 TestPointVersion 并更新 current-version 投影；冲突返回 409 RESOURCE_VERSION_CONFLICT。
 - 当前 `TestPointAssetService.update_point()` 没有调用 `TestPointContentValidator`，也没有对编辑内容执行同等结构 / 规则追溯校验。
+- 当前 PATCH 将请求 content 原样写入新版本，没有像 Legacy V1 那样强制保留原 point_id；这可能破坏 AI point_id 在版本间的稳定引用。G8-05 必须冻结 point_id 是否不可编辑，并在服务端执行，不能只在表单中禁用输入。
 - 现有版本历史可支持版本对比和回滚前查看，但没有审核历史。
 - 实施前应明确：编辑是否必须复用 P0 Validator；若 Validator 失败，是否拒绝创建版本；编辑后的人工审核状态是否重置为 pending。不得仅靠前端校验代替服务端校验。
 
