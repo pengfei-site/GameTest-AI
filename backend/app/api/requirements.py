@@ -17,6 +17,7 @@ from app.projects.models import Project
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
+    RequirementAnalysisModule,
     RequirementDocument,
     RequirementDocumentVersion,
 )
@@ -144,11 +145,15 @@ def _analysis(item: RequirementAnalysis) -> dict[str, object]:
     }
 
 
-def _event(item: QuestionResolutionEvent) -> dict[str, object]:
+def _event(
+    item: QuestionResolutionEvent, module_name: str | None = None
+) -> dict[str, object]:
     return {
         "id": item.id,
         "question_id": item.question_id,
         "analysis_id": item.analysis_id,
+        "module_id": item.module_id,
+        "module_name": module_name,
         "revision_no": item.revision_no,
         "action": item.action,
         "resolution_text": item.resolution_text,
@@ -441,7 +446,7 @@ async def list_questions(
         data.append(
             {
                 **item,
-                "latest_event": _event(event)
+                "latest_event": _event(event, str(item["module_name"]))
                 if isinstance(event, QuestionResolutionEvent)
                 else None,
             }
@@ -462,7 +467,19 @@ async def list_events(
     items = await RequirementService(session).list_events(
         organization_id, project_id, analysis_id, question_id
     )
-    return {"data": [_event(x) for x in items], "meta": _meta(request)}
+    module_ids = {item.module_id for item in items}
+    module_names: dict[UUID, str] = {}
+    if module_ids:
+        module_rows = await session.execute(
+            select(RequirementAnalysisModule.id, RequirementAnalysisModule.module_name).where(
+                RequirementAnalysisModule.id.in_(module_ids)
+            )
+        )
+        module_names = {module_id: name for module_id, name in module_rows.all()}
+    return {
+        "data": [_event(item, module_names.get(item.module_id)) for item in items],
+        "meta": _meta(request),
+    }
 
 
 @router.post(
@@ -490,4 +507,9 @@ async def append_event(
         comment=payload.comment,
         expected_clarification_revision=payload.expected_clarification_revision,
     )
-    return {"data": _event(item), "meta": _meta(request)}
+    module_name = await session.scalar(
+        select(RequirementAnalysisModule.module_name).where(
+            RequirementAnalysisModule.id == item.module_id
+        )
+    )
+    return {"data": _event(item, module_name), "meta": _meta(request)}
