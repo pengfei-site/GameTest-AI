@@ -71,7 +71,7 @@ function errorResponse(status: number, code: string, message: string) {
   });
 }
 
-function renderWorkspace() {
+function renderWorkspace(selectedAnalysis: RequirementAnalysis = analysis) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -82,7 +82,7 @@ function renderWorkspace() {
     <QueryClientProvider client={queryClient}>
       <RequirementClarificationWorkspace
         projectId={projectId}
-        analysis={analysis}
+        analysis={selectedAnalysis}
       />
     </QueryClientProvider>,
   );
@@ -372,4 +372,135 @@ describe("requirement clarification workspace", () => {
       screen.getByRole("button", { name: "开始生成测试点" }),
     ).toBeDisabled();
   });
+  it("allows generation when there are no clarification questions", async () => {
+    let generationRequest: Record<string, unknown> | undefined;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/questions")) return response([]);
+      if (url.endsWith("/generation-readiness")) {
+        return response(readiness(true, 5));
+      }
+      if (
+        url.endsWith("/test-point-generation-batches") &&
+        init?.method === "POST"
+      ) {
+        generationRequest = JSON.parse(String(init.body)) as Record<
+          string,
+          unknown
+        >;
+        return response(
+          {
+            task_id: "task-empty-questions",
+            resource_type: "test_point_generation_batch",
+            resource_id: "batch-empty-questions",
+            status: "queued",
+            status_url: "/ai-tasks/task-empty-questions",
+            events_url: "/ai-tasks/task-empty-questions/events",
+          },
+          202,
+        );
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    renderWorkspace();
+    expect(
+      await screen.findByText("本次分析没有待确认问题。"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "开始生成测试点" }));
+    expect(
+      await screen.findByText("测试点生成任务已创建"),
+    ).toBeInTheDocument();
+    expect(generationRequest).toEqual({
+      generation_profile: "default",
+      options: {},
+      expected_clarification_revision: 5,
+    });
+  });
+
+  it("shows permission failures and keeps generation disabled", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/questions")) return response([]);
+      if (url.endsWith("/generation-readiness")) {
+        return errorResponse(403, "FORBIDDEN", "Permission denied");
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    renderWorkspace();
+    expect(
+      await screen.findByText("当前账号没有确认需求或生成测试点的权限。"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "开始生成测试点" }),
+    ).toBeDisabled();
+  });
+
+  it("refreshes readiness when generation loses a revision race", async () => {
+    let currentReadiness = readiness(true, 3);
+    let generationRevision: unknown;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/questions")) {
+        return response([
+          {
+            ...pendingQuestion,
+            current_status: "confirmed",
+            latest_event: confirmedEvent,
+          },
+        ]);
+      }
+      if (url.endsWith("/generation-readiness")) {
+        return response(currentReadiness);
+      }
+      if (
+        url.endsWith("/test-point-generation-batches") &&
+        init?.method === "POST"
+      ) {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        generationRevision = body.expected_clarification_revision;
+        currentReadiness = readiness(false, 4, [
+          {
+            code: "UNRESOLVED_QUESTIONS",
+            message: "A question was reopened before generation",
+            question_ids: [questionId],
+          },
+        ]);
+        return errorResponse(
+          409,
+          "CLARIFICATION_REVISION_CONFLICT",
+          "Clarification revision changed",
+        );
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    renderWorkspace();
+    await screen.findByText("当前需求分析已满足测试点生成条件。");
+    fireEvent.click(screen.getByRole("button", { name: "开始生成测试点" }));
+    expect(
+      await screen.findByText(
+        "需求确认状态已变化。页面已刷新准入状态，请核对后重新发起生成。",
+      ),
+    ).toBeInTheDocument();
+    expect(generationRevision).toBe(3);
+    expect(
+      screen.getByRole("button", { name: "开始生成测试点" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText("A question was reopened before generation"),
+    ).toBeInTheDocument();
+  });
+
+  it("does not render the clarification workspace before analysis succeeds", () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    renderWorkspace({ ...analysis, status: "running" });
+    expect(
+      screen.queryByRole("heading", { name: "需求确认工作区" }),
+    ).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+
 });
