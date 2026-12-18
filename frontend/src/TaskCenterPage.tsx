@@ -115,7 +115,10 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
           };
         },
       );
-      invalidateTaskSnapshot();
+      void queryClient.invalidateQueries({
+        queryKey: ["ai-task-attempts", projectId, task.id],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["ai-tasks"] });
       void queryClient.invalidateQueries({
         queryKey: ["ai-task-events", projectId, task.id],
       });
