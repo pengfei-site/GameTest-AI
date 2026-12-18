@@ -52,7 +52,7 @@ function Invoke-JsonApiRequest {
         if ($null -ne $errorResponse) {
             $errorStream = $errorResponse.GetResponseStream()
             if ($null -ne $errorStream) {
-                $reader = New-Object System.IO.StreamReader(
+                $reader = [System.IO.StreamReader]::new(
                     $errorStream,
                     [System.Text.Encoding]::UTF8
                 )
@@ -69,7 +69,7 @@ function Invoke-JsonApiRequest {
     }
 
     $responseStream = $response.GetResponseStream()
-    $reader = New-Object System.IO.StreamReader(
+    $reader = [System.IO.StreamReader]::new(
         $responseStream,
         [System.Text.Encoding]::UTF8
     )
