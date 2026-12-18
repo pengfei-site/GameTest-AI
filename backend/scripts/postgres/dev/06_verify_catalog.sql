@@ -113,7 +113,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Table owner mismatch'; END IF;
 
   SELECT version_num INTO revision FROM public.alembic_version;
-  IF revision IS DISTINCT FROM '0018_requirement_modules' THEN
+  IF revision IS DISTINCT FROM '0019_test_point_modules' THEN
     RAISE EXCEPTION 'Unexpected Alembic revision: %', revision;
   END IF;
 

@@ -297,7 +297,11 @@ async def _verify_database_state(database_name: str, expected_revision: str) -> 
                 """
             )
             unassigned_test_points = await connection.fetchval(
-                "SELECT count(*) FROM test_points WHERE analysis_id IS NULL OR module_id IS NULL"
+                """
+                SELECT count(*)
+                  FROM test_points
+                 WHERE analysis_id IS NULL OR module_id IS NULL
+                """
             )
             invalid_test_point_modules = await connection.fetchval(
                 """
@@ -331,20 +335,26 @@ async def _verify_database_state(database_name: str, expected_revision: str) -> 
                          ELSE COALESCE(batch.context_snapshot #> '{analysis_result,business_rules}', '[]'::jsonb)
                        END
                      ) AS rule_item(value)
-                     WHERE rule_item.value ->> 'rule_id' = point.current_content ->> 'requirement_id'
+                     WHERE rule_item.value ->> 'rule_id'
+                           = point.current_content ->> 'requirement_id'
                      GROUP BY point.id
                     HAVING count(*) <> 1
                   ) AS invalid_sources
                 """
             )
             if (
-                analyses_without_one_other or invalid_question_modules or invalid_event_modules
-                or unassigned_test_points or invalid_test_point_modules or invalid_test_point_sources
+                analyses_without_one_other
+                or invalid_question_modules
+                or invalid_event_modules
+                or unassigned_test_points
+                or invalid_test_point_modules
+                or invalid_test_point_sources
             ):
                 raise AssertionError(
                     f"{database_name}: module backfill integrity failed: "
-                    f"analyses={analyses_without_one_other}, questions={invalid_question_modules}, "
-                    f"events={invalid_event_modules}, unassigned_test_points={unassigned_test_points}, "
+                    f"analyses={analyses_without_one_other}, "
+                    f"questions={invalid_question_modules}, events={invalid_event_modules}, "
+                    f"unassigned_test_points={unassigned_test_points}, "
                     f"invalid_test_point_modules={invalid_test_point_modules}, "
                     f"invalid_test_point_sources={invalid_test_point_sources}"
                 )
@@ -358,10 +368,17 @@ async def _verify_test_point_module_assignment_immutable(database_name: str) -> 
     )
     try:
         source = await connection.fetchrow(
-            "SELECT id, module_id, analysis_id, organization_id, project_id FROM test_points ORDER BY created_at, id LIMIT 1"
+            """
+            SELECT id, module_id, analysis_id, organization_id, project_id
+              FROM test_points
+             ORDER BY created_at, id
+             LIMIT 1
+            """
         )
         if source is None:
-            raise AssertionError(f"{database_name}: no TestPoint for immutability verification")
+            raise AssertionError(
+                f"{database_name}: no TestPoint for immutability verification"
+            )
         alternate_module_id = uuid4()
         transaction = connection.transaction()
         await transaction.start()
@@ -385,14 +402,18 @@ async def _verify_test_point_module_assignment_immutable(database_name: str) -> 
                 if "test point module assignment is immutable" not in str(error):
                     raise
             else:
-                raise AssertionError(f"{database_name}: TestPoint module update was not rejected")
+                raise AssertionError(
+                    f"{database_name}: TestPoint module update was not rejected"
+                )
         finally:
             await transaction.rollback()
         current_module_id = await connection.fetchval(
             "SELECT module_id FROM test_points WHERE id = $1", source["id"]
         )
         if current_module_id != source["module_id"]:
-            raise AssertionError(f"{database_name}: rejected update changed module assignment")
+            raise AssertionError(
+                f"{database_name}: rejected update changed module assignment"
+            )
     finally:
         await connection.close()
 

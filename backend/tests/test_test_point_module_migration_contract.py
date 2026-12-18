@@ -10,17 +10,32 @@ def test_test_points_have_analysis_scoped_module_ownership() -> None:
     point_table = TestPoint.__table__
     batch_table = TestPointGenerationBatch.__table__
     module_table = RequirementAnalysisModule.__table__
+
     assert point_table.c.analysis_id.nullable is False
     assert point_table.c.module_id.nullable is False
-    assert any(c.name == "fk_test_points_generation_batch_analysis_scope" for c in point_table.foreign_key_constraints)
-    assert any(c.name == "fk_test_points_module_scope" for c in point_table.foreign_key_constraints)
-    assert any(c.name == "uq_test_point_generation_batches_analysis_scope" for c in batch_table.constraints)
-    assert any(i.name == "ix_test_points_analysis_module" for i in point_table.indexes)
-    assert {"id", "analysis_id", "organization_id", "project_id"} <= set(module_table.columns.keys())
+    assert any(
+        constraint.name == "fk_test_points_generation_batch_analysis_scope"
+        for constraint in point_table.foreign_key_constraints
+    )
+    assert any(
+        constraint.name == "fk_test_points_module_scope"
+        for constraint in point_table.foreign_key_constraints
+    )
+    assert any(
+        constraint.name == "uq_test_point_generation_batches_analysis_scope"
+        for constraint in batch_table.constraints
+    )
+    assert any(index.name == "ix_test_points_analysis_module" for index in point_table.indexes)
+    assert {"id", "analysis_id", "organization_id", "project_id"} <= set(
+        module_table.columns.keys()
+    )
 
 
 def test_test_point_module_migration_backfills_from_source_rule_and_fails_closed() -> None:
-    migration = (REPO_ROOT / "backend/alembic/versions/0019_test_point_modules.py").read_text(encoding="utf-8")
+    migration = (
+        REPO_ROOT / "backend/alembic/versions/0019_test_point_modules.py"
+    ).read_text(encoding="utf-8")
+
     assert 'revision: str = "0019_test_point_modules"' in migration
     assert 'down_revision: str | None = "0018_requirement_modules"' in migration
     assert "LOCK TABLE requirement_analysis_modules, test_point_generation_batches" in migration
@@ -37,7 +52,10 @@ def test_test_point_module_migration_backfills_from_source_rule_and_fails_closed
 
 
 def test_test_point_module_migration_does_not_rewrite_versions_or_batch_snapshots() -> None:
-    migration = (REPO_ROOT / "backend/alembic/versions/0019_test_point_modules.py").read_text(encoding="utf-8")
+    migration = (
+        REPO_ROOT / "backend/alembic/versions/0019_test_point_modules.py"
+    ).read_text(encoding="utf-8")
+
     assert "UPDATE test_point_versions" not in migration
     assert "UPDATE test_point_generation_batches" not in migration
     assert "content_sha256" not in migration

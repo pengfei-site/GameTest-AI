@@ -4,7 +4,9 @@ Revision ID: 0019_test_point_modules
 Revises: 0018_requirement_modules
 """
 from collections.abc import Sequence
+
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0019_test_point_modules"
@@ -59,13 +61,17 @@ def upgrade() -> None:
                    AND batch.project_id = point_row.project_id;
                 IF NOT FOUND THEN
                     RAISE EXCEPTION
-                        'G6-A module backfill: source batch missing for TestPoint %', point_row.id;
+                        'G6-A module backfill: source batch missing for TestPoint %',
+                        point_row.id;
                 END IF;
 
-                requirement_id := NULLIF(btrim(point_row.current_content ->> 'requirement_id'), '');
+                requirement_id := NULLIF(
+                    btrim(point_row.current_content ->> 'requirement_id'), ''
+                );
                 IF requirement_id IS NULL THEN
                     RAISE EXCEPTION
-                        'G6-A module backfill: TestPoint % has no source requirement_id', point_row.id;
+                        'G6-A module backfill: TestPoint % has no source requirement_id',
+                        point_row.id;
                 END IF;
 
                 IF jsonb_typeof(batch_context -> 'business_rules') = 'array' THEN
@@ -75,7 +81,8 @@ def upgrade() -> None:
                 END IF;
                 IF jsonb_typeof(business_rules) IS DISTINCT FROM 'array' THEN
                     RAISE EXCEPTION
-                        'G6-A module backfill: no business_rules array for TestPoint %', point_row.id;
+                        'G6-A module backfill: no business_rules array for TestPoint %',
+                        point_row.id;
                 END IF;
 
                 source_rule_count := 0;
@@ -93,7 +100,9 @@ def upgrade() -> None:
                 IF source_rule_count <> 1 THEN
                     RAISE EXCEPTION
                         'G6-A module backfill: TestPoint % resolves to % source rules for requirement_id %',
-                        point_row.id, source_rule_count, requirement_id;
+                        point_row.id,
+                        source_rule_count,
+                        requirement_id;
                 END IF;
 
                 resolved_module_id := NULL;
@@ -104,7 +113,10 @@ def upgrade() -> None:
                        AND module.analysis_id = batch_analysis_id
                        AND module.organization_id = point_row.organization_id
                        AND module.project_id = point_row.project_id
-                       AND (source_module_key IS NULL OR module.module_key = source_module_key);
+                       AND (
+                           source_module_key IS NULL
+                           OR module.module_key = source_module_key
+                       );
                 ELSIF source_module_key IS NOT NULL THEN
                     SELECT module.id INTO resolved_module_id
                       FROM requirement_analysis_modules AS module
@@ -140,7 +152,8 @@ def upgrade() -> None:
                 IF resolved_module_id IS NULL THEN
                     RAISE EXCEPTION
                         'G6-A module backfill: TestPoint % has no unambiguous module for requirement_id %',
-                        point_row.id, requirement_id;
+                        point_row.id,
+                        requirement_id;
                 END IF;
                 UPDATE test_points
                    SET analysis_id = batch_analysis_id, module_id = resolved_module_id
@@ -167,7 +180,9 @@ def upgrade() -> None:
         ["id", "analysis_id", "organization_id", "project_id"],
         ondelete="RESTRICT",
     )
-    op.create_index("ix_test_points_analysis_module", "test_points", ["analysis_id", "module_id"])
+    op.create_index(
+        "ix_test_points_analysis_module", "test_points", ["analysis_id", "module_id"]
+    )
 
     # Transitional DB-side inheritance keeps the existing ResultWriter working
     # until G6-B moves this derivation explicitly into the application writer.
@@ -207,7 +222,8 @@ def upgrade() -> None:
                 RAISE EXCEPTION 'test point source generation batch was not found';
             END IF;
             IF NEW.analysis_id IS NOT NULL AND NEW.analysis_id <> batch_analysis_id THEN
-                RAISE EXCEPTION 'test point analysis_id does not match its generation batch';
+                RAISE EXCEPTION
+                    'test point analysis_id does not match its generation batch';
             END IF;
 
             requirement_id := NULLIF(btrim(NEW.current_content ->> 'requirement_id'), '');
@@ -246,7 +262,10 @@ def upgrade() -> None:
                    AND module.analysis_id = batch_analysis_id
                    AND module.organization_id = NEW.organization_id
                    AND module.project_id = NEW.project_id
-                   AND (source_module_key IS NULL OR module.module_key = source_module_key);
+                   AND (
+                       source_module_key IS NULL
+                       OR module.module_key = source_module_key
+                   );
             ELSIF source_module_key IS NOT NULL THEN
                 SELECT module.id INTO resolved_module_id
                   FROM requirement_analysis_modules AS module
@@ -281,10 +300,12 @@ def upgrade() -> None:
 
             IF resolved_module_id IS NULL THEN
                 RAISE EXCEPTION
-                    'test point has no unambiguous module for requirement_id %', requirement_id;
+                    'test point has no unambiguous module for requirement_id %',
+                    requirement_id;
             END IF;
             IF NEW.module_id IS NOT NULL AND NEW.module_id <> resolved_module_id THEN
-                RAISE EXCEPTION 'test point module_id does not match its source business rule';
+                RAISE EXCEPTION
+                    'test point module_id does not match its source business rule';
             END IF;
 
             NEW.analysis_id := batch_analysis_id;
@@ -309,7 +330,9 @@ def downgrade() -> None:
     op.drop_index("ix_test_points_analysis_module", table_name="test_points")
     op.drop_constraint("fk_test_points_module_scope", "test_points", type_="foreignkey")
     op.drop_constraint(
-        "fk_test_points_generation_batch_analysis_scope", "test_points", type_="foreignkey"
+        "fk_test_points_generation_batch_analysis_scope",
+        "test_points",
+        type_="foreignkey"
     )
     op.drop_column("test_points", "module_id")
     op.drop_column("test_points", "analysis_id")

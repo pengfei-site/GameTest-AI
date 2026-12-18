@@ -29,7 +29,10 @@ class TestPointGenerationBatch(Base):
             "id", "organization_id", "project_id", name="uq_test_point_generation_batches_scope"
         ),
         UniqueConstraint(
-            "id", "analysis_id", "organization_id", "project_id",
+            "id",
+            "analysis_id",
+            "organization_id",
+            "project_id",
             name="uq_test_point_generation_batches_analysis_scope",
         ),
         UniqueConstraint(
@@ -180,12 +183,22 @@ class TestPoint(Base):
         UniqueConstraint("id", "organization_id", "project_id", name="uq_test_points_scope"),
         ForeignKeyConstraint(
             ["generation_batch_id", "analysis_id", "organization_id", "project_id"],
-            ["test_point_generation_batches.id", "test_point_generation_batches.analysis_id", "test_point_generation_batches.organization_id", "test_point_generation_batches.project_id"],
+            [
+                "test_point_generation_batches.id",
+                "test_point_generation_batches.analysis_id",
+                "test_point_generation_batches.organization_id",
+                "test_point_generation_batches.project_id",
+            ],
             name="fk_test_points_generation_batch_analysis_scope", ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
             ["module_id", "analysis_id", "organization_id", "project_id"],
-            ["requirement_analysis_modules.id", "requirement_analysis_modules.analysis_id", "requirement_analysis_modules.organization_id", "requirement_analysis_modules.project_id"],
+            [
+                "requirement_analysis_modules.id",
+                "requirement_analysis_modules.analysis_id",
+                "requirement_analysis_modules.organization_id",
+                "requirement_analysis_modules.project_id",
+            ],
             name="fk_test_points_module_scope", ondelete="RESTRICT",
         ),
         UniqueConstraint(
@@ -230,8 +243,12 @@ class TestPoint(Base):
     organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     project_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     generation_batch_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
-    analysis_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False, server_default=FetchedValue())
-    module_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False, server_default=FetchedValue())
+    analysis_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), nullable=False, server_default=FetchedValue()
+    )
+    module_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), nullable=False, server_default=FetchedValue()
+    )
     point_key: Mapped[str] = mapped_column(String(80), nullable=False)
     current_version_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     current_version_no: Mapped[int] = mapped_column(Integer, nullable=False)
