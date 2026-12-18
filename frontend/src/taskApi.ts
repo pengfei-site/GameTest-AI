@@ -103,6 +103,28 @@ export function cancelProjectTask(projectId: string, taskId: string) {
   );
 }
 
+/** 完整读取任务事件历史；每页最多 100 条，避免终态任务只显示首屏事件。 */
+export async function listAllProjectTaskEvents(
+  projectId: string,
+  taskId: string,
+): Promise<ApiEnvelope<AITaskEvent[]>> {
+  const allEvents: AITaskEvent[] = [];
+  let cursor = 0;
+  let meta: ApiEnvelope<AITaskEvent[]>["meta"] = { request_id: "" };
+  while (true) {
+    const response = await listProjectTaskEvents(projectId, taskId, cursor, 100);
+    allEvents.push(...response.data);
+    meta = response.meta;
+    const nextCursor = response.data.reduce(
+      (maximum, event) => Math.max(maximum, event.sequence_no),
+      cursor,
+    );
+    if (response.data.length < 100 || nextCursor <= cursor) break;
+    cursor = nextCursor;
+  }
+  return { data: mergeTaskEvents([], allEvents), meta };
+}
+
 /** 按持久化序号合并任务事件，保证顺序稳定且重复事件只保留一份。 */
 export function mergeTaskEvents(
   current: AITaskEvent[],

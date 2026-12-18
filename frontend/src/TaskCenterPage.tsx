@@ -7,6 +7,7 @@ import {
   cancelProjectTask,
   getProjectTask,
   listProjectTaskAttempts,
+  listAllProjectTaskEvents,
   listProjectTaskEvents,
   listProjectTasks,
   mergeTaskEvents,
@@ -76,7 +77,7 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
   });
   const eventsQuery = useQuery({
     queryKey: ["ai-task-events", projectId, task.id],
-    queryFn: () => listProjectTaskEvents(projectId, task.id, 0, 100),
+    queryFn: () => listAllProjectTaskEvents(projectId, task.id),
   });
   const detail = detailQuery.data?.data ?? task;
   const events = useMemo(
