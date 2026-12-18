@@ -215,6 +215,26 @@ export function TestCaseCenterPage() {
     },
   });
   const batchDetail = batchDetailQuery.data?.data ?? selectedBatch;
+  const previousBatchState = useRef<{ batchId: string; status?: string } | null>(null);
+  useEffect(() => {
+    const currentStatus = batchDetail?.status;
+    const previous = previousBatchState.current;
+    if (
+      previous?.batchId === batchId &&
+      (previous.status === "queued" || previous.status === "running") &&
+      currentStatus &&
+      currentStatus !== "queued" &&
+      currentStatus !== "running"
+    ) {
+      void queryClient.invalidateQueries({
+        queryKey: ["test-cases", projectId, batchId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["test-case-batches", organizationId, projectId],
+      });
+    }
+    previousBatchState.current = { batchId, status: currentStatus };
+  }, [batchDetail?.status, batchId, organizationId, projectId, queryClient]);
 
   const itemsQuery = useQuery({
     queryKey: ["test-case-items", projectId, batchId, itemPage],
