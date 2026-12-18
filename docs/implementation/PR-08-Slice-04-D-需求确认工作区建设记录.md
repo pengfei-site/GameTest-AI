@@ -133,13 +133,14 @@
 - [x] 只读核对前端需求分析页面缺少澄清与 readiness 联动。
 - [x] 在主线建立本实施记录；后续代码与文档均直接提交到 `refactor/v2.0.0-architecture`。
 - [x] 核对并修正 OpenAPI DTO / API 响应字段。
-- [x] 实现前端 API 封装与组件测试（4 项新增；Frontend 总计 38 项通过）。
+- [x] 实现前端 API 封装与组件测试（11 项组件测试；Frontend 总计 38 项通过）。
 - [x] 实现需求确认工作区并接入需求分析详情。
 - [x] 接入 readiness 与测试点生成入口。
 - [x] 前端 lint / typecheck / test / format / build / Chromium Mock API 浏览器 smoke。
 - [x] 主线 Backend CI、PostgreSQL Role Isolation Drill、Frontend CI、Staging Compose Validation、Shell Script Line Endings 均通过。
 - [ ] 真实后端数据库 / Worker 的浏览器联调。
-- [ ] 无问题、分析未完成、401 / 403 / 404 / 422、加载失败等边界状态补充测试。
+- [x] 无待确认问题、分析未成功、403 权限拒绝、确认提交 401 / 404 / 422、生成 409 等边界测试。
+- [ ] Readiness 查询失败、网络断连、事件历史加载失败 / 重试等剩余边界测试。
 - [ ] 04-D 全量验收及阶段交接。
 
 ## 9. 当前验收证据与未关闭范围
@@ -148,11 +149,11 @@
 
 - 前端代码：`requirementApi.ts`、`RequirementClarificationWorkspace.tsx`、`RequirementsPage.tsx` 和配套 CSS 已提交主线。
 - 组件测试：新增 4 项，覆盖待确认阻断、确认后生成、409 revision 冲突刷新、重新打开后重新阻断。
-- Frontend CI：[50246698752](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246698752) Success：6 个测试文件 / 38 tests passed；lint、typecheck、format、build、Vite smoke 均通过。
+- Frontend CI：[50248361533](https://github.com/pengfei-site/GameTest-AI/actions/runs/50248361533) Success：6 个测试文件 / 38 tests passed；lint、typecheck、format、build、Vite smoke 均通过。
 - Chromium 浏览器 smoke（同一 Frontend CI）：模拟 409 并发冲突，验证页面刷新最新 revision、二次修订、生成请求携带最新 revision 与 Idempotency-Key、刷新后历史事件恢复。
 - Backend CI：[50244163284](https://github.com/pengfei-site/GameTest-AI/actions/runs/50244163284) Success：200 passed、2 skipped；DB-14 migration matrix、Docker Worker Recovery 和 G7 指定任务崩溃 / 恢复均通过。
 - PostgreSQL 16.16 Role Isolation Drill：[50242928266](https://github.com/pengfei-site/GameTest-AI/actions/runs/50242928266) Success。
-- Staging Compose Validation：[50246698630](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246698630) Success；Shell Script Line Endings：[50246698502](https://github.com/pengfei-site/GameTest-AI/actions/runs/50246698502) Success。
+- Staging Compose Validation：[50248361638](https://github.com/pengfei-site/GameTest-AI/actions/runs/50248361638) Success；Shell Script Line Endings：[50248856244](https://github.com/pengfei-site/GameTest-AI/actions/runs/50248856244) Success。
 
 ### 9.2 验收边界
 
@@ -160,8 +161,8 @@ Chromium smoke 使用 Playwright route mock 模拟后端响应，不代表真实
 
 ### 9.3 后续必须完成
 
-1. 在真实后端环境执行问题列表、事件追加、历史读取、readiness 和生成 API 的浏览器联调。
-2. 覆盖无问题、分析未成功、readiness 请求失败、401 / 403 / 404 / 422 等页面状态。
+1. 在隔离 E2E 环境运行扩展后的 `python scripts/local_provider_e2e.py`，完成真实 Provider 分析后的 Questions / Resolution Events / Readiness API 与 PostgreSQL 持久化验收（该脚本会产生 DeepSeek 调用费用，尚待用户本地执行）；随后连接真实 FastAPI / PostgreSQL 完成 React 浏览器联调。
+2. 补充 readiness 查询失败、网络断连、事件历史加载失败 / 重试等剩余页面状态；无问题、分析未成功、403 与 401 / 404 / 422 已有组件测试。
 3. 使用真实数据库验证刷新后确认事件与 revision 持久化，并验证两个浏览器会话的 409 并发处理。
 4. 确认生成任务创建后可通过后续 AI Task Center / TestPoint Batch 页面追踪；本切片当前只展示任务 ID 和批次 ID，不提前建设任务中心。
 
