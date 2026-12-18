@@ -994,13 +994,59 @@ export function RequirementsPage() {
                         </p>
                         {selectedAnalysis.status === "succeeded" &&
                         selectedAnalysis.analysis_result ? (
-                          <pre className="requirement-version-content">
-                            {JSON.stringify(
-                              selectedAnalysis.analysis_result,
-                              null,
-                              2,
-                            )}
-                          </pre>
+                          <>
+                            <section
+                              className="requirement-analysis-module-summary"
+                              aria-label="分析模块与业务规则"
+                            >
+                              <h5>功能模块</h5>
+                              {selectedAnalysis.analysis_result.modules?.length ? (
+                                <ul>
+                                  {selectedAnalysis.analysis_result.modules.map(
+                                    (module) => (
+                                      <li key={module.module_id}>
+                                        <strong>{module.module_name}</strong>
+                                        <span>（{module.module_key}）</span>
+                                        {module.is_other ? <span> · 默认归属</span> : null}
+                                      </li>
+                                    ),
+                                  )}
+                                </ul>
+                              ) : (
+                                <p>此历史分析没有模块快照。</p>
+                              )}
+                              <h5>业务规则</h5>
+                              {selectedAnalysis.analysis_result.business_rules?.length ? (
+                                <ul>
+                                  {selectedAnalysis.analysis_result.business_rules.map(
+                                    (rule) => {
+                                      const module = selectedAnalysis.analysis_result?.modules?.find(
+                                        (item) => item.module_id === rule.module_id,
+                                      );
+                                      return (
+                                        <li key={rule.rule_id}>
+                                          <strong>{rule.rule_id}</strong>
+                                          <p>{rule.rule_text}</p>
+                                          <small>
+                                            所属模块：{module?.module_name ?? rule.module_key}
+                                          </small>
+                                        </li>
+                                      );
+                                    },
+                                  )}
+                                </ul>
+                              ) : (
+                                <p>本次分析没有提取业务规则。</p>
+                              )}
+                            </section>
+                            <pre className="requirement-version-content">
+                              {JSON.stringify(
+                                selectedAnalysis.analysis_result,
+                                null,
+                                2,
+                              )}
+                            </pre>
+                          </>
                         ) : null}
                         {selectedAnalysis.status === "failed" ? (
                           <p className="form-error">
