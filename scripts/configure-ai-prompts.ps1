@@ -124,6 +124,11 @@ try {
         }
 
         if ($null -eq $template) {
+            $createSummary = if ($prompt.stage -eq "G5") {
+                "Install G5 requirement analysis schema 2.0 with module_key ownership"
+            } else {
+                "Install audited G5-G7 contract for Daily Sign-in System V5"
+            }
             $createBody = @{
                 code = $prompt.code
                 name = $prompt.name
@@ -132,11 +137,7 @@ try {
                 template_text = $prompt.template_text
                 variables_schema = $prompt.variables_schema
                 output_schema = $prompt.output_schema
-                change_summary = if ($prompt.stage -eq "G5") {
-                    "Install G5 requirement analysis schema 2.0 with module_key ownership"
-                } else {
-                    "Install audited G5-G7 contract for Daily Sign-in System V5"
-                }
+                change_summary = $createSummary
             } | ConvertTo-Json -Depth 100
             $createBodyBytes = [System.Text.Encoding]::UTF8.GetBytes($createBody)
             $created = Invoke-RestMethod -Method Post -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers -ContentType "application/json; charset=utf-8" -Body $createBodyBytes
