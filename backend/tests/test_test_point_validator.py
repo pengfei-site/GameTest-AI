@@ -64,7 +64,7 @@ def test_valid_content_passes(
     assert report["passed"] is True
     assert report["error_count"] == 0
     assert report["validator_name"] == "test_point_content"
-    assert report["validator_version"] == "1.2.0"
+    assert report["validator_version"] == "1.2.1"
 
 
 @pytest.mark.parametrize(
@@ -72,7 +72,8 @@ def test_valid_content_passes(
     [
         (None, "CONTENT_NOT_OBJECT"),
         ({}, "POINTS_NOT_ARRAY"),
-        ({"module": "Daily reward", "points": []}, "COLLECTION_UNKNOWN_FIELDS"),
+        ({"module": "Daily reward", "points": []}, "POINTS_EMPTY"),
+        ({"module": "", "points": []}, "MODULE_INVALID"),
         ({"points": []}, "POINTS_EMPTY"),
         ({"points": ["not-an-object"]}, "POINT_NOT_OBJECT"),
     ],
@@ -240,18 +241,19 @@ def test_unknown_collection_and_point_fields_are_rejected(
     assert "POINT_UNKNOWN_FIELDS" in codes
 
 
-def test_ai_cannot_assign_collection_or_point_module_fields(
+def test_server_owned_module_metadata_is_valid_but_point_module_fields_are_rejected(
     validator: TestPointContentValidator,
     requirement_context: dict[str, object],
 ) -> None:
     point = _point()
     collection = _content(point)
     collection["module"] = "Refund"
-    point["module_id"] = "forged"
     report = validator.validate(collection, requirement_context)
-    codes = {issue["code"] for issue in report["errors"]}
-    assert "COLLECTION_UNKNOWN_FIELDS" in codes
-    assert "POINT_UNKNOWN_FIELDS" in codes
+    assert report["passed"] is True
+
+    point["module_id"] = "forged"
+    report = validator.validate(_content(point), requirement_context)
+    assert "POINT_UNKNOWN_FIELDS" in {issue["code"] for issue in report["errors"]}
 
 
 def test_unconfirmed_business_rules_cannot_be_used_as_test_point_sources(
