@@ -13,7 +13,15 @@ vi.mock("./api", async (importOriginal) => ({
 }));
 
 vi.mock("./identity", () => ({
-  getCurrentUser: vi.fn().mockResolvedValue({ data: { id: "user-1", email: "tester@example.com", display_name: "Tester" } }),
+  getCurrentUser: vi
+    .fn()
+    .mockResolvedValue({
+      data: {
+        id: "user-1",
+        email: "tester@example.com",
+        display_name: "Tester",
+      },
+    }),
   listMyOrganizations: vi.fn().mockResolvedValue({ data: [] }),
   logout: vi.fn(),
 }));
@@ -21,9 +29,12 @@ vi.mock("./identity", () => ({
 beforeEach(() => {
   setAccessToken("test-access-token");
   useAuthStore.getState().setAccessToken("test-access-token");
-  useAuthStore.getState().setIdentity(
-    { id: "user-1", email: "tester@example.com", display_name: "Tester" }, [],
-  );
+  useAuthStore
+    .getState()
+    .setIdentity(
+      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+      [],
+    );
 });
 
 afterEach(() => {
@@ -38,8 +49,13 @@ describe("AI task center route", () => {
     /** 验证 AI 任务中心路由已接入应用壳并显示真实工作区标题。 */
     window.history.pushState({}, "", "/tasks");
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "AI 任务中心" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /AI 任务中心/ })).toHaveAttribute("aria-current", "page");
+    expect(
+      await screen.findByRole("heading", { name: "AI 任务中心" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /AI 任务中心/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(screen.getByText("尚未选择组织")).toBeInTheDocument();
   });
 });

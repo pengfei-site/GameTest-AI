@@ -44,7 +44,9 @@ function errorText(error: unknown) {
 }
 
 function TaskStatus({ status }: { status: AITaskStatus }) {
-  return <span className={`task-status ${status}`}>{STATUS_LABELS[status]}</span>;
+  return (
+    <span className={`task-status ${status}`}>{STATUS_LABELS[status]}</span>
+  );
 }
 
 function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
@@ -70,16 +72,39 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
         <TaskStatus status={detail.status} />
       </div>
       <dl className="task-metadata">
-        <div><dt>业务类型</dt><dd>{detail.business_type || "—"}</dd></div>
-        <div><dt>业务资源 ID</dt><dd>{detail.business_id || "—"}</dd></div>
-        <div><dt>创建时间</dt><dd>{dateText(detail.created_at)}</dd></div>
-        <div><dt>开始时间</dt><dd>{dateText(detail.started_at)}</dd></div>
-        <div><dt>完成时间</dt><dd>{dateText(detail.finished_at)}</dd></div>
-        <div><dt>执行进度</dt><dd>{detail.progress.current}{detail.progress.total > 0 ? ` / ${detail.progress.total}` : ""}</dd></div>
+        <div>
+          <dt>业务类型</dt>
+          <dd>{detail.business_type || "—"}</dd>
+        </div>
+        <div>
+          <dt>业务资源 ID</dt>
+          <dd>{detail.business_id || "—"}</dd>
+        </div>
+        <div>
+          <dt>创建时间</dt>
+          <dd>{dateText(detail.created_at)}</dd>
+        </div>
+        <div>
+          <dt>开始时间</dt>
+          <dd>{dateText(detail.started_at)}</dd>
+        </div>
+        <div>
+          <dt>完成时间</dt>
+          <dd>{dateText(detail.finished_at)}</dd>
+        </div>
+        <div>
+          <dt>执行进度</dt>
+          <dd>
+            {detail.progress.current}
+            {detail.progress.total > 0 ? ` / ${detail.progress.total}` : ""}
+          </dd>
+        </div>
       </dl>
       {detail.error_message || detail.error?.message ? (
         <div className="task-error" role="alert">
-          <strong>{detail.error_code || detail.error?.code || "任务执行失败"}</strong>
+          <strong>
+            {detail.error_code || detail.error?.code || "任务执行失败"}
+          </strong>
           <p>{detail.error_message || detail.error?.message}</p>
         </div>
       ) : null}
@@ -91,7 +116,12 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
       {eventsQuery.isError ? (
         <div className="error-state" role="alert">
           <p>{errorText(eventsQuery.error)}</p>
-          <button className="secondary-button" onClick={() => void eventsQuery.refetch()}>重试</button>
+          <button
+            className="secondary-button"
+            onClick={() => void eventsQuery.refetch()}
+          >
+            重试
+          </button>
         </div>
       ) : null}
       {eventsQuery.isSuccess && events.length === 0 ? (
@@ -101,7 +131,12 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
         <ol className="task-event-list">
           {events.map((event) => (
             <li key={event.id}>
-              <div><strong>{event.event_type}</strong><small>#{event.sequence_no} · {dateText(event.created_at)}</small></div>
+              <div>
+                <strong>{event.event_type}</strong>
+                <small>
+                  #{event.sequence_no} · {dateText(event.created_at)}
+                </small>
+              </div>
               <pre>{JSON.stringify(event.payload, null, 2)}</pre>
             </li>
           ))}
@@ -130,14 +165,20 @@ export function TaskCenterPage() {
     queryFn: () => listProjects(organizationId!, 1, 100),
     enabled: Boolean(organizationId),
   });
-  const projects = useMemo(() => projectsQuery.data?.data ?? [], [projectsQuery.data]);
+  const projects = useMemo(
+    () => projectsQuery.data?.data ?? [],
+    [projectsQuery.data],
+  );
   const projectId =
     projects.find((project) => project.id === projectChoice)?.id ??
     projects[0]?.id ??
     "";
 
   useEffect(() => {
-    if (projectChoice && !projects.some((project) => project.id === projectChoice))
+    if (
+      projectChoice &&
+      !projects.some((project) => project.id === projectChoice)
+    )
       setProjectChoice("");
   }, [projectChoice, projects]);
 
@@ -152,9 +193,10 @@ export function TaskCenterPage() {
     enabled: Boolean(organizationId && projectId),
   });
   const allTasks = tasksQuery.data?.data ?? [];
-  const tasks = statusChoice === "all"
-    ? allTasks
-    : allTasks.filter((task) => task.status === statusChoice);
+  const tasks =
+    statusChoice === "all"
+      ? allTasks
+      : allTasks.filter((task) => task.status === statusChoice);
   const selectedTask =
     tasks.find((task) => task.id === selectedTaskId) ?? tasks[0];
   const total = tasksQuery.data?.meta.total ?? 0;
@@ -182,17 +224,26 @@ export function TaskCenterPage() {
         </div>
       ) : null}
       {organizationId && projectsQuery.isPending ? (
-        <div className="project-panel" role="status">正在加载项目…</div>
+        <div className="project-panel" role="status">
+          正在加载项目…
+        </div>
       ) : null}
       {organizationId && projectsQuery.isError ? (
         <div className="project-panel error-state" role="alert">
-          <h2>项目加载失败</h2><p>{errorText(projectsQuery.error)}</p>
-          <button className="secondary-button" onClick={() => void projectsQuery.refetch()}>重试</button>
+          <h2>项目加载失败</h2>
+          <p>{errorText(projectsQuery.error)}</p>
+          <button
+            className="secondary-button"
+            onClick={() => void projectsQuery.refetch()}
+          >
+            重试
+          </button>
         </div>
       ) : null}
       {organizationId && projectsQuery.isSuccess && projects.length === 0 ? (
         <div className="project-panel empty-state">
-          <h2>当前组织还没有项目</h2><p>创建项目后，项目中的 AI 任务会显示在这里。</p>
+          <h2>当前组织还没有项目</h2>
+          <p>创建项目后，项目中的 AI 任务会显示在这里。</p>
         </div>
       ) : null}
 
@@ -201,56 +252,122 @@ export function TaskCenterPage() {
           <div className="project-panel task-toolbar">
             <label>
               项目
-              <select aria-label="任务所属项目" value={projectId} onChange={(event) => setProjectChoice(event.target.value)}>
-                {projects.map((project) => <option key={project.id} value={project.id}>{project.name}（{project.key}）</option>)}
+              <select
+                aria-label="任务所属项目"
+                value={projectId}
+                onChange={(event) => setProjectChoice(event.target.value)}
+              >
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}（{project.key}）
+                  </option>
+                ))}
               </select>
             </label>
             <label>
               任务状态
-              <select aria-label="任务状态筛选" value={statusChoice} onChange={(event) => setStatusChoice(event.target.value as "all" | AITaskStatus)}>
+              <select
+                aria-label="任务状态筛选"
+                value={statusChoice}
+                onChange={(event) =>
+                  setStatusChoice(event.target.value as "all" | AITaskStatus)
+                }
+              >
                 <option value="all">全部状态</option>
-                {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </label>
           </div>
 
-          {tasksQuery.isPending ? <div className="project-panel" role="status">正在加载任务…</div> : null}
+          {tasksQuery.isPending ? (
+            <div className="project-panel" role="status">
+              正在加载任务…
+            </div>
+          ) : null}
           {tasksQuery.isError ? (
             <div className="project-panel error-state" role="alert">
-              <h2>任务加载失败</h2><p>{errorText(tasksQuery.error)}</p>
-              <button className="secondary-button" onClick={() => void tasksQuery.refetch()}>重试</button>
+              <h2>任务加载失败</h2>
+              <p>{errorText(tasksQuery.error)}</p>
+              <button
+                className="secondary-button"
+                onClick={() => void tasksQuery.refetch()}
+              >
+                重试
+              </button>
             </div>
           ) : null}
           {tasksQuery.isSuccess && allTasks.length === 0 ? (
             <div className="project-panel empty-state">
-              <h2>当前项目暂无 AI 任务</h2><p>需求分析、测试点或测试用例等异步任务创建后，会出现在这里。</p>
+              <h2>当前项目暂无 AI 任务</h2>
+              <p>需求分析、测试点或测试用例等异步任务创建后，会出现在这里。</p>
             </div>
           ) : null}
           {tasksQuery.isSuccess && allTasks.length > 0 ? (
             <>
               <div className="task-center-layout">
-                <section className="project-panel task-list-panel" aria-label="任务列表">
-                  <div className="task-list-heading"><h2>任务列表</h2><span>共 {total} 条</span></div>
-                  {tasks.length === 0 ? <p className="empty-filter-state">当前页没有符合此状态的任务。</p> : null}
+                <section
+                  className="project-panel task-list-panel"
+                  aria-label="任务列表"
+                >
+                  <div className="task-list-heading">
+                    <h2>任务列表</h2>
+                    <span>共 {total} 条</span>
+                  </div>
+                  {tasks.length === 0 ? (
+                    <p className="empty-filter-state">
+                      当前页没有符合此状态的任务。
+                    </p>
+                  ) : null}
                   <div className="task-list">
                     {tasks.map((task) => (
-                      <button type="button" className={`task-list-item ${selectedTask?.id === task.id ? "selected" : ""}`} key={task.id} onClick={() => setSelectedTaskId(task.id)}>
-                        <span className="task-list-item-top"><strong>{task.task_type}</strong><TaskStatus status={task.status} /></span>
+                      <button
+                        type="button"
+                        className={`task-list-item ${selectedTask?.id === task.id ? "selected" : ""}`}
+                        key={task.id}
+                        onClick={() => setSelectedTaskId(task.id)}
+                      >
+                        <span className="task-list-item-top">
+                          <strong>{task.task_type}</strong>
+                          <TaskStatus status={task.status} />
+                        </span>
                         <small>{dateText(task.created_at)}</small>
                         <code>{task.id}</code>
                       </button>
                     ))}
                   </div>
                   <div className="pagination">
-                    <span>第 {page} / {pageCount} 页</span>
+                    <span>
+                      第 {page} / {pageCount} 页
+                    </span>
                     <div>
-                      <button className="secondary-button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>上一页</button>
-                      <button className="secondary-button" disabled={page >= pageCount} onClick={() => setPage((value) => value + 1)}>下一页</button>
+                      <button
+                        className="secondary-button"
+                        disabled={page <= 1}
+                        onClick={() => setPage((value) => value - 1)}
+                      >
+                        上一页
+                      </button>
+                      <button
+                        className="secondary-button"
+                        disabled={page >= pageCount}
+                        onClick={() => setPage((value) => value + 1)}
+                      >
+                        下一页
+                      </button>
                     </div>
                   </div>
                 </section>
-                {selectedTask ? <TaskDetail projectId={projectId} task={selectedTask} /> : (
-                  <section className="project-panel empty-state"><h2>没有匹配的任务</h2><p>请调整状态筛选条件。</p></section>
+                {selectedTask ? (
+                  <TaskDetail projectId={projectId} task={selectedTask} />
+                ) : (
+                  <section className="project-panel empty-state">
+                    <h2>没有匹配的任务</h2>
+                    <p>请调整状态筛选条件。</p>
+                  </section>
                 )}
               </div>
             </>
