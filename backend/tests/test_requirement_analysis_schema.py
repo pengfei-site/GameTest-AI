@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -113,3 +114,28 @@ def test_requirement_analysis_rejects_invalid_module_references_or_unknown_field
 
     with pytest.raises(ProviderResponseError):
         RequirementAnalysisTaskExecutor._parse_completion(_completion(payload))
+
+
+
+def test_g5_prompt_pack_matches_module_aware_schema_v2() -> None:
+    repository_root = Path(__file__).resolve().parents[2]
+    prompt_pack = json.loads(
+        (
+            repository_root / "config" / "ai-prompts" / "g5-g6-g7-signin-v5.json"
+        ).read_text(encoding="utf-8")
+    )
+    g5_prompt = next(prompt for prompt in prompt_pack["prompts"] if prompt["stage"] == "G5")
+    output_schema = g5_prompt["output_schema"]
+    analysis_schema = output_schema["properties"]["analysis_result"]
+    rule_schema = analysis_schema["properties"]["business_rules"]["items"]
+    question_schema = output_schema["properties"]["questions"]["items"]
+
+    assert prompt_pack["schema_version"] == "2.0.0"
+    assert "modules" in analysis_schema["required"]
+    assert "module" not in analysis_schema["properties"]
+    assert "open_questions" not in analysis_schema["properties"]
+    assert "module_key" in rule_schema["required"]
+    assert "module_key" in question_schema["required"]
+    assert "module_id" not in analysis_schema["properties"]["modules"]["items"]["properties"]
+    assert "OTHER" in g5_prompt["template_text"]
+    assert "open_questions" not in g5_prompt["template_text"]
