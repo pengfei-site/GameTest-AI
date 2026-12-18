@@ -74,6 +74,7 @@ def _valid_payload() -> dict[str, object]:
         "questions": [],
     }
 
+
 @pytest.mark.asyncio
 async def test_execute_repairs_invalid_requirement_analysis_schema(
     monkeypatch: pytest.MonkeyPatch,
