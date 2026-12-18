@@ -783,7 +783,12 @@ def test_ai_task_api_routes_are_registered() -> None:
     assert "/api/v1/projects/{project_id}/tasks/{task_id}" in paths
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/attempts" in paths
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/events" in paths
-    task_list_parameters = app.openapi()["paths"]["/api/v1/projects/{project_id}/tasks"]["get"]["parameters"]
-    assert any(parameter["name"] == "status" and parameter["in"] == "query" for parameter in task_list_parameters)
+    task_list_parameters = app.openapi()["paths"]["/api/v1/projects/{project_id}/tasks"]["get"][
+        "parameters"
+    ]
+    assert any(
+        parameter["name"] == "status" and parameter["in"] == "query"
+        for parameter in task_list_parameters
+    )
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/events/stream" in paths
     assert "/api/v1/projects/{project_id}/tasks/{task_id}/cancel" in paths

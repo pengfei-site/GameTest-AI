@@ -180,7 +180,10 @@ async def list_project_tasks(
     session: Annotated[AsyncSession, Depends(get_session)],
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    status: Literal["queued", "running", "succeeded", "partial", "failed", "cancel_requested", "cancelled"] | None = Query(default=None),
+    status: Literal[
+        "queued", "running", "succeeded", "partial", "failed", "cancel_requested", "cancelled"
+    ]
+    | None = Query(default=None),
 ) -> dict[str, object]:
     from sqlalchemy import func
 
