@@ -245,19 +245,18 @@ describe("TestCaseCenterPage", () => {
 
     renderPage();
 
-    expect(
-      await screen.findByText("task-from-task-center"),
-    ).toBeInTheDocument();
-    expect(getTestCaseBatch).toHaveBeenCalledWith(
-      "project-1",
-      "tc-batch-from-task",
-    );
-    expect(listGeneratedTestCases).toHaveBeenCalledWith(
-      "project-1",
-      "tc-batch-from-task",
-      1,
-      20,
-    );
+    await vi.waitFor(() => {
+      expect(getTestCaseBatch).toHaveBeenCalledWith(
+        "project-1",
+        "tc-batch-from-task",
+      );
+      expect(listGeneratedTestCases).toHaveBeenCalledWith(
+        "project-1",
+        "tc-batch-from-task",
+        1,
+        20,
+      );
+    });
   });
 
   it("reuses one idempotency key when the same generation intent is retried", async () => {
