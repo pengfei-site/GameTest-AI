@@ -20,6 +20,7 @@ from app.ai_platform.provider_adapters import (
     ProviderResponseError,
 )
 from app.ai_platform.secrets import SecretStore
+from app.requirements.module_service import create_legacy_analysis_modules
 from app.requirements.models import RequirementAnalysis, RequirementQuestion
 from app.requirements.schemas import RequirementAnalysisCompletionPayload
 
@@ -280,6 +281,13 @@ class RequirementAnalysisResultWriter:
             encoded = json.dumps(
                 analysis_result, ensure_ascii=False, sort_keys=True, separators=(",", ":")
             )
+            legacy_module_id = await create_legacy_analysis_modules(
+                session,
+                analysis_id=analysis.id,
+                organization_id=analysis.organization_id,
+                project_id=analysis.project_id,
+                legacy_module_name=analysis_result.get("module"),
+            )
             analysis.analysis_result = analysis_result
             analysis.analysis_sha256 = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
             analysis.status = "succeeded"
@@ -290,6 +298,7 @@ class RequirementAnalysisResultWriter:
                         organization_id=analysis.organization_id,
                         project_id=analysis.project_id,
                         analysis_id=analysis.id,
+                        module_id=legacy_module_id,
                         question_no=index,
                         question_key=key,
                         question_text=question_text,
