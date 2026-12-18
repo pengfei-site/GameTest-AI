@@ -94,9 +94,7 @@ def upgrade() -> None:
 
     # Existing immutable triggers protect historical rows. Drop only the two
     # row triggers inside this migration transaction; restore them before commit.
-    op.execute(
-        "DROP TRIGGER trg_requirement_questions_immutable ON requirement_questions"
-    )
+    op.execute("DROP TRIGGER trg_requirement_questions_immutable ON requirement_questions")
     op.execute(
         "DROP TRIGGER trg_question_resolution_events_immutable ON question_resolution_events"
     )
