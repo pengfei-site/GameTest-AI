@@ -258,7 +258,8 @@ await page.route("**/api/v1/**", async (route) => {
   }
 
   if (
-    path === "/api/v1/projects/project-browser/requirement-documents/document-browser/versions" &&
+    path ===
+      "/api/v1/projects/project-browser/requirement-documents/document-browser/versions" &&
     request.method() === "GET"
   ) {
     await route.fulfill({
@@ -281,7 +282,11 @@ await page.route("**/api/v1/**", async (route) => {
       contentType: "application/json",
       body: JSON.stringify({
         data: [
-          { id: "provider-browser", status: "active", credential_configured: true },
+          {
+            id: "provider-browser",
+            status: "active",
+            credential_configured: true,
+          },
         ],
         meta: { request_id: "browser-ai-providers" },
       }),
@@ -336,7 +341,8 @@ await page.route("**/api/v1/**", async (route) => {
   }
 
   if (
-    path === "/api/v1/organizations/org-browser/prompts/prompt-browser/versions" &&
+    path ===
+      "/api/v1/organizations/org-browser/prompts/prompt-browser/versions" &&
     request.method() === "GET"
   ) {
     await route.fulfill({
@@ -357,7 +363,8 @@ await page.route("**/api/v1/**", async (route) => {
   }
 
   if (
-    path === "/api/v1/projects/project-browser/requirement-documents/document-browser/analyses" &&
+    path ===
+      "/api/v1/projects/project-browser/requirement-documents/document-browser/analyses" &&
     request.method() === "GET"
   ) {
     await route.fulfill({
@@ -372,7 +379,8 @@ await page.route("**/api/v1/**", async (route) => {
   }
 
   if (
-    path === "/api/v1/projects/project-browser/analyses/analysis-browser/questions" &&
+    path ===
+      "/api/v1/projects/project-browser/analyses/analysis-browser/questions" &&
     request.method() === "GET"
   ) {
     await route.fulfill({
@@ -387,7 +395,8 @@ await page.route("**/api/v1/**", async (route) => {
   }
 
   if (
-    path === "/api/v1/projects/project-browser/analyses/analysis-browser/generation-readiness" &&
+    path ===
+      "/api/v1/projects/project-browser/analyses/analysis-browser/generation-readiness" &&
     request.method() === "GET"
   ) {
     await route.fulfill({
@@ -402,7 +411,8 @@ await page.route("**/api/v1/**", async (route) => {
   }
 
   if (
-    path === "/api/v1/projects/project-browser/analyses/analysis-browser/questions/question-browser/events" &&
+    path ===
+      "/api/v1/projects/project-browser/analyses/analysis-browser/questions/question-browser/events" &&
     request.method() === "GET"
   ) {
     await route.fulfill({
@@ -417,7 +427,8 @@ await page.route("**/api/v1/**", async (route) => {
   }
 
   if (
-    path === "/api/v1/projects/project-browser/analyses/analysis-browser/questions/question-browser/resolution-events" &&
+    path ===
+      "/api/v1/projects/project-browser/analyses/analysis-browser/questions/question-browser/resolution-events" &&
     request.method() === "POST"
   ) {
     const input = request.postDataJSON();
@@ -485,7 +496,8 @@ await page.route("**/api/v1/**", async (route) => {
   }
 
   if (
-    path === "/api/v1/projects/project-browser/analyses/analysis-browser/test-point-generation-batches" &&
+    path ===
+      "/api/v1/projects/project-browser/analyses/analysis-browser/test-point-generation-batches" &&
     request.method() === "POST"
   ) {
     requirementGenerationRequest = request.postDataJSON();
@@ -525,7 +537,6 @@ await page.route("**/api/v1/**", async (route) => {
     return;
   }
 
-
   await route.fulfill({
     status: 404,
     body: JSON.stringify({ detail: `Unhandled browser test API: ${path}` }),
@@ -563,7 +574,6 @@ try {
     );
   }
 
-
   requirementWorkspaceEnabled = true;
   await page.getByRole("link", { name: "需求中心", exact: true }).click();
   await page.getByRole("heading", { name: "需求管理" }).waitFor();
@@ -575,16 +585,16 @@ try {
   await page.getByLabel("确认说明").fill("仅未发货订单可以申请退款。");
   await page.getByRole("button", { name: "提交确认记录" }).click();
   await page
-    .getByText(
-      "确认记录已被其他人更新。页面已刷新最新状态，请核对后重新提交。",
-    )
+    .getByText("确认记录已被其他人更新。页面已刷新最新状态，请核对后重新提交。")
     .waitFor();
   await page.getByText("已确认", { exact: true }).waitFor();
   if (requirementRevision !== 3) {
     throw new Error("The simulated concurrent revision was not applied.");
   }
 
-  await page.getByLabel("确认说明").fill("仅未发货订单可以申请退款，已发货订单不可退款。");
+  await page
+    .getByLabel("确认说明")
+    .fill("仅未发货订单可以申请退款，已发货订单不可退款。");
   await page.getByRole("button", { name: "提交确认记录" }).click();
   await page.getByText("确认事件已保存，并已重新读取服务端状态。").waitFor();
   if (requirementRevision !== 4) {
@@ -596,7 +606,9 @@ try {
     requirementGenerationRequest?.expected_clarification_revision !== 4 ||
     !requirementGenerationIdempotencyKey
   ) {
-    throw new Error("TestPoint generation did not use the latest revision and idempotency key.");
+    throw new Error(
+      "TestPoint generation did not use the latest revision and idempotency key.",
+    );
   }
 
   await page.reload({ waitUntil: "networkidle" });
