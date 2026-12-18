@@ -17,8 +17,37 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.execute(
-        "LOCK TABLE requirement_analysis_modules, test_point_generation_batches, "
-        "test_points IN ACCESS EXCLUSIVE MODE"
+        "LOCK TABLE requirement_analyses, requirement_analysis_modules, "
+        "test_point_generation_batches, test_points IN ACCESS EXCLUSIVE MODE"
+    )
+    # Fail closed on a broken batch-to-analysis/document source chain before
+    # deriving any TestPoint module ownership.
+    op.execute(
+        """
+        DO $
+        DECLARE
+            invalid_batch_id uuid;
+        BEGIN
+            SELECT batch.id
+              INTO invalid_batch_id
+              FROM test_point_generation_batches AS batch
+              LEFT JOIN requirement_analyses AS analysis
+                ON analysis.id = batch.analysis_id
+               AND analysis.document_version_id = batch.document_version_id
+               AND analysis.requirement_document_id = batch.document_id
+               AND analysis.organization_id = batch.organization_id
+               AND analysis.project_id = batch.project_id
+             WHERE analysis.id IS NULL
+             ORDER BY batch.id
+             LIMIT 1;
+            IF invalid_batch_id IS NOT NULL THEN
+                RAISE EXCEPTION
+                    'G6-A module backfill: batch % does not match its source analysis',
+                    invalid_batch_id;
+            END IF;
+        END
+        $;
+        """
     )
     op.create_unique_constraint(
         "uq_test_point_generation_batches_analysis_scope",

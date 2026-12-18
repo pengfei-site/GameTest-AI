@@ -39,12 +39,14 @@ def test_test_point_module_migration_backfills_from_source_rule_and_fails_closed
 
     assert 'revision: str = "0019_test_point_modules"' in migration
     assert 'down_revision: str | None = "0018_requirement_modules"' in migration
-    assert "LOCK TABLE requirement_analysis_modules, test_point_generation_batches" in migration
+    assert "LOCK TABLE requirement_analyses, requirement_analysis_modules, test_point_generation_batches" in migration
     assert "current_content ->> 'requirement_id'" in migration
     assert "rule_item.value ->> 'rule_id' = requirement_id" in migration
     assert "source_module_id" in migration and "source_module_key" in migration
     assert "LEGACY_MAIN" in migration and "G6-A module backfill" in migration
     assert "no unambiguous module" in migration
+    assert "does not match its source analysis" in migration
+    assert "analysis.document_version_id = batch.document_version_id" in migration
     assert "fk_test_points_generation_batch_analysis_scope" in migration
     assert "fk_test_points_module_scope" in migration
     assert "trg_test_points_module_assignment" in migration
