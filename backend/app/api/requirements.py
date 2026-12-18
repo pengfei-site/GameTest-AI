@@ -145,9 +145,7 @@ def _analysis(item: RequirementAnalysis) -> dict[str, object]:
     }
 
 
-def _event(
-    item: QuestionResolutionEvent, module_name: str | None = None
-) -> dict[str, object]:
+def _event(item: QuestionResolutionEvent, module_name: str | None = None) -> dict[str, object]:
     return {
         "id": item.id,
         "question_id": item.question_id,
