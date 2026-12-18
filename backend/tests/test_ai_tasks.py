@@ -51,9 +51,7 @@ def test_relaunch_context_is_limited_to_supported_terminal_tasks() -> None:
         business_type="requirement_analysis",
         execution_snapshot={},
     )
-    assert _relaunch_context(requirement_task, True) == {
-        "type": "requirement_analysis"
-    }
+    assert _relaunch_context(requirement_task, True) == {"type": "requirement_analysis"}
     assert _relaunch_context(requirement_task, False) is None
 
     test_point_task = SimpleNamespace(
