@@ -47,6 +47,9 @@ export function TestPointCenterPage() {
   const [projectChoice, setProjectChoice] = useState("");
   const [batchChoice, setBatchChoice] = useState("");
   const [pointChoice, setPointChoice] = useState("");
+  const [pointSearch, setPointSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState("");
   const [draft, setDraft] = useState<TestPointContent | null>(null);
   const [changeSummary, setChangeSummary] = useState("");
   const [showEditor, setShowEditor] = useState(false);
@@ -106,13 +109,37 @@ export function TestPointCenterPage() {
     () => pointsQuery.data?.data ?? [],
     [pointsQuery.data],
   );
-  const point = points.find((item) => item.id === pointChoice) ?? points[0];
+  const visiblePoints = useMemo(() => {
+    const query = pointSearch.trim().toLocaleLowerCase();
+    return points.filter((item) => {
+      const matchesQuery =
+        !query ||
+        [
+          item.point_key,
+          item.content.point_id,
+          item.content.title,
+          item.content.module,
+          item.content.requirement_id,
+          item.content.test_objective,
+        ].some((value) => value.toLocaleLowerCase().includes(query));
+      return (
+        matchesQuery &&
+        (!categoryFilter || item.content.category === categoryFilter) &&
+        (!priorityFilter || item.content.priority === priorityFilter)
+      );
+    });
+  }, [points, pointSearch, categoryFilter, priorityFilter]);
+  const point =
+    visiblePoints.find((item) => item.id === pointChoice) ?? visiblePoints[0];
 
   useEffect(() => {
-    if (pointChoice && !points.some((item) => item.id === pointChoice)) {
-      setPointChoice("");
+    if (
+      pointChoice &&
+      !visiblePoints.some((item) => item.id === pointChoice)
+    ) {
+      setPointChoice(visiblePoints[0]?.id ?? "");
     }
-  }, [pointChoice, points]);
+  }, [pointChoice, visiblePoints]);
 
   const sourceQuery = useQuery({
     queryKey: ["test-point-source-context", projectId, batchId],
@@ -312,6 +339,59 @@ export function TestPointCenterPage() {
 
           {batchId ? (
             <>
+              <section className="project-panel source-context-panel" aria-label="批次与来源诊断">
+                <div className="detail-header">
+                  <div>
+                    <h2>批次来源与上下文</h2>
+                    <p>以下信息来自生成批次冻结的输入快照，不会随当前需求文档变化。</p>
+                  </div>
+                  {sourceQuery.isError ? (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => void sourceQuery.refetch()}
+                    >
+                      重试加载来源
+                    </button>
+                  ) : null}
+                </div>
+                {sourceQuery.isPending ? (
+                  <p role="status">正在加载冻结来源上下文…</p>
+                ) : null}
+                {sourceQuery.isError ? (
+                  <p className="form-error" role="alert">
+                    来源上下文加载失败：{errorMessage(sourceQuery.error)}
+                  </p>
+                ) : null}
+                {sourceContext ? (
+                  <>
+                    <div className="test-point-content-grid">
+                      <div><small>需求分析 ID</small><p>{sourceContext.analysis_id}</p></div>
+                      <div><small>需求文档 / 版本</small><p>{sourceContext.document_id} / {sourceContext.document_version_id}</p></div>
+                      <div><small>澄清修订号</small><p>Revision {sourceContext.clarification_revision}</p></div>
+                      <div><small>上下文结构版本</small><p>{sourceContext.context_schema_version}</p></div>
+                      <div><small>需求版本 SHA-256</small><p>{sourceContext.document_version_sha256 ?? "未记录"}</p></div>
+                      <div><small>冻结上下文 SHA-256</small><p>{sourceContext.context_sha256}</p></div>
+                    </div>
+                    <details>
+                      <summary>已确认需求问题（{sourceContext.resolved_questions.length}）</summary>
+                      {sourceContext.resolved_questions.length ? (
+                        <ul>
+                          {sourceContext.resolved_questions.map((question) => (
+                            <li key={question.question_id}>
+                              <strong>{question.question_key ?? question.question_id}</strong>
+                              <p>{question.question_text}</p>
+                              <p>确认结论：{question.resolution_text}</p>
+                              <small>修订号 {question.resolution_revision} · 事件 {question.resolution_event_id}</small>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p>该批次没有关联已确认问题。</p>}
+                    </details>
+                  </>
+                ) : null}
+              </section>
+
               <div className="test-point-summary-grid">
                 <article className="project-panel">
                   <small>批次状态</small>
@@ -329,8 +409,11 @@ export function TestPointCenterPage() {
                     Revision {sourceContext?.clarification_revision ?? "—"}
                   </strong>
                   <span>
-                    上下文 SHA-256：
-                    {sourceContext?.context_sha256?.slice(0, 12) ?? "加载中…"}
+                    {sourceQuery.isError
+                      ? "来源上下文加载失败"
+                      : sourceQuery.isPending
+                        ? "来源上下文加载中…"
+                        : `上下文 SHA-256：${sourceContext?.context_sha256?.slice(0, 12) ?? "—"}`}
                   </span>
                 </article>
                 <article className="project-panel">
@@ -423,11 +506,74 @@ export function TestPointCenterPage() {
                 </div>
               ) : null}
 
-              {point ? (
+              {points.length > 0 ? (
                 <div className="test-point-workspace">
                   <aside className="project-panel test-point-list">
                     <h2>测试点列表</h2>
-                    {points.map((item) => (
+                    <label>
+                      搜索测试点
+                      <input
+                        aria-label="搜索测试点"
+                        type="search"
+                        value={pointSearch}
+                        onChange={(event) => setPointSearch(event.target.value)}
+                        placeholder="编号、标题、模块、需求规则…"
+                      />
+                    </label>
+                    <div className="editor-fields">
+                      <label>
+                        测试类别
+                        <select
+                          aria-label="按测试类别筛选"
+                          value={categoryFilter}
+                          onChange={(event) => setCategoryFilter(event.target.value)}
+                        >
+                          <option value="">全部类别</option>
+                          <option value="positive">正向</option>
+                          <option value="negative">负向</option>
+                          <option value="boundary">边界</option>
+                          <option value="exception">异常</option>
+                          <option value="state">状态</option>
+                          <option value="data">数据</option>
+                        </select>
+                      </label>
+                      <label>
+                        优先级
+                        <select
+                          aria-label="按优先级筛选"
+                          value={priorityFilter}
+                          onChange={(event) => setPriorityFilter(event.target.value)}
+                        >
+                          <option value="">全部优先级</option>
+                          <option value="P0">P0</option>
+                          <option value="P1">P1</option>
+                          <option value="P2">P2</option>
+                          <option value="P3">P3</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className="list-filter-summary" aria-live="polite">
+                      显示 {visiblePoints.length} / {points.length} 个测试点
+                      {pointSearch || categoryFilter || priorityFilter ? (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            setPointSearch("");
+                            setCategoryFilter("");
+                            setPriorityFilter("");
+                          }}
+                        >
+                          清除筛选
+                        </button>
+                      ) : null}
+                    </div>
+                    {visiblePoints.length === 0 ? (
+                      <p className="empty-filter-state">
+                        没有符合当前搜索和筛选条件的测试点，请调整条件或清除筛选。
+                      </p>
+                    ) : null}
+                    {visiblePoints.map((item) => (
                       <button
                         type="button"
                         key={item.id}
@@ -449,6 +595,7 @@ export function TestPointCenterPage() {
                     ))}
                   </aside>
 
+                  {point ? (
                   <div className="test-point-detail-column">
                     <section className="project-panel test-point-detail">
                       <div className="detail-header">
@@ -497,9 +644,22 @@ export function TestPointCenterPage() {
                         </div>
                       </div>
                       {sourceQuery.isError ? (
-                        <p className="form-error">
-                          冻结来源上下文加载失败：
-                          {errorMessage(sourceQuery.error)}
+                        <div className="form-error" role="alert">
+                          <p>冻结来源上下文加载失败：{errorMessage(sourceQuery.error)}</p>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => void sourceQuery.refetch()}
+                          >
+                            重试加载来源
+                          </button>
+                        </div>
+                      ) : null}
+                      {!sourceQuery.isPending &&
+                      sourceQuery.isSuccess &&
+                      !sourceRule ? (
+                        <p className="form-error" role="status">
+                          冻结来源中未找到需求规则 {point.content.requirement_id}。当前内容保留原始来源文本；保存仍以服务端校验结果为准。
                         </p>
                       ) : null}
                       {sourceRule &&
@@ -659,9 +819,19 @@ export function TestPointCenterPage() {
                         <p role="status">正在加载版本历史…</p>
                       ) : null}
                       {versionsQuery.isError ? (
-                        <p className="form-error">
-                          {errorMessage(versionsQuery.error)}
-                        </p>
+                        <div className="form-error" role="alert">
+                          <p>版本历史加载失败：{errorMessage(versionsQuery.error)}</p>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => void versionsQuery.refetch()}
+                          >
+                            重试加载版本历史
+                          </button>
+                        </div>
+                      ) : null}
+                      {versionsQuery.isSuccess && versions.length === 0 ? (
+                        <p className="empty-filter-state">该测试点暂时没有可展示的版本记录。</p>
                       ) : null}
                       <div className="version-list">
                         {versions.map((version) => (
@@ -709,6 +879,12 @@ export function TestPointCenterPage() {
                       ) : null}
                     </section>
                   </div>
+                  ) : (
+                    <section className="project-panel empty-state">
+                      <h2>没有匹配的测试点</h2>
+                      <p>调整左侧搜索词、测试类别或优先级筛选后继续查看。</p>
+                    </section>
+                  )}
                 </div>
               ) : null}
             </>
