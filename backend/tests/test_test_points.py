@@ -12,6 +12,7 @@ from app.infrastructure.db.session import create_engine, create_session_factory
 from app.projects.models import Project
 from app.requirements.models import (
     RequirementAnalysis,
+    RequirementAnalysisModule,
     RequirementDocument,
     RequirementDocumentVersion,
     RequirementQuestion,
@@ -96,11 +97,22 @@ async def test_pending_question_rejects_test_point_generation_without_side_effec
             )
             session.add(analysis)
             await session.flush()
+            module = RequirementAnalysisModule(
+                organization_id=organization.id,
+                project_id=project.id,
+                analysis_id=analysis.id,
+                module_key="OTHER",
+                module_name="其他模块",
+                is_other=True,
+            )
+            session.add(module)
+            await session.flush()
 
             question = RequirementQuestion(
                 organization_id=organization.id,
                 project_id=project.id,
                 analysis_id=analysis.id,
+                module_id=module.id,
                 question_no=1,
                 question_key="Q-001",
                 question_text="Can the same refund be submitted twice?",
