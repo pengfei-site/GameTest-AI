@@ -9,7 +9,7 @@ class TestPointContentValidator:
     """Pure-Python structural and requirement-traceability validator for G6."""
 
     NAME = "test_point_content"
-    VERSION = "1.1.0"
+    VERSION = "1.2.0"
 
     CATEGORIES = frozenset({"positive", "negative", "boundary", "exception", "state", "data"})
     PRIORITIES = frozenset({"P0", "P1", "P2", "P3"})
@@ -45,7 +45,7 @@ class TestPointContentValidator:
             errors.append(self._issue("CONTENT_NOT_OBJECT", "content must be an object"))
             return self._report(0, errors, warnings, parameterized_candidates)
 
-        unknown_collection_fields = sorted(set(content) - {"module", "points"})
+        unknown_collection_fields = sorted(set(content) - {"points"})
         if unknown_collection_fields:
             errors.append(
                 self._issue(
@@ -54,10 +54,6 @@ class TestPointContentValidator:
                     fields=unknown_collection_fields,
                 )
             )
-
-        module = content.get("module")
-        if not self._non_empty_string(module):
-            errors.append(self._issue("MODULE_REQUIRED", "module must be a non-empty string"))
 
         raw_points = content.get("points")
         if not isinstance(raw_points, list):

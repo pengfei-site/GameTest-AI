@@ -50,7 +50,7 @@ def _point(
 
 
 def _content(*points: dict[str, str]) -> dict[str, object]:
-    return {"module": "Daily reward", "points": list(points)}
+    return {"points": list(points)}
 
 
 def test_valid_content_passes(
@@ -64,17 +64,17 @@ def test_valid_content_passes(
     assert report["passed"] is True
     assert report["error_count"] == 0
     assert report["validator_name"] == "test_point_content"
-    assert report["validator_version"] == "1.1.0"
+    assert report["validator_version"] == "1.2.0"
 
 
 @pytest.mark.parametrize(
     ("content", "error_code"),
     [
         (None, "CONTENT_NOT_OBJECT"),
-        ({}, "MODULE_REQUIRED"),
-        ({"module": "Daily reward"}, "POINTS_NOT_ARRAY"),
-        ({"module": "Daily reward", "points": []}, "POINTS_EMPTY"),
-        ({"module": "Daily reward", "points": ["not-an-object"]}, "POINT_NOT_OBJECT"),
+        ({}, "POINTS_NOT_ARRAY"),
+        ({"module": "Daily reward", "points": []}, "COLLECTION_UNKNOWN_FIELDS"),
+        ({"points": []}, "POINTS_EMPTY"),
+        ({"points": ["not-an-object"]}, "POINT_NOT_OBJECT"),
     ],
 )
 def test_invalid_collection_shape_fails(
@@ -231,9 +231,24 @@ def test_unknown_collection_and_point_fields_are_rejected(
     requirement_context: dict[str, object],
 ) -> None:
     content = _content(_point())
-    content["unexpected"] = "not part of the legacy contract"
+    content["module"] = "AI-selected module"
+    content["unexpected"] = "not part of the points-only contract"
     content["points"][0]["unexpected"] = True
     report = validator.validate(content, requirement_context)
+    codes = {issue["code"] for issue in report["errors"]}
+    assert "COLLECTION_UNKNOWN_FIELDS" in codes
+    assert "POINT_UNKNOWN_FIELDS" in codes
+
+
+def test_ai_cannot_assign_collection_or_point_module_fields(
+    validator: TestPointContentValidator,
+    requirement_context: dict[str, object],
+) -> None:
+    point = _point()
+    collection = _content(point)
+    collection["module"] = "Refund"
+    point["module_id"] = "forged"
+    report = validator.validate(collection, requirement_context)
     codes = {issue["code"] for issue in report["errors"]}
     assert "COLLECTION_UNKNOWN_FIELDS" in codes
     assert "POINT_UNKNOWN_FIELDS" in codes

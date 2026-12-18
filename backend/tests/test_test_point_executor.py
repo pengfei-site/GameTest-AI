@@ -45,20 +45,27 @@ class _CompletionService:
 
 @pytest.fixture
 def snapshot() -> dict[str, object]:
+    module_id = str(uuid4())
+    rule = {
+        "rule_id": "R1",
+        "rule_text": "A player can claim a daily reward once per day.",
+        "module_id": module_id,
+        "module_key": "DAILY",
+        "status": "confirmed",
+    }
     context = {
-        "business_rules": [
-            {
-                "rule_id": "R1",
-                "rule_text": "A player can claim a daily reward once per day.",
-            }
-        ],
+        "analysis_id": str(uuid4()),
+        "business_rules": [rule],
         "analysis_result": {
-            "business_rules": [
+            "business_rules": [rule],
+            "modules": [
                 {
-                    "rule_id": "R1",
-                    "rule_text": "A player can claim a daily reward once per day.",
+                    "module_id": module_id,
+                    "module_key": "DAILY",
+                    "module_name": "Daily reward",
+                    "is_other": False,
                 }
-            ]
+            ],
         },
     }
     return {
@@ -95,7 +102,6 @@ def _completion(payload: object) -> ProviderCompletion:
 
 def _collection() -> dict[str, object]:
     return {
-        "module": "Daily reward",
         "points": [
             {
                 "point_id": "TP001",
@@ -142,7 +148,7 @@ def test_parse_completion_accepts_collection_wrapper() -> None:
     assert parsed["provider_request_id"] == "request-123"
 
 
-@pytest.mark.parametrize("payload", [[], {"test_point_collection": []}, {"module": "x"}])
+@pytest.mark.parametrize("payload", [[], {"test_point_collection": []}, {"module": "x", "points": []}, {"points": [], "unexpected": True}])
 def test_parse_completion_rejects_invalid_collection(payload: object) -> None:
     """Provider 响应不是合法 TestPointCollection 时应拒绝解析。"""
     with pytest.raises(ProviderExecutionError) as exc_info:
@@ -254,7 +260,7 @@ async def test_execute_repairs_invalid_collection_and_stops_after_success(
 
     _SequenceCompletionService.calls = []
     _SequenceCompletionService.responses = [
-        _completion({"module": "Daily reward", "points": []}),
+        _completion({"points": []}),
         _completion(_collection()),
     ]
     monkeypatch.setattr(execution, "AIModelExecutionService", _SequenceCompletionService)

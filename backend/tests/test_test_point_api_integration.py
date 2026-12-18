@@ -108,7 +108,6 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
     g7_crash_provider_release = threading.Event()
     g7_crash_gate_enabled = threading.Event()
     provider_collection = {
-        "module": "Refund",
         "points": [
             {
                 "point_id": "TP-G6-S74-001",
@@ -210,6 +209,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
     read_only_user_id, update_only_user_id = uuid4(), uuid4()
     same_org_other_project_id = uuid4()
     document_id, document_version_id, analysis_id, question_id = uuid4(), uuid4(), uuid4(), uuid4()
+    analysis_module_id, other_module_id = uuid4(), uuid4()
     not_ready_analysis_id = uuid4()
     provider_id, model_id, template_id, prompt_version_id = uuid4(), uuid4(), uuid4(), uuid4()
     task_id, batch_id, point_id, version_id = uuid4(), uuid4(), uuid4(), uuid4()
@@ -535,10 +535,27 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     analysis_schema_version="1.0",
                     analysis_result={
                         "summary": "Refund submission",
+                        "modules": [
+                            {
+                                "module_id": str(analysis_module_id),
+                                "module_key": "REFUND",
+                                "module_name": "Refund",
+                                "is_other": False,
+                            },
+                            {
+                                "module_id": str(other_module_id),
+                                "module_key": "OTHER",
+                                "module_name": "其他模块",
+                                "is_other": True,
+                            },
+                        ],
                         "business_rules": [
                             {
                                 "rule_id": "REQ-001",
                                 "rule_text": "A refund request can be submitted.",
+                                "module_id": str(analysis_module_id),
+                                "module_key": "REFUND",
+                                "status": "confirmed",
                             }
                         ],
                     },
@@ -573,7 +590,16 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             )
             await session.flush()
             analysis_module = RequirementAnalysisModule(
-                id=uuid4(),
+                id=analysis_module_id,
+                organization_id=organization_id,
+                project_id=project_id,
+                analysis_id=analysis_id,
+                module_key="REFUND",
+                module_name="Refund",
+                is_other=False,
+            )
+            other_module = RequirementAnalysisModule(
+                id=other_module_id,
                 organization_id=organization_id,
                 project_id=project_id,
                 analysis_id=analysis_id,
@@ -590,7 +616,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 module_name="其他模块",
                 is_other=True,
             )
-            session.add_all([analysis_module, not_ready_module])
+            session.add_all([analysis_module, other_module, not_ready_module])
             await session.flush()
             point_content = {
                 "module": "Refund",
@@ -605,10 +631,29 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             }
             source_context_snapshot = {
                 "analysis_id": str(analysis_id),
+                "analysis_result": {
+                    "modules": [
+                        {
+                            "module_id": str(analysis_module_id),
+                            "module_key": "REFUND",
+                            "module_name": "Refund",
+                            "is_other": False,
+                        },
+                        {
+                            "module_id": str(other_module_id),
+                            "module_key": "OTHER",
+                            "module_name": "其他模块",
+                            "is_other": True,
+                        },
+                    ]
+                },
                 "business_rules": [
                     {
                         "rule_id": "REQ-001",
                         "rule_text": "A refund request can be submitted.",
+                        "module_id": str(analysis_module_id),
+                        "module_key": "REFUND",
+                        "status": "confirmed",
                     }
                 ],
             }

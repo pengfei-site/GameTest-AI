@@ -12,8 +12,32 @@ from app.test_points.result_writer import TestPointTaskResultWriter
 
 
 def _batch() -> SimpleNamespace:
+    analysis_id, module_id = uuid4(), uuid4()
     return SimpleNamespace(
         id=uuid4(),
+        analysis_id=analysis_id,
+        module_id=module_id,
+        context_snapshot={
+            "analysis_id": str(analysis_id),
+            "analysis_result": {
+                "modules": [
+                    {
+                        "module_id": str(module_id),
+                        "module_key": "REFUND",
+                        "module_name": "Refund",
+                    }
+                ]
+            },
+            "business_rules": [
+                {
+                    "rule_id": "R-001",
+                    "rule_text": "A refund may be submitted within 30 days.",
+                    "module_id": str(module_id),
+                    "module_key": "REFUND",
+                    "status": "confirmed",
+                }
+            ],
+        },
         organization_id=uuid4(),
         project_id=uuid4(),
         ai_task_id=uuid4(),
@@ -57,7 +81,7 @@ def _result(batch: SimpleNamespace, *, validation_result: str = "passed") -> dic
     return {
         "batch_id": str(batch.id),
         "context_sha256": batch.context_sha256,
-        "test_point_collection": {"module": "Refund", "points": [_point()]},
+        "test_point_collection": {"points": [_point()]},
         "validation": {
             "validator_name": "test_point_content",
             "validator_version": "1.0.0",
@@ -82,6 +106,15 @@ def _session(batch: SimpleNamespace) -> Mock:
     session = Mock()
     session.scalar = AsyncMock(return_value=batch)
     session.add = Mock()
+    module = SimpleNamespace(
+        id=batch.module_id,
+        analysis_id=batch.analysis_id,
+        organization_id=batch.organization_id,
+        project_id=batch.project_id,
+        module_key="REFUND",
+        module_name="Refund",
+    )
+    session.scalars = AsyncMock(return_value=[module])
     return session
 
 
@@ -116,6 +149,8 @@ async def test_apply_success_creates_point_and_v1_with_matching_content_hash() -
     assert len(points) == 1
     assert len(versions) == 1
     assert points[0].point_key == "TP-0001"
+    assert points[0].analysis_id == batch.analysis_id
+    assert points[0].module_id == batch.module_id
     assert versions[0].content["point_id"] == "TP-001"
     assert points[0].current_version_no == 1
     assert points[0].current_version_id == versions[0].id
@@ -240,4 +275,86 @@ async def test_apply_rejects_overlong_point_id_before_inserting() -> None:
             session, _task(batch), outcome="succeeded", result=result
         )
 
+    session.add.assert_not_called()
+
+
+
+@pytest.mark.asyncio
+async def test_apply_assigns_different_modules_from_each_source_rule() -> None:
+    """同一批次中的测试点必须分别继承各自来源业务规则的模块。"""
+    batch = _batch()
+    second_module_id = uuid4()
+    batch.context_snapshot["analysis_result"]["modules"].append(
+        {
+            "module_id": str(second_module_id),
+            "module_key": "LOGIN",
+            "module_name": "Account login",
+        }
+    )
+    batch.context_snapshot["business_rules"].append(
+        {
+            "rule_id": "R-LOGIN",
+            "rule_text": "A player can log in with valid credentials.",
+            "module_id": str(second_module_id),
+            "module_key": "LOGIN",
+            "status": "confirmed",
+        }
+    )
+    second_point = {
+        **_point("TP-002"),
+        "requirement_id": "R-LOGIN",
+        "source_rule": "A player can log in with valid credentials.",
+    }
+    result = _result(batch)
+    result["test_point_collection"] = {"points": [_point(), second_point]}
+    session = _session(batch)
+    session.scalars = AsyncMock(return_value=[
+        SimpleNamespace(
+            id=batch.module_id, analysis_id=batch.analysis_id,
+            organization_id=batch.organization_id, project_id=batch.project_id,
+            module_key="REFUND", module_name="Refund",
+        ),
+        SimpleNamespace(
+            id=second_module_id, analysis_id=batch.analysis_id,
+            organization_id=batch.organization_id, project_id=batch.project_id,
+            module_key="LOGIN", module_name="Account login",
+        ),
+    ])
+    await TestPointTaskResultWriter().apply(
+        session, _task(batch), outcome="succeeded", result=result
+    )
+    points = [
+        call.args[0] for call in session.add.call_args_list
+        if isinstance(call.args[0], TestPoint)
+    ]
+    assert [point.module_id for point in points] == [batch.module_id, second_module_id]
+    assert [point.current_content["module"] for point in points] == ["Refund", "Account login"]
+
+
+@pytest.mark.asyncio
+async def test_apply_rejects_ai_supplied_module_fields_before_inserting() -> None:
+    """AI 不得通过集合级或测试点级模块字段指定归属。"""
+    batch = _batch()
+    result = _result(batch)
+    collection = result["test_point_collection"]
+    assert isinstance(collection, dict)
+    collection["module"] = "Forged"
+    session = _session(batch)
+    with pytest.raises(RuntimeError, match="unsupported fields"):
+        await TestPointTaskResultWriter().apply(
+            session, _task(batch), outcome="succeeded", result=result
+        )
+    session.add.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_apply_rejects_source_rule_without_valid_module_mapping() -> None:
+    """来源业务规则没有有效模块映射时必须 fail-closed。"""
+    batch = _batch()
+    batch.context_snapshot["business_rules"][0]["module_id"] = str(uuid4())
+    session = _session(batch)
+    with pytest.raises(RuntimeError, match="invalid analysis module"):
+        await TestPointTaskResultWriter().apply(
+            session, _task(batch), outcome="succeeded", result=_result(batch)
+        )
     session.add.assert_not_called()

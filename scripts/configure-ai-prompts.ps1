@@ -245,6 +245,8 @@ try {
 
         $changeSummary = if ($prompt.stage -eq "G5") {
             "G5 schema 2.0: multi-module output, server-owned module IDs, structured questions."
+        } elseif ($prompt.stage -eq "G6") {
+            "G6 points-only output; server derives each TestPoint module from its source business rule."
         } else {
             "Audited G5-G7 contract for Daily Sign-in System V5; aligned with current executor validator."
         }
@@ -287,6 +289,38 @@ try {
         }
 
         Write-Host "VERIFIED G5: template=$($g5Template.id), enabled=$($g5Template.is_enabled), version=$($latestVersion.version_no), version_id=$($latestVersion.id), text/schema=match"
+    }
+
+    # Verify the persisted G6 points-only contract and require it to be the latest immutable version.
+    $g6Prompt = @($selectedPrompts | Where-Object { $_.stage -eq "G6" }) | Select-Object -First 1
+    if ($null -ne $g6Prompt) {
+        $promptsAfter = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers).data
+        $g6Templates = @($promptsAfter | Where-Object {
+            $_.organization_id -eq $config.target.organization_id -and
+            $_.code -eq $g6Prompt.code -and
+            $_.business_type -eq $g6Prompt.business_type
+        })
+        if ($g6Templates.Count -ne 1) {
+            throw "Expected exactly one organization G6 prompt template; found $($g6Templates.Count)."
+        }
+        $g6Template = $g6Templates[0]
+        if (-not $g6Template.is_enabled) {
+            throw "G6 prompt template is not enabled after configuration."
+        }
+        $g6Versions = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($g6Template.id)/versions" -Headers $headers).data
+        $g6Matches = @($g6Versions | Where-Object {
+            $_.template_text -ceq $g6Prompt.template_text -and
+            (ConvertTo-CanonicalJson -Value $_.variables_schema) -ceq (ConvertTo-CanonicalJson -Value $g6Prompt.variables_schema) -and
+            (ConvertTo-CanonicalJson -Value $_.output_schema) -ceq (ConvertTo-CanonicalJson -Value $g6Prompt.output_schema)
+        })
+        if ($g6Matches.Count -eq 0) {
+            throw "Persisted G6 PromptVersion content or schemas do not match the repository points-only contract."
+        }
+        $g6Latest = $g6Versions | Sort-Object -Property version_no -Descending | Select-Object -First 1
+        if (@($g6Matches | Where-Object { $_.id -eq $g6Latest.id }).Count -eq 0) {
+            throw "A newer G6 PromptVersion exists; the repository points-only contract is not the latest default version."
+        }
+        Write-Host "VERIFIED G6: template=$($g6Template.id), enabled=$($g6Template.is_enabled), version=$($g6Latest.version_no), version_id=$($g6Latest.id), text/schema=match"
     }
 
     Write-Host ""

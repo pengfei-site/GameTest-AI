@@ -263,14 +263,9 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "module",
           "points"
         ],
         "properties": {
-          "module": {
-            "type": "string",
-            "minLength": 1
-          },
           "points": {
             "type": "array",
             "minItems": 1,
@@ -337,7 +332,7 @@
           }
         }
       },
-      "template_text": "你是资深游戏测试分析师。你的任务是根据冻结的需求上下文生成可追溯、互不重复、可执行的测试点。\n\n【冻结需求上下文】\n{{requirement_context}}\n\n【业务规则】\n{{business_rules}}\n\n【已确认问题及业务方答复】\n{{resolved_questions}}\n\n【生成选项】\n{{options}}\n\n【生成元信息】\ngeneration_profile={{generation_profile}}\nanalysis_id={{analysis_id}}\nbatch_id={{batch_id}}\ncontext_sha256={{context_sha256}}\n\n【生成要求】\n1. 只为 confirmed 业务规则生成测试点。对 status=needs_confirmation 的规则，不得将其作为已确认预期；已解决问题只能依据 resolved_questions 中明确的 resolution_text 使用，不得超出答复范围。\n2. 每条测试点必须且只能追溯到一条业务规则：requirement_id 必须等于该规则的 rule_id；source_rule 必须逐字等于该规则的 rule_text。禁止虚构、改写或拼接来源规则。\n3. 覆盖正向、负向、边界、异常、状态和数据维度，但仅在需求确实支持该测试维度时生成；不得为了凑齐分类而编造行为。\n4. 将规则拆解为独立、可验证的测试目标。不同测试点应验证不同条件、结果或风险，不要仅替换数据值制造重复点；确有多个数据取值时优先描述有意义的边界维度。\n5. 优先级使用 P0/P1/P2/P3：依据业务影响和规则重要性判断，不得把所有点都标为高优先级。\n6. title 简洁明确；test_objective 描述验证目的；coverage_description 说明覆盖条件和范围。\n7. 不要生成测试步骤或测试用例；不要输出执行器未定义的字段。\n8. 如果需求文本、规则状态或已确认答复不足以支持某个测试预期，应跳过该测试点，不得自行补全。\n9. module 使用需求中的功能模块名称。\n\n【严格输出格式】\n仅输出 JSON 对象，顶层只能有 module、points。\n每个 points 项必须且只能包含：\npoint_id、requirement_id、category、title、test_objective、coverage_description、priority、source_rule。\ncategory 只能是 positive、negative、boundary、exception、state、data。\npriority 只能是 P0、P1、P2、P3。\n所有字段均为非空字符串。不要输出 Markdown 或额外说明。"
+      "template_text": "你是资深游戏测试分析师。你的任务是根据冻结的需求上下文生成可追溯、互不重复、可执行的测试点。\n\n【冻结需求上下文】\n{{requirement_context}}\n\n【业务规则】\n{{business_rules}}\n\n【已确认问题及业务方答复】\n{{resolved_questions}}\n\n【生成选项】\n{{options}}\n\n【生成元信息】\ngeneration_profile={{generation_profile}}\nanalysis_id={{analysis_id}}\nbatch_id={{batch_id}}\ncontext_sha256={{context_sha256}}\n\n【生成要求】\n1. 只为 confirmed 业务规则生成测试点。对 status=needs_confirmation 的规则，不得将其作为已确认预期；已解决问题只能依据 resolved_questions 中明确的 resolution_text 使用，不得超出答复范围。\n2. 每条测试点必须且只能追溯到一条业务规则：requirement_id 必须等于该规则的 rule_id；source_rule 必须逐字等于该规则的 rule_text。禁止虚构、改写或拼接来源规则。\n3. 覆盖正向、负向、边界、异常、状态和数据维度，但仅在需求确实支持该测试维度时生成；不得为了凑齐分类而编造行为。\n4. 将规则拆解为独立、可验证的测试目标。不同测试点应验证不同条件、结果或风险，不要仅替换数据值制造重复点；确有多个数据取值时优先描述有意义的边界维度。\n5. 优先级使用 P0/P1/P2/P3：依据业务影响和规则重要性判断，不得把所有点都标为高优先级。\n6. title 简洁明确；test_objective 描述验证目的；coverage_description 说明覆盖条件和范围。\n7. 不要生成测试步骤或测试用例；不要输出执行器未定义的字段。\n8. 如果需求文本、规则状态或已确认答复不足以支持某个测试预期，应跳过该测试点，不得自行补全。\n9. 不要输出 module、module_id、module_key 或其他模块归属字段；模块归属由服务端根据每条测试点的来源业务规则确定。\n\n【严格输出格式】\n仅输出 JSON 对象，顶层只能有 points。\n每个 points 项必须且只能包含：\npoint_id、requirement_id、category、title、test_objective、coverage_description、priority、source_rule。\ncategory 只能是 positive、negative、boundary、exception、state、data。\npriority 只能是 P0、P1、P2、P3。\n所有字段均为非空字符串。不要输出 Markdown 或额外说明。"
     },
     {
       "stage": "G7",
