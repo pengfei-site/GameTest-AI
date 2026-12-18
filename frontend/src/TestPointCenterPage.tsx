@@ -643,18 +643,6 @@ export function TestPointCenterPage() {
                           </p>
                         </div>
                       </div>
-                      {sourceQuery.isError ? (
-                        <div className="form-error" role="alert">
-                          <p>冻结来源上下文加载失败：{errorMessage(sourceQuery.error)}</p>
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={() => void sourceQuery.refetch()}
-                          >
-                            重试加载来源
-                          </button>
-                        </div>
-                      ) : null}
                       {!sourceQuery.isPending &&
                       sourceQuery.isSuccess &&
                       !sourceRule ? (
