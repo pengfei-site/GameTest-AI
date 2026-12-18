@@ -177,8 +177,6 @@ export function TestPointCenterPage() {
     () => sourceContext?.business_rules.find((rule) => rule.rule_id === point?.content.requirement_id),
     [sourceContext, point],
   );
-  const canEdit = Boolean(point && draft && !displayedVersion);
-
   return (
     <section className="test-point-page">
       <div className="page-heading">
