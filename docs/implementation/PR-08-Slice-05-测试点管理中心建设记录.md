@@ -36,6 +36,7 @@
 | POST | `/projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches` | 通过服务端 P0 Gate 后创建生成批次；要求 Idempotency-Key 和 expected_clarification_revision |
 | GET | `/projects/{project_id}/test-point-generation-batches` | 项目下批次列表 |
 | GET | `/projects/{project_id}/test-point-generation-batches/{batch_id}` | 批次详情 |
+| GET | `/projects/{project_id}/test-point-generation-batches/{batch_id}/source-context` | 批次冻结业务规则、确认问题与 revision 的只读追溯 DTO |
 | GET | `/projects/{project_id}/test-point-generation-batches/{batch_id}/test-points` | 批次下 active 测试点列表 |
 | GET | `/projects/{project_id}/test-points/{test_point_id}` | 单条测试点当前内容 |
 | GET | `/projects/{project_id}/test-points/{test_point_id}/versions` | 不可变版本历史 |
@@ -184,7 +185,9 @@
 
 ## 9. 关键源码与正式契约
 
-- API：`backend/app/api/test_points.py`\n- React 页面：`frontend/src/TestPointCenterPage.tsx`\n- React API Client：`frontend/src/testPointApi.ts`
+- API：`backend/app/api/test_points.py`
+- React 页面：`frontend/src/TestPointCenterPage.tsx`
+- React API Client：`frontend/src/testPointApi.ts`
 - Asset Service：`backend/app/test_points/assets.py`
 - Generation Service：`backend/app/test_points/service.py`
 - ORM：`backend/app/test_points/models.py`
