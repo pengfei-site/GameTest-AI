@@ -9,6 +9,7 @@ from app.api.test_points import _project_scope
 from app.identity.service import IdentityRepository
 from app.test_points.assets import TestPointAssetService as _TestPointAssetService
 from app.test_points.assets import _content_sha256
+from app.test_points.models import TestPoint as _TestPoint
 from app.test_points.models import TestPointVersion as _TestPointVersion
 
 
@@ -71,6 +72,39 @@ def _batch_context() -> object:
             ]
         }
     )
+
+
+@pytest.mark.asyncio
+async def test_list_test_points_orders_by_server_point_key() -> None:
+    """测试点列表必须由数据库按服务端 point_key 升序返回。"""
+    organization_id = uuid4()
+    project_id = uuid4()
+    batch_id = uuid4()
+    first = SimpleNamespace(point_key="TP-0001")
+    later = SimpleNamespace(point_key="TP-0025")
+
+    class _ListSession:
+        statement: object | None = None
+
+        async def scalar(self, statement: object) -> object:
+            return SimpleNamespace(id=batch_id)
+
+        async def scalars(self, statement: object) -> list[object]:
+            self.statement = statement
+            # Deliberately return an unsorted stub result: the SQL statement itself
+            # must carry the ordering so PostgreSQL, not the page, owns the order.
+            return [later, first]
+
+    session = _ListSession()
+    result = await _TestPointAssetService(session).list_points(
+        organization_id, project_id, batch_id
+    )
+
+    assert result == [later, first]
+    assert session.statement is not None
+    sql = str(session.statement.compile(compile_kwargs={"literal_binds": True}))
+    assert "ORDER BY test_points.point_key ASC" in sql
+    assert "ORDER BY test_points.created_at" not in sql
 
 
 @pytest.mark.asyncio
