@@ -110,7 +110,7 @@ export type PromptVersion = {
 
 export type RequirementAnalysis = {
   id: string;
-  requirement_document_id: string;
+  requirement_document_id?: string;
   document_version_id: string;
   revision_no: number;
   is_current: boolean;

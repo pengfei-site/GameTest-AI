@@ -220,7 +220,7 @@ describe("AI task center route", () => {
         "已取消",
       ),
     ).toBeInTheDocument();
-
+  });
 
   it("relaunches a failed requirement analysis through the business creation API", async () => {
     /** 验证失败的需求分析通过原文档版本和原配置创建新分析任务，不修改旧任务。 */
@@ -499,6 +499,5 @@ describe("AI task center route", () => {
       },
       expect.any(String),
     );
-  });
   });
 });

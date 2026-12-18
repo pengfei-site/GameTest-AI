@@ -1,9 +1,9 @@
 import asyncio
 import os
 import sys
-from types import SimpleNamespace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -51,7 +51,9 @@ def test_relaunch_context_is_limited_to_supported_terminal_tasks() -> None:
         business_type="requirement_analysis",
         execution_snapshot={},
     )
-    assert _relaunch_context(requirement_task, True) == {"type": "requirement_analysis"}
+    assert _relaunch_context(requirement_task, True) == {
+        "type": "requirement_analysis"
+    }
     assert _relaunch_context(requirement_task, False) is None
 
     test_point_task = SimpleNamespace(
@@ -60,13 +62,19 @@ def test_relaunch_context_is_limited_to_supported_terminal_tasks() -> None:
         business_type="test_point_generation",
         execution_snapshot={
             "generation_profile": "default",
-            "options": {"include_boundary_cases": True, "include_negative_cases": False},
+            "options": {
+                "include_boundary_cases": True,
+                "include_negative_cases": False,
+            },
         },
     )
     assert _relaunch_context(test_point_task, True) == {
         "type": "test_point_generation",
         "generation_profile": "default",
-        "options": {"include_boundary_cases": True, "include_negative_cases": False},
+        "options": {
+            "include_boundary_cases": True,
+            "include_negative_cases": False,
+        },
     }
 
     for status in ("queued", "running", "succeeded", "cancel_requested"):

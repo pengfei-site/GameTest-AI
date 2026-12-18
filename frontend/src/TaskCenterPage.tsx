@@ -189,7 +189,10 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
           detail.result_resource.id,
         );
         const analysis = analysisResponse.data;
-        if (analysis.id !== detail.result_resource.id) {
+        if (
+          analysis.id !== detail.result_resource.id ||
+          !analysis.requirement_document_id
+        ) {
           throw new Error("需求分析资源与原任务不匹配，已停止重新发起。");
         }
         const created = await createRequirementAnalysisTask(
@@ -366,7 +369,8 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
         </div>
         <div className="task-detail-actions">
           <TaskStatus status={detail.status} />
-          {detail.result_resource &&
+          {detailQuery.isSuccess &&
+          detail.result_resource &&
           detail.relaunch &&
           ["failed", "partial", "cancelled"].includes(detail.status) ? (
             <button
@@ -396,6 +400,18 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
       <p className="task-state-message" role="status">
         {STATUS_MESSAGES[detail.status]}
       </p>
+      {detailQuery.isError ? (
+        <div className="error-state" role="alert">
+          <p>{errorText(detailQuery.error)}</p>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => void detailQuery.refetch()}
+          >
+            重试加载任务详情
+          </button>
+        </div>
+      ) : null}
       {detail.status === "cancel_requested" ? (
         <p className="task-stream-message" role="status">
           取消请求已提交，正在等待 Worker
