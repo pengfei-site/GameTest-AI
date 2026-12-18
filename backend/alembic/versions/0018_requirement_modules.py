@@ -39,8 +39,14 @@ def upgrade() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
-        sa.CheckConstraint("btrim(module_key) <> ''", name="ck_requirement_analysis_modules_module_key_nonblank"),
-        sa.CheckConstraint("btrim(module_name) <> ''", name="ck_requirement_analysis_modules_module_name_nonblank"),
+        sa.CheckConstraint(
+            "btrim(module_key) <> ''",
+            name="ck_requirement_analysis_modules_module_key_nonblank",
+        ),
+        sa.CheckConstraint(
+            "btrim(module_name) <> ''",
+            name="ck_requirement_analysis_modules_module_name_nonblank",
+        ),
         sa.CheckConstraint(
             "(is_other AND module_key = 'OTHER' AND module_name = '其他模块') "
             "OR (NOT is_other AND module_key <> 'OTHER')",
