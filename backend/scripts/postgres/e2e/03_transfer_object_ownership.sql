@@ -13,13 +13,13 @@ BEGIN
     RAISE EXCEPTION 'Expected 35 ordinary tables (34 ORM business + alembic_version)';
   END IF;
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-      WHERE n.nspname='public' AND p.prokind='f') <> 11 THEN
-    RAISE EXCEPTION 'Expected exactly 11 public functions';
+      WHERE n.nspname='public' AND p.prokind='f') <> 12 THEN
+    RAISE EXCEPTION 'Expected exactly 12 public functions';
   END IF;
   IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
       JOIN pg_namespace n ON n.oid=c.relnamespace
-      WHERE n.nspname='public' AND NOT t.tgisinternal) <> 14 THEN
-    RAISE EXCEPTION 'Expected exactly 14 user triggers';
+      WHERE n.nspname='public' AND NOT t.tgisinternal) <> 15 THEN
+    RAISE EXCEPTION 'Expected exactly 15 user triggers';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
              WHERE n.nspname='public' AND c.relkind='r'
