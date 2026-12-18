@@ -21,7 +21,10 @@ from app.ai_platform.provider_adapters import (
 )
 from app.ai_platform.secrets import SecretStore
 from app.requirements.models import RequirementAnalysis, RequirementQuestion
-from app.requirements.module_service import create_legacy_analysis_modules
+from app.requirements.module_service import (
+    build_analysis_result_snapshot,
+    persist_analysis_modules,
+)
 from app.requirements.schemas import RequirementAnalysisCompletionPayload
 
 MAX_REQUIREMENT_ANALYSIS_GENERATION_ATTEMPTS = 3
@@ -122,14 +125,16 @@ class RequirementAnalysisTaskExecutor:
                 "content": (
                     "You are a senior game requirements analyst. Extract only facts explicitly "
                     "supported by the supplied requirement; never turn assumptions into rules. "
-                    "Return JSON only with exactly analysis_result and questions. analysis_result "
-                    "must contain module, summary, business_rules, preconditions, states, "
-                    "numeric_constraints, exception_cases, and open_questions. Each business "
-                    "rule must contain rule_id, rule_text, source_text, and status "
-                    "(confirmed or needs_confirmation). Each numeric constraint must contain "
-                    "name, value, unit, and description. Keep confirmed rules separate from "
-                    "needs_confirmation rules. Each question must contain question_text and may "
-                    "contain question_key and source_text."
+                    "Return JSON only with exactly analysis_result and questions. "
+                    "analysis_result must contain modules, summary, business_rules, preconditions, "
+                    "states, numeric_constraints, and exception_cases. Each module must contain "
+                    "module_key and module_name. Use unique uppercase module_key values; OTHER is "
+                    "reserved for the canonical module named 其他模块. Every business rule must "
+                    "contain rule_id, module_key, rule_text, source_text, and status. Every "
+                    "clarification question must contain question_text and module_key, and may "
+                    "contain question_key and source_text. All rule and question module_key values "
+                    "must reference modules. Assign uncertain or unclassifiable items to OTHER. "
+                    "Do not output open_questions; questions is the only clarification source."
                 ),
             },
             {"role": "user", "content": rendered_prompt},
@@ -188,8 +193,9 @@ class RequirementAnalysisTaskExecutor:
                         "content": (
                             "上一次需求分析输出未通过严格 Schema 校验。"
                             "请依据原始需求重新生成完整 JSON，"
-                            "不要添加推测，不要省略必需字段，并确保 analysis_result 与 questions "
-                            "均符合约定结构。\n校验错误："
+                            "不要添加推测，不要省略必需字段；确保 modules、business_rules、"
+                            "questions 的 module_key 引用一致，并将无法归类的项目归入 OTHER。"
+                            "不要输出 open_questions。\n校验错误："
                             f"{correction}"
                         ),
                     },
@@ -250,13 +256,23 @@ class RequirementAnalysisResultWriter:
                 raise RuntimeError(
                     "Requirement analysis result violates the strict output schema"
                 ) from exc
-            analysis_result = validated_payload.analysis_result.model_dump(mode="json")
+            module_records = await persist_analysis_modules(
+                session,
+                analysis_id=analysis.id,
+                organization_id=analysis.organization_id,
+                project_id=analysis.project_id,
+                modules=validated_payload.analysis_result.modules,
+            )
+            analysis_result = build_analysis_result_snapshot(
+                validated_payload.analysis_result,
+                module_records,
+            )
             questions = [
                 question.model_dump(mode="json", exclude_none=True)
                 for question in validated_payload.questions
             ]
             seen_keys: set[str] = set()
-            normalized: list[tuple[int, str, str, str | None]] = []
+            normalized: list[tuple[int, str, str, str | None, UUID]] = []
             for index, question in enumerate(questions, start=1):
                 if not isinstance(question, dict):
                     raise RuntimeError("Requirement analysis question payload is invalid")
@@ -269,6 +285,9 @@ class RequirementAnalysisResultWriter:
                 if key in seen_keys:
                     raise RuntimeError("Requirement analysis question keys are not unique")
                 seen_keys.add(key)
+                module_key = question.get("module_key")
+                if not isinstance(module_key, str) or module_key not in module_records:
+                    raise RuntimeError("Requirement analysis question module is invalid")
                 source_text = question.get("source_text")
                 normalized.append(
                     (
@@ -276,29 +295,23 @@ class RequirementAnalysisResultWriter:
                         key,
                         question_text.strip(),
                         source_text if isinstance(source_text, str) else None,
+                        module_records[module_key].id,
                     )
                 )
             encoded = json.dumps(
                 analysis_result, ensure_ascii=False, sort_keys=True, separators=(",", ":")
             )
-            legacy_module_id = await create_legacy_analysis_modules(
-                session,
-                analysis_id=analysis.id,
-                organization_id=analysis.organization_id,
-                project_id=analysis.project_id,
-                legacy_module_name=analysis_result.get("module"),
-            )
             analysis.analysis_result = analysis_result
             analysis.analysis_sha256 = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
             analysis.status = "succeeded"
             analysis.finished_at = now
-            for index, key, question_text, source_text in normalized:
+            for index, key, question_text, source_text, module_id in normalized:
                 session.add(
                     RequirementQuestion(
                         organization_id=analysis.organization_id,
                         project_id=analysis.project_id,
                         analysis_id=analysis.id,
-                        module_id=legacy_module_id,
+                        module_id=module_id,
                         question_no=index,
                         question_key=key,
                         question_text=question_text,
