@@ -21,7 +21,7 @@
 4. TestPoint 不可变版本历史与版本化编辑。
 5. 从已成功需求分析发起生成；再次生成创建新的 Batch，不覆盖既有批次或历史资产。
 6. 展示 Python Validator 质量诊断：结果、警告、参数化候选和指标。
-7. 保留人工审核和历史记录能力；**不实现 AI Reviewer / AI 自动审核**。
+7. AI Reviewer / AI 自动审核保持关闭。是否恢复人工审核及其历史记录能力为待决策项；不将 Legacy V1 功能或先前助手建议自动视为已批准需求。
 8. 每个功能均完成 API → PostgreSQL → React 真实交互闭环，并覆盖权限、并发和刷新恢复。
 
 ## 2. 当前 V2 后端能力盘点
@@ -71,11 +71,19 @@
 
 ## 4. 新旧能力差异与必须处理的缺口
 
-### 4.1 人工审核：必须保留，但 V2 尚无契约
+### 4.1 人工审核：产品范围待确认，V2 尚无契约
 
-用户既有要求是关闭 AI Reviewer，而不是取消人工审核；人工审核与历史记录仍须保留。
+目前可确认的用户约束是关闭 AI Reviewer、保留 AI 生成与 Python Validator；没有找到用户明确批准在 V2 恢复人工审核的决定。不得将历史 Legacy V1 功能或先前助手建议当作用户确认。
 
-Legacy V1 相关代码包含单条审核、批量审核、审核统计、单条 / 批次历史查询。旧行为可作为迁移参考：
+Legacy V1 相关代码包含单条审核、批量审核、审核统计、单条 / 批次历史查询。以下仅作为可选恢复时的行为参考，不代表已批准纳入 G8-05：
+
+### 4.1.1 人工审核是否作为 TestCase 生成准入门槛：跨阶段待决策
+
+- **Legacy V1**：`legacy-v1/core/testcase_generation_service.py` 在创建用例前显式查询 `manual_review_status="approved"` 的测试点；无 approved 点时拒绝生成。
+- **V2 当前行为**：`backend/app/test_cases/service.py` 的来源准入只检查 TestPoint.active、当前版本 / hash 一致性和冻结 G6 Validator；没有人工审核状态，也不要求 approved。
+- 因此，若恢复人工审核并沿用 Legacy V1 的下游规则，就必须同步评估 G7 TestCaseGenerationService、ADR-021 D06、来源准入测试和 API 错误语义。这会触及已关闭的 G7 P0 契约，不能只在 G8-05 页面层增加审核按钮。
+- 若继续保持人工审核关闭，则不新增审核状态 / 事件表，也不改变 G7 当前的 active + Validator 来源准入语义。
+- **必须由用户明确选择**：是否恢复人工审核，以及是否要求 TestCase 生成只消费 approved TestPoint。
 
 - 状态：pending / approved / rejected。
 - 单条通过：意见可选；单条驳回：原因必填。
@@ -85,9 +93,9 @@ Legacy V1 相关代码包含单条审核、批量审核、审核统计、单条 
 
 注意：Legacy V1 当前 `testpoint_review_service.py` 的 `MANUAL_REVIEW_ENABLED` 常量为 False，表示该旧服务入口在当前代码中被暂时关闭；但页面、Repository、测试和用户既有产品要求仍明确保留人工审核能力。V2 不能把“AI Reviewer 关闭”错误解释为“人工审核不需要”。
 
-**V2 缺口**：当前 TestPoint / TestPointVersion 模型没有 manual_review_status、reviewed_at、reviewer、审核意见或审核事件表；没有单条 / 批量审核 API、统计 API 或审核历史 API。仅靠前端无法安全实现人工审核。
+**V2 现状**：当前 TestPoint / TestPointVersion 模型没有 manual_review_status、reviewed_at、reviewer、审核意见或审核事件表；没有单条 / 批量审核 API、统计 API 或审核历史 API。Legacy V1 的人工审核服务开关当前为 False。若用户决定恢复，必须通过 ADR 与前向 Migration 建立 V2 契约；仅靠前端无法安全实现。
 
-**实施前必须冻结 ADR 与前向 Migration**：明确审核状态投影、append-only 审核事件、审核权限、单条 / 批量事务语义、编辑后重置 pending 的行为及历史查询 DTO。不得修改已交付的 `0013_test_points` Migration；如需扩展，新增前向 Migration。
+**如决定恢复，实施前必须冻结 ADR 与前向 Migration**：明确审核状态投影、append-only 审核事件、审核权限、单条 / 批量事务语义、编辑后重置 pending 的行为及历史查询 DTO。不得修改已交付的 `0013_test_points` Migration；如需扩展，新增前向 Migration。
 
 ### 4.2 来源规则追溯：可关联，但批次快照未由 API 直接返回
 
@@ -132,7 +140,7 @@ Legacy V1 相关代码包含单条审核、批量审核、审核统计、单条 
 | Viewer | read |
 
 - 所有现有 TestPoint API 均从服务端 Project 解析 organization_id，并执行权限校验；跨项目 / 跨组织资源查询应继续 fail closed，统一避免泄露资源存在性。
-- 人工审核目前没有独立权限码。建议新增 `test_point.review`，默认授予 Owner / Admin / Test Lead；Tester / Viewer 保持只读。最终角色映射写入 ADR 和前向 Migration。
+- 若用户批准恢复人工审核，建议新增独立 `test_point.review` 权限，默认授予 Owner / Admin / Test Lead；Tester / Viewer 保持只读。未获批准前不新增权限码或 Migration。
 - 编辑权限 `test_point.update` 与审核权限应分离，不能默认让所有可编辑角色都拥有审核权。
 
 ## 6. G8-05 初始验收矩阵
@@ -148,10 +156,10 @@ Legacy V1 相关代码包含单条审核、批量审核、审核统计、单条 
 | TP-07 | 版本历史 | 显示每个不可变版本的内容、hash、change_source、change_summary、操作者与时间 |
 | TP-08 | 版本化编辑 | 提交 expected_version_no；成功追加新版本；旧版本不变；409 后刷新当前版本，不静默覆盖 |
 | TP-09 | 生成 / 再生成 | readiness 未放行时禁止提交；放行后使用最新 clarification revision 与 Idempotency-Key；再生成创建新 Batch，不覆盖历史 |
-| TP-10 | 单条人工审核 | 通过意见可选；驳回原因必填；审核事件持久化并可追溯 |
-| TP-11 | 批量人工审核 | 仅允许同一 Batch 的有效待审核资产；整批原子成功或失败；驳回原因必填 |
-| TP-12 | 编辑与审核关系 | 编辑创建新版本后按冻结规则重置为 pending；旧审核事件保留 |
-| TP-13 | 历史记录 / 统计 | 单条与批次历史可查询；审核状态统计与真实数据库一致；刷新后恢复 |
+| TP-10 | 单条人工审核（待范围确认） | 若纳入：通过意见可选；驳回原因必填；审核事件持久化并可追溯 |
+| TP-11 | 批量人工审核（待范围确认） | 若纳入：仅允许同一 Batch 的有效待审核资产；整批原子成功或失败；驳回原因必填 |
+| TP-12 | 编辑与审核关系（待范围确认） | 若纳入：编辑创建新版本后按冻结规则重置为 pending；旧审核事件保留 |
+| TP-13 | 历史记录 / 统计（待范围确认） | 若纳入人工审核：单条与批次历史可查询；审核状态统计与真实数据库一致；刷新后恢复 |
 | TP-14 | RBAC / 租户隔离 | Owner / Admin / Test Lead 按授权读写；Tester / Viewer 只读；跨项目 / 跨组织返回 404 |
 | TP-15 | 异常与并发 | 加载、空数据、网络失败、401 / 403 / 404 / 409 / 422 均有明确反馈；版本并发不覆盖 |
 | TP-16 | 真实闭环 | 真实 API + PostgreSQL + Worker + React 浏览器完成生成、查看、追溯、编辑、人工审核和刷新恢复 |
@@ -177,7 +185,7 @@ Legacy V1 相关代码包含单条审核、批量审核、审核统计、单条 
 
 - V2 已有完整的生成基础和核心资产 API，不应重写 TestPointGenerationService、Worker、ResultWriter 或 0013 Migration。
 - G8-05 的主要工作是建立 React 管理工作区，并补齐支撑管理中心的审核 / 历史 / 来源追溯 API 契约。
-- 人工审核是既有用户要求，不能因为 AI Reviewer 关闭而删除；但 V2 当前没有审核状态、审核事件、权限或 API，因此必须先做 ADR 与前向 Migration。
+- V2 当前没有人工审核状态、审核事件、权限或 API；Legacy V1 曾有该流程，但其服务开关当前为 False。用户已明确要求关闭 AI Reviewer，但是否恢复人工审核及其是否作为 G7 用例生成门槛尚待确认；不得自行扩大范围。
 - 当前 P0 Validator 结果已在 Batch.result_summary；P1 ValidationRun 仍保持 P1。
 - 生成批次的 context_snapshot 已冻结但未直接暴露；必须设计可审计的只读追溯 DTO，避免使用当前最新澄清状态冒充历史生成输入。
 - 编辑 API 当前不复用 TestPointContentValidator；必须在实施前冻结服务端编辑校验规则。
