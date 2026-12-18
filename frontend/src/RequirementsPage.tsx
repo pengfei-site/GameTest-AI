@@ -415,6 +415,11 @@ export function RequirementsPage() {
   const selectedAnalysis: RequirementAnalysis | undefined =
     analyses.find((analysis) => analysis.id === selectedAnalysisId) ??
     analyses[0];
+  const analysisModules = selectedAnalysis
+    ? selectedAnalysis.modules?.length
+      ? selectedAnalysis.modules
+      : selectedAnalysis.analysis_result?.modules ?? []
+    : [];
 
   useEffect(() => {
     if (
@@ -1009,7 +1014,7 @@ export function RequirementsPage() {
                               {selectedAnalysis.analysis_result.modules
                                 ?.length ? (
                                 <ul>
-                                  {selectedAnalysis.analysis_result.modules.map(
+                                  {analysisModules.map(
                                     (module) => (
                                       <li key={module.module_id}>
                                         <strong>{module.module_name}</strong>
