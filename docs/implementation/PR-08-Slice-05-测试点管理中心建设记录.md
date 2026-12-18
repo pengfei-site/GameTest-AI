@@ -77,6 +77,16 @@
 
 Legacy V1 相关代码包含单条审核、批量审核、审核统计、单条 / 批次历史查询。以下仅作为可选恢复时的行为参考，不代表已批准纳入 G8-05：
 
+- 状态：pending / approved / rejected。
+- 单条通过：意见可选；单条驳回：原因必填；单条操作仅允许 pending 点。
+- 批量审核：所选测试点必须属于同一批次；仅允许 pending 且未删除的点；操作整体事务化；驳回原因必填；不允许重复 ID。
+- 编辑后审核状态回到 pending；旧审核事件不能被覆盖。
+- 历史记录按时间顺序保留创建、编辑、审核等操作；批次视图可查看统计和历史。
+
+注意：Legacy V1 当前 `testpoint_review_service.py` 的 `MANUAL_REVIEW_ENABLED` 常量为 False，表示该旧服务入口在当前代码中被暂时关闭。页面、Repository 和测试仍保留了相关实现，但这不能替代用户对 V2 是否恢复人工审核的明确决定。
+
+**V2 现状**：当前 TestPoint / TestPointVersion 模型没有 manual_review_status、reviewed_at、reviewer、审核意见或审核事件表；没有单条 / 批量审核 API、统计 API 或审核历史 API。若用户决定恢复，必须通过 ADR 与前向 Migration 建立 V2 契约；仅靠前端无法安全实现。不得修改已交付的 `0013_test_points` Migration。
+
 ### 4.1.1 人工审核是否作为 TestCase 生成准入门槛：跨阶段待决策
 
 - **Legacy V1**：`legacy-v1/core/testcase_generation_service.py` 在创建用例前显式查询 `manual_review_status="approved"` 的测试点；无 approved 点时拒绝生成。
@@ -85,17 +95,7 @@ Legacy V1 相关代码包含单条审核、批量审核、审核统计、单条 
 - 若继续保持人工审核关闭，则不新增审核状态 / 事件表，也不改变 G7 当前的 active + Validator 来源准入语义。
 - **必须由用户明确选择**：是否恢复人工审核，以及是否要求 TestCase 生成只消费 approved TestPoint。
 
-- 状态：pending / approved / rejected。
-- 单条通过：意见可选；单条驳回：原因必填。
-- 批量审核：所选测试点必须属于同一批次；操作整体事务化；驳回原因必填；不允许重复 ID 或包含已删除资产。
-- 编辑后审核状态回到 pending；旧审核事件不能被覆盖。
-- 历史记录按时间顺序保留创建、编辑、审核等操作；批次视图可查看统计和历史。
-
-注意：Legacy V1 当前 `testpoint_review_service.py` 的 `MANUAL_REVIEW_ENABLED` 常量为 False，表示该旧服务入口在当前代码中被暂时关闭；但页面、Repository、测试和用户既有产品要求仍明确保留人工审核能力。V2 不能把“AI Reviewer 关闭”错误解释为“人工审核不需要”。
-
-**V2 现状**：当前 TestPoint / TestPointVersion 模型没有 manual_review_status、reviewed_at、reviewer、审核意见或审核事件表；没有单条 / 批量审核 API、统计 API 或审核历史 API。Legacy V1 的人工审核服务开关当前为 False。若用户决定恢复，必须通过 ADR 与前向 Migration 建立 V2 契约；仅靠前端无法安全实现。
-
-**如决定恢复，实施前必须冻结 ADR 与前向 Migration**：明确审核状态投影、append-only 审核事件、审核权限、单条 / 批量事务语义、编辑后重置 pending 的行为及历史查询 DTO。不得修改已交付的 `0013_test_points` Migration；如需扩展，新增前向 Migration。
+**如决定恢复，实施前必须冻结 ADR 与前向 Migration**：明确审核状态投影、append-only 审核事件、审核权限、单条 / 批量事务语义、编辑后重置 pending 的行为及历史查询 DTO；并明确 G7 来源准入是否改为仅接受 approved。
 
 ### 4.2 来源规则追溯：可关联，但批次快照未由 API 直接返回
 
