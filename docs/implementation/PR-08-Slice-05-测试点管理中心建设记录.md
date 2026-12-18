@@ -5,7 +5,7 @@
 - 基线分支：`refactor/v2.0.0-architecture`
 - 审查基线 HEAD：`6c8b6b04119144ba15e96d27ab7ec7a392bd0d17`
 - 阶段：PR-08 / G8-05
-- 状态：**现有能力盘点与差异审查已完成；用户已确认不建设人工审核、保留编辑；进入 API / Validator 契约修订与功能实施。**
+- 状态：**G8-05 首轮纵向实现已提交：编辑服务端 Validator / 来源校验、冻结来源上下文 API、React 测试点工作区和版本编辑 UI 已落地；Backend 单元 / PostgreSQL API 集成测试通过，Docker Worker E2E 与 Frontend CI 尚待最终完成。**
 - 前置阶段：PR-08 / Slice 04-D「需求确认工作区」已于 2026-12-18 经用户真实后端双标签页验收确认关闭。
 - 工作方式：继续直接在 `refactor/v2.0.0-architecture` 主线上实施，不创建额外功能分支。
 
@@ -63,11 +63,11 @@
 
 ## 3. 当前 V2 前端基线
 
-1. `frontend/src/App.tsx` 已预留「测试点中心」导航，但当前为不可点击的「建设中」占位。
-2. React Router 当前没有测试点中心页面路由。
+1. `frontend/src/App.tsx` 已开放「测试点中心」导航和 `/test-points` 路由。
+2. `frontend/src/TestPointCenterPage.tsx` 已实现项目 / 批次 / 测试点选择、详情、Validator 诊断、来源规则追溯、版本历史与编辑表单。
 3. `frontend/src/requirementApi.ts` 与需求页已封装 readiness 和生成 POST；Slice 04-D 的需求确认工作区可以按服务端 readiness 发起生成。
 4. 需求页当前生成入口只获得 Batch / Task 标识，不提供完整批次列表、批次详情、TestPoint 资产浏览、来源追溯、版本历史或质量诊断工作区。
-5. 当前 `frontend/src` 没有 TestPoint API Client、TestPoint 管理页面或对应组件测试。
+5. `frontend/src/testPointApi.ts` 已封装批次、测试点、来源上下文、版本历史和 PATCH API；`App.test.tsx` 已增加中心路由 / 导航测试。
 
 ## 4. 新旧能力差异与必须处理的缺口
 
@@ -93,24 +93,24 @@
 - TestPoint content 中的 `requirement_id` / `source_rule` 与不可变 Analysis 的 `analysis_result.business_rules[].rule_id / rule_text` 可建立精确关联。
 - Batch API 已返回 analysis_id、document_id、document_version_id、clarification_revision、context_schema_version 和 context_sha256。
 - Requirement Analysis API 返回不可变 analysis_result；Questions / Resolution Events API 可读取问题及历史事件。若展示确认上下文，必须按 Batch.clarification_revision 截断事件历史，不能用当前最新确认状态冒充生成时快照。
-- **缺口**：Batch ORM 保存 context_snapshot，但当前 `_batch()` 响应没有返回 context_snapshot 或专用 source traceability DTO。需要在 API 设计中明确历史追溯读取方式，避免页面错误地使用后来修订的确认事件。
-- 建议优先增加最小、只读、项目范围的来源追溯 DTO / endpoint，返回该 Batch 冻结的业务规则与确认问题摘要；不要把任意内部执行快照无差别暴露给浏览器。
+- **已实现**：新增 `GET /projects/{project_id}/test-point-generation-batches/{batch_id}/source-context`，仅返回冻结的业务规则、已确认问题、来源版本 hash 和 clarification revision；不直接暴露完整内部 context_snapshot。
+- 前端按该 DTO 展示权威规则原文，并明确使用生成时冻结的来源，不读取后来更新的确认状态冒充历史输入。
 
 ### 4.3 编辑校验与版本历史
 
 - 现有 PATCH 会锁定 TestPoint、比较 expected_version_no、追加 TestPointVersion 并更新 current-version 投影；冲突返回 409 RESOURCE_VERSION_CONFLICT。
-- 当前 `TestPointAssetService.update_point()` 没有调用 `TestPointContentValidator`，也没有对编辑内容执行同等结构 / 规则追溯校验。G8-05 必须在服务端补齐校验；Validator 不通过时拒绝创建新版本。
-- 当前 PATCH 将请求 content 原样写入新版本，没有像 Legacy V1 那样强制保留原 point_id；这可能破坏 AI point_id 在版本间的稳定引用。G8-05 必须冻结 point_id 是否不可编辑，并在服务端执行，不能只在表单中禁用输入。
+- **已实现**：`TestPointAssetService.update_point()` 在追加版本前读取来源 Batch 的冻结 `context_snapshot`，重建整个批次的 TestPointCollection 并执行 `TestPointContentValidator`；校验失败返回 422 `TEST_POINT_CONTENT_VALIDATION_FAILED`，不写入版本。
+- **已实现**：服务端拒绝修改 `point_id`（`TEST_POINT_ID_IMMUTABLE`）和批次级 `module`（`TEST_POINT_MODULE_IMMUTABLE`）；前端编辑表单只开放标题、目标、覆盖描述、类别和优先级。
 - 现有版本历史可支持版本对比和回滚前查看，但没有审核历史。
-- 用户已确认不建设人工审核，因此不存在审核状态重置逻辑。编辑必须复用服务端 P0 Validator / 权威来源规则校验；若 Validator 或来源校验失败，拒绝创建新版本。不得仅靠前端校验代替服务端校验。
+- 用户已确认不建设人工审核，因此不存在审核状态重置逻辑。编辑已复用服务端 P0 Validator / 权威来源规则校验；若 Validator 或来源校验失败，拒绝创建新版本。前端表单校验仅用于交互提示，不替代服务端验证。
 
 ### 4.4 API / OpenAPI 及查询能力
 
 - 当前 Batch 序列化返回 result_summary，但 OpenAPI 的 Batch 响应仍使用 GenericSingleEnvelope / GenericListEnvelope，没有完整显式 TestPointGenerationBatch Schema。
-- TestPoint.content 在 OpenAPI 中为通用 object；核心 API 文档列出了冻结字段，但没有完整、可复用的 TestPointContent Schema。
+- OpenAPI 已新增严格 `TestPointContent` Schema，并将 TestPoint、Version 和 VersionedContentUpdate 的 content 绑定到该 Schema；change_summary 限制为 500 字符。
 - 当前批次列表无分页 / 筛选参数；批次下 TestPoint 列表无分页 / 搜索 / 类别 / 优先级筛选；没有跨批次的项目级 TestPoint 列表。
 - 当前模型含 TestPoint.status=deleted 与 deleted_at，但没有删除 / 恢复 API。不得仅因数据库存在字段就自行开放删除按钮或推断恢复语义。
-- API 需补齐真实 DTO、错误码、分页策略和编辑校验错误契约，再生成 / 更新前端类型；不能由前端猜测字段。
+- 编辑请求 / 响应、422 校验错误与冻结来源上下文 DTO 已写入 OpenAPI；批次 / 测试点列表分页和筛选仍是后续缺口。
 
 ### 4.5 已知生成质量差异，不得伪装成 UI 已解决
 
@@ -165,11 +165,11 @@
 2. [x] 审查 TestPoint API、Asset Service、Generation Service、ORM / Migration、Validator、ResultWriter、OpenAPI、核心 API 契约、字段字典、RBAC 和现有集成测试。
 3. [x] 对照 Legacy V1 审查历史能力，确认本阶段仅迁移版本编辑 / 历史所需行为，不迁移人工审核。
 4. [x] 确认本阶段不建设人工审核；保留编辑、版本历史和服务端校验能力，不新增审核 Migration / API / RBAC。
-5. [ ] 修订 TestPoint Batch / Content / Traceability DTO 与 OpenAPI；必要时新增只读来源追溯接口；补齐编辑请求 / 响应和错误契约。
+5. [x] 新增冻结来源追溯 DTO；补齐 `TestPointContent` / 编辑请求 / 响应 / 422 校验错误 OpenAPI 契约。
 6. [ ] 不新增人工审核 Migration / Service / API；仅在现有编辑模型无法满足版本 / 校验要求时评估最小必要的前向 Migration。
-7. [ ] 新增 TestPoint API Client、页面路由和测试点中心工作区。
-8. [ ] 实现批次、测试点、来源追溯、诊断、版本历史、可编辑工作区和编辑历史；不实现人工审核。
-9. [ ] 执行 Backend 单测 / PostgreSQL HTTP 集成 / RBAC / 并发测试和 Frontend lint / typecheck / test / build。
+7. [x] 新增 TestPoint API Client、`/test-points` 路由和首轮测试点中心工作区。
+8. [~] 已实现批次、测试点、来源追溯、诊断、版本历史和可编辑工作区；继续完善异常交互、筛选和浏览器验收；不实现人工审核。
+9. [~] Backend Ruff / Mypy / Alembic / Unit + PostgreSQL HTTP 集成测试已通过；Docker Worker Recovery E2E 正在执行。Frontend lint / typecheck / test 已通过，完整 Frontend CI 尚待格式化提交稳定后复跑。
 10. [ ] 用户本机真实后端浏览器验收；更新本记录、PR-08 总记录与总计划，确认 CI 后再关闭 Slice 05。
 
 ## 8. 本轮审查结论
@@ -178,13 +178,13 @@
 - G8-05 的主要工作是建立 React 管理工作区，并补齐批次 / 内容 / 来源追溯契约、服务端编辑校验和版本历史能力；人工审核明确不在范围内。
 - 用户已明确决定暂不建设人工审核；不新增审核状态、事件、权限、API 或 Migration，也不改变 G7 当前来源准入规则。
 - 当前 P0 Validator 结果已在 Batch.result_summary；P1 ValidationRun 仍保持 P1。
-- 生成批次的 context_snapshot 已冻结但未直接暴露；必须设计可审计的只读追溯 DTO，避免使用当前最新澄清状态冒充历史生成输入。
-- 编辑 API 当前不复用 TestPointContentValidator；必须在实施前冻结服务端编辑校验规则。
-- 本轮为代码 / 契约静态审查与交付范围定义；尚未修改任何业务代码、ORM、Migration 或 OpenAPI。用户已确认不建设人工审核，下一步直接实施编辑服务端校验、来源追溯 DTO 和管理工作区。
+- 生成批次的 context_snapshot 已冻结；只读 source-context DTO 已实现，避免使用当前最新澄清状态冒充历史生成输入。
+- 编辑 API 已复用 TestPointContentValidator，并以整个批次为校验单位，覆盖来源规则精确匹配、字段结构和批次内 point_id 唯一性。
+- 本轮已进入业务代码实施，修改范围为 Asset Service、TestPoint API、相关测试、OpenAPI 和 React 工作区；未修改 ORM / Migration，不新增审核数据模型。Backend 单测与 PostgreSQL HTTP 集成通过；真实用户浏览器验收尚未执行，不宣称 Slice 05 已关闭。
 
 ## 9. 关键源码与正式契约
 
-- API：`backend/app/api/test_points.py`
+- API：`backend/app/api/test_points.py`\n- React 页面：`frontend/src/TestPointCenterPage.tsx`\n- React API Client：`frontend/src/testPointApi.ts`
 - Asset Service：`backend/app/test_points/assets.py`
 - Generation Service：`backend/app/test_points/service.py`
 - ORM：`backend/app/test_points/models.py`
