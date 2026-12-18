@@ -9,7 +9,8 @@ export type TestPointBatch = {
   document_version_id: string;
   ai_task_id: string;
   batch_no: number;
-  status: "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
+  status:
+    "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
   clarification_revision: number;
   context_schema_version: string;
   context_sha256: string;
@@ -22,7 +23,8 @@ export type TestPointContent = {
   module: string;
   point_id: string;
   requirement_id: string;
-  category: "positive" | "negative" | "boundary" | "exception" | "state" | "data";
+  category:
+    "positive" | "negative" | "boundary" | "exception" | "state" | "data";
   title: string;
   test_objective: string;
   coverage_description: string;

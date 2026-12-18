@@ -80,9 +80,10 @@ describe("application shell", () => {
     expect(
       await screen.findByRole("heading", { name: "测试点中心" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /测试点中心/ }),
-    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /测试点中心/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(screen.getByText("尚未选择组织")).toBeInTheDocument();
   });
 
