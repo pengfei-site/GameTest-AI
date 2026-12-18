@@ -103,7 +103,7 @@ The executor supports exactly these prompt variables:
 
 ### Output contract
 
-The executor accepts either the root collection or a `test_point_collection` wrapper, but its fixed system message requests the root form. The output schema therefore describes the root form: exactly `points`. The model must not output `module`, `module_id`, `module_key`, or any other module-ownership field.
+The executor accepts either the root collection or a wrapper containing only `test_point_collection`, but its fixed system message requests the root form. The output schema therefore describes the root form: exactly `points`. The model must not output `module`, `module_id`, `module_key`, or any other module-ownership field.
 
 | Path | Runtime constraints |
 |---|---|

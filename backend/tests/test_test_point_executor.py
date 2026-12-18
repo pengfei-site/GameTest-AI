@@ -153,6 +153,7 @@ def test_parse_completion_accepts_collection_wrapper() -> None:
     [
         [],
         {"test_point_collection": []},
+        {"test_point_collection": {"points": []}, "module": "forged"},
         {"module": "x", "points": []},
         {"points": [], "unexpected": True},
     ],
