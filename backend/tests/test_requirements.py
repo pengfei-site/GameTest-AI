@@ -948,10 +948,14 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                 )
                 assert detail.status_code == 200
                 assert detail.json()["data"]["revision_no"] == 1
-                analysis_modules = detail.json()["data"]["analysis_result"]["modules"]
+                analysis_modules = detail.json()["data"]["modules"]
                 assert len(analysis_modules) == 1
                 assert analysis_modules[0]["module_key"] == "OTHER"
                 assert analysis_modules[0]["module_name"] == "其他模块"
+                assert (
+                    detail.json()["data"]["analysis_result"]["modules"][0]["module_id"]
+                    == analysis_modules[0]["module_id"]
+                )
                 other_module_id = analysis_modules[0]["module_id"]
 
                 questions = await client.get(
