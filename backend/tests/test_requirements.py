@@ -544,9 +544,8 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 module.id for module in completed_modules if module.module_key == "REFUND"
             )
             assert completed_question.module_id == other_module_id
-            assert (
-                completed.analysis_result["business_rules"][0]["module_id"]
-                == str(refund_module_id)
+            assert completed.analysis_result["business_rules"][0]["module_id"] == str(
+                refund_module_id
             )
             assert {
                 module["module_key"]: module["module_id"]
