@@ -124,7 +124,7 @@ function renderPage() {
 beforeEach(() => {
   useAuthStore.getState().setIdentity(
     { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-    [{ id: "org-1", name: "Test Org" }],
+    [{ id: "org-1", name: "Test Org", slug: "test-org", status: "active", created_at: "2026-12-18T00:00:00Z" }],
   );
   useAuthStore.getState().selectOrganization("org-1");
   vi.mocked(listProjects).mockResolvedValue({
