@@ -49,7 +49,7 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "(is_other AND module_key = 'OTHER' AND module_name = '其他模块') "
-            "OR (NOT is_other AND module_key <> 'OTHER')",
+            "OR (NOT is_other AND module_key <> 'OTHER' AND btrim(module_name) <> '其他模块')",
             name="ck_requirement_analysis_modules_other_canonical",
         ),
         sa.ForeignKeyConstraint(
@@ -124,7 +124,8 @@ def upgrade() -> None:
             gen_random_uuid(), a.organization_id, a.project_id, a.id,
             'LEGACY_MAIN', left(btrim(a.analysis_result ->> 'module'), 200), false
         FROM requirement_analyses a
-        WHERE NULLIF(btrim(a.analysis_result ->> 'module'), '') IS NOT NULL
+        WHERE jsonb_typeof(a.analysis_result -> 'module') = 'string'
+          AND NULLIF(btrim(a.analysis_result ->> 'module'), '') IS NOT NULL
           AND btrim(a.analysis_result ->> 'module') <> '其他模块'
         """
     )
@@ -137,7 +138,8 @@ def upgrade() -> None:
         JOIN requirement_analysis_modules m
           ON m.analysis_id = a.id
          AND m.module_key = CASE
-             WHEN NULLIF(btrim(a.analysis_result ->> 'module'), '') IS NOT NULL
+             WHEN jsonb_typeof(a.analysis_result -> 'module') = 'string'
+              AND NULLIF(btrim(a.analysis_result ->> 'module'), '') IS NOT NULL
               AND btrim(a.analysis_result ->> 'module') <> '其他模块'
              THEN 'LEGACY_MAIN'
              ELSE 'OTHER'
