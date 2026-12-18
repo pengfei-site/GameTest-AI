@@ -144,6 +144,8 @@ describe("SSE parser and task event stream", () => {
     expect(fetchStream).toHaveBeenCalledTimes(2);
     const secondRequest = fetchStream.mock.calls[1]?.[1];
     expect(new Headers(secondRequest?.headers).get("Last-Event-ID")).toBe("6");
-    expect(String(fetchStream.mock.calls[0]?.[0])).toContain("after_sequence=4");
+    expect(String(fetchStream.mock.calls[0]?.[0])).toContain(
+      "after_sequence=4",
+    );
   });
 });
