@@ -26,7 +26,6 @@ from app.ai_platform.models import (
 from app.ai_platform.task_service import AITaskService, canonical_request_hash
 from app.ai_platform.worker import AITaskWorker, OutboxDispatcher
 from app.api.ai_tasks import _relaunch_context, _task
-from app.test_cases.models import TestCaseGenerationBatch
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Role, User
 from app.identity.service import hash_password
@@ -46,7 +45,7 @@ async def test_task_result_resource_resolves_test_case_generation_batch() -> Non
     batch = SimpleNamespace(id=batch_id)
 
     class FakeSession:
-        async def scalar(self, statement):
+        async def scalar(self, _statement):
             return batch
 
     task = SimpleNamespace(
