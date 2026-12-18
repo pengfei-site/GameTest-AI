@@ -349,24 +349,24 @@ class RequirementService:
         analysis.finished_at = datetime.now(UTC)
 
         seen_keys: set[str] = set()
-        for index, question in enumerate(validated_payload.questions, start=1):
-            key = question.question_key or f"Q-{index:03d}"
+        for index, question_payload in enumerate(validated_payload.questions, start=1):
+            key = question_payload.question_key or f"Q-{index:03d}"
             if key in seen_keys:
                 raise HTTPException(
                     status_code=422, detail="Question keys must be unique within an analysis"
                 )
             seen_keys.add(key)
-            question_text = question.question_text.strip()
+            question_text = question_payload.question_text.strip()
             self.session.add(
                 RequirementQuestion(
                     organization_id=organization_id,
                     project_id=project_id,
                     analysis_id=analysis.id,
-                    module_id=module_records[question.module_key].id,
+                    module_id=module_records[question_payload.module_key].id,
                     question_no=index,
                     question_key=key,
                     question_text=question_text,
-                    source_text=question.source_text,
+                    source_text=question_payload.source_text,
                     question_fingerprint=_sha256(question_text),
                 )
             )
