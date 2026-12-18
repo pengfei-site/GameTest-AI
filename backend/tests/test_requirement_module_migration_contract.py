@@ -1,0 +1,74 @@
+from pathlib import Path
+
+from app.requirements.models import (
+    QuestionResolutionEvent,
+    RequirementAnalysisModule,
+    RequirementQuestion,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_requirement_module_schema_binds_questions_and_resolution_events() -> None:
+    module_table = RequirementAnalysisModule.__table__
+    question_table = RequirementQuestion.__table__
+    event_table = QuestionResolutionEvent.__table__
+
+    assert {"id", "analysis_id", "organization_id", "project_id", "module_key"} <= set(
+        module_table.columns.keys()
+    )
+    assert question_table.c.module_id.nullable is False
+    assert event_table.c.module_id.nullable is False
+    assert any(
+        constraint.name == "fk_requirement_questions_module_scope"
+        for constraint in question_table.foreign_key_constraints
+    )
+    assert any(
+        constraint.name == "fk_question_resolution_events_question_module_scope"
+        for constraint in event_table.foreign_key_constraints
+    )
+    assert any(
+        index.name == "uq_requirement_analysis_modules_single_other" and index.unique
+        for index in module_table.indexes
+    )
+
+
+def test_requirement_module_migration_backfills_without_rewriting_analysis_snapshots() -> None:
+    migration = (
+        REPO_ROOT / "backend" / "alembic" / "versions" / "0018_requirement_modules.py"
+    ).read_text(encoding="utf-8")
+
+    assert 'down_revision: str | None = "0017_prompt_business_type_scope"' in migration
+    assert "LOCK TABLE requirement_analyses, requirement_questions" in migration
+    assert "DROP TRIGGER trg_requirement_questions_immutable" in migration
+    assert "DROP TRIGGER trg_question_resolution_events_immutable" in migration
+    assert "'OTHER', '其他模块', true" in migration
+    assert "'LEGACY_MAIN'" in migration
+    assert "UPDATE requirement_questions q" in migration
+    assert "UPDATE question_resolution_events e" in migration
+    assert "analysis_sha256" not in migration
+    assert "UPDATE requirement_analyses" not in migration
+    assert "trg_requirement_questions_immutable" in migration
+    assert "trg_question_resolution_events_immutable" in migration
+    assert "trg_requirement_analysis_modules_immutable" in migration
+
+
+def test_runtime_acl_scripts_allow_module_read_insert_but_not_mutation() -> None:
+    scripts = (
+        ("dev", "05_apply_runtime_acl.sql", "gametest_dev", "0018_requirement_modules", 35),
+        ("e2e", "04_apply_runtime_acl.sql", "gametest_e2e", None, 34),
+        ("staging", "04_apply_runtime_acl.sql", "gametest_staging_runtime", None, 34),
+    )
+    for environment, filename, runtime_role, revision, table_count in scripts:
+        sql = (REPO_ROOT / "backend" / "scripts" / "postgres" / environment / filename).read_text(
+            encoding="utf-8"
+        )
+        assert "public.requirement_analysis_modules" in sql
+        assert "('requirement_analysis_modules',true,true,false,false)" in sql
+        normalized_sql = sql.replace(" ", "")
+        assert f"expected_count<>{table_count}" in normalized_sql or (
+            environment == "dev" and f"<>{table_count}THEN" in normalized_sql
+        )
+        if revision:
+            assert revision in sql
+        assert f"TO {runtime_role}" in sql

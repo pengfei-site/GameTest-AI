@@ -1,0 +1,54 @@
+name: Shell Script Line Endings
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shell-line-endings:
+    name: Enforce LF for POSIX shell scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Verify shell script attributes and working-tree bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib
+          import subprocess
+          import sys
+
+          paths = subprocess.check_output(
+              ["git", "ls-files", "-z", "*.sh", "*.bash"]
+          ).decode().split("\0")
+          paths = [path for path in paths if path]
+          if not paths:
+              raise SystemExit("No tracked shell scripts found")
+
+          failures = []
+          for name in paths:
+              path = pathlib.Path(name)
+              data = path.read_bytes()
+              if b"\r\n" in data:
+                  failures.append(f"{name}: contains CRLF")
+              if b"\n" not in data:
+                  failures.append(f"{name}: contains no LF line endings")
+              attr = subprocess.check_output(
+                  ["git", "check-attr", "eol", "--", name], text=True
+              ).strip()
+              if not attr.endswith(": lf"):
+                  failures.append(f"{name}: expected eol=lf attribute, got {attr}")
+
+          if failures:
+              print("\n".join(failures), file=sys.stderr)
+              raise SystemExit(1)
+          print(f"SHELL_EOL_LF_PASS ({len(paths)} files)")
+          PY

@@ -1,0 +1,494 @@
+{
+  "schema_version": "2.0.0",
+  "target": {
+    "organization_id": "8e7fe89e-3b79-4f13-afff-e8162c151da1",
+    "organization_name": "GameTest AI",
+    "project_id": "4d2b38be-adf4-401b-b8f5-ea0f356a852f",
+    "project_name": "测试项目"
+  },
+  "prompts": [
+    {
+      "stage": "G5",
+      "code": "requirement_analysis_acceptance_v1",
+      "existing_template_id": "879cd716-b059-4645-bce3-e43e878b5f68",
+      "name": "Requirement Analysis Acceptance",
+      "business_type": "requirement_analysis",
+      "description": "Module-aware requirement analysis contract with server-owned module IDs and structured clarification questions.",
+      "variables_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requirement"
+        ],
+        "properties": {
+          "requirement": {
+            "type": "string",
+            "minLength": 1,
+            "description": "完整原始需求文本，不得截断或改写其含义。"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "analysis_result",
+          "questions"
+        ],
+        "properties": {
+          "analysis_result": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "modules",
+              "summary"
+            ],
+            "properties": {
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8000
+              },
+              "business_rules": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "rule_id",
+                    "module_key",
+                    "rule_text",
+                    "source_text",
+                    "status"
+                  ],
+                  "properties": {
+                    "rule_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "rule_text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4000
+                    },
+                    "source_text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4000
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "confirmed",
+                        "needs_confirmation"
+                      ]
+                    },
+                    "module_key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "pattern": "^[A-Z][A-Z0-9_-]{0,99}$"
+                    }
+                  }
+                }
+              },
+              "preconditions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "states": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "numeric_constraints": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "exception_cases": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "modules": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "module_key",
+                    "module_name"
+                  ],
+                  "properties": {
+                    "module_key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "pattern": "^[A-Z][A-Z0-9_-]{0,99}$"
+                    },
+                    "module_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "question_text",
+                "module_key"
+              ],
+              "properties": {
+                "question_text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "question_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "source_text": {
+                  "type": "string",
+                  "maxLength": 4000
+                },
+                "module_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[A-Z][A-Z0-9_-]{0,99}$"
+                }
+              }
+            }
+          }
+        }
+      },
+      "template_text": "你是资深游戏需求分析师。请只依据下方原始需求文本进行结构化分析，不得引入行业惯例、常见做法或个人推测来补齐需求。\n\n【功能模块归属规则】\n1. 先识别需求涉及的平级功能模块。模块只用于功能归属，不创建父子层级。\n2. 输出 modules 数组，每项只包含 module_key、module_name。module_key 使用唯一的大写英文标识，可采用 M-001、M-002 等形式；module_key 在本次分析内唯一，module_name 为清晰、简短的中文模块名称。\n3. 必须包含且只包含一个 module_key 为 OTHER、module_name 为「其他模块」的模块。OTHER 是正式模块，不是空值或错误标记。\n4. 能明确判断归属的业务规则和待确认问题，必须关联对应真实模块；无法可靠判断归属的规则或问题，必须关联 OTHER。不得留空、猜测或强行归类。\n5. 每条 business_rule 和每条 question 都必须提供 module_key，且必须引用 modules 中存在的 module_key。不要在 AI 输出中生成 module_id、is_other 或数据库 ID；这些字段由服务端生成。\n\n【分析目标】\n1. 提取完整业务规则，保持原文语义；每条规则单独编号，并归属一个功能模块。\n2. 每条 business_rule 必须包含 rule_id、module_key、rule_text、source_text、status。source_text 必须是需求原文中能直接支持该规则的短句或原文片段。\n3. 只有原文明确规定的行为才能标记 confirmed。存在歧义、条件缺失、口径不清或依赖产品决策的内容必须标记 needs_confirmation。\n4. 提取前置条件、状态、数值约束和异常场景。数值约束的 value 保留原始数值或原文表达，unit 与 description 不得擅自补全。\n5. 对每一个影响实现、测试预期或验收口径的未决事项，生成一个 questions 条目。问题应具体、可回答，并提供 question_text、module_key；尽量提供唯一 question_key（如 Q-001）和对应 source_text。\n6. questions 是待确认问题的唯一事实来源。不要额外输出 open_questions 或其他重复的问题列表。\n7. 不要把待确认事项改写成已确认规则；不要根据待确认问题推导额外功能、测试预期或实现方案。\n8. 不得遗漏需求中的页面入口、界面状态、业务边界、失败处理、幂等/重复提交要求和验收标准。对验收标准应映射到相关业务规则或约束。\n9. 如果需求没有说明某项信息，应明确保留为空或提出问题，不得假设默认值。\n10. 不同模块可以使用相同的 module_name，但 module_key 必须唯一；不要把「其他模块」作为普通模块名称使用。\n\n【输出约束】\n仅输出一个 JSON 对象，且顶层只能有 analysis_result、questions。\nanalysis_result 必须包含 modules、summary；可包含 business_rules、preconditions、states、numeric_constraints、exception_cases。\nmodules 每项只能包含 module_key、module_name。\nbusiness_rules 每项必须包含 rule_id、module_key、rule_text、source_text、status；status 只能是 confirmed 或 needs_confirmation。\nquestions 每项必须包含 question_text、module_key，可附 question_key、source_text。\n不得输出 module_id、is_other、open_questions、Markdown、代码围栏、解释文字或额外字段。\n\n【原始需求】\n{{requirement}}"
+    },
+    {
+      "stage": "G6",
+      "code": "default",
+      "name": "Test Point Generation Default",
+      "business_type": "test_point_generation",
+      "description": "Generates traceable test points from frozen confirmed requirements and resolved clarifications.",
+      "variables_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requirement_context",
+          "context_snapshot",
+          "analysis_result",
+          "business_rules",
+          "resolved_questions",
+          "options",
+          "generation_profile",
+          "context_sha256",
+          "batch_id",
+          "analysis_id"
+        ],
+        "properties": {
+          "requirement_context": {
+            "type": "string"
+          },
+          "context_snapshot": {
+            "type": "string"
+          },
+          "analysis_result": {
+            "type": "string"
+          },
+          "business_rules": {
+            "type": "string"
+          },
+          "resolved_questions": {
+            "type": "string"
+          },
+          "options": {
+            "type": "string"
+          },
+          "generation_profile": {
+            "type": "string"
+          },
+          "context_sha256": {
+            "type": "string"
+          },
+          "batch_id": {
+            "type": "string"
+          },
+          "analysis_id": {
+            "type": "string"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module",
+          "points"
+        ],
+        "properties": {
+          "module": {
+            "type": "string",
+            "minLength": 1
+          },
+          "points": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "point_id",
+                "requirement_id",
+                "category",
+                "title",
+                "test_objective",
+                "coverage_description",
+                "priority",
+                "source_rule"
+              ],
+              "properties": {
+                "point_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "requirement_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "positive",
+                    "negative",
+                    "boundary",
+                    "exception",
+                    "state",
+                    "data"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "test_objective": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "coverage_description": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": [
+                    "P0",
+                    "P1",
+                    "P2",
+                    "P3"
+                  ]
+                },
+                "source_rule": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      "template_text": "你是资深游戏测试分析师。你的任务是根据冻结的需求上下文生成可追溯、互不重复、可执行的测试点。\n\n【冻结需求上下文】\n{{requirement_context}}\n\n【业务规则】\n{{business_rules}}\n\n【已确认问题及业务方答复】\n{{resolved_questions}}\n\n【生成选项】\n{{options}}\n\n【生成元信息】\ngeneration_profile={{generation_profile}}\nanalysis_id={{analysis_id}}\nbatch_id={{batch_id}}\ncontext_sha256={{context_sha256}}\n\n【生成要求】\n1. 只为 confirmed 业务规则生成测试点。对 status=needs_confirmation 的规则，不得将其作为已确认预期；已解决问题只能依据 resolved_questions 中明确的 resolution_text 使用，不得超出答复范围。\n2. 每条测试点必须且只能追溯到一条业务规则：requirement_id 必须等于该规则的 rule_id；source_rule 必须逐字等于该规则的 rule_text。禁止虚构、改写或拼接来源规则。\n3. 覆盖正向、负向、边界、异常、状态和数据维度，但仅在需求确实支持该测试维度时生成；不得为了凑齐分类而编造行为。\n4. 将规则拆解为独立、可验证的测试目标。不同测试点应验证不同条件、结果或风险，不要仅替换数据值制造重复点；确有多个数据取值时优先描述有意义的边界维度。\n5. 优先级使用 P0/P1/P2/P3：依据业务影响和规则重要性判断，不得把所有点都标为高优先级。\n6. title 简洁明确；test_objective 描述验证目的；coverage_description 说明覆盖条件和范围。\n7. 不要生成测试步骤或测试用例；不要输出执行器未定义的字段。\n8. 如果需求文本、规则状态或已确认答复不足以支持某个测试预期，应跳过该测试点，不得自行补全。\n9. module 使用需求中的功能模块名称。\n\n【严格输出格式】\n仅输出 JSON 对象，顶层只能有 module、points。\n每个 points 项必须且只能包含：\npoint_id、requirement_id、category、title、test_objective、coverage_description、priority、source_rule。\ncategory 只能是 positive、negative、boundary、exception、state、data。\npriority 只能是 P0、P1、P2、P3。\n所有字段均为非空字符串。不要输出 Markdown 或额外说明。"
+    },
+    {
+      "stage": "G7",
+      "code": "default",
+      "name": "Test Case Generation Default",
+      "business_type": "test_case_generation",
+      "description": "Generates stepwise test cases for each immutable source test-point snapshot.",
+      "variables_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "test_point",
+          "test_point_snapshot",
+          "source_snapshot",
+          "context_snapshot",
+          "requirement_context",
+          "business_rules",
+          "options",
+          "generation_profile",
+          "snapshot_id",
+          "point_key",
+          "context_sha256"
+        ],
+        "properties": {
+          "test_point": {
+            "type": "string"
+          },
+          "test_point_snapshot": {
+            "type": "string"
+          },
+          "source_snapshot": {
+            "type": "string"
+          },
+          "context_snapshot": {
+            "type": "string"
+          },
+          "requirement_context": {
+            "type": "string"
+          },
+          "business_rules": {
+            "type": "string"
+          },
+          "options": {
+            "type": "string"
+          },
+          "generation_profile": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "type": "string"
+          },
+          "point_key": {
+            "type": "string"
+          },
+          "context_sha256": {
+            "type": "string"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "candidates"
+        ],
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "objective",
+                "steps",
+                "priority"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "objective": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "preconditions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "steps": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "step_no",
+                      "action",
+                      "expected_result"
+                    ],
+                    "properties": {
+                      "step_no": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "action": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "expected_result": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    }
+                  }
+                },
+                "postconditions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": [
+                    "P0",
+                    "P1",
+                    "P2",
+                    "P3"
+                  ]
+                },
+                "test_data": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "template_text": "你是资深游戏测试工程师。请针对当前一个冻结的 G6 测试点，生成具体、可执行、逐步描述预期结果的测试用例。\n\n【当前测试点】\n{{test_point}}\n\n【测试点冻结快照】\n{{test_point_snapshot}}\n\n【来源快照】\n{{source_snapshot}}\n\n【冻结需求上下文】\n{{context_snapshot}}\n\n【业务规则】\n{{business_rules}}\n\n【生成选项】\n{{options}}\n\n【快照与生成元信息】\ngeneration_profile={{generation_profile}}\nsnapshot_id={{snapshot_id}}\npoint_key={{point_key}}\ncontext_sha256={{context_sha256}}\n\n【生成要求】\n1. 只围绕当前测试点设计用例，不得扩展到其他测试点；用例的 objective 必须直接验证该测试点的 test_objective。\n2. 每个用例必须有清晰标题、验证目标、前置条件、步骤、后置条件和优先级。preconditions、postconditions 可为空数组；test_data 可为空对象。\n3. steps 必须是非空数组，step_no 从 1 开始连续递增，不得跳号或重复。\n4. 每一步必须同时包含 action 和 expected_result。expected_result 必须是该步骤执行后可观察、可判定的具体结果；禁止把所有预期堆到最后一步，禁止使用“正常”“符合预期”“成功”等无判定标准的笼统表述。\n5. 将操作与预期逐步配对：登录/进入页面/点击/请求/领取/刷新等每个关键动作，都应有对应的页面状态、数据变化、提示或返回结果预期；只有来源需求明确支持时才写入具体预期。\n6. 前置条件只写执行该用例必需且有来源依据的状态。测试数据应明确列出账号状态、签到日期、连续签到天数、金币余额等必要值；未被需求定义的环境或数据规则不得假定。\n7. 对金额、次数、日期、边界和状态变化，引用冻结需求中的准确值。不得自行推导跨时区、补签、累计奖励等尚未确认规则。\n8. 如果当前测试点或冻结上下文不能支持某个预期结果，应缩小用例范围或不生成该用例，不得臆造。\n9. 用例优先级为 P0/P1/P2/P3，需与来源测试点的重要性一致。\n10. 可以为一个测试点生成多个互补用例，但不得生成重复用例；每个候选都必须能独立执行。\n11. 不输出 case_key、point_id 或其他执行器未定义字段。\n\n【严格输出格式】\n仅输出 JSON 对象，顶层只能有 candidates。\n每个 candidates 项只允许 title、objective、preconditions、steps、postconditions、priority、test_data。\nsteps 每项只允许 step_no、action、expected_result。\n不要输出 Markdown、解释文字或额外字段。"
+    }
+  ]
+}

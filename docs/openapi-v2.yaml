@@ -1,0 +1,2053 @@
+openapi: 3.1.0
+info:
+  title: GameTest-AI API
+  version: 2.0.0
+  description: |
+    Frozen V2.0 API contract. Tenant and project scope are resolved by the server.
+    Test point generation always rechecks unresolved questions transactionally.
+    Stable business conflict codes include UNRESOLVED_QUESTIONS, ANALYSIS_NOT_READY,
+    CLARIFICATION_REVISION_CONFLICT, IDEMPOTENCY_KEY_REUSED, RESOURCE_VERSION_CONFLICT,
+    SOURCE_BATCH_NOT_READY, NO_ELIGIBLE_TEST_POINTS, and TASK_NOT_CANCELLABLE. TestCaseValidationRun is P1 planned. Validation errors use VALIDATION_ERROR.
+    No manual review or AI reviewer workflow is part of this version.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Identity
+  - name: Projects
+  - name: Requirements
+  - name: Clarifications
+  - name: TestPoints
+  - name: TestCases
+  - name: Tasks
+  - name: AIConfiguration
+paths:
+  /auth/login:
+    post:
+      tags: [Identity]
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LoginRequest"}
+      responses:
+        "200":
+          description: Bearer access token
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TokenEnvelope"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /auth/logout:
+    post:
+      tags: [Identity]
+      operationId: logout
+      responses:
+        "204":
+          description: Current session revoked
+        "401": {$ref: "#/components/responses/Unauthorized"}
+  /me:
+    get:
+      tags: [Identity]
+      operationId: getMe
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleUserEnvelope"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+  /me/organizations:
+    get:
+      tags: [Identity]
+      operationId: listMyOrganizations
+      responses:
+        "200":
+          description: Organizations
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OrganizationListEnvelope"}
+  /organizations:
+    get:
+      tags: [Identity]
+      operationId: listOrganizations
+      responses:
+        "200":
+          description: Organizations
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OrganizationListEnvelope"}
+    post:
+      tags: [Identity]
+      operationId: createOrganization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/OrganizationCreate"}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleOrganizationEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /ai/providers/catalog:
+    get:
+      tags: [AIConfiguration]
+      operationId: listAIProviderCatalog
+      responses:
+        "200":
+          description: Enabled provider adapter catalog
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+  /organizations/{org_id}/ai/providers:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+    get:
+      tags: [AIConfiguration]
+      operationId: listAIProviderConfigs
+      responses:
+        "200":
+          description: Organization provider configurations; credentials are never returned
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+    post:
+      tags: [AIConfiguration]
+      operationId: createAIProviderConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AIProviderConfigCreate"}
+      responses:
+        "201":
+          description: Provider configuration created with encrypted credentials
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+        "503": {description: AI secret encryption is not configured}
+  /organizations/{org_id}/ai/providers/{provider_config_id}:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+      - name: provider_config_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    patch:
+      tags: [AIConfiguration]
+      operationId: updateAIProviderConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AIProviderConfigUpdate"}
+      responses:
+        "200":
+          description: Provider configuration updated
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "503": {description: AI secret encryption is not configured when credentials are rotated}
+  /organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+      - name: provider_config_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    post:
+      tags: [AIConfiguration]
+      operationId: revokeAIProviderCredentials
+      description: Immediately blocks new executions, including queued task snapshots. In-flight provider HTTP requests may not be interruptible.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: Provider credentials revoked; revocation actor and timestamp are recorded
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "403": {description: Caller lacks ai_config.manage permission}
+  /organizations/{org_id}/ai/models:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+    get:
+      tags: [AIConfiguration]
+      operationId: listAIModelConfigs
+      responses:
+        "200":
+          description: Organization model configurations
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+    post:
+      tags: [AIConfiguration]
+      operationId: createAIModelConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AIModelConfigCreate"}
+      responses:
+        "201":
+          description: Model configuration created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /organizations/{org_id}/ai/models/{model_config_id}:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+      - name: model_config_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    patch:
+      tags: [AIConfiguration]
+      operationId: updateAIModelConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AIModelConfigUpdate"}
+      responses:
+        "200":
+          description: Model configuration updated
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /organizations/{org_id}/prompts:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+    get:
+      tags: [AIConfiguration]
+      operationId: listPromptTemplates
+      responses:
+        "200":
+          description: Organization prompts and read-only system prompts
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+    post:
+      tags: [AIConfiguration]
+      operationId: createPromptTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PromptTemplateCreate"}
+      responses:
+        "201":
+          description: Prompt template and immutable version 1 created atomically
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /organizations/{org_id}/prompts/{prompt_template_id}:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+      - name: prompt_template_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    patch:
+      tags: [AIConfiguration]
+      operationId: updatePromptTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PromptTemplateUpdate"}
+      responses:
+        "200":
+          description: Organization prompt metadata and activation state updated
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /organizations/{org_id}/prompts/{prompt_template_id}/versions:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+      - name: prompt_template_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    get:
+      tags: [AIConfiguration]
+      operationId: listPromptVersions
+      responses:
+        "200":
+          description: Immutable prompt versions, newest first
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      tags: [AIConfiguration]
+      operationId: createPromptVersion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PromptVersionCreate"}
+      responses:
+        "201":
+          description: New immutable prompt version created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /organizations/{org_id}/ai-tasks:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+    get:
+      tags: [Tasks]
+      operationId: listOrganizationAITasks
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
+      responses:
+        "200":
+          description: Organization task list
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+  /ai-tasks/{task_id}:
+    parameters:
+      - {$ref: "#/components/parameters/TaskId"}
+    get:
+      tags: [Tasks]
+      operationId: getAITask
+      responses:
+        "200":
+          description: AI task snapshot
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTaskEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /ai-tasks/{task_id}/events:
+    parameters:
+      - {$ref: "#/components/parameters/TaskId"}
+    get:
+      tags: [Tasks]
+      operationId: listAITaskEvents
+      responses:
+        "200":
+          description: Append-only task events ordered by sequence
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TaskEventListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /ai-tasks/{task_id}/cancel:
+    parameters:
+      - {$ref: "#/components/parameters/TaskId"}
+    post:
+      tags: [Tasks]
+      operationId: cancelAITask
+      responses:
+        "200":
+          description: Cancellation request or current terminal state
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTaskEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /organizations/{org_id}/projects/deleted:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+    get:
+      tags: [Projects]
+      operationId: listDeletedProjects
+      responses:
+        "200":
+          description: Soft-deleted projects in the organization
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProjectListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /organizations/{org_id}/projects:
+    parameters:
+      - {$ref: "#/components/parameters/OrgId"}
+    get:
+      tags: [Projects]
+      operationId: listProjects
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
+      responses:
+        "200":
+          description: Project list
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProjectListEnvelope"}
+    post:
+      tags: [Projects]
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProjectCreate"}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleProjectEnvelope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /projects/{project_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+    get:
+      tags: [Projects]
+      operationId: getProject
+      responses:
+        "200":
+          description: Project details
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleProjectEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [Projects]
+      operationId: updateProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProjectUpdate"}
+      responses:
+        "200":
+          description: Updated project
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleProjectEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+    delete:
+      tags: [Projects]
+      operationId: deleteProject
+      responses:
+        "204": {description: Project soft-deleted}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/restore:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+    post:
+      tags: [Projects]
+      operationId: restoreProject
+      responses:
+        "200":
+          description: Restored project with its pre-delete active or archived status
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleProjectEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/requirement-documents:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+    get:
+      tags: [Requirements]
+      operationId: listRequirementDocuments
+      responses:
+        "200":
+          description: Document list
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DocumentListEnvelope"}
+    post:
+      tags: [Requirements]
+      operationId: createRequirementDocument
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/DocumentCreate"}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleDocumentEnvelope"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /projects/{project_id}/requirement-documents/{document_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/DocumentId"}
+    get:
+      tags: [Requirements]
+      operationId: getRequirementDocument
+      responses:
+        "200":
+          description: Requirement document detail
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleDocumentEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/requirement-documents/{document_id}/versions:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/DocumentId"}
+    get:
+      tags: [Requirements]
+      operationId: listDocumentVersions
+      responses:
+        "200":
+          description: Version list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/DocumentVersion"}}
+                  meta: {$ref: "#/components/schemas/Meta"}
+    post:
+      tags: [Requirements]
+      operationId: createDocumentVersion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/DocumentVersionCreate"}
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Version created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleDocumentVersionEnvelope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413":
+          description: File or extracted text exceeds the configured limit
+        "415":
+          description: Unsupported format or mismatched content type
+  /projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/DocumentId"}
+      - name: version_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    get:
+      tags: [Requirements]
+      operationId: getRequirementDocumentVersion
+      responses:
+        "200":
+          description: Immutable requirement document version detail
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleDocumentVersionEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/requirement-documents/{document_id}/analyses:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/DocumentId"}
+    get:
+      tags: [Requirements]
+      operationId: listAnalyses
+      responses:
+        "200":
+          description: Analysis revisions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/Analysis"}}
+                  meta: {$ref: "#/components/schemas/Meta"}
+  /projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analysis-tasks:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/DocumentId"}
+      - name: version_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+    post:
+      tags: [Requirements]
+      operationId: createRequirementAnalysisTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AnalysisTaskCreate"}
+      responses:
+        "202":
+          description: Queued analysis and its AI task, outbox and idempotency record created atomically
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /projects/{project_id}/requirement-documents/{document_id}/versions/{version_id}/analyses:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/DocumentId"}
+      - name: version_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    post:
+      tags: [Requirements]
+      operationId: recordRequirementAnalysisSnapshot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AnalysisSnapshotCreate"}
+      responses:
+        "201":
+          description: Validated analysis snapshot and its isolated questions created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleAnalysisEnvelope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /projects/{project_id}/analyses/{analysis_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/AnalysisId"}
+    get:
+      tags: [Requirements]
+      operationId: getAnalysis
+      responses:
+        "200":
+          description: Analysis detail
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleAnalysisEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/analyses/{analysis_id}/questions:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/AnalysisId"}
+    get:
+      tags: [Clarifications]
+      operationId: listAnalysisQuestions
+      responses:
+        "200":
+          description: Questions and derived status
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/QuestionListEnvelope"}
+  /projects/{project_id}/analyses/{analysis_id}/questions/{question_id}/events:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/AnalysisId"}
+      - {$ref: "#/components/parameters/QuestionId"}
+    get:
+      tags: [Clarifications]
+      operationId: listResolutionEvents
+      responses:
+        "200":
+          description: Append-only event history
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResolutionEventListEnvelope"}
+  /projects/{project_id}/analyses/{analysis_id}/questions/{question_id}/resolution-events:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/AnalysisId"}
+      - {$ref: "#/components/parameters/QuestionId"}
+    post:
+      tags: [Clarifications]
+      operationId: appendResolutionEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ResolutionEventCreate"}
+      responses:
+        "201":
+          description: Event appended
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleResolutionEventEnvelope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /projects/{project_id}/analyses/{analysis_id}/generation-readiness:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/AnalysisId"}
+    get:
+      tags: [TestPoints]
+      operationId: getGenerationReadiness
+      responses:
+        "200":
+          description: Advisory UI state only; create endpoint always rechecks
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReadinessEnvelope"}
+  /projects/{project_id}/analyses/{analysis_id}/test-point-generation-batches:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/AnalysisId"}
+    post:
+      tags: [TestPoints]
+      operationId: createTestPointGenerationBatch
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/TestPointGenerationCreate"}
+      responses:
+        "202":
+          description: Accepted only after transactional unresolved-question gate passes
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AsyncAcceptedEnvelope"}
+        "409":
+          description: Unresolved questions, analysis not ready, or revision conflict
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+        "422": {$ref: "#/components/responses/ValidationError"}
+  /projects/{project_id}/test-point-generation-batches/{batch_id}/test-points:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/BatchId"}
+    get:
+      tags: [TestPoints]
+      operationId: listTestPoints
+      responses:
+        "200":
+          description: Test points
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TestPointListEnvelope"}
+  /projects/{project_id}/test-points/{test_point_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - name: test_point_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    get:
+      tags: [TestPoints]
+      operationId: getTestPoint
+      responses:
+        "200":
+          description: Current TestPoint content and version
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTestPointEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [TestPoints]
+      operationId: updateTestPoint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/VersionedContentUpdate"}
+      responses:
+        "200":
+          description: New immutable version created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTestPointEnvelope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /projects/{project_id}/test-point-generation-batches/{batch_id}/test-case-generation-batches:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/BatchId"}
+    post:
+      tags: [TestCases]
+      operationId: createTestCaseGenerationBatch
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/TestCaseGenerationCreate"}
+      responses:
+        "202":
+          description: Test case generation accepted
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TestCaseGenerationAcceptedEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+  /projects/{project_id}/test-point-generation-batches:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+    get:
+      tags: [TestPoints]
+      operationId: listTestPointGenerationBatches
+      responses:
+        "200":
+          description: Generation batches
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+  /projects/{project_id}/test-point-generation-batches/{batch_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/BatchId"}
+    get:
+      tags: [TestPoints]
+      operationId: getTestPointGenerationBatch
+      responses:
+        "200":
+          description: Generation batch detail
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericSingleEnvelope"}
+  /projects/{project_id}/test-point-generation-batches/{batch_id}/source-context:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/BatchId"}
+    get:
+      tags: [TestPoints]
+      operationId: getTestPointGenerationBatchSourceContext
+      description: Read-only projection of the immutable requirement context captured by this generation batch.
+      responses:
+        "200":
+          description: Frozen requirement rules and clarification resolutions
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TestPointSourceContextEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /projects/{project_id}/test-points/{test_point_id}/versions:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - name: test_point_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    get:
+      tags: [TestPoints]
+      operationId: listTestPointVersions
+      responses:
+        "200":
+          description: Immutable test point versions
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TestPointVersionListEnvelope"}
+  /projects/{project_id}/test-points/{test_point_id}/validation-runs:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - name: test_point_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    post:
+      tags: [TestPoints]
+      summary: "[P1] Create a version-bound TestPoint ValidationRun"
+      description: "Planned P1 endpoint. ValidationRun persistence is not implemented in PR-06 P0."
+      operationId: createTestPointValidationRun
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ValidationRunCreate"}
+      responses:
+        "202":
+          description: Validator task accepted
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AsyncAcceptedEnvelope"}
+  /projects/{project_id}/test-case-generation-batches:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+    get:
+      tags: [TestCases]
+      operationId: listTestCaseGenerationBatches
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
+      responses:
+        "200":
+          description: Test case generation batches
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TestCaseGenerationBatchListEnvelope"}
+  /projects/{project_id}/test-case-generation-batches/{batch_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/BatchId"}
+    get:
+      tags: [TestCases]
+      operationId: getTestCaseGenerationBatch
+      responses:
+        "200":
+          description: Test case batch detail
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTestCaseGenerationBatchEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/test-case-generation-batches/{batch_id}/items:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/BatchId"}
+    get:
+      tags: [TestCases]
+      operationId: listTestCaseGenerationItems
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
+      responses:
+        "200":
+          description: Per-source-point execution results, including read-only source snapshot projection
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TestCaseGenerationItemListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/test-case-generation-batches/{batch_id}/items/{item_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/BatchId"}
+      - name: item_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    get:
+      tags: [TestCases]
+      operationId: getTestCaseGenerationItem
+      responses:
+        "200":
+          description: Per-source-point execution result
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTestCaseGenerationItemEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/test-case-generation-batches/{batch_id}/test-cases:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/BatchId"}
+    get:
+      tags: [TestCases]
+      operationId: listTestCases
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
+      responses:
+        "200":
+          description: Generated test cases
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TestCaseListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/test-cases/{test_case_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - name: test_case_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    get:
+      tags: [TestCases]
+      operationId: getTestCase
+      responses:
+        "200":
+          description: Test case detail
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTestCaseEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [TestCases]
+      operationId: updateTestCase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/TestCaseVersionedContentUpdate"}
+      responses:
+        "200":
+          description: New immutable test case version created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTestCaseEnvelope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+  /projects/{project_id}/test-cases/{test_case_id}/versions:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - name: test_case_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    get:
+      tags: [TestCases]
+      operationId: listTestCaseVersions
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
+      responses:
+        "200":
+          description: Immutable test case versions
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TestCaseVersionListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/test-cases/{test_case_id}/validation-runs:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - name: test_case_id
+        in: path
+        required: true
+        schema: {$ref: "#/components/schemas/UUID"}
+    post:
+      tags: [TestCases]
+      summary: "[P1] Create a version-bound TestCase ValidationRun"
+      description: "Planned P1 endpoint. ValidationRun persistence is excluded from PR-07 P0."
+      operationId: createTestCaseValidationRun
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ValidationRunCreate"}
+      responses:
+        "202":
+          description: Validator task accepted
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AsyncAcceptedEnvelope"}
+  /projects/{project_id}/tasks:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+    get:
+      tags: [Tasks]
+      operationId: listTasks
+      parameters:
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/PageSize"}
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [queued, running, succeeded, partial, failed, cancel_requested, cancelled]
+      responses:
+        "200":
+          description: Task list filtered by task status before pagination
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GenericListEnvelope"}
+  /projects/{project_id}/tasks/{task_id}:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/TaskId"}
+    get:
+      tags: [Tasks]
+      operationId: getTask
+      responses:
+        "200":
+          description: Task snapshot
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTaskEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/tasks/{task_id}/attempts:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/TaskId"}
+    get:
+      tags: [Tasks]
+      operationId: listTaskAttempts
+      responses:
+        "200":
+          description: Ordered execution attempts; worker lease internals are not exposed
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TaskAttemptListEnvelope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/tasks/{task_id}/events/stream:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/TaskId"}
+    get:
+      tags: [Tasks]
+      operationId: streamProjectTaskEvents
+      parameters:
+        - name: after_sequence
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+        - name: Last-Event-ID
+          in: header
+          schema: {type: string}
+      responses:
+        "200":
+          description: Replayable task event stream using SSE sequence IDs
+          content:
+            text/event-stream:
+              schema: {type: string}
+        "400": {description: Invalid Last-Event-ID}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /projects/{project_id}/tasks/{task_id}/cancel:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/TaskId"}
+    post:
+      tags: [Tasks]
+      operationId: cancelTask
+      responses:
+        "200":
+          description: Cancellation request or current terminal state
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SingleTaskEnvelope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /projects/{project_id}/tasks/{task_id}/events:
+    parameters:
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {$ref: "#/components/parameters/TaskId"}
+    get:
+      tags: [Tasks]
+      operationId: listTaskEvents
+      parameters:
+        - name: after_sequence
+          in: query
+          schema: {type: integer, format: int64, minimum: 0, default: 0}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+      responses:
+        "200":
+          description: Events ordered by sequence_no
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TaskEventListEnvelope"}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    OrgId:
+      name: org_id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/UUID"}
+    ProjectId:
+      name: project_id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/UUID"}
+    DocumentId:
+      name: document_id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/UUID"}
+    AnalysisId:
+      name: analysis_id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/UUID"}
+    QuestionId:
+      name: question_id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/UUID"}
+    BatchId:
+      name: batch_id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/UUID"}
+    TaskId:
+      name: task_id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/UUID"}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, minLength: 16, maxLength: 160}
+    Page:
+      name: page
+      in: query
+      schema: {type: integer, minimum: 1, default: 1}
+    PageSize:
+      name: page_size
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+  schemas:
+    AIProviderConfigCreate:
+      type: object
+      additionalProperties: false
+      required: [provider_catalog_id, display_name, credentials]
+      properties:
+        provider_catalog_id: {$ref: "#/components/schemas/UUID"}
+        display_name: {type: string, minLength: 1, maxLength: 120}
+        base_url: {type: [string, "null"], maxLength: 2048, format: uri}
+        credentials: {type: object, minProperties: 1, additionalProperties: true, writeOnly: true}
+    AIProviderConfigUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name: {type: [string, "null"], minLength: 1, maxLength: 120}
+        base_url: {type: [string, "null"], maxLength: 2048, format: uri}
+        status: {type: string, enum: [active, disabled]}
+        credentials: {type: [object, "null"], minProperties: 1, additionalProperties: true, writeOnly: true}
+    AIModelConfigCreate:
+      type: object
+      additionalProperties: false
+      required: [provider_config_id, model_code, display_name]
+      properties:
+        provider_config_id: {$ref: "#/components/schemas/UUID"}
+        model_code: {type: string, minLength: 1, maxLength: 160}
+        display_name: {type: string, minLength: 1, maxLength: 120}
+        parameters: {type: object, additionalProperties: true}
+        capabilities: {type: object, additionalProperties: true}
+    AIModelConfigUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name: {type: [string, "null"], minLength: 1, maxLength: 120}
+        parameters: {type: [object, "null"], additionalProperties: true}
+        capabilities: {type: [object, "null"], additionalProperties: true}
+        is_enabled: {type: [boolean, "null"]}
+    PromptTemplateCreate:
+      type: object
+      additionalProperties: false
+      required: [code, name, business_type, template_text]
+      properties:
+        code: {type: string, minLength: 1, maxLength: 100}
+        name: {type: string, minLength: 1, maxLength: 160}
+        description: {type: [string, "null"]}
+        business_type: {type: string, enum: [requirement_analysis, test_point_generation, test_case_generation, validation]}
+        template_text: {type: string, minLength: 1}
+        variables_schema: {type: object, additionalProperties: true}
+        output_schema: {type: object, additionalProperties: true}
+        change_summary: {type: [string, "null"]}
+    PromptTemplateUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: [string, "null"], minLength: 1, maxLength: 160}
+        description: {type: [string, "null"]}
+        is_enabled: {type: [boolean, "null"]}
+    PromptVersionCreate:
+      type: object
+      additionalProperties: false
+      required: [template_text]
+      properties:
+        template_text: {type: string, minLength: 1}
+        variables_schema: {type: object, additionalProperties: true}
+        output_schema: {type: object, additionalProperties: true}
+        change_summary: {type: [string, "null"]}
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: {type: string, format: email, maxLength: 320}
+        password: {type: string, minLength: 1, maxLength: 256}
+    AccessToken:
+      type: object
+      required: [access_token, token_type, expires_at]
+      properties:
+        access_token: {type: string}
+        token_type: {type: string, const: bearer}
+        expires_at: {$ref: "#/components/schemas/Timestamp"}
+    TokenEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/AccessToken"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    UUID: {type: string, format: uuid}
+    Timestamp: {type: string, format: date-time}
+    Meta:
+      type: object
+      required: [request_id]
+      properties:
+        request_id: {$ref: "#/components/schemas/UUID"}
+        page: {type: integer, minimum: 1}
+        page_size: {type: integer, minimum: 1, maximum: 100}
+        total: {type: integer, minimum: 0}
+        has_next: {type: boolean}
+    Error:
+      type: object
+      required: [code, message, retryable]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        details: {type: object, additionalProperties: true}
+        retryable: {type: boolean}
+    ErrorEnvelope:
+      type: object
+      required: [error, meta]
+      properties:
+        error: {$ref: "#/components/schemas/Error"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    OrganizationCreate:
+      type: object
+      additionalProperties: false
+      required: [name, slug]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 160}
+        slug: {type: string, pattern: "^[a-z0-9-]{2,80}$"}
+    Organization:
+      type: object
+      required: [id, name, slug, status, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        name: {type: string}
+        slug: {type: string}
+        status: {type: string, enum: [active, suspended]}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+    SingleOrganizationEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/Organization"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    OrganizationListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/Organization"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    ProjectCreate:
+      type: object
+      additionalProperties: false
+      required: [name, key]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 160}
+        key: {type: string, pattern: "^[A-Za-z0-9_-]{2,32}$"}
+        description: {type: [string, "null"]}
+    ProjectUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: [string, "null"], minLength: 1, maxLength: 160}
+        description: {type: [string, "null"]}
+        status: {type: string, enum: [active, archived]}
+    Project:
+      type: object
+      required: [id, organization_id, name, key, status, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        organization_id: {$ref: "#/components/schemas/UUID"}
+        name: {type: string}
+        key: {type: string}
+        description: {type: [string, "null"]}
+        status: {type: string, enum: [active, archived]}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+        deleted_at: {type: [string, "null"], format: date-time}
+        deleted_previous_status: {type: [string, "null"], enum: [active, archived, null]}
+    SingleProjectEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/Project"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    ProjectListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/Project"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    DocumentCreate:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 240}
+        description: {type: [string, "null"]}
+    Document:
+      type: object
+      required: [id, organization_id, project_id, title, status, created_by, created_at, updated_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        organization_id: {$ref: "#/components/schemas/UUID"}
+        project_id: {$ref: "#/components/schemas/UUID"}
+        title: {type: string}
+        description: {type: [string, "null"]}
+        status: {type: string, enum: [active, archived]}
+        created_by: {$ref: "#/components/schemas/UUID"}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+        updated_at: {$ref: "#/components/schemas/Timestamp"}
+    SingleDocumentEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/Document"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    DocumentListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/Document"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    DocumentVersionCreate:
+      type: object
+      additionalProperties: false
+      required: [extracted_text]
+      properties:
+        extracted_text: {type: string, minLength: 1}
+        stored_file_id: {type: [string, "null"], format: uuid}
+        original_filename: {type: [string, "null"], maxLength: 255}
+        content_type: {type: [string, "null"], maxLength: 160}
+        parser_name: {type: [string, "null"], maxLength: 80}
+        parser_version: {type: [string, "null"], maxLength: 80}
+        parse_metadata: {type: object, additionalProperties: true}
+    DocumentVersion:
+      type: object
+      required: [id, requirement_document_id, version_no, extracted_text, parse_metadata, parse_status, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        requirement_document_id: {$ref: "#/components/schemas/UUID"}
+        version_no: {type: integer, minimum: 1}
+        stored_file_id: {type: [string, "null"], format: uuid}
+        original_filename: {type: [string, "null"], maxLength: 255}
+        content_type: {type: [string, "null"], maxLength: 160}
+        extracted_text: {type: string}
+        content_sha256: {type: string, pattern: "^[a-f0-9]{64}$"}
+        parser_name: {type: [string, "null"], maxLength: 80}
+        parser_version: {type: [string, "null"], maxLength: 80}
+        parse_metadata: {type: object, additionalProperties: true}
+        parse_status: {type: string, enum: [pending, queued, running, succeeded, failed]}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+    SingleDocumentVersionEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/DocumentVersion"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    AnalysisTaskCreate:
+      type: object
+      additionalProperties: false
+      required: [model_config_id, prompt_version_id]
+      properties:
+        model_config_id: {$ref: "#/components/schemas/UUID"}
+        prompt_version_id: {$ref: "#/components/schemas/UUID"}
+        analysis_schema_version: {type: string, minLength: 1, maxLength: 40, default: "1.0"}
+    AnalysisSnapshotCreate:
+      type: object
+      additionalProperties: false
+      required: [analysis_result]
+      properties:
+        analysis_schema_version: {type: string, default: "1.0", maxLength: 40}
+        analysis_result: {type: object, additionalProperties: true}
+        questions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [question_text]
+            properties:
+              question_key: {type: [string, "null"], maxLength: 100}
+              question_text: {type: string, minLength: 1}
+              source_text: {type: [string, "null"]}
+    Analysis:
+      type: object
+      required: [id, requirement_document_id, document_version_id, revision_no, is_current, status, clarification_revision, analysis_schema_version, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        requirement_document_id: {$ref: "#/components/schemas/UUID"}
+        document_version_id: {$ref: "#/components/schemas/UUID"}
+        revision_no: {type: integer, minimum: 1}
+        is_current: {type: boolean}
+        status: {type: string, enum: [queued, running, succeeded, failed, cancelled]}
+        analysis_schema_version: {type: string}
+        analysis_result: {type: [object, "null"], additionalProperties: true}
+        analysis_sha256: {type: [string, "null"], pattern: "^[a-f0-9]{64}$"}
+        source_content_sha256: {type: string, pattern: "^[a-f0-9]{64}$"}
+        clarification_revision: {type: integer, minimum: 0}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+        finished_at: {type: [string, "null"], format: date-time}
+    SingleAnalysisEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/Analysis"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    Question:
+      type: object
+      required: [id, analysis_id, question_no, question_key, question_text, source_text, current_status, latest_event]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        analysis_id: {$ref: "#/components/schemas/UUID"}
+        question_no: {type: integer, minimum: 1}
+        question_key: {type: [string, "null"], maxLength: 100}
+        question_text: {type: string, minLength: 1}
+        source_text: {type: [string, "null"]}
+        current_status: {type: string, enum: [pending, confirmed]}
+        latest_event: {oneOf: [{$ref: "#/components/schemas/ResolutionEvent"}, {type: "null"}]}
+    QuestionListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/Question"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    ResolutionEventCreate:
+      type: object
+      additionalProperties: false
+      required: [action, expected_clarification_revision]
+      properties:
+        action: {type: string, enum: [resolved, revised, reopened]}
+        resolution_text: {type: [string, "null"]}
+        comment: {type: [string, "null"]}
+        expected_clarification_revision: {type: integer, minimum: 0}
+    ResolutionEvent:
+      type: object
+      required: [id, question_id, analysis_id, action, resolution_text, comment, revision_no, actor_user_id, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        question_id: {$ref: "#/components/schemas/UUID"}
+        analysis_id: {$ref: "#/components/schemas/UUID"}
+        action: {type: string, enum: [resolved, revised, reopened]}
+        resolution_text: {type: [string, "null"]}
+        comment: {type: [string, "null"]}
+        revision_no: {type: integer, minimum: 1}
+        actor_user_id: {$ref: "#/components/schemas/UUID"}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+    SingleResolutionEventEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/ResolutionEvent"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    ResolutionEventListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/ResolutionEvent"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    ReadinessBlocker:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string, enum: [ANALYSIS_NOT_READY, UNRESOLVED_QUESTIONS]}
+        message: {type: string}
+        question_ids: {type: array, items: {$ref: "#/components/schemas/UUID"}}
+    Readiness:
+      type: object
+      required: [analysis_id, can_generate_test_points, blockers, clarification_revision]
+      properties:
+        analysis_id: {$ref: "#/components/schemas/UUID"}
+        can_generate_test_points: {type: boolean}
+        blockers: {type: array, items: {$ref: "#/components/schemas/ReadinessBlocker"}}
+        clarification_revision: {type: integer, minimum: 0}
+    ReadinessEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/Readiness"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TestPointGenerationCreate:
+      type: object
+      additionalProperties: false
+      required: [expected_clarification_revision]
+      properties:
+        generation_profile: {type: string, default: default, maxLength: 60}
+        expected_clarification_revision: {type: integer, minimum: 0}
+        options:
+          type: object
+          additionalProperties: false
+          properties:
+            include_boundary_cases: {type: boolean, default: true}
+            include_negative_cases: {type: boolean, default: true}
+    TestCaseGenerationCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        generation_profile: {type: string, default: default, minLength: 1, maxLength: 60}
+        options:
+          type: object
+          additionalProperties: false
+          default: {}
+          properties:
+            include_test_data: {type: boolean, default: true}
+            include_preconditions: {type: boolean, default: true}
+        selection:
+          type: object
+          additionalProperties: false
+          default: {mode: all_eligible}
+          properties:
+            mode: {type: string, enum: [all_eligible], default: all_eligible}
+    TestCaseGenerationAccepted:
+      type: object
+      additionalProperties: false
+      required: [task_id, resource_type, resource_id, status, status_url, events_url]
+      properties:
+        task_id: {$ref: "#/components/schemas/UUID"}
+        resource_type: {type: string, const: test_case_generation_batch}
+        resource_id: {$ref: "#/components/schemas/UUID"}
+        status: {type: string, const: queued}
+        status_url: {type: string}
+        events_url: {type: string}
+    TestCaseGenerationAcceptedEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/TestCaseGenerationAccepted"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    AsyncAccepted:
+      type: object
+      required: [task_id, resource_type, resource_id, status, status_url, events_url]
+      properties:
+        task_id: {$ref: "#/components/schemas/UUID"}
+        resource_type: {type: string}
+        resource_id: {$ref: "#/components/schemas/UUID"}
+        status: {type: string, const: queued}
+        status_url: {type: string}
+        events_url: {type: string}
+    AsyncAcceptedEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/AsyncAccepted"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    VersionedContentUpdate:
+      type: object
+      additionalProperties: false
+      required: [expected_version_no, content]
+      properties:
+        expected_version_no: {type: integer, minimum: 1}
+        content: {$ref: "#/components/schemas/TestPointContent"}
+        change_summary: {type: [string, "null"], maxLength: 500}
+    TestCaseVersionedContentUpdate:
+      type: object
+      additionalProperties: false
+      required: [expected_version_no, content]
+      properties:
+        expected_version_no: {type: integer, minimum: 1}
+        content: {$ref: "#/components/schemas/TestCaseContent"}
+        change_summary: {type: [string, "null"]}
+    TestPointContent:
+      type: object
+      additionalProperties: false
+      required: [module, point_id, requirement_id, category, title, test_objective, coverage_description, priority, source_rule]
+      properties:
+        module: {type: string, minLength: 1}
+        point_id: {type: string, minLength: 1, maxLength: 80, description: Stable AI content identifier; immutable after generation}
+        requirement_id: {type: string, minLength: 1}
+        category: {type: string, enum: [positive, negative, boundary, exception, state, data]}
+        title: {type: string, minLength: 1}
+        test_objective: {type: string, minLength: 1}
+        coverage_description: {type: string, minLength: 1}
+        priority: {type: string, enum: [P0, P1, P2, P3]}
+        source_rule: {type: string, minLength: 1, description: Must exactly match the confirmed rule_text in the frozen batch context}
+    TestPointSourceContext:
+      type: object
+      required: [batch_id, analysis_id, document_id, document_version_id, clarification_revision, context_schema_version, context_sha256, business_rules, resolved_questions]
+      properties:
+        batch_id: {$ref: "#/components/schemas/UUID"}
+        analysis_id: {$ref: "#/components/schemas/UUID"}
+        document_id: {$ref: "#/components/schemas/UUID"}
+        document_version_id: {$ref: "#/components/schemas/UUID"}
+        clarification_revision: {type: integer, minimum: 0}
+        context_schema_version: {type: string}
+        context_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        document_version_sha256: {type: [string, "null"], pattern: "^[0-9a-f]{64}$"}
+        business_rules:
+          type: array
+          items:
+            type: object
+            required: [rule_id, rule_text]
+            properties:
+              rule_id: {type: string}
+              rule_text: {type: string}
+              status: {type: string}
+        resolved_questions:
+          type: array
+          items:
+            type: object
+            required: [question_id, question_text, resolution_event_id, resolution_revision, resolution_text]
+            properties:
+              question_id: {$ref: "#/components/schemas/UUID"}
+              question_key: {type: [string, "null"]}
+              question_text: {type: string}
+              resolution_event_id: {$ref: "#/components/schemas/UUID"}
+              resolution_revision: {type: integer, minimum: 1}
+              resolution_text: {type: string}
+    TestPointSourceContextEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/TestPointSourceContext"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TestPoint:
+      type: object
+      required: [id, generation_batch_id, point_key, current_version_no, content, status, created_at, updated_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        generation_batch_id: {$ref: "#/components/schemas/UUID"}
+        point_key: {type: string, minLength: 1, maxLength: 80}
+        current_version_no: {type: integer, minimum: 1}
+        content: {$ref: "#/components/schemas/TestPointContent"}
+        status: {type: string, enum: [active, deleted]}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    SingleTestPointEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/TestPoint"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TestPointListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/TestPoint"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TestPointVersion:
+      type: object
+      required: [id, test_point_id, version_no, content, content_sha256, change_source, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        test_point_id: {$ref: "#/components/schemas/UUID"}
+        version_no: {type: integer, minimum: 1}
+        content: {$ref: "#/components/schemas/TestPointContent"}
+        content_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        change_source: {type: string, enum: [generated, user_edit, system_update]}
+        change_summary: {type: [string, "null"]}
+        created_by: {type: [string, "null"], format: uuid}
+        created_at: {type: string, format: date-time}
+    TestPointVersionListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/TestPointVersion"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    Task:
+      type: object
+      required: [id, organization_id, project_id, task_type, status, business_type, business_id, model_config_id, prompt_version_id, progress, result_resource, relaunch, error, error_code, error_message, created_by, created_at, started_at, finished_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        organization_id: {$ref: "#/components/schemas/UUID"}
+        project_id: {type: [string, "null"], format: uuid}
+        task_type: {type: string}
+        status: {type: string, enum: [queued, running, succeeded, partial, failed, cancel_requested, cancelled]}
+        business_type: {type: string}
+        business_id: {$ref: "#/components/schemas/UUID"}
+        model_config_id: {$ref: "#/components/schemas/UUID"}
+        prompt_version_id: {$ref: "#/components/schemas/UUID"}
+        progress:
+          type: object
+          required: [current, total]
+          properties:
+            current: {type: integer, minimum: 0}
+            total: {type: integer, minimum: 0}
+        result_resource:
+          type: [object, "null"]
+          required: [type, id, href]
+          properties:
+            type: {type: string, enum: [requirement_analysis, test_point_generation_batch]}
+            id: {$ref: "#/components/schemas/UUID"}
+            href: {type: string, format: uri-reference}
+        relaunch:
+          oneOf:
+            - type: object
+              required: [type]
+              properties:
+                type: {type: string, enum: [requirement_analysis]}
+            - type: object
+              required: [type, generation_profile, options]
+              properties:
+                type: {type: string, enum: [test_point_generation]}
+                generation_profile: {type: string}
+                options: {type: object, additionalProperties: true}
+            - type: "null"
+        error: {type: [object, "null"], additionalProperties: true}
+        error_code: {type: [string, "null"]}
+        error_message: {type: [string, "null"]}
+        created_by: {$ref: "#/components/schemas/UUID"}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+        started_at: {type: [string, "null"], format: date-time}
+        finished_at: {type: [string, "null"], format: date-time}
+    GenericSingleEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: object, additionalProperties: true}
+        meta: {$ref: "#/components/schemas/Meta"}
+    GenericListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {type: object, additionalProperties: true}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TestCaseGenerationBatch:
+      type: object
+      required: [id, organization_id, project_id, document_id, document_version_id, analysis_id, source_test_point_batch_id, ai_task_id, batch_no, status, prompt_version_id, model_config_id, requested_by, started_at, finished_at, result_summary, created_at, updated_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        organization_id: {$ref: "#/components/schemas/UUID"}
+        project_id: {$ref: "#/components/schemas/UUID"}
+        document_id: {$ref: "#/components/schemas/UUID"}
+        document_version_id: {$ref: "#/components/schemas/UUID"}
+        analysis_id: {$ref: "#/components/schemas/UUID"}
+        source_test_point_batch_id: {$ref: "#/components/schemas/UUID"}
+        ai_task_id: {$ref: "#/components/schemas/UUID"}
+        batch_no: {type: integer, minimum: 1}
+        status: {type: string, enum: [queued, running, succeeded, partial, failed, cancelled]}
+        prompt_version_id: {$ref: "#/components/schemas/UUID"}
+        model_config_id: {$ref: "#/components/schemas/UUID"}
+        requested_by: {$ref: "#/components/schemas/UUID"}
+        started_at: {type: [string, "null"], format: date-time}
+        finished_at: {type: [string, "null"], format: date-time}
+        result_summary: {type: object, additionalProperties: true}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+        updated_at: {$ref: "#/components/schemas/Timestamp"}
+    TestPointSnapshot:
+      type: object
+      required: [id, organization_id, project_id, test_case_generation_batch_id, source_test_point_batch_id, source_test_point_id, source_test_point_version_id, point_key, content_snapshot, content_sha256, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        organization_id: {$ref: "#/components/schemas/UUID"}
+        project_id: {$ref: "#/components/schemas/UUID"}
+        test_case_generation_batch_id: {$ref: "#/components/schemas/UUID"}
+        source_test_point_batch_id: {$ref: "#/components/schemas/UUID"}
+        source_test_point_id: {$ref: "#/components/schemas/UUID"}
+        source_test_point_version_id: {$ref: "#/components/schemas/UUID"}
+        point_key: {type: string, minLength: 1, maxLength: 80}
+        content_snapshot: {type: object, additionalProperties: true}
+        content_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+    TestCaseGenerationItem:
+      type: object
+      required: [id, organization_id, project_id, test_case_generation_batch_id, test_point_snapshot_id, status, generated_count, validation_summary, source_snapshot, error_code, error_message, started_at, finished_at, created_at, updated_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        organization_id: {$ref: "#/components/schemas/UUID"}
+        project_id: {$ref: "#/components/schemas/UUID"}
+        test_case_generation_batch_id: {$ref: "#/components/schemas/UUID"}
+        test_point_snapshot_id: {$ref: "#/components/schemas/UUID"}
+        status: {type: string, enum: [queued, running, succeeded, failed, skipped]}
+        generated_count: {type: integer, minimum: 0}
+        validation_summary: {type: object, additionalProperties: true}
+        source_snapshot: {$ref: "#/components/schemas/TestPointSnapshot"}
+        error_code: {type: [string, "null"]}
+        error_message: {type: [string, "null"]}
+        started_at: {type: [string, "null"], format: date-time}
+        finished_at: {type: [string, "null"], format: date-time}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+        updated_at: {$ref: "#/components/schemas/Timestamp"}
+    TestCaseStep:
+      type: object
+      additionalProperties: false
+      required: [step_no, action, expected_result]
+      properties:
+        step_no: {type: integer, minimum: 1}
+        action: {type: string, minLength: 1, maxLength: 2000}
+        expected_result: {type: string, minLength: 1, maxLength: 2000}
+    TestCaseContent:
+      type: object
+      additionalProperties: false
+      required: [title, objective, steps, priority]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        objective: {type: string, minLength: 1, maxLength: 2000}
+        preconditions:
+          type: array
+          default: []
+          items: {type: string, minLength: 1, maxLength: 1000}
+        steps:
+          type: array
+          minItems: 1
+          description: step_no values must be unique and contiguous from 1.
+          items: {$ref: "#/components/schemas/TestCaseStep"}
+        postconditions:
+          type: array
+          default: []
+          items: {type: string, minLength: 1, maxLength: 1000}
+        priority: {type: string, enum: [P0, P1, P2, P3]}
+        test_data: {type: object, default: {}, additionalProperties: true}
+    TestCase:
+      type: object
+      required: [id, organization_id, project_id, test_case_generation_batch_id, generation_item_id, test_point_snapshot_id, case_key, current_version_id, current_version_no, current_content, status, created_at, updated_at, deleted_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        organization_id: {$ref: "#/components/schemas/UUID"}
+        project_id: {$ref: "#/components/schemas/UUID"}
+        test_case_generation_batch_id: {$ref: "#/components/schemas/UUID"}
+        generation_item_id: {$ref: "#/components/schemas/UUID"}
+        test_point_snapshot_id: {$ref: "#/components/schemas/UUID"}
+        case_key: {type: string, minLength: 1, maxLength: 80}
+        current_version_id: {$ref: "#/components/schemas/UUID"}
+        current_version_no: {type: integer, minimum: 1}
+        current_content: {$ref: "#/components/schemas/TestCaseContent"}
+        status: {type: string, enum: [active, deleted]}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+        updated_at: {$ref: "#/components/schemas/Timestamp"}
+        deleted_at: {type: [string, "null"], format: date-time}
+    TestCaseVersion:
+      type: object
+      required: [id, organization_id, project_id, test_case_id, version_no, content, content_sha256, change_source, change_summary, created_by, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        organization_id: {$ref: "#/components/schemas/UUID"}
+        project_id: {$ref: "#/components/schemas/UUID"}
+        test_case_id: {$ref: "#/components/schemas/UUID"}
+        version_no: {type: integer, minimum: 1}
+        content: {$ref: "#/components/schemas/TestCaseContent"}
+        content_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        change_source: {type: string, enum: [generated, user_edit, system_update]}
+        change_summary: {type: [string, "null"]}
+        created_by: {type: [string, "null"], format: uuid}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+    SingleTestCaseGenerationBatchEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/TestCaseGenerationBatch"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TestCaseGenerationBatchListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/TestCaseGenerationBatch"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    SingleTestCaseGenerationItemEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/TestCaseGenerationItem"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TestCaseGenerationItemListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/TestCaseGenerationItem"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    SingleTestCaseEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/TestCase"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TestCaseListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/TestCase"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TestCaseVersionListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/TestCaseVersion"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    ValidationRunCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        version_id: {$ref: "#/components/schemas/UUID"}
+        validator_profile: {type: string, default: default}
+    SingleTaskEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {$ref: "#/components/schemas/Task"}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TaskAttempt:
+      type: object
+      required: [id, task_id, attempt_no, status, started_at, finished_at, error_code, error_message]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        task_id: {$ref: "#/components/schemas/UUID"}
+        attempt_no: {type: integer, minimum: 1}
+        status: {type: string, enum: [running, succeeded, failed, cancelled]}
+        started_at: {$ref: "#/components/schemas/Timestamp"}
+        finished_at: {type: [string, "null"], format: date-time}
+        error_code: {type: [string, "null"]}
+        error_message: {type: [string, "null"]}
+    TaskAttemptListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/TaskAttempt"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    TaskEvent:
+      type: object
+      required: [id, task_id, sequence_no, event_type, payload, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/UUID"}
+        task_id: {$ref: "#/components/schemas/UUID"}
+        sequence_no: {type: integer, format: int64, minimum: 1}
+        event_type: {type: string}
+        payload: {type: object, additionalProperties: true}
+        created_at: {$ref: "#/components/schemas/Timestamp"}
+    TaskEventListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/TaskEvent"}}
+        meta: {$ref: "#/components/schemas/Meta"}
+    SingleUserEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [id, email, display_name]
+          properties:
+            id: {$ref: "#/components/schemas/UUID"}
+            email: {type: string, format: email}
+            display_name: {type: string}
+        meta: {$ref: "#/components/schemas/Meta"}
+  responses:
+    Unauthorized:
+      description: Unauthenticated
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+    NotFound:
+      description: Missing or inaccessible resource
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+    Conflict:
+      description: Business, idempotency, or version conflict
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+    ValidationError:
+      description: Request schema validation failed
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+    UnprocessableEntity:
+      description: Request schema or business eligibility validation failed, including NO_ELIGIBLE_TEST_POINTS
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}

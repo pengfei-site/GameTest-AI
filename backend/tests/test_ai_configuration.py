@@ -1,0 +1,629 @@
+import asyncio
+import base64
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
+from sqlalchemy import select
+
+from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
+from app.ai_platform.models import (
+    AIModelConfig,
+    AIProviderCatalog,
+    AIProviderConfig,
+    PromptTemplate,
+    PromptVersion,
+)
+from app.ai_platform.provider_adapters import (
+    AIModelExecutionService,
+    ProviderAdapterRegistry,
+    ProviderCompletion,
+    ProviderExecutionError,
+)
+from app.ai_platform.rotation import rotate_provider_credentials
+from app.ai_platform.secrets import (
+    AESGCMSecretStore,
+    SecretDecryptionError,
+    create_secret_store,
+)
+from app.api.ai_configuration import ProviderCreateRequest, ProviderUpdateRequest
+from app.core.config import Settings
+from app.identity.models import Membership, Organization, Permission, Role, RolePermission, User
+from app.identity.service import OrganizationService, hash_password
+from app.infrastructure.db.session import create_engine, create_session_factory
+from app.main import create_app
+from db_config import get_test_database_url
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url=get_test_database_url(),
+        auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+        ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        ai_secret_encryption_key_version="test-v1",
+    )
+
+
+def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
+    """验证 Provider endpoint 仅允许安全的 HTTP(S) 地址，并拒绝 URL 内嵌账号或密码。"""
+    with pytest.raises(ValidationError):
+        ProviderCreateRequest(
+            provider_catalog_id=uuid4(),
+            display_name="Invalid Provider",
+            base_url="file:///etc/passwd",
+            credentials={"api_key": "secret"},
+        )
+    with pytest.raises(ValidationError):
+        ProviderCreateRequest(
+            provider_catalog_id=uuid4(),
+            display_name="Invalid Provider",
+            base_url="https://user:password@example.com/v1",
+            credentials={"api_key": "secret"},
+        )
+
+
+@pytest.mark.parametrize(
+    "credentials",
+    [{}, {"api_key": ""}, {"api_key": "   "}, {"api_key": None}, {"api_key": 123}],
+)
+def test_provider_requests_reject_missing_or_empty_api_keys(
+    credentials: dict[str, object],
+) -> None:
+    """拒绝缺失、空白或非字符串的 Provider API Key，避免无效凭据入库。"""
+    with pytest.raises(ValidationError):
+        ProviderCreateRequest(
+            provider_catalog_id=uuid4(),
+            display_name="Invalid Credentials",
+            credentials=credentials,
+        )
+    with pytest.raises(ValidationError):
+        ProviderUpdateRequest(credentials=credentials)
+
+
+def test_provider_update_allows_omitting_credentials() -> None:
+    """更新非凭据字段时允许不提交 credentials。"""
+    assert ProviderUpdateRequest(status="disabled").credentials is None
+
+
+def test_ai_configuration_routes_are_registered() -> None:
+    """验证 Provider、Model 和 Prompt Template 配置 API 路由均已注册。"""
+    app = create_app(_settings())
+    paths = set(app.openapi()["paths"])
+    assert "/api/v1/ai/providers/catalog" in paths
+    assert "/api/v1/organizations/{org_id}/ai/providers" in paths
+    assert (
+        "/api/v1/organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke"
+        in paths
+    )
+    assert "/api/v1/organizations/{org_id}/ai/models" in paths
+    assert "/api/v1/organizations/{org_id}/prompts" in paths
+    assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}" in paths
+    assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}/versions" in paths
+
+
+@pytest.mark.asyncio
+async def test_provider_model_and_prompt_configuration_service() -> None:
+    """验证 Provider、Model、Prompt Template 的创建、更新、版本管理及启停业务规则。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:12]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"ai-config-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="AI Configuration Test",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(name="AI Configuration Test", slug=f"ai-config-{suffix}")
+            other_organization = Organization(
+                name="Other AI Configuration Test", slug=f"ai-config-other-{suffix}"
+            )
+            session.add_all([user, organization, other_organization])
+            await session.flush()
+            catalog = (
+                await session.execute(
+                    select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+                )
+            ).scalar_one()
+            organization_id = organization.id
+            other_organization_id = other_organization.id
+            user_id, catalog_id = user.id, catalog.id
+            await session.commit()
+
+        secret_store = create_secret_store(settings)
+        async with factory() as session:
+            service = AIConfigurationService(session, secret_store)
+            provider = await service.create_provider(
+                organization_id=organization_id,
+                actor_user_id=user_id,
+                provider_catalog_id=catalog_id,
+                display_name="Integration Provider",
+                base_url="https://api.example.invalid/v1",
+                credentials={"api_key": "do-not-return-this-secret"},
+            )
+            provider_id = provider.id
+            assert provider.credential_secret_ref != "do-not-return-this-secret"
+            assert (
+                secret_store.decrypt(
+                    provider.credential_secret_ref,
+                    associated_data=provider_secret_aad(organization_id, provider_id),
+                )
+                == '{"api_key":"do-not-return-this-secret"}'
+            )
+            with pytest.raises(SecretDecryptionError):
+                secret_store.decrypt(
+                    provider.credential_secret_ref,
+                    associated_data=provider_secret_aad(other_organization_id, provider_id),
+                )
+
+            old_key = base64.b64decode(settings.ai_secret_encryption_key.get_secret_value())
+            rotation_store = AESGCMSecretStore(
+                keys={
+                    AESGCMSecretStore.key_version(provider.credential_secret_ref): old_key,
+                    "test-v2": bytes(range(1, 33)),
+                },
+                active_key_version="test-v2",
+            )
+            rotated_count = await rotate_provider_credentials(
+                factory,
+                rotation_store,
+                batch_size=1,
+                organization_id=organization_id,
+            )
+            assert rotated_count >= 1
+            secret_store = rotation_store
+            service.secret_store = rotation_store
+            async with factory() as rotated_session:
+                rotated_provider = await rotated_session.get(AIProviderConfig, provider_id)
+                assert rotated_provider is not None
+                assert (
+                    rotation_store.key_version(rotated_provider.credential_secret_ref) == "test-v2"
+                )
+                assert (
+                    rotation_store.decrypt(
+                        rotated_provider.credential_secret_ref,
+                        associated_data=provider_secret_aad(organization_id, provider_id),
+                    )
+                    == '{"api_key":"do-not-return-this-secret"}'
+                )
+
+            with pytest.raises(HTTPException) as cross_tenant_model:
+                await service.create_model(
+                    organization_id=other_organization_id,
+                    provider_config_id=provider_id,
+                    model_code="cross-tenant-model",
+                    display_name="Cross Tenant Model",
+                    parameters={},
+                    capabilities={},
+                )
+            assert cross_tenant_model.value.status_code == 422
+
+            model = await service.create_model(
+                organization_id=organization_id,
+                provider_config_id=provider_id,
+                model_code="example-model",
+                display_name="Example Model",
+                parameters={"temperature": 0.2},
+                capabilities={"json_mode": True},
+            )
+            assert model.provider_config_id == provider_id
+
+            class CapturingAdapter:
+                async def complete(self, request):
+                    assert request.api_key == "do-not-return-this-secret"
+                    assert request.model_code == "example-model"
+                    assert request.parameters == {"temperature": 0.2}
+                    return ProviderCompletion(
+                        content="adapter integration ok",
+                        usage={"total_tokens": 3},
+                        request_id="test-request",
+                        finish_reason="stop",
+                    )
+
+            execution = await AIModelExecutionService(
+                session,
+                secret_store,
+                ProviderAdapterRegistry({"openai_compatible": CapturingAdapter()}),
+            ).complete(
+                organization_id=organization_id,
+                model_config_id=model.id,
+                messages=[{"role": "user", "content": "hello"}],
+            )
+            assert execution.content == "adapter integration ok"
+
+            class FrozenSnapshotAdapter:
+                async def complete(self, request):
+                    assert request.api_key == "do-not-return-this-secret"
+                    assert request.base_url == "https://snapshot.example/v1"
+                    assert request.model_code == "frozen-model"
+                    assert request.parameters == {"temperature": 0.1}
+                    return ProviderCompletion(
+                        content="frozen snapshot ok",
+                        usage={},
+                        request_id=None,
+                        finish_reason="stop",
+                    )
+
+            provider.status = "disabled"
+            await session.commit()
+            frozen_execution = await AIModelExecutionService(
+                session,
+                secret_store,
+                ProviderAdapterRegistry({"openai_compatible": FrozenSnapshotAdapter()}),
+            ).complete_snapshot(
+                organization_id=organization_id,
+                execution_snapshot={
+                    "provider_config_id": str(provider_id),
+                    "provider_adapter_key": "openai_compatible",
+                    "provider_base_url": "https://snapshot.example/v1",
+                    "model_code": "frozen-model",
+                    "model_parameters": {"temperature": 0.1},
+                    "model_capabilities": {},
+                },
+                messages=[{"role": "user", "content": "frozen"}],
+            )
+            assert frozen_execution.content == "frozen snapshot ok"
+
+            revoked = await service.revoke_provider_credentials(
+                organization_id=organization_id,
+                provider_config_id=provider_id,
+                actor_user_id=user_id,
+                reason="Suspected credential exposure",
+            )
+            assert revoked.credential_revoked_at is not None
+            assert revoked.credential_revoked_by == user_id
+            with pytest.raises(ProviderExecutionError) as revoked_execution:
+                await AIModelExecutionService(
+                    session,
+                    secret_store,
+                    ProviderAdapterRegistry({"openai_compatible": FrozenSnapshotAdapter()}),
+                ).complete_snapshot(
+                    organization_id=organization_id,
+                    execution_snapshot={
+                        "provider_config_id": str(provider_id),
+                        "provider_adapter_key": "openai_compatible",
+                        "provider_base_url": "https://snapshot.example/v1",
+                        "model_code": "frozen-model",
+                        "model_parameters": {"temperature": 0.1},
+                        "model_capabilities": {},
+                    },
+                    messages=[{"role": "user", "content": "revoked"}],
+                )
+            assert revoked_execution.value.code == "PROVIDER_CREDENTIALS_REVOKED"
+
+            reactivated = await service.update_provider(
+                organization_id=organization_id,
+                provider_config_id=provider_id,
+                credentials={"api_key": "do-not-return-this-secret"},
+            )
+            assert reactivated.credential_revoked_at is None
+            assert reactivated.credential_revoked_by is None
+
+            template, first_version = await service.create_prompt(
+                organization_id=organization_id,
+                actor_user_id=user_id,
+                code=f"requirements-{suffix}",
+                name="Requirements Analysis",
+                description="Test prompt",
+                business_type="requirement_analysis",
+                template_text="Analyze {{ requirement }}",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                change_summary="Initial version",
+            )
+            template_id = template.id
+            first_version_no = first_version.version_no
+            second_version = await service.create_prompt_version(
+                organization_id=organization_id,
+                prompt_template_id=template_id,
+                actor_user_id=user_id,
+                template_text="Analyze carefully {{ requirement }}",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                change_summary="Refine instructions",
+            )
+            second_version_no = second_version.version_no
+
+            # The same code may be reused by a different prompt business type.
+            shared_code_template, shared_code_version = await service.create_prompt(
+                organization_id=organization_id,
+                actor_user_id=user_id,
+                code=f"requirements-{suffix}",
+                name="Test Point Generation",
+                description="Same code, different business type",
+                business_type="test_point_generation",
+                template_text="Generate test points",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                change_summary="Initial test-point prompt",
+            )
+            assert shared_code_template.code == f"requirements-{suffix}"
+            assert shared_code_version.version_no == 1
+
+            with pytest.raises(HTTPException) as duplicate_same_type:
+                await service.create_prompt(
+                    organization_id=organization_id,
+                    actor_user_id=user_id,
+                    code=f"requirements-{suffix}",
+                    name="Duplicate Test Point Generation",
+                    description=None,
+                    business_type="test_point_generation",
+                    template_text="Must not be created",
+                    variables_schema={"type": "object"},
+                    output_schema={"type": "object"},
+                    change_summary="Duplicate",
+                )
+            assert duplicate_same_type.value.status_code == 409
+            assert first_version_no == 1
+            assert second_version_no == 2
+            versions = await service.list_prompt_versions(organization_id, template_id)
+            assert [item.version_no for item in versions] == [2, 1]
+            assert versions[1].template_text == "Analyze {{ requirement }}"
+
+            disabled = await service.update_prompt_template(
+                organization_id=organization_id,
+                prompt_template_id=template_id,
+                is_enabled=False,
+            )
+            assert disabled.is_enabled is False
+            with pytest.raises(HTTPException) as cross_tenant_prompt:
+                await service.update_prompt_template(
+                    organization_id=other_organization_id,
+                    prompt_template_id=template_id,
+                    is_enabled=True,
+                )
+            assert cross_tenant_prompt.value.status_code == 404
+
+        async def append_prompt_version() -> int:
+            async with factory() as concurrent_session:
+                item = await AIConfigurationService(concurrent_session).create_prompt_version(
+                    organization_id=organization_id,
+                    prompt_template_id=template_id,
+                    actor_user_id=user_id,
+                    template_text="Concurrent prompt revision",
+                    variables_schema={"type": "object"},
+                    output_schema={"type": "object"},
+                    change_summary="Concurrent append",
+                )
+                return item.version_no
+
+        concurrent_versions = await asyncio.gather(append_prompt_version(), append_prompt_version())
+        assert sorted(concurrent_versions) == [3, 4]
+
+        async with factory() as session:
+            stored = await session.get(AIProviderConfig, provider_id)
+            assert stored is not None
+            assert "do-not-return-this-secret" not in stored.credential_secret_ref
+            assert (
+                await session.scalar(
+                    select(AIModelConfig.id).where(
+                        AIModelConfig.organization_id == organization_id,
+                        AIModelConfig.provider_config_id == provider_id,
+                    )
+                )
+                is not None
+            )
+            assert (
+                await session.scalar(
+                    select(PromptTemplate.id).where(
+                        PromptTemplate.organization_id == organization_id
+                    )
+                )
+                is not None
+            )
+            assert (
+                await session.scalar(
+                    select(PromptVersion.id).where(PromptVersion.prompt_template_id == template_id)
+                )
+                is not None
+            )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope() -> None:
+    """验证配置 API 会加密 Provider 凭据、不返回明文，并正确执行 RBAC 与组织租户隔离。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:12]
+    user = User(
+        email_normalized=f"ai-config-api-{suffix}@example.com",
+        password_hash=hash_password("Correct-Horse-Battery-12!"),
+        display_name="AI Configuration API Test",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    outsider = User(
+        email_normalized=f"ai-config-outsider-{suffix}@example.com",
+        password_hash=hash_password("Correct-Horse-Battery-12!"),
+        display_name="AI Configuration Outsider",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    async with factory() as session:
+        session.add_all([user, outsider])
+        await session.commit()
+        outsider_id = outsider.id
+    async with factory() as session:
+        foreign_org = await OrganizationService(session).create_for_user(
+            outsider_id, "Foreign AI Config", f"foreign-ai-config-{suffix}"
+        )
+        foreign_org_id = foreign_org.id
+
+    app = create_app(settings)
+    try:
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": user.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert login.status_code == 200
+                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
+                organization = await client.post(
+                    "/api/v1/organizations",
+                    headers=headers,
+                    json={"name": "AI Config API", "slug": f"ai-config-api-{suffix}"},
+                )
+                assert organization.status_code == 201
+                org_id = organization.json()["data"]["id"]
+                other_organization = await client.post(
+                    "/api/v1/organizations",
+                    headers=headers,
+                    json={"name": "Other AI Config API", "slug": f"ai-config-other-{suffix}"},
+                )
+                assert other_organization.status_code == 201
+                other_org_id = other_organization.json()["data"]["id"]
+
+                foreign_access = await client.get(
+                    f"/api/v1/organizations/{foreign_org_id}/ai/providers", headers=headers
+                )
+                assert foreign_access.status_code == 404
+
+                viewer = User(
+                    email_normalized=f"ai-config-viewer-{suffix}@example.com",
+                    password_hash=hash_password("Correct-Horse-Battery-12!"),
+                    display_name="AI Configuration Read Only",
+                    status="active",
+                    email_verified_at=datetime.now(UTC),
+                )
+                async with factory() as session:
+                    session.add(viewer)
+                    await session.flush()
+                    read_permission = await session.scalar(
+                        select(Permission).where(Permission.code == "ai_config.read")
+                    )
+                    assert read_permission is not None
+                    viewer_role = Role(
+                        organization_id=UUID(org_id),
+                        code=f"ai-config-reader-{suffix}",
+                        name="AI Configuration Reader",
+                        is_system=False,
+                    )
+                    session.add(viewer_role)
+                    await session.flush()
+                    session.add_all(
+                        [
+                            RolePermission(
+                                role_id=viewer_role.id, permission_id=read_permission.id
+                            ),
+                            Membership(
+                                organization_id=UUID(org_id),
+                                user_id=viewer.id,
+                                role_id=viewer_role.id,
+                                status="active",
+                                joined_at=datetime.now(UTC),
+                            ),
+                        ]
+                    )
+                    await session.commit()
+                viewer_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": viewer.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert viewer_login.status_code == 200
+                viewer_headers = {
+                    "Authorization": f"Bearer {viewer_login.json()['data']['access_token']}"
+                }
+                assert (
+                    await client.get(
+                        f"/api/v1/organizations/{org_id}/ai/providers",
+                        headers=viewer_headers,
+                    )
+                ).status_code == 200
+
+                catalog = await client.get("/api/v1/ai/providers/catalog", headers=headers)
+                assert catalog.status_code == 200
+                provider = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/providers",
+                    headers=headers,
+                    json={
+                        "provider_catalog_id": catalog.json()["data"][0]["id"],
+                        "display_name": "Encrypted Provider",
+                        "base_url": "https://api.example.invalid/v1",
+                        "credentials": {"api_key": "api-secret-must-not-leak"},
+                    },
+                )
+                assert provider.status_code == 201
+                provider_data = provider.json()["data"]
+                denied_manage = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/providers",
+                    headers=viewer_headers,
+                    json={
+                        "provider_catalog_id": catalog.json()["data"][0]["id"],
+                        "display_name": "Must Be Denied",
+                        "credentials": {"api_key": "must-not-store"},
+                    },
+                )
+                assert denied_manage.status_code == 404
+                assert provider_data["credential_configured"] is True
+                assert "credential_secret_ref" not in provider_data
+                assert "api-secret-must-not-leak" not in provider.text
+                isolated = await client.get(
+                    f"/api/v1/organizations/{other_org_id}/ai/providers", headers=headers
+                )
+                assert isolated.status_code == 200
+                assert isolated.json()["data"] == []
+                cross_tenant_update = await client.patch(
+                    f"/api/v1/organizations/{other_org_id}/ai/providers/{provider_data['id']}",
+                    headers=headers,
+                    json={"status": "disabled"},
+                )
+                assert cross_tenant_update.status_code == 404
+
+                model = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/models",
+                    headers=headers,
+                    json={
+                        "provider_config_id": provider_data["id"],
+                        "model_code": "api-model",
+                        "display_name": "API Model",
+                    },
+                )
+                assert model.status_code == 201
+
+                prompt = await client.post(
+                    f"/api/v1/organizations/{org_id}/prompts",
+                    headers=headers,
+                    json={
+                        "code": f"api-prompt-{suffix}",
+                        "name": "API Prompt",
+                        "business_type": "requirement_analysis",
+                        "template_text": "Analyze {{ requirement }}",
+                    },
+                )
+                assert prompt.status_code == 201
+                prompt_id = prompt.json()["data"]["template"]["id"]
+                version = await client.post(
+                    f"/api/v1/organizations/{org_id}/prompts/{prompt_id}/versions",
+                    headers=headers,
+                    json={"template_text": "Analyze carefully {{ requirement }}"},
+                )
+                assert version.status_code == 201
+                assert version.json()["data"]["version_no"] == 2
+                disabled_prompt = await client.patch(
+                    f"/api/v1/organizations/{org_id}/prompts/{prompt_id}",
+                    headers=headers,
+                    json={"is_enabled": False},
+                )
+                assert disabled_prompt.status_code == 200
+                assert disabled_prompt.json()["data"]["is_enabled"] is False
+    finally:
+        await engine.dispose()
