@@ -73,7 +73,11 @@ export async function* parseSSEStream(
       buffer += decoder.decode(result.value, { stream: !result.done });
       let boundary = buffer.search(/[\r\n]/);
       while (boundary >= 0) {
-        if (buffer[boundary] === "\r" && boundary === buffer.length - 1 && !result.done) {
+        if (
+          buffer[boundary] === "\r" &&
+          boundary === buffer.length - 1 &&
+          !result.done
+        ) {
           break;
         }
         const line = buffer.slice(0, boundary);
@@ -158,12 +162,18 @@ export function subscribeTaskEventStream(
           headers,
           signal: controller.signal,
         });
-        if (!response.headers.get("content-type")?.includes("text/event-stream")) {
+        if (
+          !response.headers.get("content-type")?.includes("text/event-stream")
+        ) {
           throw new Error("任务事件流返回了非 SSE 响应。");
         }
-        if (!response.body) throw new Error("任务事件流响应不包含可读取的数据流。");
+        if (!response.body)
+          throw new Error("任务事件流响应不包含可读取的数据流。");
 
-        for await (const message of parseSSEStream(response.body, handlers.onComment)) {
+        for await (const message of parseSSEStream(
+          response.body,
+          handlers.onComment,
+        )) {
           if (controller.signal.aborted) return;
           if (message.retry !== undefined) {
             retryDelay = Math.min(message.retry, maximumRetryDelay);
@@ -184,7 +194,8 @@ export function subscribeTaskEventStream(
             id: String(payload.id ?? message.id),
             task_id: String(payload.task_id ?? taskId),
             sequence_no: sequence,
-            event_type: message.event || String(payload.event_type ?? "message"),
+            event_type:
+              message.event || String(payload.event_type ?? "message"),
             payload: (payload.payload ?? {}) as Record<string, unknown>,
             created_at: String(payload.created_at ?? new Date().toISOString()),
           };

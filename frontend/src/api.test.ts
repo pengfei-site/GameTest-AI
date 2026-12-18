@@ -225,12 +225,13 @@ describe("API client", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
     setAccessToken("expired-sse-token");
-    const response = await apiStreamRequest("/projects/project-1/tasks/task-1/events/stream");
+    const response = await apiStreamRequest(
+      "/projects/project-1/tasks/task-1/events/stream",
+    );
     expect(response.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(
       new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get("Authorization"),
     ).toBe("Bearer refreshed-sse-token");
   });
-
 });

@@ -19,8 +19,8 @@ describe("SSE parser", () => {
     for await (const message of parseSSEStream(
       streamFrom([
         ": keep-",
-        "alive\r\nid: 4\r\nevent: task.started\r\ndata: {\"sequence_no\":4,\r\n",
-        "data: \"payload\":true}\r\n\r\n",
+        'alive\r\nid: 4\r\nevent: task.started\r\ndata: {"sequence_no":4,\r\n',
+        'data: "payload":true}\r\n\r\n',
       ]),
       (comment) => comments.push(comment),
     )) {
@@ -31,7 +31,7 @@ describe("SSE parser", () => {
       {
         event: "task.started",
         id: "4",
-        data: "{\"sequence_no\":4,\n\"payload\":true}",
+        data: '{"sequence_no":4,\n"payload":true}',
         retry: undefined,
       },
     ]);

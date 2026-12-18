@@ -127,7 +127,6 @@ export async function apiRequest<T>(
   return (await response.json()) as T;
 }
 
-
 /** 请求 SSE 流并复用普通 API 的 Bearer Token、Cookie 与 401 刷新逻辑。 */
 export async function apiStreamRequest(
   path: string,
