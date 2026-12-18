@@ -74,6 +74,18 @@ describe("application shell", () => {
     expect(screen.getByText(/不展示虚构统计数据/)).toBeInTheDocument();
   });
 
+  it("opens the test point center from its route and navigation", async () => {
+    window.history.pushState({}, "", "/test-points");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { name: "测试点中心" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /测试点中心/ }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("尚未选择组织")).toBeInTheDocument();
+  });
+
   it("provides route fallback", async () => {
     window.history.pushState({}, "", "/not-found");
     render(<App />);
