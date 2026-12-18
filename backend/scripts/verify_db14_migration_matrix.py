@@ -2,9 +2,12 @@
 
 The source database is the fully migrated CI database after the integration
 suite has inserted valid G6 history. Two isolated clones are downgraded to
-0013: one must upgrade through 0016, including the legacy deleted-project
-fallback; the other receives a mismatched legacy source reference and must
-fail the DB-14 preflight transactionally.
+0013: one must upgrade through the current head, including the legacy
+deleted-project fallback; the other receives a mismatched legacy source
+reference and must fail the DB-14 preflight transactionally. Before downgrade,
+the disposable clones normalize prompt-code collisions that are valid under
+0017 business-type scoping but cannot exist under the older 0016 uniqueness
+rule. The source database is never changed.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 ADMIN_DSN = "postgresql://gametest:gametest@localhost:5432/postgres"
 SOURCE_DATABASE = os.environ.get("DB14_SOURCE_DATABASE", "gametest_ai")
 REVISION_0013 = "0013_test_points"
+REVISION_0017 = "0017_prompt_business_type_scope"
 
 
 def _run_alembic(database_name: str, *arguments: str, expect_success: bool = True) -> str:
@@ -58,6 +62,56 @@ async def _drop_database(admin: asyncpg.Connection, database_name: str) -> None:
         database_name,
     )
     await admin.execute(f'DROP DATABASE IF EXISTS "{database_name}"')
+
+
+async def _prepare_legacy_prompt_code_scope(database_name: str) -> int:
+    """Make a disposable clone representable by the older org+code unique index.
+
+    0017 intentionally allows the same code in different business types. The
+    legacy 0016 index did not. Rename only duplicate codes in this disposable
+    clone; prompt-version and analysis references use immutable row IDs.
+    """
+    connection = await asyncpg.connect(
+        f"postgresql://gametest:gametest@localhost:5432/{database_name}"
+    )
+    try:
+        rows = await connection.fetch(
+            """
+            WITH ranked AS (
+                SELECT
+                    id,
+                    row_number() OVER (
+                        PARTITION BY organization_id, code
+                        ORDER BY business_type, id
+                    ) AS scope_rank
+                FROM prompt_templates
+            )
+            UPDATE prompt_templates AS template
+               SET code = 'db14-legacy-' || replace(template.id::text, '-', '')
+              FROM ranked
+             WHERE ranked.id = template.id
+               AND ranked.scope_rank > 1
+            RETURNING template.id
+            """
+        )
+        remaining = await connection.fetchval(
+            """
+            SELECT count(*)
+              FROM (
+                  SELECT organization_id, code
+                    FROM prompt_templates
+                   GROUP BY organization_id, code
+                  HAVING count(*) > 1
+              ) AS duplicate_scopes
+            """
+        )
+        if remaining:
+            raise AssertionError(
+                f"{database_name}: legacy prompt-code collisions remain: {remaining}"
+            )
+        return len(rows)
+    finally:
+        await connection.close()
 
 
 async def _seed_legacy_deleted_project(database_name: str) -> UUID:
@@ -216,6 +270,11 @@ async def main() -> None:
         await _create_clone(admin, invalid_database)
 
         for database_name in (valid_database, invalid_database):
+            renamed_prompts = await _prepare_legacy_prompt_code_scope(database_name)
+            print(
+                f"{database_name}: normalized {renamed_prompts} prompt codes "
+                "in disposable clone for legacy downgrade."
+            )
             _run_alembic(database_name, "downgrade", REVISION_0013)
             await _verify_database_state(database_name, REVISION_0013)
 
