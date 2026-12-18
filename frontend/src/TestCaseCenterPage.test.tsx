@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TestCaseCenterPage } from "./TestCaseCenterPage";
@@ -240,10 +240,11 @@ describe("TestCaseCenterPage", () => {
       } as never);
     renderPage();
 
+    await screen.findByRole("option", { name: /TP Batch #3/ });
     const generateButton = await screen.findByRole("button", { name: "生成测试用例" });
-    generateButton.click();
+    fireEvent.click(generateButton);
     expect(await screen.findByText("temporary network failure")).toBeInTheDocument();
-    generateButton.click();
+    fireEvent.click(generateButton);
 
     await vi.waitFor(() => expect(createTestCaseGenerationBatch).toHaveBeenCalledTimes(2));
     const calls = vi.mocked(createTestCaseGenerationBatch).mock.calls;
