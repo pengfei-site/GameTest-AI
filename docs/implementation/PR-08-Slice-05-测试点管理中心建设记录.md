@@ -5,7 +5,7 @@
 - 基线分支：`refactor/v2.0.0-architecture`
 - 审查基线 HEAD：`6c8b6b04119144ba15e96d27ab7ec7a392bd0d17`
 - 阶段：PR-08 / G8-05
-- 状态：**管理工作区第一轮真实浏览器验收已通过；版本历史完整展示、编辑成功 / 422 / 409、RBAC 和 G7 下游准入的代码与自动化验收正在补齐，等待 CI 与第二轮用户浏览器验收，Slice 05 尚未关闭。**
+- 状态：**G8-05 / Slice 05 已完成验收并关闭（2026-12-18）：Backend / Frontend / Staging Compose CI 全部通过；用户已确认第二轮真实浏览器验收通过；G7 下游准入与快照绑定通过 PostgreSQL 集成测试。**
 - 前置阶段：PR-08 / Slice 04-D「需求确认工作区」已于 2026-12-18 经用户真实后端双标签页验收确认关闭。
 - 工作方式：继续直接在 `refactor/v2.0.0-architecture` 主线上实施，不创建额外功能分支。
 
@@ -344,8 +344,42 @@
 
 - 已通过：第一轮管理工作区真实浏览器验收（搜索、组合筛选、来源诊断、失败重试）。
 - 已通过 Frontend CI #50279243419：版本历史完整展示与前端 200 / 422 / 409 交互测试（8 files / 46 tests）。
-- Backend CI #50279415319 已通过 Ruff / Mypy / Alembic / Unit + PostgreSQL HTTP 集成 / DB-14；包含 PostgreSQL HTTP 422、并发 200 / 409、只读 RBAC、系统角色权限矩阵与编辑后 G7 Snapshot 准入；Docker Worker Recovery E2E 仍在执行。
+- Backend CI #50279415319：**Success**。Ruff / Mypy / Alembic / Unit + PostgreSQL HTTP 集成 / DB-14 全部通过；包含 PostgreSQL HTTP 422、并发 200 / 409、只读 RBAC、系统角色权限矩阵、编辑后 G7 Snapshot 准入，以及 Docker Worker container restart recovery E2E（Success）。
 - Staging Compose Validation #50279415401 已通过（Compose / Caddy / 镜像构建 / PostgreSQL ACL / 备份恢复 / Web smoke）。
-- 尚待用户第二轮真实浏览器验收：编辑成功、服务端 422 错误提示、409 草稿保留 / 刷新 / 明确重试。
-- 尚待完整真实环境复核：生产配置下的 Owner / Admin / Test Lead / Tester / Viewer 账号逐角色验收；CI 集成测试验证的是迁移权限矩阵与授权 / 拒绝路径。
+- 用户已确认第二轮真实浏览器验收通过：编辑成功、服务端 422 错误提示与草稿保留、409 冲突后草稿保留 / 服务端最新版本刷新 / 用户明确选择基于新版本重试。
+- RBAC 验收边界：CI 已验证系统角色权限矩阵、只读用户 GET / versions 可读与 PATCH 被拒绝；本次用户浏览器验收不等同于生产环境五种角色账号逐一登录演练，后者不列为 G8-05 关闭阻断项。
 - 未修改 API 路由契约、数据库 Schema、Migration、数据卷或人工审核范围。
+
+
+## 15. 最终验收与关闭记录（2026-12-18）
+
+### 15.1 最终 CI 结果
+
+以下均为 GitHub Actions 实际最终状态，三个 workflow 的相关 job 均为 completed / success：
+
+- **Backend CI** [#50279415319](https://github.com/pengfei-site/GameTest-AI/actions/runs/50279415319)：Success。Ruff format、Ruff、Mypy、Alembic 空库升级、Unit / API smoke、PostgreSQL HTTP 集成、DB-14 非空 PostgreSQL migration matrix，以及 Docker Worker container restart recovery E2E 全部通过；其中 Worker restart recovery E2E 不再处于执行中。
+- **Frontend CI** [#50279243419](https://github.com/pengfei-site/GameTest-AI/actions/runs/50279243419)：Success。8 个测试文件 / 46 个测试通过；ESLint、TypeScript typecheck、Prettier、Vite production build、开发服务器 smoke 与 Chromium authentication lifecycle smoke 全部通过。
+- **Staging Compose Validation** [#50279415401](https://github.com/pengfei-site/GameTest-AI/actions/runs/50279415401)：Success。Docker Compose / Caddy 配置验证、Backend / Web 镜像构建、PostgreSQL roles / migrations / ACL、备份与隔离恢复、hardened Web smoke 全部通过。该 workflow 是 CI 环境验证，不代表真实 VPS 已部署或生产 RPO / RTO 演练已完成。
+
+### 15.2 第二轮用户真实浏览器验收
+
+用户已明确确认第二轮本地浏览器验收通过，覆盖：
+
+- 正常编辑并保存，创建新版本；旧版本继续保留且可查看。
+- 输入服务端不接受的内容，收到 422 错误反馈；编辑草稿保留，历史版本不产生错误追加。
+- 两个浏览器标签页基于同一旧版本并发编辑：先提交的一方成功；后提交的一方收到 409。
+- 409 后页面刷新服务端最新版本，同时保留本地草稿；用户可以明确选择放弃草稿，或保留草稿并基于最新版本号重试；没有静默覆盖或自动重放。
+
+该用户验收与 Frontend CI 页面自动化测试相互补充；PostgreSQL HTTP 集成测试则验证服务端版本并发、422 和 RBAC 行为。
+
+### 15.3 G7 下游准入验证边界
+
+- Backend CI 中的 PostgreSQL 集成测试真实调用 G7 `TestCaseGenerationService.inspect_source()`，确认编辑后的当前 TestPoint 版本通过来源规则、当前版本投影与 SHA-256 准入校验。
+- 测试进一步调用 `create_snapshots()` 创建来源快照，并重新从 PostgreSQL 读取，核对快照绑定编辑后的版本 ID、内容和 hash。
+- 这验证的是 G7 下游来源准入和不可变快照绑定，不代表本项测试调用了 AI 模型完成实际用例生成；G7 前端生成工作区中的快照可视化验收仍属于后续工作范围。
+
+### 15.4 Slice 05 关闭结论
+
+G8-05 / PR-08 Slice 05 的本轮交付范围、自动化验证和用户浏览器验收均已完成，**本切片正式关闭**。后续不回头扩展本切片，也不增加人工审核 / AI Reviewer / approved 状态。
+
+未纳入本次关闭结论的事项保持原边界：真实 VPS 部署与生产 HTTPS 联合验收、生产账号逐角色登录演练、G7 前端生成工作区中的实际生成及快照展示，均由各自后续阶段或既有实施记录跟踪。本次未修改 API 路由契约、数据库 Schema、Migration、数据卷或 ADR-021 D06 / G7 P0。
