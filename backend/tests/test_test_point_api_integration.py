@@ -1024,6 +1024,19 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert accepted_data["status_url"] == f"/api/v1/ai-tasks/{generated_task_id}"
                 assert accepted_data["events_url"] == f"/api/v1/ai-tasks/{generated_task_id}/events"
 
+                generated_task_detail = await client.get(
+                    f"/api/v1/projects/{project_id}/tasks/{generated_task_id}",
+                    headers=headers,
+                )
+                assert generated_task_detail.status_code == 200
+                assert generated_task_detail.json()["data"]["result_resource"] == {
+                    "type": "test_point_generation_batch",
+                    "id": generated_batch_id,
+                    "href": (
+                        f"/test-points?projectId={project_id}&batchId={generated_batch_id}"
+                    ),
+                }
+
                 async with factory() as session:
                     generated_batch = await session.get(
                         _TestPointGenerationBatch, generated_batch_uuid

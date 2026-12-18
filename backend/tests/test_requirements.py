@@ -615,6 +615,7 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
     project_id = None
     document_id = None
     sse_task_id = None
+    linked_analysis_task_id = None
     try:
         async with factory() as session:
             session.add_all([user, org])
@@ -960,6 +961,28 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                     )
                     session.add(prompt)
                     await session.flush()
+                    linked_analysis_task = await AITaskService(session).create_task(
+                        organization_id=org.id,
+                        project_id=project_id,
+                        actor_user_id=user.id,
+                        task_type="requirement_analysis",
+                        idempotency_key=f"linked-analysis-task-{uuid4().hex}",
+                        endpoint_key="tests.linked_requirement_analysis",
+                        request_hash="1" * 64,
+                        business_type="requirement_analysis",
+                        business_id=UUID(analysis_id),
+                        model_config_id=model.id,
+                        prompt_version_id=prompt.id,
+                        execution_snapshot={"analysis_id": analysis_id},
+                    )
+                    linked_analysis = await session.get(
+                        RequirementAnalysis, UUID(analysis_id)
+                    )
+                    assert linked_analysis is not None
+                    linked_analysis.ai_task_id = linked_analysis_task.id
+                    await session.commit()
+                    linked_analysis_task_id = linked_analysis_task.id
+
                     sse_task = await AITaskService(session).create_task(
                         organization_id=org.id,
                         project_id=project_id,
@@ -976,6 +999,23 @@ async def test_requirement_api_document_analysis_and_clarification_flow(
                     )
                     sse_task_id = sse_task.id
                     await AITaskService(session).request_cancel(sse_task_id)
+
+                linked_task_response = await client.get(
+                    f"/api/v1/projects/{project_id}/tasks/{linked_analysis_task_id}",
+                    headers=headers,
+                )
+                assert linked_task_response.status_code == 200
+                linked_resource = linked_task_response.json()["data"]["result_resource"]
+                assert linked_resource == {
+                    "type": "requirement_analysis",
+                    "id": analysis_id,
+                    "href": (
+                        f"/requirements?projectId={project_id}"
+                        f"&documentId={document_id}"
+                        f"&versionId={version_id}"
+                        f"&analysisId={analysis_id}"
+                    ),
+                }
 
                 stream_response = await client.get(
                     f"/api/v1/projects/{project_id}/tasks/{sse_task_id}/events/stream",
