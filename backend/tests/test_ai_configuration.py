@@ -318,10 +318,11 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 output_schema={"type": "object"},
                 change_summary="Initial version",
             )
+            template_id = template_id
             first_version_no = first_version.version_no
             second_version = await service.create_prompt_version(
                 organization_id=organization_id,
-                prompt_template_id=template.id,
+                prompt_template_id=template_id,
                 actor_user_id=user_id,
                 template_text="Analyze carefully {{ requirement }}",
                 variables_schema={"type": "object"},
@@ -362,20 +363,20 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             assert duplicate_same_type.value.status_code == 409
             assert first_version_no == 1
             assert second_version_no == 2
-            versions = await service.list_prompt_versions(organization_id, template.id)
+            versions = await service.list_prompt_versions(organization_id, template_id)
             assert [item.version_no for item in versions] == [2, 1]
             assert versions[1].template_text == "Analyze {{ requirement }}"
 
             disabled = await service.update_prompt_template(
                 organization_id=organization_id,
-                prompt_template_id=template.id,
+                prompt_template_id=template_id,
                 is_enabled=False,
             )
             assert disabled.is_enabled is False
             with pytest.raises(HTTPException) as cross_tenant_prompt:
                 await service.update_prompt_template(
                     organization_id=other_organization_id,
-                    prompt_template_id=template.id,
+                    prompt_template_id=template_id,
                     is_enabled=True,
                 )
             assert cross_tenant_prompt.value.status_code == 404
@@ -384,7 +385,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             async with factory() as concurrent_session:
                 item = await AIConfigurationService(concurrent_session).create_prompt_version(
                     organization_id=organization_id,
-                    prompt_template_id=template.id,
+                    prompt_template_id=template_id,
                     actor_user_id=user_id,
                     template_text="Concurrent prompt revision",
                     variables_schema={"type": "object"},
@@ -419,7 +420,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             )
             assert (
                 await session.scalar(
-                    select(PromptVersion.id).where(PromptVersion.prompt_template_id == template.id)
+                    select(PromptVersion.id).where(PromptVersion.prompt_template_id == template_id)
                 )
                 is not None
             )
