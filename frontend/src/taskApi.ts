@@ -93,3 +93,53 @@ export function listProjectTaskEvents(
     `/projects/${projectId}/tasks/${taskId}/events?${query}`,
   );
 }
+
+
+/** 请求取消任务；最终状态以服务端响应为准。 */
+export function cancelProjectTask(projectId: string, taskId: string) {
+  return apiRequest<ApiEnvelope<AITask>>(
+    `/projects/${projectId}/tasks/${taskId}/cancel`,
+    { method: "POST" },
+  );
+}
+
+/** 按持久化序号合并任务事件，保证顺序稳定且重复事件只保留一份。 */
+export function mergeTaskEvents(
+  current: AITaskEvent[],
+  incoming: AITaskEvent[],
+): AITaskEvent[] {
+  const bySequence = new Map<number, AITaskEvent>();
+  for (const event of current) bySequence.set(event.sequence_no, event);
+  for (const event of incoming) {
+    if (!bySequence.has(event.sequence_no)) {
+      bySequence.set(event.sequence_no, event);
+    }
+  }
+  return [...bySequence.values()].sort(
+    (left, right) => left.sequence_no - right.sequence_no,
+  );
+}
+
+/** 在检测到 SSE 序号缺口时，按服务端分页契约补读缺失事件。 */
+export async function recoverProjectTaskEvents(
+  projectId: string,
+  taskId: string,
+  afterSequence: number,
+  beforeSequence: number,
+): Promise<AITaskEvent[]> {
+  const recovered: AITaskEvent[] = [];
+  let cursor = afterSequence;
+  while (cursor < beforeSequence - 1) {
+    const response = await listProjectTaskEvents(projectId, taskId, cursor, 100);
+    if (response.data.length === 0) break;
+    recovered.push(...response.data);
+    const nextCursor = response.data.reduce(
+      (maximum, event) => Math.max(maximum, event.sequence_no),
+      cursor,
+    );
+    if (nextCursor <= cursor) break;
+    cursor = nextCursor;
+    if (response.data.length < 100) break;
+  }
+  return recovered;
+}

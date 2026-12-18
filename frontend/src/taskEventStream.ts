@@ -10,6 +10,7 @@ export type SSEMessage = {
 
 export type TaskEventStreamHandlers = {
   onEvent: (event: AITaskEvent) => void;
+  onConnected?: () => void;
   onComment?: (comment: string) => void;
   onError?: (error: unknown) => void;
 };
@@ -170,6 +171,7 @@ export function subscribeTaskEventStream(
         }
         if (!response.body)
           throw new Error("任务事件流响应不包含可读取的数据流。");
+        handlers.onConnected?.();
 
         for await (const message of parseSSEStream(
           response.body,

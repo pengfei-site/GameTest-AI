@@ -134,10 +134,11 @@ describe("SSE parser and task event stream", () => {
         ]),
       );
     const received: number[] = [];
+    const onConnected = vi.fn();
     const subscription = subscribeTaskEventStream(
       "project-1",
       "task-1",
-      { onEvent: (event) => received.push(event.sequence_no) },
+      { onEvent: (event) => received.push(event.sequence_no), onConnected },
       { afterSequence: 4 },
     );
 
@@ -149,6 +150,7 @@ describe("SSE parser and task event stream", () => {
     await subscription.done;
 
     expect(received).toEqual([5, 6, 7]);
+    expect(onConnected).toHaveBeenCalledTimes(2);
     expect(fetchStream).toHaveBeenCalledTimes(2);
     const secondRequest = fetchStream.mock.calls[1]?.[1];
     expect(new Headers(secondRequest?.headers).get("Last-Event-ID")).toBe("6");

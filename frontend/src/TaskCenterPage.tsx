@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
 import { listProjects } from "./projectApi";
 import {
+  cancelProjectTask,
   getProjectTask,
   listProjectTaskAttempts,
   listProjectTaskEvents,
   listProjectTasks,
+  mergeTaskEvents,
+  recoverProjectTaskEvents,
   type AITask,
   type AITaskStatus,
   type AITaskEvent,
@@ -26,6 +29,16 @@ const STATUS_LABELS: Record<AITaskStatus, string> = {
   cancelled: "已取消",
 };
 
+const STATUS_MESSAGES: Record<AITaskStatus, string> = {
+  queued: "任务已创建，正在等待 Worker 调度。",
+  running: "Worker 正在执行任务。",
+  succeeded: "任务已成功完成。",
+  partial: "任务已结束，结果为部分成功；请查看执行记录与业务资源。",
+  failed: "任务执行失败；请查看错误信息和 Attempt 历史。",
+  cancel_requested: "取消请求已提交，等待 Worker 安全停止。",
+  cancelled: "任务已取消。",
+};
+
 function dateText(value: string | null | undefined) {
   if (!value) return "—";
   const date = new Date(value);
@@ -38,21 +51,7 @@ function dateText(value: string | null | undefined) {
 }
 
 function errorText(error: unknown) {
-  if (error instanceof ApiError) {
-    if (error.status === 401) return "登录状态已失效，请重新登录。";
-    if (error.status === 403 || error.status === 404)
-      return "当前账号无权访问该项目或任务，或资源已不存在。";
-  }
-  return error instanceof Error ? error.message : "请求失败，请稍后重试。";
-}
-
-function TaskStatus({ status }: { status: AITaskStatus }) {
-  return (
-    <span className={`task-status ${status}`}>{STATUS_LABELS[status]}</span>
-  );
-}
-
-function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
+  if (error instanceofunction TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
   const detailQuery = useQuery({
     queryKey: ["ai-task", projectId, task.id],
     queryFn: () => getProjectTask(projectId, task.id),
@@ -72,6 +71,57 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
   );
   const attempts = attemptsQuery.data?.data ?? [];
   const queryClient = useQueryClient();
+  const initialCursorRef = useRef(0);
+  const [streamMessage, setStreamMessage] = useState<string | null>(null);
+  const [eventSyncMessage, setEventSyncMessage] = useState<string | null>(null);
+
+  const invalidateTaskSnapshot = () => {
+    void queryClient.invalidateQueries({
+      queryKey: ["ai-task", projectId, task.id],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["ai-task-attempts", projectId, task.id],
+    });
+    void queryClient.invalidateQueries({ queryKey: ["ai-tasks"] });
+  };
+
+  const cancelMutation = useMutation({
+    mutationFn: () => cancelProjectTask(projectId, task.id),
+    onSuccess: (response) => {
+      queryClient.setQueryData(["ai-task", projectId, task.id], response);
+      queryClient.setQueriesData(
+        { queryKey: ["ai-tasks"] },
+        (current: { data?: AITask[]; meta?: unknown } | undefined) => {
+          if (!current?.data) return current;
+          return {
+            ...current,
+            data: current.data.map((item) =>
+              item.id === task.id ? response.data : item,
+            ),
+          };
+        },
+      );
+      invalidateTaskSnapshot();
+      void queryClient.invalidateQueries({
+        queryKey: ["ai-task-events", projectId, task.id],
+      });
+    },
+    onError: () => {
+      // A 409 can mean the Worker reached a new state while the user clicked cancel.
+      // Always reconcile from the server instead of guessing the resulting status.
+      invalidateTaskSnapshot();
+      void queryClient.invalidateQueries({
+        queryKey: ["ai-task-events", projectId, task.id],
+      });
+    },
+  });
+
+  useEffect(() => {
+    initialCursorRef.current = events.reduce(
+      (maximum, event) => Math.max(maximum, event.sequence_no),
+      0,
+    );
+  }, [events]);
 
   useEffect(() => {
     if (
@@ -80,54 +130,95 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
     ) {
       return;
     }
-    const initialCursor = events.reduce(
-      (maximum, event) => Math.max(maximum, event.sequence_no),
-      0,
-    );
+    const eventKey = ["ai-task-events", projectId, task.id];
     const subscription = subscribeTaskEventStream(
       projectId,
       task.id,
       {
-        onEvent: (event) => {
-          queryClient.setQueryData(
-            ["ai-task-events", projectId, task.id],
-            (current: { data?: AITaskEvent[]; meta?: unknown } | undefined) => {
-              const currentEvents = current?.data ?? [];
-              if (
-                currentEvents.some(
-                  (item) => item.sequence_no === event.sequence_no,
-                )
-              ) {
-                return current;
-              }
-              return {
-                ...(current ?? {}),
-                data: [...currentEvents, event].sort(
-                  (left, right) => left.sequence_no - right.sequence_no,
-                ),
-              };
-            },
+        onConnected: () => {
+          setStreamMessage(null);
+          // REST is authoritative for task / Attempt snapshots after every
+          // initial connection and reconnect; SSE replays events after cursor.
+          invalidateTaskSnapshot();
+        },
+        onError: () => {
+          setStreamMessage(
+            "实时事件连接暂时中断，正在重连；任务状态会通过 REST 快照重新同步。",
           );
-          void queryClient.invalidateQueries({
-            queryKey: ["ai-task", projectId, task.id],
-          });
-          void queryClient.invalidateQueries({
-            queryKey: ["ai-task-attempts", projectId, task.id],
-          });
-          void queryClient.invalidateQueries({ queryKey: ["ai-tasks"] });
+          invalidateTaskSnapshot();
+        },
+        onEvent: (event) => {
+          setStreamMessage(null);
+          const cached = queryClient.getQueryData<{
+            data?: AITaskEvent[];
+            meta?: unknown;
+          }>(eventKey);
+          const currentEvents = cached?.data ?? [];
+          const currentCursor = currentEvents.reduce(
+            (maximum, item) => Math.max(maximum, item.sequence_no),
+            0,
+          );
+          const appendEvents = (incoming: AITaskEvent[]) => {
+            queryClient.setQueryData(
+              eventKey,
+              (current: { data?: AITaskEvent[]; meta?: unknown } | undefined) => ({
+                ...(current ?? {}),
+                data: mergeTaskEvents(current?.data ?? [], incoming),
+              }),
+            );
+          };
+
+          if (event.sequence_no > currentCursor + 1) {
+            void recoverProjectTaskEvents(
+              projectId,
+              task.id,
+              currentCursor,
+              event.sequence_no,
+            )
+              .then((recovered) => {
+                const recoveredCursor = recovered.reduce(
+                  (maximum, item) => Math.max(maximum, item.sequence_no),
+                  currentCursor,
+                );
+                appendEvents([...recovered, event]);
+                setEventSyncMessage(
+                  recoveredCursor < event.sequence_no - 1
+                    ? "检测到事件序号缺口，部分历史事件尚未补齐；可重试加载事件历史。"
+                    : null,
+                );
+              })
+              .catch(() => {
+                setEventSyncMessage(
+                  "事件历史补读失败，正在重新加载持久化事件记录。",
+                );
+                void queryClient.invalidateQueries({ queryKey: eventKey });
+                appendEvents([event]);
+              });
+          } else {
+            appendEvents([event]);
+          }
+
+          invalidateTaskSnapshot();
         },
       },
-      { afterSequence: initialCursor },
+      { afterSequence: initialCursorRef.current },
     );
     return () => subscription.close();
   }, [
     detail.status,
-    events,
     eventsQuery.isSuccess,
     projectId,
     queryClient,
     task.id,
   ]);
+
+  const cancelError =
+    cancelMutation.error instanceof ApiError &&
+    cancelMutation.error.status === 409
+      ? "任务状态已变化，已重新读取服务端状态。"
+      : cancelMutation.error
+        ? errorText(cancelMutation.error)
+        : null;
 
   return (
     <section className="project-panel task-detail" aria-label="任务详情">
@@ -137,17 +228,61 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
           <h2>{detail.task_type}</h2>
           <code>{detail.id}</code>
         </div>
-        <TaskStatus status={detail.status} />
+        <div className="task-detail-actions">
+          <TaskStatus status={detail.status} />
+          {detail.status === "queued" || detail.status === "running" ? (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={cancelMutation.isPending}
+              onClick={() => cancelMutation.mutate()}
+            >
+              {cancelMutation.isPending ? "正在提交…" : "取消任务"}
+            </button>
+          ) : null}
+        </div>
       </div>
+      <p className="task-state-message" role="status">
+        {STATUS_MESSAGES[detail.status]}
+      </p>
+      {detail.status === "cancel_requested" ? (
+        <p className="task-stream-message" role="status">
+          取消请求已提交，正在等待 Worker 安全停止；任务最终状态以服务端确认为准。
+        </p>
+      ) : null}
+      {streamMessage ? (
+        <p className="task-stream-message" role="status">
+          {streamMessage}
+        </p>
+      ) : null}
+      {eventSyncMessage ? (
+        <p className="task-stream-message" role="status">
+          {eventSyncMessage}
+        </p>
+      ) : null}
+      {cancelError ? (
+        <div className="task-error" role="alert">
+          {cancelError}
+        </div>
+      ) : null}
       <dl className="task-metadata">
         <div>
           <dt>业务类型</dt>
           <dd>{detail.business_type || "—"}</dd>
         </div>
         <div>
-          <dt>业务资源 ID</dt>
+          <dt>关联业务资源 ID</dt>
           <dd>{detail.business_id || "—"}</dd>
         </div>
+        {detail.result_resource ? (
+          <div>
+            <dt>结果资源</dt>
+            <dd>
+              {detail.result_resource.type || "—"} ·{" "}
+              {detail.result_resource.id || "—"}
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt>创建时间</dt>
           <dd>{dateText(detail.created_at)}</dd>
@@ -240,6 +375,21 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
         <ol className="task-event-list">
           {events.map((event) => (
             <li key={event.id}>
+              <div>
+                <strong>{event.event_type}</strong>
+                <small>
+                  #{event.sequence_no} · {dateText(event.created_at)}
+                </small>
+              </div>
+              <pre>{JSON.stringify(event.payload, null, 2)}</pre>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </section>
+  );
+}
+         <li key={event.id}>
               <div>
                 <strong>{event.event_type}</strong>
                 <small>
