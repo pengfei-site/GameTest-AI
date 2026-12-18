@@ -394,6 +394,13 @@ describe("test point management workspace", () => {
       change_source: "user_edit" as const,
       change_summary: "另一位测试人员已更新",
     };
+    const retriedVersion = {
+      ...serverVersion,
+      id: "version-3",
+      version_no: 3,
+      content: retriedPoint.content,
+      change_summary: "基于最新版本重新提交",
+    };
     vi.mocked(listBatchTestPoints)
       .mockResolvedValueOnce({
         data: points,
@@ -408,9 +415,13 @@ describe("test point management workspace", () => {
         data: [version],
         meta: { request_id: "req-versions-before-conflict" },
       })
-      .mockResolvedValue({
+      .mockResolvedValueOnce({
         data: [serverVersion, version],
         meta: { request_id: "req-versions-after-conflict" },
+      })
+      .mockResolvedValue({
+        data: [retriedVersion, serverVersion, version],
+        meta: { request_id: "req-versions-after-retry" },
       });
     vi.mocked(updateTestPoint)
       .mockRejectedValueOnce(
