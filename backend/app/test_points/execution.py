@@ -105,9 +105,7 @@ class TestPointTaskExecutor:
             raise ProviderResponseError("AI model response must be a JSON object")
 
         if "test_point_collection" in payload and set(payload) != {"test_point_collection"}:
-            raise ProviderResponseError(
-                "AI model response wrapper contains unsupported fields"
-            )
+            raise ProviderResponseError("AI model response wrapper contains unsupported fields")
         collection = payload.get("test_point_collection", payload)
         if not isinstance(collection, dict):
             raise ProviderResponseError(
