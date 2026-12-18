@@ -407,7 +407,7 @@ describe("test point management workspace", () => {
         meta: { request_id: "req-points-before-conflict" },
       })
       .mockResolvedValue({
-        data: [serverPoint, points[1]],
+        data: [serverPoint, secondPoint],
         meta: { request_id: "req-points-after-conflict" },
       });
     vi.mocked(listTestPointVersions)
