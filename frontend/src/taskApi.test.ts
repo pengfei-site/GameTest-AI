@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { apiRequest } from "./api";
-import {\n  cancelProjectTask,\n  listProjectTaskAttempts,\n  listProjectTaskEvents,\n  listProjectTasks,\n  mergeTaskEvents,\n  recoverProjectTaskEvents,\n  type AITaskEvent,\n} from "./taskApi";
+import {
+  cancelProjectTask,
+  listProjectTaskAttempts,
+  listProjectTasks,
+  mergeTaskEvents,
+  recoverProjectTaskEvents,
+  type AITaskEvent,
+} from "./taskApi";
 
 vi.mock("./api", () => ({
   apiRequest: vi.fn(),

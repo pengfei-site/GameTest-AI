@@ -21,7 +21,25 @@ vi.mock("./api", async (importOriginal) => ({
   }),
 }));
 
-vi.mock("./projectApi", async (importOriginal) => ({\n  ...(await importOriginal<typeof import("./projectApi")>()),\n  listProjects: vi.fn(),\n}));\n\nvi.mock("./taskApi", async (importOriginal) => ({\n  ...(await importOriginal<typeof import("./taskApi")>()),\n  cancelProjectTask: vi.fn(),\n  getProjectTask: vi.fn(),\n  listProjectTaskAttempts: vi.fn(),\n  listProjectTaskEvents: vi.fn(),\n  listProjectTasks: vi.fn(),\n}));\n\nvi.mock("./taskEventStream", () => ({\n  subscribeTaskEventStream: vi.fn(() => ({ close: vi.fn(), done: Promise.resolve() })),\n}));\n\nvi.mock("./identity", () => ({
+vi.mock("./projectApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./projectApi")>()),
+  listProjects: vi.fn(),
+}));
+
+vi.mock("./taskApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./taskApi")>()),
+  cancelProjectTask: vi.fn(),
+  getProjectTask: vi.fn(),
+  listProjectTaskAttempts: vi.fn(),
+  listProjectTaskEvents: vi.fn(),
+  listProjectTasks: vi.fn(),
+}));
+
+vi.mock("./taskEventStream", () => ({
+  subscribeTaskEventStream: vi.fn(() => ({ close: vi.fn(), done: Promise.resolve() })),
+}));
+
+vi.mock("./identity", () => ({
   getCurrentUser: vi.fn().mockResolvedValue({
     data: {
       id: "user-1",

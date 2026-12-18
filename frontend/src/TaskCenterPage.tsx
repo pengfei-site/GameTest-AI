@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
@@ -51,7 +51,21 @@ function dateText(value: string | null | undefined) {
 }
 
 function errorText(error: unknown) {
-  if (error instanceofunction TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return "登录状态已失效，请重新登录。";
+    if (error.status === 403 || error.status === 404)
+      return "当前账号无权访问该项目或任务，或资源已不存在。";
+  }
+  return error instanceof Error ? error.message : "请求失败，请稍后重试。";
+}
+
+function TaskStatus({ status }: { status: AITaskStatus }) {
+  return (
+    <span className={`task-status ${status}`}>{STATUS_LABELS[status]}</span>
+  );
+}
+
+function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
   const detailQuery = useQuery({
     queryKey: ["ai-task", projectId, task.id],
     queryFn: () => getProjectTask(projectId, task.id),
@@ -75,7 +89,7 @@ function errorText(error: unknown) {
   const [streamMessage, setStreamMessage] = useState<string | null>(null);
   const [eventSyncMessage, setEventSyncMessage] = useState<string | null>(null);
 
-  const invalidateTaskSnapshot = () => {
+  const invalidateTaskSnapshot = useCallback(() => {
     void queryClient.invalidateQueries({
       queryKey: ["ai-task", projectId, task.id],
     });
@@ -83,7 +97,7 @@ function errorText(error: unknown) {
       queryKey: ["ai-task-attempts", projectId, task.id],
     });
     void queryClient.invalidateQueries({ queryKey: ["ai-tasks"] });
-  };
+  }, [projectId, queryClient, task.id]);
 
   const cancelMutation = useMutation({
     mutationFn: () => cancelProjectTask(projectId, task.id),
@@ -141,9 +155,17 @@ function errorText(error: unknown) {
           // initial connection and reconnect; SSE replays events after cursor.
           invalidateTaskSnapshot();
         },
-        onError: () => {
+        onError: (error) => {
+          const fatal =
+            error instanceof ApiError &&
+            error.status >= 400 &&
+            error.status < 500 &&
+            error.status !== 408 &&
+            error.status !== 429;
           setStreamMessage(
-            "实时事件连接暂时中断，正在重连；任务状态会通过 REST 快照重新同步。",
+            fatal
+              ? "实时事件连接失败，请检查登录状态和项目访问权限。"
+              : "实时事件连接暂时中断，正在重连；任务状态会通过 REST 快照重新同步。",
           );
           invalidateTaskSnapshot();
         },
@@ -207,6 +229,7 @@ function errorText(error: unknown) {
   }, [
     detail.status,
     eventsQuery.isSuccess,
+    invalidateTaskSnapshot,
     projectId,
     queryClient,
     task.id,
@@ -389,22 +412,6 @@ function errorText(error: unknown) {
     </section>
   );
 }
-         <li key={event.id}>
-              <div>
-                <strong>{event.event_type}</strong>
-                <small>
-                  #{event.sequence_no} · {dateText(event.created_at)}
-                </small>
-              </div>
-              <pre>{JSON.stringify(event.payload, null, 2)}</pre>
-            </li>
-          ))}
-        </ol>
-      ) : null}
-    </section>
-  );
-}
-
 export function TaskCenterPage() {
   const organizationId = useAuthStore((state) => state.activeOrganizationId);
   const [projectChoice, setProjectChoice] = useState("");
