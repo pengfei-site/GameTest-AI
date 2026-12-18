@@ -513,9 +513,10 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             completed = await session.get(RequirementAnalysis, queued_analysis_id)
             assert completed is not None
             assert completed.status == "succeeded"
-            assert {
-                module["module_key"] for module in completed.analysis_result["modules"]
-            } == {"REFUND", "OTHER"}
+            assert {module["module_key"] for module in completed.analysis_result["modules"]} == {
+                "REFUND",
+                "OTHER",
+            }
             assert completed.analysis_result["business_rules"][0]["rule_id"] == "R-REFUND-01"
             assert completed.analysis_sha256 is not None
             completed_modules = list(
