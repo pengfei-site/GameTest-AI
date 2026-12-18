@@ -5,7 +5,7 @@
 - 主线：`refactor/v2.0.0-architecture`
 - 启动日期：2026-12-18
 - 前置阶段：G8-05 / Slice 05 测试点管理中心已正式关闭；G7 / PR-07 P0 已完成正式交接。
-- 状态：**启动审查完成，进入测试用例中心纵向实现。**
+- 状态：**首轮前端纵向实现已提交；Frontend CI 与 Staging Compose Validation 已通过；等待用户本地真实 Provider / Worker 浏览器验收，Slice 06 未关闭。**
 - 工作方式：直接在主线推进，不创建额外功能分支；代码、测试与文档同步提交。
 
 ## 1. 建设目标
@@ -131,7 +131,7 @@
 - `backend/app/test_cases/models.py`：G7 Batch / Snapshot / Item / Case / Version 模型已存在。
 - `docs/decisions/ADR-021-PR07-TestCase来源快照与版本契约.md`：D06 / D08 等约束为实现依据。
 - `docs/openapi-v2.yaml`：G7 生成、Batch / Item / Case / Version API 已有 OpenAPI 契约。
-- `frontend/src/App.tsx`：测试用例中心仍为“建设中”占位；无 TestCase 页面或 API Client。
+- `frontend/src/App.tsx`：已开放 `/test-cases` 路由与导航；`TestCaseCenterPage.tsx` / `testCaseApi.ts` 已实现首轮工作区与 API Client。
 
 执行顺序：
 1. 先实现 API Client 与 TestCase 中心只读工作区（Batch / Item / Case / Snapshot / Version）。
@@ -140,4 +140,44 @@
 4. 增加页面 / API Client 自动化测试，运行 Frontend CI 与 Backend CI。
 5. 用户本机真实后端 / PostgreSQL / Worker 浏览器验收，关闭 Slice 06。
 
-G8-06 代码实现和 CI 尚未在本记录中宣称完成；每项以实际提交和 CI 结果更新本记录。
+首轮前端实现和 CI 已通过，用户真实 Provider / Worker 浏览器验收仍未执行；不得将本轮 CI 误报为 Slice 06 全部验收完成。
+
+
+## 9. 首轮前端纵向实现与 CI 证据（2026-12-18）
+
+### 9.1 已提交实现
+
+- 代码提交：`e2638e44fff70ff22f684ba73e5a220659343720`；随后 CI 的 Prettier 自动格式化提交：`babebc712400a6a610405b230b6185b40d6f2767`。当前主线 HEAD 以 GitHub 分支实时值为准。
+- 新增 `frontend/src/testCaseApi.ts`：封装 G7 Batch / Item / TestCase / Version 查询、生成 POST 与版本化 PATCH。
+- 新增 `frontend/src/TestCaseCenterPage.tsx`：项目 / 来源 G6 批次 / G7 批次工作区；生成入口；批次状态轮询；Item 执行结果；来源 Snapshot 追溯；TestCase 详情、版本历史与编辑。
+- 新增 `frontend/src/TestCaseCenterPage.test.tsx`；更新 `App.tsx`、`App.test.tsx` 和 `styles.css`，正式开放导航与路由。
+- 生成请求使用 `Idempotency-Key`；同一来源批次与相同选项的失败重试复用同一 key，成功后清除本次 intent key；修改来源或选项后生成新 key。
+- 批次进入终态后刷新用例列表与批次状态；列表按 API page / page_size 翻页，不伪造服务端未提供的 total。
+- TestCase 步骤中的 `action` / `expected_result` 按步骤独立展示与编辑；不将逐步预期结果压平成单段文本。
+- 版本化编辑复用既有 PATCH 契约：422 显示结构化服务端校验信息并保留草稿；409 刷新当前版本并保留草稿，需用户明确选择放弃或基于最新版本重试。
+- 本轮仅修改前端与文档，无后端源代码、OpenAPI、ORM / Migration、数据库数据卷或 ADR 变更。
+
+### 9.2 CI 最终结果
+
+- **Frontend CI** [#50284689415](https://github.com/pengfei-site/GameTest-AI/actions/runs/50284689415)：Success。9 个测试文件 / 50 个测试通过；Lint、TypeScript、Vitest、Prettier、Vite production build、开发服务器 smoke、Chromium authentication lifecycle smoke 全部通过。
+- **Staging Compose Validation** [#50284689493](https://github.com/pengfei-site/GameTest-AI/actions/runs/50284689493)：Success。Compose / Caddy 配置、Backend / Web 镜像构建、PostgreSQL roles / migrations / ACL、备份与隔离恢复、hardened Web smoke 全部通过。
+- **Shell Script Line Endings** [#50284689413](https://github.com/pengfei-site/GameTest-AI/actions/runs/50284689413)：Success。
+- 本轮没有修改 Backend 源文件，因此未触发独立 Backend CI；Staging workflow 已重新构建 Backend 镜像并执行 PostgreSQL 角色 / 迁移 / ACL 与备份恢复验证。
+- Chromium smoke 仅覆盖既有 authentication lifecycle，不代表 TestCase 生成业务页面的浏览器 E2E。
+
+### 9.3 尚待真实验收
+
+用户本地真实后端 / PostgreSQL / Worker 浏览器验收仍待执行，至少覆盖：
+
+1. 打开 `/test-cases`，选择项目和 succeeded / partial 的来源 G6 TestPoint Batch。
+2. 发起 G7 生成；确认 202 接受响应、Task ID、Batch 状态与实际 Worker 完成结果。
+3. 检查 Item 数量、状态、Validator 摘要、错误信息，以及 Snapshot 的来源 TestPoint Version ID、point_key、content 和 SHA-256。
+4. 检查生成用例的步骤操作与逐步预期结果、测试数据和来源 Item 追溯。
+5. 编辑用例并创建新版本；验证 422 保留草稿、两个标签页并发编辑时 409 保留草稿与明确重试。
+6. 使用只读角色确认查看能力和服务端 PATCH 拒绝。
+
+当前自动化页面测试使用 Mock API；Staging CI 不会触发真实 AI Provider 生成。本轮不宣称真实 G7 生成已完成。
+
+### 9.4 下一步
+
+等待用户在本机真实 Provider / Worker 环境完成上述浏览器验收；若生成准入、Prompt / Model 配置或 Worker 执行失败，按真实 API 响应、request_id、task_id 和 batch_id 定位，不通过前端伪造成功状态。验收通过后再关闭 Slice 06，并按总计划进入后续 G8 切片。
