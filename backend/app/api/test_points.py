@@ -27,7 +27,7 @@ class VersionedContentUpdateRequest(BaseModel):
 
     expected_version_no: int = Field(ge=1)
     content: dict[str, object]
-    change_summary: str | None = None
+    change_summary: str | None = Field(default=None, max_length=500)
 
 
 class TestPointGenerationOptionsRequest(BaseModel):
@@ -260,6 +260,45 @@ async def get_test_point_generation_batch(
     organization_id = await _project_scope(project_id, principal, session, "test_point.read")
     item = await TestPointAssetService(session).get_batch(organization_id, project_id, batch_id)
     return {"data": _batch(item), "meta": _meta(request)}
+
+@router.get(
+    "/projects/{project_id}/test-point-generation-batches/{batch_id}/source-context"
+)
+async def get_test_point_generation_batch_source_context(
+    project_id: UUID,
+    batch_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _project_scope(project_id, principal, session, "test_point.read")
+    batch = await TestPointAssetService(session).get_batch(
+        organization_id, project_id, batch_id
+    )
+    snapshot = batch.context_snapshot
+    if not isinstance(snapshot, dict):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TEST_POINT_SOURCE_CONTEXT_UNAVAILABLE",
+                "message": "The frozen generation context is unavailable",
+            },
+        )
+    return {
+        "data": {
+            "batch_id": batch.id,
+            "analysis_id": batch.analysis_id,
+            "document_id": batch.document_id,
+            "document_version_id": batch.document_version_id,
+            "clarification_revision": batch.clarification_revision,
+            "context_schema_version": batch.context_schema_version,
+            "context_sha256": batch.context_sha256,
+            "document_version_sha256": snapshot.get("document_version_sha256"),
+            "business_rules": snapshot.get("business_rules", []),
+            "resolved_questions": snapshot.get("resolved_questions", []),
+        },
+        "meta": _meta(request),
+    }
 
 
 @router.get("/projects/{project_id}/test-point-generation-batches/{batch_id}/test-points")
