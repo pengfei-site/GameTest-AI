@@ -135,9 +135,7 @@ class TestPointAssetService:
                 },
             )
 
-        batch = await self.get_batch(
-            organization_id, project_id, item.generation_batch_id
-        )
+        batch = await self.get_batch(organization_id, project_id, item.generation_batch_id)
         requirement_context = batch.context_snapshot
         if not isinstance(requirement_context, dict) or not isinstance(
             requirement_context.get("business_rules"), list
@@ -164,9 +162,7 @@ class TestPointAssetService:
         collection_points: list[dict[str, object]] = []
         found_current = False
         for sibling in siblings:
-            sibling_content = (
-                content if sibling.id == item.id else sibling.current_content
-            )
+            sibling_content = content if sibling.id == item.id else sibling.current_content
             if sibling.id == item.id:
                 found_current = True
             if not isinstance(sibling_content, dict):

@@ -261,9 +261,8 @@ async def get_test_point_generation_batch(
     item = await TestPointAssetService(session).get_batch(organization_id, project_id, batch_id)
     return {"data": _batch(item), "meta": _meta(request)}
 
-@router.get(
-    "/projects/{project_id}/test-point-generation-batches/{batch_id}/source-context"
-)
+
+@router.get("/projects/{project_id}/test-point-generation-batches/{batch_id}/source-context")
 async def get_test_point_generation_batch_source_context(
     project_id: UUID,
     batch_id: UUID,
@@ -272,9 +271,7 @@ async def get_test_point_generation_batch_source_context(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "test_point.read")
-    batch = await TestPointAssetService(session).get_batch(
-        organization_id, project_id, batch_id
-    )
+    batch = await TestPointAssetService(session).get_batch(organization_id, project_id, batch_id)
     snapshot = batch.context_snapshot
     if not isinstance(snapshot, dict):
         raise HTTPException(
