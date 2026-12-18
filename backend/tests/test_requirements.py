@@ -174,6 +174,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 questions=questions,
                 analysis_schema_version="2.0",
             )
+            assert analysis_a.analysis_result["modules"][0]["module_key"] == "OTHER"
             event = await service.append_resolution_event(
                 organization_id,
                 project_id,
@@ -479,11 +480,12 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 outcome="succeeded",
                 result={
                     "analysis_result": {
-                        "module": "Refund",
+                        "modules": [{"module_key": "REFUND", "module_name": "退款"}],
                         "summary": "Refunds must be idempotent",
                         "business_rules": [
                             {
                                 "rule_id": "R-REFUND-01",
+                                "module_key": "REFUND",
                                 "rule_text": "A refund must be idempotent.",
                                 "source_text": "Refunds must be idempotent.",
                                 "status": "confirmed",
@@ -493,11 +495,11 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                         "states": ["pending", "completed"],
                         "numeric_constraints": [],
                         "exception_cases": ["A refund request times out."],
-                        "open_questions": [],
                     },
                     "questions": [
                         {
                             "question_key": "Q-AI-01",
+                            "module_key": "OTHER",
                             "question_text": "What happens when a refund times out?",
                             "source_text": "Refund timeout handling",
                         }
@@ -511,7 +513,9 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             completed = await session.get(RequirementAnalysis, queued_analysis_id)
             assert completed is not None
             assert completed.status == "succeeded"
-            assert completed.analysis_result["module"] == "Refund"
+            assert {
+                module["module_key"] for module in completed.analysis_result["modules"]
+            } == {"REFUND", "OTHER"}
             assert completed.analysis_result["business_rules"][0]["rule_id"] == "R-REFUND-01"
             assert completed.analysis_sha256 is not None
             completed_modules = list(
@@ -525,7 +529,7 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             )
             assert {module.module_key for module in completed_modules} == {
                 "OTHER",
-                "LEGACY_MAIN",
+                "REFUND",
             }
             completed_question = await session.scalar(
                 select(RequirementQuestion).where(
@@ -533,9 +537,21 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
                 )
             )
             assert completed_question is not None
-            assert completed_question.module_id == next(
-                module.id for module in completed_modules if module.module_key == "LEGACY_MAIN"
+            other_module_id = next(
+                module.id for module in completed_modules if module.module_key == "OTHER"
             )
+            refund_module_id = next(
+                module.id for module in completed_modules if module.module_key == "REFUND"
+            )
+            assert completed_question.module_id == other_module_id
+            assert (
+                completed.analysis_result["business_rules"][0]["module_id"]
+                == str(refund_module_id)
+            )
+            assert {
+                module["module_key"]: module["module_id"]
+                for module in completed.analysis_result["modules"]
+            }["OTHER"] == str(other_module_id)
             with pytest.raises(DBAPIError):
                 await session.execute(
                     text(
