@@ -56,7 +56,9 @@ class TestPointContentValidator:
             )
         if "module" in content and not self._non_empty_string(content.get("module")):
             errors.append(
-                self._issue("MODULE_INVALID", "server-owned module metadata must be a non-empty string")
+                self._issue(
+                    "MODULE_INVALID", "server-owned module metadata must be a non-empty string"
+                )
             )
 
         raw_points = content.get("points")
