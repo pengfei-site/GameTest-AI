@@ -114,7 +114,6 @@ def test_requirement_analysis_rejects_invalid_module_references_or_unknown_field
         RequirementAnalysisTaskExecutor._parse_completion(_completion(payload))
 
 
-
 def test_g5_prompt_pack_matches_module_aware_schema_v2() -> None:
     repository_root = Path(__file__).resolve().parents[2]
     prompt_pack = json.loads(
