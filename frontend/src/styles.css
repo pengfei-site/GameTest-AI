@@ -1565,6 +1565,8 @@ body {
   font-weight: 650;
 }
 .test-point-toolbar select,
+.test-point-list input,
+.test-point-list select,
 .test-point-editor input,
 .test-point-editor textarea,
 .test-point-editor select {
@@ -1576,6 +1578,82 @@ body {
   color: inherit;
   font: inherit;
   font-size: 14px;
+}
+.test-point-list label {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.list-filter-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.text-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.empty-filter-state {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--border);
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.source-context-panel {
+  display: grid;
+  gap: 14px;
+}
+.source-context-panel .detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.source-context-panel h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.source-context-panel .detail-header p {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.source-context-panel details {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.source-context-panel summary {
+  cursor: pointer;
+  color: inherit;
+  font-weight: 650;
+}
+.source-context-panel li {
+  margin: 12px 0;
+}
+.source-context-panel li p {
+  margin: 5px 0;
+  line-height: 1.6;
+}
+.source-context-panel li small {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.form-error .secondary-button {
+  margin-top: 8px;
 }
 .test-point-summary-grid {
   display: grid;
