@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
 import { TestPointCenterPage } from "./TestPointCenterPage";
 import {
@@ -14,6 +15,7 @@ import {
   listBatchTestPoints,
   listTestPointBatches,
   listTestPointVersions,
+  updateTestPoint,
 } from "./testPointApi";
 import { listProjects } from "./projectApi";
 
@@ -286,4 +288,168 @@ describe("test point management workspace", () => {
     ).toBeGreaterThan(1);
     expect(screen.getByText("内容 SHA-256")).toBeInTheDocument();
   });
+
+
+  it("saves an edited test point as a new immutable version", async () => {
+    const editedPoint = {
+      ...firstPoint,
+      current_version_no: 2,
+      content: { ...firstPoint.content, title: "邮箱登录成功（编辑后）" },
+    };
+    const editedVersion = {
+      ...version,
+      id: "version-2",
+      version_no: 2,
+      content: editedPoint.content,
+      change_source: "user_edit" as const,
+      change_summary: "补充登录成功路径",
+      created_by: "user-1",
+    };
+    vi.mocked(updateTestPoint).mockResolvedValue({
+      data: editedPoint,
+      meta: { request_id: "req-edit" },
+    });
+    vi.mocked(listTestPointVersions)
+      .mockResolvedValueOnce({
+        data: [version],
+        meta: { request_id: "req-versions-before-edit" },
+      })
+      .mockResolvedValue({
+        data: [editedVersion, version],
+        meta: { request_id: "req-versions-after-edit" },
+      });
+
+    renderPage();
+    await screen.findByRole("heading", { name: "邮箱登录成功" });
+    fireEvent.click(screen.getByRole("button", { name: "编辑测试点" }));
+    fireEvent.change(screen.getByLabelText("测试点标题"), {
+      target: { value: "邮箱登录成功（编辑后）" },
+    });
+    fireEvent.change(screen.getByLabelText("修改说明"), {
+      target: { value: "补充登录成功路径" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存为新版本" }));
+
+    await screen.findByRole("heading", { name: "邮箱登录成功（编辑后）" });
+    expect(updateTestPoint).toHaveBeenCalledWith(projectId, pointId1, {
+      expected_version_no: 1,
+      content: {
+        ...firstPoint.content,
+        title: "邮箱登录成功（编辑后）",
+      },
+      change_summary: "补充登录成功路径",
+    });
+    expect(
+      await screen.findByRole("button", { name: /v2 · 人工编辑 · 当前版本/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows server-side 422 validation errors without creating a version", async () => {
+    vi.mocked(updateTestPoint).mockRejectedValue(
+      new ApiError(
+        "Edited TestPoint content failed server-side validation",
+        422,
+        "TEST_POINT_CONTENT_VALIDATION_FAILED",
+      ),
+    );
+
+    renderPage();
+    await screen.findByRole("heading", { name: "邮箱登录成功" });
+    fireEvent.click(screen.getByRole("button", { name: "编辑测试点" }));
+    fireEvent.change(screen.getByLabelText("测试点标题"), {
+      target: { value: "非法修改内容" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存为新版本" }));
+
+    expect(
+      await screen.findByRole("alert"),
+    ).toHaveTextContent("Edited TestPoint content failed server-side validation");
+    expect(listTestPointVersions).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("heading", { name: "邮箱登录成功" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("测试点标题")).toHaveValue("非法修改内容");
+  });
+
+  it("preserves the draft on 409, refreshes the server version and retries against it", async () => {
+    const serverPoint = {
+      ...firstPoint,
+      current_version_no: 2,
+      content: { ...firstPoint.content, title: "服务器已更新的标题" },
+    };
+    const retriedPoint = {
+      ...serverPoint,
+      current_version_no: 3,
+      content: { ...serverPoint.content, title: "我的草稿（重试成功）" },
+    };
+    const serverVersion = {
+      ...version,
+      id: "version-2",
+      version_no: 2,
+      content: serverPoint.content,
+      change_source: "user_edit" as const,
+      change_summary: "另一位测试人员已更新",
+    };
+    const retriedVersion = {
+      ...serverVersion,
+      id: "version-3",
+      version_no: 3,
+      content: retriedPoint.content,
+      change_summary: "基于最新版本重新提交",
+    };
+    vi.mocked(listBatchTestPoints)
+      .mockResolvedValueOnce({
+        data: points,
+        meta: { request_id: "req-points-before-conflict" },
+      })
+      .mockResolvedValue({
+        data: [serverPoint, points[1]],
+        meta: { request_id: "req-points-after-conflict" },
+      });
+    vi.mocked(listTestPointVersions)
+      .mockResolvedValueOnce({
+        data: [version],
+        meta: { request_id: "req-versions-before-conflict" },
+      })
+      .mockResolvedValue({
+        data: [serverVersion, version],
+        meta: { request_id: "req-versions-after-conflict" },
+      });
+    vi.mocked(updateTestPoint)
+      .mockRejectedValueOnce(
+        new ApiError("TestPoint version changed; refresh and retry", 409, "RESOURCE_VERSION_CONFLICT"),
+      )
+      .mockResolvedValueOnce({
+        data: retriedPoint,
+        meta: { request_id: "req-edit-retry" },
+      });
+
+    renderPage();
+    await screen.findByRole("heading", { name: "邮箱登录成功" });
+    fireEvent.click(screen.getByRole("button", { name: "编辑测试点" }));
+    fireEvent.change(screen.getByLabelText("测试点标题"), {
+      target: { value: "我的草稿（重试成功）" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存为新版本" }));
+
+    expect(
+      await screen.findByText("服务器最新标题：服务器已更新的标题"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("测试点标题")).toHaveValue("我的草稿（重试成功）");
+    fireEvent.click(
+      screen.getByRole("button", { name: "保留草稿并基于最新版本重试" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "保存为新版本" }));
+
+    await screen.findByRole("heading", { name: "我的草稿（重试成功）" });
+    expect(updateTestPoint).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(updateTestPoint).mock.calls[1][2]).toMatchObject({
+      expected_version_no: 2,
+      content: { title: "我的草稿（重试成功）" },
+    });
+    expect(
+      await screen.findByRole("button", { name: /v3 · 人工编辑 · 当前版本/ }),
+    ).toBeInTheDocument();
+  });
+
 });
