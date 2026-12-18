@@ -124,8 +124,11 @@ def upgrade() -> None:
                 ELSE '[]'::jsonb
             END
         ) AS module_item(value)
-        WHERE jsonb_typeof(a.analysis_result -> 'modules') = 'array'
-          AND jsonb_array_length(a.analysis_result -> 'modules') > 0
+        WHERE CASE
+                WHEN jsonb_typeof(a.analysis_result -> 'modules') = 'array'
+                THEN jsonb_array_length(a.analysis_result -> 'modules') > 0
+                ELSE false
+              END
         """
     )
     # Every analysis must have one canonical OTHER module, including legacy rows
@@ -195,8 +198,11 @@ def upgrade() -> None:
                      WHERE question_item.value ->> 'question_key' = q.question_key
                  ),
                  CASE
-                     WHEN jsonb_typeof(a.analysis_result -> 'modules') = 'array'
-                      AND jsonb_array_length(a.analysis_result -> 'modules') > 0
+                     WHEN CASE
+                             WHEN jsonb_typeof(a.analysis_result -> 'modules') = 'array'
+                             THEN jsonb_array_length(a.analysis_result -> 'modules') > 0
+                             ELSE false
+                          END
                      THEN NULL
                      WHEN jsonb_typeof(a.analysis_result -> 'module') = 'string'
                       AND NULLIF(btrim(a.analysis_result ->> 'module'), '') IS NOT NULL
