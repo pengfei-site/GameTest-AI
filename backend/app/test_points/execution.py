@@ -167,7 +167,8 @@ class TestPointTaskExecutor:
                     "and source_rule text from the supplied confirmed business_rules; never "
                     "promote an open question or an unconfirmed rule into a confirmed test basis. "
                     "Do not invent UI, API, database, concurrency, retry, network, or recovery "
-                    "behavior absent from the requirements. Return JSON only, without Markdown fences."
+                    "behavior absent from the requirements. Return JSON only, "
+                    "without Markdown fences."
                 ),
             },
             {"role": "user", "content": rendered_prompt},
