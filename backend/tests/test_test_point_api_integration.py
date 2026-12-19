@@ -2984,6 +2984,18 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert rejected_edit.json()["error"]["code"] == (
                     "TEST_POINT_CONTENT_VALIDATION_FAILED"
                 )
+                rejected_module_edit = await client.patch(
+                    f"/api/v1/projects/{project_id}/test-points/{point_id}",
+                    headers=headers,
+                    json={
+                        "expected_version_no": 1,
+                        "content": {**point_content, "module": "其他模块"},
+                    },
+                )
+                assert rejected_module_edit.status_code == 422
+                assert rejected_module_edit.json()["error"]["code"] == (
+                    "TEST_POINT_MODULE_IMMUTABLE"
+                )
                 unchanged_versions = await client.get(
                     f"/api/v1/projects/{project_id}/test-points/{point_id}/versions",
                     headers=headers,
@@ -3049,6 +3061,8 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     if response.status_code == 200
                 )
                 assert edit_success.json()["data"]["current_version_no"] == 2
+                assert edit_success.json()["data"]["module_id"] == str(analysis_module_id)
+                assert edit_success.json()["data"]["module_name"] == "Refund"
                 history = await client.get(
                     f"/api/v1/projects/{project_id}/test-points/{point_id}/versions",
                     headers=headers,
