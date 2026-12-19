@@ -545,7 +545,9 @@ await page.route("**/api/v1/**", async (route) => {
 
 try {
   await page.goto(baseUrl, { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Browser Org", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Browser Org", exact: true })
+    .waitFor();
   if (!(await page.getByText("browser@example.com").isVisible())) {
     throw new Error(
       "Refresh-cookie session was not restored on initial page load.",
@@ -554,7 +556,9 @@ try {
 
   const refreshCountBeforeReload = refreshCount;
   await page.reload({ waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Browser Org", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Browser Org", exact: true })
+    .waitFor();
   if (refreshCount <= refreshCountBeforeReload) {
     throw new Error(
       "Reload did not exchange the refresh cookie for a new access token.",
