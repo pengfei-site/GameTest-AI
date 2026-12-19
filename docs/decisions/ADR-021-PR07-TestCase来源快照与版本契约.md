@@ -354,7 +354,7 @@ Migration 测试必须从 `0019_test_point_modules` 升级到新 head；覆盖�
 3. M05 按 D21 提供 Case 列表、详情、PATCH 响应、Version History 和来源 Snapshot 的只读模块元数据；没有模块编辑控件或模块管理页。
 4. M06 自动化覆盖混合模块批次继承、AI 伪造模块字段拒绝、Case 追加版本后模块不变，以及 PostgreSQL / HTTP API 一致性。
 5. 真实验收批次：G7 Batch `b750cdcc-25be-4376-9bea-f1cb59f424b7`，来源 G6 Batch `f76a87cb-1eab-4f45-8672-2c2691e75cb1`；17 Snapshot、21 Case，17 Item 全部 succeeded；Snapshot 分布 M-001=7、M-002=6、M-003=4，Case 分布 M-001=7、M-002=9、M-003=5；逐条模块继承审计通过。
-6. PR #18、PR #19 均已合并至 `refactor/v2.0.0-architecture`。PR #19 merge commit / 当前主线 HEAD 为 `3fc94fefdb9a13bed4af4a3409eb23e0ce238165`。
+6. PR #18、PR #19 均已合并至 `refactor/v2.0.0-architecture`。PR #19 代码 merge commit 为 `3fc94fefdb9a13bed4af4a3409eb23e0ce238165`；三份文档收尾提交 / 当前主线 HEAD 为 `9317b67892826fe10e2243b34877976567e14b02`。
 
 ### 阶段关闭结论
 
