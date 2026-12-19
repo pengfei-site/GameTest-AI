@@ -13,6 +13,7 @@ from app.projects.models import Project
 from app.requirements.models import (
     QuestionResolutionEvent,
     RequirementAnalysis,
+    RequirementAnalysisModule,
     RequirementQuestion,
 )
 from app.test_points.assets import TestPointAssetService
@@ -93,8 +94,13 @@ def _batch(item: TestPointGenerationBatch) -> dict[str, object]:
     }
 
 
-def _point(item: TestPoint) -> dict[str, object]:
+def _point(item: TestPoint, module: RequirementAnalysisModule) -> dict[str, object]:
     return {
+        "analysis_id": item.analysis_id,
+        "module_id": item.module_id,
+        "module_key": module.module_key,
+        "module_name": module.module_name,
+        "is_other": module.is_other,
         "id": item.id,
         "generation_batch_id": item.generation_batch_id,
         "point_key": item.point_key,
@@ -104,6 +110,28 @@ def _point(item: TestPoint) -> dict[str, object]:
         "created_at": item.created_at,
         "updated_at": item.updated_at,
     }
+
+
+async def _point_module(
+    session: AsyncSession, item: TestPoint
+) -> RequirementAnalysisModule:
+    module = await session.scalar(
+        select(RequirementAnalysisModule).where(
+            RequirementAnalysisModule.id == item.module_id,
+            RequirementAnalysisModule.analysis_id == item.analysis_id,
+            RequirementAnalysisModule.organization_id == item.organization_id,
+            RequirementAnalysisModule.project_id == item.project_id,
+        )
+    )
+    if module is None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TEST_POINT_MODULE_UNAVAILABLE",
+                "message": "The authoritative TestPoint module record is unavailable",
+            },
+        )
+    return module
 
 
 def _version(item: TestPointVersion) -> dict[str, object]:
@@ -281,6 +309,17 @@ async def get_test_point_generation_batch_source_context(
                 "message": "The frozen generation context is unavailable",
             },
         )
+    analysis_result = snapshot.get("analysis_result")
+    analysis_result = analysis_result if isinstance(analysis_result, dict) else {}
+    modules = analysis_result.get("modules")
+    if not isinstance(modules, list):
+        modules = []
+    analysis_business_rules = analysis_result.get("business_rules")
+    business_rules = (
+        analysis_business_rules
+        if isinstance(analysis_business_rules, list)
+        else snapshot.get("business_rules", [])
+    )
     return {
         "data": {
             "batch_id": batch.id,
@@ -291,7 +330,8 @@ async def get_test_point_generation_batch_source_context(
             "context_schema_version": batch.context_schema_version,
             "context_sha256": batch.context_sha256,
             "document_version_sha256": snapshot.get("document_version_sha256"),
-            "business_rules": snapshot.get("business_rules", []),
+            "modules": modules,
+            "business_rules": business_rules,
             "resolved_questions": snapshot.get("resolved_questions", []),
         },
         "meta": _meta(request),
@@ -308,7 +348,11 @@ async def list_test_points(
 ) -> dict[str, object]:
     organization_id = await _project_scope(project_id, principal, session, "test_point.read")
     items = await TestPointAssetService(session).list_points(organization_id, project_id, batch_id)
-    return {"data": [_point(item) for item in items], "meta": _meta(request)}
+    data = []
+    for item in items:
+        module = await _point_module(session, item)
+        data.append(_point(item, module))
+    return {"data": data, "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/test-points/{test_point_id}")
@@ -323,7 +367,8 @@ async def get_test_point(
     item = await TestPointAssetService(session).get_point(
         organization_id, project_id, test_point_id
     )
-    return {"data": _point(item), "meta": _meta(request)}
+    module = await _point_module(session, item)
+    return {"data": _point(item, module), "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/test-points/{test_point_id}/versions")
@@ -338,7 +383,22 @@ async def list_test_point_versions(
     items = await TestPointAssetService(session).list_versions(
         organization_id, project_id, test_point_id
     )
-    return {"data": [_version(item) for item in items], "meta": _meta(request)}
+    point = await TestPointAssetService(session).get_point(
+        organization_id, project_id, test_point_id
+    )
+    module = await _point_module(session, point)
+    data = [
+        {
+            **_version(item),
+            "analysis_id": point.analysis_id,
+            "module_id": point.module_id,
+            "module_key": module.module_key,
+            "module_name": module.module_name,
+            "is_other": module.is_other,
+        }
+        for item in items
+    ]
+    return {"data": data, "meta": _meta(request)}
 
 
 @router.patch("/projects/{project_id}/test-points/{test_point_id}")
