@@ -62,6 +62,11 @@ const content = {
 
 const testCase = {
   id: "case-1",
+  analysis_id: "analysis-1",
+  module_id: "module-1",
+  module_key: "M-001",
+  module_name: "账号登录模块",
+  is_other: false,
   project_id: "project-1",
   test_case_generation_batch_id: "tc-batch-1",
   generation_item_id: "item-1",
@@ -81,6 +86,11 @@ const item = {
   test_point_snapshot_id: "snapshot-1",
   source_snapshot: {
     id: "snapshot-1",
+    analysis_id: "analysis-1",
+    module_id: "module-1",
+    module_key: "M-001",
+    module_name: "账号登录模块",
+    is_other: false,
     source_test_point_batch_id: "tp-batch-1",
     source_test_point_id: "point-1",
     source_test_point_version_id: "point-version-2",
@@ -101,6 +111,11 @@ const item = {
 
 const version = {
   id: "case-version-1",
+  analysis_id: "analysis-1",
+  module_id: "module-1",
+  module_key: "M-001",
+  module_name: "账号登录模块",
+  is_other: false,
   test_case_id: "case-1",
   version_no: 1,
   content,
@@ -215,6 +230,8 @@ describe("TestCaseCenterPage", () => {
     expect(screen.getByText("点击确认支付")).toBeInTheDocument();
     expect(screen.getByText("显示支付成功")).toBeInTheDocument();
     expect(screen.getAllByText(/TC-0001/).length).toBeGreaterThan(0);
+    expect(screen.getByText("所属模块：账号登录模块（M-001）")).toBeInTheDocument();
+    expect(screen.getByText("版本归属模块：账号登录模块（M-001）")).toBeInTheDocument();
   });
 
   it("shows the batch item and its immutable source snapshot trace", async () => {
@@ -222,6 +239,7 @@ describe("TestCaseCenterPage", () => {
 
     expect((await screen.findAllByText(/TP-0001/)).length).toBeGreaterThan(1);
     expect(await screen.findByText(/生成 1 条/)).toBeInTheDocument();
+    expect(screen.getByText(/TP-0001 · 账号登录模块/)).toBeInTheDocument();
   });
 
   it("opens a test-case generation batch from the task-center deep link", async () => {

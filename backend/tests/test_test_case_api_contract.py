@@ -242,3 +242,132 @@ def test_g7_pagination_defaults_match_adr021() -> None:
     )
     for method in service_list_methods:
         assert inspect.signature(method).parameters["page_size"].default == 20
+
+
+
+class _SequenceSession:
+    def __init__(self, rows: list[object | None]) -> None:
+        self.rows = list(rows)
+
+    async def scalar(self, _statement: object) -> object | None:
+        return self.rows.pop(0)
+
+
+@pytest.mark.asyncio
+async def test_test_case_response_reads_module_metadata_from_scoped_database_rows() -> None:
+    from app.api.test_cases import _test_case as serialize_test_case
+
+    analysis_id, module_id = uuid4(), uuid4()
+    organization_id, project_id, batch_id = uuid4(), uuid4(), uuid4()
+    snapshot = SimpleNamespace(
+        id=uuid4(),
+        test_case_generation_batch_id=batch_id,
+        organization_id=organization_id,
+        project_id=project_id,
+        analysis_id=analysis_id,
+        module_id=module_id,
+    )
+    module = SimpleNamespace(
+        module_key="M-001", module_name="账号登录模块", is_other=False
+    )
+    case = SimpleNamespace(
+        id=uuid4(),
+        organization_id=organization_id,
+        project_id=project_id,
+        test_case_generation_batch_id=batch_id,
+        generation_item_id=uuid4(),
+        test_point_snapshot_id=snapshot.id,
+        case_key="TC-0001",
+        current_version_id=uuid4(),
+        current_version_no=1,
+        current_content={"title": "登录"},
+        status="active",
+        created_at=None,
+        updated_at=None,
+        deleted_at=None,
+    )
+
+    payload = await serialize_test_case(case, _SequenceSession([snapshot, module]))  # type: ignore[arg-type]
+
+    assert payload["analysis_id"] == analysis_id
+    assert payload["module_id"] == module_id
+    assert payload["module_key"] == "M-001"
+    assert payload["module_name"] == "账号登录模块"
+    assert payload["is_other"] is False
+    assert "module" not in payload["current_content"]
+
+
+@pytest.mark.asyncio
+async def test_test_case_response_fails_closed_when_module_row_is_missing() -> None:
+    from app.api.test_cases import _test_case as serialize_test_case
+
+    organization_id, project_id, batch_id = uuid4(), uuid4(), uuid4()
+    snapshot = SimpleNamespace(
+        id=uuid4(),
+        test_case_generation_batch_id=batch_id,
+        organization_id=organization_id,
+        project_id=project_id,
+        analysis_id=uuid4(),
+        module_id=uuid4(),
+    )
+    case = SimpleNamespace(
+        id=uuid4(),
+        organization_id=organization_id,
+        project_id=project_id,
+        test_case_generation_batch_id=batch_id,
+        test_point_snapshot_id=snapshot.id,
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await serialize_test_case(case, _SequenceSession([snapshot, None]))  # type: ignore[arg-type]
+
+    assert error.value.status_code == 409
+    assert error.value.detail["code"] == "TEST_CASE_MODULE_METADATA_UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_generation_item_source_snapshot_includes_authoritative_module_metadata() -> None:
+    from app.api.test_cases import _generation_item as serialize_item
+
+    organization_id, project_id, batch_id = uuid4(), uuid4(), uuid4()
+    snapshot = SimpleNamespace(
+        id=uuid4(),
+        test_case_generation_batch_id=batch_id,
+        organization_id=organization_id,
+        project_id=project_id,
+        analysis_id=uuid4(),
+        module_id=uuid4(),
+        source_test_point_batch_id=uuid4(),
+        source_test_point_id=uuid4(),
+        source_test_point_version_id=uuid4(),
+        point_key="TP-0001",
+        content_snapshot={"title": "登录"},
+        content_sha256="a" * 64,
+        created_at=None,
+    )
+    module = SimpleNamespace(
+        module_key="M-001", module_name="账号登录模块", is_other=False
+    )
+    item = SimpleNamespace(
+        id=uuid4(),
+        organization_id=organization_id,
+        project_id=project_id,
+        test_case_generation_batch_id=batch_id,
+        test_point_snapshot_id=snapshot.id,
+        status="succeeded",
+        generated_count=1,
+        validation_summary={},
+        error_code=None,
+        error_message=None,
+        started_at=None,
+        finished_at=None,
+        created_at=None,
+        updated_at=None,
+    )
+
+    payload = await serialize_item(item, _SequenceSession([snapshot, module]))  # type: ignore[arg-type]
+
+    assert payload["source_snapshot"]["module_id"] == snapshot.module_id
+    assert payload["source_snapshot"]["module_key"] == "M-001"
+    assert payload["source_snapshot"]["module_name"] == "账号登录模块"
+    assert payload["source_snapshot"]["is_other"] is False

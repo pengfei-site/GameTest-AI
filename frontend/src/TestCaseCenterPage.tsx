@@ -835,6 +835,7 @@ export function TestCaseCenterPage() {
                                 {item.current_content.priority} · V
                                 {item.current_version_no}
                               </small>
+                              <small>所属模块：{item.module_name}（{item.module_key}）</small>
                             </button>
                           ))}
                         </div>
@@ -861,6 +862,7 @@ export function TestCaseCenterPage() {
                                     {caseDetail.current_version_no} ·{" "}
                                     {caseDetail.current_content.priority}
                                   </p>
+                                  <p>所属模块：{caseDetail.module_name}（{caseDetail.module_key}）</p>
                                 </div>
                                 <button
                                   className="secondary-button"
@@ -941,6 +943,9 @@ export function TestCaseCenterPage() {
                                     来源追溯：
                                     {itemDetail.source_snapshot?.point_key ??
                                       "Snapshot"}
+                                    {itemDetail.source_snapshot
+                                      ? ` · ${itemDetail.source_snapshot.module_name}`
+                                      : ""}
                                   </summary>
                                   <pre>
                                     {jsonText(itemDetail.source_snapshot)}
@@ -1267,7 +1272,7 @@ export function TestCaseCenterPage() {
                             </strong>
                             <small>
                               {version.change_source} ·{" "}
-                              {dateText(version.created_at)}
+                              {dateText(version.created_at)} · {version.module_name}
                             </small>
                           </button>
                         ))}
@@ -1282,6 +1287,7 @@ export function TestCaseCenterPage() {
                             {displayedVersion.content.title} ·{" "}
                             {displayedVersion.content.priority}
                           </p>
+                          <p>版本归属模块：{displayedVersion.module_name}（{displayedVersion.module_key}）</p>
                           <p>
                             {displayedVersion.change_summary ?? "无修改说明"}
                           </p>
