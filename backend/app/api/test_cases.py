@@ -251,7 +251,9 @@ async def _generation_item(
             status_code=409,
             detail={
                 "code": "TEST_CASE_SOURCE_SNAPSHOT_UNAVAILABLE",
-                "message": "The generation Item source Snapshot is unavailable in its project scope",
+                "message": (
+                    "The generation Item source Snapshot is unavailable in its project scope"
+                ),
             },
         )
     module_metadata = await _module_metadata_for_snapshot(session, snapshot)
