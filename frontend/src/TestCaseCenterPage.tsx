@@ -836,7 +836,8 @@ export function TestCaseCenterPage() {
                                 {item.current_version_no}
                               </small>
                               <small>
-                                所属模块：{item.module_name}（{item.module_key}）
+                                所属模块：{item.module_name}（{item.module_key}
+                                ）
                               </small>
                             </button>
                           ))}
@@ -864,7 +865,10 @@ export function TestCaseCenterPage() {
                                     {caseDetail.current_version_no} ·{" "}
                                     {caseDetail.current_content.priority}
                                   </p>
-                                  <p>所属模块：{caseDetail.module_name}（{caseDetail.module_key}）</p>
+                                  <p>
+                                    所属模块：{caseDetail.module_name}（
+                                    {caseDetail.module_key}）
+                                  </p>
                                 </div>
                                 <button
                                   className="secondary-button"

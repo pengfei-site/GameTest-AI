@@ -230,9 +230,9 @@ describe("TestCaseCenterPage", () => {
     expect(screen.getByText("点击确认支付")).toBeInTheDocument();
     expect(screen.getByText("显示支付成功")).toBeInTheDocument();
     expect(screen.getAllByText(/TC-0001/).length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText("所属模块：账号登录模块（M-001）"),
-    ).toHaveLength(2);
+    expect(screen.getAllByText("所属模块：账号登录模块（M-001）")).toHaveLength(
+      2,
+    );
     expect(
       screen.getByText("版本归属模块：账号登录模块（M-001）"),
     ).toBeInTheDocument();
@@ -243,9 +243,7 @@ describe("TestCaseCenterPage", () => {
 
     expect((await screen.findAllByText(/TP-0001/)).length).toBeGreaterThan(1);
     expect(await screen.findByText(/生成 1 条/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/TP-0001 · 账号登录模块/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/TP-0001 · 账号登录模块/)).toBeInTheDocument();
   });
 
   it("opens a test-case generation batch from the task-center deep link", async () => {
