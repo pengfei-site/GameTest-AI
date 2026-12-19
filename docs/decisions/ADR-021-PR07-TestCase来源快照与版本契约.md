@@ -331,4 +331,31 @@ Migration 测试必须从 `0019_test_point_modules` 升级到新 head；覆盖�
 - Case 普通字段编辑、追加 Version、版本历史读取不改变模块。
 - API 与前端只读展示正确；组织 / 项目 / Analysis 作用域隔离保持。
 - 真实 E2E 使用至少三个模块的来源批次完成数据库逐条审计。
-- 本节只冻结 G7-M01 设计，不代表已实施、已迁移或已通过 CI / E2E。G7-M02 起方可进入代码与 Migration 实施。
+- **实施状态（2026-12-19）**：本节 D16～D21 已完成实施与验收，不再是待实施设计。详见下方“G7-M01～M06 实施状态与阶段关闭”记录。
+
+
+## G7-M01～M06 实施状态与阶段关闭（2026-12-19）
+
+本节记录 D16～D21 的实际交付状态。它是实施状态补充，不改变 D01～D21 的契约内容，也不把尚未实施的 P1 / 性能专项误记为完成。
+
+| 阶段 | 实施结果 | 交付 / 验收记录 |
+|---|---|---|
+| G7-M01 | 模块继承契约冻结 | D16～D21；冻结提交 `34db051d9e359e3cb6d94bd96b4dc5766018784c`。 |
+| G7-M02 | ORM、Migration、回填、复合约束与不可变保护 | Migration `0020_test_case_module_inheritance`，down_revision `0019_test_point_modules`；提交 `db1c64ad40cf0e7b3ac69cfa886b67f960c96d96`；Backend CI #50487932707、Role Isolation #50487932741、Staging #50487932738、Shell #50487932695 通过。 |
+| G7-M03 | Source Admission / Snapshot Repository | **实现并入 M02**：从锁定的来源 TestPoint 读取权威 analysis_id/module_id，完成准入校验并写入 Snapshot；不从内容或 AI 输出推断。 |
+| G7-M04 | ResultWriter | **实现并入 M02**：TestCase.module_id 仅从 Snapshot 继承；AI 不可指定模块；数据库 identity 保护模块归属不变。 |
+| G7-M05 | API / 前端只读展示 | PR #18 已合并，merge commit `1a8b9c48be118b061166f9c22d8e4442334ada22`；Backend #50498802902、Frontend #50498802914、OpenAPI #50498802870、Staging #50498802881、Shell #50498802889 均通过；用户本地验收通过。 |
+| G7-M06 | 自动化与真实端到端验收 | PR #19 已合并，merge commit `3fc94fefdb9a13bed4af4a3409eb23e0ce238165`；Backend CI #50500400745 Success（248 passed、3 skipped，含 DB-14、Docker Worker recovery、G7 PostgreSQL / HTTP 集成）；用户确认真实验收通过。 |
+
+### 实施与数据边界
+
+1. Snapshot 的 analysis_id / module_id 来自 G6 TestPoint 数据库权威字段；Case.module_id 来自 Snapshot。模块字段不进入 AI 生成内容、Case current_content 或 TestCaseVersion.content。
+2. M03、M04 是实施阶段拆分，不是独立 PR 的硬性要求；其生产实现已随 M02 提交，不需要重复开发或补造空 PR。
+3. M05 按 D21 提供 Case 列表、详情、PATCH 响应、Version History 和来源 Snapshot 的只读模块元数据；没有模块编辑控件或模块管理页。
+4. M06 自动化覆盖混合模块批次继承、AI 伪造模块字段拒绝、Case 追加版本后模块不变，以及 PostgreSQL / HTTP API 一致性。
+5. 真实验收批次：G7 Batch `b750cdcc-25be-4376-9bea-f1cb59f424b7`，来源 G6 Batch `f76a87cb-1eab-4f45-8672-2c2691e75cb1`；17 Snapshot、21 Case，17 Item 全部 succeeded；Snapshot 分布 M-001=7、M-002=6、M-003=4，Case 分布 M-001=7、M-002=9、M-003=5；逐条模块继承审计通过。
+6. PR #18、PR #19 均已合并至 `refactor/v2.0.0-architecture`。PR #19 merge commit / 当前主线 HEAD 为 `3fc94fefdb9a13bed4af4a3409eb23e0ce238165`。
+
+### 阶段关闭结论
+
+G7-M01～M06 全部完成，PR-07 / G7 本轮模块归属继承扩展正式收尾。TestCaseValidationRun / ValidationRun API 仍为 P1 planned；PERF-01～10 仍是功能冻结后的独立专项 Gate，不属于本轮关闭范围。
