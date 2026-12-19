@@ -1,7 +1,7 @@
 # PR-08 Slice 08 / G8-08-B 组织级首页建设记录
 
 - 仓库：`pengfei-site/GameTest-AI`；分支：`refactor/v2.0.0-architecture`
-- 状态：**B-00 已关闭；B-01 子步骤验收通过；B-02 代码已提交、等待本地 / CI 验证；B-03～B-05 未完成，G8-08-B 阶段仍进行中**
+- 状态：**B-00 已关闭；B-01 子步骤验收通过；B-02 代码已提交、Frontend CI / Staging Compose 通过，等待用户本地门禁与浏览器验收；B-03～B-05 未完成，G8-08-B 阶段仍进行中**
 - 设计契约：[G8-08-A](PR-08-Slice-08-G8-08-A-工作台基础设计与数据契约.md)
 - 实施计划：[G8-08-B](PR-08-Slice-08-G8-08-B-组织级首页实施计划.md)
 - 上位规范：[V2.0 总计划](../V2.0%20实际建设总计划与交付管理规范.md)
@@ -35,7 +35,7 @@
 |---|---|---|
 | B-00 | 开工基线和组织切换影响面复核 | 已完成并关闭（本地快进同步及 clean 状态已核验） |
 | B-01 | 首页项目列表读取 | 实现已提交；本地自动化与质量门禁通过；真实浏览器验收通过 |
-| B-02 | 项目入口和快捷导航 | 已提交实现：项目卡片链接 `/projects/:projectId`，新增五个业务中心快捷入口及测试；用户本地 / CI / 浏览器验收待执行 |
+| B-02 | 项目入口和快捷导航 | 已提交实现；Frontend CI #50519088989、Staging Compose #50519089005 通过；用户本地门禁与真实浏览器验收待完成 |
 | B-03 | 组织切换缓存 / 页面状态隔离 | 未开始；项目详情页尚未校验返回项目的 organization_id 与当前组织一致，其他业务页状态隔离仍待系统验收 |
 | B-04 | 响应式和主题 | 未完成；尚无完整 320 / 768 / 1280 / 1440px 与浅 / 深色逐项验收记录 |
 | B-05 | 自动化、CI、文档和交接 | 部分完成；B-01 自动化 / CI / 文档证据已记录，整个 B 阶段门禁、浏览器复验和交接未完成 |
@@ -235,5 +235,8 @@ npm.cmd run build
 - 实现提交：`16cd4c700cb730e79f63cd6bd41681b1d9e0dab2`（`feat(g8): add organization home navigation`）。
 - 后续格式化提交：`9e066aff2ba1d3f28a86cb9c8644c8ed85c343d9`（`style: format frontend sources`），仅调整 `App.test.tsx` 格式。
 - 本次未在用户 Windows 本机执行 npm 门禁，不能将测试标记为本地通过。
-- 截至本记录生成时，尚未取得该提交对应的 GitHub workflow run 结果；CI 状态待核实。
+- Frontend CI [#50519088989](https://github.com/pengfei-site/GameTest-AI/actions/runs/50519088989) Success：Dependency audit、ESLint、TypeScript、Vitest、Format、Build、Development server smoke、Chromium 安装和 Real Chromium authentication lifecycle smoke 全部通过。
+- Staging Compose Validation [#50519089005](https://github.com/pengfei-site/GameTest-AI/actions/runs/50519089005) Success：Compose / Caddy 配置、容器镜像构建、临时 PostgreSQL roles / migrations / ACL、备份恢复及 Web 容器 smoke 全部通过。
+- Shell Script Line Endings [#50519251426](https://github.com/pengfei-site/GameTest-AI/actions/runs/50519251426) Success，覆盖文档同步提交 `188ff52ff04fc31e0b58d806169f81bcd3835a5c`。
+- CI 覆盖提交 `16cd4c700cb730e79f63cd6bd41681b1d9e0dab2`；不等同于用户本机质量门禁或真实浏览器验收。
 - 用户需同步提交后执行本地 format / lint / typecheck / test / build，并在浏览器核验项目卡片和五个快捷入口。B-02 在本地 / CI / 浏览器门禁完成前不关闭。
