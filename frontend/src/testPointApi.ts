@@ -34,6 +34,11 @@ export type TestPointContent = {
 
 export type TestPoint = {
   id: string;
+  analysis_id: string;
+  module_id: string;
+  module_key: string;
+  module_name: string;
+  is_other: boolean;
   generation_batch_id: string;
   point_key: string;
   current_version_no: number;
@@ -46,6 +51,11 @@ export type TestPoint = {
 export type TestPointVersion = {
   id: string;
   test_point_id: string;
+  analysis_id: string;
+  module_id: string;
+  module_key: string;
+  module_name: string;
+  is_other: boolean;
   version_no: number;
   content: TestPointContent;
   content_sha256: string;
@@ -64,8 +74,17 @@ export type TestPointSourceContext = {
   context_schema_version: string;
   context_sha256: string;
   document_version_sha256: string | null;
+  modules: Array<{
+    module_id: string;
+    module_key: string;
+    module_name: string;
+    is_other: boolean;
+  }>;
   business_rules: Array<{
     rule_id: string;
+    module_id?: string;
+    module_key?: string;
+    module_name?: string;
     rule_text: string;
     status?: string;
   }>;
