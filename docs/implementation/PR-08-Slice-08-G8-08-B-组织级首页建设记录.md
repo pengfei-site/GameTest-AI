@@ -150,3 +150,27 @@ App 测试中的 AuthBootstrap 会在挂载时调用 `listMyOrganizations()`，�
 - 403 状态断言等待时间调整为 3000ms，以覆盖现有 Query retry 周期；不修改生产 QueryClient 策略、不放宽业务断言。
 - 本地 Prettier 可能已改动工作区文件，更新前先检查 `git status` / `git diff`，不得直接覆盖本地改动。
 - B-01 仍未通过；不得进入 B-02。未修改后端 / DB / Migration / Prompt / Provider，未制造 AI 任务或调用 AI Provider。
+
+## 14. GitHub Frontend CI #785 失败分析与修正（2026-12-20）
+
+针对提交 `b25c490bad74f42bacef6ca560c502ff6a0c22ee` 的 GitHub Actions run [50517053825](https://github.com/pengfei-site/GameTest-AI/actions/runs/50517053825)：
+
+| CI 步骤 | 结果 |
+|---|---|
+| Dependency audit | 通过 |
+| ESLint | 通过 |
+| TypeScript typecheck | 通过 |
+| Vitest | 通过 |
+| Prettier | 通过 |
+| Vite build | 通过 |
+| Development server smoke | 通过 |
+| Real Chromium authentication lifecycle smoke | **失败** |
+
+失败位置：`frontend/scripts/auth-session-browser-smoke.mjs:548`，等待 `/让测试工作更清晰/` 标题 30 秒超时；同一旧标题在 reload 后的断言也存在。该脚本创建的认证会话已成功 mock `/api/v1/me` 与 `/api/v1/me/organizations`，组织名为 `Browser Org`。但 G8-08-B 已将根路径 `/` 从旧登录营销页改为受认证保护的组织级首页，`Home` 标题实际为当前组织名 `Browser Org`。因此是浏览器 smoke 脚本仍使用旧页面契约，不是 CI 中单元测试、类型检查或构建失败。
+
+### 修正
+
+- 将初次登录恢复与页面 reload 后的两个旧标题断言，更新为精确等待 `Browser Org` 首页标题。
+- 保留 `browser@example.com` 可见性、refresh cookie 交换计数、401 后 refresh/retry、退出登录和后续需求确认工作区的既有验证，不降低认证生命周期覆盖范围。
+- 本次仅修改浏览器验收脚本和建设记录 / 实施计划 / 总计划；不改生产代码，不触发 AI Provider，不创建 AI 任务。
+- 修正提交后的 Frontend CI 必须重新通过，且用户本地 B-01 门禁及浏览器验收仍需完成，B-01 才能关闭；不进入 B-02。
