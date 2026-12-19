@@ -2929,6 +2929,20 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert source_context.status_code == 200
                 assert source_context.json()["data"]["context_sha256"] == source_context_sha256
                 assert source_context.json()["data"]["business_rules"][0]["rule_id"] == "REQ-001"
+                assert source_context.json()["data"]["modules"] == [
+                    {
+                        "module_id": str(analysis_module_id),
+                        "module_key": "REFUND",
+                        "module_name": "Refund",
+                        "is_other": False,
+                    },
+                    {
+                        "module_id": str(other_module_id),
+                        "module_key": "OTHER",
+                        "module_name": "其他模块",
+                        "is_other": True,
+                    },
+                ]
 
                 points = await client.get(
                     f"/api/v1/projects/{project_id}/test-point-generation-batches/{batch_id}/test-points",
@@ -2936,17 +2950,27 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 assert points.status_code == 200
                 assert points.json()["data"][0]["id"] == str(point_id)
+                assert points.json()["data"][0]["analysis_id"] == str(analysis_id)
+                assert points.json()["data"][0]["module_id"] == str(analysis_module_id)
+                assert points.json()["data"][0]["module_key"] == "REFUND"
+                assert points.json()["data"][0]["module_name"] == "Refund"
+                assert points.json()["data"][0]["is_other"] is False
                 point_detail = await client.get(
                     f"/api/v1/projects/{project_id}/test-points/{point_id}", headers=headers
                 )
                 assert point_detail.status_code == 200
                 assert point_detail.json()["data"]["current_version_no"] == 1
+                assert point_detail.json()["data"]["module_id"] == str(analysis_module_id)
+                assert point_detail.json()["data"]["module_name"] == "Refund"
                 versions = await client.get(
                     f"/api/v1/projects/{project_id}/test-points/{point_id}/versions",
                     headers=headers,
                 )
                 assert versions.status_code == 200
                 assert [row["version_no"] for row in versions.json()["data"]] == [1]
+                assert versions.json()["data"][0]["module_id"] == str(analysis_module_id)
+                assert versions.json()["data"][0]["module_name"] == "Refund"
+                assert versions.json()["data"][0]["is_other"] is False
 
                 rejected_edit = await client.patch(
                     f"/api/v1/projects/{project_id}/test-points/{point_id}",
