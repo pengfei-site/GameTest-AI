@@ -1,8 +1,8 @@
 # PR-08 Slice 08 / G8-08-B 组织级首页实施计划
 
-- 状态：**只读实施准备完成；编码未开始**；版本 V1.0；日期 2026-12-19
+- 状态：**B-00 远端基线复核完成；本地工作区状态待用户核验；编码未开始**；版本 V1.1；日期 2026-12-20
 - 仓库 `pengfei-site/GameTest-AI`；分支 `refactor/v2.0.0-architecture`
-- 审查基线 HEAD `41093d6816efb63233adbc1d005c4041b4ce7078`（开工须重新核对）
+- B-00 远端基线 HEAD `1553cd8d8298720fd5c749da81985ca8044787ed`（2026-12-20）；核心前端代码文件与 `41093d6816efb63233adbc1d005c4041b4ce7078` 基线逐文件 blob SHA 一致；本地工作区尚未核验
 - 上位规范：[V2.0 总计划](../V2.0%20实际建设总计划与交付管理规范.md)
 - 设计契约：[G8-08-A](PR-08-Slice-08-G8-08-A-工作台基础设计与数据契约.md)
 - 建设记录：[G8-08-B](PR-08-Slice-08-G8-08-B-组织级首页建设记录.md)
@@ -37,6 +37,41 @@
 
 QueryClient 是应用级单例，默认 staleTime 30 秒。项目列表 key 含组织 ID，但 Shell 无统一缓存切换策略；其他业务页还有本地项目选择状态。B-00 必须盘点所有业务页 Query keys 和本地项目选择；B-03 覆盖全应用受影响页面。不得只清 Home 缓存，也不得未经验证直接全局 `queryClient.clear()`。快速切换时旧请求不得覆盖当前组织。
 
+### B-00 远端基线复核结果（2026-12-20）
+
+**Git / 版本基线**
+- 已核验远端分支 `refactor/v2.0.0-architecture` 的 HEAD 为 `1553cd8d8298720fd5c749da81985ca8044787ed`。
+- B-00 审查涉及的核心前端代码文件（App、Auth Store、Project API、项目 / 需求 / 测试点 / 测试用例 / AI 任务页面、CSS 和主要页面测试）与最初只读审查基线 `41093d6816efb63233adbc1d005c4041b4ce7078` 的 blob SHA 全部一致；其间远端变化是文档同步提交，不存在未审查的前端代码变更。
+- 当前 HEAD 的 push workflow 查询到 Shell Script Line Endings Success；这是文档提交触发的 Shell 检查，不是前端 CI，也不证明 B 功能通过。
+- GitHub 远端不能反映用户 Windows 本地未提交改动 / 未推送提交；本地 `git status` 与本地 HEAD 仍待用户核验。
+
+**组织上下文与页面状态盘点**
+| 页面 / 模块 | Query key 与当前组织行为 | B-03 风险 / 要求 |
+|---|---|---|
+| Shell / Auth Store | 组织切换只调用 `selectOrganization` 更新 Zustand；全局 QueryClient 不清缓存 | 需统一处理切换时的旧上下文呈现，不得直接全局 clear |
+| 项目中心 | 列表 key 含 organizationId；组织变化重置页码、创建表单和删除视图 | 保留现有行为并回归 |
+| 项目详情 | key 含 activeOrganizationId / projectId，但 `getProject(projectId)` 由后端按项目自身组织授权；切换组织后仍可能显示用户在旧组织有权访问的项目 | 新增明确的 active organization 与 project.organization_id 一致性保护；不一致时返回项目列表 / 清空详情上下文 |
+| 需求中心 | 组织变化重置项目、文档、版本、分析选择和创建表单；项目选择器 key 含组织 ID | 保留重置与深链行为；验证迟到请求不显示旧数据 |
+| 测试点中心 | 项目选择器 key 含组织 ID；项目 ID 从当前组织项目集合派生；批次 / 点查询按 projectId 分区；无统一 org-change reset | 显式清理旧批次 / 点 / 编辑草稿和筛选状态；验证组织切换竞态 |
+| 测试用例中心 | 组织变化重置项目、批次、Case、分页和编辑草稿；项目选择器 key 含组织 ID | 验证深链参数在切换组织时不会重新带入不属于新组织的项目 |
+| AI 任务中心 | 组织变化重置项目、状态筛选、页码和任务选择；任务列表 key 含 organizationId / projectId | 保留并验证 |
+| Clarification 子工作区 | 问题 / 事件 / readiness key 使用 projectId / analysisId | 确保父页面切换时旧子工作区卸载或禁用，不能保留旧分析上下文 |
+
+- QueryClient 是应用级单例，默认 retry=1、refetchOnWindowFocus=false、staleTime=30000。
+- 多数业务资源 query key 以全局唯一 projectId / resourceId 分区；这能避免把不同项目的数据命中到同一个 key，但不自动解决页面本地选择、旧路由和旧请求竞态。
+- 不采用未经验证的 `queryClient.clear()`。优先通过切换时状态重置、组织 / 项目作用域 query key、enabled 条件和响应归属校验，阻止旧上下文渲染；缓存清理范围须有测试证明后再定。
+- 项目列表 API 需要 `project.read`，返回 `meta.page/page_size/total`；当前后端 Service 全量 SELECT 后由 API Python 切片。B 只复用 API，不在本阶段改 SQL 分页（A 契约将其列入 G8-08-D）。
+- 项目详情 API 按项目记录所属组织检查 `project.read`，并不接收当前前端 activeOrganizationId；前端必须避免组织选择器切换后继续把旧组织项目作为当前组织详情展示。
+
+**前端工程 / 设计规范**
+- `frontend/package.json` 要求 Node `>=26 <27`、npm `>=10`；`frontend/README.md` 当前 CI 基线说明 Node 26 LTS / npm 11。
+- 前端规范文件为 `docs/frontend/PR-08-前端设计系统与交互规范.md`：要求浅 / 深色主题、加载 / 空 / 错 / 无权限状态、320 / 768 / 1280 / 1440px 无整体横向溢出、键盘可访问、focus-visible、WCAG 2.1 AA 对比度。
+- 工程脚本包含 lint、typecheck、test、format、build。原计划命令清单遗漏 `npm run format`，V1.1 已补齐。
+- 现有 Shell 侧栏宽度为 248px；全局 CSS 已有 760px / 640px 等断点，B 需检查首页自身布局在 320px 下不引发整体横向溢出。
+
+**B-00 尚未闭合的本地门槛**
+- 需要用户在 Windows PowerShell 仓库目录执行 `git status --short --branch` 与 `git rev-parse HEAD`，确认本地分支、HEAD 和工作区状态；远端只读审查无法替代此证据。
+- 本地状态确认与远端基线一致且无未处理改动后，B-00 才完全关闭并进入 B-01。
 ## 4. 文件级改造
 
 | 文件 | 计划动作 |
@@ -84,6 +119,8 @@ QueryClient 是应用级单例，默认 staleTime 30 秒。项目列表 key 含�
 | B-AUTO-14 | archived | 显示归档状态，不提供写入口 |
 | B-AUTO-15 | 主题 | 浅 / 深色均可读 |
 | B-AUTO-16 | 回归 | 登录、主题、导航和业务中心路由不回归 |
+| B-AUTO-17 | 项目详情组织一致性 | 切换到其他组织后，旧组织项目详情不得继续作为当前组织工作区展示 |
+| B-AUTO-18 | 组织切换旧请求竞态 | 旧组织的迟到响应不能覆盖或重新呈现在当前组织页面 |
 
 新增 / 修改测试函数必须提供准确中文 docstring，描述真实断言。后端 pytest 逐用例输出规则不得误称为 Vitest 已支持能力。
 
@@ -95,6 +132,7 @@ Windows PowerShell 5.1，从仓库根目录：
 - `npm run lint`
 - `npm run typecheck`
 - `npm run test`
+- `npm run format`
 - `npm run build`
 记录 Node / npm 版本、分支 / HEAD、命令、退出码、测试数及通过 / 失败 / 跳过。未运行不得写通过。
 
@@ -122,4 +160,5 @@ C 开始前重核 HEAD，读取本计划、B 建设记录、A 契约和 `Project
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
-| V1.0 | 2026-12-19 | 基于主线源码完成 B 只读实施准备；未改生产代码，未执行测试 / 浏览器验收。 |
+| V1.0 | 2026-12-19 | 基于主线源码完成 B 只读实施准备。 |
+| V1.1 | 2026-12-20 | 完成 B-00 远端基线与页面上下文盘点；补充项目详情组织一致性风险、前端规范与 format 门禁；本地 Git 状态待用户核验。 |
