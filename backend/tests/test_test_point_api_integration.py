@@ -4293,6 +4293,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
             edited_case = await session.get(_TestCase, g7_case.id)
             assert edited_case is not None
             assert edited_case.current_version_no == 2
+            assert edited_case.module_id == analysis_module_id
             assert edited_case.current_version_id != g7_version.id
             assert edited_case.current_content == provider_case_output["candidates"][0]
             history = list(
@@ -4355,13 +4356,22 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 item_response = await g7_client.get(g7_item_detail_url, headers=headers)
                 assert item_response.status_code == 200
                 assert item_response.json()["data"]["source_snapshot"]["id"] == str(g7_snapshot_id)
+                assert item_response.json()["data"]["source_snapshot"]["module_id"] == str(
+                    analysis_module_id
+                )
                 assert (await g7_client.get(g7_cases_url, headers=headers)).status_code == 200
                 case_response = await g7_client.get(g7_case_url, headers=headers)
                 assert case_response.status_code == 200
                 assert case_response.json()["data"]["current_version_no"] == 2
+                assert case_response.json()["data"]["module_id"] == str(analysis_module_id)
+                assert case_response.json()["data"]["module_key"] == "REFUND"
                 version_response = await g7_client.get(g7_versions_url, headers=headers)
                 assert version_response.status_code == 200
                 assert [row["version_no"] for row in version_response.json()["data"]] == [2, 1]
+                assert all(
+                    row["module_id"] == str(analysis_module_id)
+                    for row in version_response.json()["data"]
+                )
 
                 # HTTP pagination is bounded and stable; page two returns the older V1.
                 page_one = await g7_client.get(
@@ -4420,6 +4430,18 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 )
                 assert allowed_patch.status_code == 200
                 assert allowed_patch.json()["data"]["current_version_no"] == 3
+                assert allowed_patch.json()["data"]["module_id"] == str(analysis_module_id)
+
+                forged_module_patch = await g7_client.patch(
+                    g7_case_url,
+                    headers=update_only_headers,
+                    json={
+                        "expected_version_no": 3,
+                        "content": provider_case_output["candidates"][0],
+                        "module_id": str(other_module_id),
+                    },
+                )
+                assert forged_module_patch.status_code == 422
 
                 # Tenant and same-tenant cross-project IDs are deliberately indistinguishable.
                 other_tenant_headers = await login_headers(f"g6-s7-4-other-{suffix}@example.com")
@@ -4469,6 +4491,12 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                             select(_TestCase.current_version_no).where(_TestCase.id == g7_case.id)
                         )
                         == 3
+                    )
+                    assert (
+                        await http_verify_session.scalar(
+                            select(_TestCase.module_id).where(_TestCase.id == g7_case.id)
+                        )
+                        == analysis_module_id
                     )
 
         replay_result = {
