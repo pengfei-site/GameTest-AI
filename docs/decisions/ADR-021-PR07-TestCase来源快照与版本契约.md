@@ -263,8 +263,8 @@ G7 Create Service 必须从锁定的来源 Batch 取得 Model Config ID，自行
 
 数据库约束必须证明以下关系：
 
-1. Snapshot 的 `analysis_id` 与所属 `test_case_generation_batches.analysis_id` 一致，且与该 Batch 声明的来源 G6 Batch 一致。
-2. Snapshot 的 `source_test_point_id`、`source_test_point_batch_id`、`analysis_id`、`module_id`、`organization_id`、`project_id` 组合必须引用同一条 G6 TestPoint。为此在 G7 前向 Migration 中为 `test_points` 增加对应复合候选键。
+1. 为 `test_case_generation_batches` 增加候选键 `(id, source_test_point_batch_id, analysis_id, organization_id, project_id)`；Snapshot 通过相同列顺序的复合 FK 引用该候选键，证明其 `analysis_id` 与 G7 Batch 及该 Batch 声明的来源 G6 Batch 一致。
+2. Snapshot 的 `source_test_point_id`、`source_test_point_batch_id`、`analysis_id`、`module_id`、`organization_id`、`project_id` 组合必须引用同一条 G6 TestPoint。为此在 G7 前向 Migration 中为 `test_points` 增加对应复合候选键 `(id, generation_batch_id, analysis_id, module_id, organization_id, project_id)`。
 3. Snapshot 的 `module_id`、`analysis_id`、`organization_id`、`project_id` 组合必须引用 `requirement_analysis_modules(id, analysis_id, organization_id, project_id)`。
 4. Snapshot 增加候选键 `(id, module_id, organization_id, project_id)`，供 Case 证明模块继承。
 5. 新建 Snapshot 必须显式写入模块字段；复合 FK 是数据库完整性防线，不依赖数据库触发器猜测模块。
