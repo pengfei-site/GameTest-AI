@@ -2929,6 +2929,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 assert source_context.status_code == 200
                 assert source_context.json()["data"]["context_sha256"] == source_context_sha256
                 assert source_context.json()["data"]["business_rules"][0]["rule_id"] == "REQ-001"
+                assert source_context.json()["data"]["business_rules"][0]["module_id"] == str(
+                    analysis_module_id
+                )
                 assert source_context.json()["data"]["modules"] == [
                     {
                         "module_id": str(analysis_module_id),
