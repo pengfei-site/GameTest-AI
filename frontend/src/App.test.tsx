@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { useAuthStore } from "./authStore";
@@ -67,6 +67,29 @@ describe("application shell", () => {
       await screen.findByRole("heading", { name: "尚未选择组织" }),
     ).toBeInTheDocument();
     expect(listProjects).not.toHaveBeenCalled();
+    const shortcuts = screen.getByRole("navigation", {
+      name: "业务中心快捷入口",
+    });
+    expect(within(shortcuts).getByRole("link", { name: /项目中心/ })).toHaveAttribute(
+      "href",
+      "/projects",
+    );
+    expect(within(shortcuts).getByRole("link", { name: /需求中心/ })).toHaveAttribute(
+      "href",
+      "/requirements",
+    );
+    expect(within(shortcuts).getByRole("link", { name: /测试点中心/ })).toHaveAttribute(
+      "href",
+      "/test-points",
+    );
+    expect(within(shortcuts).getByRole("link", { name: /测试用例中心/ })).toHaveAttribute(
+      "href",
+      "/test-cases",
+    );
+    expect(within(shortcuts).getByRole("link", { name: /AI 任务中心/ })).toHaveAttribute(
+      "href",
+      "/tasks",
+    );
   });
 
   it("loads the current organization's projects and uses the server total", async () => {
@@ -124,6 +147,9 @@ describe("application shell", () => {
       await screen.findByRole("heading", { name: "冒险项目" }),
     ).toBeInTheDocument();
     expect(screen.getByText("共 41 个项目 · 第 1 / 3 页")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /冒险项目/ }),
+    ).toHaveAttribute("href", "/projects/project-1");
     expect(listProjects).toHaveBeenCalledWith("org-home-1", 1, 20);
   });
 

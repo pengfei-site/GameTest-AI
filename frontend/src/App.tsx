@@ -323,7 +323,11 @@ function Home() {
           <>
             <div className="organization-project-list">
               {projects.map((project) => (
-                <article className="organization-project-card" key={project.id}>
+                <Link
+                  className="organization-project-card"
+                  to={`/projects/${project.id}`}
+                  key={project.id}
+                >
                   <div className="organization-project-card-top">
                     <span className="project-key">{project.key}</span>
                     <span className={`project-status ${project.status}`}>
@@ -332,7 +336,7 @@ function Home() {
                   </div>
                   <h3>{project.name}</h3>
                   <p>{project.description || "暂无项目描述"}</p>
-                </article>
+                </Link>
               ))}
             </div>
             <div className="pagination" aria-label="组织项目分页">
@@ -364,6 +368,80 @@ function Home() {
             </div>
           </>
         ) : null}
+      </section>
+
+      <section
+        className="dashboard-section"
+        aria-labelledby="organization-shortcuts-title"
+      >
+        <div className="dashboard-section-heading">
+          <div>
+            <h2 id="organization-shortcuts-title">业务中心快捷入口</h2>
+            <p>继续使用现有业务中心处理需求、测试资产和 AI 任务。</p>
+          </div>
+        </div>
+        <nav className="workflow-grid" aria-label="业务中心快捷入口">
+          <Link className="workflow-card" to="/projects">
+            <span className="workflow-card-icon" aria-hidden="true">
+              ▤
+            </span>
+            <span className="workflow-card-copy">
+              <strong>项目中心</strong>
+              <small>创建、管理和归档当前组织的项目。</small>
+            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              →
+            </span>
+          </Link>
+          <Link className="workflow-card" to="/requirements">
+            <span className="workflow-card-icon" aria-hidden="true">
+              ▧
+            </span>
+            <span className="workflow-card-copy">
+              <strong>需求中心</strong>
+              <small>管理需求文档、版本、分析与确认。</small>
+            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              →
+            </span>
+          </Link>
+          <Link className="workflow-card" to="/test-points">
+            <span className="workflow-card-icon" aria-hidden="true">
+              ◎
+            </span>
+            <span className="workflow-card-copy">
+              <strong>测试点中心</strong>
+              <small>查看测试点资产、生成批次和版本。</small>
+            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              →
+            </span>
+          </Link>
+          <Link className="workflow-card" to="/test-cases">
+            <span className="workflow-card-icon" aria-hidden="true">
+              ☷
+            </span>
+            <span className="workflow-card-copy">
+              <strong>测试用例中心</strong>
+              <small>查看测试用例批次、用例和版本。</small>
+            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              →
+            </span>
+          </Link>
+          <Link className="workflow-card" to="/tasks">
+            <span className="workflow-card-icon" aria-hidden="true">
+              ✧
+            </span>
+            <span className="workflow-card-copy">
+              <strong>AI 任务中心</strong>
+              <small>查看任务状态、事件和业务结果入口。</small>
+            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              →
+            </span>
+          </Link>
+        </nav>
       </section>
     </div>
   );
