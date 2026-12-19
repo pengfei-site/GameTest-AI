@@ -11,14 +11,51 @@ beforeEach(() => {
 });
 
 describe("TestPoint API client", () => {
-  it("loads the immutable source context by batch", async () => {
-    mockedApiRequest.mockResolvedValue({ data: {}, meta: {} } as never);
+  it("loads frozen modules and rule ownership from the source context", async () => {
+    const sourceContext = {
+      batch_id: "batch-1",
+      analysis_id: "analysis-1",
+      document_id: "document-1",
+      document_version_id: "version-1",
+      clarification_revision: 2,
+      context_schema_version: "2.0",
+      context_sha256: "a".repeat(64),
+      document_version_sha256: "b".repeat(64),
+      modules: [
+        {
+          module_id: "module-1",
+          module_key: "REFUND",
+          module_name: "订单退款模块",
+          is_other: false,
+        },
+        {
+          module_id: "module-other",
+          module_key: "OTHER",
+          module_name: "其他模块",
+          is_other: true,
+        },
+      ],
+      business_rules: [
+        {
+          rule_id: "R-001",
+          module_id: "module-1",
+          module_key: "REFUND",
+          module_name: "订单退款模块",
+          rule_text: "允许退款",
+          status: "confirmed",
+        },
+      ],
+      resolved_questions: [],
+    };
+    mockedApiRequest.mockResolvedValue({ data: sourceContext, meta: {} } as never);
 
-    await getTestPointSourceContext("project-1", "batch-1");
+    const response = await getTestPointSourceContext("project-1", "batch-1");
 
     expect(mockedApiRequest).toHaveBeenCalledWith(
       "/projects/project-1/test-point-generation-batches/batch-1/source-context",
     );
+    expect(response.data.modules).toHaveLength(2);
+    expect(response.data.business_rules[0].module_id).toBe("module-1");
   });
 
   it("loads TestPoints with server-owned module metadata", async () => {
