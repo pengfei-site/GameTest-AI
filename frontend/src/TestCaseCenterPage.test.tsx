@@ -230,7 +230,7 @@ describe("TestCaseCenterPage", () => {
     expect(screen.getByText("点击确认支付")).toBeInTheDocument();
     expect(screen.getByText("显示支付成功")).toBeInTheDocument();
     expect(screen.getAllByText(/TC-0001/).length).toBeGreaterThan(0);
-    expect(screen.getByText("所属模块：账号登录模块（M-001）")).toBeInTheDocument();
+    expect(screen.getAllByText("所属模块：账号登录模块（M-001）")).toHaveLength(2);
     expect(screen.getByText("版本归属模块：账号登录模块（M-001）")).toBeInTheDocument();
   });
 
