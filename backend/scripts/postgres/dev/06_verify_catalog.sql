@@ -113,7 +113,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Table owner mismatch'; END IF;
 
   SELECT version_num INTO revision FROM public.alembic_version;
-  IF revision IS DISTINCT FROM '0019_test_point_modules' THEN
+  IF revision IS DISTINCT FROM '0020_test_case_module_inheritance' THEN
     RAISE EXCEPTION 'Unexpected Alembic revision: %', revision;
   END IF;
 
@@ -236,7 +236,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'PUBLIC relation ACL remains'; END IF;
 
   IF (SELECT count(*) FROM pg_constraint
-      WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 80
+      WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 84
   THEN RAISE EXCEPTION 'Validated foreign-key inventory differs from reviewed baseline'; END IF;
   IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
       JOIN pg_namespace n ON n.oid=c.relnamespace

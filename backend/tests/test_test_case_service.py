@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -34,6 +34,8 @@ def _source(
     }
     point = SimpleNamespace(
         id=uuid4(),
+        analysis_id=UUID(int=1),
+        module_id=UUID(int=2),
         point_key="TP-0001",
         status=status,
         current_version_id=uuid4(),
@@ -73,6 +75,8 @@ class _Repository:
             SimpleNamespace(
                 source_test_point_id=source.test_point_id,
                 source_test_point_version_id=source.version_id,
+                analysis_id=source.analysis_id,
+                module_id=source.module_id,
                 point_key=source.point_key,
                 content_snapshot=source.content_snapshot,
                 content_sha256=source.content_sha256,
@@ -95,7 +99,7 @@ def _batch(status: str = "succeeded") -> SimpleNamespace:
     }
     return SimpleNamespace(
         id=uuid4(),
-        analysis_id=uuid4(),
+        analysis_id=UUID(int=1),
         document_id=uuid4(),
         document_version_id=uuid4(),
         model_config_id=uuid4(),

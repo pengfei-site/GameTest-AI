@@ -258,6 +258,10 @@ class TestCaseTaskResultWriter:
             validated_cases = report.get("validated_cases")
             case_count = len(validated_cases) if passed and isinstance(validated_cases, list) else 0
             if passed:
+                if snapshot is None:
+                    raise RuntimeError(
+                        "A successful TestCase Item has no immutable source Snapshot"
+                    )
                 if not isinstance(validated_cases, list):
                     raise RuntimeError(
                         "A validated TestCase Item has an invalid normalized case list"
@@ -285,6 +289,7 @@ class TestCaseTaskResultWriter:
                             test_case_generation_batch_id=batch.id,
                             generation_item_id=item.id,
                             test_point_snapshot_id=item.test_point_snapshot_id,
+                            module_id=snapshot.module_id,
                             case_key=case_key,
                             current_version_id=version_id,
                             current_version_no=1,

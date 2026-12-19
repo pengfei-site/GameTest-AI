@@ -151,20 +151,49 @@ class TestCaseGenerationRepository:
         """
         if not eligible_points:
             return []
-        snapshots = [
-            TestPointSnapshot(
-                organization_id=test_case_generation_batch.organization_id,
-                project_id=test_case_generation_batch.project_id,
-                test_case_generation_batch_id=test_case_generation_batch.id,
-                source_test_point_batch_id=test_case_generation_batch.source_test_point_batch_id,
-                source_test_point_id=source.test_point_id,
-                source_test_point_version_id=source.version_id,
-                point_key=source.point_key,
-                content_snapshot=source.content_snapshot,
-                content_sha256=source.content_sha256,
+        source_point_ids = [source.test_point_id for source in eligible_points]
+        result = await self.session.execute(
+            select(TestPoint.id, TestPoint.analysis_id, TestPoint.module_id).where(
+                TestPoint.id.in_(source_point_ids),
+                TestPoint.generation_batch_id
+                == test_case_generation_batch.source_test_point_batch_id,
+                TestPoint.analysis_id == test_case_generation_batch.analysis_id,
+                TestPoint.organization_id == test_case_generation_batch.organization_id,
+                TestPoint.project_id == test_case_generation_batch.project_id,
             )
-            for source in eligible_points
-        ]
+        )
+        authoritative_modules = {row.id: row for row in result.all()}
+        snapshots: list[TestPointSnapshot] = []
+        for source in eligible_points:
+            point = authoritative_modules.get(source.test_point_id)
+            if point is None or point.module_id is None:
+                raise ValueError(
+                    "Eligible source TestPoint has no authoritative module assignment: "
+                    f"{source.test_point_id}"
+                )
+            if hasattr(source, "analysis_id") and source.analysis_id != point.analysis_id:
+                raise ValueError(
+                    f"Eligible source TestPoint analysis changed: {source.test_point_id}"
+                )
+            if hasattr(source, "module_id") and source.module_id != point.module_id:
+                raise ValueError(
+                    f"Eligible source TestPoint module changed: {source.test_point_id}"
+                )
+            snapshots.append(
+                TestPointSnapshot(
+                    organization_id=test_case_generation_batch.organization_id,
+                    project_id=test_case_generation_batch.project_id,
+                    test_case_generation_batch_id=test_case_generation_batch.id,
+                    source_test_point_batch_id=test_case_generation_batch.source_test_point_batch_id,
+                    source_test_point_id=source.test_point_id,
+                    source_test_point_version_id=source.version_id,
+                    analysis_id=point.analysis_id,
+                    module_id=point.module_id,
+                    point_key=source.point_key,
+                    content_snapshot=source.content_snapshot,
+                    content_sha256=source.content_sha256,
+                )
+            )
         self.session.add_all(snapshots)
         await self.session.flush()
         return snapshots

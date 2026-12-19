@@ -38,6 +38,14 @@ class TestCaseGenerationBatch(Base):
             name="uq_test_case_generation_batches_source_scope",
         ),
         UniqueConstraint(
+            "id",
+            "source_test_point_batch_id",
+            "analysis_id",
+            "organization_id",
+            "project_id",
+            name="uq_test_case_generation_batches_module_source_scope",
+        ),
+        UniqueConstraint(
             "source_test_point_batch_id",
             "batch_no",
             name="uq_test_case_generation_batches_source_batch_no",
@@ -152,6 +160,62 @@ class TestPointSnapshot(Base):
             "project_id",
             name="uq_test_point_snapshots_scope",
         ),
+        UniqueConstraint(
+            "id",
+            "module_id",
+            "organization_id",
+            "project_id",
+            name="uq_test_point_snapshots_module_scope",
+        ),
+        ForeignKeyConstraint(
+            [
+                "test_case_generation_batch_id",
+                "source_test_point_batch_id",
+                "analysis_id",
+                "organization_id",
+                "project_id",
+            ],
+            [
+                "test_case_generation_batches.id",
+                "test_case_generation_batches.source_test_point_batch_id",
+                "test_case_generation_batches.analysis_id",
+                "test_case_generation_batches.organization_id",
+                "test_case_generation_batches.project_id",
+            ],
+            name="fk_test_point_snapshots_case_batch_analysis_scope",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            [
+                "source_test_point_id",
+                "source_test_point_batch_id",
+                "analysis_id",
+                "module_id",
+                "organization_id",
+                "project_id",
+            ],
+            [
+                "test_points.id",
+                "test_points.generation_batch_id",
+                "test_points.analysis_id",
+                "test_points.module_id",
+                "test_points.organization_id",
+                "test_points.project_id",
+            ],
+            name="fk_test_point_snapshots_source_point_module_scope",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["module_id", "analysis_id", "organization_id", "project_id"],
+            [
+                "requirement_analysis_modules.id",
+                "requirement_analysis_modules.analysis_id",
+                "requirement_analysis_modules.organization_id",
+                "requirement_analysis_modules.project_id",
+            ],
+            name="fk_test_point_snapshots_module_scope",
+            ondelete="RESTRICT",
+        ),
         ForeignKeyConstraint(
             [
                 "test_case_generation_batch_id",
@@ -216,6 +280,8 @@ class TestPointSnapshot(Base):
     project_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     test_case_generation_batch_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     source_test_point_batch_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    analysis_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    module_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     source_test_point_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     source_test_point_version_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     point_key: Mapped[str] = mapped_column(String(80), nullable=False)
@@ -370,6 +436,17 @@ class TestCase(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
+            ["test_point_snapshot_id", "module_id", "organization_id", "project_id"],
+            [
+                "test_point_snapshots.id",
+                "test_point_snapshots.module_id",
+                "test_point_snapshots.organization_id",
+                "test_point_snapshots.project_id",
+            ],
+            name="fk_test_cases_snapshot_module_scope",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             [
                 "current_version_id",
                 "id",
@@ -397,6 +474,14 @@ class TestCase(Base):
             "created_at",
         ),
         Index("ix_test_cases_generation_item_created", "generation_item_id", "created_at"),
+        Index(
+            "ix_test_cases_module_status_created",
+            "organization_id",
+            "project_id",
+            "module_id",
+            "status",
+            "created_at",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -405,6 +490,7 @@ class TestCase(Base):
     test_case_generation_batch_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     generation_item_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     test_point_snapshot_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    module_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     case_key: Mapped[str] = mapped_column(String(80), nullable=False)
     current_version_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     current_version_no: Mapped[int] = mapped_column(Integer, nullable=False)

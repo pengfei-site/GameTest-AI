@@ -167,7 +167,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'PUBLIC function EXECUTE remains in default privileges'; END IF;
 
   IF (SELECT count(*) FROM pg_constraint
-      WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated)<>80
+      WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated)<>84
   THEN RAISE EXCEPTION 'Validated FK inventory changed'; END IF;
   IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
       JOIN pg_namespace n ON n.oid=c.relnamespace

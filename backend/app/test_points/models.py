@@ -210,6 +210,15 @@ class TestPoint(Base):
             "project_id",
             name="uq_test_points_source_batch_scope",
         ),
+        UniqueConstraint(
+            "id",
+            "generation_batch_id",
+            "analysis_id",
+            "module_id",
+            "organization_id",
+            "project_id",
+            name="uq_test_points_module_source_scope",
+        ),
         UniqueConstraint("generation_batch_id", "point_key", name="uq_test_points_batch_point_key"),
         ForeignKeyConstraint(
             ["generation_batch_id", "organization_id", "project_id"],

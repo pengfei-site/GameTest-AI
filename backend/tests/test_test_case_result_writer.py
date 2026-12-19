@@ -113,6 +113,7 @@ def _source(
         id=item.test_point_snapshot_id,
         source_test_point_id=uuid4(),
         source_test_point_version_id=uuid4(),
+        module_id=uuid4(),
         point_key="TP-0001",
         content_snapshot=content,
         content_sha256=_sha256(content),

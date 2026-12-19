@@ -1,12 +1,12 @@
 """Exercise DB-14 and project-restore upgrades against non-empty PostgreSQL data.
 
 The source database is the fully migrated CI database after the integration
-suite has inserted valid G6 history. Two isolated clones are downgraded only to
-0018, preserving immutable G5 multi-module snapshots and clarification-module
-associations. One clone must upgrade the non-empty G6 history through 0019; the
-other receives a mismatched source chain and must fail the DB-14 preflight
-transactionally. Legacy project-restore behavior is covered separately by
-`test_project_restore.py`. The source database is never changed.
+suite has inserted valid G6 history. The DB-14 clones cover the non-empty G6
+history migration. Separate G7-M02 clones exercise a non-empty Snapshot / Case
+module backfill from 0019 to 0020 and a malformed historical Snapshot that must
+fail closed with transactional rollback. Legacy project-restore behavior is
+covered separately by `test_project_restore.py`. The source database is never
+changed.
 """
 
 from __future__ import annotations
@@ -23,7 +23,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 ADMIN_DSN = "postgresql://gametest:gametest@localhost:5432/postgres"
 SOURCE_DATABASE = os.environ.get("DB14_SOURCE_DATABASE", "gametest_ai")
 REVISION_G6_BASE = "0018_requirement_modules"
-REVISION_HEAD = "0019_test_point_modules"
+REVISION_G7_BASE = "0019_test_point_modules"
+REVISION_HEAD = "0020_test_case_module_inheritance"
 
 
 def _run_alembic(database_name: str, *arguments: str, expect_success: bool = True) -> str:
@@ -221,7 +222,7 @@ async def _verify_database_state(database_name: str, expected_revision: str) -> 
             SELECT to_regclass('public.test_case_generation_batches') IS NOT NULL
             """
         )
-        expected_g7_tables = expected_revision in {REVISION_G6_BASE, REVISION_HEAD}
+        expected_g7_tables = expected_revision in {REVISION_G6_BASE, REVISION_G7_BASE, REVISION_HEAD}
         if has_g7_tables != expected_g7_tables:
             raise AssertionError(
                 f"{database_name}: G7 table presence {has_g7_tables} "
@@ -313,6 +314,36 @@ async def _verify_database_state(database_name: str, expected_revision: str) -> 
                   ) AS invalid_sources
                 """
             )
+            if expected_revision == REVISION_HEAD:
+                unassigned_snapshots = await connection.fetchval(
+                    "SELECT count(*) FROM test_point_snapshots WHERE analysis_id IS NULL OR module_id IS NULL"
+                )
+                unassigned_cases = await connection.fetchval(
+                    "SELECT count(*) FROM test_cases WHERE module_id IS NULL"
+                )
+                invalid_snapshot_modules = await connection.fetchval(
+                    """
+                    SELECT count(*) FROM test_point_snapshots snapshot
+                    JOIN test_points point ON point.id=snapshot.source_test_point_id
+                    JOIN test_case_generation_batches batch ON batch.id=snapshot.test_case_generation_batch_id
+                    WHERE snapshot.analysis_id<>point.analysis_id
+                       OR snapshot.module_id<>point.module_id
+                       OR batch.analysis_id<>snapshot.analysis_id
+                    """
+                )
+                invalid_case_modules = await connection.fetchval(
+                    """
+                    SELECT count(*) FROM test_cases test_case
+                    JOIN test_point_snapshots snapshot ON snapshot.id=test_case.test_point_snapshot_id
+                    WHERE test_case.module_id<>snapshot.module_id
+                    """
+                )
+                if unassigned_snapshots or unassigned_cases or invalid_snapshot_modules or invalid_case_modules:
+                    raise AssertionError(
+                        f"{database_name}: G7 module inheritance integrity failed: "
+                        f"snapshots={unassigned_snapshots}, cases={unassigned_cases}, "
+                        f"snapshot_mismatch={invalid_snapshot_modules}, case_mismatch={invalid_case_modules}"
+                    )
             if (
                 analyses_without_one_other
                 or invalid_question_modules
@@ -389,16 +420,251 @@ async def _verify_test_point_module_assignment_immutable(database_name: str) -> 
         await connection.close()
 
 
+async def _clear_g7_rows_for_disposable_migration_clone(database_name: str) -> None:
+    """Remove only G7 rows in a disposable clone so its data can be seeded at 0019."""
+    connection = await asyncpg.connect(
+        f"postgresql://gametest:gametest@localhost:5432/{database_name}"
+    )
+    try:
+        await connection.execute("SET session_replication_role = replica")
+        await connection.execute("DELETE FROM test_case_versions")
+        await connection.execute("DELETE FROM test_cases")
+        await connection.execute("DELETE FROM test_case_generation_items")
+        await connection.execute("DELETE FROM test_point_snapshots")
+        await connection.execute("SET session_replication_role = origin")
+    finally:
+        await connection.close()
+
+
+async def _seed_valid_g7_module_history(database_name: str) -> tuple[object, object, object]:
+    """Create source-consistent historical Snapshot and Case rows before 0020."""
+    connection = await asyncpg.connect(
+        f"postgresql://gametest:gametest@localhost:5432/{database_name}"
+    )
+    try:
+        source = await connection.fetchrow(
+            """
+            SELECT point.id AS point_id,
+                   point.generation_batch_id AS source_batch_id,
+                   point.analysis_id,
+                   point.module_id,
+                   point.organization_id,
+                   point.project_id,
+                   point.point_key,
+                   point.current_version_id,
+                   version.content_sha256,
+                   version.content AS source_content,
+                   batch.document_id,
+                   batch.document_version_id
+              FROM test_points AS point
+              JOIN test_point_versions AS version
+                ON version.id = point.current_version_id
+               AND version.test_point_id = point.id
+              JOIN test_point_generation_batches AS batch
+                ON batch.id = point.generation_batch_id
+             WHERE point.status = 'active'
+               AND point.module_id IS NOT NULL
+             ORDER BY point.created_at, point.id
+             LIMIT 1
+            """
+        )
+        if source is None:
+            raise AssertionError(
+                f"{database_name}: G7-M02 fixture requires an active modular TestPoint"
+            )
+
+        batch_id, snapshot_id, case_id = uuid4(), uuid4(), uuid4()
+        generation_item_id = uuid4()
+        batch_no = await connection.fetchval(
+            """
+            SELECT COALESCE(MAX(batch_no), 0) + 1
+              FROM test_case_generation_batches
+             WHERE source_test_point_batch_id = $1
+            """,
+            source["source_batch_id"],
+        )
+        await connection.execute("SET session_replication_role = replica")
+        await connection.execute(
+            """
+            INSERT INTO test_case_generation_batches (
+                id, organization_id, project_id, document_id, document_version_id,
+                analysis_id, source_test_point_batch_id, ai_task_id, batch_no,
+                status, prompt_version_id, model_config_id, requested_by
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'queued',$10,$11,$12)
+            """,
+            batch_id,
+            source["organization_id"],
+            source["project_id"],
+            source["document_id"],
+            source["document_version_id"],
+            source["analysis_id"],
+            source["source_batch_id"],
+            uuid4(),
+            batch_no,
+            uuid4(),
+            uuid4(),
+            uuid4(),
+        )
+        await connection.execute(
+            """
+            INSERT INTO test_point_snapshots (
+                id, organization_id, project_id, test_case_generation_batch_id,
+                source_test_point_batch_id, source_test_point_id,
+                source_test_point_version_id, point_key, content_snapshot, content_sha256
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)
+            """,
+            snapshot_id,
+            source["organization_id"],
+            source["project_id"],
+            batch_id,
+            source["source_batch_id"],
+            source["point_id"],
+            source["current_version_id"],
+            source["point_key"],
+            source["source_content"],
+            source["content_sha256"],
+        )
+        await connection.execute(
+            """
+            INSERT INTO test_cases (
+                id, organization_id, project_id, test_case_generation_batch_id,
+                generation_item_id, test_point_snapshot_id, case_key,
+                current_version_id, current_version_no, current_content
+            ) VALUES ($1,$2,$3,$4,$5,$6,'TC-DB14-M02',$7,1,'{}'::jsonb)
+            """,
+            case_id,
+            source["organization_id"],
+            source["project_id"],
+            batch_id,
+            generation_item_id,
+            snapshot_id,
+            uuid4(),
+        )
+        await connection.execute("SET session_replication_role = origin")
+        return snapshot_id, case_id, source["point_id"]
+    finally:
+        await connection.close()
+
+
+async def _verify_valid_g7_module_backfill(
+    database_name: str,
+    snapshot_id: object,
+    case_id: object,
+    point_id: object,
+) -> None:
+    connection = await asyncpg.connect(
+        f"postgresql://gametest:gametest@localhost:5432/{database_name}"
+    )
+    try:
+        row = await connection.fetchrow(
+            """
+            SELECT snapshot.analysis_id,
+                   snapshot.module_id,
+                   point.analysis_id AS source_analysis_id,
+                   point.module_id AS source_module_id,
+                   test_case.module_id AS case_module_id
+              FROM test_point_snapshots AS snapshot
+              JOIN test_points AS point ON point.id = snapshot.source_test_point_id
+              JOIN test_cases AS test_case
+                ON test_case.test_point_snapshot_id = snapshot.id
+             WHERE snapshot.id = $1
+               AND test_case.id = $2
+               AND point.id = $3
+            """,
+            snapshot_id,
+            case_id,
+            point_id,
+        )
+        if row is None or (
+            row["analysis_id"] != row["source_analysis_id"]
+            or row["module_id"] != row["source_module_id"]
+            or row["case_module_id"] != row["module_id"]
+        ):
+            raise AssertionError(
+                f"{database_name}: G7-M02 historical Snapshot/Case backfill mismatch"
+            )
+
+        try:
+            async with connection.transaction():
+                item_id = uuid4()
+                await connection.execute(
+                    """
+                    INSERT INTO test_case_generation_items (
+                        id, organization_id, project_id, test_case_generation_batch_id,
+                        test_point_snapshot_id, status, generated_count
+                    )
+                    SELECT $1, organization_id, project_id, test_case_generation_batch_id,
+                           test_point_snapshot_id, 'queued', 0
+                      FROM test_cases WHERE id=$2
+                    """,
+                    item_id,
+                    case_id,
+                )
+                await connection.execute(
+                    """
+                    INSERT INTO test_cases (
+                        id, organization_id, project_id, test_case_generation_batch_id,
+                        generation_item_id, test_point_snapshot_id, module_id, case_key,
+                        current_version_id, current_version_no, current_content
+                    )
+                    SELECT $1, organization_id, project_id, test_case_generation_batch_id,
+                           $2, test_point_snapshot_id, $3, 'TC-DB14-MODULE-MISMATCH',
+                           $4, 1, '{}'::jsonb
+                      FROM test_cases WHERE id=$5
+                    """,
+                    uuid4(),
+                    item_id,
+                    uuid4(),
+                    uuid4(),
+                    case_id,
+                )
+        except asyncpg.ForeignKeyViolationError as error:
+            if "fk_test_cases_snapshot_module_scope" not in str(error):
+                raise
+        else:
+            raise AssertionError(
+                f"{database_name}: PostgreSQL accepted a Case with a mismatched Snapshot module"
+            )
+
+        try:
+            await connection.execute(
+                "UPDATE test_cases SET module_id=$1 WHERE id=$2", uuid4(), case_id
+            )
+        except asyncpg.PostgresError as error:
+            if "test case source identity is immutable" not in str(error):
+                raise
+        else:
+            raise AssertionError(f"{database_name}: Case module identity was mutable")
+
+        try:
+            await connection.execute(
+                "UPDATE test_point_snapshots SET created_at=created_at WHERE id=$1",
+                snapshot_id,
+            )
+        except asyncpg.PostgresError as error:
+            if "test point snapshots are immutable" not in str(error):
+                raise
+        else:
+            raise AssertionError(f"{database_name}: Snapshot append-only guard was bypassed")
+    finally:
+        await connection.close()
+
+
 async def main() -> None:
     suffix = uuid4().hex[:8]
     valid_database = f"db14_valid_{suffix}"
     invalid_database = f"db14_invalid_{suffix}"
+    m02_valid_database = f"g7m02_valid_{suffix}"
+    m02_invalid_database = f"g7m02_invalid_{suffix}"
     admin = await asyncpg.connect(ADMIN_DSN)
     try:
         await _create_clone(admin, valid_database)
         await _create_clone(admin, invalid_database)
+        await _create_clone(admin, m02_valid_database)
+        await _create_clone(admin, m02_invalid_database)
 
         for database_name in (valid_database, invalid_database):
+            await _clear_g7_rows_for_disposable_migration_clone(database_name)
             renamed_prompts = await _prepare_legacy_prompt_code_scope(database_name)
             print(
                 f"{database_name}: normalized {renamed_prompts} prompt codes "
@@ -431,6 +697,93 @@ async def main() -> None:
                 "Invalid historical upgrade failed for an unexpected reason:\\n" + failure_output
             )
         await _verify_database_state(invalid_database, REVISION_G6_BASE)
+
+        # Exercise 0019 -> 0020 independently on disposable clones.
+        for database_name in (m02_valid_database, m02_invalid_database):
+            await _clear_g7_rows_for_disposable_migration_clone(database_name)
+            _run_alembic(database_name, "downgrade", REVISION_G7_BASE)
+            await _verify_database_state(database_name, REVISION_G7_BASE)
+
+        snapshot_id, case_id, point_id = await _seed_valid_g7_module_history(
+            m02_valid_database
+        )
+        _run_alembic(m02_valid_database, "upgrade", "head")
+        await _verify_database_state(m02_valid_database, REVISION_HEAD)
+        await _verify_valid_g7_module_backfill(
+            m02_valid_database, snapshot_id, case_id, point_id
+        )
+
+        # Insert deliberately orphaned historical Snapshot data in a disposable
+        # clone. The migration must fail closed and roll back columns and trigger DDL.
+        invalid_connection = await asyncpg.connect(
+            f"postgresql://gametest:gametest@localhost:5432/{m02_invalid_database}"
+        )
+        try:
+            await invalid_connection.execute(
+                """
+                DO $$
+                DECLARE item record;
+                BEGIN
+                  FOR item IN
+                    SELECT conname FROM pg_constraint
+                     WHERE conrelid='test_point_snapshots'::regclass AND contype='f'
+                  LOOP
+                    EXECUTE format('ALTER TABLE test_point_snapshots DROP CONSTRAINT %I', item.conname);
+                  END LOOP;
+                END
+                $$
+                """
+            )
+            await invalid_connection.execute(
+                """
+                INSERT INTO test_point_snapshots (
+                    id, organization_id, project_id, test_case_generation_batch_id,
+                    source_test_point_batch_id, source_test_point_id,
+                    source_test_point_version_id, point_key, content_snapshot, content_sha256
+                ) VALUES ($1,$2,$3,$4,$5,$6,$7,'DB14-ORPHAN','{}'::jsonb,repeat('a',64))
+                """,
+                uuid4(), uuid4(), uuid4(), uuid4(), uuid4(), uuid4(), uuid4(),
+            )
+        finally:
+            await invalid_connection.close()
+
+        failed_output = _run_alembic(
+            m02_invalid_database, "upgrade", "head", expect_success=False
+        )
+        if "G7-M02 invalid Snapshot source chain" not in failed_output:
+            raise AssertionError(
+                "G7-M02 invalid history failed for an unexpected reason:\\n" + failed_output
+            )
+        await _verify_database_state(m02_invalid_database, REVISION_G7_BASE)
+        rollback_connection = await asyncpg.connect(
+            f"postgresql://gametest:gametest@localhost:5432/{m02_invalid_database}"
+        )
+        try:
+            partial_columns = await rollback_connection.fetch(
+                """
+                SELECT column_name FROM information_schema.columns
+                 WHERE table_name='test_point_snapshots'
+                   AND column_name IN ('analysis_id','module_id')
+                """
+            )
+            if partial_columns:
+                raise AssertionError("G7-M02 failed migration left partial Snapshot columns")
+            restored_trigger = await rollback_connection.fetchval(
+                """
+                SELECT count(*) FROM pg_trigger t
+                JOIN pg_class c ON c.oid=t.tgrelid
+                WHERE NOT t.tgisinternal AND c.relname='test_point_snapshots'
+                  AND t.tgname='trg_test_point_snapshots_append_only'
+                """
+            )
+            if restored_trigger != 1:
+                raise AssertionError("G7-M02 rollback did not restore Snapshot append-only")
+        finally:
+            await rollback_connection.close()
+        print(
+            "G7-M02 PostgreSQL migration matrix passed: non-empty Snapshot/Case backfill, "
+            "negative module FK/immutability checks and invalid-history rollback."
+        )
         print(
             "DB-14 non-empty PostgreSQL migration matrix passed: "
             "valid G6 history upgraded from 0018; mismatched history was rejected and rolled back."
@@ -438,6 +791,8 @@ async def main() -> None:
     finally:
         await _drop_database(admin, valid_database)
         await _drop_database(admin, invalid_database)
+        await _drop_database(admin, m02_valid_database)
+        await _drop_database(admin, m02_invalid_database)
         await admin.close()
 
 

@@ -51,6 +51,8 @@ class EligibleSourceTestPoint:
     version_no: int
     content_snapshot: dict[str, Any]
     content_sha256: str
+    analysis_id: UUID
+    module_id: UUID
 
 
 @dataclass(frozen=True, slots=True)
@@ -611,6 +613,7 @@ class TestCaseGenerationService:
         for source in locked_points:
             decision = self._inspect_point(
                 source=source,
+                source_analysis_id=batch.analysis_id,
                 context_snapshot=context_snapshot,
                 seen_ai_point_ids=seen_ai_point_ids,
             )
@@ -635,6 +638,7 @@ class TestCaseGenerationService:
         self,
         *,
         source: LockedSourceTestPoint,
+        source_analysis_id: UUID,
         context_snapshot: dict[str, Any],
         seen_ai_point_ids: set[str],
     ) -> EligibleSourceTestPoint | RejectedSourceTestPoint:
@@ -648,6 +652,14 @@ class TestCaseGenerationService:
                 message=message,
             )
 
+        if point.analysis_id != source_analysis_id:
+            return reject(
+                "SOURCE_ANALYSIS_MISMATCH", "The TestPoint analysis does not match its source batch"
+            )
+        if point.analysis_id is None or point.module_id is None:
+            return reject(
+                "SOURCE_MODULE_MISSING", "The TestPoint has no authoritative module assignment"
+            )
         if point.status != "active":
             return reject("TEST_POINT_NOT_ACTIVE", "Only active TestPoints are eligible")
         version = source.current_version
@@ -721,6 +733,8 @@ class TestCaseGenerationService:
             version_no=version.version_no,
             content_snapshot=content,
             content_sha256=version.content_sha256,
+            analysis_id=point.analysis_id,
+            module_id=point.module_id,
         )
 
     async def create_snapshots(
@@ -772,6 +786,8 @@ class TestCaseGenerationService:
                 version_no=source.version_no,
                 content_snapshot=deepcopy(source.content_snapshot),
                 content_sha256=source.content_sha256,
+                analysis_id=source.analysis_id,
+                module_id=source.module_id,
             )
             for source in admission.eligible
         ]

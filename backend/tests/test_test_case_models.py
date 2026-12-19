@@ -201,3 +201,98 @@ async def test_db14_legacy_preflight_accepts_valid_rows_and_rejects_mismatched_h
             await connection.run_sync(exercise)
     finally:
         await engine.dispose()
+
+
+async def test_g7_m02_postgresql_rejects_case_module_mutation_and_snapshot_update() -> None:
+    """已有历史数据时，PostgreSQL 必须拒绝 Case 模块修改及 Snapshot 更新。"""
+    from sqlalchemy.exc import DBAPIError
+
+    engine = create_engine(_settings())
+    try:
+        async with engine.connect() as connection:
+            case_id = await connection.scalar(
+                text("SELECT id FROM test_cases ORDER BY created_at, id LIMIT 1")
+            )
+            snapshot_id = await connection.scalar(
+                text("SELECT id FROM test_point_snapshots ORDER BY created_at, id LIMIT 1")
+            )
+            if case_id is None or snapshot_id is None:
+                pytest.skip("The isolated PostgreSQL database has no persisted G7 rows")
+
+            with pytest.raises(DBAPIError, match="test case source identity is immutable"):
+                async with connection.begin_nested():
+                    await connection.execute(
+                        text("UPDATE test_cases SET module_id=gen_random_uuid() WHERE id=:id"),
+                        {"id": case_id},
+                    )
+            with pytest.raises(DBAPIError, match="test point snapshots are immutable"):
+                async with connection.begin_nested():
+                    await connection.execute(
+                        text("UPDATE test_point_snapshots SET created_at=created_at WHERE id=:id"),
+                        {"id": snapshot_id},
+                    )
+    finally:
+        await engine.dispose()
+
+
+async def test_g7_m02_postgresql_installs_module_constraints_and_guards() -> None:
+    """PostgreSQL schema must contain the complete module chain and immutable guards."""
+    engine = create_engine(_settings())
+    try:
+        async with engine.connect() as connection:
+            rows = await connection.execute(
+                text(
+                    """
+                    SELECT conname
+                      FROM pg_constraint
+                     WHERE conname IN (
+                       'uq_test_case_generation_batches_module_source_scope',
+                       'uq_test_points_module_source_scope',
+                       'uq_test_point_snapshots_module_scope',
+                       'fk_test_point_snapshots_case_batch_analysis_scope',
+                       'fk_test_point_snapshots_source_point_module_scope',
+                       'fk_test_point_snapshots_module_scope',
+                       'fk_test_cases_snapshot_module_scope'
+                     )
+                    """
+                )
+            )
+            installed = {row.conname for row in rows}
+            assert installed == {
+                "uq_test_case_generation_batches_module_source_scope",
+                "uq_test_points_module_source_scope",
+                "uq_test_point_snapshots_module_scope",
+                "fk_test_point_snapshots_case_batch_analysis_scope",
+                "fk_test_point_snapshots_source_point_module_scope",
+                "fk_test_point_snapshots_module_scope",
+                "fk_test_cases_snapshot_module_scope",
+            }
+            version_num_length = await connection.scalar(
+                text(
+                    """
+                    SELECT character_maximum_length
+                      FROM information_schema.columns
+                     WHERE table_name='alembic_version' AND column_name='version_num'
+                    """
+                )
+            )
+            assert version_num_length == 64
+            identity_function = await connection.scalar(
+                text("SELECT pg_get_functiondef('protect_test_case_identity()'::regprocedure)")
+            )
+            assert "NEW.module_id" in identity_function
+            append_only_trigger = await connection.scalar(
+                text(
+                    """
+                    SELECT count(*)
+                      FROM pg_trigger AS trg
+                      JOIN pg_class AS rel ON rel.oid=trg.tgrelid
+                     WHERE NOT trg.tgisinternal
+                       AND rel.relname='test_point_snapshots'
+                       AND trg.tgname='trg_test_point_snapshots_append_only'
+                    """
+                )
+            )
+            assert append_only_trigger == 1
+    finally:
+        await engine.dispose()
