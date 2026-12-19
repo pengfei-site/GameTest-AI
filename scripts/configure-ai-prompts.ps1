@@ -14,7 +14,7 @@ if (-not (Test-Path -LiteralPath $configPath)) {
 
 function Invoke-JsonApiRequest {
     param(
-        [Parameter(Mandatory = $true)][ValidateSet("Post", "Patch", "Put")][string]$Method,
+        [Parameter(Mandatory = $true)][ValidateSet("Get", "Post", "Patch", "Put")][string]$Method,
         [Parameter(Mandatory = $true)][string]$Uri,
         [hashtable]$Headers = @{},
         [string]$BodyJson
@@ -143,8 +143,8 @@ try {
     $password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
     $email = $email.Trim()
     $loginBody = @{ email = $email; password = $password } | ConvertTo-Json -Compress
-    $loginBodyBytes = [System.Text.Encoding]::UTF8.GetBytes($loginBody)
-    $login = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType "application/json; charset=utf-8" -Body $loginBodyBytes
+    
+    $login = Invoke-JsonApiRequest -Method Post -Uri "$api/auth/login" -BodyJson $loginBody
     $token = $login.data.access_token
 }
 finally {
@@ -153,7 +153,7 @@ finally {
     }
     $password = $null
     $loginBody = $null
-    $loginBodyBytes = $null
+    
     $securePassword.Dispose()
 }
 
@@ -163,7 +163,7 @@ if ([string]::IsNullOrWhiteSpace($token)) {
 $headers = @{ Authorization = "Bearer $token" }
 
 try {
-    $organizations = (Invoke-RestMethod -Method Get -Uri "$api/me/organizations" -Headers $headers).data
+    $organizations = (Invoke-JsonApiRequest -Method Get -Uri "$api/me/organizations" -Headers $headers).data
     $organization = @($organizations | Where-Object {
         $_.id -eq $config.target.organization_id -and $_.name -eq $config.target.organization_name
     }) | Select-Object -First 1
@@ -171,7 +171,7 @@ try {
         throw "The signed-in account cannot access the expected GameTest AI organization. No prompt data was changed."
     }
 
-    $existingPrompts = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers).data
+    $existingPrompts = (Invoke-JsonApiRequest -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers).data
     foreach ($prompt in $selectedPrompts) {
         $template = $null
 
@@ -222,11 +222,11 @@ try {
 
         if (-not $template.is_enabled) {
             $enableBody = @{ is_enabled = $true } | ConvertTo-Json -Compress
-            Invoke-RestMethod -Method Patch -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($template.id)" -Headers $headers -ContentType "application/json" -Body $enableBody | Out-Null
+            Invoke-JsonApiRequest -Method Patch -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($template.id)" -Headers $headers -BodyJson $enableBody | Out-Null
             Write-Host "ENABLED $($prompt.stage) template $($template.id)"
         }
 
-        $versions = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($template.id)/versions" -Headers $headers).data
+        $versions = (Invoke-JsonApiRequest -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($template.id)/versions" -Headers $headers).data
         $sameVersion = $false
         foreach ($version in $versions) {
             $sameText = $version.template_text -ceq $prompt.template_text
@@ -263,7 +263,7 @@ try {
     # Verify the persisted G5 template and immutable version through the authenticated API.
     $g5Prompt = @($selectedPrompts | Where-Object { $_.stage -eq "G5" }) | Select-Object -First 1
     if ($null -ne $g5Prompt) {
-        $promptsAfter = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers).data
+        $promptsAfter = (Invoke-JsonApiRequest -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers).data
         $g5Template = @($promptsAfter | Where-Object { $_.id -eq $g5Prompt.existing_template_id }) | Select-Object -First 1
         if ($null -eq $g5Template) {
             throw "G5 prompt template disappeared after configuration."
@@ -272,7 +272,7 @@ try {
             throw "G5 prompt template is not enabled after configuration."
         }
 
-        $persistedVersions = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($g5Template.id)/versions" -Headers $headers).data
+        $persistedVersions = (Invoke-JsonApiRequest -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($g5Template.id)/versions" -Headers $headers).data
         $matchingVersions = @($persistedVersions | Where-Object {
             $_.template_text -ceq $g5Prompt.template_text -and
             (ConvertTo-CanonicalJson -Value $_.variables_schema) -ceq (ConvertTo-CanonicalJson -Value $g5Prompt.variables_schema) -and
@@ -294,7 +294,7 @@ try {
     # Verify the persisted G6 points-only contract and require it to be the latest immutable version.
     $g6Prompt = @($selectedPrompts | Where-Object { $_.stage -eq "G6" }) | Select-Object -First 1
     if ($null -ne $g6Prompt) {
-        $promptsAfter = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers).data
+        $promptsAfter = (Invoke-JsonApiRequest -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts" -Headers $headers).data
         $g6Templates = @($promptsAfter | Where-Object {
             $_.organization_id -eq $config.target.organization_id -and
             $_.code -eq $g6Prompt.code -and
@@ -307,7 +307,7 @@ try {
         if (-not $g6Template.is_enabled) {
             throw "G6 prompt template is not enabled after configuration."
         }
-        $g6Versions = (Invoke-RestMethod -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($g6Template.id)/versions" -Headers $headers).data
+        $g6Versions = (Invoke-JsonApiRequest -Method Get -Uri "$api/organizations/$($config.target.organization_id)/prompts/$($g6Template.id)/versions" -Headers $headers).data
         $g6Matches = @($g6Versions | Where-Object {
             $_.template_text -ceq $g6Prompt.template_text -and
             (ConvertTo-CanonicalJson -Value $_.variables_schema) -ceq (ConvertTo-CanonicalJson -Value $g6Prompt.variables_schema) -and
@@ -328,7 +328,7 @@ try {
 }
 finally {
     try {
-        Invoke-RestMethod -Method Post -Uri "$api/auth/logout" -Headers $headers -ContentType "application/json" | Out-Null
+        Invoke-JsonApiRequest -Method Post -Uri "$api/auth/logout" -Headers $headers | Out-Null
     }
     catch {
         # Access-token expiry remains bounded; never print token or request headers.
