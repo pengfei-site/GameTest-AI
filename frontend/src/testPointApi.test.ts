@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "./api";
-import { getTestPointSourceContext, listBatchTestPoints, updateTestPoint } from "./testPointApi";
+import {
+  getTestPointSourceContext,
+  listBatchTestPoints,
+  updateTestPoint,
+} from "./testPointApi";
 
 vi.mock("./api", () => ({ apiRequest: vi.fn() }));
 
@@ -47,9 +51,10 @@ describe("TestPoint API client", () => {
       ],
       resolved_questions: [],
     };
-    mockedApiRequest.mockResolvedValue(
-      { data: sourceContext, meta: {} } as never,
-    );
+    mockedApiRequest.mockResolvedValue({
+      data: sourceContext,
+      meta: {},
+    } as never);
 
     const response = await getTestPointSourceContext("project-1", "batch-1");
 

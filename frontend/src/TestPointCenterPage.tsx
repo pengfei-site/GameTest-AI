@@ -419,13 +419,19 @@ export function TestPointCenterPage() {
                       </div>
                     </div>
                     <details>
-                      <summary>冻结模块快照（{sourceContext.modules.length}）</summary>
+                      <summary>
+                        冻结模块快照（{sourceContext.modules.length}）
+                      </summary>
                       {sourceContext.modules.length ? (
                         <ul>
                           {sourceContext.modules.map((module) => (
                             <li key={module.module_id}>
                               <strong>{module.module_name}</strong>
-                              <small> · {module.module_key}{module.is_other ? " · OTHER" : ""}</small>
+                              <small>
+                                {" "}
+                                · {module.module_key}
+                                {module.is_other ? " · OTHER" : ""}
+                              </small>
                             </li>
                           ))}
                         </ul>
@@ -681,8 +687,11 @@ export function TestPointCenterPage() {
                             </small>
                             <h2>{point.content.title}</h2>
                             <p>
-                              所属模块：{point.module_name}{point.is_other ? "（OTHER）" : ""} · 当前版本 v{point.current_version_no} ·{" "}
-                              {point.content.category} · {point.content.priority}
+                              所属模块：{point.module_name}
+                              {point.is_other ? "（OTHER）" : ""} · 当前版本 v
+                              {point.current_version_no} ·{" "}
+                              {point.content.category} ·{" "}
+                              {point.content.priority}
                             </p>
                           </div>
                           <div className="form-actions">
@@ -705,7 +714,9 @@ export function TestPointCenterPage() {
                         <div className="test-point-content-grid">
                           <div>
                             <small>所属模块</small>
-                            <p>{point.module_name}（{point.module_key}）</p>
+                            <p>
+                              {point.module_name}（{point.module_key}）
+                            </p>
                           </div>
                           <div>
                             <small>测试目标</small>
@@ -869,7 +880,9 @@ export function TestPointCenterPage() {
                             </div>
                             <div className="readonly-source">
                               <span>不可编辑标识：{draft.point_id}</span>
-                              <span>所属模块：{point.module_name}（只读，不可修改）</span>
+                              <span>
+                                所属模块：{point.module_name}（只读，不可修改）
+                              </span>
                               <span>
                                 需求规则 ID / 原文由冻结来源上下文校验
                               </span>
@@ -1042,7 +1055,10 @@ export function TestPointCenterPage() {
                               </div>
                               <div>
                                 <small>模块</small>
-                                <p>{displayedVersion.module_name}（{displayedVersion.module_key}）</p>
+                                <p>
+                                  {displayedVersion.module_name}（
+                                  {displayedVersion.module_key}）
+                                </p>
                               </div>
                               <div>
                                 <small>AI point_id</small>
