@@ -663,7 +663,9 @@ export function TestPointCenterPage() {
                         </span>
                         <strong>{item.content.title}</strong>
                         <small>
-                          {item.module_name}{item.is_other ? " · OTHER" : ""} · {item.content.category} · {item.content.priority}
+                          {item.module_name}
+                          {item.is_other ? " · OTHER" : ""} ·{" "}
+                          {item.content.category} · {item.content.priority}
                         </small>
                       </button>
                     ))}
