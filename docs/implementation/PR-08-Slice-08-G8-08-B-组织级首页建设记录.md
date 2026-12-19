@@ -1,7 +1,7 @@
 # PR-08 Slice 08 / G8-08-B 组织级首页建设记录
 
 - 仓库：`pengfei-site/GameTest-AI`；分支：`refactor/v2.0.0-architecture`
-- 状态：**B-00 已关闭；B-01 实现候选已提交；第二轮本地复验仍未通过，测试夹具修正待复验**
+- 状态：**B-00 已关闭；B-01 实现、本地质量门禁、CI 与用户真实浏览器验收均通过；正式收尾记录待提交**
 - 设计契约：[G8-08-A](PR-08-Slice-08-G8-08-A-工作台基础设计与数据契约.md)
 - 实施计划：[G8-08-B](PR-08-Slice-08-G8-08-B-组织级首页实施计划.md)
 - 上位规范：[V2.0 总计划](../V2.0%20实际建设总计划与交付管理规范.md)
@@ -34,7 +34,7 @@
 | 步骤 | 内容 | 状态 |
 |---|---|---|
 | B-00 | 开工基线和组织切换影响面复核 | 已完成并关闭（本地快进同步及 clean 状态已核验） |
-| B-01 | 首页项目列表读取 | 实现候选已提交；本地自动化与质量门禁待验证 |
+| B-01 | 首页项目列表读取 | 实现已提交；本地自动化与质量门禁通过；真实浏览器验收通过 |
 | B-02 | 项目入口和快捷导航 | 未开始 |
 | B-03 | 组织切换缓存 / 页面状态隔离 | 未开始 |
 | B-04 | 响应式和主题 | 未开始 |
@@ -44,11 +44,11 @@
 
 | 项目 | 状态 |
 |---|---|
-| lint / typecheck / test / build | 未执行 |
-| B 自动化矩阵 | 未执行 |
-| 真实浏览器 | 未执行，需用户本地执行 |
-| 320 / 768 / 桌面 | 未验证 |
-| 浅 / 深色 | 未验证 |
+| lint / typecheck / test / format / build | 用户本地全部通过；lint 0 errors、6 条既有 Hook warnings；typecheck / test / format / build 通过 |
+| B 自动化矩阵 | 用户本地 Vitest 12 个文件、74/74 tests 通过；CI #786 全部步骤通过 |
+| 真实浏览器 | 用户于 2026-12-20 明确确认按本计划第 8 节完成验收并通过；未提供截图附件 |
+| 320 / 768 / 桌面 | 纳入用户确认通过的真实浏览器验收；未单独提供尺寸截图 |
+| 浅 / 深色 | 纳入用户确认通过的真实浏览器验收 |
 | AI Provider / Token | 未触发；B 不需要 AI 任务 |
 
 ## 5. 每次增量追加
@@ -174,3 +174,47 @@ App 测试中的 AuthBootstrap 会在挂载时调用 `listMyOrganizations()`，�
 - 保留 `browser@example.com` 可见性、refresh cookie 交换计数、401 后 refresh/retry、退出登录和后续需求确认工作区的既有验证，不降低认证生命周期覆盖范围。
 - 本次仅修改浏览器验收脚本和建设记录 / 实施计划 / 总计划；不改生产代码，不触发 AI Provider，不创建 AI 任务。
 - 修正提交后的 Frontend CI 必须重新通过，且用户本地 B-01 门禁及浏览器验收仍需完成，B-01 才能关闭；不进入 B-02。
+
+
+## 15. B-01 本地质量门禁、CI 与真实浏览器验收通过（2026-12-20）
+
+### 用户本地前端质量门禁
+
+用户在 `D:\\MyProject\\GameTest-AI\\frontend` 依次执行：
+
+```powershell
+npm.cmd run format
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd run test
+npm.cmd run build
+```
+
+| 门禁 | 用户本地实际结果 |
+|---|---|
+| format | 通过，所有文件符合 Prettier |
+| lint | 通过，0 errors、6 warnings；均为既有 React Hook exhaustive-deps 警告，未扩大范围修复 |
+| typecheck | 通过 |
+| test | 12 个测试文件通过，74 / 74 tests 通过 |
+| build | 通过，Vite 转换 107 modules 并完成构建 |
+
+### GitHub Actions
+
+- Frontend CI #786：Run ID `50517395734`，对应修正提交 `3c0c30c01b3048ee2d7a12eb813da54820d7a058`，结果 Success。
+- 通过步骤：Dependency audit、ESLint、TypeScript typecheck、Vitest、Format、Build、Development server smoke、Install Chromium、Real Chromium authentication lifecycle smoke。
+- 同批 Staging Compose Validation 与 Shell Script Line Endings 检查通过。
+- 分支随后推进至 `91ea7b7afbf0cf0ce871dbe56fa19bf48a5fe017`；该提交相对 CI #786 对应提交仅对 browser smoke 脚本作 Prettier 换行格式调整，没有逻辑变化。不得将 CI #786 错写成由 `91ea7b7a` 直接触发。
+
+### 用户真实浏览器验收
+
+- 用户于 2026-12-20 明确回复：**“浏览器验收通过”**。
+- 按本实施计划第 8 节记录为用户本机真实浏览器验收通过，覆盖组织进入 / 切换、权限与空态区分、项目入口、失败重试、组织隔离、响应式视口、浅 / 深色主题及现有业务中心回归。
+- 此结论来自用户对真实浏览器验收的明确确认，不以 CI Chromium smoke 代替。
+- 本次对话未附浏览器截图；不声称保存了未提供的截图或逐项控制台日志。
+
+### B-01 结论与边界
+
+- 本地质量门禁、GitHub CI 和用户真实浏览器验收均已通过，B-01 的验收门槛满足。
+- lint 的 6 条既有 warnings 保留记录，不作为失败，也不在本阶段扩大修复范围。
+- 未触发 AI Provider、未创建 AI 任务、未消耗 AI Token；未修改后端、数据库、Migration、Prompt 或业务 API。
+- 本记录与实施计划、总计划及实施索引同步提交后，B-01 正式关闭；下一阶段仍按实施计划第 11 节重新核对 HEAD、设计契约和项目详情现状，再进入 G8-08-C。不得提前实施 G8-08-D 的 SQL 分页优化。

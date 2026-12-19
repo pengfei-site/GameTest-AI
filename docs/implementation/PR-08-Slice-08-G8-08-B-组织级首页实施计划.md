@@ -1,6 +1,6 @@
 # PR-08 Slice 08 / G8-08-B 组织级首页实施计划
 
-- 状态：**B-00 已关闭；B-01 自动化门禁与真实浏览器 CI 尚未全部通过**；版本 V1.5；日期 2026-12-20
+- 状态：**B-00 已关闭；B-01 本地质量门禁、CI 与用户真实浏览器验收通过；文档收尾提交待完成**；版本 V1.6；日期 2026-12-20
 - 仓库 `pengfei-site/GameTest-AI`；分支 `refactor/v2.0.0-architecture`
 - B-00 远端审查 HEAD `1553cd8d8298720fd5c749da81985ca8044787ed`；用户本地已快进同步至 `d432ae1f0f22817a8dac7cbcb15e1a8cf5195c1b`，工作区干净
 - 上位规范：[V2.0 总计划](../V2.0%20实际建设总计划与交付管理规范.md)
@@ -168,4 +168,5 @@ C 开始前重核 HEAD，读取本计划、B 建设记录、A 契约和 `Project
 | V1.3 | 2026-12-20 | 记录首轮本地质量门禁：2 项首页测试失败，根因是 AuthBootstrap 的组织列表 mock 覆盖测试预置状态；修正测试以模拟真实启动流程，等待复验。Prettier 检查失败待本地格式化。 |
 | V1.4 | 2026-12-20 | 记录第二轮本地复验：format 通过、lint 0 errors / 6 warnings；typecheck 发现组织响应 mock 缺少 meta，Vitest 71/74 并暴露 mock 跨测试泄漏及 Query retry 等待时限问题；修正夹具重置、ApiEnvelope meta 和 403 等待时间，待复验。 |
 
-| V1.5 | 2026-12-20 | 记录 GitHub Frontend CI #785：Lint、Typecheck、Vitest、Format、Build、开发服务器 smoke 均通过；Real Chromium auth lifecycle smoke 因仍断言旧首页标题“让测试工作更清晰”而超时。新首页已是组织工作台，浏览器 mock 提供组织 Browser Org；将两处登录恢复断言改为验证 Browser Org。等待 CI 复跑及本地 B-01 复验。 |
+| V1.5 | 2026-12-20 | 记录 GitHub Frontend CI #785 失败分析及浏览器 smoke 断言修正。 |
+| V1.6 | 2026-12-20 | 记录本地 format / lint / typecheck / test / build 全部通过、Frontend CI #786 成功，以及用户确认真实浏览器验收通过；B-01 进入正式文档收尾。 |
