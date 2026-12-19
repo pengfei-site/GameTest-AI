@@ -12,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 from app.projects.models import Project
+from app.requirements.models import RequirementAnalysisModule
 from app.test_cases.assets import TestCaseAssetService
 from app.test_cases.models import (
     TestCase,
@@ -186,6 +187,54 @@ def _generation_batch(item: TestCaseGenerationBatch) -> dict[str, object]:
     }
 
 
+async def _module_metadata_for_snapshot(
+    session: AsyncSession, snapshot: TestPointSnapshot
+) -> dict[str, object]:
+    module = await session.scalar(
+        select(RequirementAnalysisModule).where(
+            RequirementAnalysisModule.id == snapshot.module_id,
+            RequirementAnalysisModule.analysis_id == snapshot.analysis_id,
+            RequirementAnalysisModule.organization_id == snapshot.organization_id,
+            RequirementAnalysisModule.project_id == snapshot.project_id,
+        )
+    )
+    if module is None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TEST_CASE_MODULE_METADATA_UNAVAILABLE",
+                "message": "The source Snapshot module is unavailable in its analysis scope",
+            },
+        )
+    return {
+        "analysis_id": snapshot.analysis_id,
+        "module_id": snapshot.module_id,
+        "module_key": module.module_key,
+        "module_name": module.module_name,
+        "is_other": module.is_other,
+    }
+
+
+async def _case_module_metadata(item: TestCase, session: AsyncSession) -> dict[str, object]:
+    snapshot = await session.scalar(
+        select(TestPointSnapshot).where(
+            TestPointSnapshot.id == item.test_point_snapshot_id,
+            TestPointSnapshot.test_case_generation_batch_id == item.test_case_generation_batch_id,
+            TestPointSnapshot.organization_id == item.organization_id,
+            TestPointSnapshot.project_id == item.project_id,
+        )
+    )
+    if snapshot is None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TEST_CASE_SOURCE_SNAPSHOT_UNAVAILABLE",
+                "message": "The TestCase source Snapshot is unavailable in its project scope",
+            },
+        )
+    return await _module_metadata_for_snapshot(session, snapshot)
+
+
 async def _generation_item(
     item: TestCaseGenerationItem, session: AsyncSession
 ) -> dict[str, object]:
@@ -197,29 +246,37 @@ async def _generation_item(
             TestPointSnapshot.project_id == item.project_id,
         )
     )
+    if snapshot is None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TEST_CASE_SOURCE_SNAPSHOT_UNAVAILABLE",
+                "message": (
+                    "The generation Item source Snapshot is unavailable in its project scope"
+                ),
+            },
+        )
+    module_metadata = await _module_metadata_for_snapshot(session, snapshot)
     return {
         "id": item.id,
         "organization_id": item.organization_id,
         "project_id": item.project_id,
         "test_case_generation_batch_id": item.test_case_generation_batch_id,
         "test_point_snapshot_id": item.test_point_snapshot_id,
-        "source_snapshot": (
-            {
-                "id": snapshot.id,
-                "organization_id": snapshot.organization_id,
-                "project_id": snapshot.project_id,
-                "test_case_generation_batch_id": snapshot.test_case_generation_batch_id,
-                "source_test_point_batch_id": snapshot.source_test_point_batch_id,
-                "source_test_point_id": snapshot.source_test_point_id,
-                "source_test_point_version_id": snapshot.source_test_point_version_id,
-                "point_key": snapshot.point_key,
-                "content_snapshot": snapshot.content_snapshot,
-                "content_sha256": snapshot.content_sha256,
-                "created_at": snapshot.created_at,
-            }
-            if snapshot is not None
-            else None
-        ),
+        "source_snapshot": {
+            "id": snapshot.id,
+            "organization_id": snapshot.organization_id,
+            "project_id": snapshot.project_id,
+            "test_case_generation_batch_id": snapshot.test_case_generation_batch_id,
+            "source_test_point_batch_id": snapshot.source_test_point_batch_id,
+            "source_test_point_id": snapshot.source_test_point_id,
+            "source_test_point_version_id": snapshot.source_test_point_version_id,
+            "point_key": snapshot.point_key,
+            "content_snapshot": snapshot.content_snapshot,
+            "content_sha256": snapshot.content_sha256,
+            "created_at": snapshot.created_at,
+            **module_metadata,
+        },
         "status": item.status,
         "generated_count": item.generated_count,
         "validation_summary": item.validation_summary,
@@ -232,7 +289,8 @@ async def _generation_item(
     }
 
 
-def _test_case(item: TestCase) -> dict[str, object]:
+async def _test_case(item: TestCase, session: AsyncSession) -> dict[str, object]:
+    module_metadata = await _case_module_metadata(item, session)
     return {
         "id": item.id,
         "organization_id": item.organization_id,
@@ -248,10 +306,13 @@ def _test_case(item: TestCase) -> dict[str, object]:
         "created_at": item.created_at,
         "updated_at": item.updated_at,
         "deleted_at": item.deleted_at,
+        **module_metadata,
     }
 
 
-def _test_case_version(item: TestCaseVersion) -> dict[str, object]:
+def _test_case_version(
+    item: TestCaseVersion, module_metadata: dict[str, object]
+) -> dict[str, object]:
     return {
         "id": item.id,
         "organization_id": item.organization_id,
@@ -264,6 +325,7 @@ def _test_case_version(item: TestCaseVersion) -> dict[str, object]:
         "change_summary": item.change_summary,
         "created_by": item.created_by,
         "created_at": item.created_at,
+        **module_metadata,
     }
 
 
@@ -356,7 +418,7 @@ async def list_generated_test_cases(
     items = await TestCaseAssetService(session).list_cases(
         organization_id, project_id, batch_id, page=page, page_size=page_size
     )
-    return {"data": [_test_case(item) for item in items], "meta": _meta(request)}
+    return {"data": [await _test_case(item, session) for item in items], "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/test-cases/{test_case_id}")
@@ -371,7 +433,7 @@ async def get_test_case(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
     item = await TestCaseAssetService(session).get_case(organization_id, project_id, test_case_id)
-    return {"data": _test_case(item), "meta": _meta(request)}
+    return {"data": await _test_case(item, session), "meta": _meta(request)}
 
 
 @router.get("/projects/{project_id}/test-cases/{test_case_id}/versions")
@@ -387,10 +449,16 @@ async def list_test_case_versions(
     organization_id = await _project_organization(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
-    items = await TestCaseAssetService(session).list_versions(
+    service = TestCaseAssetService(session)
+    case = await service.get_case(organization_id, project_id, test_case_id)
+    module_metadata = await _case_module_metadata(case, session)
+    items = await service.list_versions(
         organization_id, project_id, test_case_id, page=page, page_size=page_size
     )
-    return {"data": [_test_case_version(item) for item in items], "meta": _meta(request)}
+    return {
+        "data": [_test_case_version(item, module_metadata) for item in items],
+        "meta": _meta(request),
+    }
 
 
 @router.patch("/projects/{project_id}/test-cases/{test_case_id}")
@@ -418,4 +486,4 @@ async def update_test_case(
     except BaseException:
         await session.rollback()
         raise
-    return {"data": _test_case(item), "meta": _meta(request)}
+    return {"data": await _test_case(item, session), "meta": _meta(request)}

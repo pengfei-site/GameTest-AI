@@ -1830,11 +1830,16 @@ components:
         updated_at: {$ref: "#/components/schemas/Timestamp"}
     TestPointSnapshot:
       type: object
-      required: [id, organization_id, project_id, test_case_generation_batch_id, source_test_point_batch_id, source_test_point_id, source_test_point_version_id, point_key, content_snapshot, content_sha256, created_at]
+      required: [id, organization_id, project_id, analysis_id, module_id, module_key, module_name, is_other, test_case_generation_batch_id, source_test_point_batch_id, source_test_point_id, source_test_point_version_id, point_key, content_snapshot, content_sha256, created_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
         organization_id: {$ref: "#/components/schemas/UUID"}
         project_id: {$ref: "#/components/schemas/UUID"}
+        analysis_id: {$ref: "#/components/schemas/UUID"}
+        module_id: {$ref: "#/components/schemas/UUID"}
+        module_key: {type: string, minLength: 1, maxLength: 100}
+        module_name: {type: string, minLength: 1, maxLength: 200}
+        is_other: {type: boolean}
         test_case_generation_batch_id: {$ref: "#/components/schemas/UUID"}
         source_test_point_batch_id: {$ref: "#/components/schemas/UUID"}
         source_test_point_id: {$ref: "#/components/schemas/UUID"}
@@ -1894,11 +1899,16 @@ components:
         test_data: {type: object, default: {}, additionalProperties: true}
     TestCase:
       type: object
-      required: [id, organization_id, project_id, test_case_generation_batch_id, generation_item_id, test_point_snapshot_id, case_key, current_version_id, current_version_no, current_content, status, created_at, updated_at, deleted_at]
+      required: [id, organization_id, project_id, analysis_id, module_id, module_key, module_name, is_other, test_case_generation_batch_id, generation_item_id, test_point_snapshot_id, case_key, current_version_id, current_version_no, current_content, status, created_at, updated_at, deleted_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
         organization_id: {$ref: "#/components/schemas/UUID"}
         project_id: {$ref: "#/components/schemas/UUID"}
+        analysis_id: {$ref: "#/components/schemas/UUID"}
+        module_id: {$ref: "#/components/schemas/UUID"}
+        module_key: {type: string, minLength: 1, maxLength: 100}
+        module_name: {type: string, minLength: 1, maxLength: 200}
+        is_other: {type: boolean}
         test_case_generation_batch_id: {$ref: "#/components/schemas/UUID"}
         generation_item_id: {$ref: "#/components/schemas/UUID"}
         test_point_snapshot_id: {$ref: "#/components/schemas/UUID"}
@@ -1912,11 +1922,16 @@ components:
         deleted_at: {type: [string, "null"], format: date-time}
     TestCaseVersion:
       type: object
-      required: [id, organization_id, project_id, test_case_id, version_no, content, content_sha256, change_source, change_summary, created_by, created_at]
+      required: [id, organization_id, project_id, analysis_id, module_id, module_key, module_name, is_other, test_case_id, version_no, content, content_sha256, change_source, change_summary, created_by, created_at]
       properties:
         id: {$ref: "#/components/schemas/UUID"}
         organization_id: {$ref: "#/components/schemas/UUID"}
         project_id: {$ref: "#/components/schemas/UUID"}
+        analysis_id: {$ref: "#/components/schemas/UUID"}
+        module_id: {$ref: "#/components/schemas/UUID"}
+        module_key: {type: string, minLength: 1, maxLength: 100}
+        module_name: {type: string, minLength: 1, maxLength: 200}
+        is_other: {type: boolean}
         test_case_id: {$ref: "#/components/schemas/UUID"}
         version_no: {type: integer, minimum: 1}
         content: {$ref: "#/components/schemas/TestCaseContent"}

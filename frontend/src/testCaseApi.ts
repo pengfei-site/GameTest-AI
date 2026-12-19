@@ -36,12 +36,25 @@ export type TestCaseGenerationBatch = {
   updated_at: string;
 };
 
+export type TestCaseModuleOwnership = {
+  analysis_id: string;
+  module_id: string;
+  module_key: string;
+  module_name: string;
+  is_other: boolean;
+};
+
 export type TestCaseGenerationItem = {
   id: string;
   test_case_generation_batch_id: string;
   test_point_snapshot_id: string;
   source_snapshot: {
     id: string;
+    analysis_id: string;
+    module_id: string;
+    module_key: string;
+    module_name: string;
+    is_other: boolean;
     source_test_point_batch_id: string;
     source_test_point_id: string;
     source_test_point_version_id: string;
@@ -60,7 +73,7 @@ export type TestCaseGenerationItem = {
   created_at: string;
 };
 
-export type TestCase = {
+export type TestCase = TestCaseModuleOwnership & {
   id: string;
   project_id: string;
   test_case_generation_batch_id: string;
@@ -75,7 +88,7 @@ export type TestCase = {
   updated_at: string;
 };
 
-export type TestCaseVersion = {
+export type TestCaseVersion = TestCaseModuleOwnership & {
   id: string;
   test_case_id: string;
   version_no: number;
