@@ -18,14 +18,20 @@
 | API 定义 | [openapi-v2.yaml](openapi-v2.yaml) |
 | 架构与业务设计 | 根目录 `V2.0 *.md` 及 [decisions/](decisions/) |
 | 前端设计规范 | [frontend/](frontend/) |
-| 阶段实施和验收记录 | [implementation/](implementation/) |
+| 阶段实施和验收记录 | [implementation/](implementation/)；当前状态和唯一入口见 [implementation/README.md](implementation/README.md) |
 | 专项审计 | [audits/](audits/) |
 | 2026-12-18 CI 恢复审查 | [12 月 17 日 CI 失败审查与恢复记录](audits/2026-12-18-12-17-CI失败审查与恢复记录.md) |
 | PR-08 Slice 04-D 需求确认工作区 | [需求确认工作区实施与验收记录](implementation/PR-08-Slice-04-D-需求确认工作区建设记录.md) |
 | PR-08 Slice 05 测试点管理中心 | [测试点管理中心审查与建设基线](implementation/PR-08-Slice-05-测试点管理中心建设记录.md) |
+| PR-08 Slice 06 测试用例中心 | [建设记录](implementation/PR-08-Slice-06-测试用例中心建设记录.md) |
+| PR-08 Slice 07 AI 任务中心与 SSE | [建设记录](implementation/PR-08-Slice-07-AI任务中心与SSE建设记录.md) |
+| PR-08 Slice 08 G8-08-A 设计契约 | [设计契约](implementation/PR-08-Slice-08-G8-08-A-工作台基础设计与数据契约.md) |
+| PR-08 Slice 08 G8-08-B 当前实施入口 | [实施计划](implementation/PR-08-Slice-08-G8-08-B-组织级首页实施计划.md) · [建设记录](implementation/PR-08-Slice-08-G8-08-B-组织级首页建设记录.md) |
 | Prompt 配置及审计 | [ai-prompts/](ai-prompts/) 与仓库 `config/ai-prompts/` |
 
 ## 当前状态核对
+
+- 当前阶段状态和唯一实施入口：[`implementation/README.md`](implementation/README.md)。开工前仍须重新核对 GitHub 目标分支 HEAD、文件和 CI。
 
 实施计划和 PR 记录体量较大，包含多个阶段快照。查看实际代码时，以 `backend/app/`、`frontend/src/`、迁移 `backend/alembic/versions/` 和当前 CI 工作流为准；执行前再核对相应开发/部署规范。不要根据旧实施记录推断模块尚未存在。
 
