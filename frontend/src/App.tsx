@@ -268,7 +268,10 @@ function Home() {
         <p>查看当前组织可访问的项目，并从这里进入现有业务中心。</p>
       </section>
 
-      <section className="dashboard-section" aria-labelledby="organization-projects-title">
+      <section
+        className="dashboard-section"
+        aria-labelledby="organization-projects-title"
+      >
         <div className="dashboard-section-heading">
           <div>
             <h2 id="organization-projects-title">组织项目</h2>

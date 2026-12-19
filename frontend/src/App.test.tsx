@@ -101,22 +101,28 @@ describe("application shell", () => {
       ],
       meta: { request_id: "request-1", page: 1, page_size: 20, total: 41 },
     });
-    useAuthStore.getState().setIdentity(
-      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-      [
-        {
-          id: "org-home-1",
-          name: "测试组织",
-          slug: "test-org",
-          status: "active",
-          created_at: "2026-01-01T00:00:00Z",
-        },
-      ],
-    );
+    useAuthStore
+      .getState()
+      .setIdentity(
+        { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+        [
+          {
+            id: "org-home-1",
+            name: "测试组织",
+            slug: "test-org",
+            status: "active",
+            created_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+      );
     window.history.pushState({}, "", "/");
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "测试组织" })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "冒险项目" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "测试组织" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "冒险项目" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("共 41 个项目 · 第 1 / 3 页")).toBeInTheDocument();
     expect(listProjects).toHaveBeenCalledWith("org-home-1", 1, 20);
   });
@@ -139,18 +145,20 @@ describe("application shell", () => {
     vi.mocked(listProjects).mockRejectedValue(
       new ApiError("Forbidden", 403, "forbidden"),
     );
-    useAuthStore.getState().setIdentity(
-      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-      [
-        {
-          id: "org-forbidden",
-          name: "受限组织",
-          slug: "restricted",
-          status: "active",
-          created_at: "2026-01-01T00:00:00Z",
-        },
-      ],
-    );
+    useAuthStore
+      .getState()
+      .setIdentity(
+        { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+        [
+          {
+            id: "org-forbidden",
+            name: "受限组织",
+            slug: "restricted",
+            status: "active",
+            created_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+      );
     window.history.pushState({}, "", "/");
     render(<App />);
     expect(
@@ -164,7 +172,6 @@ describe("application shell", () => {
       screen.queryByRole("heading", { name: "当前组织还没有项目" }),
     ).not.toBeInTheDocument();
   });
-
 
   it("opens the test point center from its route and navigation", async () => {
     window.history.pushState({}, "", "/test-points");
