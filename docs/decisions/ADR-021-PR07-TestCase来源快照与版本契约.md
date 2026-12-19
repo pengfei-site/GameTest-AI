@@ -239,3 +239,96 @@ G7 Create Service 必须从锁定的来源 Batch 取得 Model Config ID，自行
 - 新增 `source_test_point_batch_id`（Snapshot）和 `validation_summary`（Item）用于数据库级来源证明及 P0 校验结果追溯。
 - 字段字典 V1.0-FROZEN 原文保留，通过本 ADR 的 G7 补充冻结节给出实施时的最终字段差异。
 - OpenAPI 需要补充具体 DTO / Schema 并明确 P1 ValidationRun。
+
+
+## 16. G7-M01：G6 模块归属向 TestCase 链路继承（2026-12-19 补充冻结）
+
+本节是 G6 多模块模块归属落地后的向前兼容补充决策。它只扩展 G7 的 Snapshot / Case 模块归属契约，不修改 D01～D15 已冻结的来源、执行、幂等、Worker、版本与权限边界，不修改 G5 / G6 已交付 Migration。PR-07 / G7 P0 曾于 2026-12-05 正式关闭；本节记录的是关闭后发现的跨阶段模块继承缺口，作为独立的 G7-M01 后续契约扩展，不回写或否定原 P0 验收结论。
+
+### D16：模块归属的唯一权威来源
+
+1. G7 模块归属唯一权威来源为 G6 `test_points.analysis_id`、`test_points.module_id` 及其关联的 `requirement_analysis_modules` 记录。
+2. 不得从 `current_content.module`、TestPointVersion JSON、Snapshot `content_snapshot.module`、AI 输出、模块名称或其他展示字段推断 `module_id`。
+3. G7 创建仍按 D06 / D07 锁定来源 G6 Batch 与 TestPoint。准入时额外校验 TestPoint 的 `analysis_id` 等于来源 G6 Batch 的 `analysis_id`，且模块记录在相同 analysis / organization / project 作用域内。
+4. G6 的 TestPoint 模块归属不可变；G7 不重新运行 G5 模块分类，也不重新解释业务规则模块。
+
+### D17：TestPointSnapshot 冻结模块归属
+
+`test_point_snapshots` 新增：
+
+- `analysis_id UUID NOT NULL`
+- `module_id UUID NOT NULL`
+
+两字段均由服务端从被锁定的来源 TestPoint 复制；与既有来源 TestPoint ID / Batch ID / Version ID / point_key / content / hash 在同一创建事务内写入。
+
+数据库约束必须证明以下关系：
+
+1. Snapshot 的 `analysis_id` 与所属 `test_case_generation_batches.analysis_id` 一致，且与该 Batch 声明的来源 G6 Batch 一致。
+2. Snapshot 的 `source_test_point_id`、`source_test_point_batch_id`、`analysis_id`、`module_id`、`organization_id`、`project_id` 组合必须引用同一条 G6 TestPoint。为此在 G7 前向 Migration 中为 `test_points` 增加对应复合候选键。
+3. Snapshot 的 `module_id`、`analysis_id`、`organization_id`、`project_id` 组合必须引用 `requirement_analysis_modules(id, analysis_id, organization_id, project_id)`。
+4. Snapshot 增加候选键 `(id, module_id, organization_id, project_id)`，供 Case 证明模块继承。
+5. 新建 Snapshot 必须显式写入模块字段；复合 FK 是数据库完整性防线，不依赖数据库触发器猜测模块。
+
+Snapshot 继续执行既有 append-only 规则。模块字段写入后不可更新或删除；不得修改原始 `content_snapshot`、`content_sha256` 或历史来源 Version。
+
+### D18：TestCase 显式继承模块
+
+`test_cases` 新增：
+
+- `module_id UUID NOT NULL`
+
+ResultWriter 创建 Case 时，必须从该 Case 所属的不可变 TestPointSnapshot 复制 `module_id`。不得读取 AI 候选中的模块字段，也不得从内容中的模块名称推导模块 ID。
+
+增加复合外键：
+
+`(test_point_snapshot_id, module_id, organization_id, project_id)`
+
+引用：
+
+`test_point_snapshots(id, module_id, organization_id, project_id)`
+
+该约束保证 Case 模块必然等于其来源 Snapshot 模块。保留 D03 已冻结的 GenerationItem / Snapshot 双重来源关系、同 Batch 约束及 `UNIQUE(generation_item_id, case_key)`。新增索引 `(organization_id, project_id, module_id, status, created_at)`，支持按模块筛选与统计。
+
+### D19：Case 模块不可变与版本语义
+
+1. `test_cases.module_id` 是 Case 的来源身份字段，纳入既有 Case identity trigger 的不可变字段集合；普通编辑、版本追加、软删除均不得改变模块归属。
+2. `test_case_versions` 不新增 `module_id`。Version 永远属于一个 TestCase，模块由不可变的 Case 及其 Snapshot 来源关系确定。
+3. 不把模块 ID / 名称加入 AI 生成的 TestCase content Schema、`current_content` 或 TestCaseVersion.content；模块元数据作为独立 API 字段返回。
+4. 不修改既有 Version 内容、content_sha256、版本号或历史创建记录。
+
+### D20：Migration 与历史数据回填
+
+新增前向 Alembic Migration，预期 revision 为 `0020_test_case_module_inheritance`，`down_revision = 0019_test_point_modules`。实施前仍须核对主线唯一 Alembic head 与依赖图；若 head 已变化，应按真实依赖调整 revision，不得创建第二个 head。
+
+迁移步骤冻结如下：
+
+1. 对 G7 Batch、Snapshot、Item、Case、G6 TestPoint、RequirementAnalysisModule 相关表取得一致的写入保护锁；锁顺序必须在 Migration 测试中固定并记录。
+2. 新增 Snapshot / Case 模块列为 nullable，暂不开放新写入。
+3. 历史 Snapshot 仅通过 `source_test_point_id` 关联的 G6 TestPoint 回填 `analysis_id/module_id`；同时验证来源 Batch、Analysis、Organization、Project 一致，模块记录唯一且作用域匹配。
+4. 历史 Case 仅通过其既有 `test_point_snapshot_id` 回填 `module_id`；不从 Case 内容、Prompt、AI 结果或模块名称推断。
+5. 任一 Snapshot 无来源 TestPoint、模块为空、来源 Analysis / Batch / Project 不一致，或任一 Case 无法唯一关联已回填 Snapshot 时，Migration 必须 fail closed 并输出可定位的资源 ID；禁止填入 OTHER、LEGACY_MAIN 或猜测模块。
+6. 由于既有 Snapshot append-only trigger 会拒绝 UPDATE，迁移必须在事务内受控地暂时移除 / 禁用该 trigger，完成回填和验证后立即恢复原 append-only trigger。Case identity trigger 在回填前保持原逻辑；回填后更新函数定义，将 `module_id` 加入不可变比较集合。
+7. 全量断言 Snapshot / Case 模块列无 NULL，Snapshot 与 TestPoint 模块一致，Case 与 Snapshot 模块一致后，才设为 NOT NULL 并创建候选键、复合 FK、索引和更新后的不可变保护。
+8. 不修改 TestCaseVersion、TestPointVersion、G6 context_snapshot、TestPoint 内容或任何历史 JSON / SHA-256。
+
+Migration 测试必须从 `0019_test_point_modules` 升级到新 head；覆盖有效历史 Snapshot / Case 回填、多个模块混合数据、空历史表、来源不一致、缺失模块、Case / Snapshot 不匹配、回填失败事务回滚、约束负向写入，以及 downgrade 仅限无业务数据环境的边界。DB-14 非空迁移矩阵需新增相应正向与负向场景。
+
+### D21：服务端、AI 契约与 API 展示边界
+
+1. Source Admission 的 `EligibleSourceTestPoint` 必须携带数据库读取的 `analysis_id`、`module_id`；如需用于诊断可携带模块 key/name/is_other，但它们只能来自同一模块记录。
+2. Snapshot Repository 必须持久化这两个权威 ID；创建后执行快照 hash 的既有逻辑只覆盖原始 TestPoint content，不把模块字段拼入或改写原始 content hash。
+3. ResultWriter 从 Snapshot 读取 `module_id` 写入 TestCase；AI 输出如包含 `module_id`、`module_key`、`module_name` 或模块归属字段，必须由严格 Schema / Validator 拒绝，不能覆盖服务端值。
+4. Case 列表、详情、版本历史及来源 Snapshot API 返回独立模块元数据：`module_id`、`module_key`、`module_name`、`is_other`。元数据必须关联 `requirement_analysis_modules` 并校验 analysis / organization / project 作用域；不得从 JSON 内容推导。
+5. 前端展示“所属模块”，只读；Case 编辑表单不得出现模块编辑控件。版本历史展示所属 Case 的同一模块归属。
+6. 不新增模块编辑接口、模块管理页、人工审核或 AI Reviewer；不修改 D08 逐步预期结果契约。
+
+### G7-M01 后续实施验收门槛
+
+- ORM metadata 与 Alembic Migration 完全一致；唯一 head、空库升级、重复 upgrade、alembic check 通过。
+- 历史 Snapshot / Case 回填真实 PostgreSQL 矩阵通过，歧义 / 错误来源链 fail closed 且回滚。
+- 多模块混合批次中每条 Snapshot = 来源 TestPoint 模块、每条 Case = 来源 Snapshot 模块。
+- 伪造 AI 模块字段被拒绝；伪造 Case.module_id 与 Snapshot 不一致被数据库拒绝。
+- Case 普通字段编辑、追加 Version、版本历史读取不改变模块。
+- API 与前端只读展示正确；组织 / 项目 / Analysis 作用域隔离保持。
+- 真实 E2E 使用至少三个模块的来源批次完成数据库逐条审计。
+- 本节只冻结 G7-M01 设计，不代表已实施、已迁移或已通过 CI / E2E。G7-M02 起方可进入代码与 Migration 实施。
