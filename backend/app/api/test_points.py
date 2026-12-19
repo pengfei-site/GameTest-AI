@@ -112,9 +112,7 @@ def _point(item: TestPoint, module: RequirementAnalysisModule) -> dict[str, obje
     }
 
 
-async def _point_module(
-    session: AsyncSession, item: TestPoint
-) -> RequirementAnalysisModule:
+async def _point_module(session: AsyncSession, item: TestPoint) -> RequirementAnalysisModule:
     module = await session.scalar(
         select(RequirementAnalysisModule).where(
             RequirementAnalysisModule.id == item.module_id,
