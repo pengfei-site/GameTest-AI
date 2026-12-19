@@ -266,9 +266,7 @@ async def test_test_case_response_reads_module_metadata_from_scoped_database_row
         analysis_id=analysis_id,
         module_id=module_id,
     )
-    module = SimpleNamespace(
-        module_key="M-001", module_name="账号登录模块", is_other=False
-    )
+    module = SimpleNamespace(module_key="M-001", module_name="账号登录模块", is_other=False)
     case = SimpleNamespace(
         id=uuid4(),
         organization_id=organization_id,
@@ -344,9 +342,7 @@ async def test_generation_item_source_snapshot_includes_authoritative_module_met
         content_sha256="a" * 64,
         created_at=None,
     )
-    module = SimpleNamespace(
-        module_key="M-001", module_name="账号登录模块", is_other=False
-    )
+    module = SimpleNamespace(module_key="M-001", module_name="账号登录模块", is_other=False)
     item = SimpleNamespace(
         id=uuid4(),
         organization_id=organization_id,
