@@ -244,7 +244,6 @@ def test_g7_pagination_defaults_match_adr021() -> None:
         assert inspect.signature(method).parameters["page_size"].default == 20
 
 
-
 class _SequenceSession:
     def __init__(self, rows: list[object | None]) -> None:
         self.rows = list(rows)

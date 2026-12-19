@@ -215,9 +215,7 @@ async def _module_metadata_for_snapshot(
     }
 
 
-async def _case_module_metadata(
-    item: TestCase, session: AsyncSession
-) -> dict[str, object]:
+async def _case_module_metadata(item: TestCase, session: AsyncSession) -> dict[str, object]:
     snapshot = await session.scalar(
         select(TestPointSnapshot).where(
             TestPointSnapshot.id == item.test_point_snapshot_id,
