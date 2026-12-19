@@ -55,7 +55,7 @@ describe("TestPoint API client", () => {
       "/projects/project-1/test-point-generation-batches/batch-1/source-context",
     );
     expect(response.data.modules).toHaveLength(2);
-    expect(response.data.business_rules[0].module_id).toBe("module-1");
+    expect(response.data.business_rules[0]?.module_id).toBe("module-1");
   });
 
   it("loads TestPoints with server-owned module metadata", async () => {
