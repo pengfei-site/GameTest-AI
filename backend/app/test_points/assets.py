@@ -130,7 +130,7 @@ class TestPointAssetService:
                 detail={
                     "code": "TEST_POINT_MODULE_IMMUTABLE",
                     "message": (
-                        "module is inherited from the generation batch and cannot be changed"
+                        "module is inherited from the source business rule and cannot be changed"
                     ),
                 },
             )
