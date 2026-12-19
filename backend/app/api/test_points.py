@@ -420,4 +420,5 @@ async def update_test_point(
         content=payload.content,
         change_summary=payload.change_summary,
     )
-    return {"data": _point(item), "meta": _meta(request)}
+    module = await _point_module(session, item)
+    return {"data": _point(item, module), "meta": _meta(request)}
