@@ -75,6 +75,11 @@ function testPoint(
 ) {
   return {
     id,
+    analysis_id: "analysis-1",
+    module_id: "module-login",
+    module_key: "LOGIN",
+    module_name: "账号登录模块",
+    is_other: false,
     generation_batch_id: batchId,
     point_key: pointKey,
     current_version_no: 1,
@@ -120,6 +125,20 @@ const sourceContext = {
   context_schema_version: "1",
   context_sha256: "b".repeat(64),
   document_version_sha256: "c".repeat(64),
+  modules: [
+    {
+      module_id: "module-login",
+      module_key: "LOGIN",
+      module_name: "账号登录模块",
+      is_other: false,
+    },
+    {
+      module_id: "module-other",
+      module_key: "OTHER",
+      module_name: "其他模块",
+      is_other: true,
+    },
+  ],
   business_rules: [
     { rule_id: "RULE-LOGIN-01", rule_text: "用户可以使用邮箱登录。" },
   ],
@@ -138,6 +157,11 @@ const sourceContext = {
 const version = {
   id: "version-1",
   test_point_id: pointId1,
+  analysis_id: "analysis-1",
+  module_id: "module-login",
+  module_key: "LOGIN",
+  module_name: "账号登录模块",
+  is_other: false,
   version_no: 1,
   content: firstPoint.content,
   content_sha256: "d".repeat(64),
@@ -232,6 +256,7 @@ describe("test point management workspace", () => {
       await screen.findByRole("heading", { name: "邮箱登录成功" }),
     ).toBeInTheDocument();
     expect(screen.getByText("显示 2 / 2 个测试点")).toBeInTheDocument();
+    expect(screen.getAllByText(/账号登录模块/).length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByRole("searchbox", { name: "搜索测试点" }), {
       target: { value: "TP-0002" },
