@@ -27,7 +27,10 @@ vi.mock("./identity", () => ({
       display_name: "Tester",
     },
   }),
-  listMyOrganizations: vi.fn().mockResolvedValue({ data: [] }),
+  listMyOrganizations: vi.fn().mockResolvedValue({
+    data: [],
+    meta: { request_id: "request-empty" },
+  }),
   logout: vi.fn(),
 }));
 
@@ -35,6 +38,11 @@ beforeEach(() => {
   setAccessToken("test-access-token");
   useAuthStore.getState().setAccessToken("test-access-token");
   vi.mocked(listProjects).mockReset();
+  vi.mocked(listMyOrganizations).mockReset();
+  vi.mocked(listMyOrganizations).mockResolvedValue({
+    data: [],
+    meta: { request_id: "request-empty" },
+  });
   useAuthStore
     .getState()
     .setIdentity(
@@ -73,6 +81,7 @@ describe("application shell", () => {
           created_at: "2026-01-01T00:00:00Z",
         },
       ],
+      meta: { request_id: "request-organization" },
     });
     vi.mocked(listProjects).mockResolvedValue({
       data: [
@@ -125,6 +134,7 @@ describe("application shell", () => {
           created_at: "2026-01-01T00:00:00Z",
         },
       ],
+      meta: { request_id: "request-organization" },
     });
     vi.mocked(listProjects).mockRejectedValue(
       new ApiError("Forbidden", 403, "forbidden"),
@@ -144,7 +154,11 @@ describe("application shell", () => {
     window.history.pushState({}, "", "/");
     render(<App />);
     expect(
-      await screen.findByRole("heading", { name: "无权查看组织项目" }),
+      await screen.findByRole(
+        "heading",
+        { name: "无权查看组织项目" },
+        { timeout: 3000 },
+      ),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "当前组织还没有项目" }),

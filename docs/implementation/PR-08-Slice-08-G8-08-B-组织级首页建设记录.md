@@ -1,7 +1,7 @@
 # PR-08 Slice 08 / G8-08-B 组织级首页建设记录
 
 - 仓库：`pengfei-site/GameTest-AI`；分支：`refactor/v2.0.0-architecture`
-- 状态：**B-00 已关闭；B-01 实现候选已提交；首轮本地验证发现测试初始化问题与格式问题，修复待复验**
+- 状态：**B-00 已关闭；B-01 实现候选已提交；第二轮本地复验仍未通过，测试夹具修正待复验**
 - 设计契约：[G8-08-A](PR-08-Slice-08-G8-08-A-工作台基础设计与数据契约.md)
 - 实施计划：[G8-08-B](PR-08-Slice-08-G8-08-B-组织级首页实施计划.md)
 - 上位规范：[V2.0 总计划](../V2.0%20实际建设总计划与交付管理规范.md)
@@ -123,3 +123,30 @@ App 测试中的 AuthBootstrap 会在挂载时调用 `listMyOrganizations()`，�
 - 修正提交后仍须用户本地复跑 Vitest；不得提前标记通过。
 - Prettier 失败待用户本地对三个文件执行 `npx prettier --write src/App.tsx src/App.test.tsx src/styles.css`，再复跑 `npm run format`。
 - 未改 Auth Store 生产逻辑；未改 API / DB / Migration；未调用 AI Provider。
+
+## 13. B-01 第二轮本地复验与测试夹具修正（2026-12-20）
+
+用户本地同步提交 `4b7d221655ceaab85a5762b444fa3565293df988` 后执行 Prettier 写入及全部前端门禁：
+
+| 命令 | 实际结果 |
+|---|---|
+| `npx prettier --write src/App.tsx src/App.test.tsx src/styles.css` | 执行完成 |
+| `npm run format` | 通过，所有文件符合 Prettier |
+| `npm run lint` | 退出成功，0 errors、6 条既有 React Hook 依赖 warning |
+| `npm run typecheck` | 失败：`App.test.tsx` 两处 `listMyOrganizations` mock 缺少 `ApiEnvelope.meta.request_id` |
+| `npm run test` | 失败：12 个测试文件中 11 个通过；74 项中 71 通过、3 失败 |
+| `npm run build` | 失败：由相同的两处 TypeScript mock 类型错误阻断 |
+
+### 第二轮失败原因
+
+- `beforeEach` 仅重置 `listProjects`，未重置 `listMyOrganizations`。403 测试写入的 `org-forbidden` mock 泄漏到后续测试，导致测试点 / 测试用例中心路由测试仍处于有组织状态，并产生额外项目 Query。
+- 两处显式组织响应 mock 均未提供必需的 `meta.request_id`，使 typecheck 和 build 失败。
+- QueryClient 的生产默认配置为 `retry: 1`；403 测试使用 Testing Library 默认等待时限，可能在默认重试周期结束前超时。测试应延长该断言等待时间，不改变生产重试策略。
+
+### 本轮修正
+
+- 每个测试开始前重置 `listMyOrganizations`，并设置带有 `meta.request_id` 的空组织默认响应，隔离测试状态。
+- 两个显式组织响应均补齐 `meta.request_id`。
+- 403 状态断言等待时间调整为 3000ms，以覆盖现有 Query retry 周期；不修改生产 QueryClient 策略、不放宽业务断言。
+- 本地 Prettier 可能已改动工作区文件，更新前先检查 `git status` / `git diff`，不得直接覆盖本地改动。
+- B-01 仍未通过；不得进入 B-02。未修改后端 / DB / Migration / Prompt / Provider，未制造 AI 任务或调用 AI Provider。
