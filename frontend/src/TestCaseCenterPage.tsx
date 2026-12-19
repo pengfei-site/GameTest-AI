@@ -835,7 +835,9 @@ export function TestCaseCenterPage() {
                                 {item.current_content.priority} · V
                                 {item.current_version_no}
                               </small>
-                              <small>所属模块：{item.module_name}（{item.module_key}）</small>
+                              <small>
+                                所属模块：{item.module_name}（{item.module_key}）
+                              </small>
                             </button>
                           ))}
                         </div>
@@ -1272,7 +1274,8 @@ export function TestCaseCenterPage() {
                             </strong>
                             <small>
                               {version.change_source} ·{" "}
-                              {dateText(version.created_at)} · {version.module_name}
+                              {dateText(version.created_at)} ·{" "}
+                              {version.module_name}
                             </small>
                           </button>
                         ))}
@@ -1287,7 +1290,10 @@ export function TestCaseCenterPage() {
                             {displayedVersion.content.title} ·{" "}
                             {displayedVersion.content.priority}
                           </p>
-                          <p>版本归属模块：{displayedVersion.module_name}（{displayedVersion.module_key}）</p>
+                          <p>
+                            版本归属模块：{displayedVersion.module_name}（
+                            {displayedVersion.module_key}）
+                          </p>
                           <p>
                             {displayedVersion.change_summary ?? "无修改说明"}
                           </p>
