@@ -371,3 +371,35 @@ async def test_generation_item_source_snapshot_includes_authoritative_module_met
     assert payload["source_snapshot"]["module_key"] == "M-001"
     assert payload["source_snapshot"]["module_name"] == "账号登录模块"
     assert payload["source_snapshot"]["is_other"] is False
+
+
+def test_test_case_version_response_reuses_immutable_case_module_projection() -> None:
+    from app.api.test_cases import _test_case_version as serialize_version
+
+    version = SimpleNamespace(
+        id=uuid4(),
+        organization_id=uuid4(),
+        project_id=uuid4(),
+        test_case_id=uuid4(),
+        version_no=1,
+        content={"title": "登录"},
+        content_sha256="b" * 64,
+        change_source="generated",
+        change_summary=None,
+        created_by=None,
+        created_at=None,
+    )
+    module_metadata = {
+        "analysis_id": uuid4(),
+        "module_id": uuid4(),
+        "module_key": "OTHER",
+        "module_name": "其他模块",
+        "is_other": True,
+    }
+
+    payload = serialize_version(version, module_metadata)
+
+    assert payload["module_key"] == "OTHER"
+    assert payload["module_name"] == "其他模块"
+    assert payload["is_other"] is True
+    assert "module_id" not in payload["content"]
