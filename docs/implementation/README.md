@@ -15,7 +15,7 @@
 
 - 仓库：`pengfei-site/GameTest-AI`
 - 分支：`refactor/v2.0.0-architecture`
-- 最近核实远端 HEAD：`91ea7b7afbf0cf0ce871dbe56fa19bf48a5fe017`（2026-12-20）。
+- 最近核实远端 HEAD：`6113b01ab0e53dc1d7465d72fbd81c4139dbd6cd`（2026-12-20）。
 - 当前阶段：G8-08-B 组织级首页；B-01 本地质量门禁、CI、用户真实浏览器验收及文档同步全部通过，正式关闭。
 - G8-08-A：设计冻结。
 - G8-08-B：B-00 已关闭；B-01 实现、本地自动化门禁、Frontend CI #786 和用户真实浏览器验收均通过。
