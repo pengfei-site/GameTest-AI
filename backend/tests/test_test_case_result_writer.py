@@ -277,6 +277,36 @@ async def test_apply_validates_each_snapshot_and_aggregates_success() -> None:
 
 
 @pytest.mark.asyncio
+async def test_apply_inherits_module_from_each_snapshot_in_mixed_module_batch() -> None:
+    """混合模块批次中的每条 Case 必须继承各自来源 Snapshot 的 module_id。"""
+    _print_test_point("test_apply_inherits_module_from_each_snapshot_in_mixed_module_batch")
+    batch = _batch()
+    items = [_item(batch, uuid4()) for _ in range(3)]
+    module_ids = [uuid4(), uuid4(), uuid4()]
+    snapshots_and_source = [_source(batch, item) for item in items]
+    for (snapshot, _source_batch), module_id in zip(snapshots_and_source, module_ids, strict=True):
+        snapshot.module_id = module_id
+
+    snapshots = [row[0] for row in snapshots_and_source]
+    session = _apply_session(batch, items, snapshots, snapshots_and_source[0][1])
+    await TestCaseTaskResultWriter().apply(
+        session, _task(batch), outcome="succeeded", result=_result(batch, items)
+    )
+
+    inserted = [row for call in session.add_all.call_args_list for row in call.args[0]]
+    cases = [row for row in inserted if isinstance(row, _TestCase)]
+    versions = [row for row in inserted if isinstance(row, _TestCaseVersion)]
+    assert len(cases) == len(versions) == 3
+    assert {case.test_point_snapshot_id: case.module_id for case in cases} == {
+        snapshot.id: snapshot.module_id for snapshot in snapshots
+    }
+    assert all("module_id" not in case.current_content for case in cases)
+    assert all("module_id" not in version.content for version in versions)
+    assert batch.status == "succeeded"
+    assert [item.status for item in items] == ["succeeded", "succeeded", "succeeded"]
+
+
+@pytest.mark.asyncio
 async def test_apply_isolates_invalid_item_and_aggregates_partial() -> None:
     """单个 Item 内容不合法时只隔离该 Item，其他有效 Item 应保留成功结果。"""
     _print_test_point("test_apply_isolates_invalid_item_and_aggregates_partial")

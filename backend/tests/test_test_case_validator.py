@@ -100,6 +100,26 @@ def test_unknown_case_fields_are_rejected() -> None:
     assert any(error["code"] == "CASE_UNKNOWN_FIELDS" for error in report["errors"])
 
 
+def test_ai_cannot_forge_module_ownership_fields() -> None:
+    """AI 不得输出模块 ID、Key、名称、OTHER 标记或旧式 module 展示字段。"""
+    nodeid = "tests/test_test_case_validator.py::test_ai_cannot_forge_module_ownership_fields"
+    _print_test_point(nodeid)
+    forged_fields = {
+        "module": "Refund",
+        "module_id": "00000000-0000-0000-0000-000000000001",
+        "module_key": "M-002",
+        "module_name": "订单退款模块",
+        "is_other": False,
+    }
+    report = _validate({"candidates": [{**_case(), **forged_fields}]})
+
+    assert report["passed"] is False
+    unknown_errors = [error for error in report["errors"] if error["code"] == "CASE_UNKNOWN_FIELDS"]
+    assert len(unknown_errors) == 1
+    assert set(unknown_errors[0]["fields"]) == set(forged_fields)
+    assert report["validated_cases"] == []
+
+
 def test_step_numbers_must_be_contiguous_and_start_at_one() -> None:
     """步骤编号必须从 1 连续递增，重复或跳号均应拒绝。"""
     nodeid = (
