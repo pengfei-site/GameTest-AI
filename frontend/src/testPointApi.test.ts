@@ -47,7 +47,9 @@ describe("TestPoint API client", () => {
       ],
       resolved_questions: [],
     };
-    mockedApiRequest.mockResolvedValue({ data: sourceContext, meta: {} } as never);
+    mockedApiRequest.mockResolvedValue(
+      { data: sourceContext, meta: {} } as never,
+    );
 
     const response = await getTestPointSourceContext("project-1", "batch-1");
 
