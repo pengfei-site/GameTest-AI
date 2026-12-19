@@ -17,7 +17,7 @@ function Invoke-JsonApiRequest {
         [Parameter(Mandatory = $true)][ValidateSet("Get", "Post", "Patch", "Put")][string]$Method,
         [Parameter(Mandatory = $true)][string]$Uri,
         [hashtable]$Headers = @{},
-        [string]$BodyJson
+        [AllowNull()][string]$BodyJson
     )
 
     # Write UTF-8 bytes directly to the request stream. Windows PowerShell 5.1
@@ -31,7 +31,14 @@ function Invoke-JsonApiRequest {
         $request.Headers[$headerName] = [string]$Headers[$headerName]
     }
 
-    if ($null -ne $BodyJson) {
+    # In Windows PowerShell 5.1, an omitted optional [string] parameter
+    # can be bound as an empty string. Check whether the caller actually
+    # supplied BodyJson so GET requests never attempt GetRequestStream().
+    $hasRequestBody = $PSBoundParameters.ContainsKey("BodyJson")
+    if ($hasRequestBody -and $null -ne $BodyJson) {
+        if ($Method -eq "Get") {
+            throw "GET requests must not include a request body."
+        }
         $bodyBytes = [System.Text.Encoding]::UTF8.GetBytes($BodyJson)
         $request.ContentLength = $bodyBytes.Length
         $requestStream = $request.GetRequestStream()
