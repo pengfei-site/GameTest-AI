@@ -1,7 +1,7 @@
 # PR-08 Slice 08 / G8-08-B 组织级首页建设记录
 
 - 仓库：`pengfei-site/GameTest-AI`；分支：`refactor/v2.0.0-architecture`
-- 状态：**只读实施准备完成；编码尚未开始**
+- 状态：**B-00 已关闭；B-01 首页数据读取实现候选已提交，自动化 / 本地质量门禁待验证**
 - 设计契约：[G8-08-A](PR-08-Slice-08-G8-08-A-工作台基础设计与数据契约.md)
 - 实施计划：[G8-08-B](PR-08-Slice-08-G8-08-B-组织级首页实施计划.md)
 - 上位规范：[V2.0 总计划](../V2.0%20实际建设总计划与交付管理规范.md)
@@ -33,8 +33,8 @@
 
 | 步骤 | 内容 | 状态 |
 |---|---|---|
-| B-00 | 开工基线和组织切换影响面复核 | 开工时重核 |
-| B-01 | 首页项目列表读取 | 未开始 |
+| B-00 | 开工基线和组织切换影响面复核 | 已完成并关闭（本地快进同步及 clean 状态已核验） |
+| B-01 | 首页项目列表读取 | 实现候选已提交；本地自动化与质量门禁待验证 |
 | B-02 | 项目入口和快捷导航 | 未开始 |
 | B-03 | 组织切换缓存 / 页面状态隔离 | 未开始 |
 | B-04 | 响应式和主题 | 未开始 |
@@ -81,3 +81,20 @@
 |---|---|
 | 2026-12-19 | 建立建设记录；只读准备完成，编码 / 验收未开始。 |
 | 2026-12-20 | B-00 远端基线复核完成；本地工作区核验待用户提供证据。 |
+
+## 10. B-00 本地核验与关闭（2026-12-20）
+
+- 用户本地仓库：`D:\\MyProject\\GameTest-AI`。
+- 核验输出：分支 `refactor/v2.0.0-architecture`；工作区干净；本地初始 HEAD `41093d6816efb63233adbc1d005c4041b4ce7078`，相对 origin 落后 5 个提交。
+- 远端 5 个提交经 compare 审查，仅修改文档与 `frontend/README.md`，没有生产代码变更。
+- 用户执行 `git pull --ff-only origin refactor/v2.0.0-architecture` 成功；最终 HEAD `d432ae1f0f22817a8dac7cbcb15e1a8cf5195c1b`，状态 `## refactor/v2.0.0-architecture...origin/refactor/v2.0.0-architecture`。
+- 结论：B-00 所有门槛通过，正式关闭；进入 B-01。
+
+## 11. B-01 首页数据读取实现候选（2026-12-20）
+
+- 基于 B-00 已核验代码基线，更新 `frontend/src/App.tsx` 的 Home：复用 `activeOrganizationId`、组织名称与 `listProjects`；请求页码 1、pageSize 20；Query key 包含组织 ID 和页码；无组织时禁用请求。
+- 展示服务端 `meta.total/page_size` 分页信息；显示项目名称、Key、描述与 active / archived 状态；区分无组织、加载、403、普通错误、空列表；普通错误 / 403 均提供重试。
+- 新增首页基础项目列表样式与 760px 以下单列布局；尚未完成 320 / 768 / 1280 / 1440px 全视口、双主题和键盘 / 对比度验收。
+- 更新 `frontend/src/App.test.tsx`，增加无组织不请求、当前组织项目加载 / 服务端 total、403 与空列表区分测试；新增测试均有中文 docstring。
+- 尚未运行 Vitest、lint、typecheck、format、build；未执行真实浏览器验收。以上为待用户本地验证的实现候选，不记为通过。
+- 未修改后端 / DB / Migration / Prompt / Provider；未制造 AI 任务或消耗 AI Token。

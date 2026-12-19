@@ -2457,3 +2457,43 @@ body {
 .task-status.cancelled {
   color: var(--muted);
 }
+
+
+/* G8-08-B organization home data view */
+.organization-home .welcome {
+  padding-bottom: 26px;
+}
+.organization-project-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.organization-project-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.organization-project-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.organization-project-card h3 {
+  margin: 14px 0 6px;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.organization-project-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .organization-project-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

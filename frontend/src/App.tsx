@@ -1,4 +1,5 @@
 import { Component, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { ErrorInfo, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -13,6 +14,8 @@ import {
   useLocation,
 } from "react-router-dom";
 import { LoginPage } from "./LoginPage";
+import { ApiError } from "./api";
+import { listProjects } from "./projectApi";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
 import { RequirementsPage } from "./RequirementsPage";
 import { TestPointCenterPage } from "./TestPointCenterPage";
@@ -229,67 +232,135 @@ function Shell() {
 }
 
 function Home() {
+  const organizationId = useAuthStore((state) => state.activeOrganizationId);
+  const organizations = useAuthStore((state) => state.organizations);
+  const activeOrganization = organizations.find(
+    (organization) => organization.id === organizationId,
+  );
+  const [pageState, setPageState] = useState({
+    organizationId,
+    page: 1,
+  });
+  const page = pageState.organizationId === organizationId ? pageState.page : 1;
+  const pageSize = 20;
+  const projectsQuery = useQuery({
+    queryKey: ["organization-home-projects", organizationId, page],
+    queryFn: () => listProjects(organizationId!, page, pageSize),
+    enabled: Boolean(organizationId),
+  });
+  const projects = projectsQuery.data?.data ?? [];
+  const total = projectsQuery.data?.meta.total ?? 0;
+  const responsePageSize = projectsQuery.data?.meta.page_size ?? pageSize;
+  const pageCount = Math.max(1, Math.ceil(total / responsePageSize));
+  const isForbidden =
+    projectsQuery.error instanceof ApiError &&
+    projectsQuery.error.status === 403;
+
+  useEffect(() => {
+    setPageState({ organizationId, page: 1 });
+  }, [organizationId]);
+
   return (
-    <div className="dashboard-page">
+    <div className="dashboard-page organization-home">
       <section className="welcome">
-        <small>YOUR QUALITY WORKSPACE</small>
-        <h1>让测试工作更清晰、更可靠。</h1>
-        <p>
-          从项目管理、需求理解到测试资产沉淀，逐步构建可追溯的 AI
-          游戏测试工作流。
-        </p>
-        <div className="status">
-          <i />
-          基础工作区已就绪 · 业务能力按模块逐步开放
-        </div>
+        <small>ORGANIZATION WORKSPACE</small>
+        <h1>{activeOrganization?.name ?? "组织工作台"}</h1>
+        <p>查看当前组织可访问的项目，并从这里进入现有业务中心。</p>
       </section>
 
-      <section className="dashboard-section" aria-labelledby="workflow-title">
+      <section className="dashboard-section" aria-labelledby="organization-projects-title">
         <div className="dashboard-section-heading">
           <div>
-            <h2 id="workflow-title">核心工作流程</h2>
-            <p>从项目开始，逐步建立需求与测试资产之间的关联。</p>
+            <h2 id="organization-projects-title">组织项目</h2>
+            <p>项目数据来自当前组织的项目列表。</p>
           </div>
         </div>
-        <div className="workflow-grid">
-          <Link className="workflow-card" to="/projects">
-            <span className="workflow-card-icon" aria-hidden="true">
-              ▤
-            </span>
-            <span className="workflow-card-copy">
-              <strong>项目中心</strong>
-              <small>创建和管理项目，维护项目状态与基本信息。</small>
-            </span>
-            <span className="workflow-card-arrow" aria-hidden="true">
-              ›
-            </span>
-          </Link>
-          <Link className="workflow-card" to="/requirements">
-            <span className="workflow-card-icon" aria-hidden="true">
-              ▧
-            </span>
-            <span className="workflow-card-copy">
-              <strong>需求中心</strong>
-              <small>维护需求文档与不可覆盖的历史版本。</small>
-            </span>
-            <span className="workflow-card-arrow" aria-hidden="true">
-              ›
-            </span>
-          </Link>
-        </div>
-      </section>
 
-      <section className="dashboard-section" aria-labelledby="coming-title">
-        <div className="dashboard-section-heading">
-          <div>
-            <h2 id="coming-title">后续建设模块</h2>
-            <p>这些模块会在业务接口和完整交互验收后逐步开放。</p>
+        {!organizationId ? (
+          <div className="project-panel empty-state">
+            <h2>尚未选择组织</h2>
+            <p>请先在页面顶部选择一个组织，再查看组织项目。</p>
           </div>
-        </div>
-        <div className="dashboard-note">
-          测试点中心、测试用例中心与 AI 任务中心正在按 V2.0 业务契约建设。
-          当前不展示虚构统计数据，也不会开放尚未完成的操作入口。
-        </div>
+        ) : null}
+
+        {organizationId && projectsQuery.isPending ? (
+          <div className="project-panel" role="status">
+            正在加载组织项目…
+          </div>
+        ) : null}
+
+        {organizationId && projectsQuery.isError ? (
+          <div className="project-panel error-state" role="alert">
+            <h2>{isForbidden ? "无权查看组织项目" : "组织项目加载失败"}</h2>
+            <p>
+              {isForbidden
+                ? "当前账号没有查看此组织项目列表的权限。"
+                : projectsQuery.error instanceof Error
+                  ? projectsQuery.error.message
+                  : "请求失败，请稍后重试。"}
+            </p>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => void projectsQuery.refetch()}
+            >
+              重试
+            </button>
+          </div>
+        ) : null}
+
+        {organizationId && projectsQuery.isSuccess && projects.length === 0 ? (
+          <div className="project-panel empty-state">
+            <h2>当前组织还没有项目</h2>
+            <p>可以前往项目中心创建项目，开始组织需求与测试工作。</p>
+          </div>
+        ) : null}
+
+        {organizationId && projectsQuery.isSuccess && projects.length > 0 ? (
+          <>
+            <div className="organization-project-list">
+              {projects.map((project) => (
+                <article className="organization-project-card" key={project.id}>
+                  <div className="organization-project-card-top">
+                    <span className="project-key">{project.key}</span>
+                    <span className={`project-status ${project.status}`}>
+                      {project.status === "active" ? "进行中" : "已归档"}
+                    </span>
+                  </div>
+                  <h3>{project.name}</h3>
+                  <p>{project.description || "暂无项目描述"}</p>
+                </article>
+              ))}
+            </div>
+            <div className="pagination" aria-label="组织项目分页">
+              <span>
+                共 {total} 个项目 · 第 {page} / {pageCount} 页
+              </span>
+              <div>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={page <= 1}
+                  onClick={() =>
+                    setPageState({ organizationId, page: page - 1 })
+                  }
+                >
+                  上一页
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={page >= pageCount}
+                  onClick={() =>
+                    setPageState({ organizationId, page: page + 1 })
+                  }
+                >
+                  下一页
+                </button>
+              </div>
+            </div>
+          </>
+        ) : null}
       </section>
     </div>
   );

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { useAuthStore } from "./authStore";
 import { setAccessToken } from "./authToken";
+import { listProjects } from "./projectApi";
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -10,6 +11,11 @@ vi.mock("./api", async (importOriginal) => ({
     setAccessToken("test-access-token");
     return true;
   }),
+}));
+
+vi.mock("./projectApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./projectApi")>()),
+  listProjects: vi.fn(),
 }));
 
 vi.mock("./identity", () => ({
@@ -27,6 +33,7 @@ vi.mock("./identity", () => ({
 beforeEach(() => {
   setAccessToken("test-access-token");
   useAuthStore.getState().setAccessToken("test-access-token");
+  vi.mocked(listProjects).mockReset();
   useAuthStore
     .getState()
     .setIdentity(
@@ -43,36 +50,84 @@ afterEach(() => {
 });
 
 describe("application shell", () => {
-  it("renders workspace and navigation", async () => {
+  it("shows the organization-required state without requesting projects", async () => {
+    /** 无当前组织时显示提示，并确认不会请求项目列表。 */
     window.history.pushState({}, "", "/");
     render(<App />);
     expect(
-      await screen.findByRole("heading", { name: /让测试工作更清晰/ }),
+      await screen.findByRole("heading", { name: "尚未选择组织" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("navigation", { name: "工作区导航" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /工作台/ })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByText("tester@example.com")).toBeInTheDocument();
+    expect(listProjects).not.toHaveBeenCalled();
   });
 
-  it("shows real workflow entry points without fabricated dashboard metrics", async () => {
+  it("loads the current organization's projects and uses the server total", async () => {
+    /** 当前组织项目按分页 API 读取，并使用服务端 total 展示总页数。 */
+    vi.mocked(listProjects).mockResolvedValue({
+      data: [
+        {
+          id: "project-1",
+          organization_id: "org-home-1",
+          name: "冒险项目",
+          key: "ADVENTURE",
+          description: "项目描述",
+          status: "active",
+          created_by: "user-1",
+          created_at: "2026-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z",
+          deleted_at: null,
+          deleted_previous_status: null,
+        },
+      ],
+      meta: { request_id: "request-1", page: 1, page_size: 20, total: 41 },
+    });
+    useAuthStore.getState().setIdentity(
+      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+      [
+        {
+          id: "org-home-1",
+          name: "测试组织",
+          slug: "test-org",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    );
+    window.history.pushState({}, "", "/");
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "测试组织" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "冒险项目" })).toBeInTheDocument();
+    expect(screen.getByText("共 41 个项目 · 第 1 / 3 页")).toBeInTheDocument();
+    expect(listProjects).toHaveBeenCalledWith("org-home-1", 1, 20);
+  });
+
+  it("distinguishes a forbidden project list from an empty project list", async () => {
+    /** 项目列表返回 403 时显示无权限状态，而不是误报为空项目列表。 */
+    const { ApiError } = await import("./api");
+    vi.mocked(listProjects).mockRejectedValue(
+      new ApiError("Forbidden", 403, "forbidden"),
+    );
+    useAuthStore.getState().setIdentity(
+      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+      [
+        {
+          id: "org-forbidden",
+          name: "受限组织",
+          slug: "restricted",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    );
     window.history.pushState({}, "", "/");
     render(<App />);
     expect(
-      await screen.findByRole("heading", { name: "核心工作流程" }),
+      await screen.findByRole("heading", { name: "无权查看组织项目" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /项目中心.*创建和管理项目/ }),
-    ).toHaveAttribute("href", "/projects");
-    expect(
-      screen.getByRole("link", { name: /需求中心.*维护需求文档/ }),
-    ).toHaveAttribute("href", "/requirements");
-    expect(screen.getByText(/不展示虚构统计数据/)).toBeInTheDocument();
+      screen.queryByRole("heading", { name: "当前组织还没有项目" }),
+    ).not.toBeInTheDocument();
   });
+
 
   it("opens the test point center from its route and navigation", async () => {
     window.history.pushState({}, "", "/test-points");
