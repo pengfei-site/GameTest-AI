@@ -419,6 +419,21 @@ export function TestPointCenterPage() {
                       </div>
                     </div>
                     <details>
+                      <summary>冻结模块快照（{sourceContext.modules.length}）</summary>
+                      {sourceContext.modules.length ? (
+                        <ul>
+                          {sourceContext.modules.map((module) => (
+                            <li key={module.module_id}>
+                              <strong>{module.module_name}</strong>
+                              <small> · {module.module_key}{module.is_other ? " · OTHER" : ""}</small>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>该批次冻结上下文未记录模块快照。</p>
+                      )}
+                    </details>
+                    <details>
                       <summary>
                         已确认需求问题（
                         {sourceContext.resolved_questions.length}）
