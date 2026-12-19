@@ -35,15 +35,4 @@ npm run build
 
 ## Current application boundary
 
-## Current delivered application areas
-
-- 应用壳、登录与 Session 恢复、组织选择、Light / Dark / System 主题、TanStack Query 和类型化 API Client。
-- 项目中心：列表、创建、详情、更新 / 归档、软删除、已删除列表和恢复。
-- 需求中心：需求文档、版本、分析与确认工作区。
-- 测试点中心：生成批次、资产、来源追溯、校验摘要和版本化编辑。
-- 测试用例中心：生成批次 / Item、来源 Snapshot、用例、版本历史和版本化编辑。
-- AI 任务中心：任务列表 / 详情、Attempt、持久化事件、SSE 与业务资源深链。
-
-`/` 组织级首页由 G8-08-B 改造；项目级工作台和只读 summary API 属于 G8-08-C。导出和部署为独立范围。G8-07 中用户明确暂缓的浏览器验证仍为未验证，不得根据代码或自动化测试推断为通过。
-
-服务端业务数据必须留在 TanStack Query / API 响应中，不复制到 Zustand。组织或项目切换不得残留旧组织数据或旧项目上下文。
+The initial slice provides the route/layout shell, accessible navigation placeholders, Light / Dark / System theme selection, a TanStack Query provider, a small Zustand store for UI theme state, and a typed fetch client with structured HTTP errors. Identity login and session UI are implemented; real-browser integration is being validated against the local E2E API. Business pages, task/SSE handling, imports/exports, and deployment are intentionally deferred to later slices. Server-owned business data must remain in TanStack Query/API responses rather than being copied into Zustand.
