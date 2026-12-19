@@ -1,7 +1,7 @@
 # PR-08 Slice 08 / G8-08-B 组织级首页建设记录
 
 - 仓库：`pengfei-site/GameTest-AI`；分支：`refactor/v2.0.0-architecture`
-- 状态：**B-00 已关闭；B-01 首页数据读取实现候选已提交，自动化 / 本地质量门禁待验证**
+- 状态：**B-00 已关闭；B-01 实现候选已提交；首轮本地验证发现测试初始化问题与格式问题，修复待复验**
 - 设计契约：[G8-08-A](PR-08-Slice-08-G8-08-A-工作台基础设计与数据契约.md)
 - 实施计划：[G8-08-B](PR-08-Slice-08-G8-08-B-组织级首页实施计划.md)
 - 上位规范：[V2.0 总计划](../V2.0%20实际建设总计划与交付管理规范.md)
@@ -98,3 +98,28 @@
 - 更新 `frontend/src/App.test.tsx`，增加无组织不请求、当前组织项目加载 / 服务端 total、403 与空列表区分测试；新增测试均有中文 docstring。
 - 尚未运行 Vitest、lint、typecheck、format、build；未执行真实浏览器验收。以上为待用户本地验证的实现候选，不记为通过。
 - 未修改后端 / DB / Migration / Prompt / Provider；未制造 AI 任务或消耗 AI Token。
+
+## 12. B-01 首轮本地质量门禁与测试修正（2026-12-20）
+
+用户本地验证环境与结果（分支 `refactor/v2.0.0-architecture`，HEAD `b4e6933d070385258d6a1552d3f2c06c2747f1bb`，工作区同步后干净）：
+
+| 命令 | 结果 |
+|---|---|
+| Node / npm | Node v26.13.1 / npm 11.20.0 |
+| `npm run lint` | 退出成功；0 errors、6 条 React Hook 依赖 warning（位于既有 Clarification / Requirements / TestCase / TestPoint 页面） |
+| `npm run typecheck` | 通过 |
+| `npm run test` | 失败：12 个测试文件中 11 个通过；74 项中 72 通过、2 失败，均在新增 App 首页测试 |
+| `npm run format` | 失败：Prettier 报告 `src/App.tsx`、`src/App.test.tsx`、`src/styles.css` 格式不符合要求 |
+| `npm run build` | 通过 |
+
+### 测试失败根因
+
+App 测试中的 AuthBootstrap 会在挂载时调用 `listMyOrganizations()`，并以返回值重新设置 Auth Store。首轮新增测试只手动调用 `setIdentity`，但测试 mock 默认仍返回空组织数组，故真实启动流程把预置组织覆盖为空。该失败是测试夹具未模拟认证启动流程，不是通过放宽断言解决。
+
+### 修正
+
+- 新增测试显式 mock `listMyOrganizations` 返回对应组织，让 AuthBootstrap 走真实应用初始化路径。
+- 保留首页对当前组织状态的真实断言、项目列表请求参数断言、服务端 total 断言和 403 / 空列表区分断言。
+- 修正提交后仍须用户本地复跑 Vitest；不得提前标记通过。
+- Prettier 失败待用户本地对三个文件执行 `npx prettier --write src/App.tsx src/App.test.tsx src/styles.css`，再复跑 `npm run format`。
+- 未改 Auth Store 生产逻辑；未改 API / DB / Migration；未调用 AI Provider。

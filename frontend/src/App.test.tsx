@@ -4,6 +4,7 @@ import { App } from "./App";
 import { useAuthStore } from "./authStore";
 import { setAccessToken } from "./authToken";
 import { listProjects } from "./projectApi";
+import { listMyOrganizations } from "./identity";
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -62,6 +63,17 @@ describe("application shell", () => {
 
   it("loads the current organization's projects and uses the server total", async () => {
     /** 当前组织项目按分页 API 读取，并使用服务端 total 展示总页数。 */
+    vi.mocked(listMyOrganizations).mockResolvedValue({
+      data: [
+        {
+          id: "org-home-1",
+          name: "测试组织",
+          slug: "test-org",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    });
     vi.mocked(listProjects).mockResolvedValue({
       data: [
         {
@@ -103,6 +115,17 @@ describe("application shell", () => {
   it("distinguishes a forbidden project list from an empty project list", async () => {
     /** 项目列表返回 403 时显示无权限状态，而不是误报为空项目列表。 */
     const { ApiError } = await import("./api");
+    vi.mocked(listMyOrganizations).mockResolvedValue({
+      data: [
+        {
+          id: "org-forbidden",
+          name: "受限组织",
+          slug: "restricted",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    });
     vi.mocked(listProjects).mockRejectedValue(
       new ApiError("Forbidden", 403, "forbidden"),
     );
