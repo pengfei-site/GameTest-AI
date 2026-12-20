@@ -155,6 +155,75 @@ describe("application shell", () => {
     expect(listProjects).toHaveBeenCalledWith("org-home-1", 1, 20);
   });
 
+  it("keeps the selected organization visible when an older project request resolves late", async () => {
+    /** 验证组织切换后旧组织迟到的项目列表响应不会覆盖当前组织首页。 */
+    const orgA = {
+      id: "org-switch-race-a",
+      name: "组织 A",
+      slug: "org-switch-race-a",
+      status: "active" as const,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    const orgB = {
+      id: "org-switch-race-b",
+      name: "组织 B",
+      slug: "org-switch-race-b",
+      status: "active" as const,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    let resolveOrgA!: (value: Awaited<ReturnType<typeof listProjects>>) => void;
+    const orgAProjects = new Promise<Awaited<ReturnType<typeof listProjects>>>(
+      (resolve) => {
+        resolveOrgA = resolve;
+      },
+    );
+    const projectFor = (organizationId: string, id: string, name: string) => ({
+      id,
+      organization_id: organizationId,
+      name,
+      key: id.toUpperCase(),
+      description: null,
+      status: "active" as const,
+      created_by: "user-1",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      deleted_at: null,
+      deleted_previous_status: null,
+    });
+    vi.mocked(listMyOrganizations).mockResolvedValue({
+      data: [orgA, orgB],
+      meta: { request_id: "request-organizations" },
+    });
+    vi.mocked(listProjects).mockImplementation((organizationId) => {
+      if (organizationId === orgA.id) return orgAProjects;
+      return Promise.resolve({
+        data: [projectFor(orgB.id, "project-org-b", "组织 B 项目")],
+        meta: { request_id: "request-org-b", page: 1, page_size: 20, total: 1 },
+      });
+    });
+    window.history.pushState({}, "", "/");
+    render(<App />);
+
+    expect(listProjects).toHaveBeenCalledWith(orgA.id, 1, 20);
+    fireEvent.change(await screen.findByRole("combobox", { name: "当前组织" }), {
+      target: { value: orgB.id },
+    });
+    expect(
+      await screen.findByRole("heading", { name: "组织 B 项目" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "组织 B" })).toBeInTheDocument();
+
+    resolveOrgA({
+      data: [projectFor(orgA.id, "project-org-a", "组织 A 迟到项目")],
+      meta: { request_id: "request-org-a", page: 1, page_size: 20, total: 1 },
+    });
+    await Promise.resolve();
+    expect(screen.getByRole("heading", { name: "组织 B 项目" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "组织 A 迟到项目" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("distinguishes a forbidden project list from an empty project list", async () => {
     /** 项目列表返回 403 时显示无权限状态，而不是误报为空项目列表。 */
     const { ApiError } = await import("./api");

@@ -159,6 +159,32 @@ describe("project management pages", () => {
     });
   });
 
+  it("rejects a project detail response owned by another organization", async () => {
+    /** 验证项目详情响应的组织归属与当前组织不一致时不展示项目或写操作。 */
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: project({ organization_id: "org-another-organization" }),
+          meta: { request_id: "req-cross-organization" },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    renderPage(`/projects/${projectId}`);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "该项目不属于当前组织，已阻止显示旧组织项目。",
+    );
+    expect(
+      screen.queryByRole("heading", { name: "移动端重构" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "编辑项目" }),
+    ).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("updates project status using the project detail endpoint", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")

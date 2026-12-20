@@ -224,7 +224,9 @@ function Shell() {
               <span>{pageTitle}</span>
             </div>
           ) : null}
-          <Outlet />
+          {/* Organization changes remount the entire business page subtree.
+              QueryClient caches stay scoped by their existing organization/project keys. */}
+          <Outlet key={activeOrganizationId ?? "no-organization"} />
         </main>
       </div>
     </div>

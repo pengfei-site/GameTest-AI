@@ -347,7 +347,13 @@ export function ProjectDetailPage() {
   const [description, setDescription] = useState("");
   const projectQuery = useQuery({
     queryKey: ["project", activeOrganizationId, projectId],
-    queryFn: () => getProject(projectId),
+    queryFn: async () => {
+      const response = await getProject(projectId);
+      if (response.data.organization_id !== activeOrganizationId) {
+        throw new Error("该项目不属于当前组织，已阻止显示旧组织项目。");
+      }
+      return response;
+    },
     enabled: Boolean(projectId && activeOrganizationId),
   });
   const updateMutation = useMutation({
