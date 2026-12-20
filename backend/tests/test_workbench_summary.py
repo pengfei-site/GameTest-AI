@@ -158,7 +158,6 @@ async def test_workbench_summary_returns_not_found_without_project_read(monkeypa
     service_summary.assert_not_awaited()
 
 
-
 @pytest.mark.asyncio
 async def test_requirements_summary_returns_zero_counts_when_no_requirement_data() -> None:
     """没有需求文档、版本、分析或确认事件时，需求摘要应完整返回零值。"""
@@ -195,7 +194,8 @@ async def test_requirements_summary_returns_zero_counts_when_no_requirement_data
 
 
 @pytest.mark.asyncio
-async def test_requirements_summary_query_keeps_unresolved_questions_without_events_pending() -> None:
+async def test_requirements_summary_query_keeps_unresolved_questions_without_events_pending(
+) -> None:
     """成功分析中的问题没有确认事件时，查询必须保留无事件问题的待确认判定。"""
     session = AsyncMock()
     session.scalar.side_effect = [0, 0, 0, 2]
