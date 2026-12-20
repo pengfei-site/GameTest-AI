@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -53,9 +54,9 @@ def test_workbench_status_dictionaries_are_complete_and_zero_filled() -> None:
 @pytest.mark.asyncio
 async def test_workbench_summary_uses_independent_region_permissions(monkeypatch) -> None:
     """项目可读时，各业务区域权限应独立传递给只读聚合服务。"""
-    project_id = __import__("uuid").uuid4()
-    organization_id = __import__("uuid").uuid4()
-    principal = SimpleNamespace(user=SimpleNamespace(id=__import__("uuid").uuid4()))
+    project_id = uuid4()
+    organization_id = uuid4()
+    principal = SimpleNamespace(user=SimpleNamespace(id=uuid4()))
     request = SimpleNamespace(state=SimpleNamespace(request_id="req-workbench"))
     session = object()
     permissions = {
@@ -129,8 +130,8 @@ async def test_workbench_summary_uses_independent_region_permissions(monkeypatch
 @pytest.mark.asyncio
 async def test_workbench_summary_returns_not_found_without_project_read(monkeypatch) -> None:
     """项目不可见时，摘要接口必须沿用项目资源的统一 404 语义。"""
-    project_id = __import__("uuid").uuid4()
-    principal = SimpleNamespace(user=SimpleNamespace(id=__import__("uuid").uuid4()))
+    project_id = uuid4()
+    principal = SimpleNamespace(user=SimpleNamespace(id=uuid4()))
     request = SimpleNamespace(state=SimpleNamespace(request_id=None))
     monkeypatch.setattr(
         projects_api,
