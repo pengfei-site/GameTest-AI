@@ -142,8 +142,7 @@ class ProjectWorkbenchService:
             RequirementDocument.deleted_at.is_(None),
         )
         document_count = int(
-            await self.session.scalar(select(func.count(RequirementDocument.id)).where(*scope))
-            or 0
+            await self.session.scalar(select(func.count(RequirementDocument.id)).where(*scope)) or 0
         )
 
         latest_versions = (
