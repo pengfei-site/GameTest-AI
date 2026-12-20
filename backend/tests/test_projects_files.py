@@ -311,9 +311,7 @@ async def test_project_list_uses_database_pagination_and_total() -> None:
                     },
                 )
                 assert login.status_code == 200
-                headers = {
-                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
-                }
+                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
 
                 for name in ("Pagination Org", "Foreign Org", "Empty Org"):
                     response = await client.post(
@@ -324,9 +322,7 @@ async def test_project_list_uses_database_pagination_and_total() -> None:
                     assert response.status_code == 201
                     organization_ids.append(UUID(response.json()["data"]["id"]))
 
-                organization_id, foreign_organization_id, empty_organization_id = (
-                    organization_ids
-                )
+                organization_id, foreign_organization_id, empty_organization_id = organization_ids
                 async with factory() as session:
                     session.add_all(
                         [
@@ -447,9 +443,7 @@ async def test_project_list_uses_database_pagination_and_total() -> None:
                     f"/api/v1/projects/{project_ids['charlie']}", headers=headers
                 )
                 assert deleted.status_code == 204
-                after_delete = await client.get(
-                    base_url, params={"page_size": 20}, headers=headers
-                )
+                after_delete = await client.get(base_url, params={"page_size": 20}, headers=headers)
                 assert after_delete.json()["meta"]["total"] == 3
                 assert str(project_ids["charlie"]) not in {
                     row["id"] for row in after_delete.json()["data"]
@@ -473,9 +467,7 @@ async def test_project_list_uses_database_pagination_and_total() -> None:
                     delete(Project).where(Project.organization_id.in_(organization_ids))
                 )
                 await session.execute(
-                    delete(Membership).where(
-                        Membership.organization_id.in_(organization_ids)
-                    )
+                    delete(Membership).where(Membership.organization_id.in_(organization_ids))
                 )
                 await session.execute(
                     delete(Organization).where(Organization.id.in_(organization_ids))
