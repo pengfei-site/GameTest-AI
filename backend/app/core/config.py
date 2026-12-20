@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     auth_cookie_secure: bool | None = None
     file_storage_local_root: Path = Path("./var/files")
     file_deleted_retention_days: int = Field(default=7, ge=1, le=3650)
+    test_case_export_max_cases: int = Field(default=1000, ge=1)
+    test_case_export_max_file_bytes: int = Field(default=20 * 1024 * 1024, ge=1)
     ai_secret_encryption_key: SecretStr | None = None
     ai_secret_encryption_keyring: SecretStr | None = None
     ai_secret_encryption_key_version: str = Field(default="v1", min_length=1, max_length=32)
