@@ -253,7 +253,7 @@ npm.cmd run build
 
 ### 提交与验证边界
 
-- 实现提交：`0160d9a6edc878cfe1444df83ce7f66059164cb4`（`feat(g8): isolate organization page context`）。
+- 实现提交：`0160d9a6edc878cfe1444df83ce7f66059164cb4`（`feat(g8): isolate organization page context`）；测试异步等待稳定性修正：`8ee661ed485adf78808e8308c9ff3583fcffd234`。
 - 代码仅修改前端 `App.tsx`、`ProjectsPage.tsx` 及其测试；未修改后端、数据库、Migration、Prompt、AI Provider、任务状态机或业务 API。
 - 本次没有创建、运行或重新发起 AI 任务；没有调用 AI Provider。
 - 自动化测试、Prettier、ESLint、TypeScript、Vite build 尚待用户本机执行；GitHub CI 尚待本次实现提交对应运行结果；真实浏览器验收尚待用户执行。
