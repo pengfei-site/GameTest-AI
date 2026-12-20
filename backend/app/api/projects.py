@@ -9,6 +9,8 @@ from app.api.identity import AuthenticatedPrincipal, get_current_principal, requ
 from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 from app.projects.service import ProjectService
+from app.workbench.schemas import WorkbenchSummaryEnvelope
+from app.workbench.service import ProjectWorkbenchService
 
 router = APIRouter(tags=["Projects"])
 
@@ -185,3 +187,40 @@ async def delete_project(
         project_id, "project.delete", principal, session
     )
     await ProjectService(session).soft_delete(organization_id, project_id)
+
+
+@router.get(
+    "/projects/{project_id}/workbench/summary",
+    response_model=WorkbenchSummaryEnvelope,
+    response_model_exclude_none=True,
+)
+async def get_project_workbench_summary(
+    project_id: UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    organization_id = await _require_project_permission(
+        project_id, "project.read", principal, session
+    )
+    identity = IdentityRepository(session)
+    permissions = {
+        "requirements": await identity.has_permission(
+            principal.user.id, organization_id, "requirement.read"
+        ),
+        "test_points": await identity.has_permission(
+            principal.user.id, organization_id, "test_point.read"
+        ),
+        "test_cases": await identity.has_permission(
+            principal.user.id, organization_id, "test_case.read"
+        ),
+        "ai_tasks": await identity.has_permission(
+            principal.user.id, organization_id, "ai_task.read"
+        ),
+    }
+    data = await ProjectWorkbenchService(session).summary(
+        project_id=project_id,
+        organization_id=organization_id,
+        permissions=permissions,
+    )
+    return {"data": data, "meta": _meta(request)}
