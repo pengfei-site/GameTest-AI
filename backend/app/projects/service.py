@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,28 @@ from app.projects.models import Project
 class ProjectRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def list_page_for_organization(
+        self, organization_id: UUID, *, page: int, page_size: int
+    ) -> tuple[list[Project], int]:
+        filters = (
+            Project.organization_id == organization_id,
+            Project.deleted_at.is_(None),
+        )
+        total_result = await self.session.execute(
+            select(func.count()).select_from(Project).where(*filters)
+        )
+        total = total_result.scalar_one()
+
+        offset = (page - 1) * page_size
+        page_result = await self.session.execute(
+            select(Project)
+            .where(*filters)
+            .order_by(Project.name.asc(), Project.id.asc())
+            .limit(page_size)
+            .offset(offset)
+        )
+        return list(page_result.scalars()), total
 
     async def list_for_organization(self, organization_id: UUID) -> list[Project]:
         result = await self.session.execute(
@@ -54,6 +76,13 @@ class ProjectService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.repository = ProjectRepository(session)
+
+    async def list_page(
+        self, organization_id: UUID, *, page: int, page_size: int
+    ) -> tuple[list[Project], int]:
+        return await self.repository.list_page_for_organization(
+            organization_id, page=page, page_size=page_size
+        )
 
     async def list(self, organization_id: UUID) -> list[Project]:
         return await self.repository.list_for_organization(organization_id)
