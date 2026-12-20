@@ -235,9 +235,19 @@ function SummaryContent({ response }: { response: WorkbenchSummaryEnvelope }) {
           <h1>{project.name}</h1>
           <p>{project.description || "暂无项目描述"}</p>
         </div>
-        <span className={`project-status ${project.status}`}>
-          {project.status === "active" ? "进行中" : "已归档 · 只读"}
-        </span>
+        <div className="form-actions">
+          {!readOnly ? (
+            <Link
+              className="secondary-button"
+              to={`/projects/${project.id}`}
+            >
+              项目管理
+            </Link>
+          ) : null}
+          <span className={`project-status ${project.status}`}>
+            {project.status === "active" ? "进行中" : "已归档 · 只读"}
+          </span>
+        </div>
       </div>
       {project.status === "archived" ? (
         <p className="workbench-readonly-note" role="status">
