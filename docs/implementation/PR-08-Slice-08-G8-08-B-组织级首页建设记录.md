@@ -44,12 +44,12 @@
 
 | 项目 | 状态 |
 |---|---|
-| format / lint / typecheck / test / build | 用户本地全部通过；lint 0 errors、6 条既有 Hook warnings；test 12 文件、74/74 tests |
+| format / lint / typecheck / test / build | B-03 用户本地门禁历史结果：通过；lint 0 errors、6 条既有 Hook warnings；test 12 文件、74/74 tests。B-05 最终门禁待用户在最新 HEAD 重新执行 |
 | 自动化矩阵 | B-01 用户本地 Vitest 12 个文件、74/74 tests 通过；B-03 新增组织切换竞态与跨组织详情拒绝测试，并由 Frontend CI #50605005738 覆盖通过；B-03 用户本地质量门禁已由用户确认通过 |
-| 真实浏览器 | B-01、B-02、B-03 分别由用户确认对应范围验收通过；B-04 的逐视口 / 主题验收待执行 |
+| 真实浏览器 | B-01、B-02、B-03 分别由用户确认对应范围验收通过；B-04 四种视口 / 两种主题由用户确认验收通过 |
 | 320 / 768 / 1280 / 1440px | 用户确认四种视口本机浏览器验收通过 |
 | 浅 / 深色 | 用户确认 Light / Dark 两种主题本机浏览器验收通过 |
-| AI Provider / Token | 未触发；B 不需要 AI 任务 |
+| B-05 最终本机质量门禁 | 待用户在同步最新 HEAD 后执行 format / lint / typecheck / test / build 并反馈结果 |\n| AI Provider / Token | 未触发；B 不需要 AI 任务 |
 
 ## 5. 每次增量追加
 
