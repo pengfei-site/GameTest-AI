@@ -1,7 +1,7 @@
 import hashlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -277,6 +277,211 @@ async def test_project_api_is_tenant_scoped_and_key_is_unique() -> None:
                 delete(UserSession).where(UserSession.user_id.in_([owner.id, outsider.id]))
             )
             await session.execute(delete(User).where(User.id.in_([owner.id, outsider.id])))
+            await session.commit()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_project_list_uses_database_pagination_and_total() -> None:
+    """验证项目列表分页、total、稳定排序、租户隔离及软删除语义。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    owner = await _user(factory, f"project-pagination-{uuid4().hex}@example.com")
+    organization_ids: list[UUID] = []
+    project_ids = {
+        "alpha_first": UUID(int=101),
+        "alpha_second": UUID(int=102),
+        "bravo": UUID(int=103),
+        "charlie": UUID(int=104),
+        "deleted": UUID(int=105),
+        "foreign": UUID(int=106),
+    }
+    try:
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": owner.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert login.status_code == 200
+                headers = {
+                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
+                }
+
+                for name in ("Pagination Org", "Foreign Org", "Empty Org"):
+                    response = await client.post(
+                        "/api/v1/organizations",
+                        headers=headers,
+                        json={"name": name, "slug": f"pagination-{uuid4().hex[:12]}"},
+                    )
+                    assert response.status_code == 201
+                    organization_ids.append(UUID(response.json()["data"]["id"]))
+
+                organization_id, foreign_organization_id, empty_organization_id = (
+                    organization_ids
+                )
+                async with factory() as session:
+                    session.add_all(
+                        [
+                            Project(
+                                id=project_ids["alpha_first"],
+                                organization_id=organization_id,
+                                name="Alpha",
+                                key="ALPHA1",
+                                created_by=owner.id,
+                            ),
+                            Project(
+                                id=project_ids["alpha_second"],
+                                organization_id=organization_id,
+                                name="Alpha",
+                                key="ALPHA2",
+                                status="archived",
+                                created_by=owner.id,
+                            ),
+                            Project(
+                                id=project_ids["bravo"],
+                                organization_id=organization_id,
+                                name="Bravo",
+                                key="BRAVO",
+                                created_by=owner.id,
+                            ),
+                            Project(
+                                id=project_ids["charlie"],
+                                organization_id=organization_id,
+                                name="Charlie",
+                                key="CHARLIE",
+                                created_by=owner.id,
+                            ),
+                            Project(
+                                id=project_ids["deleted"],
+                                organization_id=organization_id,
+                                name="Deleted",
+                                key="DELETED",
+                                status="archived",
+                                deleted_at=datetime.now(UTC),
+                                deleted_previous_status="active",
+                                created_by=owner.id,
+                            ),
+                            Project(
+                                id=project_ids["foreign"],
+                                organization_id=foreign_organization_id,
+                                name="Aardvark",
+                                key="FOREIGN",
+                                created_by=owner.id,
+                            ),
+                        ]
+                    )
+                    await session.commit()
+
+                base_url = f"/api/v1/organizations/{organization_id}/projects"
+                default_page = await client.get(base_url, headers=headers)
+                assert default_page.status_code == 200
+                default_payload = default_page.json()
+                assert default_payload["meta"]["page"] == 1
+                assert default_payload["meta"]["page_size"] == 20
+                assert default_payload["meta"]["total"] == 4
+                assert [row["id"] for row in default_payload["data"]] == [
+                    str(project_ids["alpha_first"]),
+                    str(project_ids["alpha_second"]),
+                    str(project_ids["bravo"]),
+                    str(project_ids["charlie"]),
+                ]
+                assert default_payload["data"][1]["status"] == "archived"
+
+                first_page = await client.get(
+                    base_url, params={"page": 1, "page_size": 2}, headers=headers
+                )
+                second_page = await client.get(
+                    base_url, params={"page": 2, "page_size": 2}, headers=headers
+                )
+                overflow_page = await client.get(
+                    base_url, params={"page": 3, "page_size": 2}, headers=headers
+                )
+                assert [row["id"] for row in first_page.json()["data"]] == [
+                    str(project_ids["alpha_first"]),
+                    str(project_ids["alpha_second"]),
+                ]
+                assert [row["id"] for row in second_page.json()["data"]] == [
+                    str(project_ids["bravo"]),
+                    str(project_ids["charlie"]),
+                ]
+                assert first_page.json()["meta"]["total"] == 4
+                assert second_page.json()["meta"]["total"] == 4
+                assert overflow_page.json()["data"] == []
+                assert overflow_page.json()["meta"]["total"] == 4
+
+                foreign_page = await client.get(
+                    f"/api/v1/organizations/{foreign_organization_id}/projects",
+                    headers=headers,
+                )
+                assert foreign_page.status_code == 200
+                assert foreign_page.json()["meta"]["total"] == 1
+                assert [row["id"] for row in foreign_page.json()["data"]] == [
+                    str(project_ids["foreign"])
+                ]
+
+                empty_page = await client.get(
+                    f"/api/v1/organizations/{empty_organization_id}/projects",
+                    headers=headers,
+                )
+                assert empty_page.status_code == 200
+                assert empty_page.json()["data"] == []
+                assert empty_page.json()["meta"]["total"] == 0
+
+                for params in (
+                    {"page": 0, "page_size": 2},
+                    {"page": 1, "page_size": 0},
+                    {"page": 1, "page_size": 101},
+                ):
+                    invalid = await client.get(base_url, params=params, headers=headers)
+                    assert invalid.status_code == 422
+
+                deleted = await client.delete(
+                    f"/api/v1/projects/{project_ids['charlie']}", headers=headers
+                )
+                assert deleted.status_code == 204
+                after_delete = await client.get(
+                    base_url, params={"page_size": 20}, headers=headers
+                )
+                assert after_delete.json()["meta"]["total"] == 3
+                assert str(project_ids["charlie"]) not in {
+                    row["id"] for row in after_delete.json()["data"]
+                }
+
+                restored = await client.post(
+                    f"/api/v1/projects/{project_ids['charlie']}/restore", headers=headers
+                )
+                assert restored.status_code == 200
+                after_restore = await client.get(
+                    base_url, params={"page_size": 20}, headers=headers
+                )
+                assert after_restore.json()["meta"]["total"] == 4
+                assert str(project_ids["charlie"]) in {
+                    row["id"] for row in after_restore.json()["data"]
+                }
+    finally:
+        async with factory() as session:
+            if organization_ids:
+                await session.execute(
+                    delete(Project).where(Project.organization_id.in_(organization_ids))
+                )
+                await session.execute(
+                    delete(Membership).where(
+                        Membership.organization_id.in_(organization_ids)
+                    )
+                )
+                await session.execute(
+                    delete(Organization).where(Organization.id.in_(organization_ids))
+                )
+            await session.execute(delete(UserSession).where(UserSession.user_id == owner.id))
+            await session.execute(delete(User).where(User.id == owner.id))
             await session.commit()
         await engine.dispose()
 
