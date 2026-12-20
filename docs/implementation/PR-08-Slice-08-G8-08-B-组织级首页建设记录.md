@@ -1,7 +1,7 @@
 # PR-08 Slice 08 / G8-08-B 组织级首页建设记录
 
 - 仓库：`pengfei-site/GameTest-AI`；分支：`refactor/v2.0.0-architecture`
-- 状态：**B-00 已关闭；B-01 子步骤验收通过；B-02 代码已提交、Frontend CI / Staging Compose 通过，等待用户本地门禁与浏览器验收；B-03～B-05 未完成，G8-08-B 阶段仍进行中**
+- 状态：**B-00、B-01、B-02 已关闭；B-03 实现已提交，等待用户本地质量门禁与真实浏览器验收；B-04、B-05 未完成，G8-08-B 阶段仍进行中**
 - 设计契约：[G8-08-A](PR-08-Slice-08-G8-08-A-工作台基础设计与数据契约.md)
 - 实施计划：[G8-08-B](PR-08-Slice-08-G8-08-B-组织级首页实施计划.md)
 - 上位规范：[V2.0 总计划](../V2.0%20实际建设总计划与交付管理规范.md)
@@ -240,3 +240,27 @@ npm.cmd run build
 - Shell Script Line Endings [#50519251426](https://github.com/pengfei-site/GameTest-AI/actions/runs/50519251426) Success，覆盖文档同步提交 `188ff52ff04fc31e0b58d806169f81bcd3835a5c`。
 - CI 覆盖提交 `16cd4c700cb730e79f63cd6bd41681b1d9e0dab2`；不等同于用户本机质量门禁或真实浏览器验收。
 - 用户需同步提交后执行本地 format / lint / typecheck / test / build，并在浏览器核验项目卡片和五个快捷入口。B-02 在本地 / CI / 浏览器门禁完成前不关闭。
+
+## 17. B-03 组织切换隔离实现（2026-12-20）
+
+### 实现内容
+
+- `App.tsx`：为 Shell 下的 `<Outlet>` 使用 `activeOrganizationId` 作为 React key。组织切换时统一卸载旧业务页面子树并重新挂载，清理页面本地项目 / 批次 / 详情选择、编辑草稿和任务事件订阅；不清空应用级 QueryClient，保留现有组织 / 项目作用域缓存。
+- `ProjectsPage.tsx`：项目详情 Query 在返回后校验 `response.data.organization_id === activeOrganizationId`；不一致时抛出明确错误，阻止旧组织项目详情和编辑 / 归档 / 删除操作继续显示。
+- `ProjectsPage.test.tsx`：新增跨组织项目详情响应拒绝测试，断言不显示项目标题和编辑入口。
+- `App.test.tsx`：新增组织 A 请求未完成时切换到组织 B，再让 A 的迟到项目列表响应返回，断言当前页面仍展示 B 且不出现 A 项目。
+- 组织切换会卸载任务中心组件，依赖组件生命周期清理原有 SSE 订阅；未修改 SSE 协议、游标、任务状态机或业务任务 API。
+
+### 提交与验证边界
+
+- 实现提交：`0160d9a6edc878cfe1444df83ce7f66059164cb4`（`feat(g8): isolate organization page context`）。
+- 代码仅修改前端 `App.tsx`、`ProjectsPage.tsx` 及其测试；未修改后端、数据库、Migration、Prompt、AI Provider、任务状态机或业务 API。
+- 本次没有创建、运行或重新发起 AI 任务；没有调用 AI Provider。
+- 自动化测试、Prettier、ESLint、TypeScript、Vite build 尚待用户本机执行；GitHub CI 尚待本次实现提交对应运行结果；真实浏览器验收尚待用户执行。
+- 当前不能关闭 B-03。B-04、B-05 仍未完成，G8-08-C 不得提前启动。
+
+### 下一步
+
+- 用户同步提交后执行 `npm.cmd run format`、`npm.cmd run lint`、`npm.cmd run typecheck`、`npm.cmd run test`、`npm.cmd run build`。
+- 浏览器重点验收：在项目详情页切换组织后旧项目不再显示且写入口消失；在测试点 / 测试用例 / 需求 / AI 任务中心切换组织后旧选择和编辑状态清空；A → B → A 快速切换；旧项目深链在新组织下不展示旧项目；任务 SSE 随页面卸载关闭。
+- 只根据用户本机输出与真实浏览器结果更新 B-03 状态，不把 CI Chromium smoke 等同用户浏览器验收。
