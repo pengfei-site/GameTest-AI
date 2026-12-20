@@ -14,7 +14,8 @@ export type WorkbenchProject = {
 export type WorkbenchLatestBatch = {
   id: string;
   batch_no: number;
-  status: "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
+  status:
+    "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
   created_at: string;
   finished_at: string | null;
 };

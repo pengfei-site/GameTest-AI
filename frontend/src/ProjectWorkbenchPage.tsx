@@ -78,7 +78,10 @@ function RequirementsSection({
 }) {
   if (!summary.available) return <UnavailableSection />;
   return (
-    <section className="workbench-card" aria-labelledby="workbench-requirements">
+    <section
+      className="workbench-card"
+      aria-labelledby="workbench-requirements"
+    >
       <div className="workbench-card-heading">
         <div>
           <h2 id="workbench-requirements">需求概况</h2>
@@ -88,17 +91,29 @@ function RequirementsSection({
       </div>
       <div className="workbench-metrics">
         <Metric label="需求文档" value={summary.document_count} />
-        <Metric label="尚无版本" value={summary.documents_without_version_count} />
-        <Metric label="尚无当前分析" value={summary.documents_without_current_analysis_count} />
+        <Metric
+          label="尚无版本"
+          value={summary.documents_without_version_count}
+        />
+        <Metric
+          label="尚无当前分析"
+          value={summary.documents_without_current_analysis_count}
+        />
         <Metric label="待确认问题" value={summary.pending_confirmation_count} />
       </div>
       <div className="workbench-subsection">
         <h3>最新版本解析状态</h3>
-        <CountGrid counts={summary.latest_version_parse_status_counts} labels={parseStatusLabels} />
+        <CountGrid
+          counts={summary.latest_version_parse_status_counts}
+          labels={parseStatusLabels}
+        />
       </div>
       <div className="workbench-subsection">
         <h3>当前分析状态</h3>
-        <CountGrid counts={summary.current_analysis_status_counts} labels={analysisStatusLabels} />
+        <CountGrid
+          counts={summary.current_analysis_status_counts}
+          labels={analysisStatusLabels}
+        />
       </div>
     </section>
   );
@@ -127,20 +142,43 @@ function AssetSection({
       </div>
       <div className="workbench-metrics">
         <Metric label="有效资产" value={summary.active_count} />
-        <Metric label="生成批次" value={Object.values(summary.generation_batch_status_counts ?? {}).reduce((total, count) => total + count, 0)} />
+        <Metric
+          label="生成批次"
+          value={Object.values(
+            summary.generation_batch_status_counts ?? {},
+          ).reduce((total, count) => total + count, 0)}
+        />
       </div>
       <div className="workbench-subsection">
         <h3>批次状态</h3>
-        <CountGrid counts={summary.generation_batch_status_counts} labels={batchStatusLabels} />
+        <CountGrid
+          counts={summary.generation_batch_status_counts}
+          labels={batchStatusLabels}
+        />
       </div>
       <div className="workbench-latest-batch">
         <h3>最近生成批次</h3>
         {summary.latest_batch ? (
           <dl>
-            <div><dt>批次编号</dt><dd>#{summary.latest_batch.batch_no}</dd></div>
-            <div><dt>状态</dt><dd>{batchStatusLabels[summary.latest_batch.status] ?? summary.latest_batch.status}</dd></div>
-            <div><dt>创建时间</dt><dd>{formatDate(summary.latest_batch.created_at)}</dd></div>
-            <div><dt>完成时间</dt><dd>{formatDate(summary.latest_batch.finished_at)}</dd></div>
+            <div>
+              <dt>批次编号</dt>
+              <dd>#{summary.latest_batch.batch_no}</dd>
+            </div>
+            <div>
+              <dt>状态</dt>
+              <dd>
+                {batchStatusLabels[summary.latest_batch.status] ??
+                  summary.latest_batch.status}
+              </dd>
+            </div>
+            <div>
+              <dt>创建时间</dt>
+              <dd>{formatDate(summary.latest_batch.created_at)}</dd>
+            </div>
+            <div>
+              <dt>完成时间</dt>
+              <dd>{formatDate(summary.latest_batch.finished_at)}</dd>
+            </div>
           </dl>
         ) : (
           <p className="workbench-muted">暂无生成批次。</p>
@@ -150,7 +188,13 @@ function AssetSection({
   );
 }
 
-function Metric({ label, value }: { label: string; value: number | null | undefined }) {
+function Metric({
+  label,
+  value,
+}: {
+  label: string;
+  value: number | null | undefined;
+}) {
   return (
     <div className="workbench-metric">
       <span>{label}</span>
@@ -161,7 +205,10 @@ function Metric({ label, value }: { label: string; value: number | null | undefi
 
 function UnavailableSection() {
   return (
-    <section className="workbench-card workbench-unavailable" aria-label="区域无权限">
+    <section
+      className="workbench-card workbench-unavailable"
+      aria-label="区域无权限"
+    >
       <h2>该区域暂不可查看</h2>
       <p>当前账号没有此业务区域的读取权限。</p>
     </section>
@@ -169,7 +216,8 @@ function UnavailableSection() {
 }
 
 function SummaryContent({ response }: { response: WorkbenchSummaryEnvelope }) {
-  const { project, requirements, test_points, test_cases, ai_tasks } = response.data;
+  const { project, requirements, test_points, test_cases, ai_tasks } =
+    response.data;
   return (
     <div className="project-workbench">
       <div className="page-heading workbench-page-heading">
@@ -189,12 +237,25 @@ function SummaryContent({ response }: { response: WorkbenchSummaryEnvelope }) {
       ) : null}
       <div className="workbench-summary-grid">
         <RequirementsSection summary={requirements} />
-        <AssetSection title="测试点概况" headingId="workbench-test-points" href={`/test-points?projectId=${project.id}`} summary={test_points} />
-        <AssetSection title="测试用例概况" headingId="workbench-test-cases" href={`/test-cases?projectId=${project.id}`} summary={test_cases} />
+        <AssetSection
+          title="测试点概况"
+          headingId="workbench-test-points"
+          href={`/test-points?projectId=${project.id}`}
+          summary={test_points}
+        />
+        <AssetSection
+          title="测试用例概况"
+          headingId="workbench-test-cases"
+          href={`/test-cases?projectId=${project.id}`}
+          summary={test_cases}
+        />
         {!ai_tasks.available ? (
           <UnavailableSection />
         ) : (
-          <section className="workbench-card" aria-labelledby="workbench-ai-tasks">
+          <section
+            className="workbench-card"
+            aria-labelledby="workbench-ai-tasks"
+          >
             <div className="workbench-card-heading">
               <div>
                 <h2 id="workbench-ai-tasks">AI 任务概况</h2>
@@ -202,11 +263,16 @@ function SummaryContent({ response }: { response: WorkbenchSummaryEnvelope }) {
               </div>
               <Link to="/tasks">进入 AI 任务中心</Link>
             </div>
-            <CountGrid counts={ai_tasks.status_counts} labels={taskStatusLabels} />
+            <CountGrid
+              counts={ai_tasks.status_counts}
+              labels={taskStatusLabels}
+            />
           </section>
         )}
       </div>
-      <p className="workbench-generated-at">摘要生成于 {formatDate(response.data.generated_at)}</p>
+      <p className="workbench-generated-at">
+        摘要生成于 {formatDate(response.data.generated_at)}
+      </p>
     </div>
   );
 }
@@ -219,7 +285,9 @@ export function ProjectWorkbenchPage() {
     queryFn: async () => {
       const response = await getProjectWorkbenchSummary(projectId);
       if (response.data.project.organization_id !== organizationId) {
-        throw new Error("该项目不属于当前组织，已阻止显示其他组织的工作台数据。");
+        throw new Error(
+          "该项目不属于当前组织，已阻止显示其他组织的工作台数据。",
+        );
       }
       return response;
     },
@@ -237,20 +305,38 @@ export function ProjectWorkbenchPage() {
     );
   }
   if (!projectId) {
-    return <div className="project-panel error-state" role="alert">项目标识无效。</div>;
+    return (
+      <div className="project-panel error-state" role="alert">
+        项目标识无效。
+      </div>
+    );
   }
   if (summaryQuery.isPending) {
-    return <div className="project-panel" role="status">正在加载项目工作台…</div>;
+    return (
+      <div className="project-panel" role="status">
+        正在加载项目工作台…
+      </div>
+    );
   }
   if (summaryQuery.isError) {
     return (
       <div className="project-panel error-state" role="alert">
         <h1>无法加载项目工作台</h1>
-        <p>{summaryQuery.error instanceof Error ? summaryQuery.error.message : "请求失败，请稍后重试。"}</p>
-        <button type="button" className="secondary-button" onClick={() => void summaryQuery.refetch()}>
+        <p>
+          {summaryQuery.error instanceof Error
+            ? summaryQuery.error.message
+            : "请求失败，请稍后重试。"}
+        </p>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => void summaryQuery.refetch()}
+        >
           重试
         </button>
-        <p><Link to="/projects">返回项目中心</Link></p>
+        <p>
+          <Link to="/projects">返回项目中心</Link>
+        </p>
       </div>
     );
   }
