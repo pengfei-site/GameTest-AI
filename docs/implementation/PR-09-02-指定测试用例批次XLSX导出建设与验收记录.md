@@ -69,7 +69,7 @@ Backend CI 成功步骤包含 Ruff format、Ruff lint、Mypy、Alembic 空库升
 
 Staging Compose Validation 成功步骤包含 Compose / Caddy 配置校验、后端与生产 Web 镜像构建、Staging PostgreSQL roles / migrations / ACL、数据库与文件卷备份及隔离恢复、加固 Web 容器 smoke test。
 
-上述 CI 均对应合并前最终实现 HEAD。此记录不声称在合并后另行重跑了全部 CI。
+合并后，GitHub 又在 Merge Commit `67052ec75970710392bde2e8d5ced2502da175cf` 上自动执行并通过三项检查： [Backend CI #50679215188](https://github.com/pengfei-site/GameTest-AI/actions/runs/50679215188)、[Staging Compose Validation #50679215102](https://github.com/pengfei-site/GameTest-AI/actions/runs/50679215102)、[Shell Script Line Endings #50679215115](https://github.com/pengfei-site/GameTest-AI/actions/runs/50679215115)。因此功能分支最终实现 HEAD 和合并后的目标分支 Merge Commit 均有完整三项 CI 成功证据。
 
 ## 6. Review 与合并状态
 
