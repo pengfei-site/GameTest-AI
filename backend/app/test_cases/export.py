@@ -181,6 +181,10 @@ def _build_workbook(
         )
 
     for sheet in (cases_sheet, sources_sheet):
+        last_column = sheet.cell(row=1, column=sheet.max_column).column_letter
+        sheet.auto_filter.ref = f"A1:{last_column}{sheet.max_row}"
+
+    for sheet in (cases_sheet, sources_sheet):
         for column in sheet.columns:
             letter = column[0].column_letter
             max_length = max((len(str(cell.value or "")) for cell in column), default=10)
