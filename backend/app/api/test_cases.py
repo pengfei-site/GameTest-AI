@@ -422,7 +422,9 @@ async def list_generated_test_cases(
     return {"data": [await _test_case(item, session) for item in items], "meta": _meta(request)}
 
 
-@router.get("/projects/{project_id}/test-case-generation-batches/{batch_id}/test-cases/export")
+@router.get(
+    "/projects/{project_id}/test-case-generation-batches/{batch_id}/test-cases/export"
+)
 async def export_generated_test_cases(
     project_id: UUID,
     batch_id: UUID,

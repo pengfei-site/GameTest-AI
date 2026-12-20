@@ -7,8 +7,8 @@ from io import BytesIO
 from uuid import UUID
 
 from fastapi import HTTPException
-from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl import Workbook
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -248,7 +248,9 @@ class TestCaseBatchExportService:
                 status_code=413,
                 detail={
                     "code": "TEST_CASE_EXPORT_CASE_LIMIT_EXCEEDED",
-                    "message": f"The batch exceeds the configured export limit of {max_cases} cases",
+                    "message": (
+                        f"The batch exceeds the configured export limit of {max_cases} cases"
+                    ),
                     "max_cases": max_cases,
                 },
             )
