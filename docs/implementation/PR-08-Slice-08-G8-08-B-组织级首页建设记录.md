@@ -253,10 +253,10 @@ npm.cmd run build
 
 ### 提交与验证边界
 
-- 实现提交：`0160d9a6edc878cfe1444df83ce7f66059164cb4`（`feat(g8): isolate organization page context`）；测试异步等待稳定性修正：`8ee661ed485adf78808e8308c9ff3583fcffd234`。
+- 实现提交：`0160d9a6edc878cfe1444df83ce7f66059164cb4`（`feat(g8): isolate organization page context`）；测试异步等待稳定性修正：`8ee661ed485adf78808e8308c9ff3583fcffd234`、`652fed06cb47cae2c568bd418ec5af7ed663420f`；CI 自动格式化提交：`6e9b9d84a12ac4300394dc15cd1c019eaf10e337`。
 - 代码仅修改前端 `App.tsx`、`ProjectsPage.tsx` 及其测试；未修改后端、数据库、Migration、Prompt、AI Provider、任务状态机或业务 API。
 - 本次没有创建、运行或重新发起 AI 任务；没有调用 AI Provider。
-- 自动化测试、Prettier、ESLint、TypeScript、Vite build 尚待用户本机执行；GitHub CI 尚待本次实现提交对应运行结果；真实浏览器验收尚待用户执行。
+- GitHub Frontend CI [#50605005738](https://github.com/pengfei-site/GameTest-AI/actions/runs/50605005738) 对应 `652fed06cb47cae2c568bd418ec5af7ed663420f`，结果 Success；Staging Compose Validation [#50605005708](https://github.com/pengfei-site/GameTest-AI/actions/runs/50605005708) 与 Shell Script Line Endings [#50605005721](https://github.com/pengfei-site/GameTest-AI/actions/runs/50605005721) 均 Success。用户本机 format / lint / typecheck / test / build 与真实浏览器验收仍待执行。
 - 当前不能关闭 B-03。B-04、B-05 仍未完成，G8-08-C 不得提前启动。
 
 ### 下一步
