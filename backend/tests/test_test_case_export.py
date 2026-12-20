@@ -64,7 +64,7 @@ def _rows():
         source_test_point_version_id=uuid4(),
         point_key="TP-001",
         content_snapshot=snapshot_content,
-        content_sha256="a" * 64,
+        content_sha256=_content_sha256(snapshot_content),
         created_at=datetime.now(UTC),
     )
     return case, version, snapshot
@@ -112,6 +112,17 @@ def test_export_rejects_current_version_number_or_content_mismatch(
 
     assert error.value.status_code == 409
     assert error.value.detail["code"] == expected_code
+
+
+def test_export_rejects_source_snapshot_hash_mismatch() -> None:
+    case, version, snapshot = _rows()
+    snapshot.content_sha256 = "0" * 64
+
+    with pytest.raises(HTTPException) as error:
+        _validate_export_row(case, version, snapshot)
+
+    assert error.value.status_code == 409
+    assert error.value.detail["code"] == "TEST_CASE_SOURCE_SNAPSHOT_INTEGRITY_FAILED"
 
 
 def test_export_rejects_version_hash_mismatch() -> None:

@@ -76,6 +76,18 @@ def _validate_export_row(
             "The TestCase source Snapshot is unavailable in its project and batch scope",
         )
     try:
+        snapshot_hash = _content_sha256(snapshot.content_snapshot)
+    except (TypeError, ValueError):
+        raise _integrity_error(
+            "TEST_CASE_SOURCE_SNAPSHOT_INTEGRITY_FAILED",
+            "The source Snapshot content is not valid canonical JSON",
+        ) from None
+    if snapshot.content_sha256 != snapshot_hash:
+        raise _integrity_error(
+            "TEST_CASE_SOURCE_SNAPSHOT_INTEGRITY_FAILED",
+            "The source Snapshot content does not match its SHA256 digest",
+        )
+    try:
         current_hash = _content_sha256(case.current_content)
         version_hash = _content_sha256(version.content)
     except (TypeError, ValueError):
