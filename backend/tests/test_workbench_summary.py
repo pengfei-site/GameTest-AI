@@ -8,12 +8,12 @@ from fastapi import HTTPException
 
 from app.api import projects as projects_api
 from app.workbench.schemas import WorkbenchSummaryEnvelope
-from app.workbench.service import ProjectWorkbenchService
 from app.workbench.service import (
     AI_TASK_STATUSES,
     ANALYSIS_STATUSES,
     GENERATION_BATCH_STATUSES,
     REQUIREMENT_PARSE_STATUSES,
+    ProjectWorkbenchService,
     _zero_counts,
 )
 
