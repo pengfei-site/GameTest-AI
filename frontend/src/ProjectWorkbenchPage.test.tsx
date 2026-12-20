@@ -161,10 +161,9 @@ describe("project workbench", () => {
       "href",
       `/requirements?projectId=${projectId}`,
     );
-    expect(screen.getByRole("link", { name: "进入 AI 任务中心" })).toHaveAttribute(
-      "href",
-      `/tasks?projectId=${projectId}`,
-    );
+    expect(
+      screen.getByRole("link", { name: "进入 AI 任务中心" }),
+    ).toHaveAttribute("href", `/tasks?projectId=${projectId}`);
   });
 
   it("shows unavailable sections instead of treating permission denial as zero", async () => {
