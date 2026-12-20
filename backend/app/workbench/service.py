@@ -163,9 +163,16 @@ class ProjectWorkbenchService:
                 )
                 .label("row_no"),
             )
+            .join(
+                RequirementDocument,
+                (RequirementDocument.id == RequirementDocumentVersion.requirement_document_id)
+                & (RequirementDocument.organization_id == RequirementDocumentVersion.organization_id)
+                & (RequirementDocument.project_id == RequirementDocumentVersion.project_id),
+            )
             .where(
                 RequirementDocumentVersion.organization_id == organization_id,
                 RequirementDocumentVersion.project_id == project_id,
+                RequirementDocument.deleted_at.is_(None),
             )
             .cte("workbench_latest_versions")
         )
