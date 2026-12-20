@@ -102,7 +102,7 @@ describe("project workbench", () => {
     expect(await screen.findByRole("heading", { name: "移动端重构" })).toBeInTheDocument();
     expect(screen.getByText("待确认问题")).toBeInTheDocument();
     expect(screen.getByText("暂无生成批次。")).toBeInTheDocument();
-    expect(screen.getByText("有效资产")).toBeInTheDocument();
+    expect(screen.getAllByText("有效资产")).toHaveLength(2);
     expect(screen.getByText("正在取消")).toBeInTheDocument();
   });
 
