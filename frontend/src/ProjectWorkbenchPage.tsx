@@ -241,7 +241,7 @@ function SummaryContent({ response }: { response: WorkbenchSummaryEnvelope }) {
       </div>
       {project.status === "archived" ? (
         <p className="workbench-readonly-note" role="status">
-          该项目已归档，当前工作台仅提供只读摘要与业务中心导航。
+          该项目已归档，当前工作台仅提供只读摘要，不提供业务操作入口。
         </p>
       ) : null}
       <div className="workbench-summary-grid">
