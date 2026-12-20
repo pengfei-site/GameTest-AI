@@ -1,7 +1,7 @@
 # PR-08 Slice 08 / G8-08-C 项目级工作台建设记录
 
 - 仓库：`pengfei-site/GameTest-AI`；分支：`refactor/v2.0.0-architecture`
-- 状态：**C-00、C-01、C-02 已完成并正式关闭；C-03～C-05 待推进**
+- 状态：**C-00～C-04 已完成并正式关闭；C-05 整体验收与交接待推进**
 - 设计契约：[G8-08-A](PR-08-Slice-08-G8-08-A-工作台基础设计与数据契约.md)
 - 实施计划：[G8-08-C](PR-08-Slice-08-G8-08-C-项目级工作台实施计划.md)
 - 上位规范：[V2.0 总计划](../V2.0%20实际建设总计划与交付管理规范.md)
@@ -111,3 +111,48 @@
 - 未修改业务 Service / API、数据库结构、Migration、Prompt、Provider、Worker、任务状态机或 SSE。
 - 未创建 AI 任务、未调用 AI Provider。
 - **C-02 正式关闭。下一步唯一入口：G8-08-C-03 前端工作台。**
+
+
+## 9. C-03 前端工作台实施与关闭（2026-12-21）
+
+### 实施内容
+
+- 新增 `frontend/src/workbenchApi.ts`：Summary API Client 与 TypeScript 类型。
+- 新增 `frontend/src/ProjectWorkbenchPage.tsx`：只读展示项目、需求、测试点、测试用例和 AI 任务摘要；覆盖加载、失败 / 手动重试、区域不可用、真实零数据、latest_batch=null、归档只读和组织归属校验。
+- 新增 `frontend/src/ProjectWorkbenchPage.test.tsx`，新增页面测试 7 项；`frontend/src/styles.css` 增加局部样式并复用既有主题变量。
+- C-03 未提前修改 App 路由、组织首页、项目列表或 TaskCenter；这些集成工作严格留在 C-04。
+
+### 验收证据
+
+- 实施 / 修正提交：`c52e56160781297d0fe6e426fc07d28c66d264b0`、`fcc4b6c45cdfea1ba51266bcd4e79f90f50a45f9`、`b02e6ce39edcac4c36e4f621b9593dfb3fc3e4a1`。
+- 初次 CI 的两项测试暴露自动 Query retry 导致的时序不稳定；修正为工作台 Query `retry:false` 后，Frontend CI Run `50648728108`、Staging Compose Validation `50648728070`、Shell Script Line Endings `50648728112` 均 Success。
+- 用户本机在 `f03a19b72b699fae031431801b5903a44f670095` 执行 format / lint / typecheck / test / build 全部通过；13 个测试文件、83 / 83 tests；lint 0 errors、6 条既有 warnings。
+- 工作台在 C-03 完成后尚未接入正式路由，因此不把单页测试当作浏览器验收；真实路由浏览器验收由 C-04 完成。
+
+**结论：C-03 正式关闭。**
+
+## 10. C-04 路由、导航与只读边界实施与关闭（2026-12-21）
+
+### 实施内容
+
+- 新增 `/projects/:projectId/workbench`；保留原 `/projects/:projectId` 项目管理详情路由，不重定向。
+- 组织首页、项目中心正常项目入口指向工作台；工作台导航到需求、测试点、测试用例、AI 任务中心时传递 `projectId`。
+- TaskCenter 兼容 `projectId` 查询参数，处理项目列表加载竞态与组织归属校验；既有 G8-07 任务 / 批次深链格式保持不变。
+- 归档项目隐藏业务操作导航与项目管理写入口；正常项目工作台显示“项目管理”入口，返回原管理详情页。项目编辑能力未删除，入口可发现性已修复。
+- 用户决定全站功能完成后再统一做页面视觉 / 交互改造，本阶段不做视觉重构。
+
+### 验收证据
+
+- 主要提交：`e04c263e2ccfbe96162db65d62150d2c86406da0`、`b9a12a9973fe8870cc966adfb1a5ee2af89e3176`、`30fd958120aecec7a5dd52c4f702779997f25e69`；项目管理入口修复：`3692de68b3151ba72428f2b33bfd2d3400b43ed9`、`ffc43b29180a7bb9b7e2b572e2809efccc8d314c`；自动格式化提交：`dce140622782520306ea0a15ec2a1b7f4223f1f4`。
+- 最终功能修复提交 `ffc43b2` 对应 Frontend CI Run `50651547469`、Staging Compose Validation Run `50651547634`、Shell Script Line Endings Run `50651547428` 均 Success。后续 `dce1406` 仅格式化项目管理入口 JSX，不改变功能。
+- 用户本机在 `dce140622782520306ea0a15ec2a1b7f4223f1f4` 执行 format / lint / typecheck / test / build 全部通过；13 个测试文件、86 / 86 tests；lint 0 errors、6 条既有 warnings。
+- 用户于 2026-12-21 明确确认真实浏览器验收通过，覆盖：正常项目工作台的项目管理入口及编辑功能、归档项目只读入口、G8-07 历史深链兼容、组织切换上下文隔离。未提供截图，不声称存在截图证据。
+
+**结论：C-04 正式关闭。**
+
+## 11. C-05 整体验收与交接（当前唯一入口）
+
+- C-00～C-04 均已完成并正式关闭；C-05 负责最后一次整体状态复核、文档 / 索引一致性和交接。
+- C-01 真实无 `project.read` 账号统一 404、四个业务区域真实账号隔离，以及 C-02 archived / 软删除 / 真实空项目场景仍为原记录中的暂缓项，不能写成已通过；不阻塞 C-03 / C-04 关闭。
+- 本阶段未修改后端、数据库 / Migration、Prompt、Provider、Worker、任务状态机或 SSE；未创建 AI 任务或调用 Provider。
+- C-05 不包含页面视觉改造；统一 UI/UX 梳理留待全站功能完成后的独立阶段。G8-08-D SQL 分页优化不属于 C-05。
