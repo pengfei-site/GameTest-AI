@@ -142,9 +142,7 @@ class ProjectWorkbenchService:
             RequirementDocument.deleted_at.is_(None),
         )
         document_count = int(
-            await self.session.scalar(
-                select(func.count(RequirementDocument.id)).where(*scope)
-            )
+            await self.session.scalar(select(func.count(RequirementDocument.id)).where(*scope))
             or 0
         )
 
@@ -166,7 +164,10 @@ class ProjectWorkbenchService:
             .join(
                 RequirementDocument,
                 (RequirementDocument.id == RequirementDocumentVersion.requirement_document_id)
-                & (RequirementDocument.organization_id == RequirementDocumentVersion.organization_id)
+                & (
+                    RequirementDocument.organization_id
+                    == RequirementDocumentVersion.organization_id
+                )
                 & (RequirementDocument.project_id == RequirementDocumentVersion.project_id),
             )
             .where(
@@ -270,8 +271,7 @@ class ProjectWorkbenchService:
                 select(func.count(RequirementQuestion.id))
                 .join(
                     successful_current_analyses,
-                    successful_current_analyses.c.analysis_id
-                    == RequirementQuestion.analysis_id,
+                    successful_current_analyses.c.analysis_id == RequirementQuestion.analysis_id,
                 )
                 .outerjoin(
                     latest_events,
@@ -281,8 +281,7 @@ class ProjectWorkbenchService:
                 .where(
                     RequirementQuestion.organization_id == organization_id,
                     RequirementQuestion.project_id == project_id,
-                    (latest_events.c.event_id.is_(None))
-                    | (latest_events.c.action == "reopened"),
+                    (latest_events.c.event_id.is_(None)) | (latest_events.c.action == "reopened"),
                 )
             )
             or 0
@@ -399,9 +398,7 @@ class ProjectWorkbenchService:
             "latest_batch": _latest_batch_payload(latest.first()),
         }
 
-    async def _ai_tasks_summary(
-        self, project_id: UUID, organization_id: UUID
-    ) -> dict[str, object]:
+    async def _ai_tasks_summary(self, project_id: UUID, organization_id: UUID) -> dict[str, object]:
         rows = await self.session.execute(
             select(AITask.status, func.count())
             .where(
