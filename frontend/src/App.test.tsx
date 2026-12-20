@@ -210,9 +210,12 @@ describe("application shell", () => {
     await vi.waitFor(() => {
       expect(listProjects).toHaveBeenCalledWith(orgA.id, 1, 20);
     });
-    fireEvent.change(await screen.findByRole("combobox", { name: "当前组织" }), {
-      target: { value: orgB.id },
-    });
+    fireEvent.change(
+      await screen.findByRole("combobox", { name: "当前组织" }),
+      {
+        target: { value: orgB.id },
+      },
+    );
     expect(
       await screen.findByRole("heading", { name: "组织 B 项目" }),
     ).toBeInTheDocument();
@@ -223,7 +226,9 @@ describe("application shell", () => {
       meta: { request_id: "request-org-a", page: 1, page_size: 20, total: 1 },
     });
     await Promise.resolve();
-    expect(screen.getByRole("heading", { name: "组织 B 项目" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "组织 B 项目" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "组织 A 迟到项目" }),
     ).not.toBeInTheDocument();
