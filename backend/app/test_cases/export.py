@@ -34,7 +34,9 @@ def _content_sha256(value: dict[str, object]) -> str:
 
 
 def _json_cell(value: dict[str, object]) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
 
 
 def _excel_text(value: object | None) -> str | None:
