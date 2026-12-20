@@ -6,7 +6,7 @@ from datetime import datetime
 from io import BytesIO
 from uuid import UUID
 
-import openpyxl
+import openpyxl  # type: ignore[import-untyped]
 from fastapi import HTTPException
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
