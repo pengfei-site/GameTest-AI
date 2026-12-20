@@ -81,11 +81,12 @@ async def list_projects(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, object]:
-    projects = await ProjectService(session).list(org_id)
-    start = (page - 1) * page_size
+    projects, total = await ProjectService(session).list_page(
+        org_id, page=page, page_size=page_size
+    )
     meta = _meta(request)
-    meta.update({"page": page, "page_size": page_size, "total": len(projects)})
-    return {"data": [_project(item) for item in projects[start : start + page_size]], "meta": meta}
+    meta.update({"page": page, "page_size": page_size, "total": total})
+    return {"data": [_project(item) for item in projects], "meta": meta}
 
 
 @router.get("/organizations/{org_id}/projects/deleted")
