@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
 import { getProjectWorkbenchSummary } from "./workbenchApi";
 import type {
@@ -225,10 +224,7 @@ export function ProjectWorkbenchPage() {
       return response;
     },
     enabled: Boolean(organizationId && projectId),
-    retry: (failureCount, error) => {
-      if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
-      return failureCount < 2;
-    },
+    retry: false,
   });
 
   if (!organizationId) {
