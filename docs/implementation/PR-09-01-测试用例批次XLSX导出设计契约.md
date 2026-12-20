@@ -41,7 +41,7 @@ PR-09 首期提供指定 TestCaseGenerationBatch 的 XLSX 导出能力。导出�
 - `TestCase`：限定组织、项目、批次，筛选 active，读取 `case_key`、`current_version_id`、`current_version_no`、`module_id` 等。
 - `TestCaseVersion`：通过 `current_version_id` 读取当前版本内容，并校验版本记录的 case / organization / project 归属及 `version_no == current_version_no`。
 - `TestPointSnapshot`：通过 TestCase 的 `test_point_snapshot_id` 读取生成时冻结的来源测试点内容、来源测试点 ID、来源版本 ID、point_key、内容 SHA-256、analysis 与 module 关联。
-- `TestPointGenerationBatch`：读取冻结的需求上下文，提取需求文档 / 版本和分析标识；不得用当前需求文档内容覆盖生成时的上下文。
+- `TestPointGenerationBatch`：校验来源测试点批次与 TestCaseGenerationBatch 的来源链一致。需求文档 ID、文档版本 ID 和分析 ID 直接取自 TestCaseGenerationBatch 已冻结的 `document_id`、`document_version_id`、`analysis_id`，不需要读取当前需求文档正文。
 
 不得从前端接收用例内容、版本 ID、来源测试点内容、模块归属或需求追溯字段作为导出依据。
 
@@ -114,7 +114,7 @@ PR-09 首期提供指定 TestCaseGenerationBatch 的 XLSX 导出能力。导出�
 | 14 | 需求文档版本 ID | Batch 关联的冻结需求上下文 |
 | 15 | 模块 ID | TestPointSnapshot.module_id |
 
-来源追溯工作表记录的是生成时依据，不承诺导出需求原文或附件。需求上下文中若存在结构化引用，应只导出契约中明确的文档 ID / 版本 ID，不将原始文件内容打包进 XLSX。
+来源追溯工作表记录的是生成时依据，不承诺导出需求原文或附件。需求文档 ID / 版本 ID 直接来自 TestCaseGenerationBatch 的不可变来源链，不将原始文件内容打包进 XLSX。
 
 ## 4. 导出 API 契约
 
