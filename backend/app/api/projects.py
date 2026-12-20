@@ -192,7 +192,7 @@ async def delete_project(
 @router.get(
     "/projects/{project_id}/workbench/summary",
     response_model=WorkbenchSummaryEnvelope,
-    response_model_exclude_none=True,
+    response_model_exclude_unset=True,
 )
 async def get_project_workbench_summary(
     project_id: UUID,
