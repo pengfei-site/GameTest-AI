@@ -1,6 +1,6 @@
 # PR-08 Slice 08 / G8-08-C 项目级工作台实施计划
 
-- 状态：**C-00 只读实施准备完成；C-01～C-05 待实施授权**
+- 状态：**C-00 完成；C-01 后端 Schema / 聚合 API 已实施并正式关闭；C-02～C-05 待推进**
 - 版本：V1.0
 - 计划基线：2026-12-20
 - 目标分支：`refactor/v2.0.0-architecture`
@@ -174,7 +174,7 @@ Query Key 必须同时包含组织与项目上下文，例如：
 | 步骤 | 工作范围 | 主要文件 / 交付 | 依赖与退出条件 |
 |---|---|---|---|
 | C-00 只读准备 | 核对 A 契约、目标 HEAD、项目 API / 权限、模型、路由、G8-07 复用边界；确认路由方案 | 本计划、只读审查结论 | 已完成；不改业务代码 |
-| C-01 后端 Schema / 聚合 API | 定义响应模型；新增只读 Repository / Service；新增 summary GET；按区域权限返回数据或不可用 | 新增 `backend/app/workbench/*`、API 路由注册及后端测试 | 需单独实施授权；不得改写业务 API / 状态机 |
+| C-01 后端 Schema / 聚合 API | 定义响应模型；新增只读 Repository / Service；新增 summary GET；按区域权限返回数据或不可用 | 新增 `backend/app/workbench/*`、API 路由注册及后端测试 | **已关闭**：代码、CI、本机后端门禁、OpenAPI 注册、未认证拦截及真实项目 Summary 读取通过；真实无 project.read 账号与区域权限浏览器验证暂缓，详见 C 建设记录 |
 | C-02 后端数据与安全验收 | 验证统计口径、租户隔离、区域权限、归档 / 软删除、空数据、N+1 和查询计划 | 后端单元 / PostgreSQL 集成测试、EXPLAIN 记录 | C-01 完成；真实 PostgreSQL 可用；不新增索引 Migration |
 | C-03 前端工作台 | 新增页面、API Client、类型、加载 / 错误 / 无权限 / 零数据状态和区域摘要 | `ProjectWorkbenchPage.tsx`、`workbenchApi.ts`、对应测试 / CSS | C-01 API 契约稳定；不复制业务操作 |
 | C-04 路由、导航与只读边界 | 新增 workbench 子路由；保留管理详情旧路由；组织首页 / 项目列表入口改指工作台；归档只读；复用业务中心导航和 G8-07 深链 | `App.tsx`、`ProjectsPage.tsx`、路由与页面测试 | C-03 完成；兼容既有项目管理深链 |
@@ -250,8 +250,39 @@ Query Key 必须同时包含组织与项目上下文，例如：
 ## 9. 当前状态与下一步
 
 - C-00：只读实施准备完成；用户确认项目路由决策。
-- C-01～C-05：尚未实施，尚未授权。
+- C-01：后端 Schema / 聚合 API 已实施并正式关闭。代码、CI、本机后端门禁、OpenAPI 路由注册、未认证拦截、登录会话恢复、组织 / 项目列表读取及真实项目 Summary API 读取均已验证。
+- C-01 权限遗留：当前没有无 `project.read` 权限的真实账号，因此真实账号统一 404 场景暂缓；四个业务区域独立权限已有后端专项自动化测试，但真实账号 / 浏览器隔离验证暂缓。两项均明确保留为未验证，不阻塞 C-01 关闭。
+- C-02～C-05：尚未开始；按依赖顺序推进，不将 C-01 的真实权限遗留误记为通过。
 - G8-08-D：尚未开始；组织项目列表 SQL 分页优化仍属于 D。
-- 本计划不代表代码、API、数据库或浏览器验收通过。
-- 下一步唯一入口：用户明确授权后，从 C-01 后端 Schema / 聚合 API 开始；实施前重新核对 HEAD 和相关文件，实际变更逐步记录。
+- 下一步唯一入口：G8-08-C-02 后端数据与安全验收。实施前重新核对 HEAD 和相关文件；先完成统计口径、租户隔离、归档 / 软删除、空数据、N+1 和查询计划核查，不新增索引 Migration，除非另行取得授权。
 
+
+## 10. C-01 后端 Schema / 聚合 API 实施与关闭（2026-12-20）
+
+### 实施范围
+
+- 新增 `backend/app/workbench/schemas.py` 与 `service.py`，并在 `backend/app/api/projects.py` 注册只读 GET `/api/v1/projects/{project_id}/workbench/summary`。
+- 新增 `backend/tests/test_workbench_summary.py`，覆盖状态字典零值填充、区域权限独立传递、缺少 `project.read` 时统一 404。
+- Service 聚合真实项目、需求、测试点、测试用例和项目级 AITask 持久化数据；无区域权限返回 `available=false`；不查询 Attempt / TaskEvent / Outbox，不触发 SSE。
+- 未修改数据库结构、Migration、Prompt、AI Provider、Worker、任务状态机或既有业务写 API；未创建 AI 任务、未调用 Provider。
+
+### 代码与自动化证据
+
+- 实施提交：`a6519195f00d5754f55a51ed72bb610365367df3`，分支 `refactor/v2.0.0-architecture`。
+- GitHub Backend CI：Run ID `50640794903`，用户确认最终通过。
+- 用户本机后端门禁通过：Ruff format check、Ruff check、Mypy（69 source files，no issues）、专项 pytest（3 passed）。
+- OpenAPI 检查确认路径 `/api/v1/projects/{project_id}/workbench/summary` 已注册且包含 GET。
+- E2E 环境切换成功；PostgreSQL preflight、migration、runtime ACL / catalog verification、API / Worker 启动和 Worker heartbeat 均通过。该环境启动证据不替代下列 API 权限验收。
+
+### 真实 API 验收
+
+- 未携带认证访问 `/api/v1/me` 与 Summary 路径均返回 HTTP 401、`UNAUTHENTICATED`。
+- 浏览器 `POST /api/v1/auth/refresh` 与 `GET /api/v1/me/organizations` 均返回 HTTP 200；组织项目列表 GET 返回 HTTP 200。
+- 真实项目 `4d2b38be-adf4-401b-b8f5-ea0f356a852f` 的 Summary API 返回成功 Envelope，包含 `project`、`requirements`、`test_points`、`test_cases`、`ai_tasks`、`generated_at` 和 `meta.request_id`。真实返回包含需求 2 份、待确认 6 项、active 测试点 118、active Case 236、AI 任务 succeeded 17 / failed 7；这些值仅作为本次验收样本，不构成固定预期值。
+- 用户未提供真实无 `project.read` 权限账号，因此真实账号统一 404 场景暂缓；四个业务区域独立权限已有专项自动化测试，但真实账号 / 浏览器逐区域隔离尚未验证。不得将两项暂缓项记为真实验收通过。
+
+### 关闭结论
+
+- **C-01 正式关闭**：实现、GitHub Backend CI、用户本机后端门禁、OpenAPI 注册、未认证拦截和真实项目 Summary 读取均通过。
+- 两项真实权限场景因当前缺少合适测试账号暂缓，作为 C 阶段后续补充验收项保留；不为此创建额外账号或扩大本阶段范围。
+- 下一步唯一入口：C-02 后端数据与安全验收。C-02 仍须按计划核查统计口径、租户隔离、归档 / 软删除、空数据、N+1 和真实 PostgreSQL 查询计划；不得把 C-01 的专项测试代替 C-02 验收。
