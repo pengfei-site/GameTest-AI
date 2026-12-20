@@ -204,7 +204,9 @@ describe("application shell", () => {
     window.history.pushState({}, "", "/");
     render(<App />);
 
-    expect(listProjects).toHaveBeenCalledWith(orgA.id, 1, 20);
+    await vi.waitFor(() => {
+      expect(listProjects).toHaveBeenCalledWith(orgA.id, 1, 20);
+    });
     fireEvent.change(await screen.findByRole("combobox", { name: "当前组织" }), {
       target: { value: orgB.id },
     });
