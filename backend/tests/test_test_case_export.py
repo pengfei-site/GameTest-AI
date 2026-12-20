@@ -74,7 +74,7 @@ def test_export_workbook_has_two_sheets_and_preserves_current_version_and_source
     case, version, snapshot = _rows()
 
     content = _build_workbook([(case, version, snapshot)])
-    workbook = load_workbook(BytesIO(content), read_only=True)
+    workbook = load_workbook(BytesIO(content))
 
     assert workbook.sheetnames == ["测试用例", "来源追溯"]
     case_sheet = workbook["测试用例"]
