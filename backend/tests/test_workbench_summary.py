@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.api import projects as projects_api
+from app.workbench.schemas import WorkbenchSummaryEnvelope
 from app.workbench.service import (
     AI_TASK_STATUSES,
     ANALYSIS_STATUSES,
@@ -125,6 +126,9 @@ async def test_workbench_summary_uses_independent_region_permissions(monkeypatch
     assert response["meta"] == {"request_id": "req-workbench"}
     assert response["data"]["test_points"] == {"available": False}
     assert response["data"]["ai_tasks"] == {"available": False}
+    serialized = WorkbenchSummaryEnvelope.model_validate(response).model_dump(exclude_unset=True)
+    assert serialized["data"]["test_points"] == {"available": False}
+    assert serialized["data"]["test_cases"]["latest_batch"] is None
 
 
 @pytest.mark.asyncio
