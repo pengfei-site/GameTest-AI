@@ -117,3 +117,38 @@ def test_get_settings_does_not_implicitly_load_dotenv(
         assert settings.auth_jwt_secret.get_secret_value() == "process-environment-secret"
     finally:
         get_settings.cache_clear()
+
+
+def test_test_case_export_limits_have_conservative_defaults_and_are_configurable() -> None:
+    settings = Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
+        test_case_export_max_cases=250,
+        test_case_export_max_file_bytes=5 * 1024 * 1024,
+    )
+    assert settings.test_case_export_max_cases == 250
+    assert settings.test_case_export_max_file_bytes == 5 * 1024 * 1024
+
+    defaults = Settings(
+        app_env="test",
+        database_url="postgresql+asyncpg://test:test@localhost/test_db",
+        auth_jwt_secret="test-secret",
+    )
+    assert defaults.test_case_export_max_cases == 1000
+    assert defaults.test_case_export_max_file_bytes == 20 * 1024 * 1024
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["test_case_export_max_cases", "test_case_export_max_file_bytes"],
+)
+@pytest.mark.parametrize("value", [0, -1])
+def test_test_case_export_limits_must_be_positive(field: str, value: int) -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            app_env="test",
+            database_url="postgresql+asyncpg://test:test@localhost/test_db",
+            auth_jwt_secret="test-secret",
+            **{field: value},
+        )
