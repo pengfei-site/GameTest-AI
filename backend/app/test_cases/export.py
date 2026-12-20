@@ -11,7 +11,12 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.test_cases.models import TestCase, TestCaseGenerationBatch, TestCaseVersion, TestPointSnapshot
+from app.test_cases.models import (
+    TestCase,
+    TestCaseGenerationBatch,
+    TestCaseVersion,
+    TestPointSnapshot,
+)
 
 
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -245,10 +250,13 @@ class TestCaseBatchExportService:
                 },
             )
 
+        validated_rows: list[tuple[TestCase, TestCaseVersion, TestPointSnapshot]] = []
         for case, version, snapshot in rows:
             _validate_export_row(case, version, snapshot)
+            assert version is not None and snapshot is not None
+            validated_rows.append((case, version, snapshot))
 
-        file_bytes = _build_workbook(rows)
+        file_bytes = _build_workbook(validated_rows)
         if len(file_bytes) > max_file_bytes:
             raise HTTPException(
                 status_code=413,
