@@ -154,6 +154,10 @@ describe("project workbench", () => {
       await screen.findByRole("heading", { name: "移动端重构" }),
     ).toBeInTheDocument();
     expect(screen.getByText("待确认问题")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "项目管理" })).toHaveAttribute(
+      "href",
+      `/projects/${projectId}`,
+    );
     expect(screen.getByText("暂无生成批次。")).toBeInTheDocument();
     expect(screen.getAllByText("有效资产")).toHaveLength(2);
     expect(screen.getByText("正在取消")).toBeInTheDocument();
@@ -215,6 +219,9 @@ describe("project workbench", () => {
     expect(await screen.findByText("已归档 · 只读")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /创建|编辑|生成/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "项目管理" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "进入需求中心" }),
