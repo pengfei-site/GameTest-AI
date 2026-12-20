@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime
 from io import BytesIO
 from uuid import UUID
 
@@ -46,7 +47,7 @@ def _excel_text(value: object | None) -> str | None:
 
 
 def _timestamp(value: object | None) -> str | None:
-    return value.isoformat() if value is not None and hasattr(value, "isoformat") else None
+    return value.isoformat() if isinstance(value, datetime) else None
 
 
 def _integrity_error(code: str, message: str) -> HTTPException:
