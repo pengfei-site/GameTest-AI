@@ -1,7 +1,7 @@
 # PR-08 Slice 08 / G8-08-C 项目级工作台建设记录
 
 - 仓库：`pengfei-site/GameTest-AI`；分支：`refactor/v2.0.0-architecture`
-- 状态：**C-00 完成；C-01 后端 Schema / 聚合 API 已正式关闭；C-02～C-05 待推进**
+- 状态：**C-00、C-01、C-02 已完成并正式关闭；C-03～C-05 待推进**
 - 设计契约：[G8-08-A](PR-08-Slice-08-G8-08-A-工作台基础设计与数据契约.md)
 - 实施计划：[G8-08-C](PR-08-Slice-08-G8-08-C-项目级工作台实施计划.md)
 - 上位规范：[V2.0 总计划](../V2.0%20实际建设总计划与交付管理规范.md)
@@ -71,3 +71,43 @@
 ## 7. 新会话启动指令
 
 继续项目先读 `docs/implementation/README.md`、V2.0 总计划、G8-08-A 契约、G8-08-C 实施计划与本建设记录；重新核对目标分支 HEAD、工作区和 CI。G8-08-B 已关闭，G8-08-C-01 已关闭；下一步唯一入口为 C-02 后端数据与安全验收。C-01 两项真实权限场景因缺少测试账号暂缓，不能标记为通过。不得创建新分支、擅自合并、改变冻结范围、创建 AI 任务或调用 Provider。
+
+## 8. C-02 后端数据与安全验收及关闭（2026-12-20）
+
+### 8.1 验收结论
+
+**C-02 后端数据与安全技术验收通过并正式关闭，附明确暂缓项。** 本阶段完成 Workbench 统计口径、租户 / 项目隔离、数据库约束、真实关联数据、查询复杂度、PostgreSQL 查询计划及 Service 空数据行为检查。未把无法执行的真实账号 / 项目状态场景冒充通过。
+
+### 8.2 数据与安全证据
+
+- 统计口径复核：需求最新版本、当前分析、每题最新确认事件；测试点 / Case active 资产和批次；项目级 AITask 当前持久化状态，均与 G8-08-A 冻结契约一致。
+- 数据库约束目录查询共 85 条约束，全部 validated。真实关联数据审计中，requirement_analyses 与 ai_tasks 关联组织 / 项目不匹配为 0；requirement_documents、ai_tasks、test_point_generation_batches、test_case_generation_batches 的组织 / 项目不匹配计数均为 0。
+- 当前项目真实样本：需求文档 2、版本 2、分析 11（当前 2）、问题 21、确认事件 15、active 测试点 118、测试点批次 6、active Case 236、Case 批次 7、AI 任务 24。
+- 需求待确认复杂 SQL 统计为 6，与 C-01 Summary API 返回的 pending_confirmation_count=6 一致。
+- EXPLAIN (ANALYZE, BUFFERS) A-F 已执行：AI 任务聚合约 0.180 ms；测试点 active 计数约 0.316 ms；Case active 计数约 2.310 ms；测试点最新批次约 0.170 ms；Case 最新批次约 0.088 ms；需求待确认复杂查询约 0.648 ms。当前 E2E 数据规模下未发现性能问题或典型 N+1；不将小样本结论外推到生产规模。
+- 当前无新增索引 / Migration 的依据，因此未修改数据库结构。
+
+### 8.3 自动化测试与工程门禁
+
+- 在 backend/tests/test_workbench_summary.py 新增 5 项 Service 层空数据 / 边界测试，覆盖无需求数据、无确认事件问题的待确认查询条件、无测试点 / 批次、无 Case / 批次、无 AI 任务状态补零。
+- 用户本机同步至提交 cc2152ff8b8edc28a820f28b0cb0690a24cee386；backend 虚拟环境 Python 3.12.10。
+- Ruff format --check 通过；Ruff check 通过；专项 pytest：8 passed。
+- 用户确认 GitHub CI 通过。
+- 新增测试是 Service 层自动化测试 / SQL 结构断言，不是完整真实 PostgreSQL 空项目集成测试。
+
+### 8.4 暂缓项与风险
+
+| 项目 | 状态 | 说明 |
+|---|---|---|
+| 区域权限真实账号隔离 | 暂缓，未验证 | 缺少不同区域权限的真实测试账号；不以代码审查 / 单测替代浏览器验证 |
+| project.read 无权真实账号统一 404 | 暂缓，未验证 | 延续 C-01 暂缓项，当前无合适账号 |
+| archived 项目真实读取 | 暂缓，未验证 | E2E 所有 6 个项目均 active / 未软删除 |
+| 软删除项目真实隐藏 | 暂缓，未验证 | E2E 无软删除项目 |
+| 真实空数据项目 | 暂缓，未验证 | E2E 无空数据项目；Service 单测覆盖零值行为 |
+| analyses → ai_tasks 复合范围外键 | 结构性待评估 | 当前只有 ai_task_id 单列外键；现有数据无不匹配，本阶段不改 Migration |
+
+### 8.5 范围边界与下一步
+
+- 未修改业务 Service / API、数据库结构、Migration、Prompt、Provider、Worker、任务状态机或 SSE。
+- 未创建 AI 任务、未调用 AI Provider。
+- **C-02 正式关闭。下一步唯一入口：G8-08-C-03 前端工作台。**
