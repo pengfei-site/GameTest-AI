@@ -7,8 +7,7 @@ from io import BytesIO
 from uuid import UUID
 
 from fastapi import HTTPException
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
+import openpyxl
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -94,7 +93,7 @@ def _validate_export_row(
 def _build_workbook(
     rows: list[tuple[TestCase, TestCaseVersion, TestPointSnapshot]],
 ) -> bytes:
-    workbook = Workbook()
+    workbook = openpyxl.Workbook()
     cases_sheet = workbook.active
     cases_sheet.title = "测试用例"
     sources_sheet = workbook.create_sheet("来源追溯")
@@ -132,9 +131,9 @@ def _build_workbook(
         sheet.freeze_panes = "A2"
         sheet.auto_filter.ref = f"A1:{sheet.cell(row=1, column=len(columns)).column_letter}1"
         for cell in sheet[1]:
-            cell.font = Font(bold=True, color="FFFFFF")
-            cell.fill = PatternFill("solid", fgColor="315B7D")
-            cell.alignment = Alignment(vertical="center")
+            cell.font = openpyxl.styles.Font(bold=True, color="FFFFFF")
+            cell.fill = openpyxl.styles.PatternFill("solid", fgColor="315B7D")
+            cell.alignment = openpyxl.styles.Alignment(vertical="center")
 
     for case, version, snapshot in rows:
         content = version.content
