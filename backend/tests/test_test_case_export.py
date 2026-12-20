@@ -135,7 +135,11 @@ def test_export_rejects_version_hash_mismatch() -> None:
 def test_export_rejects_missing_version_or_source_snapshot(
     version: object | None, snapshot: object | None, expected_code: str
 ) -> None:
-    case, _, _ = _rows()
+    case, valid_version, valid_snapshot = _rows()
+    if version is not None:
+        version = valid_version
+    if snapshot is not None:
+        snapshot = valid_snapshot
 
     with pytest.raises(HTTPException) as error:
         _validate_export_row(case, version, snapshot)  # type: ignore[arg-type]

@@ -182,6 +182,8 @@ def _build_workbook(
 class TestCaseBatchExportService:
     """Build a tenant-scoped XLSX export for exactly one generation batch."""
 
+    __test__ = False
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
