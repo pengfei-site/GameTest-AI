@@ -2,22 +2,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime
 from io import BytesIO
 from uuid import UUID
 
 from fastapi import HTTPException
-from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.test_cases.models import (
-    TestCase,
-    TestCaseGenerationBatch,
-    TestCaseVersion,
-    TestPointSnapshot,
-)
+from app.test_cases.models import TestCase, TestCaseGenerationBatch, TestCaseVersion, TestPointSnapshot
 
 
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -34,9 +28,7 @@ def _content_sha256(value: dict[str, object]) -> str:
 
 
 def _json_cell(value: dict[str, object]) -> str:
-    return json.dumps(
-        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
-    )
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
 def _excel_text(value: object | None) -> str | None:
@@ -49,7 +41,7 @@ def _excel_text(value: object | None) -> str | None:
 
 
 def _timestamp(value: object | None) -> str | None:
-    return value.isoformat() if isinstance(value, datetime) else None
+    return value.isoformat() if value is not None and hasattr(value, "isoformat") else None
 
 
 def _integrity_error(code: str, message: str) -> HTTPException:
@@ -248,20 +240,15 @@ class TestCaseBatchExportService:
                 status_code=413,
                 detail={
                     "code": "TEST_CASE_EXPORT_CASE_LIMIT_EXCEEDED",
-                    "message": (
-                        f"The batch exceeds the configured export limit of {max_cases} cases"
-                    ),
+                    "message": f"The batch exceeds the configured export limit of {max_cases} cases",
                     "max_cases": max_cases,
                 },
             )
 
-        validated_rows: list[tuple[TestCase, TestCaseVersion, TestPointSnapshot]] = []
         for case, version, snapshot in rows:
             _validate_export_row(case, version, snapshot)
-            assert version is not None and snapshot is not None
-            validated_rows.append((case, version, snapshot))
 
-        file_bytes = _build_workbook(validated_rows)
+        file_bytes = _build_workbook(rows)
         if len(file_bytes) > max_file_bytes:
             raise HTTPException(
                 status_code=413,

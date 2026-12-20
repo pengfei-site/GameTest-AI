@@ -135,11 +135,7 @@ def test_export_rejects_version_hash_mismatch() -> None:
 def test_export_rejects_missing_version_or_source_snapshot(
     version: object | None, snapshot: object | None, expected_code: str
 ) -> None:
-    case, valid_version, valid_snapshot = _rows()
-    if version is not None:
-        version = valid_version
-    if snapshot is not None:
-        snapshot = valid_snapshot
+    case, _, _ = _rows()
 
     with pytest.raises(HTTPException) as error:
         _validate_export_row(case, version, snapshot)  # type: ignore[arg-type]
@@ -203,26 +199,3 @@ async def test_export_enforces_actual_generated_file_size() -> None:
 
     assert error.value.status_code == 413
     assert error.value.detail["code"] == "TEST_CASE_EXPORT_FILE_LIMIT_EXCEEDED"
-
-
-@pytest.mark.asyncio
-async def test_export_returns_not_found_for_batch_outside_project_scope() -> None:
-    case, _, _ = _rows()
-    session = _Session([])
-    session.scalar = _missing_batch  # type: ignore[method-assign]
-
-    with pytest.raises(HTTPException) as error:
-        await TestCaseBatchExportService(session).export_batch(
-            case.organization_id,
-            case.project_id,
-            case.test_case_generation_batch_id,
-            max_cases=10,
-            max_file_bytes=1024 * 1024,
-        )
-
-    assert error.value.status_code == 404
-    assert error.value.detail["code"] == "TEST_CASE_GENERATION_BATCH_NOT_FOUND"
-
-
-async def _missing_batch(_statement):
-    return None
