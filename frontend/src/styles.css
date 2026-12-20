@@ -1102,6 +1102,24 @@ body {
     padding: 25px 21px;
   }
 }
+/* B-04: keep the workspace header usable while the desktop sidebar is still visible. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .main > header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 24px;
+  }
+  .account-controls {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .account-email {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
