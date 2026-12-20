@@ -107,7 +107,9 @@ function AuthBootstrap() {
 }
 
 function getPageTitle(pathname: string) {
-  if (/^\/projects\/[^/]+\/workbench\/?$/.test(pathname)) return "项目工作台";
+  if (/^\/projects\/[^/]+\/workbench\/?$/.test(pathname)) {
+    return "项目工作台";
+  }
   if (pathname.startsWith("/projects/")) return "项目详情";
   if (pathname.startsWith("/projects")) return "项目中心";
   if (pathname.startsWith("/requirements")) return "需求中心";

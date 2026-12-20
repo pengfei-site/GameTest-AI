@@ -217,10 +217,18 @@ describe("project workbench", () => {
     expect(
       screen.queryByRole("button", { name: /创建|编辑|生成/ }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "进入需求中心" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "进入测试点中心" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "进入测试用例中心" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "进入 AI 任务中心" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "进入需求中心" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "进入测试点中心" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "进入测试用例中心" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "进入 AI 任务中心" }),
+    ).not.toBeInTheDocument();
   });
 
   it("rejects a summary belonging to another organization", async () => {

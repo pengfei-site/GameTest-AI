@@ -312,7 +312,7 @@ describe("application shell", () => {
     expect(
       await screen.findByRole("heading", { name: "尚未选择组织" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("项目工作台")).toBeInTheDocument();
+    expect(screen.getAllByText("项目工作台")).toHaveLength(2);
   });
 
   it("preserves the legacy project detail route", async () => {
@@ -321,7 +321,7 @@ describe("application shell", () => {
     expect(
       await screen.findByRole("heading", { name: "尚未选择组织" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("项目详情")).toBeInTheDocument();
+    expect(screen.getAllByText("项目详情")).toHaveLength(2);
   });
 
   it("provides route fallback", async () => {
