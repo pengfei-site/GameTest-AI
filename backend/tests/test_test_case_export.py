@@ -81,6 +81,8 @@ def test_export_workbook_has_two_sheets_and_preserves_current_version_and_source
     source_sheet = workbook["来源追溯"]
     assert case_sheet.max_row == 2
     assert source_sheet.max_row == 2
+    assert case_sheet.auto_filter.ref == "A1:L2"
+    assert source_sheet.auto_filter.ref == "A1:J2"
     assert case_sheet["A2"].value == str(case.id)
     assert case_sheet["D2"].value == 2
     assert case_sheet["I2"].value == version.content_sha256
