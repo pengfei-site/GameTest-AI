@@ -1,7 +1,7 @@
 # PR-08 Slice 08 / G8-08-B 组织级首页建设记录
 
 - 仓库：`pengfei-site/GameTest-AI`；分支：`refactor/v2.0.0-architecture`
-- 状态：**B-00、B-01、B-02、B-03、B-04 已关闭；B-05 阶段整体验收与交接进行中，G8-08-B 尚未关闭**
+- 状态：**B-00、B-01、B-02、B-03、B-04 已关闭；B-05 阶段整体验收与交接已关闭；G8-08-B 全部步骤完成**
 - 设计契约：[G8-08-A](PR-08-Slice-08-G8-08-A-工作台基础设计与数据契约.md)
 - 实施计划：[G8-08-B](PR-08-Slice-08-G8-08-B-组织级首页实施计划.md)
 - 上位规范：[V2.0 总计划](../V2.0%20实际建设总计划与交付管理规范.md)
@@ -38,18 +38,18 @@
 | B-02 | 项目入口和快捷导航 | 已关闭；用户本地质量门禁与真实浏览器验收通过 |
 | B-03 | 组织切换缓存 / 页面状态隔离 | 已关闭；实现、CI、用户本地质量门禁与真实浏览器验收通过 |
 | B-04 | 响应式和主题 | 已关闭；用户确认 320 / 768 / 1280 / 1440px 及 Light / Dark 本机浏览器验收通过；GitHub CI 通过 |
-| B-05 | 自动化、CI、文档和交接 | 进行中；阶段证据复核和文档一致性修订已启动，待用户本机最终质量门禁及交接确认 |
+| B-05 | 自动化、CI、文档和交接 | 已关闭；用户确认 GitHub CI、本机最终质量门禁和浏览器验收通过；阶段文档已同步 |
 
 ## 4. 验收证据
 
 | 项目 | 状态 |
 |---|---|
-| format / lint / typecheck / test / build | B-03 用户本地门禁历史结果：通过；lint 0 errors、6 条既有 Hook warnings；test 12 文件、74/74 tests。B-05 最终门禁待用户在最新 HEAD 重新执行 |
+| format / lint / typecheck / test / build | B-05 最终门禁在 HEAD `50f57a183c2c6c7ebb1771cd5657c55a9a838341` 全部通过；12 个测试文件、76/76 tests；lint 0 errors、6 条既有 React Hook exhaustive-deps warnings；build 成功 |
 | 自动化矩阵 | B-01 用户本地 Vitest 12 个文件、74/74 tests 通过；B-03 新增组织切换竞态与跨组织详情拒绝测试，并由 Frontend CI #50605005738 覆盖通过；B-03 用户本地质量门禁已由用户确认通过 |
 | 真实浏览器 | B-01、B-02、B-03 分别由用户确认对应范围验收通过；B-04 四种视口 / 两种主题由用户确认验收通过 |
 | 320 / 768 / 1280 / 1440px | 用户确认四种视口本机浏览器验收通过 |
 | 浅 / 深色 | 用户确认 Light / Dark 两种主题本机浏览器验收通过 |
-| B-05 最终本机质量门禁 | 待用户在同步最新 HEAD 后执行 format / lint / typecheck / test / build 并反馈结果 |
+| B-05 最终本机质量门禁 | 用户确认全部通过；命令输出记录于本次交接对话 |
 | AI Provider / Token | 未触发；B 不需要 AI 任务 |
 
 ## 5. 每次增量追加
@@ -62,7 +62,7 @@
 
 ## 7. 新会话启动指令
 
-继续本项目先读 `docs/implementation/README.md`、V2.0 总计划、本记录、G8-08-B 实施计划和 G8-08-A 契约；重新核对目标分支最新 HEAD、文件和 CI。当前进入 B-05 阶段整体验收与交接；B-01～B-04 已关闭。不得创建分支、擅自合并、改变冻结范围、制造 AI 任务或调用 Provider。真实浏览器验收由用户本机执行。
+继续本项目先读 `docs/implementation/README.md`、V2.0 总计划、本记录、G8-08-B 实施计划和 G8-08-A 契约；重新核对目标分支最新 HEAD、文件和 CI。G8-08-B（B-00～B-05）已全部关闭。下一步唯一入口为 G8-08-C 的只读实施准备；先按 G8-08-A 冻结契约核对设计、依赖和现状，再制定 C 的实施计划。不得创建分支、擅自合并、改变冻结范围、制造 AI 任务或调用 Provider。
 
 ## 8. B-00 远端基线复核（2026-12-20）
 
@@ -338,3 +338,38 @@ npm.cmd run build
 - 用户本机最终质量门禁尚待执行：`npm.cmd run format`、`lint`、`typecheck`、`test`、`build`。
 - 最终交接摘要、文档索引最终 HEAD 与 G8-08-C 启动指令待门禁完成后收尾。
 - B-05 未关闭；G8-08-C 未启动。
+
+
+## 20. G8-08-B-05 阶段整体验收与交接关闭（2026-12-20）
+
+### 最终门禁证据
+
+- 用户已将分支快进同步至 `50f57a183c2c6c7ebb1771cd5657c55a9a838341`；`git status --short --branch` 显示工作区干净并跟踪 origin 分支。
+- 用户明确确认 GitHub CI 通过、真实浏览器验收通过。
+- 用户本机在上述 HEAD 执行以下命令，均通过：`npm.cmd run format`、`npm.cmd run lint`、`npm.cmd run typecheck`、`npm.cmd run test`、`npm.cmd run build`。
+- Vitest：12 个测试文件、76/76 tests 通过。
+- ESLint：0 errors、6 条 React Hook `exhaustive-deps` warnings；均为 warning，不阻断门禁。
+- TypeScript 检查通过；Vite production build 成功。
+- 本轮 CI 可查到文档提交 Shell Script Line Endings #2216 Success；B-04 代码提交对应 Frontend CI #792、Staging Compose Validation #1113、Shell Script Line Endings #2201 均 Success。用户确认本阶段 GitHub CI 通过。
+
+### 阶段交付范围
+
+- B-01：组织级首页真实项目列表读取、加载 / 空 / 错误等状态。
+- B-02：项目卡片入口与五个业务中心快捷导航。
+- B-03：组织切换隔离、旧组织迟到请求保护、项目详情组织归属校验。
+- B-04：首页顶部栏 761–1024px 响应式适配；用户确认 320 / 768 / 1280 / 1440px 与 Light / Dark 真实浏览器验收通过。
+- B-05：自动化与 CI 证据复核、最终质量门禁、实施计划 / 建设记录 / frontend README / 文档索引 / 总计划交接同步。
+- 全阶段未修改后端、数据库、Migration、Prompt、AI Provider、任务状态机或 SSE 协议；未创建 AI 任务、未调用 Provider。
+
+### 明确未包含
+
+- G8-08-C 项目级工作台与只读 summary API 尚未实施。
+- G8-08-D 组织项目列表 SQL 分页优化尚未实施。
+- 不将 B 阶段验收扩展为 G8-07 暂缓的 SSE 断线恢复、任务分页、取消 / 重试等浏览器专项验收。
+
+### 交接与下一阶段准入
+
+- **G8-08-B 正式关闭**：B-00、B-01、B-02、B-03、B-04、B-05 全部完成。
+- G8-08-A 冻结设计契约继续有效；C 必须严格遵守组织级首页 / 项目级工作台分层、真实业务数据来源、归档项目只读及既有任务 / SSE / 深链契约。
+- **下一步唯一入口：G8-08-C 只读实施准备**。先审查当前代码、API、数据模型、权限、归档项目行为、现有任务与深链契约；形成实施拆分和验收矩阵后再请求实施授权。
+- 不在本次 B-05 关闭过程中启动 C 的代码实施或 D 的 SQL 优化。
