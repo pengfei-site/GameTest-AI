@@ -4,11 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { useAuthStore } from "./authStore";
 import { ProjectWorkbenchPage } from "./ProjectWorkbenchPage";
+import type { WorkbenchSummaryEnvelope } from "./workbenchApi";
 
 const organizationId = "org-00000000-0000-4000-8000-000000000001";
 const projectId = "project-00000000-0000-4000-8000-000000000001";
 
-function summary(overrides: Record<string, unknown> = {}) {
+function summary(overrides: Record<string, unknown> = {}): WorkbenchSummaryEnvelope {
   return {
     data: {
       project: {
@@ -102,7 +103,7 @@ describe("project workbench", () => {
     expect(screen.getByText("待确认问题")).toBeInTheDocument();
     expect(screen.getByText("暂无生成批次。")).toBeInTheDocument();
     expect(screen.getByText("有效资产")).toBeInTheDocument();
-    expect(screen.getByText("取消请求")).toBeInTheDocument();
+    expect(screen.getByText("正在取消")).toBeInTheDocument();
   });
 
   it("shows unavailable sections instead of treating permission denial as zero", async () => {
