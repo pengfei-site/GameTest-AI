@@ -204,6 +204,9 @@ describe("application shell", () => {
     window.history.pushState({}, "", "/");
     render(<App />);
 
+    expect(
+      await screen.findByRole("heading", { name: "组织 A" }),
+    ).toBeInTheDocument();
     await vi.waitFor(() => {
       expect(listProjects).toHaveBeenCalledWith(orgA.id, 1, 20);
     });
