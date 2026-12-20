@@ -237,10 +237,7 @@ function SummaryContent({ response }: { response: WorkbenchSummaryEnvelope }) {
         </div>
         <div className="form-actions">
           {!readOnly ? (
-            <Link
-              className="secondary-button"
-              to={`/projects/${project.id}`}
-            >
+            <Link className="secondary-button" to={`/projects/${project.id}`}>
               项目管理
             </Link>
           ) : null}
