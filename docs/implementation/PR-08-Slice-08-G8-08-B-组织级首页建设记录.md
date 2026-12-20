@@ -49,7 +49,8 @@
 | 真实浏览器 | B-01、B-02、B-03 分别由用户确认对应范围验收通过；B-04 四种视口 / 两种主题由用户确认验收通过 |
 | 320 / 768 / 1280 / 1440px | 用户确认四种视口本机浏览器验收通过 |
 | 浅 / 深色 | 用户确认 Light / Dark 两种主题本机浏览器验收通过 |
-| B-05 最终本机质量门禁 | 待用户在同步最新 HEAD 后执行 format / lint / typecheck / test / build 并反馈结果 |\n| AI Provider / Token | 未触发；B 不需要 AI 任务 |
+| B-05 最终本机质量门禁 | 待用户在同步最新 HEAD 后执行 format / lint / typecheck / test / build 并反馈结果 |
+| AI Provider / Token | 未触发；B 不需要 AI 任务 |
 
 ## 5. 每次增量追加
 
