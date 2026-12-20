@@ -1,6 +1,6 @@
 # PR-08 Slice 08 / G8-08-D 组织项目列表 SQL 分页优化实施计划
 
-- 文档状态：**只读实施准备完成，等待用户确认计划与代码实施授权**
+- 文档状态：**实施完成；功能验收通过；性能基准因代表性数据不足而暂缓；G8-08-D 结项**
 - 版本：V1.0（只读准备稿）
 - 准备日期：2026-12-21
 - 目标分支：`refactor/v2.0.0-architecture`
@@ -235,9 +235,9 @@ WHERE organization_id = :organization_id
 ## 11. 实施拆分建议
 
 - **D-00 只读准备**：已完成。核对 A 契约、目标路由、Service / Repository、Project 模型 / 现有索引、前端调用和现有测试。
-- **D-01 Repository / Service SQL 分页**：待授权。引入 page query 与 COUNT，保证过滤和排序契约不变。
-- **D-02 API 集成测试与回归**：待授权。覆盖多页、total、归档、软删除、恢复、组织隔离和参数边界。
-- **D-03 PostgreSQL 查询计划与阶段验收**：待授权。记录实施前后 EXPLAIN 与代表性数据量，决定是否需要另行提出索引提案。
+- **D-01 Repository / Service SQL 分页**：已完成。Repository 使用独立 COUNT 与带 LIMIT/OFFSET 的数据页查询；COUNT 与数据查询共享组织和软删除过滤条件；排序保持 name ASC、id ASC。
+- **D-02 API 集成测试与回归**：已完成。新增分页契约集成测试；本机专项测试 4/4 通过，Ruff format、Ruff check、Mypy、Alembic upgrade 与 alembic check 均通过；GitHub Backend CI #2039 通过。
+- **D-03 PostgreSQL 查询计划与阶段验收**：功能验收已完成，性能基准暂缓。真实浏览器可验证场景通过；E2E 数据库当前 6 个组织、每个组织 1 个未软删除项目，均为 active。跨页浏览器操作及代表性规模 EXPLAIN 无法由当前数据证明，用户选择不在 E2E 或 Test DB 构造基准数据。故不宣称生产规模性能提升，不提出索引变更。
 
 ## 12. 当前结论与下一步
 
@@ -245,3 +245,37 @@ WHERE organization_id = :organization_id
 - D-00 只读准备完成，冻结目标接口、请求 / 响应语义、租户过滤、排序、软删除边界、SQL 分页与 COUNT 方案。
 - 目前没有证据要求新增索引或 Migration；性能结论必须等待代表性 PostgreSQL 数据实测。
 - **下一步**：请用户审阅本计划并明确是否授权 D-01～D-03 实施。当前仍未修改业务代码。
+
+
+## 13. 实施与验收结项补充（2026-12-21）
+
+### 13.1 实施提交与当前基线
+
+- Repository / Service：`b3b154153a5f97a972335c3c4923a86833b87c5e`
+- API Route：`c521640d067a113435d6e3f46f17390f67f4e561`
+- 分页集成测试：`e853f937be2c9c5a05d37486f38ac6c1d166eee3`
+- Ruff 格式修复：`f607bbf50eb248e2875c6ada3164e7a5267962b2`
+- 最终验收分支：`refactor/v2.0.0-architecture`
+- 最终验收 HEAD：`f607bbf50eb248e2875c6ada3164e7a5267962b2`
+
+### 13.2 本机自动化门禁
+
+- `ruff format --check app/projects/service.py app/api/projects.py tests/test_projects_files.py`：通过，3 files already formatted。
+- `ruff check app/projects/service.py app/api/projects.py tests/test_projects_files.py`：通过。
+- `mypy app`：通过，69 source files。
+- `alembic upgrade head`：通过，迁移至 `0020_test_case_module_inheritance`。
+- `alembic check`：通过，No new upgrade operations detected。
+- `pytest tests/test_projects_files.py -v`：4 passed（2.63s），包含新增的分页契约测试。
+- GitHub Backend CI run #2039：通过。
+
+### 13.3 浏览器验收与数据限制
+
+用户确认真实浏览器验收使用 E2E 环境数据。默认列表、归档/软删除生命周期可验证场景、组织隔离均通过。当前 E2E 数据统计为 6 个组织、每个组织 1 个未软删除项目，均为 active；没有 archived 或 deleted 项目。因此浏览器跨页、归档记录展示和软删除记录隐藏/恢复等场景在本轮浏览器数据中不具备完整样本。用户报告其余可执行浏览器验收通过；跨页浏览器验证明确记录为“数据不足，未验证”，不记为通过。自动化测试已覆盖分页、归档、软删除、恢复、租户隔离、越界页和参数边界。
+
+### 13.4 SQL 性能与索引结论
+
+用户选择不在 Test DB 构造临时性能基准数据。当前 E2E 样本规模不具代表性，因此本轮未执行代表性规模的 page 1 / 中间页 / 末页 / COUNT 的 `EXPLAIN (ANALYZE, BUFFERS)` 对比。结论仅限于代码路径已采用 SQL LIMIT/OFFSET 与独立 COUNT，且相关自动化测试通过；不声称已经量化证明生产规模性能提升。没有新增索引、Migration 或数据库结构变更。
+
+### 13.5 D 阶段结论
+
+D-01、D-02 已完成；D-03 的功能验收完成，性能基准因数据规模不足并经用户选择暂缓。G8-08-D 按当前冻结范围结项，保留上述未验证项作为明确限制。未来如需验证生产规模查询性能，应在独立、经授权的代表性基准环境中开展，不属于本次结项的隐含工作。
