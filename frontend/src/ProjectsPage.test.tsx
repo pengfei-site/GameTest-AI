@@ -91,6 +91,10 @@ describe("project management pages", () => {
     expect(
       await screen.findByRole("heading", { name: "移动端重构" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /移动端重构/ })).toHaveAttribute(
+      "href",
+      `/projects/${projectId}/workbench`,
+    );
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining(
         `/organizations/${organizationId}/projects?page=1&page_size=20`,

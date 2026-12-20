@@ -73,8 +73,12 @@ function CountGrid({
 
 function RequirementsSection({
   summary,
+  projectId,
+  readOnly,
 }: {
   summary: WorkbenchRequirementsSummary;
+  projectId: string;
+  readOnly: boolean;
 }) {
   if (!summary.available) return <UnavailableSection />;
   return (
@@ -87,7 +91,9 @@ function RequirementsSection({
           <h2 id="workbench-requirements">需求概况</h2>
           <p>当前项目需求文档、最新版本解析和分析记录。</p>
         </div>
-        <Link to="/requirements">进入需求中心</Link>
+        {!readOnly ? (
+          <Link to={`/requirements?projectId=${projectId}`}>进入需求中心</Link>
+        ) : null}
       </div>
       <div className="workbench-metrics">
         <Metric label="需求文档" value={summary.document_count} />
@@ -124,11 +130,13 @@ function AssetSection({
   headingId,
   href,
   summary,
+  readOnly,
 }: {
   title: string;
   headingId: string;
   href: string;
   summary: WorkbenchAssetSummary;
+  readOnly: boolean;
 }) {
   if (!summary.available) return <UnavailableSection />;
   return (
@@ -138,7 +146,7 @@ function AssetSection({
           <h2 id={headingId}>{title}</h2>
           <p>当前有效资产与生成批次概况。</p>
         </div>
-        <Link to={href}>进入中心</Link>
+        {!readOnly ? <Link to={href}>进入中心</Link> : null}
       </div>
       <div className="workbench-metrics">
         <Metric label="有效资产" value={summary.active_count} />
@@ -218,6 +226,7 @@ function UnavailableSection() {
 function SummaryContent({ response }: { response: WorkbenchSummaryEnvelope }) {
   const { project, requirements, test_points, test_cases, ai_tasks } =
     response.data;
+  const readOnly = project.status === "archived";
   return (
     <div className="project-workbench">
       <div className="page-heading workbench-page-heading">
@@ -236,18 +245,24 @@ function SummaryContent({ response }: { response: WorkbenchSummaryEnvelope }) {
         </p>
       ) : null}
       <div className="workbench-summary-grid">
-        <RequirementsSection summary={requirements} />
+        <RequirementsSection
+          summary={requirements}
+          projectId={project.id}
+          readOnly={readOnly}
+        />
         <AssetSection
           title="测试点概况"
           headingId="workbench-test-points"
           href={`/test-points?projectId=${project.id}`}
           summary={test_points}
+          readOnly={readOnly}
         />
         <AssetSection
           title="测试用例概况"
           headingId="workbench-test-cases"
           href={`/test-cases?projectId=${project.id}`}
           summary={test_cases}
+          readOnly={readOnly}
         />
         {!ai_tasks.available ? (
           <UnavailableSection />
@@ -261,7 +276,11 @@ function SummaryContent({ response }: { response: WorkbenchSummaryEnvelope }) {
                 <h2 id="workbench-ai-tasks">AI 任务概况</h2>
                 <p>项目级任务当前持久化状态统计。</p>
               </div>
-              <Link to="/tasks">进入 AI 任务中心</Link>
+              {!readOnly ? (
+                <Link to={`/tasks?projectId=${project.id}`}>
+                  进入 AI 任务中心
+                </Link>
+              ) : null}
             </div>
             <CountGrid
               counts={ai_tasks.status_counts}

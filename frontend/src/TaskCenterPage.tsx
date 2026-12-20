@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
@@ -592,17 +592,19 @@ function TaskDetail({ projectId, task }: { projectId: string; task: AITask }) {
 }
 export function TaskCenterPage() {
   const organizationId = useAuthStore((state) => state.activeOrganizationId);
-  const [projectChoice, setProjectChoice] = useState("");
+  const [searchParams] = useSearchParams();
+  const requestedProjectId = searchParams.get("projectId") ?? "";
+  const [projectChoice, setProjectChoice] = useState(requestedProjectId);
   const [statusChoice, setStatusChoice] = useState<"all" | AITaskStatus>("all");
   const [page, setPage] = useState(1);
   const [selectedTaskId, setSelectedTaskId] = useState("");
 
   useEffect(() => {
-    setProjectChoice("");
+    setProjectChoice(requestedProjectId);
     setStatusChoice("all");
     setPage(1);
     setSelectedTaskId("");
-  }, [organizationId]);
+  }, [organizationId, requestedProjectId]);
 
   const projectsQuery = useQuery({
     queryKey: ["projects", organizationId, "task-center"],
@@ -619,12 +621,13 @@ export function TaskCenterPage() {
     "";
 
   useEffect(() => {
+    if (!projectsQuery.isSuccess) return;
     if (
       projectChoice &&
       !projects.some((project) => project.id === projectChoice)
     )
       setProjectChoice("");
-  }, [projectChoice, projects]);
+  }, [projectChoice, projects, projectsQuery.isSuccess]);
 
   useEffect(() => {
     setPage(1);

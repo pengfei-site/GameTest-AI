@@ -150,7 +150,7 @@ describe("application shell", () => {
     expect(screen.getByText("共 41 个项目 · 第 1 / 3 页")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /冒险项目/ })).toHaveAttribute(
       "href",
-      "/projects/project-1",
+      "/projects/project-1/workbench",
     );
     expect(listProjects).toHaveBeenCalledWith("org-home-1", 1, 20);
   });
@@ -304,6 +304,24 @@ describe("application shell", () => {
       "page",
     );
     expect(screen.getByText(/尚未选择组织/)).toBeInTheDocument();
+  });
+
+  it("opens the project workbench route and uses its page title", async () => {
+    window.history.pushState({}, "", "/projects/project-route/workbench");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { name: "尚未选择组织" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("项目工作台")).toBeInTheDocument();
+  });
+
+  it("preserves the legacy project detail route", async () => {
+    window.history.pushState({}, "", "/projects/project-route");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { name: "尚未选择组织" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("项目详情")).toBeInTheDocument();
   });
 
   it("provides route fallback", async () => {

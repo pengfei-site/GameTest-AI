@@ -114,6 +114,60 @@ describe("AI task center route", () => {
     expect(screen.getByText("尚未选择组织")).toBeInTheDocument();
   });
 
+  it("uses the projectId query parameter as the initial project context", async () => {
+    /** 验证从项目工作台进入任务中心时，优先定位指定项目而非项目列表首项。 */
+    const organization = {
+      id: "org-task-deep-link",
+      name: "任务深链组织",
+      slug: "task-deep-link",
+      status: "active" as const,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    const firstProject = {
+      id: "project-first",
+      organization_id: organization.id,
+      name: "首个项目",
+      key: "FIRST",
+      description: null,
+      status: "active" as const,
+      created_by: "user-1",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      deleted_at: null,
+      deleted_previous_status: null,
+    };
+    const requestedProject = {
+      ...firstProject,
+      id: "project-deep-link",
+      name: "深链目标项目",
+      key: "TARGET",
+    };
+    vi.mocked(listMyOrganizations).mockResolvedValue({
+      data: [organization],
+      meta: { request_id: "organizations" },
+    });
+    vi.mocked(listProjects).mockResolvedValue({
+      data: [firstProject, requestedProject],
+      meta: { request_id: "projects" },
+    });
+    vi.mocked(listProjectTasks).mockResolvedValue({
+      data: [],
+      meta: { request_id: "tasks", page: 1, page_size: 20, total: 0 },
+    });
+    window.history.pushState({}, "", "/tasks?projectId=project-deep-link");
+    render(<App />);
+    const projectSelect = await screen.findByRole("combobox", {
+      name: "任务所属项目",
+    });
+    expect(projectSelect).toHaveValue("project-deep-link");
+    expect(listProjectTasks).toHaveBeenCalledWith(
+      "project-deep-link",
+      1,
+      20,
+      undefined,
+    );
+  });
+
   it("cancels a queued task and renders the server-confirmed terminal state", async () => {
     /** 验证排队任务取消后，以服务端返回的 cancelled 状态更新详情和操作反馈。 */
     const organization = {

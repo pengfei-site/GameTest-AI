@@ -17,6 +17,7 @@ import { LoginPage } from "./LoginPage";
 import { ApiError } from "./api";
 import { listProjects } from "./projectApi";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
+import { ProjectWorkbenchPage } from "./ProjectWorkbenchPage";
 import { RequirementsPage } from "./RequirementsPage";
 import { TestPointCenterPage } from "./TestPointCenterPage";
 import { TestCaseCenterPage } from "./TestCaseCenterPage";
@@ -90,6 +91,10 @@ function AuthBootstrap() {
       >
         <Route index element={<Home />} />
         <Route path="projects" element={<ProjectsPage />} />
+        <Route
+          path="projects/:projectId/workbench"
+          element={<ProjectWorkbenchPage />}
+        />
         <Route path="projects/:projectId" element={<ProjectDetailPage />} />
         <Route path="requirements" element={<RequirementsPage />} />
         <Route path="test-points" element={<TestPointCenterPage />} />
@@ -102,6 +107,7 @@ function AuthBootstrap() {
 }
 
 function getPageTitle(pathname: string) {
+  if (/^\/projects\/[^/]+\/workbench\/?$/.test(pathname)) return "项目工作台";
   if (pathname.startsWith("/projects/")) return "项目详情";
   if (pathname.startsWith("/projects")) return "项目中心";
   if (pathname.startsWith("/requirements")) return "需求中心";
@@ -327,7 +333,7 @@ function Home() {
               {projects.map((project) => (
                 <Link
                   className="organization-project-card"
-                  to={`/projects/${project.id}`}
+                  to={`/projects/${project.id}/workbench`}
                   key={project.id}
                 >
                   <div className="organization-project-card-top">

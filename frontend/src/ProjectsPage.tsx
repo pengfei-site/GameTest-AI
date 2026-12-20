@@ -284,7 +284,7 @@ export function ProjectsPage() {
             ) : (
               <Link
                 className="project-card"
-                to={`/projects/${project.id}`}
+                to={`/projects/${project.id}/workbench`}
                 key={project.id}
               >
                 <div className="project-card-top">
