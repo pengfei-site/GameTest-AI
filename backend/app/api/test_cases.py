@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +14,7 @@ from app.infrastructure.db.session import get_session
 from app.projects.models import Project
 from app.requirements.models import RequirementAnalysisModule
 from app.test_cases.assets import TestCaseAssetService
+from app.test_cases.export import XLSX_CONTENT_TYPE, TestCaseBatchExportService
 from app.test_cases.models import (
     TestCase,
     TestCaseGenerationBatch,
@@ -419,6 +420,39 @@ async def list_generated_test_cases(
         organization_id, project_id, batch_id, page=page, page_size=page_size
     )
     return {"data": [await _test_case(item, session) for item in items], "meta": _meta(request)}
+
+
+@router.get(
+    "/projects/{project_id}/test-case-generation-batches/{batch_id}/test-cases/export"
+)
+async def export_generated_test_cases(
+    project_id: UUID,
+    batch_id: UUID,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
+    organization_id = await _project_organization(
+        project_id=project_id,
+        principal=principal,
+        session=session,
+        permission="test_case.read",
+    )
+    content = await TestCaseBatchExportService(session).export_batch(
+        organization_id,
+        project_id,
+        batch_id,
+        max_cases=settings.test_case_export_max_cases,
+        max_file_bytes=settings.test_case_export_max_file_bytes,
+    )
+    return Response(
+        content=content,
+        media_type=XLSX_CONTENT_TYPE,
+        headers={
+            "Content-Disposition": f'attachment; filename="test-cases-{batch_id}.xlsx"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/projects/{project_id}/test-cases/{test_case_id}")
