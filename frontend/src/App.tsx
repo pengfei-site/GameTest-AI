@@ -185,6 +185,11 @@ function Shell() {
           <NavLink to="/tasks">
             <span aria-hidden="true">✧</span> AI 任务中心
           </NavLink>
+          {canReadAIConfiguration ? (
+            <NavLink to="/ai-configuration">
+              <span aria-hidden="true">⚙</span> AI 配置中心
+            </NavLink>
+          ) : null}
         </nav>
         <footer>GameTest AI · V2.0.0</footer>
       </aside>
