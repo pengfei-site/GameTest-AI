@@ -344,7 +344,6 @@ describe("application shell", () => {
     expect(screen.getAllByText("项目详情")).toHaveLength(2);
   });
 
-
   it(
     "shows the AI configuration center only when the active organization grants read permission",
     async () => {
