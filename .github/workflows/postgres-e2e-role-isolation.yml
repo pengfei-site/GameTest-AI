@@ -219,6 +219,11 @@ jobs:
           PGPASSWORD: runtime-ci-only
         run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e -d gametest_ai_e2e -f backend/scripts/postgres/e2e/verify_runtime_audit_append_only.sql
 
+      - name: Verify table trigger rejects UPDATE and DELETE even for the table owner
+        env:
+          PGPASSWORD: migrator-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e_migrator -d gametest_ai_e2e -f backend/scripts/postgres/e2e/verify_audit_trigger_owner.sql
+
       - name: Verify populated audit history blocks Alembic downgrade
         working-directory: backend
         env:
