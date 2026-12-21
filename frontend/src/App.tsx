@@ -26,7 +26,12 @@ import { AIConfigurationPage } from "./AIConfigurationPage";
 import { useAuthStore } from "./authStore";
 import { restoreSession } from "./api";
 import { getAccessToken } from "./authToken";
-import { getCurrentUser, getOrganizationPermissions, listMyOrganizations, logout } from "./identity";
+import {
+  getCurrentUser,
+  getOrganizationPermissions,
+  listMyOrganizations,
+  logout,
+} from "./identity";
 import { useTheme, useThemeStore } from "./theme";
 import type { ThemeMode } from "./theme";
 
