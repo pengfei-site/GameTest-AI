@@ -66,20 +66,20 @@ describe("AI configuration center", () => {
   });
 
   it("denies access without read permission", async () => {
-      vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
-        ...authorizedPermissions,
-        data: {
-          ...authorizedPermissions.data,
-          permission_codes: [],
-        },
-      });
+    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+      ...authorizedPermissions,
+      data: {
+        ...authorizedPermissions.data,
+        permission_codes: [],
+      },
+    });
 
-      renderPage();
+    renderPage();
 
-      expect(
-        await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
-      ).toBeInTheDocument();
-      expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
   });
 
   it("denies access when the permission request fails", async () => {
@@ -96,43 +96,43 @@ describe("AI configuration center", () => {
   });
 
   it("does not use cached permission during a refresh", async () => {
-      let resolvePermissions!: (value: typeof authorizedPermissions) => void;
-      const pendingPermissions = new Promise<typeof authorizedPermissions>(
-        (resolve) => {
-          resolvePermissions = resolve;
-        },
-      );
-      vi.mocked(getOrganizationPermissions).mockReturnValueOnce(
-        pendingPermissions,
-      );
+    let resolvePermissions!: (value: typeof authorizedPermissions) => void;
+    const pendingPermissions = new Promise<typeof authorizedPermissions>(
+      (resolve) => {
+        resolvePermissions = resolve;
+      },
+    );
+    vi.mocked(getOrganizationPermissions).mockReturnValueOnce(
+      pendingPermissions,
+    );
 
-      const client = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-      });
-      client.setQueryData(
-        ["organization-permissions", "org-1", "user-1"],
-        authorizedPermissions,
-      );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    client.setQueryData(
+      ["organization-permissions", "org-1", "user-1"],
+      authorizedPermissions,
+    );
 
-      renderPage(client);
+    renderPage(client);
 
-      expect(await screen.findByRole("status")).toHaveTextContent(
-        "正在加载组织权限",
-      );
-      expect(
-        screen.queryByRole("heading", { name: "AI 配置中心" }),
-      ).not.toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "正在加载组织权限",
+    );
+    expect(
+      screen.queryByRole("heading", { name: "AI 配置中心" }),
+    ).not.toBeInTheDocument();
 
-      resolvePermissions({
-        ...authorizedPermissions,
-        data: {
-          ...authorizedPermissions.data,
-          permission_codes: [],
-        },
-      });
+    resolvePermissions({
+      ...authorizedPermissions,
+      data: {
+        ...authorizedPermissions.data,
+        permission_codes: [],
+      },
+    });
 
-      expect(
-        await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
-      ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
+    ).toBeInTheDocument();
   });
 });
