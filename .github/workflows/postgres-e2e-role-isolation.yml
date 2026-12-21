@@ -201,6 +201,47 @@ jobs:
           PGPASSWORD: runtime-ci-only
         run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e -d gametest_ai_e2e -f backend/scripts/postgres/e2e/verify_runtime_login.sql
 
+      - name: Seed isolated audit append-only test identities
+        env:
+          PGPASSWORD: admin-ci-only
+        run: |
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e <<'SQL'
+          INSERT INTO public.organizations (id, name, slug, status)
+          VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Audit Runtime E2E', 'audit-runtime-e2e', 'active')
+          ON CONFLICT (id) DO NOTHING;
+          INSERT INTO public.users (id, email_normalized, password_hash, display_name, status)
+          VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'audit-runtime-e2e@example.invalid', 'not-a-login-hash', 'Audit Runtime E2E', 'active')
+          ON CONFLICT (id) DO NOTHING;
+          SQL
+
+      - name: Verify Runtime can read and append audit events but cannot mutate them
+        env:
+          PGPASSWORD: runtime-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e -d gametest_ai_e2e -f backend/scripts/postgres/e2e/verify_runtime_audit_append_only.sql
+
+      - name: Verify populated audit history blocks Alembic downgrade
+        working-directory: backend
+        env:
+          PGPASSWORD: migrator-ci-only
+          DATABASE_URL: postgresql+asyncpg://gametest_e2e_migrator:migrator-ci-only@127.0.0.1:5432/gametest_ai_e2e
+          DATABASE_MIGRATION_ROLE: gametest_e2e_owner
+        run: |
+          set +e
+          uv run alembic downgrade 0010_ai_configuration_audit-1 > /tmp/audit-downgrade-guard.log 2>&1
+          downgrade_status=$?
+          set -e
+          if [ "$downgrade_status" -eq 0 ]; then
+            cat /tmp/audit-downgrade-guard.log
+            echo "Expected populated audit history to block downgrade" >&2
+            exit 1
+          fi
+          if ! grep -F "Refusing to downgrade: AI configuration audit events contain history" /tmp/audit-downgrade-guard.log; then
+            cat /tmp/audit-downgrade-guard.log
+            echo "Downgrade failed for a reason other than the audit history guard" >&2
+            exit 1
+          fi
+          uv run alembic current
+
       - name: Forward 06 - lock bootstrap superuser login
         env:
           PGPASSWORD: admin-ci-only
