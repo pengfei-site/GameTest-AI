@@ -10,7 +10,10 @@ import { App } from "./App";
 import { useAuthStore } from "./authStore";
 import { setAccessToken } from "./authToken";
 import { listProjects } from "./projectApi";
-import { getOrganizationPermissions, listMyOrganizations } from "./identity";
+import {
+  getOrganizationPermissions,
+  listMyOrganizations,
+} from "./identity";
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -34,7 +37,11 @@ vi.mock("./identity", () => ({
     },
   }),
   getOrganizationPermissions: vi.fn().mockResolvedValue({
-    data: { organization_id: "org-1", role_code: "owner", permission_codes: ["ai_config.manage", "ai_config.read"] },
+    data: {
+      organization_id: "org-1",
+      role_code: "owner",
+      permission_codes: ["ai_config.manage", "ai_config.read"],
+    },
     meta: { request_id: "request-permissions" },
   }),
   listMyOrganizations: vi.fn().mockResolvedValue({
@@ -369,6 +376,7 @@ describe("application shell", () => {
       expect(getOrganizationPermissions).toHaveBeenCalledWith(organization.id);
     },
   );
+
   it("provides route fallback", async () => {
     window.history.pushState({}, "", "/not-found");
     render(<App />);
