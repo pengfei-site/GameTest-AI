@@ -111,6 +111,34 @@ class IdentityRepository:
         )
         return [(organization, membership) for organization, membership in result]
 
+    async def permissions_for_organization(
+        self, user_id: UUID, organization_id: UUID
+    ) -> tuple[str, list[str]] | None:
+        membership = await self.session.scalar(
+            select(Membership)
+            .join(Organization, Organization.id == Membership.organization_id)
+            .join(Role, Role.id == Membership.role_id)
+            .where(
+                Membership.user_id == user_id,
+                Membership.organization_id == organization_id,
+                Membership.status == "active",
+                Organization.status == "active",
+                (Role.organization_id.is_(None) | (Role.organization_id == organization_id)),
+            )
+        )
+        if membership is None:
+            return None
+        role = await self.session.get(Role, membership.role_id)
+        if role is None:
+            return None
+        result = await self.session.execute(
+            select(Permission.code)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .where(RolePermission.role_id == role.id)
+            .order_by(Permission.code)
+        )
+        return role.code, list(result.scalars())
+
     async def has_permission(
         self, user_id: UUID, organization_id: UUID, permission_code: str
     ) -> bool:

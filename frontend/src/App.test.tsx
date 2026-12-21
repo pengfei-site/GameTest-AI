@@ -10,7 +10,7 @@ import { App } from "./App";
 import { useAuthStore } from "./authStore";
 import { setAccessToken } from "./authToken";
 import { listProjects } from "./projectApi";
-import { listMyOrganizations } from "./identity";
+import { getOrganizationPermissions, listMyOrganizations } from "./identity";
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -33,6 +33,7 @@ vi.mock("./identity", () => ({
       display_name: "Tester",
     },
   }),
+  getOrganizationPermissions: vi.fn(),
   listMyOrganizations: vi.fn().mockResolvedValue({
     data: [],
     meta: { request_id: "request-empty" },
@@ -45,6 +46,17 @@ beforeEach(() => {
   useAuthStore.getState().setAccessToken("test-access-token");
   vi.mocked(listProjects).mockReset();
   vi.mocked(listMyOrganizations).mockReset();
+  vi.mocked(getOrganizationPermissions).mockReset();
+  vi.mocked(getOrganizationPermissions).mockImplementation(
+    async (organizationId) => ({
+      data: {
+        organization_id: organizationId,
+        role_code: "member",
+        permission_codes: [],
+      },
+      meta: { request_id: `request-permissions-${organizationId}` },
+    }),
+  );
   vi.mocked(listMyOrganizations).mockResolvedValue({
     data: [],
     meta: { request_id: "request-empty" },
@@ -65,6 +77,65 @@ afterEach(() => {
 });
 
 describe("application shell", () => {
+  it("hides AI config navigation after switching organizations", async () => {
+    const orgA = {
+      id: "permission-org-a",
+      name: "有配置权限的组织",
+      slug: "permission-org-a",
+      status: "active" as const,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    const orgB = {
+      id: "permission-org-b",
+      name: "无配置权限的组织",
+      slug: "permission-org-b",
+      status: "active" as const,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    vi.mocked(listMyOrganizations).mockResolvedValue({
+      data: [orgA, orgB],
+      meta: { request_id: "request-permission-organizations" },
+    });
+    vi.mocked(listProjects).mockResolvedValue({
+      data: [],
+      meta: {
+        request_id: "request-empty-projects",
+        page: 1,
+        page_size: 20,
+        total: 0,
+      },
+    });
+    vi.mocked(getOrganizationPermissions).mockImplementation(
+      async (organizationId) => ({
+        data: {
+          organization_id: organizationId,
+          role_code: "member",
+          permission_codes:
+            organizationId === orgA.id ? ["ai_config.read"] : [],
+        },
+        meta: { request_id: `request-permissions-${organizationId}` },
+      }),
+    );
+    window.history.pushState({}, "", "/");
+    render(<App />);
+
+    expect(
+      await screen.findByRole("link", { name: /AI 配置中心/ }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(
+      await screen.findByRole("combobox", { name: "当前组织" }),
+      { target: { value: orgB.id } },
+    );
+
+    await vi.waitFor(() => {
+      expect(
+        screen.queryByRole("link", { name: /AI 配置中心/ }),
+      ).not.toBeInTheDocument();
+    });
+    expect(getOrganizationPermissions).toHaveBeenCalledWith(orgB.id);
+  });
+
   it("shows the organization-required state without requesting projects", async () => {
     /** 无当前组织时显示提示，并确认不会请求项目列表。 */
     window.history.pushState({}, "", "/");
