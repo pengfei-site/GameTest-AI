@@ -357,7 +357,7 @@ class TestCaseTaskResultWriter:
                 "context_sha256": result.get("context_sha256"),
                 "result_sha256": entry_digest,
                 "validation": report,
-                "validated_cases": validated_cases if passed else [],
+                "validated_cases": persisted_candidates if passed else [],
                 "validated_at": now.isoformat(),
             }
             item.generated_count = case_count
