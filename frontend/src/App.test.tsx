@@ -10,7 +10,10 @@ import { App } from "./App";
 import { useAuthStore } from "./authStore";
 import { setAccessToken } from "./authToken";
 import { listProjects } from "./projectApi";
-import { getOrganizationPermissions, listMyOrganizations } from "./identity";
+import {
+  getOrganizationPermissions,
+  listMyOrganizations,
+} from "./identity";
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -66,7 +69,9 @@ afterEach(() => {
 });
 
 describe("application shell", () => {
-  it("removes AI configuration navigation after switching to an organization without permission", async () => {
+  it(
+    "removes AI configuration navigation after switching to an organization without permission",
+    async () => {
     const orgA = {
       id: "permission-org-a",
       name: "有配置权限的组织",
@@ -87,35 +92,43 @@ describe("application shell", () => {
     });
     vi.mocked(listProjects).mockResolvedValue({
       data: [],
-      meta: { request_id: "request-empty-projects", page: 1, page_size: 20, total: 0 },
-    });
-    vi.mocked(getOrganizationPermissions).mockImplementation(async (organizationId) => ({
-      data: {
-        organization_id: organizationId,
-        role_code: "member",
-        permission_codes: organizationId === orgA.id ? ["ai_config.read"] : [],
+      meta: {
+        request_id: "request-empty-projects",
+        page: 1,
+        page_size: 20,
+        total: 0,
       },
-      meta: { request_id: `request-permissions-${organizationId}` },
-    }));
+    });
+    vi.mocked(getOrganizationPermissions).mockImplementation(
+      async (organizationId) => ({
+        data: {
+          organization_id: organizationId,
+          role_code: "member",
+          permission_codes: organizationId === orgA.id ? ["ai_config.read"] : [],
+        },
+        meta: { request_id: `request-permissions-${organizationId}` },
+      }),
+    );
     window.history.pushState({}, "", "/");
     render(<App />);
 
-    expect(
-      await screen.findByRole("link", { name: /AI 配置中心/ }),
-    ).toBeInTheDocument();
-
-    fireEvent.change(
-      await screen.findByRole("combobox", { name: "当前组织" }),
-      { target: { value: orgB.id } },
-    );
-
-    await vi.waitFor(() => {
       expect(
-        screen.queryByRole("link", { name: /AI 配置中心/ }),
-      ).not.toBeInTheDocument();
-    });
-    expect(getOrganizationPermissions).toHaveBeenCalledWith(orgB.id);
-  });
+        await screen.findByRole("link", { name: /AI 配置中心/ }),
+      ).toBeInTheDocument();
+
+      fireEvent.change(
+        await screen.findByRole("combobox", { name: "当前组织" }),
+        { target: { value: orgB.id } },
+      );
+
+      await vi.waitFor(() => {
+        expect(
+          screen.queryByRole("link", { name: /AI 配置中心/ }),
+        ).not.toBeInTheDocument();
+      });
+      expect(getOrganizationPermissions).toHaveBeenCalledWith(orgB.id);
+    },
+  );
 
   it("shows the organization-required state without requesting projects", async () => {
     /** 无当前组织时显示提示，并确认不会请求项目列表。 */
