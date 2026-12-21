@@ -70,7 +70,7 @@ afterEach(() => {
 
 describe("application shell", () => {
   it(
-    "removes AI configuration navigation after switching to an organization without permission",
+    "hides AI config navigation after switching organizations",
     async () => {
       const orgA = {
         id: "permission-org-a",
