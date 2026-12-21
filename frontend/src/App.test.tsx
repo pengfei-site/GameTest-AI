@@ -85,6 +85,10 @@ describe("application shell", () => {
       data: [orgA, orgB],
       meta: { request_id: "request-permission-organizations" },
     });
+    vi.mocked(listProjects).mockResolvedValue({
+      data: [],
+      meta: { request_id: "request-empty-projects", page: 1, page_size: 20, total: 0 },
+    });
     vi.mocked(getOrganizationPermissions).mockImplementation(async (organizationId) => ({
       data: {
         organization_id: organizationId,
