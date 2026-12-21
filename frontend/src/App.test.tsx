@@ -49,11 +49,11 @@ beforeEach(() => {
   vi.mocked(getOrganizationPermissions).mockReset();
   vi.mocked(getOrganizationPermissions).mockImplementation(
     async (organizationId) => ({
-    data: {
-      organization_id: organizationId,
-      role_code: "member",
-      permission_codes: [],
-    },
+      data: {
+        organization_id: organizationId,
+        role_code: "member",
+        permission_codes: [],
+      },
       meta: { request_id: `request-permissions-${organizationId}` },
     }),
   );
