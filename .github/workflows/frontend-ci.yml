@@ -1,7 +1,7 @@
 name: Frontend CI
 on:
   push:
-    branches: [refactor/v2.0.0-architecture]
+    branches: [refactor/v2.0.0-architecture, feat/g8-10-test-case-xlsx-download]
     paths: ['frontend/**','.nvmrc','.npmrc','.github/workflows/frontend-ci.yml']
   pull_request:
     branches: [refactor/v2.0.0-architecture]
