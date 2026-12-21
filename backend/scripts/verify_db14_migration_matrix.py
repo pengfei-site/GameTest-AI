@@ -474,7 +474,12 @@ async def _seed_valid_g7_module_history(database_name: str) -> tuple[object, obj
                 f"{database_name}: G7-M02 fixture requires an active modular TestPoint"
             )
 
-        batch_id, snapshot_id, case_id = uuid4(), uuid4(), uuid4()
+        batch_id, snapshot_id, case_id, version_id = (
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+        )
         generation_item_id = uuid4()
         batch_no = await connection.fetchval(
             """
@@ -559,7 +564,19 @@ async def _seed_valid_g7_module_history(database_name: str) -> tuple[object, obj
             batch_id,
             generation_item_id,
             snapshot_id,
-            uuid4(),
+            version_id,
+        )
+        await connection.execute(
+            """
+            INSERT INTO test_case_versions (
+                id, organization_id, project_id, test_case_id, version_no,
+                content, content_sha256, change_source
+            ) VALUES ($1,$2,$3,$4,1,'{}'::jsonb,repeat('0',64),'generated')
+            """,
+            version_id,
+            source["organization_id"],
+            source["project_id"],
+            case_id,
         )
         await connection.execute("SET session_replication_role = origin")
         return snapshot_id, case_id, source["point_id"]
