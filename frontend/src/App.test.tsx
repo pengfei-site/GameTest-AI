@@ -10,10 +10,7 @@ import { App } from "./App";
 import { useAuthStore } from "./authStore";
 import { setAccessToken } from "./authToken";
 import { listProjects } from "./projectApi";
-import {
-  getOrganizationPermissions,
-  listMyOrganizations,
-} from "./identity";
+import { getOrganizationPermissions, listMyOrganizations } from "./identity";
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
