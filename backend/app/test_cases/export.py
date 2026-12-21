@@ -115,14 +115,12 @@ def _numbered_text(value: object | None) -> str | None:
     lines: list[str] = []
     for index, item in enumerate(items, start=1):
         if isinstance(item, dict):
-            item_text = next(
-                (
-                    item.get(key)
-                    for key in ("text", "condition", "description", "content")
-                    if isinstance(item.get(key), str) and item.get(key).strip()
-                ),
-                None,
-            )
+            item_text: str | None = None
+            for key in ("text", "condition", "description", "content"):
+                candidate = item.get(key)
+                if isinstance(candidate, str) and candidate.strip():
+                    item_text = candidate
+                    break
             if item_text is None:
                 item_text = json.dumps(item, ensure_ascii=False, sort_keys=True)
         else:
