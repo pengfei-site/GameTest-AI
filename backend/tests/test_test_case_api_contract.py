@@ -398,3 +398,99 @@ def test_test_case_version_response_reuses_immutable_case_module_projection() ->
     assert payload["module_name"] == "其他模块"
     assert payload["is_other"] is True
     assert "module_id" not in payload["content"]
+
+
+@pytest.mark.asyncio
+async def test_export_endpoint_requires_test_case_export_permission(monkeypatch) -> None:
+    from app.api import test_cases as routes
+    from app.identity.service import IdentityRepository
+
+    organization_id, project_id, batch_id, user_id = uuid4(), uuid4(), uuid4(), uuid4()
+    permissions: list[str] = []
+    export_calls: list[tuple[object, ...]] = []
+
+    class _Session:
+        async def scalar(self, _statement):
+            return organization_id
+
+    async def has_permission(self, _user_id, _organization_id, permission_code):
+        permissions.append(permission_code)
+        return True
+
+    async def export_batch(self, *args, **kwargs):
+        export_calls.append(args)
+        return b"xlsx-content"
+
+    monkeypatch.setattr(IdentityRepository, "has_permission", has_permission)
+    monkeypatch.setattr(routes.TestCaseBatchExportService, "export_batch", export_batch)
+
+    response = await routes.export_generated_test_cases(
+        project_id,
+        batch_id,
+        principal=SimpleNamespace(user=SimpleNamespace(id=user_id)),
+        session=_Session(),
+        settings=SimpleNamespace(
+            test_case_export_max_cases=100,
+            test_case_export_max_file_bytes=1024 * 1024,
+        ),
+    )
+
+    assert permissions == ["test_case.export"]
+    assert export_calls == [(organization_id, project_id, batch_id)]
+    assert response.body == b"xlsx-content"
+    assert response.headers["content-disposition"].endswith(".xlsx\"")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("allowed", [True, False])
+async def test_batch_detail_exposes_server_calculated_export_permission(
+    monkeypatch, allowed: bool
+) -> None:
+    from app.api import test_cases as routes
+    from app.identity.service import IdentityRepository
+    from app.test_cases.assets import TestCaseAssetService
+
+    organization_id, project_id, batch_id, user_id = uuid4(), uuid4(), uuid4(), uuid4()
+    batch = SimpleNamespace(
+        id=batch_id,
+        organization_id=organization_id,
+        project_id=project_id,
+        document_id=uuid4(),
+        document_version_id=uuid4(),
+        analysis_id=uuid4(),
+        source_test_point_batch_id=uuid4(),
+        ai_task_id=uuid4(),
+        batch_no=1,
+        status="succeeded",
+        prompt_version_id=uuid4(),
+        model_config_id=uuid4(),
+        requested_by=user_id,
+        started_at=None,
+        finished_at=None,
+        result_summary={},
+        created_at=None,
+        updated_at=None,
+    )
+
+    class _Session:
+        async def scalar(self, _statement):
+            return organization_id
+
+    async def has_permission(self, _user_id, _organization_id, _permission_code):
+        return allowed
+
+    async def get_batch(self, _organization_id, _project_id, _batch_id):
+        return batch
+
+    monkeypatch.setattr(IdentityRepository, "has_permission", has_permission)
+    monkeypatch.setattr(TestCaseAssetService, "get_batch", get_batch)
+
+    response = await routes.get_test_case_generation_batch(
+        project_id,
+        batch_id,
+        request=SimpleNamespace(state=SimpleNamespace(request_id="req-export")),
+        principal=SimpleNamespace(user=SimpleNamespace(id=user_id)),
+        session=_Session(),
+    )
+
+    assert response["data"]["can_export"] is allowed
