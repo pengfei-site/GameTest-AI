@@ -383,10 +383,16 @@ class TestCase(Base):
             name="uq_test_cases_scope",
         ),
         UniqueConstraint(
-            "generation_item_id",
-            "case_key",
-            name="uq_test_cases_item_case_key",
+            "test_case_generation_batch_id",
+            "case_no",
+            name="uq_test_cases_batch_case_no",
         ),
+        UniqueConstraint(
+            "test_case_generation_batch_id",
+            "case_key",
+            name="uq_test_cases_batch_case_key",
+        ),
+        CheckConstraint("case_no >= 1", name="case_no_positive"),
         ForeignKeyConstraint(
             [
                 "test_case_generation_batch_id",
@@ -468,6 +474,11 @@ class TestCase(Base):
         CheckConstraint("current_version_no >= 1", name="current_version_no_positive"),
         CheckConstraint("status IN ('active', 'deleted')", name="status"),
         Index(
+            "ix_test_cases_batch_case_no",
+            "test_case_generation_batch_id",
+            "case_no",
+        ),
+        Index(
             "ix_test_cases_batch_status_created",
             "test_case_generation_batch_id",
             "status",
@@ -491,6 +502,7 @@ class TestCase(Base):
     generation_item_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     test_point_snapshot_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     module_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    case_no: Mapped[int] = mapped_column(Integer, nullable=False)
     case_key: Mapped[str] = mapped_column(String(80), nullable=False)
     current_version_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     current_version_no: Mapped[int] = mapped_column(Integer, nullable=False)

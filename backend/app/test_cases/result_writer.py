@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_platform.execution import RequirementAnalysisResultWriter
 from app.ai_platform.models import AITask
+from app.requirements.models import RequirementAnalysisModule
 from app.test_cases.models import (
     TestCase,
     TestCaseGenerationBatch,
@@ -159,11 +160,28 @@ class TestCaseTaskResultWriter:
         snapshots = list(
             (
                 await session.scalars(
-                    select(TestPointSnapshot).where(
+                    select(TestPointSnapshot)
+                    .join(
+                        RequirementAnalysisModule,
+                        (RequirementAnalysisModule.id == TestPointSnapshot.module_id)
+                        & (RequirementAnalysisModule.analysis_id == TestPointSnapshot.analysis_id)
+                        & (
+                            RequirementAnalysisModule.organization_id
+                            == TestPointSnapshot.organization_id
+                        )
+                        & (RequirementAnalysisModule.project_id == TestPointSnapshot.project_id),
+                    )
+                    .where(
                         TestPointSnapshot.id.in_(snapshot_ids),
                         TestPointSnapshot.test_case_generation_batch_id == batch.id,
                         TestPointSnapshot.organization_id == batch.organization_id,
                         TestPointSnapshot.project_id == batch.project_id,
+                        RequirementAnalysisModule.module_order.is_not(None),
+                    )
+                    .order_by(
+                        RequirementAnalysisModule.module_order,
+                        TestPointSnapshot.point_key,
+                        TestPointSnapshot.id,
                     )
                 )
             ).all()
@@ -193,7 +211,16 @@ class TestCaseTaskResultWriter:
         context_snapshot, context_valid = await self._source_context(session, batch, task, result)
         cases_to_create: list[TestCase] = []
         versions_to_create: list[TestCaseVersion] = []
-        for snapshot_id, item in item_by_snapshot.items():
+        ordered_snapshot_ids = {str(snapshot.id): index for index, snapshot in enumerate(snapshots)}
+        ordered_items = sorted(
+            item_by_snapshot.items(),
+            key=lambda pair: (
+                ordered_snapshot_ids.get(pair[0], len(ordered_snapshot_ids)),
+                pair[0],
+            ),
+        )
+        next_case_no = 0
+        for snapshot_id, item in ordered_items:
             entry = result_by_snapshot[snapshot_id]
             snapshot = snapshot_by_id.get(snapshot_id)
             if snapshot is None:
@@ -257,6 +284,7 @@ class TestCaseTaskResultWriter:
             passed = report.get("passed") is True
             validated_cases = report.get("validated_cases")
             case_count = len(validated_cases) if passed and isinstance(validated_cases, list) else 0
+            persisted_candidates: list[dict[str, object]] = []
             if passed:
                 if snapshot is None:
                     raise RuntimeError(
@@ -279,6 +307,9 @@ class TestCaseTaskResultWriter:
                         raise RuntimeError(
                             "A validated TestCase candidate has invalid identity or content"
                         )
+                    next_case_no += 1
+                    case_key = f"TC-{next_case_no:04d}"
+                    persisted_candidates.append({"case_key": case_key, "content": content})
                     case_id = uuid4()
                     version_id = uuid4()
                     cases_to_create.append(
@@ -290,6 +321,7 @@ class TestCaseTaskResultWriter:
                             generation_item_id=item.id,
                             test_point_snapshot_id=item.test_point_snapshot_id,
                             module_id=snapshot.module_id,
+                            case_no=next_case_no,
                             case_key=case_key,
                             current_version_id=version_id,
                             current_version_no=1,
@@ -311,6 +343,7 @@ class TestCaseTaskResultWriter:
                             created_by=batch.requested_by,
                         )
                     )
+            report = {**report, "validated_cases": persisted_candidates if passed else []}
             item.validation_summary = {
                 "stage": "validated",
                 "schema_version": 1,
@@ -327,7 +360,7 @@ class TestCaseTaskResultWriter:
                 "context_sha256": result.get("context_sha256"),
                 "result_sha256": entry_digest,
                 "validation": report,
-                "validated_cases": validated_cases if passed else [],
+                "validated_cases": persisted_candidates if passed else [],
                 "validated_at": now.isoformat(),
             }
             item.generated_count = case_count
@@ -365,6 +398,11 @@ class TestCaseTaskResultWriter:
             "task_outcome": "succeeded",
             "task_result_sha256": task_result_sha256,
             "snapshot_count": len(items),
+            "generated_count": next_case_no,
+            "case_numbering": {
+                "start": "TC-0001" if next_case_no else None,
+                "end": f"TC-{next_case_no:04d}" if next_case_no else None,
+            },
             "source_context_sha256": result.get("context_sha256"),
         }
 

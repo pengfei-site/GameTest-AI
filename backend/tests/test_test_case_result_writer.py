@@ -114,6 +114,7 @@ def _source(
         source_test_point_id=uuid4(),
         source_test_point_version_id=uuid4(),
         module_id=uuid4(),
+        module_order=0,
         point_key="TP-0001",
         content_snapshot=content,
         content_sha256=_sha256(content),
@@ -265,6 +266,9 @@ async def test_apply_validates_each_snapshot_and_aggregates_success() -> None:
     assert items[0].generated_count == 2
     assert items[0].validation_summary["stage"] == "validated"
     assert [case.case_key for case in cases] == ["TC-0001", "TC-0002"]
+    assert [case.case_no for case in cases] == [1, 2]
+    assert items[0].validation_summary["validated_cases"][0]["case_key"] == "TC-0001"
+    assert batch.result_summary["case_numbering"] == {"start": "TC-0001", "end": "TC-0002"}
     assert len(versions) == 2
     assert {version.version_no for version in versions} == {1}
     assert all(case.current_version_no == 1 for case in cases)
@@ -307,6 +311,39 @@ async def test_apply_inherits_module_from_each_snapshot_in_mixed_module_batch() 
 
 
 @pytest.mark.asyncio
+async def test_apply_numbers_cases_by_module_order_then_point_key_across_items() -> None:
+    """跨 Item 编号必须先按模块原始顺序，再按模块内测试点编号排序。"""
+    batch = _batch()
+    items = [_item(batch, uuid4()) for _ in range(3)]
+    sources = [_source(batch, item) for item in items]
+    snapshots = [row[0] for row in sources]
+    snapshots[0].module_order = 1
+    snapshots[0].point_key = "TP-0001"
+    snapshots[1].module_order = 0
+    snapshots[1].point_key = "TP-0002"
+    snapshots[2].module_order = 0
+    snapshots[2].point_key = "TP-0001"
+    ordered_snapshots = [snapshots[2], snapshots[1], snapshots[0]]
+    session = _apply_session(batch, items, ordered_snapshots, sources[0][1])
+
+    await TestCaseTaskResultWriter().apply(
+        session, _task(batch), outcome="succeeded", result=_result(batch, items)
+    )
+
+    inserted = [row for call in session.add_all.call_args_list for row in call.args[0]]
+    cases = [row for row in inserted if isinstance(row, _TestCase)]
+    by_snapshot = {case.test_point_snapshot_id: case for case in cases}
+    assert by_snapshot[snapshots[2].id].case_no == 1
+    assert by_snapshot[snapshots[1].id].case_no == 2
+    assert by_snapshot[snapshots[0].id].case_no == 3
+    assert [case.case_key for case in sorted(cases, key=lambda row: row.case_no)] == [
+        "TC-0001",
+        "TC-0002",
+        "TC-0003",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_apply_isolates_invalid_item_and_aggregates_partial() -> None:
     """单个 Item 内容不合法时只隔离该 Item，其他有效 Item 应保留成功结果。"""
     _print_test_point("test_apply_isolates_invalid_item_and_aggregates_partial")
@@ -331,6 +368,9 @@ async def test_apply_isolates_invalid_item_and_aggregates_partial() -> None:
     inserted = [row for call in session.add_all.call_args_list for row in call.args[0]]
     assert sum(isinstance(row, _TestCase) for row in inserted) == 1
     assert sum(isinstance(row, _TestCaseVersion) for row in inserted) == 1
+    generated_cases = [row for row in inserted if isinstance(row, _TestCase)]
+    assert [case.case_no for case in generated_cases] == [1]
+    assert [case.case_key for case in generated_cases] == ["TC-0001"]
     assert [item.status for item in items] == ["succeeded", "failed"]
     assert [item.generated_count for item in items] == [1, 0]
     assert batch.status == "partial"

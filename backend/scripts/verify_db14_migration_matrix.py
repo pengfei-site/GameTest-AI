@@ -3,7 +3,7 @@
 The source database is the fully migrated CI database after the integration
 suite has inserted valid G6 history. The DB-14 clones cover the non-empty G6
 history migration. Separate G7-M02 clones exercise a non-empty Snapshot / Case
-module backfill from 0019 to 0020 and a malformed historical Snapshot that must
+module and batch-number backfill from 0019 through 0021 and a malformed Snapshot that must
 fail closed with transactional rollback. Legacy project-restore behavior is
 covered separately by `test_project_restore.py`. The source database is never
 changed.
@@ -12,6 +12,7 @@ changed.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -24,7 +25,7 @@ ADMIN_DSN = "postgresql://gametest:gametest@localhost:5432/postgres"
 SOURCE_DATABASE = os.environ.get("DB14_SOURCE_DATABASE", "gametest_ai")
 REVISION_G6_BASE = "0018_requirement_modules"
 REVISION_G7_BASE = "0019_test_point_modules"
-REVISION_HEAD = "0020_test_case_module_inheritance"
+REVISION_HEAD = "0021_batch_case_numbering"
 
 
 def _run_alembic(database_name: str, *arguments: str, expect_success: bool = True) -> str:
@@ -473,7 +474,12 @@ async def _seed_valid_g7_module_history(database_name: str) -> tuple[object, obj
                 f"{database_name}: G7-M02 fixture requires an active modular TestPoint"
             )
 
-        batch_id, snapshot_id, case_id = uuid4(), uuid4(), uuid4()
+        batch_id, snapshot_id, case_id, version_id = (
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+        )
         generation_item_id = uuid4()
         batch_no = await connection.fetchval(
             """
@@ -524,13 +530,33 @@ async def _seed_valid_g7_module_history(database_name: str) -> tuple[object, obj
             source["source_content"],
             source["content_sha256"],
         )
+        legacy_summary = {
+            "validated_cases": [{"case_key": "TC-0007", "content": {}}],
+            "validation": {
+                "validated_cases": [{"case_key": "TC-0007", "content": {}}]
+            },
+        }
+        await connection.execute(
+            """
+            INSERT INTO test_case_generation_items (
+                id, organization_id, project_id, test_case_generation_batch_id,
+                test_point_snapshot_id, status, generated_count, validation_summary
+            ) VALUES ($1,$2,$3,$4,$5,'succeeded',1,$6::jsonb)
+            """,
+            generation_item_id,
+            source["organization_id"],
+            source["project_id"],
+            batch_id,
+            snapshot_id,
+            json.dumps(legacy_summary),
+        )
         await connection.execute(
             """
             INSERT INTO test_cases (
                 id, organization_id, project_id, test_case_generation_batch_id,
                 generation_item_id, test_point_snapshot_id, case_key,
                 current_version_id, current_version_no, current_content
-            ) VALUES ($1,$2,$3,$4,$5,$6,'TC-DB14-M02',$7,1,'{}'::jsonb)
+            ) VALUES ($1,$2,$3,$4,$5,$6,'TC-0007',$7,1,'{}'::jsonb)
             """,
             case_id,
             source["organization_id"],
@@ -538,7 +564,19 @@ async def _seed_valid_g7_module_history(database_name: str) -> tuple[object, obj
             batch_id,
             generation_item_id,
             snapshot_id,
-            uuid4(),
+            version_id,
+        )
+        await connection.execute(
+            """
+            INSERT INTO test_case_versions (
+                id, organization_id, project_id, test_case_id, version_no,
+                content, content_sha256, change_source
+            ) VALUES ($1,$2,$3,$4,1,'{}'::jsonb,repeat('0',64),'generated')
+            """,
+            version_id,
+            source["organization_id"],
+            source["project_id"],
+            case_id,
         )
         await connection.execute("SET session_replication_role = origin")
         return snapshot_id, case_id, source["point_id"]
@@ -562,11 +600,26 @@ async def _verify_valid_g7_module_backfill(
                    snapshot.module_id,
                    point.analysis_id AS source_analysis_id,
                    point.module_id AS source_module_id,
-                   test_case.module_id AS case_module_id
+                   test_case.module_id AS case_module_id,
+                   test_case.case_no,
+                   test_case.case_key,
+                   module.module_order,
+                   batch.result_summary ->> 'generated_count' AS generated_count,
+                   batch.result_summary #>> '{case_numbering,start}' AS numbering_start,
+                   batch.result_summary #>> '{case_numbering,end}' AS numbering_end,
+                   item.validation_summary #>> '{validated_cases,0,case_key}' AS item_case_key,
+                   item.validation_summary #>> '{validation,validated_cases,0,case_key}' AS nested_item_case_key
               FROM test_point_snapshots AS snapshot
               JOIN test_points AS point ON point.id = snapshot.source_test_point_id
               JOIN test_cases AS test_case
                 ON test_case.test_point_snapshot_id = snapshot.id
+              JOIN requirement_analysis_modules AS module
+                ON module.id=snapshot.module_id
+               AND module.analysis_id=snapshot.analysis_id
+              JOIN test_case_generation_batches AS batch
+                ON batch.id=snapshot.test_case_generation_batch_id
+              JOIN test_case_generation_items AS item
+                ON item.id=test_case.generation_item_id
              WHERE snapshot.id = $1
                AND test_case.id = $2
                AND point.id = $3
@@ -579,6 +632,14 @@ async def _verify_valid_g7_module_backfill(
             row["analysis_id"] != row["source_analysis_id"]
             or row["module_id"] != row["source_module_id"]
             or row["case_module_id"] != row["module_id"]
+            or row["case_no"] != 1
+            or row["case_key"] != "TC-0001"
+            or row["module_order"] is None
+            or row["generated_count"] != "1"
+            or row["numbering_start"] != "TC-0001"
+            or row["numbering_end"] != "TC-0001"
+            or row["item_case_key"] != "TC-0001"
+            or row["nested_item_case_key"] != "TC-0001"
         ):
             raise AssertionError(
                 f"{database_name}: G7-M02 historical Snapshot/Case backfill mismatch"
@@ -586,34 +647,19 @@ async def _verify_valid_g7_module_backfill(
 
         try:
             async with connection.transaction():
-                item_id = uuid4()
-                await connection.execute(
-                    """
-                    INSERT INTO test_case_generation_items (
-                        id, organization_id, project_id, test_case_generation_batch_id,
-                        test_point_snapshot_id, status, generated_count
-                    )
-                    SELECT $1, organization_id, project_id, test_case_generation_batch_id,
-                           test_point_snapshot_id, 'queued', 0
-                      FROM test_cases WHERE id=$2
-                    """,
-                    item_id,
-                    case_id,
-                )
                 await connection.execute(
                     """
                     INSERT INTO test_cases (
                         id, organization_id, project_id, test_case_generation_batch_id,
-                        generation_item_id, test_point_snapshot_id, module_id, case_key,
+                        generation_item_id, test_point_snapshot_id, module_id, case_no, case_key,
                         current_version_id, current_version_no, current_content
                     )
                     SELECT $1, organization_id, project_id, test_case_generation_batch_id,
-                           $2, test_point_snapshot_id, $3, 'TC-DB14-MODULE-MISMATCH',
-                           $4, 1, '{}'::jsonb
-                      FROM test_cases WHERE id=$5
+                           generation_item_id, test_point_snapshot_id, $2, 2,
+                           'TC-DB14-MODULE-MISMATCH', $3, 1, '{}'::jsonb
+                      FROM test_cases WHERE id=$4
                     """,
                     uuid4(),
-                    item_id,
                     uuid4(),
                     uuid4(),
                     case_id,
@@ -698,7 +744,7 @@ async def main() -> None:
             )
         await _verify_database_state(invalid_database, REVISION_G6_BASE)
 
-        # Exercise 0019 -> 0020 independently on disposable clones.
+        # Exercise 0019 -> 0021 independently on disposable clones.
         for database_name in (m02_valid_database, m02_invalid_database):
             await _clear_g7_rows_for_disposable_migration_clone(database_name)
             _run_alembic(database_name, "downgrade", REVISION_G7_BASE)

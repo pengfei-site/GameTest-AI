@@ -49,7 +49,23 @@ def test_g7_metadata_registers_all_five_p0_tables_and_composite_keys() -> None:
     current_version_fk = case_constraints["fk_test_cases_current_version_scope"]
     assert current_version_fk.deferrable is True
     assert current_version_fk.initially == "DEFERRED"
-    assert "uq_test_cases_item_case_key" in case_constraints
+    assert "uq_test_cases_batch_case_no" in case_constraints
+    assert "uq_test_cases_batch_case_key" in case_constraints
+    assert "case_no_positive" in {
+        constraint.name.removeprefix("ck_test_cases_")
+        for constraint in case_constraints.values()
+        if constraint.name
+    }
+    assert "uq_test_cases_item_case_key" not in case_constraints
+
+    module = Base.metadata.tables["requirement_analysis_modules"]
+    module_constraints = {constraint.name: constraint for constraint in module.constraints}
+    assert "module_order_nonnegative" in {
+        constraint.name.removeprefix("ck_requirement_analysis_modules_")
+        for constraint in module_constraints.values()
+        if constraint.name
+    }
+    assert "module_order" in module.c
 
     version = Base.metadata.tables["test_case_versions"]
     version_constraints = {constraint.name: constraint for constraint in version.constraints}
@@ -72,6 +88,8 @@ async def test_g7_postgresql_migration_installs_source_constraints_and_guards() 
         "fk_test_cases_generation_item_scope",
         "fk_test_case_versions_case_scope",
         "fk_test_cases_current_version_scope",
+        "uq_test_cases_batch_case_no",
+        "uq_test_cases_batch_case_key",
     ]
     trigger_names = [
         "trg_test_case_generation_batches_identity_immutable",
@@ -94,6 +112,18 @@ async def test_g7_postgresql_migration_installs_source_constraints_and_guards() 
             )
             constraints = {row.conname: row for row in constraint_result}
             assert set(constraint_names).issubset(constraints)
+            case_no_check_count = await connection.scalar(
+                text(
+                    """
+                    SELECT count(*)
+                      FROM pg_constraint
+                     WHERE conrelid='test_cases'::regclass
+                       AND contype='c'
+                       AND pg_get_constraintdef(oid) LIKE '%case_no%'
+                    """
+                )
+            )
+            assert case_no_check_count == 1
             assert constraints["fk_test_cases_current_version_scope"].condeferrable is True
             assert constraints["fk_test_cases_current_version_scope"].condeferred is True
             for name in constraint_names:
@@ -113,13 +143,22 @@ async def test_g7_postgresql_migration_installs_source_constraints_and_guards() 
                           'test_point_snapshots',
                           'test_case_generation_items',
                           'test_cases',
-                          'test_case_versions'
+                          'test_case_versions',
+                          'requirement_analysis_modules'
                       )
                     """
                 )
             )
             installed_triggers = {row.tgname for row in trigger_result}
             assert set(trigger_names).issubset(installed_triggers)
+            module_guard = await connection.scalar(
+                text(
+                    "SELECT pg_get_triggerdef(oid) FROM pg_trigger "
+                    "WHERE tgname='trg_requirement_analysis_modules_immutable'"
+                )
+            )
+            assert module_guard is not None
+            assert "protect_requirement_analysis_module_order" in module_guard
     finally:
         await engine.dispose()
 
@@ -223,6 +262,12 @@ async def test_g7_m02_postgresql_rejects_case_module_mutation_and_snapshot_updat
                 async with connection.begin_nested():
                     await connection.execute(
                         text("UPDATE test_cases SET module_id=gen_random_uuid() WHERE id=:id"),
+                        {"id": case_id},
+                    )
+            with pytest.raises(DBAPIError, match="test case source identity is immutable"):
+                async with connection.begin_nested():
+                    await connection.execute(
+                        text("UPDATE test_cases SET case_no=case_no+1 WHERE id=:id"),
                         {"id": case_id},
                     )
             with pytest.raises(DBAPIError, match="test point snapshots are immutable"):

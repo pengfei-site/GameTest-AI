@@ -31,6 +31,7 @@ async def ensure_other_analysis_module(
         analysis_id=analysis_id,
         module_key="OTHER",
         module_name="其他模块",
+        module_order=None,
         is_other=True,
     )
     session.add(other)
@@ -53,8 +54,12 @@ async def persist_analysis_modules(
         project_id=project_id,
     )
     records = {"OTHER": other}
-    for module in modules:
+    for module_order, module in enumerate(modules):
         if module.module_key == "OTHER":
+            if other.module_order is None:
+                other.module_order = module_order
+            elif other.module_order != module_order:
+                raise RuntimeError("Requirement module order is immutable once assigned")
             continue
         record = RequirementAnalysisModule(
             organization_id=organization_id,
@@ -62,6 +67,7 @@ async def persist_analysis_modules(
             analysis_id=analysis_id,
             module_key=module.module_key,
             module_name=module.module_name,
+            module_order=module_order,
             is_other=False,
         )
         session.add(record)
