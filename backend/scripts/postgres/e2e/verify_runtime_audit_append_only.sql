@@ -62,7 +62,7 @@ BEGIN
     DELETE FROM public.ai_configuration_audit_events
     WHERE id = audit_id;
     RAISE EXCEPTION 'Expected Runtime DELETE to be rejected by table ACL';
-  EXCEPTION WHEN SQLSTATE '55000' THEN
+  EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
 
