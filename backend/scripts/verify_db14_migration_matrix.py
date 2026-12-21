@@ -401,11 +401,11 @@ async def _verify_database_state(database_name: str, expected_revision: str) -> 
             identity_trigger_count = await connection.fetchval(
                 """
                 SELECT count(*)
-                  FROM pg_trigger trigger
-                  JOIN pg_class relation ON relation.oid=trigger.tgrelid
-                 WHERE NOT trigger.tgisinternal
+                  FROM pg_trigger AS trg
+                  JOIN pg_class AS relation ON relation.oid=trg.tgrelid
+                 WHERE NOT trg.tgisinternal
                    AND relation.relname='test_cases'
-                   AND trigger.tgname='trg_test_cases_identity_immutable'
+                   AND trg.tgname='trg_test_cases_identity_immutable'
                 """
             )
             if identity_trigger_count != 1:
