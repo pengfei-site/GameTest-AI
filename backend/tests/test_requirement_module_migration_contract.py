@@ -81,6 +81,7 @@ def test_g8_10_migration_persists_module_order_and_batch_case_numbers() -> None:
     assert "uq_test_cases_batch_case_no" in migration
     assert "uq_test_cases_batch_case_key" in migration
     assert "UPDATE test_case_generation_items i" in migration
+    assert "SET CONSTRAINTS ALL IMMEDIATE" in migration
     assert "'{validated_cases}'" in migration
     assert "'{validation,validated_cases}'" in migration
     assert "'{case_numbering}'" in migration
