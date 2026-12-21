@@ -168,7 +168,7 @@ def _requirement_basis(snapshot: TestPointSnapshot) -> str | None:
         and source_rule.strip()
     ):
         return None
-    return f'{requirement_id.strip()}：“{source_rule.strip()}”'
+    return f"{requirement_id.strip()}：“{source_rule.strip()}”"
 
 
 def _style_sheet(sheet, widths: list[float], body_height: float) -> None:
