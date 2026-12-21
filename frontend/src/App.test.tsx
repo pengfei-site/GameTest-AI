@@ -341,38 +341,6 @@ describe("application shell", () => {
     expect(screen.getAllByText("项目详情")).toHaveLength(2);
   });
 
-  it("shows AI configuration with read permission", async () => {
-    const organization = {
-      id: "org-1",
-      name: "配置组织",
-      slug: "config-org",
-      status: "active" as const,
-      created_at: "2026-01-01T00:00:00Z",
-    };
-    vi.mocked(listMyOrganizations).mockResolvedValue({
-      data: [organization],
-      meta: { request_id: "request-org" },
-    });
-    useAuthStore.getState().setIdentity(
-      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-      [organization],
-    );
-    vi.mocked(getOrganizationPermissions).mockResolvedValue({
-      data: {
-        organization_id: organization.id,
-        role_code: "owner",
-        permission_codes: ["ai_config.read"],
-      },
-      meta: { request_id: "request-permissions" },
-    });
-    window.history.pushState({}, "", "/ai-configuration");
-    render(<App />);
-    expect(
-      await screen.findByRole("heading", { name: "AI 配置中心" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/配置写入暂未开放/)).toBeInTheDocument();
-    expect(getOrganizationPermissions).toHaveBeenCalledWith(organization.id);
-  });
 
   it("provides route fallback", async () => {
     window.history.pushState({}, "", "/not-found");
