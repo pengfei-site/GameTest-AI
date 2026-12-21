@@ -9,6 +9,8 @@ export function AIConfigurationPage() {
     queryFn: () => getOrganizationPermissions(organizationId!),
     enabled: Boolean(organizationId),
     retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   if (!organizationId) {
