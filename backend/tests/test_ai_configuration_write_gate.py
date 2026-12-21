@@ -1,5 +1,5 @@
-from fastapi import HTTPException
 import pytest
+from fastapi import HTTPException
 
 from app.ai_platform.config_service import AIConfigurationService
 
