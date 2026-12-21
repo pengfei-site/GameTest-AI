@@ -341,9 +341,7 @@ describe("application shell", () => {
     expect(screen.getAllByText("项目详情")).toHaveLength(2);
   });
 
-  it(
-    "shows the AI configuration center only when the active organization grants read permission",
-    async () => {
+  it("shows AI configuration with read permission", async () => {
       const organization = {
         id: "org-1",
         name: "配置组织",
@@ -374,8 +372,7 @@ describe("application shell", () => {
       ).toBeInTheDocument();
       expect(screen.getByText(/配置写入暂未开放/)).toBeInTheDocument();
       expect(getOrganizationPermissions).toHaveBeenCalledWith(organization.id);
-    },
-  );
+  });
 
   it("provides route fallback", async () => {
     window.history.pushState({}, "", "/not-found");
