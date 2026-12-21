@@ -165,7 +165,7 @@ def upgrade() -> None:
 
     # Existing Case identity guard protects case_key; temporarily remove it
     # while assigning the stable batch sequence, then restore it with case_no.
-    op.execute("DROP TRIGGER trg_test_cases_identity_immutable ON test_cases")
+    op.execute("DROP TRIGGER IF EXISTS trg_test_cases_identity_immutable ON test_cases")
     op.execute("""
         CREATE TEMP TABLE _g8_case_numbering ON COMMIT DROP AS
         WITH numbered AS (
@@ -390,7 +390,12 @@ def downgrade() -> None:
           END IF;
           RETURN NEW;
         END;
-        $$
+        $
+    """)
+    op.execute("""
+        CREATE TRIGGER trg_test_cases_identity_immutable
+        BEFORE UPDATE OR DELETE ON test_cases
+        FOR EACH ROW EXECUTE FUNCTION protect_test_case_identity()
     """)
     op.drop_index("ix_test_cases_batch_case_no", table_name="test_cases")
     op.drop_constraint("ck_test_cases_case_no_positive", "test_cases", type_="check")
