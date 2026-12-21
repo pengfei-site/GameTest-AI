@@ -46,6 +46,15 @@ beforeEach(() => {
   useAuthStore.getState().setAccessToken("test-access-token");
   vi.mocked(listProjects).mockReset();
   vi.mocked(listMyOrganizations).mockReset();
+  vi.mocked(getOrganizationPermissions).mockReset();
+  vi.mocked(getOrganizationPermissions).mockImplementation(async (organizationId) => ({
+    data: {
+      organization_id: organizationId,
+      role_code: "member",
+      permission_codes: [],
+    },
+    meta: { request_id: `request-permissions-${organizationId}` },
+  }));
   vi.mocked(listMyOrganizations).mockResolvedValue({
     data: [],
     meta: { request_id: "request-empty" },
