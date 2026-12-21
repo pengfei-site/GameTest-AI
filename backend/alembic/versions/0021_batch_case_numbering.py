@@ -38,7 +38,10 @@ def _preflight(connection: sa.Connection) -> None:
            AND s.organization_id=c.organization_id
            AND s.project_id=c.project_id
           JOIN requirement_analysis_modules m
-            ON m.id=s.module_id AND m.analysis_id=c.test_case_generation_batch_id IS NOT NULL
+            ON m.id=s.module_id
+           AND m.analysis_id=s.analysis_id
+           AND m.organization_id=s.organization_id
+           AND m.project_id=s.project_id
          WHERE m.module_order IS NULL
          ORDER BY c.id
          LIMIT 1
