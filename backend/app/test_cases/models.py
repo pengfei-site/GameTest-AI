@@ -474,6 +474,11 @@ class TestCase(Base):
         CheckConstraint("current_version_no >= 1", name="current_version_no_positive"),
         CheckConstraint("status IN ('active', 'deleted')", name="status"),
         Index(
+            "ix_test_cases_batch_case_no",
+            "test_case_generation_batch_id",
+            "case_no",
+        ),
+        Index(
             "ix_test_cases_batch_status_created",
             "test_case_generation_batch_id",
             "status",
