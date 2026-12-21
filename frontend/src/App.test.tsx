@@ -10,7 +10,7 @@ import { App } from "./App";
 import { useAuthStore } from "./authStore";
 import { setAccessToken } from "./authToken";
 import { listProjects } from "./projectApi";
-import { listMyOrganizations } from "./identity";
+import { getOrganizationPermissions, listMyOrganizations } from "./identity";
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -33,6 +33,10 @@ vi.mock("./identity", () => ({
       display_name: "Tester",
     },
   }),
+  getOrganizationPermissions: vi.fn().mockResolvedValue({
+    data: { organization_id: "org-1", role_code: "owner", permission_codes: ["ai_config.manage", "ai_config.read"] },
+    meta: { request_id: "request-permissions" },
+  }),
   listMyOrganizations: vi.fn().mockResolvedValue({
     data: [],
     meta: { request_id: "request-empty" },
@@ -45,6 +49,11 @@ beforeEach(() => {
   useAuthStore.getState().setAccessToken("test-access-token");
   vi.mocked(listProjects).mockReset();
   vi.mocked(listMyOrganizations).mockReset();
+  vi.mocked(getOrganizationPermissions).mockReset();
+  vi.mocked(getOrganizationPermissions).mockResolvedValue({
+    data: { organization_id: "org-1", role_code: "owner", permission_codes: ["ai_config.manage", "ai_config.read"] },
+    meta: { request_id: "request-permissions" },
+  });
   vi.mocked(listMyOrganizations).mockResolvedValue({
     data: [],
     meta: { request_id: "request-empty" },
@@ -322,6 +331,31 @@ describe("application shell", () => {
       await screen.findByRole("heading", { name: "尚未选择组织" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("项目详情")).toHaveLength(2);
+  });
+
+
+
+  it("shows the AI configuration center only when the active organization grants read permission", async () => {
+    const organization = {
+      id: "org-1", name: "配置组织", slug: "config-org", status: "active" as const,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    vi.mocked(listMyOrganizations).mockResolvedValue({
+      data: [organization], meta: { request_id: "request-org" },
+    });
+    useAuthStore.getState().setIdentity(
+      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+      [organization],
+    );
+    vi.mocked(getOrganizationPermissions).mockResolvedValue({
+      data: { organization_id: organization.id, role_code: "owner", permission_codes: ["ai_config.read"] },
+      meta: { request_id: "request-permissions" },
+    });
+    window.history.pushState({}, "", "/ai-configuration");
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "AI 配置中心" })).toBeInTheDocument();
+    expect(screen.getByText(/配置写入暂未开放/)).toBeInTheDocument();
+    expect(getOrganizationPermissions).toHaveBeenCalledWith(organization.id);
   });
 
   it("provides route fallback", async () => {
