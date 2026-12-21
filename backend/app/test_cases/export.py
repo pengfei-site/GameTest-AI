@@ -191,7 +191,8 @@ def _style_sheet(sheet, widths: list[float], body_height: float) -> None:
     for index, width in enumerate(widths, start=1):
         sheet.column_dimensions[openpyxl.utils.get_column_letter(index)].width = width
     sheet.freeze_panes = "A2"
-    sheet.auto_filter.ref = f"A1:{sheet.cell(row=sheet.max_row, column=sheet.max_column).coordinate}"
+    last_cell = sheet.cell(row=sheet.max_row, column=sheet.max_column).coordinate
+    sheet.auto_filter.ref = f"A1:{last_cell}"
 
 
 def _build_workbook(
