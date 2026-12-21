@@ -683,19 +683,21 @@ export function TestCaseCenterPage() {
                           {statusText(batchDetail?.status ?? "unknown")}
                         </span>
                         {batchDetail?.can_export &&
-                          [
-                            "succeeded",
-                            "partial",
-                            "failed",
-                            "cancelled",
-                          ].includes(batchDetail.status) ? (
+                        [
+                          "succeeded",
+                          "partial",
+                          "failed",
+                          "cancelled",
+                        ].includes(batchDetail.status) ? (
                           <button
                             type="button"
                             className="secondary-button"
                             disabled={exportMutation.isPending}
                             onClick={() => exportMutation.mutate()}
                           >
-                            {exportMutation.isPending ? "正在导出…" : "导出 XLSX"}
+                            {exportMutation.isPending
+                              ? "正在导出…"
+                              : "导出 XLSX"}
                           </button>
                         ) : null}
                       </div>

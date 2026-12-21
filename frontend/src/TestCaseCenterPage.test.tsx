@@ -329,9 +329,7 @@ describe("TestCaseCenterPage XLSX export", () => {
   it("shows export for authorized users and starts a download", async () => {
     vi.mocked(exportTestCaseBatch).mockResolvedValue(undefined);
     renderPage();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "导出 XLSX" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "导出 XLSX" }));
     await waitFor(() =>
       expect(exportTestCaseBatch).toHaveBeenCalledWith(
         "project-1",
@@ -372,8 +370,6 @@ describe("TestCaseCenterPage XLSX export", () => {
     );
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "导出 XLSX" }));
-    expect(
-      await screen.findByText("导出文件超出大小限制"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("导出文件超出大小限制")).toBeInTheDocument();
   });
 });

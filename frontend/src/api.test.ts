@@ -250,15 +250,16 @@ describe("API file client", () => {
         headers: {
           "Content-Type":
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          "Content-Disposition":
-            'attachment; filename="test-cases-batch.xlsx"',
+          "Content-Disposition": 'attachment; filename="test-cases-batch.xlsx"',
         },
       }),
     );
     vi.stubGlobal("fetch", fetchMock);
     const response = await apiFileRequest("/projects/project-1/export");
     expect(await response.blob()).toBeInstanceOf(Blob);
-    expect(response.headers.get("Content-Disposition")).toContain("test-cases-batch.xlsx");
+    expect(response.headers.get("Content-Disposition")).toContain(
+      "test-cases-batch.xlsx",
+    );
     expect(
       new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Accept"),
     ).toContain("spreadsheetml");
@@ -292,7 +293,9 @@ describe("API file client", () => {
     expect(
       new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get("Authorization"),
     ).toBe("Bearer download-fresh-token");
-    expect(fetchMock.mock.calls[2]?.[1]).toMatchObject({ credentials: "include" });
+    expect(fetchMock.mock.calls[2]?.[1]).toMatchObject({
+      credentials: "include",
+    });
   });
 
   it("preserves status and status text for non-JSON file errors", async () => {
@@ -305,7 +308,9 @@ describe("API file client", () => {
         }),
       ),
     );
-    await expect(apiFileRequest("/projects/project-1/export")).rejects.toMatchObject({
+    await expect(
+      apiFileRequest("/projects/project-1/export"),
+    ).rejects.toMatchObject({
       name: "ApiError",
       status: 502,
       message: "Bad Gateway",
