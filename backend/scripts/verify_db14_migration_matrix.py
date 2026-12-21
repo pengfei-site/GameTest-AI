@@ -524,6 +524,26 @@ async def _seed_valid_g7_module_history(database_name: str) -> tuple[object, obj
             source["source_content"],
             source["content_sha256"],
         )
+        legacy_summary = {
+            "validated_cases": [{"case_key": "TC-0007", "content": {}}],
+            "validation": {
+                "validated_cases": [{"case_key": "TC-0007", "content": {}}]
+            },
+        }
+        await connection.execute(
+            """
+            INSERT INTO test_case_generation_items (
+                id, organization_id, project_id, test_case_generation_batch_id,
+                test_point_snapshot_id, status, generated_count, validation_summary
+            ) VALUES ($1,$2,$3,$4,$5,'succeeded',1,$6::jsonb)
+            """,
+            generation_item_id,
+            source["organization_id"],
+            source["project_id"],
+            batch_id,
+            snapshot_id,
+            json.dumps(legacy_summary),
+        )
         await connection.execute(
             """
             INSERT INTO test_cases (
@@ -566,7 +586,8 @@ async def _verify_valid_g7_module_backfill(
                    test_case.case_no,
                    test_case.case_key,
                    module.module_order,
-                   batch.result_summary
+                   batch.result_summary,
+                   item.validation_summary
               FROM test_point_snapshots AS snapshot
               JOIN test_points AS point ON point.id = snapshot.source_test_point_id
               JOIN test_cases AS test_case
@@ -576,6 +597,8 @@ async def _verify_valid_g7_module_backfill(
                AND module.analysis_id=snapshot.analysis_id
               JOIN test_case_generation_batches AS batch
                 ON batch.id=snapshot.test_case_generation_batch_id
+              JOIN test_case_generation_items AS item
+                ON item.id=test_case.generation_item_id
              WHERE snapshot.id = $1
                AND test_case.id = $2
                AND point.id = $3
@@ -594,6 +617,9 @@ async def _verify_valid_g7_module_backfill(
             or row["result_summary"]["generated_count"] != 1
             or row["result_summary"]["case_numbering"]["start"] != "TC-0001"
             or row["result_summary"]["case_numbering"]["end"] != "TC-0001"
+            or row["validation_summary"]["validated_cases"][0]["case_key"] != "TC-0001"
+            or row["validation_summary"]["validation"]["validated_cases"][0]["case_key"]
+            != "TC-0001"
         ):
             raise AssertionError(
                 f"{database_name}: G7-M02 historical Snapshot/Case backfill mismatch"
