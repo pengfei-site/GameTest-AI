@@ -356,6 +356,9 @@ def test_g8_10_migration_drops_legacy_case_key_constraint_before_renumbering() -
         'op.create_unique_constraint(\n        "uq_test_cases_batch_case_no"'
     )
     assert legacy_constraint_drop < case_renumbering < batch_constraint_creation
-    assert migration_source.count(
-        'op.drop_constraint("uq_test_cases_item_case_key", "test_cases", type_="unique")'
-    ) == 1
+    assert (
+        migration_source.count(
+            'op.drop_constraint("uq_test_cases_item_case_key", "test_cases", type_="unique")'
+        )
+        == 1
+    )
