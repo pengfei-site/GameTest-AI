@@ -241,6 +241,12 @@ async def test_g7_m02_postgresql_rejects_case_module_mutation_and_snapshot_updat
                         text("UPDATE test_cases SET module_id=gen_random_uuid() WHERE id=:id"),
                         {"id": case_id},
                     )
+            with pytest.raises(DBAPIError, match="test case source identity is immutable"):
+                async with connection.begin_nested():
+                    await connection.execute(
+                        text("UPDATE test_cases SET case_no=case_no+1 WHERE id=:id"),
+                        {"id": case_id},
+                    )
             with pytest.raises(DBAPIError, match="test point snapshots are immutable"):
                 async with connection.begin_nested():
                     await connection.execute(
