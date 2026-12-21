@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "./api";
 import { AIConfigurationPage } from "./AIConfigurationPage";
 import { useAuthStore } from "./authStore";
 import { getOrganizationPermissions } from "./identity";
@@ -84,18 +85,21 @@ describe("AI configuration center", () => {
     expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
   });
 
-  it("denies access when the permission request fails", async () => {
-    vi.mocked(getOrganizationPermissions).mockRejectedValueOnce(
-      new Error("permission service unavailable"),
-    );
+  it.each([403, 404])(
+    "denies access when the permission endpoint returns %s",
+    async (status) => {
+      vi.mocked(getOrganizationPermissions).mockRejectedValueOnce(
+        new ApiError("Permission denied", status, "permission_denied"),
+      );
 
-    renderPage();
+      renderPage();
 
-    expect(
-      await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
-  });
+      expect(
+        await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
+    },
+  );
 
   it("does not use cached permission during a refresh", async () => {
     let resolvePermissions!: (value: typeof authorizedPermissions) => void;
