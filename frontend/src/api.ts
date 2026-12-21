@@ -128,12 +128,20 @@ export async function apiRequest<T>(
 }
 
 /** 请求原始文件响应并复用普通 API 的 Bearer Token、Cookie 与 401 刷新逻辑。 */
-export async function apiFileRequest(path: string, init: RequestInit = {}): Promise<Response> {
+export async function apiFileRequest(
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
   const request = async () => {
     const headers = new Headers(init.headers);
-    headers.set("Accept", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    headers.set(
+      "Accept",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
     const token = getAccessToken();
-    if (token && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${token}`);
+    if (token && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
     return fetch(`${base}/${path.replace(/^\//, "")}`, {
       ...init,
       headers,
@@ -143,7 +151,11 @@ export async function apiFileRequest(path: string, init: RequestInit = {}): Prom
   let response = await request();
   const normalizedPath = path.replace(/^\//, "");
   const isAuthEndpoint = /^auth\/(login|refresh|logout)$/.test(normalizedPath);
-  if (response.status === 401 && !isAuthEndpoint && (await refreshRequest())) {
+  if (
+    response.status === 401 &&
+    !isAuthEndpoint &&
+    (await refreshRequest())
+  ) {
     response = await request();
   }
   if (!response.ok) throw await parseError(response);
