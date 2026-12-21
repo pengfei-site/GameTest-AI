@@ -497,7 +497,7 @@ class AIConfigurationAuditEvent(Base):
             "'prompt_version.created')",
             name="action",
         ),
-        CheckConstraint("result IN ('success', 'failure')", name="result"),
+        CheckConstraint("result = 'success'", name="result"),
         CheckConstraint("jsonb_typeof(changed_fields) = 'array'", name="changed_fields_array"),
         CheckConstraint(
             "before_snapshot IS NULL OR jsonb_typeof(before_snapshot) = 'object'",
