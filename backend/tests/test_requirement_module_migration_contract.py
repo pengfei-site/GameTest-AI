@@ -94,8 +94,8 @@ def test_g8_10_migration_persists_module_order_and_batch_case_numbers() -> None:
 def test_runtime_acl_scripts_allow_module_read_insert_but_not_mutation() -> None:
     scripts = (
         ("dev", "05_apply_runtime_acl.sql", "gametest_dev", "0019_test_point_modules", 35),
-        ("e2e", "04_apply_runtime_acl.sql", "gametest_e2e", None, 34),
-        ("staging", "04_apply_runtime_acl.sql", "gametest_staging_runtime", None, 34),
+        ("e2e", "04_apply_runtime_acl.sql", "gametest_e2e", None, 35),
+        ("staging", "04_apply_runtime_acl.sql", "gametest_staging_runtime", None, 35),
     )
     for environment, filename, runtime_role, revision, table_count in scripts:
         sql = (REPO_ROOT / "backend" / "scripts" / "postgres" / environment / filename).read_text(
