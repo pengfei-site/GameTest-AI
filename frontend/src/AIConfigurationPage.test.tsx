@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 
 describe("AI configuration center", () => {
-  it("shows the read-only configuration shell for an authorized organization", async () => {
+  it("renders center for read-authorized organization", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
