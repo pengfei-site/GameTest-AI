@@ -54,7 +54,7 @@ def upgrade() -> None:
             name="ck_ai_configuration_audit_events_action",
         ),
         sa.CheckConstraint(
-            "result IN ('success', 'failure')",
+            "result = 'success'",
             name="ck_ai_configuration_audit_events_result",
         ),
         sa.CheckConstraint(
