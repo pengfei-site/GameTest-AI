@@ -127,6 +127,37 @@ export async function apiRequest<T>(
   return (await response.json()) as T;
 }
 
+/** 请求原始文件响应并复用普通 API 的 Bearer Token、Cookie 与 401 刷新逻辑。 */
+export async function apiFileRequest(
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const request = async () => {
+    const headers = new Headers(init.headers);
+    headers.set(
+      "Accept",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    const token = getAccessToken();
+    if (token && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    return fetch(`${base}/${path.replace(/^\//, "")}`, {
+      ...init,
+      headers,
+      credentials: init.credentials ?? "include",
+    });
+  };
+  let response = await request();
+  const normalizedPath = path.replace(/^\//, "");
+  const isAuthEndpoint = /^auth\/(login|refresh|logout)$/.test(normalizedPath);
+  if (response.status === 401 && !isAuthEndpoint && (await refreshRequest())) {
+    response = await request();
+  }
+  if (!response.ok) throw await parseError(response);
+  return response;
+}
+
 /** 请求 SSE 流并复用普通 API 的 Bearer Token、Cookie 与 401 刷新逻辑。 */
 export async function apiStreamRequest(
   path: string,

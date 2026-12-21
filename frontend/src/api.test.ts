@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiRequest, apiStreamRequest, restoreSession } from "./api";
+import {
+  ApiError,
+  apiFileRequest,
+  apiRequest,
+  apiStreamRequest,
+  restoreSession,
+} from "./api";
 import { getAccessToken, setAccessToken } from "./authToken";
 import { useAuthStore } from "./authStore";
 
@@ -233,5 +239,81 @@ describe("API client", () => {
     expect(
       new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get("Authorization"),
     ).toBe("Bearer refreshed-sse-token");
+  });
+});
+
+describe("API file client", () => {
+  it("returns binary responses without attempting JSON parsing", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Blob(["xlsx-data"]), {
+        status: 200,
+        headers: {
+          "Content-Type":
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": 'attachment; filename="test-cases-batch.xlsx"',
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await apiFileRequest("/projects/project-1/export");
+    expect(await response.blob()).toBeInstanceOf(Blob);
+    expect(response.headers.get("Content-Disposition")).toContain(
+      "test-cases-batch.xlsx",
+    );
+    expect(
+      new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Accept"),
+    ).toContain("spreadsheetml");
+  });
+
+  it("refreshes an expired token and retries a binary download", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('{"detail":"expired"}', { status: 401 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: { access_token: "download-fresh-token" },
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(new Blob(["xlsx-data"]), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    setAccessToken("download-expired-token");
+    const response = await apiFileRequest("/projects/project-1/export");
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(
+      new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get("Authorization"),
+    ).toBe("Bearer download-fresh-token");
+    expect(fetchMock.mock.calls[2]?.[1]).toMatchObject({
+      credentials: "include",
+    });
+  });
+
+  it("preserves status and status text for non-JSON file errors", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("upstream unavailable", {
+          status: 502,
+          statusText: "Bad Gateway",
+        }),
+      ),
+    );
+    await expect(
+      apiFileRequest("/projects/project-1/export"),
+    ).rejects.toMatchObject({
+      name: "ApiError",
+      status: 502,
+      message: "Bad Gateway",
+    });
   });
 });
