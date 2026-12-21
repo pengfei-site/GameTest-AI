@@ -390,7 +390,7 @@ def downgrade() -> None:
           END IF;
           RETURN NEW;
         END;
-        $
+        $$
     """)
     op.execute("""
         CREATE TRIGGER trg_test_cases_identity_immutable
