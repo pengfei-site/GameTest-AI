@@ -165,7 +165,10 @@ class TestCaseTaskResultWriter:
                         RequirementAnalysisModule,
                         (RequirementAnalysisModule.id == TestPointSnapshot.module_id)
                         & (RequirementAnalysisModule.analysis_id == TestPointSnapshot.analysis_id)
-                        & (RequirementAnalysisModule.organization_id == TestPointSnapshot.organization_id)
+                        & (
+                            RequirementAnalysisModule.organization_id
+                            == TestPointSnapshot.organization_id
+                        )
                         & (RequirementAnalysisModule.project_id == TestPointSnapshot.project_id),
                     )
                     .where(
