@@ -174,7 +174,7 @@ BEGIN
       WHERE n.nspname='public' AND NOT t.tgisinternal AND t.tgenabled='O')<>15
   THEN RAISE EXCEPTION 'Enabled business trigger inventory changed'; END IF;
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-      WHERE n.nspname='public' AND p.prokind='f')<>12
+      WHERE n.nspname='public' AND p.prokind='f')<>13
   THEN RAISE EXCEPTION 'Public function inventory changed'; END IF;
 END $$;
 
