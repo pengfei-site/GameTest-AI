@@ -51,6 +51,7 @@ function AuthBootstrap() {
   useEffect(() => {
     let active = true;
     async function initialize() {
+      queryClient.removeQueries({ queryKey: ["organization-permissions"] });
       try {
         if (await restoreSession()) {
           const token = getAccessToken();
@@ -136,7 +137,7 @@ function Shell() {
   const organizations = useAuthStore((s) => s.organizations);
   const activeOrganizationId = useAuthStore((s) => s.activeOrganizationId);
   const permissionsQuery = useQuery({
-    queryKey: ["organization-permissions", activeOrganizationId],
+    queryKey: ["organization-permissions", activeOrganizationId, user?.id],
     queryFn: () => getOrganizationPermissions(activeOrganizationId!),
     enabled: Boolean(activeOrganizationId),
     retry: false,
@@ -144,8 +145,10 @@ function Shell() {
     refetchOnMount: "always",
   });
   const canReadAIConfiguration =
-    permissionsQuery.data?.data.permission_codes.includes("ai_config.read") ??
-    false;
+    permissionsQuery.isSuccess &&
+    !permissionsQuery.isFetching &&
+    (permissionsQuery.data?.data.permission_codes.includes("ai_config.read") ??
+      false);
   const selectOrganization = useAuthStore((s) => s.selectOrganization);
   const clearAuth = useAuthStore((s) => s.clear);
 
@@ -157,6 +160,7 @@ function Shell() {
     } catch {
       // Clear local credentials even when the remote session is already invalid.
     } finally {
+      queryClient.removeQueries({ queryKey: ["organization-permissions"] });
       clearAuth();
       navigate("/login", { replace: true });
     }
