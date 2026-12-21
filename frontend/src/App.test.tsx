@@ -72,45 +72,46 @@ describe("application shell", () => {
   it(
     "removes AI configuration navigation after switching to an organization without permission",
     async () => {
-    const orgA = {
-      id: "permission-org-a",
-      name: "有配置权限的组织",
-      slug: "permission-org-a",
-      status: "active" as const,
-      created_at: "2026-01-01T00:00:00Z",
-    };
-    const orgB = {
-      id: "permission-org-b",
-      name: "无配置权限的组织",
-      slug: "permission-org-b",
-      status: "active" as const,
-      created_at: "2026-01-01T00:00:00Z",
-    };
-    vi.mocked(listMyOrganizations).mockResolvedValue({
-      data: [orgA, orgB],
-      meta: { request_id: "request-permission-organizations" },
-    });
-    vi.mocked(listProjects).mockResolvedValue({
-      data: [],
-      meta: {
-        request_id: "request-empty-projects",
-        page: 1,
-        page_size: 20,
-        total: 0,
-      },
-    });
-    vi.mocked(getOrganizationPermissions).mockImplementation(
-      async (organizationId) => ({
-        data: {
-          organization_id: organizationId,
-          role_code: "member",
-          permission_codes: organizationId === orgA.id ? ["ai_config.read"] : [],
+      const orgA = {
+        id: "permission-org-a",
+        name: "有配置权限的组织",
+        slug: "permission-org-a",
+        status: "active" as const,
+        created_at: "2026-01-01T00:00:00Z",
+      };
+      const orgB = {
+        id: "permission-org-b",
+        name: "无配置权限的组织",
+        slug: "permission-org-b",
+        status: "active" as const,
+        created_at: "2026-01-01T00:00:00Z",
+      };
+      vi.mocked(listMyOrganizations).mockResolvedValue({
+        data: [orgA, orgB],
+        meta: { request_id: "request-permission-organizations" },
+      });
+      vi.mocked(listProjects).mockResolvedValue({
+        data: [],
+        meta: {
+          request_id: "request-empty-projects",
+          page: 1,
+          page_size: 20,
+          total: 0,
         },
-        meta: { request_id: `request-permissions-${organizationId}` },
-      }),
-    );
-    window.history.pushState({}, "", "/");
-    render(<App />);
+      });
+      vi.mocked(getOrganizationPermissions).mockImplementation(
+        async (organizationId) => ({
+          data: {
+            organization_id: organizationId,
+            role_code: "member",
+            permission_codes:
+              organizationId === orgA.id ? ["ai_config.read"] : [],
+          },
+          meta: { request_id: `request-permissions-${organizationId}` },
+        }),
+      );
+      window.history.pushState({}, "", "/");
+      render(<App />);
 
       expect(
         await screen.findByRole("link", { name: /AI 配置中心/ }),
