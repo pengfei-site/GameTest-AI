@@ -113,6 +113,4 @@ async def test_all_eight_configuration_mutations_are_rejected_before_database_ac
         with pytest.raises(HTTPException) as error:
             await operation()
         assert error.value.status_code == 503, operation_name
-        assert (
-            error.value.detail["code"] == "AI_CONFIGURATION_AUDIT_UNAVAILABLE"
-        ), operation_name
+        assert error.value.detail["code"] == "AI_CONFIGURATION_AUDIT_UNAVAILABLE", operation_name
