@@ -33,6 +33,7 @@ vi.mock("./identity", () => ({
       display_name: "Tester",
     },
   }),
+  getOrganizationPermissions: vi.fn(),
   listMyOrganizations: vi.fn().mockResolvedValue({
     data: [],
     meta: { request_id: "request-empty" },
