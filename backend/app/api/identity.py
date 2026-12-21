@@ -235,6 +235,29 @@ async def get_me(
     }
 
 
+@router.get("/organizations/{org_id}/me/permissions")
+async def get_organization_permissions(
+    org_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, object]:
+    permissions = await IdentityRepository(session).permissions_for_organization(
+        principal.user.id, org_id
+    )
+    if permissions is None:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    role_code, permission_codes = permissions
+    return {
+        "data": {
+            "organization_id": org_id,
+            "role_code": role_code,
+            "permission_codes": permission_codes,
+        },
+        "meta": _meta(request),
+    }
+
+
 @router.get("/me/organizations")
 async def list_my_organizations(
     request: Request,
