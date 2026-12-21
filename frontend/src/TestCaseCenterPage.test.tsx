@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TestCaseCenterPage } from "./TestCaseCenterPage";
@@ -315,7 +321,6 @@ describe("TestCaseCenterPage", () => {
   });
 });
 
-
 describe("TestCaseCenterPage XLSX export", () => {
   beforeEach(() => {
     window.history.replaceState({}, "", "/test-cases");
@@ -324,9 +329,14 @@ describe("TestCaseCenterPage XLSX export", () => {
   it("shows export for authorized users and starts a download", async () => {
     vi.mocked(exportTestCaseBatch).mockResolvedValue(undefined);
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "导出 XLSX" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "导出 XLSX" }),
+    );
     await waitFor(() =>
-      expect(exportTestCaseBatch).toHaveBeenCalledWith("project-1", "tc-batch-1"),
+      expect(exportTestCaseBatch).toHaveBeenCalledWith(
+        "project-1",
+        "tc-batch-1",
+      ),
     );
   });
 
@@ -338,7 +348,9 @@ describe("TestCaseCenterPage XLSX export", () => {
     renderPage();
     await screen.findByRole("heading", { name: "批次执行摘要" });
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "导出 XLSX" })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole("button", { name: "导出 XLSX" }),
+      ).not.toBeInTheDocument(),
     );
   });
 
@@ -349,13 +361,19 @@ describe("TestCaseCenterPage XLSX export", () => {
     } as never);
     renderPage();
     await screen.findByRole("heading", { name: "批次执行摘要" });
-    expect(screen.queryByRole("button", { name: "导出 XLSX" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "导出 XLSX" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a readable error when export fails", async () => {
-    vi.mocked(exportTestCaseBatch).mockRejectedValueOnce(new Error("导出文件超出大小限制"));
+    vi.mocked(exportTestCaseBatch).mockRejectedValueOnce(
+      new Error("导出文件超出大小限制"),
+    );
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "导出 XLSX" }));
-    expect(await screen.findByText("导出文件超出大小限制")).toBeInTheDocument();
+    expect(
+      await screen.findByText("导出文件超出大小限制"),
+    ).toBeInTheDocument();
   });
 });
