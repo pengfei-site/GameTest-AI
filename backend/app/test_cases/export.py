@@ -212,19 +212,27 @@ class TestCaseBatchExportService:
         max_cases: int,
         max_file_bytes: int,
     ) -> bytes:
-        batch = await self.session.scalar(
-            select(TestCaseGenerationBatch.id).where(
+        batch_status = await self.session.scalar(
+            select(TestCaseGenerationBatch.status).where(
                 TestCaseGenerationBatch.id == batch_id,
                 TestCaseGenerationBatch.organization_id == organization_id,
                 TestCaseGenerationBatch.project_id == project_id,
             )
         )
-        if batch is None:
+        if batch_status is None:
             raise HTTPException(
                 status_code=404,
                 detail={
                     "code": "TEST_CASE_GENERATION_BATCH_NOT_FOUND",
                     "message": "TestCase generation batch not found",
+                },
+            )
+        if batch_status not in {"succeeded", "partial", "failed", "cancelled"}:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "TEST_CASE_EXPORT_BATCH_NOT_READY",
+                    "message": "Only terminal test case generation batches can be exported",
                 },
             )
 
@@ -254,6 +262,7 @@ class TestCaseBatchExportService:
                 TestCase.organization_id == organization_id,
                 TestCase.project_id == project_id,
                 TestCase.status == "active",
+                TestCase.deleted_at.is_(None),
             )
             .order_by(TestCase.created_at, TestCase.id)
             .limit(max_cases + 1)

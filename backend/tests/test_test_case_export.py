@@ -173,12 +173,15 @@ class _Session:
     def __init__(self, rows):
         self.rows = rows
         self.scalar_calls = 0
+        self.batch_status = "succeeded"
+        self.statement = None
 
     async def scalar(self, _statement):
         self.scalar_calls += 1
-        return uuid4()
+        return self.batch_status
 
-    async def execute(self, _statement):
+    async def execute(self, statement):
+        self.statement = statement
         return _Result(self.rows)
 
 
@@ -216,3 +219,41 @@ async def test_export_enforces_actual_generated_file_size() -> None:
 
     assert error.value.status_code == 413
     assert error.value.detail["code"] == "TEST_CASE_EXPORT_FILE_LIMIT_EXCEEDED"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["queued", "running"])
+async def test_export_rejects_non_terminal_generation_batch(status: str) -> None:
+    case, _version, _snapshot = _rows()
+    session = _Session([])
+    session.batch_status = status
+
+    with pytest.raises(HTTPException) as error:
+        await TestCaseBatchExportService(session).export_batch(
+            case.organization_id,
+            case.project_id,
+            case.test_case_generation_batch_id,
+            max_cases=10,
+            max_file_bytes=1024 * 1024,
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail["code"] == "TEST_CASE_EXPORT_BATCH_NOT_READY"
+    assert session.statement is None
+
+
+@pytest.mark.asyncio
+async def test_export_query_excludes_soft_deleted_cases() -> None:
+    case, version, snapshot = _rows()
+    session = _Session([(case, version, snapshot)])
+
+    await TestCaseBatchExportService(session).export_batch(
+        case.organization_id,
+        case.project_id,
+        case.test_case_generation_batch_id,
+        max_cases=10,
+        max_file_bytes=1024 * 1024,
+    )
+
+    assert session.statement is not None
+    assert "test_cases.deleted_at IS NULL" in str(session.statement)

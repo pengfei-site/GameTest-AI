@@ -165,8 +165,10 @@ def _meta(request: Request) -> dict[str, object]:
     return {"request_id": getattr(request.state, "request_id", None)}
 
 
-def _generation_batch(item: TestCaseGenerationBatch) -> dict[str, object]:
-    return {
+def _generation_batch(
+    item: TestCaseGenerationBatch, *, can_export: bool | None = None
+) -> dict[str, object]:
+    payload: dict[str, object] = {
         "id": item.id,
         "organization_id": item.organization_id,
         "project_id": item.project_id,
@@ -186,6 +188,9 @@ def _generation_batch(item: TestCaseGenerationBatch) -> dict[str, object]:
         "created_at": item.created_at,
         "updated_at": item.updated_at,
     }
+    if can_export is not None:
+        payload["can_export"] = can_export
+    return payload
 
 
 async def _module_metadata_for_snapshot(
@@ -360,7 +365,13 @@ async def get_test_case_generation_batch(
         project_id=project_id, principal=principal, session=session, permission="test_case.read"
     )
     item = await TestCaseAssetService(session).get_batch(organization_id, project_id, batch_id)
-    return {"data": _generation_batch(item), "meta": _meta(request)}
+    can_export = await IdentityRepository(session).has_permission(
+        principal.user.id, organization_id, "test_case.export"
+    )
+    return {
+        "data": _generation_batch(item, can_export=can_export),
+        "meta": _meta(request),
+    }
 
 
 @router.get("/projects/{project_id}/test-case-generation-batches/{batch_id}/items")
@@ -434,7 +445,7 @@ async def export_generated_test_cases(
         project_id=project_id,
         principal=principal,
         session=session,
-        permission="test_case.read",
+        permission="test_case.export",
     )
     content = await TestCaseBatchExportService(session).export_batch(
         organization_id,
