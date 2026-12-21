@@ -68,19 +68,19 @@ describe("AI configuration center", () => {
   it(
     "denies access when the organization does not grant read permission",
     async () => {
-    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
-      ...authorizedPermissions,
-      data: {
-        ...authorizedPermissions.data,
-        permission_codes: [],
-      },
-    });
+      vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+        ...authorizedPermissions,
+        data: {
+          ...authorizedPermissions.data,
+          permission_codes: [],
+        },
+      });
 
-    renderPage();
+      renderPage();
 
-    expect(
-      await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
-    ).toBeInTheDocument();
+      expect(
+        await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
+      ).toBeInTheDocument();
       expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
     },
   );
