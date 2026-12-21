@@ -49,7 +49,23 @@ def test_g7_metadata_registers_all_five_p0_tables_and_composite_keys() -> None:
     current_version_fk = case_constraints["fk_test_cases_current_version_scope"]
     assert current_version_fk.deferrable is True
     assert current_version_fk.initially == "DEFERRED"
-    assert "uq_test_cases_item_case_key" in case_constraints
+    assert "uq_test_cases_batch_case_no" in case_constraints
+    assert "uq_test_cases_batch_case_key" in case_constraints
+    assert "case_no_positive" in {
+        constraint.name.removeprefix("ck_test_cases_")
+        for constraint in case_constraints.values()
+        if constraint.name
+    }
+    assert "uq_test_cases_item_case_key" not in case_constraints
+
+    module = Base.metadata.tables["requirement_analysis_modules"]
+    module_constraints = {constraint.name: constraint for constraint in module.constraints}
+    assert "module_order_nonnegative" in {
+        constraint.name.removeprefix("ck_requirement_analysis_modules_")
+        for constraint in module_constraints.values()
+        if constraint.name
+    }
+    assert "module_order" in module.c
 
     version = Base.metadata.tables["test_case_versions"]
     version_constraints = {constraint.name: constraint for constraint in version.constraints}
