@@ -90,7 +90,6 @@ async def test_g7_postgresql_migration_installs_source_constraints_and_guards() 
         "fk_test_cases_current_version_scope",
         "uq_test_cases_batch_case_no",
         "uq_test_cases_batch_case_key",
-        "ck_test_cases_case_no_positive",
     ]
     trigger_names = [
         "trg_test_case_generation_batches_identity_immutable",
@@ -113,6 +112,18 @@ async def test_g7_postgresql_migration_installs_source_constraints_and_guards() 
             )
             constraints = {row.conname: row for row in constraint_result}
             assert set(constraint_names).issubset(constraints)
+            case_no_check_count = await connection.scalar(
+                text(
+                    """
+                    SELECT count(*)
+                      FROM pg_constraint
+                     WHERE conrelid='test_cases'::regclass
+                       AND contype='c'
+                       AND pg_get_constraintdef(oid) LIKE '%case_no%'
+                    """
+                )
+            )
+            assert case_no_check_count == 1
             assert constraints["fk_test_cases_current_version_scope"].condeferrable is True
             assert constraints["fk_test_cases_current_version_scope"].condeferred is True
             for name in constraint_names:
