@@ -241,6 +241,17 @@ class RequirementAnalysisModule(Base):
             "module_key",
             name="uq_requirement_analysis_modules_analysis_key",
         ),
+        Index(
+            "uq_requirement_analysis_modules_analysis_order",
+            "analysis_id",
+            "module_order",
+            unique=True,
+            postgresql_where=text("module_order IS NOT NULL"),
+        ),
+        CheckConstraint(
+            "module_order IS NULL OR module_order >= 0",
+            name="module_order_nonnegative",
+        ),
         ForeignKeyConstraint(
             ["analysis_id", "organization_id", "project_id"],
             [
@@ -273,6 +284,7 @@ class RequirementAnalysisModule(Base):
     analysis_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     module_key: Mapped[str] = mapped_column(String(100), nullable=False)
     module_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    module_order: Mapped[int | None] = mapped_column(Integer)
     is_other: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
