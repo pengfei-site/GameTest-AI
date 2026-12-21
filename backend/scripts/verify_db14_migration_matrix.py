@@ -565,7 +565,8 @@ async def _verify_valid_g7_module_backfill(
                    test_case.module_id AS case_module_id,
                    test_case.case_no,
                    test_case.case_key,
-                   module.module_order
+                   module.module_order,
+                   batch.result_summary
               FROM test_point_snapshots AS snapshot
               JOIN test_points AS point ON point.id = snapshot.source_test_point_id
               JOIN test_cases AS test_case
@@ -573,6 +574,8 @@ async def _verify_valid_g7_module_backfill(
               JOIN requirement_analysis_modules AS module
                 ON module.id=snapshot.module_id
                AND module.analysis_id=snapshot.analysis_id
+              JOIN test_case_generation_batches AS batch
+                ON batch.id=snapshot.test_case_generation_batch_id
              WHERE snapshot.id = $1
                AND test_case.id = $2
                AND point.id = $3
@@ -588,6 +591,9 @@ async def _verify_valid_g7_module_backfill(
             or row["case_no"] != 1
             or row["case_key"] != "TC-0001"
             or row["module_order"] is None
+            or row["result_summary"]["generated_count"] != 1
+            or row["result_summary"]["case_numbering"]["start"] != "TC-0001"
+            or row["result_summary"]["case_numbering"]["end"] != "TC-0001"
         ):
             raise AssertionError(
                 f"{database_name}: G7-M02 historical Snapshot/Case backfill mismatch"
