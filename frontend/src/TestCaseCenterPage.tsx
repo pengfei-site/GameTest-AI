@@ -6,6 +6,7 @@ import { listProjects } from "./projectApi";
 import { listTestPointBatches } from "./testPointApi";
 import {
   createTestCaseGenerationBatch,
+  exportTestCaseBatch,
   getTestCaseBatch,
   getTestCaseItem,
   getTestCase,
@@ -368,6 +369,10 @@ export function TestCaseCenterPage() {
     },
   });
 
+  const exportMutation = useMutation({
+    mutationFn: () => exportTestCaseBatch(projectId, batchId),
+  });
+
   const updateMutation = useMutation({
     mutationFn: () => {
       if (!caseDetail || !draft) throw new Error("当前没有可编辑的测试用例。");
@@ -673,9 +678,22 @@ export function TestCaseCenterPage() {
                           {batchDetail?.ai_task_id ?? "—"}
                         </p>
                       </div>
-                      <span className="tc-status">
-                        {statusText(batchDetail?.status ?? "unknown")}
-                      </span>
+                      <div className="tc-panel-actions">
+                        <span className="tc-status">
+                          {statusText(batchDetail?.status ?? "unknown")}
+                        </span>
+                        {batchDetail?.can_export &&
+                        ["succeeded", "partial", "failed", "cancelled"].includes(batchDetail.status) ? (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={exportMutation.isPending}
+                            onClick={() => exportMutation.mutate()}
+                          >
+                            {exportMutation.isPending ? "正在导出…" : "导出 XLSX"}
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
                     <div className="tc-meta-grid">
                       <div>
@@ -701,6 +719,11 @@ export function TestCaseCenterPage() {
                       <summary>查看服务端 result_summary</summary>
                       <pre>{jsonText(batchDetail?.result_summary)}</pre>
                     </details>
+                    {exportMutation.isError ? (
+                      <p className="tc-error" role="alert">
+                        {messageOf(exportMutation.error)}
+                      </p>
+                    ) : null}
                     {batchDetailQuery.isError ? (
                       <p className="tc-error" role="alert">
                         {messageOf(batchDetailQuery.error)}{" "}
