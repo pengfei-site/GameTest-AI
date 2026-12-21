@@ -318,6 +318,10 @@ describe("TestCaseCenterPage", () => {
 
 
 describe("TestCaseCenterPage XLSX export", () => {
+  beforeEach(() => {
+    window.history.replaceState({}, "", "/test-cases");
+  });
+
   it("shows export for authorized users and starts a download", async () => {
     vi.mocked(exportTestCaseBatch).mockResolvedValue(undefined);
     renderPage();
