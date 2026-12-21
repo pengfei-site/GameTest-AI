@@ -88,6 +88,9 @@ async def test_g7_postgresql_migration_installs_source_constraints_and_guards() 
         "fk_test_cases_generation_item_scope",
         "fk_test_case_versions_case_scope",
         "fk_test_cases_current_version_scope",
+        "uq_test_cases_batch_case_no",
+        "uq_test_cases_batch_case_key",
+        "ck_test_cases_case_no_positive",
     ]
     trigger_names = [
         "trg_test_case_generation_batches_identity_immutable",
@@ -129,13 +132,22 @@ async def test_g7_postgresql_migration_installs_source_constraints_and_guards() 
                           'test_point_snapshots',
                           'test_case_generation_items',
                           'test_cases',
-                          'test_case_versions'
+                          'test_case_versions',
+                          'requirement_analysis_modules'
                       )
                     """
                 )
             )
             installed_triggers = {row.tgname for row in trigger_result}
             assert set(trigger_names).issubset(installed_triggers)
+            module_guard = await connection.scalar(
+                text(
+                    "SELECT pg_get_triggerdef(oid) FROM pg_trigger "
+                    "WHERE tgname='trg_requirement_analysis_modules_immutable'"
+                )
+            )
+            assert module_guard is not None
+            assert "protect_requirement_analysis_module_order" in module_guard
     finally:
         await engine.dispose()
 
