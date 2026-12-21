@@ -4,8 +4,9 @@ import { getOrganizationPermissions } from "./identity";
 
 export function AIConfigurationPage() {
   const organizationId = useAuthStore((state) => state.activeOrganizationId);
+  const userId = useAuthStore((state) => state.user?.id);
   const permissions = useQuery({
-    queryKey: ["organization-permissions", organizationId],
+    queryKey: ["organization-permissions", organizationId, userId],
     queryFn: () => getOrganizationPermissions(organizationId!),
     enabled: Boolean(organizationId),
     retry: false,
@@ -21,7 +22,7 @@ export function AIConfigurationPage() {
       </section>
     );
   }
-  if (permissions.isPending) {
+  if (permissions.isPending || permissions.isFetching) {
     return (
       <section className="empty" role="status">
         <p>正在加载组织权限…</p>
@@ -29,6 +30,7 @@ export function AIConfigurationPage() {
     );
   }
   if (
+    !permissions.isSuccess ||
     permissions.isError ||
     !permissions.data?.data.permission_codes.includes("ai_config.read")
   ) {
