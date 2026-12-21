@@ -277,7 +277,7 @@ async def test_export_rejects_non_terminal_generation_batch(status: str) -> None
 @pytest.mark.asyncio
 async def test_export_query_excludes_soft_deleted_cases() -> None:
     case, version, snapshot = _rows()
-    session = _Session([(case, version, snapshot)])
+    session = _Session([(case, version, snapshot, "任务系统")])
 
     await TestCaseBatchExportService(session).export_batch(
         case.organization_id,
