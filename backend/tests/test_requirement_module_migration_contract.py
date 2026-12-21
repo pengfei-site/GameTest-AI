@@ -36,6 +36,12 @@ def test_requirement_module_schema_binds_questions_and_resolution_events() -> No
         index.name == "uq_requirement_analysis_modules_single_other" and index.unique
         for index in module_table.indexes
     )
+    assert any(
+        index.name == "uq_requirement_analysis_modules_analysis_order"
+        and index.unique
+        and "module_order" in {column.name for column in index.columns}
+        for index in module_table.indexes
+    )
 
 
 def test_requirement_module_migration_backfills_without_rewriting_analysis_snapshots() -> None:
