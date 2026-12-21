@@ -11,6 +11,13 @@ export type CurrentUser = {
   email: string;
   display_name: string;
 };
+
+export type OrganizationPermissions = {
+  organization_id: string;
+  role_code: string;
+  permission_codes: string[];
+};
+
 export type Organization = {
   id: string;
   name: string;
@@ -32,6 +39,12 @@ export async function getCurrentUser() {
 
 export async function listMyOrganizations() {
   return apiRequest<ApiEnvelope<Organization[]>>("/me/organizations");
+}
+
+export async function getOrganizationPermissions(organizationId: string) {
+  return apiRequest<ApiEnvelope<OrganizationPermissions>>(
+    `/organizations/${organizationId}/me/permissions`,
+  );
 }
 
 export async function logout() {
