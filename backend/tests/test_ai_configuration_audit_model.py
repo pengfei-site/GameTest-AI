@@ -25,5 +25,7 @@ def test_ai_configuration_audit_event_is_append_only_scoped_and_indexed() -> Non
     assert "ck_ai_configuration_audit_events_resource_type" in constraints
     assert "ck_ai_configuration_audit_events_action" in constraints
     assert "ck_ai_configuration_audit_events_result" in constraints
-    assert str(constraints["ck_ai_configuration_audit_events_result"].sqltext) == "result = 'success'"
+    assert (
+        str(constraints["ck_ai_configuration_audit_events_result"].sqltext) == "result = 'success'"
+    )
     assert "ck_ai_configuration_audit_events_changed_fields_array" in constraints
