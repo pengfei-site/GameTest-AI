@@ -99,6 +99,14 @@ def _settings() -> Settings:
     )
 
 
+
+
+@pytest.fixture(autouse=True)
+def _enable_legacy_configuration_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """既有集成测试显式启用旧配置写路径；生产默认 Gate 仍保持关闭。"""
+    monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", True)
+
+
 @pytest.mark.asyncio
 async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow() -> None:
     """验证 PostgreSQL HTTP/G6 契约、G7 Validator 聚合与专属 Worker Runtime 全链路。"""
