@@ -683,9 +683,12 @@ export function TestCaseCenterPage() {
                           {statusText(batchDetail?.status ?? "unknown")}
                         </span>
                         {batchDetail?.can_export &&
-                          ["succeeded", "partial", "failed", "cancelled"].includes(
-                            batchDetail.status,
-                          ) ? (
+                          [
+                            "succeeded",
+                            "partial",
+                            "failed",
+                            "cancelled",
+                          ].includes(batchDetail.status) ? (
                           <button
                             type="button"
                             className="secondary-button"
