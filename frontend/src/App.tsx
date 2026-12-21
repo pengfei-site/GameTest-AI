@@ -135,6 +135,8 @@ function Shell() {
     queryFn: () => getOrganizationPermissions(activeOrganizationId!),
     enabled: Boolean(activeOrganizationId),
     retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
   const canReadAIConfiguration =
     permissionsQuery.data?.data.permission_codes.includes("ai_config.read") ?? false;
