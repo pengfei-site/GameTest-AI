@@ -91,11 +91,21 @@ def test_export_workbook_matches_business_template_and_preserves_source_trace() 
     case_sheet = workbook["测试用例"]
     source_sheet = workbook["来源追溯"]
     assert [cell.value for cell in case_sheet[1]] == [
-        "用例编号", "模块", "用例标题", "测试目的", "优先级",
-        "前置条件", "测试步骤", "预期结果", "后置条件",
+        "用例编号",
+        "模块",
+        "用例标题",
+        "测试目的",
+        "优先级",
+        "前置条件",
+        "测试步骤",
+        "预期结果",
+        "后置条件",
     ]
     assert [cell.value for cell in source_sheet[1]] == [
-        "导出用例编号", "来源测试点编号", "来源测试点内容", "需求分析依据",
+        "导出用例编号",
+        "来源测试点编号",
+        "来源测试点内容",
+        "需求分析依据",
     ]
     assert case_sheet.max_row == 2
     assert source_sheet.max_row == 2
@@ -114,10 +124,8 @@ def test_export_workbook_matches_business_template_and_preserves_source_trace() 
     assert case_sheet["I2"].value == "1. 用户保持登录"
     assert source_sheet["A2"].value == "TC-001"
     assert source_sheet["B2"].value == "TP-001"
-    assert source_sheet["C2"].value == (
-        "登录成功\n验证用户可以登录\n覆盖账号密码正确的登录路径"
-    )
-    assert source_sheet["D2"].value == 'R9：“账号密码正确时允许用户登录”'
+    assert source_sheet["C2"].value == ("登录成功\n验证用户可以登录\n覆盖账号密码正确的登录路径")
+    assert source_sheet["D2"].value == "R9：“账号密码正确时允许用户登录”"
     assert case_sheet["A1"].fill.fgColor.rgb.endswith("1F4E78")
     assert case_sheet["A1"].font.name == "微软雅黑"
     assert case_sheet["A1"].alignment.horizontal == "center"
@@ -220,7 +228,9 @@ class _Session:
 @pytest.mark.asyncio
 async def test_export_enforces_case_limit_before_integrity_validation() -> None:
     case, version, snapshot = _rows()
-    session = _Session([(case, version, snapshot, "任务系统"), (case, version, snapshot, "任务系统")])
+    session = _Session(
+        [(case, version, snapshot, "任务系统"), (case, version, snapshot, "任务系统")]
+    )
 
     with pytest.raises(HTTPException) as error:
         await TestCaseBatchExportService(session).export_batch(
