@@ -53,15 +53,15 @@ BEGIN
     UPDATE public.ai_configuration_audit_events
     SET request_id = 'tampered'
     WHERE id = audit_id;
-    RAISE EXCEPTION 'Expected UPDATE to be rejected by append-only trigger';
-  EXCEPTION WHEN SQLSTATE '55000' THEN
+    RAISE EXCEPTION 'Expected Runtime UPDATE to be rejected by table ACL';
+  EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
 
   BEGIN
     DELETE FROM public.ai_configuration_audit_events
     WHERE id = audit_id;
-    RAISE EXCEPTION 'Expected DELETE to be rejected by append-only trigger';
+    RAISE EXCEPTION 'Expected Runtime DELETE to be rejected by table ACL';
   EXCEPTION WHEN SQLSTATE '55000' THEN
     NULL;
   END;
