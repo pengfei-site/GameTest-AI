@@ -71,7 +71,7 @@ BEGIN
       ('requirement_questions',true,true,false,false),
       ('question_resolution_events',true,true,false,false),
       ('ai_provider_catalog',true,false,false,false),
-      ('ai_configuration_audit_events',false,false,false,false),
+      ('ai_configuration_audit_events',true,true,false,false),
       ('ai_provider_configs',true,true,true,false),
       ('ai_model_configs',true,true,true,false),
       ('prompt_templates',true,true,true,false),
