@@ -336,7 +336,7 @@ class TestCaseBatchExportService:
                 TestCase.status == "active",
                 TestCase.deleted_at.is_(None),
             )
-            .order_by(TestCase.created_at, TestCase.id)
+            .order_by(TestCase.case_no)
             .limit(max_cases + 1)
         )
         result = await self.session.execute(statement)
