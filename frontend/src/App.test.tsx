@@ -10,10 +10,7 @@ import { App } from "./App";
 import { useAuthStore } from "./authStore";
 import { setAccessToken } from "./authToken";
 import { listProjects } from "./projectApi";
-import {
-  getOrganizationPermissions,
-  listMyOrganizations,
-} from "./identity";
+import { getOrganizationPermissions, listMyOrganizations } from "./identity";
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -102,7 +99,8 @@ describe("application shell", () => {
         data: {
           organization_id: organizationId,
           role_code: "member",
-          permission_codes: organizationId === orgA.id ? ["ai_config.read"] : [],
+          permission_codes:
+            organizationId === orgA.id ? ["ai_config.read"] : [],
         },
         meta: { request_id: `request-permissions-${organizationId}` },
       }),
