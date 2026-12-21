@@ -25,7 +25,7 @@ ADMIN_DSN = "postgresql://gametest:gametest@localhost:5432/postgres"
 SOURCE_DATABASE = os.environ.get("DB14_SOURCE_DATABASE", "gametest_ai")
 REVISION_G6_BASE = "0018_requirement_modules"
 REVISION_G7_BASE = "0019_test_point_modules"
-REVISION_HEAD = "0021_batch_case_numbering"
+REVISION_HEAD = "0022_merge_ai_audit_batch_case_numbering"
 
 
 def _run_alembic(database_name: str, *arguments: str, expect_success: bool = True) -> str:
@@ -213,10 +213,19 @@ async def _verify_database_state(database_name: str, expected_revision: str) -> 
         f"postgresql://gametest:gametest@localhost:5432/{database_name}"
     )
     try:
-        revision = await connection.fetchval("SELECT version_num FROM alembic_version")
-        if revision != expected_revision:
+        revisions = {
+            row["version_num"]
+            for row in await connection.fetch("SELECT version_num FROM alembic_version")
+        }
+        expected_revisions = (
+            {expected_revision, "0010_ai_configuration_audit"}
+            if expected_revision in {REVISION_G6_BASE, REVISION_G7_BASE}
+            else {expected_revision}
+        )
+        if revisions != expected_revisions:
             raise AssertionError(
-                f"{database_name}: expected revision {expected_revision}, got {revision}"
+                f"{database_name}: expected revisions {sorted(expected_revisions)}, "
+                f"got {sorted(revisions)}"
             )
         has_g7_tables = await connection.fetchval(
             """
