@@ -647,20 +647,6 @@ async def _verify_valid_g7_module_backfill(
 
         try:
             async with connection.transaction():
-                item_id = uuid4()
-                await connection.execute(
-                    """
-                    INSERT INTO test_case_generation_items (
-                        id, organization_id, project_id, test_case_generation_batch_id,
-                        test_point_snapshot_id, status, generated_count
-                    )
-                    SELECT $1, organization_id, project_id, test_case_generation_batch_id,
-                           test_point_snapshot_id, 'queued', 0
-                      FROM test_cases WHERE id=$2
-                    """,
-                    item_id,
-                    case_id,
-                )
                 await connection.execute(
                     """
                     INSERT INTO test_cases (
@@ -669,12 +655,11 @@ async def _verify_valid_g7_module_backfill(
                         current_version_id, current_version_no, current_content
                     )
                     SELECT $1, organization_id, project_id, test_case_generation_batch_id,
-                           $2, test_point_snapshot_id, $3, 2, 'TC-DB14-MODULE-MISMATCH',
-                           $4, 1, '{}'::jsonb
-                      FROM test_cases WHERE id=$5
+                           generation_item_id, test_point_snapshot_id, $2, 2,
+                           'TC-DB14-MODULE-MISMATCH', $3, 1, '{}'::jsonb
+                      FROM test_cases WHERE id=$4
                     """,
                     uuid4(),
-                    item_id,
                     uuid4(),
                     uuid4(),
                     case_id,
