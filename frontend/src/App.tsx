@@ -144,7 +144,8 @@ function Shell() {
     refetchOnMount: "always",
   });
   const canReadAIConfiguration =
-    permissionsQuery.data?.data.permission_codes.includes("ai_config.read") ?? false;
+    permissionsQuery.data?.data.permission_codes.includes("ai_config.read") ??
+    false;
   const selectOrganization = useAuthStore((s) => s.selectOrganization);
   const clearAuth = useAuthStore((s) => s.clear);
 
