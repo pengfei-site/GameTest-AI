@@ -228,3 +228,69 @@ def test_password_hash_uses_argon2id_and_verifies_password() -> None:
     assert encoded.startswith("$argon2id$")
     assert verify_password(encoded, "Correct-Horse-Battery-12!")
     assert not verify_password(encoded, "wrong-password")
+
+
+@pytest.mark.asyncio
+async def test_organization_permissions_returns_membership_role_and_permissions() -> None:
+    """组织权限上下文只返回当前有效 Membership 的实际角色权限。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    user = await _create_user(factory, f"org-permissions-{uuid4().hex}@example.com")
+    organization_id = None
+    try:
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={"email": user.email_normalized, "password": "Correct-Horse-Battery-12!"},
+                )
+                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
+                created = await client.post(
+                    "/api/v1/organizations",
+                    headers=headers,
+                    json={"name": "Permissions Org", "slug": f"permissions-{uuid4().hex[:12]}"},
+                )
+                assert created.status_code == 201
+                organization_id = created.json()["data"]["id"]
+
+                response = await client.get(
+                    f"/api/v1/organizations/{organization_id}/me/permissions",
+                    headers=headers,
+                )
+                assert response.status_code == 200
+                data = response.json()["data"]
+                assert data["organization_id"] == organization_id
+                assert data["role_code"] == "owner"
+                assert data["permission_codes"] == sorted(data["permission_codes"])
+                assert "ai_config.read" in data["permission_codes"]
+                assert "ai_config.manage" in data["permission_codes"]
+
+                async with factory() as session:
+                    membership = await session.scalar(
+                        select(Membership).where(
+                            Membership.organization_id == organization_id,
+                            Membership.user_id == user.id,
+                        )
+                    )
+                    assert membership is not None
+                    membership.status = "suspended"
+                    await session.commit()
+
+                denied = await client.get(
+                    f"/api/v1/organizations/{organization_id}/me/permissions",
+                    headers=headers,
+                )
+                assert denied.status_code == 404
+    finally:
+        async with factory() as session:
+            await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
+            await session.execute(delete(Membership).where(Membership.user_id == user.id))
+            if organization_id is not None:
+                await session.execute(delete(Organization).where(Organization.id == organization_id))
+            await session.execute(delete(User).where(User.id == user.id))
+            await session.commit()
+        await engine.dispose()
