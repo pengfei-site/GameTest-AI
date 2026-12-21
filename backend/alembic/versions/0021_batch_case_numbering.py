@@ -272,7 +272,8 @@ def downgrade() -> None:
                  NEW.case_key,NEW.created_at)
              IS DISTINCT FROM
              ROW(OLD.id,OLD.organization_id,OLD.project_id,OLD.test_case_generation_batch_id,
-                 OLD.generation_item_id,OLD.test_point_snapshot_id,OLD.module_id,OLD.case_key,OLD.created_at)
+                 OLD.generation_item_id,OLD.test_point_snapshot_id,OLD.module_id,
+                 OLD.case_key,OLD.created_at)
           THEN
             RAISE EXCEPTION 'test case source identity is immutable' USING ERRCODE='55000';
           END IF;
