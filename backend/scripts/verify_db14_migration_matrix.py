@@ -660,12 +660,16 @@ async def _seed_g8_10_case_numbering_collision_history(database_name: str) -> ob
         sources = await connection.fetch(
             """
             WITH selected_group AS (
-                SELECT generation_batch_id, analysis_id, module_id
-                  FROM test_points
-                 WHERE status='active' AND module_id IS NOT NULL
-                 GROUP BY generation_batch_id, analysis_id, module_id
+                SELECT point.generation_batch_id, point.analysis_id
+                  FROM test_points AS point
+                  JOIN requirement_analyses AS analysis
+                    ON analysis.id=point.analysis_id
+                 WHERE point.status='active'
+                   AND point.module_id IS NOT NULL
+                   AND jsonb_typeof(analysis.analysis_result -> 'modules')='array'
+                 GROUP BY point.generation_batch_id, point.analysis_id
                 HAVING count(*) >= 2
-                 ORDER BY generation_batch_id, analysis_id, module_id
+                 ORDER BY point.generation_batch_id, point.analysis_id
                  LIMIT 1
             )
             SELECT point.id AS point_id,
@@ -676,6 +680,7 @@ async def _seed_g8_10_case_numbering_collision_history(database_name: str) -> ob
                    point.project_id,
                    point.point_key,
                    point.current_version_id,
+                   (module_entry.ordinality - 1)::integer AS module_order,
                    version.content_sha256,
                    version.content AS source_content,
                    batch.document_id,
@@ -684,14 +689,20 @@ async def _seed_g8_10_case_numbering_collision_history(database_name: str) -> ob
               JOIN test_points AS point
                 ON point.generation_batch_id=selected.generation_batch_id
                AND point.analysis_id=selected.analysis_id
-               AND point.module_id=selected.module_id
+              JOIN requirement_analyses AS analysis
+                ON analysis.id=point.analysis_id
+              CROSS JOIN LATERAL jsonb_array_elements(
+                  analysis.analysis_result -> 'modules'
+              ) WITH ORDINALITY AS module_entry(value, ordinality)
               JOIN test_point_versions AS version
                 ON version.id=point.current_version_id
                AND version.test_point_id=point.id
               JOIN test_point_generation_batches AS batch
                 ON batch.id=point.generation_batch_id
              WHERE point.status='active'
-             ORDER BY point.point_key, point.id
+               AND point.module_id IS NOT NULL
+               AND module_entry.value ->> 'module_id'=point.module_id::text
+             ORDER BY module_entry.ordinality, point.point_key, point.id
              LIMIT 2
             """
         )
@@ -704,9 +715,11 @@ async def _seed_g8_10_case_numbering_collision_history(database_name: str) -> ob
         if (
             first["source_batch_id"] != second["source_batch_id"]
             or first["analysis_id"] != second["analysis_id"]
-            or first["module_id"] != second["module_id"]
-            or (first["point_key"], first["point_id"])
-            >= (second["point_key"], second["point_id"])
+            or (
+                first["module_order"], first["point_key"], first["point_id"]
+            ) >= (
+                second["module_order"], second["point_key"], second["point_id"]
+            )
         ):
             raise AssertionError(
                 f"{database_name}: G8-10 collision fixture source ordering is invalid"
