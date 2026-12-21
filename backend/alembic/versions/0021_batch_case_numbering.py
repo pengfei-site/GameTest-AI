@@ -268,7 +268,8 @@ def downgrade() -> None:
             RAISE EXCEPTION 'test cases must be soft deleted' USING ERRCODE='55000';
           END IF;
           IF ROW(NEW.id,NEW.organization_id,NEW.project_id,NEW.test_case_generation_batch_id,
-                 NEW.generation_item_id,NEW.test_point_snapshot_id,NEW.module_id,NEW.case_key,NEW.created_at)
+                 NEW.generation_item_id,NEW.test_point_snapshot_id,NEW.module_id,
+                 NEW.case_key,NEW.created_at)
              IS DISTINCT FROM
              ROW(OLD.id,OLD.organization_id,OLD.project_id,OLD.test_case_generation_batch_id,
                  OLD.generation_item_id,OLD.test_point_snapshot_id,OLD.module_id,OLD.case_key,OLD.created_at)
