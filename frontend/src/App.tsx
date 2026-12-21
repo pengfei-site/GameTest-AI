@@ -22,10 +22,11 @@ import { RequirementsPage } from "./RequirementsPage";
 import { TestPointCenterPage } from "./TestPointCenterPage";
 import { TestCaseCenterPage } from "./TestCaseCenterPage";
 import { TaskCenterPage } from "./TaskCenterPage";
+import { AIConfigurationPage } from "./AIConfigurationPage";
 import { useAuthStore } from "./authStore";
 import { restoreSession } from "./api";
 import { getAccessToken } from "./authToken";
-import { getCurrentUser, listMyOrganizations, logout } from "./identity";
+import { getCurrentUser, getOrganizationPermissions, listMyOrganizations, logout } from "./identity";
 import { useTheme, useThemeStore } from "./theme";
 import type { ThemeMode } from "./theme";
 
@@ -100,6 +101,7 @@ function AuthBootstrap() {
         <Route path="test-points" element={<TestPointCenterPage />} />
         <Route path="test-cases" element={<TestCaseCenterPage />} />
         <Route path="tasks" element={<TaskCenterPage />} />
+        <Route path="ai-configuration" element={<AIConfigurationPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -116,6 +118,7 @@ function getPageTitle(pathname: string) {
   if (pathname.startsWith("/test-points")) return "测试点中心";
   if (pathname.startsWith("/test-cases")) return "测试用例中心";
   if (pathname.startsWith("/tasks")) return "AI 任务中心";
+  if (pathname.startsWith("/ai-configuration")) return "AI 配置中心";
   return "工作台";
 }
 
@@ -127,6 +130,14 @@ function Shell() {
   const user = useAuthStore((s) => s.user);
   const organizations = useAuthStore((s) => s.organizations);
   const activeOrganizationId = useAuthStore((s) => s.activeOrganizationId);
+  const permissionsQuery = useQuery({
+    queryKey: ["organization-permissions", activeOrganizationId],
+    queryFn: () => getOrganizationPermissions(activeOrganizationId!),
+    enabled: Boolean(activeOrganizationId),
+    retry: false,
+  });
+  const canReadAIConfiguration =
+    permissionsQuery.data?.data.permission_codes.includes("ai_config.read") ?? false;
   const selectOrganization = useAuthStore((s) => s.selectOrganization);
   const clearAuth = useAuthStore((s) => s.clear);
 
