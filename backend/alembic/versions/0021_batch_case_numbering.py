@@ -167,8 +167,11 @@ def upgrade() -> None:
     # while assigning the stable batch sequence, then restore it with case_no.
     op.execute("DROP TRIGGER trg_test_cases_identity_immutable ON test_cases")
     op.execute("""
+        CREATE TEMP TABLE _g8_case_numbering ON COMMIT DROP AS
         WITH numbered AS (
             SELECT c.id,
+                   c.generation_item_id,
+                   c.case_key AS old_case_key,
                    row_number() OVER (
                        PARTITION BY c.test_case_generation_batch_id
                        ORDER BY m.module_order,
@@ -189,15 +192,123 @@ def upgrade() -> None:
                AND m.organization_id=s.organization_id
                AND m.project_id=s.project_id
         )
-        UPDATE test_cases c
-           SET case_no=numbered.assigned_no,
-               case_key='TC-' || CASE
-                   WHEN numbered.assigned_no < 10000
-                   THEN lpad(numbered.assigned_no::text, 4, '0')
-                   ELSE numbered.assigned_no::text
-               END
+        SELECT id, generation_item_id, old_case_key, assigned_no,
+               'TC-' || CASE
+                   WHEN assigned_no < 10000
+                   THEN lpad(assigned_no::text, 4, '0')
+                   ELSE assigned_no::text
+               END AS new_case_key
           FROM numbered
-         WHERE numbered.id=c.id
+    """)
+    op.execute("""
+        UPDATE test_cases c
+           SET case_no=n.assigned_no,
+               case_key=n.new_case_key
+          FROM _g8_case_numbering n
+         WHERE n.id=c.id
+    """)
+    # Keep persisted Item validation summaries in sync with the renumbered
+    # Case rows. Both the convenience array and nested validator report carry
+    # candidate keys and are part of the durable generation result.
+    op.execute("""
+        UPDATE test_case_generation_items i
+           SET validation_summary = jsonb_set(
+               jsonb_set(
+                   COALESCE(i.validation_summary, '{}'::jsonb),
+                   '{validated_cases}',
+                   CASE
+                     WHEN jsonb_typeof(i.validation_summary -> 'validated_cases')='array'
+                     THEN (
+                       SELECT COALESCE(jsonb_agg(
+                         CASE WHEN n.new_case_key IS NULL THEN candidate.value
+                              ELSE jsonb_set(
+                                candidate.value,
+                                '{case_key}',
+                                to_jsonb(n.new_case_key),
+                                true
+                              )
+                         END ORDER BY candidate.ordinality
+                       ), '[]'::jsonb)
+                       FROM jsonb_array_elements(i.validation_summary -> 'validated_cases')
+                         WITH ORDINALITY AS candidate(value, ordinality)
+                       LEFT JOIN _g8_case_numbering n
+                         ON n.generation_item_id=i.id
+                        AND n.old_case_key=candidate.value ->> 'case_key'
+                     )
+                     ELSE COALESCE(i.validation_summary -> 'validated_cases', 'null'::jsonb)
+                   END,
+                   true
+               ),
+               '{validation,validated_cases}',
+               CASE
+                 WHEN jsonb_typeof(
+                   i.validation_summary #> '{validation,validated_cases}'
+                 )='array'
+                 THEN (
+                   SELECT COALESCE(jsonb_agg(
+                     CASE WHEN n.new_case_key IS NULL THEN candidate.value
+                          ELSE jsonb_set(
+                            candidate.value,
+                            '{case_key}',
+                            to_jsonb(n.new_case_key),
+                            true
+                          )
+                     END ORDER BY candidate.ordinality
+                   ), '[]'::jsonb)
+                   FROM jsonb_array_elements(
+                     i.validation_summary #> '{validation,validated_cases}'
+                   ) WITH ORDINALITY AS candidate(value, ordinality)
+                   LEFT JOIN _g8_case_numbering n
+                     ON n.generation_item_id=i.id
+                    AND n.old_case_key=candidate.value ->> 'case_key'
+                 )
+                 ELSE COALESCE(
+                   i.validation_summary #> '{validation,validated_cases}',
+                   'null'::jsonb
+                 )
+               END,
+               true
+           )
+         WHERE EXISTS (
+             SELECT 1 FROM _g8_case_numbering n
+              WHERE n.generation_item_id=i.id
+         )
+    """)
+    op.execute("""
+        WITH batch_counts AS (
+            SELECT b.id, count(c.id)::integer AS generated_count
+              FROM test_case_generation_batches b
+              LEFT JOIN test_cases c ON c.test_case_generation_batch_id=b.id
+             GROUP BY b.id
+        )
+        UPDATE test_case_generation_batches b
+           SET result_summary = jsonb_set(
+               jsonb_set(
+                   COALESCE(b.result_summary, '{}'::jsonb),
+                   '{generated_count}',
+                   to_jsonb(batch_counts.generated_count),
+                   true
+               ),
+               '{case_numbering}',
+               jsonb_build_object(
+                   'start', CASE
+                     WHEN batch_counts.generated_count > 0 THEN 'TC-0001'
+                     ELSE NULL
+                   END,
+                   'end', CASE
+                     WHEN batch_counts.generated_count > 0 THEN
+                       'TC-' || CASE
+                         WHEN batch_counts.generated_count < 10000
+                         THEN lpad(batch_counts.generated_count::text, 4, '0')
+                         ELSE batch_counts.generated_count::text
+                       END
+                     ELSE NULL
+                   END
+               ),
+               true
+           )
+          FROM batch_counts
+         WHERE batch_counts.id=b.id
     """)
     unnumbered = op.get_bind().execute(
         sa.text("SELECT count(*) FROM test_cases WHERE case_no IS NULL")
