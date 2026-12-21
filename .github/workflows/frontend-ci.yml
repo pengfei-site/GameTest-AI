@@ -1,7 +1,7 @@
 name: Frontend CI
 on:
   push:
-    branches: [refactor/v2.0.0-architecture, feat/ai-cc-a-organization-permissions]
+    branches: [refactor/v2.0.0-architecture]
     paths: ['frontend/**','.nvmrc','.npmrc','.github/workflows/frontend-ci.yml']
   pull_request:
     branches: [refactor/v2.0.0-architecture]
