@@ -228,7 +228,6 @@ export function updateTestCase(
 
 export type SourceTestPointBatch = TestPointBatch;
 
-
 function exportFilename(response: Response, batchId: string): string {
   const disposition = response.headers.get("Content-Disposition") ?? "";
   const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
@@ -243,9 +242,12 @@ function exportFilename(response: Response, batchId: string): string {
   return quoted ?? "test-cases-" + batchId + ".xlsx";
 }
 
-export async function exportTestCaseBatch(projectId: string, batchId: string): Promise<void> {
+export async function exportTestCaseBatch(
+  projectId: string,
+  batchId: string,
+): Promise<void> {
   const response = await apiFileRequest(
-    "/projects/" + projectId + "/test-case-generation-batches/" + batchId + "/test-cases/export",
+    `/projects/${projectId}/test-case-generation-batches/${batchId}/test-cases/export`,
   );
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);
