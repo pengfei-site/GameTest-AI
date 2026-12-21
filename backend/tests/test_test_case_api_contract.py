@@ -494,3 +494,37 @@ async def test_batch_detail_exposes_server_calculated_export_permission(
     )
 
     assert response["data"]["can_export"] is allowed
+
+@pytest.mark.asyncio
+async def test_export_endpoint_denies_users_without_export_permission(monkeypatch) -> None:
+    from app.api import test_cases as routes
+    from app.identity.service import IdentityRepository
+
+    organization_id, project_id, batch_id, user_id = uuid4(), uuid4(), uuid4(), uuid4()
+
+    class _Session:
+        async def scalar(self, _statement):
+            return organization_id
+
+    async def has_permission(self, _user_id, _organization_id, _permission_code):
+        return False
+
+    async def export_batch(self, *_args, **_kwargs):
+        raise AssertionError("Export must not run without permission")
+
+    monkeypatch.setattr(IdentityRepository, "has_permission", has_permission)
+    monkeypatch.setattr(routes.TestCaseBatchExportService, "export_batch", export_batch)
+
+    with pytest.raises(HTTPException) as error:
+        await routes.export_generated_test_cases(
+            project_id,
+            batch_id,
+            principal=SimpleNamespace(user=SimpleNamespace(id=user_id)),
+            session=_Session(),
+            settings=SimpleNamespace(
+                test_case_export_max_cases=100,
+                test_case_export_max_file_bytes=1024 * 1024,
+            ),
+        )
+
+    assert error.value.status_code == 404
