@@ -651,6 +651,232 @@ async def _seed_valid_g7_module_history(database_name: str) -> tuple[object, obj
         await connection.close()
 
 
+async def _seed_g8_10_case_numbering_collision_history(database_name: str) -> object:
+    """Seed historical keys whose batch renumbering collides under the legacy Item constraint."""
+    connection = await asyncpg.connect(
+        f"postgresql://gametest:gametest@localhost:5432/{database_name}"
+    )
+    try:
+        sources = await connection.fetch(
+            """
+            WITH selected_group AS (
+                SELECT generation_batch_id, analysis_id, module_id
+                  FROM test_points
+                 WHERE status='active' AND module_id IS NOT NULL
+                 GROUP BY generation_batch_id, analysis_id, module_id
+                HAVING count(*) >= 2
+                 ORDER BY generation_batch_id, analysis_id, module_id
+                 LIMIT 1
+            )
+            SELECT point.id AS point_id,
+                   point.generation_batch_id AS source_batch_id,
+                   point.analysis_id,
+                   point.module_id,
+                   point.organization_id,
+                   point.project_id,
+                   point.point_key,
+                   point.current_version_id,
+                   version.content_sha256,
+                   version.content AS source_content,
+                   batch.document_id,
+                   batch.document_version_id
+              FROM selected_group AS selected
+              JOIN test_points AS point
+                ON point.generation_batch_id=selected.generation_batch_id
+               AND point.analysis_id=selected.analysis_id
+               AND point.module_id=selected.module_id
+              JOIN test_point_versions AS version
+                ON version.id=point.current_version_id
+               AND version.test_point_id=point.id
+              JOIN test_point_generation_batches AS batch
+                ON batch.id=point.generation_batch_id
+             WHERE point.status='active'
+             ORDER BY point.point_key, point.id
+             LIMIT 2
+            """
+        )
+        if len(sources) != 2:
+            raise AssertionError(
+                f"{database_name}: G8-10 collision fixture requires two active "
+                "TestPoints in the same source batch and module"
+            )
+        first, second = sources
+        if (
+            first["source_batch_id"] != second["source_batch_id"]
+            or first["analysis_id"] != second["analysis_id"]
+            or first["module_id"] != second["module_id"]
+            or (first["point_key"], first["point_id"])
+            >= (second["point_key"], second["point_id"])
+        ):
+            raise AssertionError(
+                f"{database_name}: G8-10 collision fixture source ordering is invalid"
+            )
+
+        batch_id = uuid4()
+        first_snapshot_id, second_snapshot_id = uuid4(), uuid4()
+        first_item_id, second_item_id = uuid4(), uuid4()
+        first_case_id = uuid4()
+        collision_case_id, displaced_case_id = uuid4(), uuid4()
+        first_version_id = uuid4()
+        collision_version_id, displaced_version_id = uuid4(), uuid4()
+        batch_no = await connection.fetchval(
+            """
+            SELECT COALESCE(MAX(batch_no), 0) + 1
+              FROM test_case_generation_batches
+             WHERE source_test_point_batch_id=$1
+            """,
+            first["source_batch_id"],
+        )
+
+        await connection.execute("SET session_replication_role = replica")
+        await connection.execute(
+            """
+            INSERT INTO test_case_generation_batches (
+                id, organization_id, project_id, document_id, document_version_id,
+                analysis_id, source_test_point_batch_id, ai_task_id, batch_no,
+                status, prompt_version_id, model_config_id, requested_by
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'queued',$10,$11,$12)
+            """,
+            batch_id, first["organization_id"], first["project_id"],
+            first["document_id"], first["document_version_id"], first["analysis_id"],
+            first["source_batch_id"], uuid4(), batch_no, uuid4(), uuid4(), uuid4(),
+        )
+
+        for snapshot_id, source in (
+            (first_snapshot_id, first),
+            (second_snapshot_id, second),
+        ):
+            await connection.execute(
+                """
+                INSERT INTO test_point_snapshots (
+                    id, organization_id, project_id, test_case_generation_batch_id,
+                    source_test_point_batch_id, source_test_point_id,
+                    source_test_point_version_id, point_key, content_snapshot, content_sha256
+                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)
+                """,
+                snapshot_id, source["organization_id"], source["project_id"], batch_id,
+                source["source_batch_id"], source["point_id"], source["current_version_id"],
+                source["point_key"], source["source_content"], source["content_sha256"],
+            )
+
+        first_summary = {
+            "validated_cases": [{"case_key": "TC-0007", "content": {}}],
+            "validation": {"validated_cases": [{"case_key": "TC-0007", "content": {}}]},
+        }
+        second_summary = {
+            "validated_cases": [
+                {"case_key": "TC-0001", "content": {}},
+                {"case_key": "TC-0002", "content": {}},
+            ],
+            "validation": {
+                "validated_cases": [
+                    {"case_key": "TC-0001", "content": {}},
+                    {"case_key": "TC-0002", "content": {}},
+                ]
+            },
+        }
+        for item_id, snapshot_id, summary, generated_count in (
+            (first_item_id, first_snapshot_id, first_summary, 1),
+            (second_item_id, second_snapshot_id, second_summary, 2),
+        ):
+            await connection.execute(
+                """
+                INSERT INTO test_case_generation_items (
+                    id, organization_id, project_id, test_case_generation_batch_id,
+                    test_point_snapshot_id, status, generated_count, validation_summary
+                ) VALUES ($1,$2,$3,$4,$5,'succeeded',$6,$7::jsonb)
+                """,
+                item_id, first["organization_id"], first["project_id"], batch_id,
+                snapshot_id, generated_count, json.dumps(summary),
+            )
+
+        # The first row in the second Item moves from TC-0001 to TC-0002,
+        # while its sibling still owns TC-0002 under the legacy Item constraint.
+        case_rows = (
+            (first_case_id, first_item_id, first_snapshot_id, "TC-0007", first_version_id),
+            (collision_case_id, second_item_id, second_snapshot_id, "TC-0001", collision_version_id),
+            (displaced_case_id, second_item_id, second_snapshot_id, "TC-0002", displaced_version_id),
+        )
+        for case_id, item_id, snapshot_id, case_key, version_id in case_rows:
+            await connection.execute(
+                """
+                INSERT INTO test_cases (
+                    id, organization_id, project_id, test_case_generation_batch_id,
+                    generation_item_id, test_point_snapshot_id, case_key,
+                    current_version_id, current_version_no, current_content
+                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,1,'{}'::jsonb)
+                """,
+                case_id, first["organization_id"], first["project_id"], batch_id,
+                item_id, snapshot_id, case_key, version_id,
+            )
+            await connection.execute(
+                """
+                INSERT INTO test_case_versions (
+                    id, organization_id, project_id, test_case_id, version_no,
+                    content, content_sha256, change_source
+                ) VALUES ($1,$2,$3,$4,1,'{}'::jsonb,repeat('0',64),'generated')
+                """,
+                version_id, first["organization_id"], first["project_id"], case_id,
+            )
+        await connection.execute("SET session_replication_role = origin")
+        return batch_id
+    finally:
+        await connection.close()
+
+
+async def _verify_g8_10_case_numbering_collision_history(
+    database_name: str, batch_id: object
+) -> None:
+    connection = await asyncpg.connect(
+        f"postgresql://gametest:gametest@localhost:5432/{database_name}"
+    )
+    try:
+        rows = await connection.fetch(
+            """
+            SELECT test_case.case_no, test_case.case_key,
+                   item.validation_summary -> 'validated_cases' AS validated_cases,
+                   item.validation_summary #> '{validation,validated_cases}' AS nested_cases,
+                   batch.result_summary ->> 'generated_count' AS generated_count,
+                   batch.result_summary #>> '{case_numbering,start}' AS numbering_start,
+                   batch.result_summary #>> '{case_numbering,end}' AS numbering_end
+              FROM test_cases AS test_case
+              JOIN test_case_generation_items AS item ON item.id=test_case.generation_item_id
+              JOIN test_case_generation_batches AS batch
+                ON batch.id=test_case.test_case_generation_batch_id
+             WHERE batch.id=$1
+             ORDER BY test_case.case_no
+            """,
+            batch_id,
+        )
+        expected = [(1, "TC-0001"), (2, "TC-0002"), (3, "TC-0003")]
+        actual = [(row["case_no"], row["case_key"]) for row in rows]
+        if actual != expected:
+            raise AssertionError(
+                f"{database_name}: G8-10 collision migration produced {actual}, "
+                f"expected {expected}"
+            )
+        first_validated = json.loads(rows[0]["validated_cases"])
+        first_nested = json.loads(rows[0]["nested_cases"])
+        second_validated = json.loads(rows[1]["validated_cases"])
+        second_nested = json.loads(rows[1]["nested_cases"])
+        if (
+            first_validated[0]["case_key"] != "TC-0001"
+            or first_nested[0]["case_key"] != "TC-0001"
+            or [item["case_key"] for item in second_validated]
+            != ["TC-0002", "TC-0003"]
+            or [item["case_key"] for item in second_nested]
+            != ["TC-0002", "TC-0003"]
+            or any(row["generated_count"] != "3" for row in rows)
+            or any(row["numbering_start"] != "TC-0001" for row in rows)
+            or any(row["numbering_end"] != "TC-0003" for row in rows)
+        ):
+            raise AssertionError(
+                f"{database_name}: G8-10 collision fixture summaries were not synchronized"
+            )
+    finally:
+        await connection.close()
+
+
 async def _verify_valid_g7_module_backfill(
     database_name: str,
     snapshot_id: object,
@@ -769,12 +995,14 @@ async def main() -> None:
     invalid_database = f"db14_invalid_{suffix}"
     m02_valid_database = f"g7m02_valid_{suffix}"
     m02_invalid_database = f"g7m02_invalid_{suffix}"
+    g8m10_collision_database = f"g8m10_collision_{suffix}"
     admin = await asyncpg.connect(ADMIN_DSN)
     try:
         await _create_clone(admin, valid_database)
         await _create_clone(admin, invalid_database)
         await _create_clone(admin, m02_valid_database)
         await _create_clone(admin, m02_invalid_database)
+        await _create_clone(admin, g8m10_collision_database)
 
         for database_name in (valid_database, invalid_database):
             await _clear_g7_rows_for_disposable_migration_clone(database_name)
@@ -817,13 +1045,25 @@ async def main() -> None:
             _run_alembic(database_name, "downgrade", REVISION_G7_BASE)
             await _verify_database_state(database_name, REVISION_G7_BASE)
 
+        await _clear_g7_rows_for_disposable_migration_clone(g8m10_collision_database)
+        _run_alembic(g8m10_collision_database, "downgrade", REVISION_G7_BASE)
+        await _verify_database_state(g8m10_collision_database, REVISION_G7_BASE)
+
         snapshot_id, case_id, point_id = await _seed_valid_g7_module_history(
             m02_valid_database
+        )
+        collision_batch_id = await _seed_g8_10_case_numbering_collision_history(
+            g8m10_collision_database
         )
         _run_alembic(m02_valid_database, "upgrade", "head")
         await _verify_database_state(m02_valid_database, REVISION_HEAD)
         await _verify_valid_g7_module_backfill(
             m02_valid_database, snapshot_id, case_id, point_id
+        )
+        _run_alembic(g8m10_collision_database, "upgrade", "head")
+        await _verify_database_state(g8m10_collision_database, REVISION_HEAD)
+        await _verify_g8_10_case_numbering_collision_history(
+            g8m10_collision_database, collision_batch_id
         )
 
         # Insert deliberately orphaned historical Snapshot data in a disposable
@@ -898,6 +1138,10 @@ async def main() -> None:
             "negative module FK/immutability checks and invalid-history rollback."
         )
         print(
+            "G8-10 PostgreSQL collision regression passed: historical Item keys overlap "
+            "the new batch sequence and validation summaries were synchronized."
+        )
+        print(
             "DB-14 non-empty PostgreSQL migration matrix passed: "
             "valid G6 history upgraded from 0018; mismatched history was rejected and rolled back."
         )
@@ -906,6 +1150,7 @@ async def main() -> None:
         await _drop_database(admin, invalid_database)
         await _drop_database(admin, m02_valid_database)
         await _drop_database(admin, m02_invalid_database)
+        await _drop_database(admin, g8m10_collision_database)
         await admin.close()
 
 
