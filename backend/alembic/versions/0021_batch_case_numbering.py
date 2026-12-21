@@ -316,6 +316,9 @@ def upgrade() -> None:
     if unnumbered:
         raise RuntimeError(f"G8-10 left {unnumbered} TestCase rows without a batch number")
 
+    # Flush deferred FK/unique trigger events before the subsequent ALTER TABLE
+    # operations. The historical Case and Version scope must be valid first.
+    op.execute("SET CONSTRAINTS ALL IMMEDIATE")
     op.drop_constraint("uq_test_cases_item_case_key", "test_cases", type_="unique")
     op.create_unique_constraint(
         "uq_test_cases_batch_case_no",
