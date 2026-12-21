@@ -299,3 +299,4 @@ async def test_export_query_excludes_soft_deleted_cases() -> None:
 
     assert session.statement is not None
     assert "test_cases.deleted_at IS NULL" in str(session.statement)
+    assert "ORDER BY test_cases.case_no" in str(session.statement)
