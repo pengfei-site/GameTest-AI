@@ -11,9 +11,8 @@ changed.
 
 from __future__ import annotations
 
-import json
-
 import asyncio
+import json
 import os
 import subprocess
 from pathlib import Path
