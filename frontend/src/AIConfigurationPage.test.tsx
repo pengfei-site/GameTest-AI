@@ -65,9 +65,7 @@ describe("AI configuration center", () => {
     expect(getOrganizationPermissions).toHaveBeenCalledWith("org-1");
   });
 
-  it(
-    "denies access when the organization does not grant read permission",
-    async () => {
+  it("denies access without read permission", async () => {
       vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
         ...authorizedPermissions,
         data: {
@@ -82,8 +80,7 @@ describe("AI configuration center", () => {
         await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
       ).toBeInTheDocument();
       expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
-    },
-  );
+  });
 
   it("denies access when the permission request fails", async () => {
     vi.mocked(getOrganizationPermissions).mockRejectedValueOnce(
@@ -98,9 +95,7 @@ describe("AI configuration center", () => {
     expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
   });
 
-  it(
-    "does not render cached permission while a fresh permission check is pending",
-    async () => {
+  it("does not use cached permission during a refresh", async () => {
       let resolvePermissions!: (value: typeof authorizedPermissions) => void;
       const pendingPermissions = new Promise<typeof authorizedPermissions>(
         (resolve) => {
@@ -139,6 +134,5 @@ describe("AI configuration center", () => {
       expect(
         await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
       ).toBeInTheDocument();
-    },
-  );
+  });
 });
