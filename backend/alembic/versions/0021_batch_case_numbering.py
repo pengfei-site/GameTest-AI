@@ -191,7 +191,11 @@ def upgrade() -> None:
         )
         UPDATE test_cases c
            SET case_no=numbered.assigned_no,
-               case_key='TC-' || lpad(numbered.assigned_no::text, 4, '0')
+               case_key='TC-' || CASE
+                   WHEN numbered.assigned_no < 10000
+                   THEN lpad(numbered.assigned_no::text, 4, '0')
+                   ELSE numbered.assigned_no::text
+               END
           FROM numbered
          WHERE numbered.id=c.id
     """)
