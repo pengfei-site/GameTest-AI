@@ -85,7 +85,8 @@ def test_g8_10_migration_persists_module_order_and_batch_case_numbers() -> None:
     assert "'{validation,validated_cases}'" in migration
     assert "'{case_numbering}'" in migration
     assert "DROP TRIGGER trg_test_cases_identity_immutable" in migration
-    assert "CREATE TRIGGER trg_test_cases_identity_immutable" in migration
+    assert migration.count("CREATE TRIGGER trg_test_cases_identity_immutable") == 2
+    assert "DROP TRIGGER IF EXISTS trg_test_cases_identity_immutable" in migration
     assert "protect_requirement_analysis_module_order" in migration
 
 
