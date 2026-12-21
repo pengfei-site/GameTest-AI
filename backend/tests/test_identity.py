@@ -290,7 +290,9 @@ async def test_organization_permissions_returns_membership_role_and_permissions(
             await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
             await session.execute(delete(Membership).where(Membership.user_id == user.id))
             if organization_id is not None:
-                await session.execute(delete(Organization).where(Organization.id == organization_id))
+                await session.execute(
+                    delete(Organization).where(Organization.id == organization_id)
+                )
             await session.execute(delete(User).where(User.id == user.id))
             await session.commit()
         await engine.dispose()
