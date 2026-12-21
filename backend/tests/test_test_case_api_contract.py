@@ -438,7 +438,7 @@ async def test_export_endpoint_requires_test_case_export_permission(monkeypatch)
     assert permissions == ["test_case.export"]
     assert export_calls == [(organization_id, project_id, batch_id)]
     assert response.body == b"xlsx-content"
-    assert response.headers["content-disposition"].endswith(".xlsx\"")
+    assert response.headers["content-disposition"].endswith('.xlsx"')
 
 
 @pytest.mark.asyncio
