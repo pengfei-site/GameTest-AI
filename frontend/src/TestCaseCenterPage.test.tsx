@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TestCaseCenterPage } from "./TestCaseCenterPage";
@@ -7,6 +7,7 @@ import { listProjects } from "./projectApi";
 import { listTestPointBatches } from "./testPointApi";
 import {
   createTestCaseGenerationBatch,
+  exportTestCaseBatch,
   getTestCase,
   getTestCaseBatch,
   getTestCaseItem,
@@ -27,6 +28,7 @@ vi.mock("./testCaseApi", () => ({
   listTestCaseItems: vi.fn(),
   listTestCaseVersions: vi.fn(),
   createTestCaseGenerationBatch: vi.fn(),
+  exportTestCaseBatch: vi.fn(),
   updateTestCase: vi.fn(),
 }));
 
@@ -37,6 +39,7 @@ const batch = {
   ai_task_id: "task-1",
   batch_no: 1,
   status: "succeeded",
+  can_export: true,
   prompt_version_id: "prompt-1",
   model_config_id: "model-1",
   requested_by: "user-1",
@@ -310,5 +313,44 @@ describe("TestCaseCenterPage", () => {
     );
     const calls = vi.mocked(createTestCaseGenerationBatch).mock.calls;
     expect(calls[1]?.[3]).toBe(calls[0]?.[3]);
+  });
+});
+
+
+describe("TestCaseCenterPage XLSX export", () => {
+  it("shows export for authorized users and starts a download", async () => {
+    vi.mocked(exportTestCaseBatch).mockResolvedValue(undefined);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "导出 XLSX" }));
+    await waitFor(() =>
+      expect(exportTestCaseBatch).toHaveBeenCalledWith("project-1", "tc-batch-1"),
+    );
+  });
+
+  it("hides export when the user lacks export permission", async () => {
+    vi.mocked(getTestCaseBatch).mockResolvedValueOnce({
+      data: { ...batch, can_export: false },
+      meta: { request_id: "no-export-permission" },
+    } as never);
+    renderPage();
+    await screen.findByRole("heading", { name: "批次执行摘要" });
+    expect(screen.queryByRole("button", { name: "导出 XLSX" })).not.toBeInTheDocument();
+  });
+
+  it("hides export while the generation batch is still running", async () => {
+    vi.mocked(getTestCaseBatch).mockResolvedValueOnce({
+      data: { ...batch, status: "running" },
+      meta: { request_id: "batch-running" },
+    } as never);
+    renderPage();
+    await screen.findByRole("heading", { name: "批次执行摘要" });
+    expect(screen.queryByRole("button", { name: "导出 XLSX" })).not.toBeInTheDocument();
+  });
+
+  it("shows a readable error when export fails", async () => {
+    vi.mocked(exportTestCaseBatch).mockRejectedValueOnce(new Error("导出文件超出大小限制"));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "导出 XLSX" }));
+    expect(await screen.findByText("导出文件超出大小限制")).toBeInTheDocument();
   });
 });
