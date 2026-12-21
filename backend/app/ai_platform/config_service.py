@@ -35,10 +35,7 @@ class AIConfigurationService:
                 status_code=503,
                 detail={
                     "code": "AI_CONFIGURATION_AUDIT_UNAVAILABLE",
-                    "message": (
-                        "AI configuration writes are temporarily unavailable "
-                        "until audit is ready"
-                    ),
+                    "message": "AI configuration audit is unavailable; writes are disabled",
                 },
             )
 
