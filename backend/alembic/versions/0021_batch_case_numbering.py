@@ -292,7 +292,10 @@ def downgrade() -> None:
     )
     op.drop_column("test_cases", "case_no")
 
-    op.execute("DROP TRIGGER IF EXISTS trg_requirement_analysis_modules_immutable ON requirement_analysis_modules")
+    op.execute(
+        "DROP TRIGGER IF EXISTS trg_requirement_analysis_modules_immutable "
+        "ON requirement_analysis_modules"
+    )
     op.execute("DROP FUNCTION IF EXISTS protect_requirement_analysis_module_order()")
     op.drop_index(
         "uq_requirement_analysis_modules_analysis_order",
