@@ -1,6 +1,7 @@
+from uuid import uuid4
+
 import pytest
 from fastapi import HTTPException
-from uuid import uuid4
 
 from app.ai_platform.config_service import AIConfigurationService
 
