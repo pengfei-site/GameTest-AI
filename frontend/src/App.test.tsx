@@ -58,7 +58,11 @@ beforeEach(() => {
   vi.mocked(listMyOrganizations).mockReset();
   vi.mocked(getOrganizationPermissions).mockReset();
   vi.mocked(getOrganizationPermissions).mockResolvedValue({
-    data: { organization_id: "org-1", role_code: "owner", permission_codes: ["ai_config.manage", "ai_config.read"] },
+    data: {
+      organization_id: "org-1",
+      role_code: "owner",
+      permission_codes: ["ai_config.manage", "ai_config.read"],
+    },
     meta: { request_id: "request-permissions" },
   });
   vi.mocked(listMyOrganizations).mockResolvedValue({
