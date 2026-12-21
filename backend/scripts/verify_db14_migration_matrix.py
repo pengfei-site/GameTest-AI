@@ -657,21 +657,8 @@ async def _seed_g8_10_case_numbering_collision_history(database_name: str) -> ob
         f"postgresql://gametest:gametest@localhost:5432/{database_name}"
     )
     try:
-        sources = await connection.fetch(
+        source = await connection.fetchrow(
             """
-            WITH selected_group AS (
-                SELECT point.generation_batch_id, point.analysis_id
-                  FROM test_points AS point
-                  JOIN requirement_analyses AS analysis
-                    ON analysis.id=point.analysis_id
-                 WHERE point.status='active'
-                   AND point.module_id IS NOT NULL
-                   AND jsonb_typeof(analysis.analysis_result -> 'modules')='array'
-                 GROUP BY point.generation_batch_id, point.analysis_id
-                HAVING count(*) >= 2
-                 ORDER BY point.generation_batch_id, point.analysis_id
-                 LIMIT 1
-            )
             SELECT point.id AS point_id,
                    point.generation_batch_id AS source_batch_id,
                    point.analysis_id,
@@ -680,20 +667,11 @@ async def _seed_g8_10_case_numbering_collision_history(database_name: str) -> ob
                    point.project_id,
                    point.point_key,
                    point.current_version_id,
-                   (module_entry.ordinality - 1)::integer AS module_order,
                    version.content_sha256,
                    version.content AS source_content,
                    batch.document_id,
                    batch.document_version_id
-              FROM selected_group AS selected
-              JOIN test_points AS point
-                ON point.generation_batch_id=selected.generation_batch_id
-               AND point.analysis_id=selected.analysis_id
-              JOIN requirement_analyses AS analysis
-                ON analysis.id=point.analysis_id
-              CROSS JOIN LATERAL jsonb_array_elements(
-                  analysis.analysis_result -> 'modules'
-              ) WITH ORDINALITY AS module_entry(value, ordinality)
+              FROM test_points AS point
               JOIN test_point_versions AS version
                 ON version.id=point.current_version_id
                AND version.test_point_id=point.id
@@ -701,29 +679,52 @@ async def _seed_g8_10_case_numbering_collision_history(database_name: str) -> ob
                 ON batch.id=point.generation_batch_id
              WHERE point.status='active'
                AND point.module_id IS NOT NULL
-               AND module_entry.value ->> 'module_id'=point.module_id::text
-             ORDER BY module_entry.ordinality, point.point_key, point.id
-             LIMIT 2
+             ORDER BY point.created_at, point.id
+             LIMIT 1
             """
         )
-        if len(sources) != 2:
+        if source is None:
             raise AssertionError(
-                f"{database_name}: G8-10 collision fixture requires two active "
-                "TestPoints in the same source batch and module"
+                f"{database_name}: G8-10 collision fixture requires one active modular TestPoint"
             )
-        first, second = sources
-        if (
-            first["source_batch_id"] != second["source_batch_id"]
-            or first["analysis_id"] != second["analysis_id"]
-            or (
-                first["module_order"], first["point_key"], first["point_id"]
-            ) >= (
-                second["module_order"], second["point_key"], second["point_id"]
+
+        first = dict(source)
+        second = dict(source)
+        second_point_id, second_version_id = uuid4(), uuid4()
+        second_point_key = f"{source['point_key']}-G8-10-{second_point_id.hex[:8]}"
+        second.update(
+            point_id=second_point_id,
+            current_version_id=second_version_id,
+            point_key=second_point_key,
+        )
+        await connection.execute("SET session_replication_role = replica")
+        await connection.execute(
+            """
+            INSERT INTO test_points (
+                id, organization_id, project_id, generation_batch_id, analysis_id,
+                module_id, point_key, current_version_id, current_version_no,
+                current_content, status
             )
-        ):
-            raise AssertionError(
-                f"{database_name}: G8-10 collision fixture source ordering is invalid"
+            SELECT $1, organization_id, project_id, generation_batch_id, analysis_id,
+                   module_id, $2, $3, 1, current_content, 'active'
+              FROM test_points
+             WHERE id=$4
+            """,
+            second_point_id, second_point_key, second_version_id, source["point_id"],
+        )
+        await connection.execute(
+            """
+            INSERT INTO test_point_versions (
+                id, organization_id, project_id, test_point_id, version_no,
+                content, content_sha256, change_source, change_summary, created_by
             )
+            SELECT $1, organization_id, project_id, $2, 1,
+                   content, content_sha256, change_source, change_summary, created_by
+              FROM test_point_versions
+             WHERE id=$3
+            """,
+            second_version_id, second_point_id, source["current_version_id"],
+        )
 
         batch_id = uuid4()
         first_snapshot_id, second_snapshot_id = uuid4(), uuid4()
