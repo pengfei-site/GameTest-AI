@@ -10,7 +10,7 @@ import { App } from "./App";
 import { useAuthStore } from "./authStore";
 import { setAccessToken } from "./authToken";
 import { listProjects } from "./projectApi";
-import { getOrganizationPermissions, listMyOrganizations } from "./identity";
+import { listMyOrganizations } from "./identity";
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -33,14 +33,6 @@ vi.mock("./identity", () => ({
       display_name: "Tester",
     },
   }),
-  getOrganizationPermissions: vi.fn().mockResolvedValue({
-    data: {
-      organization_id: "org-1",
-      role_code: "owner",
-      permission_codes: ["ai_config.manage", "ai_config.read"],
-    },
-    meta: { request_id: "request-permissions" },
-  }),
   listMyOrganizations: vi.fn().mockResolvedValue({
     data: [],
     meta: { request_id: "request-empty" },
@@ -53,15 +45,6 @@ beforeEach(() => {
   useAuthStore.getState().setAccessToken("test-access-token");
   vi.mocked(listProjects).mockReset();
   vi.mocked(listMyOrganizations).mockReset();
-  vi.mocked(getOrganizationPermissions).mockReset();
-  vi.mocked(getOrganizationPermissions).mockResolvedValue({
-    data: {
-      organization_id: "org-1",
-      role_code: "owner",
-      permission_codes: ["ai_config.manage", "ai_config.read"],
-    },
-    meta: { request_id: "request-permissions" },
-  });
   vi.mocked(listMyOrganizations).mockResolvedValue({
     data: [],
     meta: { request_id: "request-empty" },
@@ -340,7 +323,6 @@ describe("application shell", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText("项目详情")).toHaveLength(2);
   });
-
 
   it("provides route fallback", async () => {
     window.history.pushState({}, "", "/not-found");
