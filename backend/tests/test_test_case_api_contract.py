@@ -495,8 +495,11 @@ async def test_batch_detail_exposes_server_calculated_export_permission(
 
     assert response["data"]["can_export"] is allowed
 
+
 @pytest.mark.asyncio
-async def test_export_endpoint_denies_users_without_export_permission(monkeypatch) -> None:
+async def test_export_endpoint_denies_users_without_export_permission(
+    monkeypatch,
+) -> None:
     from app.api import test_cases as routes
     from app.identity.service import IdentityRepository
 
