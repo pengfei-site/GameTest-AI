@@ -49,7 +49,9 @@ beforeEach(() => {
   );
   useAuthStore.getState().selectOrganization("org-1");
   vi.mocked(getOrganizationPermissions).mockReset();
-  vi.mocked(getOrganizationPermissions).mockResolvedValue(authorizedPermissions);
+  vi.mocked(getOrganizationPermissions).mockResolvedValue(
+    authorizedPermissions,
+  );
 });
 
 describe("AI configuration center", () => {
@@ -63,7 +65,9 @@ describe("AI configuration center", () => {
     expect(getOrganizationPermissions).toHaveBeenCalledWith("org-1");
   });
 
-  it("denies access when the organization does not grant read permission", async () => {
+  it(
+    "denies access when the organization does not grant read permission",
+    async () => {
     vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
       ...authorizedPermissions,
       data: {
@@ -77,8 +81,9 @@ describe("AI configuration center", () => {
     expect(
       await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
-  });
+      expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
+    },
+  );
 
   it("denies access when the permission request fails", async () => {
     vi.mocked(getOrganizationPermissions).mockRejectedValueOnce(
@@ -102,7 +107,9 @@ describe("AI configuration center", () => {
           resolvePermissions = resolve;
         },
       );
-      vi.mocked(getOrganizationPermissions).mockReturnValueOnce(pendingPermissions);
+      vi.mocked(getOrganizationPermissions).mockReturnValueOnce(
+        pendingPermissions,
+      );
 
       const client = new QueryClient({
         defaultOptions: { queries: { retry: false } },
