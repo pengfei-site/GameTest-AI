@@ -129,11 +129,11 @@ jobs:
           DO $$
           BEGIN
             IF current_setting('server_version_num')::integer <> 160016 THEN RAISE EXCEPTION 'Expected PostgreSQL 16.16'; END IF;
-            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r') <> 35 THEN RAISE EXCEPTION 'Expected 35 ordinary tables'; END IF;
-            IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f') <> 13 THEN RAISE EXCEPTION 'Expected 13 functions'; END IF;
-            IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) <> 15 THEN RAISE EXCEPTION 'Expected 15 user triggers'; END IF;
-            IF (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 84 THEN RAISE EXCEPTION 'Expected 84 validated FKs'; END IF;
-            IF (SELECT version_num FROM public.alembic_version) <> '0021_batch_case_numbering' THEN RAISE EXCEPTION 'Unexpected Alembic revision'; END IF;
+            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r') <> 36 THEN RAISE EXCEPTION 'Expected 36 ordinary tables'; END IF;
+            IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f') <> 14 THEN RAISE EXCEPTION 'Expected 14 functions'; END IF;
+            IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) <> 16 THEN RAISE EXCEPTION 'Expected 16 user triggers'; END IF;
+            IF (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 86 THEN RAISE EXCEPTION 'Expected 86 validated FKs'; END IF;
+            IF (SELECT version_num FROM public.alembic_version) <> '0022_merge_ai_audit_batch_case_numbering' THEN RAISE EXCEPTION 'Unexpected Alembic revision'; END IF;
             IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()  ) <> 'gametest_e2e' THEN RAISE EXCEPTION 'Unexpected database owner'; END IF;
             IF (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public') <> 'pg_database_owner' THEN RAISE EXCEPTION 'Unexpected public schema owner'; END IF;
           END $$;
