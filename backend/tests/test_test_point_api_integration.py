@@ -876,6 +876,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                     test_case_generation_batch_id=case_batch_id,
                     generation_item_id=item_id,
                     test_point_snapshot_id=snapshot_id,
+                    case_no=1,
                     case_key="TC-DB14-001",
                     current_version_id=case_version_id,
                     current_version_no=1,
