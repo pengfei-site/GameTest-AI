@@ -39,7 +39,6 @@ const batch = {
   ai_task_id: "task-1",
   batch_no: 1,
   status: "succeeded",
-  can_export: true,
   prompt_version_id: "prompt-1",
   model_config_id: "model-1",
   requested_by: "user-1",
@@ -187,7 +186,7 @@ beforeEach(() => {
     meta: { request_id: "req-3" },
   } as never);
   vi.mocked(getTestCaseBatch).mockResolvedValue({
-    data: batch,
+    data: { ...batch, can_export: true },
     meta: { request_id: "req-4" },
   } as never);
   vi.mocked(listTestCaseItems).mockResolvedValue({
@@ -338,7 +337,9 @@ describe("TestCaseCenterPage XLSX export", () => {
     } as never);
     renderPage();
     await screen.findByRole("heading", { name: "批次执行摘要" });
-    expect(screen.queryByRole("button", { name: "导出 XLSX" })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "导出 XLSX" })).not.toBeInTheDocument(),
+    );
   });
 
   it("hides export while the generation batch is still running", async () => {
