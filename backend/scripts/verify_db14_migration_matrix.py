@@ -345,6 +345,73 @@ async def _verify_database_state(database_name: str, expected_revision: str) -> 
                         f"snapshots={unassigned_snapshots}, cases={unassigned_cases}, "
                         f"snapshot_mismatch={invalid_snapshot_modules}, case_mismatch={invalid_case_modules}"
                     )
+            case_constraint_names = await connection.fetch(
+                """
+                SELECT conname
+                  FROM pg_constraint
+                 WHERE conrelid='test_cases'::regclass
+                   AND conname IN (
+                     'uq_test_cases_item_case_key',
+                     'uq_test_cases_batch_case_no',
+                     'uq_test_cases_batch_case_key'
+                   )
+                """
+            )
+            installed_case_constraints = {row["conname"] for row in case_constraint_names}
+            if installed_case_constraints != {
+                "uq_test_cases_batch_case_no",
+                "uq_test_cases_batch_case_key",
+            }:
+                raise AssertionError(
+                    f"{database_name}: unexpected Case numbering constraints: "
+                    f"{sorted(installed_case_constraints)}"
+                )
+            case_no_nullable = await connection.fetchval(
+                """
+                SELECT is_nullable
+                  FROM information_schema.columns
+                 WHERE table_schema='public'
+                   AND table_name='test_cases'
+                   AND column_name='case_no'
+                """
+            )
+            if case_no_nullable != "NO":
+                raise AssertionError(f"{database_name}: TestCase.case_no is nullable")
+            invalid_batch_numbering = await connection.fetchval(
+                """
+                SELECT count(*)
+                  FROM (
+                    SELECT test_case_generation_batch_id,
+                           count(*)::integer AS case_count,
+                           min(case_no) AS first_no,
+                           max(case_no) AS last_no,
+                           count(DISTINCT case_no)::integer AS distinct_count
+                      FROM test_cases
+                     GROUP BY test_case_generation_batch_id
+                    HAVING min(case_no) <> 1
+                        OR max(case_no) <> count(*)
+                        OR count(DISTINCT case_no) <> count(*)
+                  ) AS invalid_batches
+                """
+            )
+            if invalid_batch_numbering:
+                raise AssertionError(
+                    f"{database_name}: {invalid_batch_numbering} batches have non-contiguous Case numbers"
+                )
+            identity_trigger_count = await connection.fetchval(
+                """
+                SELECT count(*)
+                  FROM pg_trigger trigger
+                  JOIN pg_class relation ON relation.oid=trigger.tgrelid
+                 WHERE NOT trigger.tgisinternal
+                   AND relation.relname='test_cases'
+                   AND trigger.tgname='trg_test_cases_identity_immutable'
+                """
+            )
+            if identity_trigger_count != 1:
+                raise AssertionError(
+                    f"{database_name}: TestCase identity trigger was not restored"
+                )
             if (
                 analyses_without_one_other
                 or invalid_question_modules

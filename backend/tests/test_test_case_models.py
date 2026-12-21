@@ -1,4 +1,5 @@
 import runpy
+from pathlib import Path
 
 import pytest
 from sqlalchemy import bindparam, text
@@ -341,3 +342,20 @@ async def test_g7_m02_postgresql_installs_module_constraints_and_guards() -> Non
             assert append_only_trigger == 1
     finally:
         await engine.dispose()
+
+
+def test_g8_10_migration_drops_legacy_case_key_constraint_before_renumbering() -> None:
+    """Batch renumbering must not run while the Item-scoped legacy key is enforced."""
+    migration_path = Path("alembic/versions/0021_batch_case_numbering.py")
+    migration_source = migration_path.read_text(encoding="utf-8")
+    legacy_constraint_drop = migration_source.index(
+        'op.drop_constraint("uq_test_cases_item_case_key", "test_cases", type_="unique")'
+    )
+    case_renumbering = migration_source.index("UPDATE test_cases c")
+    batch_constraint_creation = migration_source.index(
+        'op.create_unique_constraint(\n        "uq_test_cases_batch_case_no"'
+    )
+    assert legacy_constraint_drop < case_renumbering < batch_constraint_creation
+    assert migration_source.count(
+        'op.drop_constraint("uq_test_cases_item_case_key", "test_cases", type_="unique")'
+    ) == 1

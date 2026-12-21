@@ -200,6 +200,11 @@ def upgrade() -> None:
                END AS new_case_key
           FROM numbered
     """)
+    # The legacy unique key is scoped to a Generation Item. Batch-level
+    # renumbering can temporarily reuse another Case's old key, so remove the
+    # obsolete constraint before the UPDATE; the batch constraints are added
+    # after every Case has received its final number.
+    op.drop_constraint("uq_test_cases_item_case_key", "test_cases", type_="unique")
     op.execute("""
         UPDATE test_cases c
            SET case_no=n.assigned_no,
@@ -319,7 +324,6 @@ def upgrade() -> None:
     # Flush deferred FK/unique trigger events before the subsequent ALTER TABLE
     # operations. The historical Case and Version scope must be valid first.
     op.execute("SET CONSTRAINTS ALL IMMEDIATE")
-    op.drop_constraint("uq_test_cases_item_case_key", "test_cases", type_="unique")
     op.create_unique_constraint(
         "uq_test_cases_batch_case_no",
         "test_cases",
