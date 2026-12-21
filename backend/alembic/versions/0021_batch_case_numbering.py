@@ -87,8 +87,13 @@ def upgrade() -> None:
         UPDATE requirement_analysis_modules m
            SET module_order = (entry.ordinality - 1)::integer
           FROM requirement_analyses a,
-               LATERAL jsonb_array_elements(a.analysis_result -> 'modules')
-                 WITH ORDINALITY AS entry(value, ordinality)
+               LATERAL jsonb_array_elements(
+                   CASE
+                     WHEN jsonb_typeof(a.analysis_result -> 'modules')='array'
+                     THEN a.analysis_result -> 'modules'
+                     ELSE '[]'::jsonb
+                   END
+               ) WITH ORDINALITY AS entry(value, ordinality)
          WHERE a.id=m.analysis_id
            AND jsonb_typeof(a.analysis_result -> 'modules')='array'
            AND entry.value ->> 'module_id'=m.id::text
