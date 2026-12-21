@@ -366,6 +366,9 @@ async def test_apply_isolates_invalid_item_and_aggregates_partial() -> None:
     inserted = [row for call in session.add_all.call_args_list for row in call.args[0]]
     assert sum(isinstance(row, _TestCase) for row in inserted) == 1
     assert sum(isinstance(row, _TestCaseVersion) for row in inserted) == 1
+    generated_cases = [row for row in inserted if isinstance(row, _TestCase)]
+    assert [case.case_no for case in generated_cases] == [1]
+    assert [case.case_key for case in generated_cases] == ["TC-0001"]
     assert [item.status for item in items] == ["succeeded", "failed"]
     assert [item.generated_count for item in items] == [1, 0]
     assert batch.status == "partial"
