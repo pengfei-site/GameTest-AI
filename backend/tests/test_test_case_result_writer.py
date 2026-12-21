@@ -337,7 +337,9 @@ async def test_apply_numbers_cases_by_module_order_then_point_key_across_items()
     assert by_snapshot[snapshots[1].id].case_no == 2
     assert by_snapshot[snapshots[0].id].case_no == 3
     assert [case.case_key for case in sorted(cases, key=lambda row: row.case_no)] == [
-        "TC-0001", "TC-0002", "TC-0003"
+        "TC-0001",
+        "TC-0002",
+        "TC-0003",
     ]
 
 
