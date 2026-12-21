@@ -586,8 +586,11 @@ async def _verify_valid_g7_module_backfill(
                    test_case.case_no,
                    test_case.case_key,
                    module.module_order,
-                   batch.result_summary,
-                   item.validation_summary
+                   batch.result_summary ->> 'generated_count' AS generated_count,
+                   batch.result_summary #>> '{case_numbering,start}' AS numbering_start,
+                   batch.result_summary #>> '{case_numbering,end}' AS numbering_end,
+                   item.validation_summary #>> '{validated_cases,0,case_key}' AS item_case_key,
+                   item.validation_summary #>> '{validation,validated_cases,0,case_key}' AS nested_item_case_key
               FROM test_point_snapshots AS snapshot
               JOIN test_points AS point ON point.id = snapshot.source_test_point_id
               JOIN test_cases AS test_case
@@ -614,12 +617,11 @@ async def _verify_valid_g7_module_backfill(
             or row["case_no"] != 1
             or row["case_key"] != "TC-0001"
             or row["module_order"] is None
-            or row["result_summary"]["generated_count"] != 1
-            or row["result_summary"]["case_numbering"]["start"] != "TC-0001"
-            or row["result_summary"]["case_numbering"]["end"] != "TC-0001"
-            or row["validation_summary"]["validated_cases"][0]["case_key"] != "TC-0001"
-            or row["validation_summary"]["validation"]["validated_cases"][0]["case_key"]
-            != "TC-0001"
+            or row["generated_count"] != "1"
+            or row["numbering_start"] != "TC-0001"
+            or row["numbering_end"] != "TC-0001"
+            or row["item_case_key"] != "TC-0001"
+            or row["nested_item_case_key"] != "TC-0001"
         ):
             raise AssertionError(
                 f"{database_name}: G7-M02 historical Snapshot/Case backfill mismatch"
