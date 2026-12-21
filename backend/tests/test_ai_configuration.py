@@ -48,6 +48,14 @@ def _settings() -> Settings:
     )
 
 
+
+
+@pytest.fixture(autouse=True)
+def _enable_legacy_configuration_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """既有集成测试显式启用旧配置写路径；生产默认 Gate 仍保持关闭。"""
+    monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", True)
+
+
 def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
     """验证 Provider endpoint 仅允许安全的 HTTP(S) 地址，并拒绝 URL 内嵌账号或密码。"""
     with pytest.raises(ValidationError):
