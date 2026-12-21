@@ -596,6 +596,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 analysis_id=analysis_id,
                 module_key="REFUND",
                 module_name="Refund",
+                module_order=0,
                 is_other=False,
             )
             other_module = RequirementAnalysisModule(
@@ -605,6 +606,7 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                 analysis_id=analysis_id,
                 module_key="OTHER",
                 module_name="其他模块",
+                module_order=1,
                 is_other=True,
             )
             not_ready_module = RequirementAnalysisModule(
