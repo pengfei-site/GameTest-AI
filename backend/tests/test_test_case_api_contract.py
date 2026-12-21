@@ -476,8 +476,8 @@ async def test_batch_detail_exposes_server_calculated_export_permission(
         async def scalar(self, _statement):
             return organization_id
 
-    async def has_permission(self, _user_id, _organization_id, _permission_code):
-        return allowed
+    async def has_permission(self, _user_id, _organization_id, permission_code):
+        return permission_code == "test_case.read" or allowed
 
     async def get_batch(self, _organization_id, _project_id, _batch_id):
         return batch
