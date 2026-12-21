@@ -3,7 +3,7 @@
 The source database is the fully migrated CI database after the integration
 suite has inserted valid G6 history. The DB-14 clones cover the non-empty G6
 history migration. Separate G7-M02 clones exercise a non-empty Snapshot / Case
-module backfill from 0019 to 0020 and a malformed historical Snapshot that must
+module and batch-number backfill from 0019 through 0021 and a malformed Snapshot that must
 fail closed with transactional rollback. Legacy project-restore behavior is
 covered separately by `test_project_restore.py`. The source database is never
 changed.
@@ -24,7 +24,7 @@ ADMIN_DSN = "postgresql://gametest:gametest@localhost:5432/postgres"
 SOURCE_DATABASE = os.environ.get("DB14_SOURCE_DATABASE", "gametest_ai")
 REVISION_G6_BASE = "0018_requirement_modules"
 REVISION_G7_BASE = "0019_test_point_modules"
-REVISION_HEAD = "0020_test_case_module_inheritance"
+REVISION_HEAD = "0021_batch_case_numbering"
 
 
 def _run_alembic(database_name: str, *arguments: str, expect_success: bool = True) -> str:
@@ -530,7 +530,7 @@ async def _seed_valid_g7_module_history(database_name: str) -> tuple[object, obj
                 id, organization_id, project_id, test_case_generation_batch_id,
                 generation_item_id, test_point_snapshot_id, case_key,
                 current_version_id, current_version_no, current_content
-            ) VALUES ($1,$2,$3,$4,$5,$6,'TC-DB14-M02',$7,1,'{}'::jsonb)
+            ) VALUES ($1,$2,$3,$4,$5,$6,'TC-0007',$7,1,'{}'::jsonb)
             """,
             case_id,
             source["organization_id"],
@@ -562,11 +562,17 @@ async def _verify_valid_g7_module_backfill(
                    snapshot.module_id,
                    point.analysis_id AS source_analysis_id,
                    point.module_id AS source_module_id,
-                   test_case.module_id AS case_module_id
+                   test_case.module_id AS case_module_id,
+                   test_case.case_no,
+                   test_case.case_key,
+                   module.module_order
               FROM test_point_snapshots AS snapshot
               JOIN test_points AS point ON point.id = snapshot.source_test_point_id
               JOIN test_cases AS test_case
                 ON test_case.test_point_snapshot_id = snapshot.id
+              JOIN requirement_analysis_modules AS module
+                ON module.id=snapshot.module_id
+               AND module.analysis_id=snapshot.analysis_id
              WHERE snapshot.id = $1
                AND test_case.id = $2
                AND point.id = $3
@@ -579,6 +585,9 @@ async def _verify_valid_g7_module_backfill(
             row["analysis_id"] != row["source_analysis_id"]
             or row["module_id"] != row["source_module_id"]
             or row["case_module_id"] != row["module_id"]
+            or row["case_no"] != 1
+            or row["case_key"] != "TC-0001"
+            or row["module_order"] is None
         ):
             raise AssertionError(
                 f"{database_name}: G7-M02 historical Snapshot/Case backfill mismatch"
@@ -604,11 +613,11 @@ async def _verify_valid_g7_module_backfill(
                     """
                     INSERT INTO test_cases (
                         id, organization_id, project_id, test_case_generation_batch_id,
-                        generation_item_id, test_point_snapshot_id, module_id, case_key,
+                        generation_item_id, test_point_snapshot_id, module_id, case_no, case_key,
                         current_version_id, current_version_no, current_content
                     )
                     SELECT $1, organization_id, project_id, test_case_generation_batch_id,
-                           $2, test_point_snapshot_id, $3, 'TC-DB14-MODULE-MISMATCH',
+                           $2, test_point_snapshot_id, $3, 2, 'TC-DB14-MODULE-MISMATCH',
                            $4, 1, '{}'::jsonb
                       FROM test_cases WHERE id=$5
                     """,
@@ -698,7 +707,7 @@ async def main() -> None:
             )
         await _verify_database_state(invalid_database, REVISION_G6_BASE)
 
-        # Exercise 0019 -> 0020 independently on disposable clones.
+        # Exercise 0019 -> 0021 independently on disposable clones.
         for database_name in (m02_valid_database, m02_invalid_database):
             await _clear_g7_rows_for_disposable_migration_clone(database_name)
             _run_alembic(database_name, "downgrade", REVISION_G7_BASE)
