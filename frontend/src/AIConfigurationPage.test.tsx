@@ -656,4 +656,143 @@ describe("AI configuration center", () => {
       screen.queryByRole("button", { name: /新建 Provider|创建 Provider/ }),
     ).not.toBeInTheDocument();
   });
+
+  it("clears editor, version detail, and audit cursor on organization switch", async () => {
+    useAuthStore.getState().setIdentity(
+      {
+        id: "user-1",
+        email: "tester@example.com",
+        display_name: "Tester",
+      },
+      [
+        {
+          id: "org-1",
+          name: "Organization One",
+          slug: "org-one",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+        {
+          id: "org-2",
+          name: "Organization Two",
+          slug: "org-two",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    );
+    useAuthStore.getState().selectOrganization("org-1");
+
+    vi.mocked(getAIConfigurationCapabilities)
+      .mockReset()
+      .mockResolvedValueOnce({
+        data: {
+          organization_id: "org-1",
+          can_read: true,
+          provider: true,
+          model: false,
+          prompt: true,
+        },
+        meta: { request_id: "org-1-capabilities" },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          organization_id: "org-2",
+          can_read: true,
+          provider: false,
+          model: false,
+          prompt: false,
+        },
+        meta: { request_id: "org-2-capabilities" },
+      });
+    vi.mocked(listPromptVersionMetadata).mockResolvedValueOnce({
+      data: [
+        {
+          id: "version-1",
+          prompt_template_id: "prompt-1",
+          version_no: 2,
+          content_sha256: "abcdef0123456789",
+          change_summary: "更新说明",
+          created_by: "user-1",
+          created_at: "2026-01-02T00:00:00Z",
+        },
+      ],
+      meta: { request_id: "org-1-versions" },
+    });
+    vi.mocked(getPromptVersion).mockResolvedValueOnce({
+      data: {
+        id: "version-1",
+        prompt_template_id: "prompt-1",
+        version_no: 2,
+        change_summary: "更新说明",
+        created_by: "user-1",
+        created_at: "2026-01-02T00:00:00Z",
+        template_text: "org-1 private prompt body",
+        variables_schema: {},
+        output_schema: {},
+      },
+      meta: { request_id: "org-1-version-detail" },
+    });
+    vi.mocked(listConfigurationAudit)
+      .mockReset()
+      .mockResolvedValueOnce({
+        data: [],
+        next_cursor: "org-1-audit-cursor",
+        meta: { request_id: "org-1-audit-first-page" },
+      })
+      .mockResolvedValue(auditResponse);
+
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Provider" }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
+    fireEvent.change(screen.getByLabelText("显示名称"), {
+      target: { value: "Unsaved Organization One Name" },
+    });
+    expect(screen.getByLabelText("显示名称")).toHaveValue(
+      "Unsaved Organization One Name",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Prompt 模板" }));
+    fireEvent.click(screen.getByRole("button", { name: /测试 Prompt/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /版本 2/ }));
+    expect(
+      await screen.findByText("org-1 private prompt body"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "配置审计" }));
+    expect(await screen.findByText(/第 1 页/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(await screen.findByText(/第 2 页/)).toBeInTheDocument();
+    expect(listConfigurationAudit).toHaveBeenCalledWith(
+      "org-1",
+      expect.objectContaining({ cursor: "org-1-audit-cursor" }),
+    );
+
+    useAuthStore.getState().selectOrganization("org-2");
+    await vi.waitFor(() => {
+      expect(getAIConfigurationCapabilities).toHaveBeenCalledTimes(2);
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
+    expect(await screen.findByText("Primary")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "编辑 Provider" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Prompt 模板" }));
+    expect(
+      screen.queryByText("org-1 private prompt body"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "配置审计" }));
+    expect(await screen.findByText(/第 1 页/)).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(listConfigurationAudit).toHaveBeenCalledWith(
+        "org-2",
+        expect.objectContaining({ cursor: undefined }),
+      );
+    });
+  });
 });
