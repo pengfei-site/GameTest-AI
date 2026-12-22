@@ -541,6 +541,7 @@ describe("AI configuration center", () => {
     ).toBeInTheDocument();
   });
 
+  // prettier-ignore
   it("switches AI configuration data between organizations", async () => {
     useAuthStore.getState().setIdentity(
       {
