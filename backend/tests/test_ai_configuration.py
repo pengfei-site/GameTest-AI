@@ -597,6 +597,15 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                     "model": True,
                     "prompt": True,
                 }
+                settings.ai_configuration_model_writes_enabled = False
+                model_gate_capabilities = await client.get(
+                    f"/api/v1/organizations/{org_id}/ai/configuration-capabilities",
+                    headers=headers,
+                )
+                assert model_gate_capabilities.status_code == 200
+                assert model_gate_capabilities.json()["data"]["provider"] is True
+                assert model_gate_capabilities.json()["data"]["model"] is False
+                settings.ai_configuration_model_writes_enabled = True
 
                 foreign_access = await client.get(
                     f"/api/v1/organizations/{foreign_org_id}/ai/providers", headers=headers
