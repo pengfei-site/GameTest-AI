@@ -232,6 +232,10 @@ async def test_configuration_mutations_write_whitelisted_audit_events() -> None:
                 and "template_text" not in (event.after_snapshot or {})
                 for event in prompt_version_events
             )
+            model_created = next(event for event in events if event.action == "model.created")
+            assert {"parameters", "capabilities"}.issubset(set(model_created.changed_fields))
+            assert "temperature" not in str(model_created.after_snapshot)
+            assert "json_mode" not in str(model_created.after_snapshot)
             model_update = next(event for event in events if event.action == "model.updated")
             assert "parameters" in model_update.changed_fields
             assert "temperature" not in str(model_update.after_snapshot)
