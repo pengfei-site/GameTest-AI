@@ -340,6 +340,8 @@ class AIConfigurationService:
         if model is None:
             raise HTTPException(status_code=404, detail="Model configuration not found")
         before = model_audit_snapshot(model)
+        before_parameters = model.parameters
+        before_capabilities = model.capabilities
         if display_name is not None:
             model.display_name = display_name.strip()
         if parameters is not None:
@@ -353,9 +355,9 @@ class AIConfigurationService:
             key for key in ("display_name",) if before[key] != after[key]
         ]
         # Parameter/capability changes are represented by field names only; raw JSON is excluded.
-        if parameters is not None and parameters != getattr(model, "_audit_previous_parameters", None):
+        if parameters is not None and parameters != before_parameters:
             general_fields.append("parameters")
-        if capabilities is not None and capabilities != getattr(model, "_audit_previous_capabilities", None):
+        if capabilities is not None and capabilities != before_capabilities:
             general_fields.append("capabilities")
         events: list[AIConfigurationAuditEvent] = []
         if general_fields:
@@ -475,6 +477,7 @@ class AIConfigurationService:
         if template is None:
             raise HTTPException(status_code=404, detail="Organization prompt template not found")
         before = prompt_template_audit_snapshot(template)
+        before_description = template.description
         if name is not None:
             template.name = name.strip()
         if description is not None:
@@ -485,7 +488,7 @@ class AIConfigurationService:
         general_fields = [
             key for key in ("name",) if before[key] != after[key]
         ]
-        if description is not None and description != template.description:
+        if description is not None and description != before_description:
             general_fields.append("description")
         events: list[AIConfigurationAuditEvent] = []
         if general_fields:
