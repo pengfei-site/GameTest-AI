@@ -639,7 +639,9 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                     },
                 )
                 assert login.status_code == 200
-                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
+                headers = {
+                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
+                }
                 organization = await client.post(
                     "/api/v1/organizations",
                     headers=headers,
@@ -1306,19 +1308,28 @@ async def test_prompt_template_and_versions_are_isolated_at_api_boundary() -> No
                 assert foreign_template_update.status_code == 404
 
                 foreign_versions = await client.get(
-                    f"/api/v1/organizations/{organization_b_id}/prompts/{prompt_id}/versions",
+                    (
+                        f"/api/v1/organizations/{organization_b_id}/prompts/"
+                        f"{prompt_id}/versions"
+                    ),
                     headers=headers,
                 )
                 assert foreign_versions.status_code == 404
 
                 foreign_metadata = await client.get(
-                    f"/api/v1/organizations/{organization_b_id}/prompts/{prompt_id}/versions/metadata",
+                    (
+                        f"/api/v1/organizations/{organization_b_id}/prompts/"
+                        f"{prompt_id}/versions/metadata"
+                    ),
                     headers=headers,
                 )
                 assert foreign_metadata.status_code == 404
 
                 foreign_version_detail = await client.get(
-                    f"/api/v1/organizations/{organization_b_id}/prompts/{prompt_id}/versions/{version_id}",
+                    (
+                        f"/api/v1/organizations/{organization_b_id}/prompts/"
+                        f"{prompt_id}/versions/{version_id}"
+                    ),
                     headers=headers,
                 )
                 assert foreign_version_detail.status_code == 404
@@ -1328,6 +1339,8 @@ async def test_prompt_template_and_versions_are_isolated_at_api_boundary() -> No
                     headers=headers,
                 )
                 assert own_template_list.status_code == 200
-                assert [item["id"] for item in own_template_list.json()["data"]] == [prompt_id]
+                assert [item["id"] for item in own_template_list.json()["data"]] == [
+                    prompt_id
+                ]
     finally:
         await engine.dispose()
