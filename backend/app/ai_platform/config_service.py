@@ -225,7 +225,10 @@ class AIConfigurationService:
         if display_name is not None:
             provider.display_name = display_name.strip()
         if base_url_is_set:
-            provider.base_url = base_url.strip() or None if base_url is not None else None
+            if base_url is None:
+                provider.base_url = None
+            else:
+                provider.base_url = base_url.strip() or None
         if status is not None:
             provider.status = status
         if replacement_envelope is not None:
