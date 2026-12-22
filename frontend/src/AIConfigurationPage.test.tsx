@@ -299,7 +299,7 @@ describe("AI configuration center", () => {
         capabilities: {},
       });
     },
-  );;
+  );
 
   it(
     "keeps Model management read-only when the capability query fails",
@@ -310,7 +310,9 @@ describe("AI configuration center", () => {
       renderPage();
       await screen.findByRole("heading", { name: "AI 配置中心" });
       fireEvent.click(screen.getByRole("button", { name: "Model" }));
-      expect(await screen.findByText(/Model 写入能力未开放/)).toBeInTheDocument();
+      expect(
+        await screen.findByText(/Model 写入能力未开放/),
+      ).toBeInTheDocument();
       expect(
         screen.queryByRole("button", { name: "创建 Model" }),
       ).not.toBeInTheDocument();
