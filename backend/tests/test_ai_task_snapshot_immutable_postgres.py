@@ -34,9 +34,7 @@ def _sqlstate(error: DBAPIError) -> str | None:
 
 
 @pytest.mark.asyncio
-async def test_execution_snapshot_is_immutable_for_orm_and_core_but_worker_fields_remain_mutable() -> (
-    None
-):
+async def test_execution_snapshot_immutable_for_orm_core_and_worker_updates() -> None:
     """PostgreSQL trigger rejects ORM/Core snapshot changes while allowing Worker state updates."""
     engine = create_engine(_settings())
     factory = create_session_factory(engine)
