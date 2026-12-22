@@ -900,7 +900,6 @@ async def test_model_code_is_unique_per_provider_and_provider_must_be_ready() ->
                     organization_id=org_id,
                     actor_user_id=actor_id,
                     model_config_id=first.id,
-                    actor_user_id=actor_id,
                     is_enabled=True,
                 )
             assert unavailable_on_enable.value.status_code == 422
