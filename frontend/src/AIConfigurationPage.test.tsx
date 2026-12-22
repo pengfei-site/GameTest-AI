@@ -657,7 +657,7 @@ describe("AI configuration center", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("clears editor, version detail, and audit cursor on organization switch", async () => {
+  it("resets AI configuration state on organization switch", async () => {
     useAuthStore.getState().setIdentity(
       {
         id: "user-1",
