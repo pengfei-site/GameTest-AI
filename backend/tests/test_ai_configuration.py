@@ -38,20 +38,32 @@ from app.main import create_app
 from db_config import get_test_database_url
 
 
-def _settings() -> Settings:
+def _settings(
+    *,
+    audit_writes_enabled: bool = True,
+    provider_writes_enabled: bool = True,
+    model_writes_enabled: bool = True,
+    prompt_writes_enabled: bool = True,
+) -> Settings:
     return Settings(
         app_env="test",
         database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         ai_secret_encryption_key_version="test-v1",
+        ai_configuration_audit_writes_enabled=audit_writes_enabled,
+        ai_configuration_provider_writes_enabled=provider_writes_enabled,
+        ai_configuration_model_writes_enabled=model_writes_enabled,
+        ai_configuration_prompt_writes_enabled=prompt_writes_enabled,
     )
-
 
 @pytest.fixture(autouse=True)
 def _enable_legacy_configuration_writes(monkeypatch: pytest.MonkeyPatch) -> None:
     """既有集成测试显式启用旧配置写路径；生产默认 Gate 仍保持关闭。"""
     monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "PROVIDER_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "MODEL_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "PROMPT_WRITES_ENABLED", True)
 
 
 def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
