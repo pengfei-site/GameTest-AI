@@ -629,6 +629,11 @@ describe("AI configuration center", () => {
     expect(await screen.findByText("org-1 Provider")).toBeInTheDocument();
 
     useAuthStore.getState().selectOrganization("org-2");
+    await vi.waitFor(() => {
+      expect(
+        vi.mocked(getAIConfigurationCapabilities),
+      ).toHaveBeenCalledWith("org-2");
+    });
     fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
     expect(await screen.findByText("org-2 Provider")).toBeInTheDocument();
     expect(screen.queryByText("org-1 Provider")).not.toBeInTheDocument();
