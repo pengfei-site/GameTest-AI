@@ -107,6 +107,12 @@ class AIModelConfig(Base):
     __tablename__ = "ai_model_configs"
     __table_args__ = (
         UniqueConstraint("id", "organization_id", name="uq_ai_model_configs_scope"),
+        UniqueConstraint(
+            "organization_id",
+            "provider_config_id",
+            "model_code",
+            name="uq_ai_model_configs_org_provider_model_code",
+        ),
         ForeignKeyConstraint(
             ["provider_config_id", "organization_id"],
             ["ai_provider_configs.id", "ai_provider_configs.organization_id"],
