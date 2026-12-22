@@ -31,6 +31,7 @@ from app.api.identity import (
     require_org_permission,
 )
 from app.core.config import Settings, get_settings
+from app.identity.service import IdentityRepository
 from app.infrastructure.db.session import get_session
 
 router = APIRouter(tags=["AI Configuration"])
@@ -240,9 +241,22 @@ def _service(
     if settings.ai_secret_encryption_key is None:
         if require_secret_store:
             raise HTTPException(status_code=503, detail="AI secret encryption is not configured")
-        return AIConfigurationService(session)
+        return AIConfigurationService(
+            session,
+            audit_writes_enabled=settings.ai_configuration_audit_writes_enabled,
+            provider_writes_enabled=settings.ai_configuration_provider_writes_enabled,
+            model_writes_enabled=settings.ai_configuration_model_writes_enabled,
+            prompt_writes_enabled=settings.ai_configuration_prompt_writes_enabled,
+        )
     try:
-        return AIConfigurationService(session, create_secret_store(settings))
+        return AIConfigurationService(
+            session,
+            create_secret_store(settings),
+            audit_writes_enabled=settings.ai_configuration_audit_writes_enabled,
+            provider_writes_enabled=settings.ai_configuration_provider_writes_enabled,
+            model_writes_enabled=settings.ai_configuration_model_writes_enabled,
+            prompt_writes_enabled=settings.ai_configuration_prompt_writes_enabled,
+        )
     except SecretStoreError as exc:
         raise HTTPException(
             status_code=503, detail="AI secret encryption is not configured"
@@ -274,6 +288,40 @@ async def list_providers(
     service = _service(session, settings)
     rows = await service.list_providers(org_id)
     return {"data": [_provider(item) for item in rows], "meta": _meta(request)}
+
+
+@router.get("/organizations/{org_id}/ai/configuration-capabilities")
+async def get_configuration_capabilities(
+    org_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    """Return effective write capabilities for the current organization member."""
+    permissions = await IdentityRepository(session).permissions_for_organization(
+        principal.user.id, org_id
+    )
+    if permissions is None:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    _, permission_codes = permissions
+    can_manage = "ai_config.manage" in permission_codes
+    return {
+        "data": {
+            "organization_id": org_id,
+            "can_read": "ai_config.read" in permission_codes,
+            "provider": can_manage
+            and settings.ai_configuration_audit_writes_enabled
+            and settings.ai_configuration_provider_writes_enabled,
+            "model": can_manage
+            and settings.ai_configuration_audit_writes_enabled
+            and settings.ai_configuration_model_writes_enabled,
+            "prompt": can_manage
+            and settings.ai_configuration_audit_writes_enabled
+            and settings.ai_configuration_prompt_writes_enabled,
+        },
+        "meta": _meta(request),
+    }
 
 
 @router.post("/organizations/{org_id}/ai/providers", status_code=201)
@@ -320,6 +368,7 @@ async def update_provider(
         request_id=getattr(request.state, "request_id", None),
         display_name=payload.display_name,
         base_url=payload.base_url,
+        base_url_is_set="base_url" in payload.model_fields_set,
         status=payload.status,
         credentials=payload.credentials,
     )

@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     ai_secret_encryption_key: SecretStr | None = None
     ai_secret_encryption_keyring: SecretStr | None = None
     ai_secret_encryption_key_version: str = Field(default="v1", min_length=1, max_length=32)
+    ai_configuration_audit_writes_enabled: bool = False
+    ai_configuration_provider_writes_enabled: bool = False
+    ai_configuration_model_writes_enabled: bool = False
+    ai_configuration_prompt_writes_enabled: bool = False
     ai_worker_id: str | None = Field(default=None, min_length=1, max_length=120)
     ai_worker_poll_interval_seconds: float = Field(default=1.0, gt=0, le=60)
     ai_worker_heartbeat_interval_seconds: float = Field(default=25.0, gt=0, le=60)

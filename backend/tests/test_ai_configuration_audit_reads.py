@@ -19,13 +19,17 @@ from app.main import create_app
 from db_config import get_test_database_url
 
 
-def _settings() -> Settings:
+def _settings(*, audit_writes_enabled: bool = True) -> Settings:
     return Settings(
         app_env="test",
         database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         ai_secret_encryption_key_version="test-v1",
+        ai_configuration_audit_writes_enabled=audit_writes_enabled,
+        ai_configuration_provider_writes_enabled=True,
+        ai_configuration_model_writes_enabled=True,
+        ai_configuration_prompt_writes_enabled=True,
     )
 
 
@@ -378,12 +382,9 @@ async def test_provider_write_is_visible_through_audit_read_api(
 
 
 @pytest.mark.asyncio
-async def test_configuration_write_api_keeps_gate_closed_by_default(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_configuration_write_api_keeps_gate_closed_by_default() -> None:
     """The API must fail closed before any configuration or audit row is written."""
-    monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", False)
-    settings = _settings()
+    settings = _settings(audit_writes_enabled=False)
     engine = create_engine(settings)
     factory = create_session_factory(engine)
     suffix = uuid4().hex[:10]

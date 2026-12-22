@@ -7,6 +7,10 @@ import { useAuthStore } from "./authStore";
 import { getOrganizationPermissions } from "./identity";
 import {
   getPromptVersion,
+  getAIConfigurationCapabilities,
+  createAIProvider,
+  updateAIProvider,
+  revokeAIProviderCredentials,
   listAIModels,
   listAIProviders,
   listConfigurationAudit,
@@ -20,6 +24,10 @@ vi.mock("./identity", () => ({
 }));
 vi.mock("./aiConfigurationApi", () => ({
   getPromptVersion: vi.fn(),
+  getAIConfigurationCapabilities: vi.fn(),
+  createAIProvider: vi.fn(),
+  updateAIProvider: vi.fn(),
+  revokeAIProviderCredentials: vi.fn(),
   listAIModels: vi.fn(),
   listAIProviders: vi.fn(),
   listConfigurationAudit: vi.fn(),
@@ -123,6 +131,21 @@ beforeEach(() => {
   vi.mocked(getOrganizationPermissions)
     .mockReset()
     .mockResolvedValue(permissionResponse);
+  vi.mocked(getAIConfigurationCapabilities)
+    .mockReset()
+    .mockResolvedValue({
+      data: {
+        organization_id: "org-1",
+        can_read: true,
+        provider: false,
+        model: false,
+        prompt: false,
+      },
+      meta: { request_id: "capabilities" },
+    });
+  vi.mocked(createAIProvider).mockReset();
+  vi.mocked(updateAIProvider).mockReset();
+  vi.mocked(revokeAIProviderCredentials).mockReset();
   vi.mocked(listProviderCatalog)
     .mockReset()
     .mockResolvedValue({
@@ -165,6 +188,60 @@ describe("AI configuration center", () => {
       screen.queryByRole("button", {
         name: /新建|保存|编辑|启用|禁用|撤销凭据/,
       }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows Provider management when capability is enabled", async () => {
+    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+      ...permissionResponse,
+      data: {
+        ...permissionResponse.data,
+        permission_codes: ["ai_config.read", "ai_config.manage"],
+      },
+    });
+    vi.mocked(getAIConfigurationCapabilities).mockResolvedValueOnce({
+      data: {
+        organization_id: "org-1",
+        can_read: true,
+        provider: true,
+        model: false,
+        prompt: false,
+      },
+      meta: { request_id: "capabilities" },
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+    fireEvent.click(screen.getByRole("button", { name: "Provider" }));
+    expect(
+      await screen.findByRole("heading", { name: "新增 Provider" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "创建 Provider" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/仅 Provider 管理与凭据操作可用/),
+    ).toBeInTheDocument();
+  });
+
+  it("fails closed when the effective capability query fails", async () => {
+    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+      ...permissionResponse,
+      data: {
+        ...permissionResponse.data,
+        permission_codes: ["ai_config.read", "ai_config.manage"],
+      },
+    });
+    vi.mocked(getAIConfigurationCapabilities).mockRejectedValueOnce(
+      new ApiError("Capability unavailable", 503, "service_unavailable"),
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+    fireEvent.click(screen.getByRole("button", { name: "Provider" }));
+    expect(
+      screen.queryByRole("heading", { name: "新增 Provider" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "创建 Provider" }),
     ).not.toBeInTheDocument();
   });
 

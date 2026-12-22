@@ -32,6 +32,9 @@ def _settings() -> Settings:
 def _enable_audited_writes(monkeypatch: pytest.MonkeyPatch) -> None:
     # Tests explicitly enable the implementation; production default remains closed.
     monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "PROVIDER_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "MODEL_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "PROMPT_WRITES_ENABLED", True)
 
 
 @pytest.mark.asyncio

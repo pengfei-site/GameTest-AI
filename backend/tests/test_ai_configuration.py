@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
 from app.ai_platform.models import (
+    AIConfigurationAuditEvent,
     AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
@@ -38,13 +39,23 @@ from app.main import create_app
 from db_config import get_test_database_url
 
 
-def _settings() -> Settings:
+def _settings(
+    *,
+    audit_writes_enabled: bool = True,
+    provider_writes_enabled: bool = True,
+    model_writes_enabled: bool = True,
+    prompt_writes_enabled: bool = True,
+) -> Settings:
     return Settings(
         app_env="test",
         database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         ai_secret_encryption_key_version="test-v1",
+        ai_configuration_audit_writes_enabled=audit_writes_enabled,
+        ai_configuration_provider_writes_enabled=provider_writes_enabled,
+        ai_configuration_model_writes_enabled=model_writes_enabled,
+        ai_configuration_prompt_writes_enabled=prompt_writes_enabled,
     )
 
 
@@ -52,6 +63,51 @@ def _settings() -> Settings:
 def _enable_legacy_configuration_writes(monkeypatch: pytest.MonkeyPatch) -> None:
     """既有集成测试显式启用旧配置写路径；生产默认 Gate 仍保持关闭。"""
     monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "PROVIDER_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "MODEL_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "PROMPT_WRITES_ENABLED", True)
+
+
+def test_ai_configuration_write_gates_are_independent_and_fail_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证全局总闸和 Provider、Model、Prompt 资源 Gate 独立生效且默认关闭。"""
+    monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", False)
+    monkeypatch.setattr(AIConfigurationService, "PROVIDER_WRITES_ENABLED", False)
+    monkeypatch.setattr(AIConfigurationService, "MODEL_WRITES_ENABLED", False)
+    monkeypatch.setattr(AIConfigurationService, "PROMPT_WRITES_ENABLED", False)
+    defaults = AIConfigurationService(None)
+    assert defaults.audit_writes_enabled is False
+    assert defaults.provider_writes_enabled is False
+    assert defaults.model_writes_enabled is False
+    assert defaults.prompt_writes_enabled is False
+
+    all_closed = AIConfigurationService(
+        None,
+        audit_writes_enabled=False,
+        provider_writes_enabled=True,
+        model_writes_enabled=True,
+        prompt_writes_enabled=True,
+    )
+    for resource in ("provider", "model", "prompt"):
+        with pytest.raises(HTTPException) as blocked:
+            all_closed._ensure_write_enabled(resource)
+        assert blocked.value.status_code == 503
+        assert blocked.value.detail["code"] == "AI_CONFIGURATION_AUDIT_UNAVAILABLE"
+
+    provider_only = AIConfigurationService(
+        None,
+        audit_writes_enabled=True,
+        provider_writes_enabled=True,
+        model_writes_enabled=False,
+        prompt_writes_enabled=False,
+    )
+    provider_only._ensure_write_enabled("provider")
+    for resource in ("model", "prompt"):
+        with pytest.raises(HTTPException) as blocked:
+            provider_only._ensure_write_enabled(resource)
+        assert blocked.value.status_code == 503
+        assert blocked.value.detail["code"] == "AI_CONFIGURATION_WRITES_DISABLED"
 
 
 def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
@@ -112,6 +168,7 @@ def test_ai_configuration_routes_are_registered() -> None:
     paths = set(app.openapi()["paths"])
     assert "/api/v1/ai/providers/catalog" in paths
     assert "/api/v1/organizations/{org_id}/ai/providers" in paths
+    assert "/api/v1/organizations/{org_id}/ai/configuration-capabilities" in paths
     assert (
         "/api/v1/organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke"
         in paths
@@ -528,6 +585,19 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 assert other_organization.status_code == 201
                 other_org_id = other_organization.json()["data"]["id"]
 
+                capabilities = await client.get(
+                    f"/api/v1/organizations/{org_id}/ai/configuration-capabilities",
+                    headers=headers,
+                )
+                assert capabilities.status_code == 200
+                assert capabilities.json()["data"] == {
+                    "organization_id": org_id,
+                    "can_read": True,
+                    "provider": True,
+                    "model": True,
+                    "prompt": True,
+                }
+
                 foreign_access = await client.get(
                     f"/api/v1/organizations/{foreign_org_id}/ai/providers", headers=headers
                 )
@@ -587,6 +657,13 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                         headers=viewer_headers,
                     )
                 ).status_code == 200
+                viewer_capabilities = await client.get(
+                    f"/api/v1/organizations/{org_id}/ai/configuration-capabilities",
+                    headers=viewer_headers,
+                )
+                assert viewer_capabilities.status_code == 200
+                assert viewer_capabilities.json()["data"]["can_read"] is True
+                assert viewer_capabilities.json()["data"]["provider"] is False
 
                 catalog = await client.get("/api/v1/ai/providers/catalog", headers=headers)
                 assert catalog.status_code == 200
@@ -602,6 +679,43 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 )
                 assert provider.status_code == 201
                 provider_data = provider.json()["data"]
+
+                omitted_base_url = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/providers/{provider_data['id']}",
+                    headers=headers,
+                    json={"display_name": "Renamed Provider"},
+                )
+                assert omitted_base_url.status_code == 200
+                assert (
+                    omitted_base_url.json()["data"]["base_url"] == "https://api.example.invalid/v1"
+                )
+
+                cleared_base_url = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/providers/{provider_data['id']}",
+                    headers=headers,
+                    json={"base_url": None},
+                )
+                assert cleared_base_url.status_code == 200
+                assert cleared_base_url.json()["data"]["base_url"] is None
+
+                async with factory() as session:
+                    clear_events = (
+                        await session.scalars(
+                            select(AIConfigurationAuditEvent).where(
+                                AIConfigurationAuditEvent.organization_id == UUID(org_id),
+                                AIConfigurationAuditEvent.resource_id == UUID(provider_data["id"]),
+                                AIConfigurationAuditEvent.action == "provider.updated",
+                            )
+                        )
+                    ).all()
+                    clear_event = next(
+                        (event for event in clear_events if event.changed_fields == ["base_url"]),
+                        None,
+                    )
+                    assert clear_event is not None
+                    assert clear_event.before_snapshot["base_url"] == "https://api.example.invalid"
+                    assert clear_event.after_snapshot["base_url"] is None
+
                 denied_manage = await client.post(
                     f"/api/v1/organizations/{org_id}/ai/providers",
                     headers=viewer_headers,
