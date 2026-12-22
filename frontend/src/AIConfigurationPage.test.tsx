@@ -323,7 +323,7 @@ describe("AI configuration center", () => {
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
     fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
     const nameInputs = screen.getAllByLabelText("显示名称");
-    fireEvent.change(nameInputs[nameInputs.length - 1], {
+    fireEvent.change(nameInputs[nameInputs.length - 1]!, {
       target: { value: "Edited Model" },
     });
     fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
