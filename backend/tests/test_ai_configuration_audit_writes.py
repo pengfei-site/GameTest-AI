@@ -11,6 +11,8 @@ from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
+    PromptTemplate,
+    PromptVersion,
 )
 from app.ai_platform.secrets import create_secret_store
 from app.core.config import Settings
