@@ -1,6 +1,6 @@
 # AI 配置中心实施拆分与验收标准
 
-**文档状态：** 权限上下文、审计基础设施及 PR #29 前端只读管理界面首期均已交付并验收；第二切片 Gate 设计与交付矩阵已冻结，代码实施待单独授权  
+**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心及 PR #30 Provider 管理均已交付并验收；下一阶段为 Model 管理只读实施准备  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 / G8；不分配未经总计划确认的 G8 子阶段编号。  
 **实施原则：** 每个纵向切片独立 PR、CI 和验收；不把设计文档提交视为功能交付。
@@ -48,7 +48,7 @@
 |---|---|---|---|
 | A | 管理中心基础框架 | 组织权限查询 API、前端权限上下文、一级导航、页面骨架 | **已交付并合并：PR #24** |
 | B | 审计基础设施 | Audit ORM / Migration、追加式约束、白名单快照、事务边界、查询 API | **已交付并合并：PR #25～#28，联合验收通过** |
-| C | Provider 管理 | Provider 只读列表与状态展示（PR #29 已交付）；写入及凭据操作属于后续切片 | B 已验收；只读界面已交付 |
+| C | Provider 管理 | Provider 只读列表（PR #29）及创建、编辑、启停、凭据替换 / 撤销（PR #30）均已交付 | B 已验收；PR #30 已合并并通过 CI |
 | D | Model 管理 | Model 只读列表与状态展示（PR #29 已交付）；写入及启停属于后续切片 | B 已验收；只读界面已交付 |
 | E | Prompt 管理 | 模板与版本只读列表 / 详情（PR #29 已交付）；模板写入及追加版本属于后续切片 | B 已验收；详情 API 和只读界面已交付 |
 | F | 联合验收 | 权限、租户隔离、凭据安全、审计原子性、历史任务快照、浏览器验收 | C～E 完成 |
@@ -140,7 +140,7 @@ SecretStore 继续作为凭据加密边界。API、日志、异常、审计、�
 
 ### 8.2 第二切片只读准备结论
 
-建议目标为“Provider 管理与凭据安全能力”，但当前仅为候选方向，尚未冻结实施范围，也未获代码实施授权。Model 和 Prompt 写操作暂不纳入该候选切片。
+**历史准备结论（PR #30 实施前）：** 当时建议目标为“Provider 管理与凭据安全能力”，尚未冻结实施范围，也未获代码实施授权。该候选方向随后经 Gate 设计冻结、用户授权并由 PR #30 实施交付；本段保留为历史决策记录，不代表当前状态。Model 和 Prompt 写操作当时及当前均未纳入 Provider 切片。
 
 正式实施前必须先设计并验证写入 Gate 的资源级隔离。当前 `AUDIT_WRITES_ENABLED` 是配置 Service 的全局 Gate，不能通过简单设为 `True` 来只开放 Provider；必须确保 Provider、Model、Prompt 写入口可独立控制，且后端 `ai_config.manage`、组织隔离、审计事务原子性继续作为强制边界。
 
@@ -225,3 +225,41 @@ SecretStore 继续作为凭据加密边界。API、日志、异常、审计、�
 ### 9.6 冻结后的实施准入
 
 本节冻结第二切片的技术设计、范围、权限 / Gate 关系和验收标准。**这不是代码实施授权，也不是环境 Gate 开启授权。** 后续须由用户单独授权代码实施；实施授权不自动包含真实 Provider 调用、AI Review、部署、生产 Gate 开启或 PR 合并。
+
+
+## 10. PR #30 Provider 管理正式结项与 Model 切片交接（2026-12-22）
+
+### 10.1 PR #30 交付与合并
+
+- PR：[#30 AI Configuration: gated provider management](https://github.com/pengfei-site/GameTest-AI/pull/30)，已合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`28c35596ef400bdf539ce1a90ee87eeab749fbd9`。
+- 交付范围：Provider 创建、编辑、启用 / 停用、凭据替换 / 撤销；全局审计 Gate、Provider 资源 Gate、组织权限和有效写入能力反馈；配置变更与审计同事务；Base URL 显式清空支持及回归测试。
+- PR #30 最终 CI 5/5 通过。合并后主线 5 项 CI 全部通过：Backend CI、Frontend CI、Staging Compose Validation、Shell Script Line Endings、PostgreSQL 16.16 E2E Role Isolation Drill。
+- Base URL：显式提交空值可清空已配置 URL；未提交该字段则保留原值。相关测试覆盖清空语义与审计快照脱敏。
+
+### 10.2 当前安全状态
+
+- `AUDIT_WRITES_ENABLED`、`PROVIDER_WRITES_ENABLED`、`MODEL_WRITES_ENABLED`、`PROMPT_WRITES_ENABLED` 默认均为 `False`；本次合并不代表任何运行环境 Gate 已开启。
+- Provider 写入仍受全局审计 Gate、Provider Gate、当前组织 `ai_config.manage` 权限、资源归属校验及审计事务原子性约束。
+- Model / Prompt 写操作仍未开放；真实 Provider 请求 / 连通性测试、AI Review、部署和生产 Gate 开启均未执行。
+- 本次文档同步不运行代码 CI；PR #30 合并后的主线 CI 证据不等于本次 docs-only 提交的 CI 结果。
+
+### 10.3 下一阶段：Model 管理只读实施准备
+
+建议下一切片先做只读实施准备，不直接进入代码修改。准备范围至少包括：
+
+1. 盘点现有 Model Config API、Service、Schema、数据模型与 Provider 关联约束。
+2. 核对 Model 读写所需的全局审计 Gate、`MODEL_WRITES_ENABLED`、组织 `ai_config.manage` 与后端 capability 契约；Provider-only 能力不得误开放 Model 写入口。
+3. 冻结 Model 创建 / 编辑 / 启用 / 停用的 API 范围、字段白名单、校验规则、审计事件和事务边界。
+4. 核对跨组织 Provider 绑定拒绝、Provider 禁用状态、模型编码唯一性、no-op、审计失败回滚等负向 / 回归测试。
+5. 明确前端 Model 管理交互、能力加载失败和组织切换时的安全降级。
+6. 形成文件级实施计划、测试矩阵、风险和验收标准，再由用户单独授权代码实施。
+
+本阶段建议仅做只读准备。不得修改业务代码、创建分支 / PR、合并、部署、调用真实 Provider、启用 AI Review 或开启任何环境 Gate；上述事项均需分别获得明确授权。
+
+### 10.4 交接入口
+
+- 总体设计：[AI 配置中心总体设计与页面信息架构](../architecture/AI配置中心总体设计与页面信息架构.md) 第 10～11 节。
+- 实施拆分：[AI 配置中心实施拆分与验收标准](AI配置中心实施拆分与验收标准.md) 第 9～10 节。
+- PR #29 历史交接：[PR #29 首期结项与第二切片交接记录](AI配置中心-PR29首期结项与第二切片交接记录.md)。
+- PR #30 交接：本文档。
