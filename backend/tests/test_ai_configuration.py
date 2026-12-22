@@ -66,8 +66,14 @@ def _enable_legacy_configuration_writes(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(AIConfigurationService, "PROMPT_WRITES_ENABLED", True)
 
 
-def test_ai_configuration_write_gates_are_independent_and_fail_closed() -> None:
+def test_ai_configuration_write_gates_are_independent_and_fail_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """验证全局总闸和 Provider、Model、Prompt 资源 Gate 独立生效且默认关闭。"""
+    monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", False)
+    monkeypatch.setattr(AIConfigurationService, "PROVIDER_WRITES_ENABLED", False)
+    monkeypatch.setattr(AIConfigurationService, "MODEL_WRITES_ENABLED", False)
+    monkeypatch.setattr(AIConfigurationService, "PROMPT_WRITES_ENABLED", False)
     defaults = AIConfigurationService(None)
     assert defaults.audit_writes_enabled is False
     assert defaults.provider_writes_enabled is False
@@ -160,6 +166,7 @@ def test_ai_configuration_routes_are_registered() -> None:
     paths = set(app.openapi()["paths"])
     assert "/api/v1/ai/providers/catalog" in paths
     assert "/api/v1/organizations/{org_id}/ai/providers" in paths
+    assert "/api/v1/organizations/{org_id}/ai/configuration-capabilities" in paths
     assert (
         "/api/v1/organizations/{org_id}/ai/providers/{provider_config_id}/credentials/revoke"
         in paths
@@ -576,6 +583,19 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 assert other_organization.status_code == 201
                 other_org_id = other_organization.json()["data"]["id"]
 
+                capabilities = await client.get(
+                    f"/api/v1/organizations/{org_id}/ai/configuration-capabilities",
+                    headers=headers,
+                )
+                assert capabilities.status_code == 200
+                assert capabilities.json()["data"] == {
+                    "organization_id": org_id,
+                    "can_read": True,
+                    "provider": True,
+                    "model": True,
+                    "prompt": True,
+                }
+
                 foreign_access = await client.get(
                     f"/api/v1/organizations/{foreign_org_id}/ai/providers", headers=headers
                 )
@@ -635,6 +655,13 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                         headers=viewer_headers,
                     )
                 ).status_code == 200
+                viewer_capabilities = await client.get(
+                    f"/api/v1/organizations/{org_id}/ai/configuration-capabilities",
+                    headers=viewer_headers,
+                )
+                assert viewer_capabilities.status_code == 200
+                assert viewer_capabilities.json()["data"]["can_read"] is True
+                assert viewer_capabilities.json()["data"]["provider"] is False
 
                 catalog = await client.get("/api/v1/ai/providers/catalog", headers=headers)
                 assert catalog.status_code == 200
