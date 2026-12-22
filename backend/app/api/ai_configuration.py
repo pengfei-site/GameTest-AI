@@ -619,4 +619,3 @@ async def list_configuration_audit(
         "next_cursor": next_cursor,
         "meta": _meta(request),
     }
-
