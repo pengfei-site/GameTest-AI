@@ -2,7 +2,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 
 from app.ai_platform.config_service import AIConfigurationService
 from app.ai_platform.models import (
@@ -10,6 +11,8 @@ from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
+    PromptTemplate,
+    PromptVersion,
 )
 from app.ai_platform.secrets import create_secret_store
 from app.core.config import Settings
@@ -225,6 +228,14 @@ async def test_configuration_mutations_write_whitelisted_audit_events() -> None:
             assert "replacement-secret" not in serialized
             assert "PRIVATE PROMPT BODY" not in serialized
             assert "ANOTHER PRIVATE PROMPT BODY" not in serialized
+            prompt_updated = next(
+                event for event in events if event.action == "prompt_template.updated"
+            )
+            assert "description" in prompt_updated.changed_fields
+            assert prompt_updated.before_snapshot is not None
+            assert prompt_updated.after_snapshot is not None
+            assert prompt_updated.before_snapshot["description"] == "Initial description"
+            assert prompt_updated.after_snapshot["description"] == "Updated description"
             prompt_version_events = [
                 event for event in events if event.resource_type == "prompt_version"
             ]
@@ -383,5 +394,189 @@ async def test_model_audit_failure_rolls_back_model_creation(
             )
             assert model_id is None
             assert model_event_id is None
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_prompt_audit_failures_roll_back_template_and_version_mutations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Prompt 创建、模板更新和版本追加的审计失败必须回滚对应配置写入。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:10]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"prompt-rollback-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="Prompt Rollback",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(name="Prompt Rollback", slug=f"prompt-rollback-{suffix}")
+            session.add_all([user, organization])
+            await session.commit()
+            actor_id, org_id = user.id, organization.id
+
+        async with factory() as session:
+
+            async def fail_commit() -> None:
+                raise RuntimeError("simulated prompt audit commit failure")
+
+            monkeypatch.setattr(session, "commit", fail_commit)
+            service = AIConfigurationService(session)
+            with pytest.raises(RuntimeError, match="prompt audit"):
+                await service.create_prompt(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    request_id="req-prompt-create-rollback",
+                    code=f"rollback-prompt-{suffix}",
+                    name="Must Roll Back",
+                    description="No record should survive",
+                    business_type="validation",
+                    template_text="private prompt text",
+                    variables_schema={},
+                    output_schema={},
+                    change_summary="initial",
+                )
+
+        async with factory() as session:
+            template = await AIConfigurationService(session).create_prompt(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                code=f"persisted-prompt-{suffix}",
+                name="Persisted Prompt",
+                description="Before",
+                business_type="validation",
+                template_text="immutable version one",
+                variables_schema={},
+                output_schema={},
+                change_summary="initial",
+            )
+            template_id = template[0].id
+
+        async with factory() as session:
+
+            async def fail_update_commit() -> None:
+                raise RuntimeError("simulated prompt update audit failure")
+
+            monkeypatch.setattr(session, "commit", fail_update_commit)
+            with pytest.raises(RuntimeError, match="prompt update audit"):
+                await AIConfigurationService(session).update_prompt_template(
+                    organization_id=org_id,
+                    prompt_template_id=template_id,
+                    actor_user_id=actor_id,
+                    name="Must Not Persist",
+                    description="After",
+                )
+
+        async with factory() as session:
+
+            async def fail_version_commit() -> None:
+                raise RuntimeError("simulated prompt version audit failure")
+
+            monkeypatch.setattr(session, "commit", fail_version_commit)
+            with pytest.raises(RuntimeError, match="prompt version audit"):
+                await AIConfigurationService(session).create_prompt_version(
+                    organization_id=org_id,
+                    prompt_template_id=template_id,
+                    actor_user_id=actor_id,
+                    template_text="must roll back",
+                    variables_schema={},
+                    output_schema={},
+                    change_summary="second",
+                )
+
+        async with factory() as session:
+            persisted = await session.get(PromptTemplate, template_id)
+            assert persisted is not None
+            assert persisted.name == "Persisted Prompt"
+            assert persisted.description == "Before"
+            versions = list(
+                (
+                    await session.scalars(
+                        select(PromptVersion).where(PromptVersion.prompt_template_id == template_id)
+                    )
+                ).all()
+            )
+            assert [item.version_no for item in versions] == [1]
+            created_rollback = await session.scalar(
+                select(PromptTemplate.id).where(
+                    PromptTemplate.organization_id == org_id,
+                    PromptTemplate.code == f"rollback-prompt-{suffix}",
+                )
+            )
+            assert created_rollback is None
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_prompt_versions_are_immutable_in_postgresql() -> None:
+    """PostgreSQL append-only trigger 必须拒绝 Prompt Version 的 UPDATE 和 DELETE。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:10]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"prompt-immutable-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="Prompt Immutable",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(name="Prompt Immutable", slug=f"prompt-immutable-{suffix}")
+            session.add_all([user, organization])
+            await session.flush()
+            template = PromptTemplate(
+                organization_id=organization.id,
+                code=f"immutable-{suffix}",
+                name="Immutable Prompt",
+                business_type="validation",
+            )
+            session.add(template)
+            await session.flush()
+            version = PromptVersion(
+                organization_id=organization.id,
+                prompt_template_id=template.id,
+                version_no=1,
+                template_text="original immutable prompt",
+                variables_schema={},
+                output_schema={},
+                created_by=user.id,
+            )
+            session.add(version)
+            await session.commit()
+            version_id = version.id
+            organization_id = organization.id
+
+        async with factory() as session:
+            with pytest.raises(DBAPIError):
+                await session.execute(
+                    text("UPDATE prompt_versions SET template_text = :body WHERE id = :id"),
+                    {"body": "tampered prompt", "id": version_id},
+                )
+                await session.commit()
+            await session.rollback()
+
+        async with factory() as session:
+            with pytest.raises(DBAPIError):
+                await session.execute(
+                    text("DELETE FROM prompt_versions WHERE id = :id"),
+                    {"id": version_id},
+                )
+                await session.commit()
+            await session.rollback()
+
+        async with factory() as session:
+            version = await session.get(PromptVersion, version_id)
+            assert version is not None
+            assert version.template_text == "original immutable prompt"
+            assert version.organization_id == organization_id
     finally:
         await engine.dispose()

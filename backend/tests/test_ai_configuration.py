@@ -30,7 +30,11 @@ from app.ai_platform.secrets import (
     SecretDecryptionError,
     create_secret_store,
 )
-from app.api.ai_configuration import ProviderCreateRequest, ProviderUpdateRequest
+from app.api.ai_configuration import (
+    PromptCreateRequest,
+    ProviderCreateRequest,
+    ProviderUpdateRequest,
+)
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Permission, Role, RolePermission, User
 from app.identity.service import OrganizationService, hash_password
@@ -108,6 +112,32 @@ def test_ai_configuration_write_gates_are_independent_and_fail_closed(
             provider_only._ensure_write_enabled(resource)
         assert blocked.value.status_code == 503
         assert blocked.value.detail["code"] == "AI_CONFIGURATION_WRITES_DISABLED"
+
+
+@pytest.mark.parametrize(
+    "business_type",
+    ["requirement_analysis", "test_point_generation", "test_case_generation", "validation"],
+)
+def test_prompt_create_request_accepts_supported_business_types(business_type: str) -> None:
+    """Prompt 创建请求只接受当前支持的业务类型。"""
+    payload = PromptCreateRequest(
+        code="prompt.test",
+        name="Prompt Test",
+        business_type=business_type,
+        template_text="Prompt body",
+    )
+    assert payload.business_type == business_type
+
+
+def test_prompt_create_request_rejects_unknown_business_type() -> None:
+    """拒绝未知 Prompt 业务类型，避免写入无法被任务正确选择的模板。"""
+    with pytest.raises(ValidationError):
+        PromptCreateRequest(
+            code="prompt.test",
+            name="Prompt Test",
+            business_type="unknown",
+            template_text="Prompt body",
+        )
 
 
 def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
@@ -468,6 +498,14 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 is_enabled=False,
             )
             assert disabled.is_enabled is False
+            cleared_description = await service.update_prompt_template(
+                organization_id=organization_id,
+                actor_user_id=user_id,
+                prompt_template_id=template_id,
+                description=None,
+                description_is_set=True,
+            )
+            assert cleared_description.description is None
             with pytest.raises(HTTPException) as cross_tenant_prompt:
                 await service.update_prompt_template(
                     organization_id=other_organization_id,
@@ -476,6 +514,38 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                     is_enabled=True,
                 )
             assert cross_tenant_prompt.value.status_code == 404
+
+            system_template = PromptTemplate(
+                organization_id=None,
+                code=f"system-readonly-{suffix}",
+                name="System Readonly Prompt",
+                business_type="requirement_analysis",
+            )
+            session.add(system_template)
+            await session.flush()
+            system_version = PromptVersion(
+                organization_id=None,
+                prompt_template_id=system_template.id,
+                version_no=1,
+                template_text="System prompt body",
+                variables_schema={},
+                output_schema={},
+                created_by=user_id,
+            )
+            session.add(system_version)
+            await session.flush()
+            readable_system_version = await service.get_prompt_version(
+                organization_id, system_template.id, system_version.id
+            )
+            assert readable_system_version.template_text == "System prompt body"
+            with pytest.raises(HTTPException) as system_template_write:
+                await service.update_prompt_template(
+                    organization_id=organization_id,
+                    actor_user_id=user_id,
+                    prompt_template_id=system_template.id,
+                    name="Must Not Change",
+                )
+            assert system_template_write.value.status_code == 404
 
         async def append_prompt_version() -> int:
             async with factory() as concurrent_session:

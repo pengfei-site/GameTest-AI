@@ -624,6 +624,7 @@ class AIConfigurationService:
         request_id: str | None = None,
         name: str | None = None,
         description: str | None = None,
+        description_is_set: bool | None = None,
         is_enabled: bool | None = None,
     ) -> PromptTemplate:
         self._ensure_write_enabled("prompt")
@@ -639,15 +640,17 @@ class AIConfigurationService:
             raise HTTPException(status_code=404, detail="Organization prompt template not found")
         before = prompt_template_audit_snapshot(template)
         before_description = template.description
+        if description_is_set is None:
+            description_is_set = description is not None
         if name is not None:
             template.name = name.strip()
-        if description is not None:
+        if description_is_set:
             template.description = description
         if is_enabled is not None:
             template.is_enabled = is_enabled
         after = prompt_template_audit_snapshot(template)
         general_fields = [key for key in ("name",) if before[key] != after[key]]
-        if description is not None and description != before_description:
+        if description_is_set and description != before_description:
             general_fields.append("description")
         events: list[AIConfigurationAuditEvent] = []
         if general_fields:

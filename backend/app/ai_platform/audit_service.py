@@ -49,6 +49,7 @@ def prompt_template_audit_snapshot(item: PromptTemplate) -> dict[str, object]:
     return {
         "code": item.code,
         "name": item.name,
+        "description": item.description,
         "business_type": item.business_type,
         "is_enabled": item.is_enabled,
     }

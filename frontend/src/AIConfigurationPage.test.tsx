@@ -7,6 +7,9 @@ import { useAuthStore } from "./authStore";
 import { getOrganizationPermissions } from "./identity";
 import {
   getPromptVersion,
+  createPromptTemplate,
+  updatePromptTemplate,
+  createPromptVersion,
   getAIConfigurationCapabilities,
   createAIProvider,
   createAIModel,
@@ -26,6 +29,9 @@ vi.mock("./identity", () => ({
 }));
 vi.mock("./aiConfigurationApi", () => ({
   getPromptVersion: vi.fn(),
+  createPromptTemplate: vi.fn(),
+  updatePromptTemplate: vi.fn(),
+  createPromptVersion: vi.fn(),
   getAIConfigurationCapabilities: vi.fn(),
   createAIProvider: vi.fn(),
   createAIModel: vi.fn(),
@@ -180,6 +186,9 @@ beforeEach(() => {
       meta: { request_id: "versions" },
     });
   vi.mocked(getPromptVersion).mockReset();
+  vi.mocked(createPromptTemplate).mockReset();
+  vi.mocked(updatePromptTemplate).mockReset();
+  vi.mocked(createPromptVersion).mockReset();
 });
 
 describe("AI configuration center", () => {
@@ -419,6 +428,96 @@ describe("AI configuration center", () => {
       "prompt-1",
       "version-1",
     );
+  });
+
+  it("shows Prompt management when its capability is enabled", async () => {
+    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+      ...permissionResponse,
+      data: {
+        ...permissionResponse.data,
+        permission_codes: ["ai_config.read", "ai_config.manage"],
+      },
+    });
+    vi.mocked(getAIConfigurationCapabilities).mockResolvedValueOnce({
+      data: {
+        organization_id: "org-1",
+        can_read: true,
+        provider: false,
+        model: false,
+        prompt: true,
+      },
+      meta: { request_id: "capabilities" },
+    });
+    vi.mocked(createPromptTemplate).mockResolvedValueOnce({
+      data: {
+        template: {
+          ...promptResponse.data[0]!,
+          id: "new-prompt",
+          code: "new.prompt",
+          name: "New Prompt",
+        },
+        initial_version: {
+          id: "new-version",
+          prompt_template_id: "new-prompt",
+          version_no: 1,
+          template_text: "new prompt body",
+          variables_schema: {},
+          output_schema: {},
+          change_summary: "initial",
+          created_by: "user-1",
+          created_at: "2026-01-03T00:00:00Z",
+        },
+      },
+      meta: { request_id: "create-prompt" },
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+    fireEvent.click(screen.getByRole("button", { name: "Prompt 模板" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "新增 Prompt 模板" }),
+    );
+    fireEvent.change(screen.getByLabelText("模板编码"), {
+      target: { value: "new.prompt" },
+    });
+    fireEvent.change(screen.getByLabelText("模板名称"), {
+      target: { value: "New Prompt" },
+    });
+    fireEvent.change(screen.getByLabelText("Prompt 正文"), {
+      target: { value: "new prompt body" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "创建模板及初始版本" }));
+    expect(createPromptTemplate).toHaveBeenCalledWith("org-1", {
+      code: "new.prompt",
+      name: "New Prompt",
+      description: null,
+      business_type: "requirement_analysis",
+      template_text: "new prompt body",
+      variables_schema: {},
+      output_schema: {},
+      change_summary: null,
+    });
+  });
+
+  it("keeps Prompt read-only when capability lookup fails", async () => {
+    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+      ...permissionResponse,
+      data: {
+        ...permissionResponse.data,
+        permission_codes: ["ai_config.read", "ai_config.manage"],
+      },
+    });
+    vi.mocked(getAIConfigurationCapabilities).mockRejectedValueOnce(
+      new ApiError("Capability unavailable", 503, "service_unavailable"),
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+    fireEvent.click(screen.getByRole("button", { name: "Prompt 模板" }));
+    expect(
+      await screen.findByText(/Prompt 写入能力未开放/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "新增 Prompt 模板" }),
+    ).not.toBeInTheDocument();
   });
 
   it("denies access without read permission", async () => {
