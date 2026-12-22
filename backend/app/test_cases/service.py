@@ -778,8 +778,6 @@ class TestCaseGenerationService:
                 )
         # Defensive deep copies prevent accidental in-memory mutation from
         # leaking into the JSONB payload before the transaction is flushed.
-        if snapshot_ids is None:
-            snapshot_ids = {source.test_point_id: uuid4() for source in stable_sources}
         stable_sources = [
             EligibleSourceTestPoint(
                 test_point_id=source.test_point_id,
@@ -794,6 +792,8 @@ class TestCaseGenerationService:
             )
             for source in admission.eligible
         ]
+        if snapshot_ids is None:
+            snapshot_ids = {source.test_point_id: uuid4() for source in stable_sources}
         return await self.repository.create_source_snapshots(
             test_case_generation_batch=test_case_generation_batch,
             eligible_points=stable_sources,
