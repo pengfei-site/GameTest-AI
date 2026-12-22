@@ -2,7 +2,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 
 from app.ai_platform.config_service import AIConfigurationService
 from app.ai_platform.models import (
@@ -505,6 +506,75 @@ async def test_prompt_audit_failures_roll_back_template_and_version_mutations(
                 )
             )
             assert created_rollback is None
+    finally:
+        await engine.dispose()
+
+@pytest.mark.asyncio
+async def test_prompt_versions_are_immutable_in_postgresql() -> None:
+    """PostgreSQL append-only trigger 必须拒绝 Prompt Version 的 UPDATE 和 DELETE。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:10]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"prompt-immutable-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="Prompt Immutable",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(
+                name="Prompt Immutable", slug=f"prompt-immutable-{suffix}"
+            )
+            session.add_all([user, organization])
+            await session.flush()
+            template = PromptTemplate(
+                organization_id=organization.id,
+                code=f"immutable-{suffix}",
+                name="Immutable Prompt",
+                business_type="validation",
+            )
+            session.add(template)
+            await session.flush()
+            version = PromptVersion(
+                organization_id=organization.id,
+                prompt_template_id=template.id,
+                version_no=1,
+                template_text="original immutable prompt",
+                variables_schema={},
+                output_schema={},
+                created_by=user.id,
+            )
+            session.add(version)
+            await session.commit()
+            version_id = version.id
+            organization_id = organization.id
+
+        async with factory() as session:
+            with pytest.raises(DBAPIError):
+                await session.execute(
+                    text("UPDATE prompt_versions SET template_text = :body WHERE id = :id"),
+                    {"body": "tampered prompt", "id": version_id},
+                )
+                await session.commit()
+            await session.rollback()
+
+        async with factory() as session:
+            with pytest.raises(DBAPIError):
+                await session.execute(
+                    text("DELETE FROM prompt_versions WHERE id = :id"),
+                    {"id": version_id},
+                )
+                await session.commit()
+            await session.rollback()
+
+        async with factory() as session:
+            version = await session.get(PromptVersion, version_id)
+            assert version is not None
+            assert version.template_text == "original immutable prompt"
+            assert version.organization_id == organization_id
     finally:
         await engine.dispose()
 
