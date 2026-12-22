@@ -119,7 +119,10 @@ def test_ai_configuration_routes_are_registered() -> None:
     assert "/api/v1/organizations/{org_id}/ai/models" in paths
     assert "/api/v1/organizations/{org_id}/prompts" in paths
     assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}" in paths
-    assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}/versions" in paths
+    assert (
+        "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}/versions"
+        in paths
+    )
     assert (
         "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}/versions/metadata"
         in paths
