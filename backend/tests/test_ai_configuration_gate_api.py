@@ -196,7 +196,7 @@ async def test_configuration_gate_matrix_is_enforced_at_api_boundary(
                         response.status_code,
                     )
                     if blocked:
-                        assert response.json()["detail"]["code"] in {
+                        assert response.json()["error"]["code"] in {
                             "AI_CONFIGURATION_AUDIT_UNAVAILABLE",
                             "AI_CONFIGURATION_WRITES_DISABLED",
                         }
