@@ -1,0 +1,250 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+
+from app.ai_platform.config_service import AIConfigurationService
+from app.ai_platform.models import (
+    AIConfigurationAuditEvent,
+    AIProviderCatalog,
+    AIProviderConfig,
+)
+from app.ai_platform.secrets import create_secret_store
+from app.core.config import Settings
+from app.identity.models import Organization, User
+from app.identity.service import hash_password
+from app.infrastructure.db.session import create_engine, create_session_factory
+from db_config import get_test_database_url
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url=get_test_database_url(),
+        auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+        ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        ai_secret_encryption_key_version="test-v1",
+    )
+
+
+@pytest.fixture(autouse=True)
+def _enable_audited_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Tests explicitly enable the implementation; production default remains closed.
+    monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", True)
+
+
+@pytest.mark.asyncio
+async def test_configuration_mutations_write_whitelisted_audit_events() -> None:
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:10]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"audit-writer-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="Audit Writer",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(name="Audit Test", slug=f"audit-test-{suffix}")
+            session.add_all([user, organization])
+            await session.flush()
+            catalog = await session.scalar(
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+            )
+            assert catalog is not None
+            actor_id, org_id, catalog_id = user.id, organization.id, catalog.id
+            await session.commit()
+
+        secret_store = create_secret_store(settings)
+        async with factory() as session:
+            service = AIConfigurationService(session, secret_store)
+            provider = await service.create_provider(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                request_id="req-provider-create",
+                provider_catalog_id=catalog_id,
+                display_name="Audit Provider",
+                base_url="https://api.example.invalid/v1",
+                credentials={"api_key": "never-store-in-audit"},
+            )
+            provider_id = provider.id
+            model = await service.create_model(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                request_id="req-model-create",
+                provider_config_id=provider_id,
+                model_code="audit-model",
+                display_name="Audit Model",
+                parameters={"temperature": 0.2},
+                capabilities={"json_mode": True},
+            )
+            await service.update_model(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                request_id="req-model-update",
+                model_config_id=model.id,
+                display_name="Updated Audit Model",
+                parameters={"temperature": 0.4},
+                is_enabled=False,
+            )
+            template, first_version = await service.create_prompt(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                request_id="req-prompt-create",
+                code=f"audit-prompt-{suffix}",
+                name="Audit Prompt",
+                description="Initial description",
+                business_type="validation",
+                template_text="PRIVATE PROMPT BODY MUST NOT APPEAR",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                change_summary="Initial prompt",
+            )
+            await service.update_prompt_template(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                request_id="req-prompt-update",
+                prompt_template_id=template.id,
+                name="Updated Audit Prompt",
+                description="Updated description",
+                is_enabled=False,
+            )
+            await service.create_prompt_version(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                request_id="req-prompt-version",
+                prompt_template_id=template.id,
+                template_text="ANOTHER PRIVATE PROMPT BODY",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                change_summary="Second version",
+            )
+            await service.update_provider(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                request_id="req-provider-update",
+                provider_config_id=provider_id,
+                display_name="Renamed Audit Provider",
+                credentials={"api_key": "replacement-secret"},
+            )
+            await service.revoke_provider_credentials(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                request_id="req-provider-revoke",
+                provider_config_id=provider_id,
+                reason="Test revocation",
+            )
+
+        async with factory() as session:
+            events = list(
+                (await session.scalars(
+                    select(AIConfigurationAuditEvent)
+                    .where(AIConfigurationAuditEvent.organization_id == org_id)
+                    .order_by(AIConfigurationAuditEvent.created_at, AIConfigurationAuditEvent.id)
+                )).all()
+            )
+            actions = [event.action for event in events]
+            assert actions.count("provider.created") == 1
+            assert actions.count("provider.updated") == 1
+            assert actions.count("provider.credentials.replaced") == 1
+            assert actions.count("provider.credentials.revoked") == 1
+            assert actions.count("model.created") == 1
+            assert actions.count("model.updated") == 1
+            assert actions.count("model.disabled") == 1
+            assert actions.count("prompt_template.created") == 1
+            assert actions.count("prompt_template.updated") == 1
+            assert actions.count("prompt_template.disabled") == 1
+            assert actions.count("prompt_version.created") == 2
+            assert all(event.actor_user_id == actor_id for event in events)
+            assert all(event.result == "success" for event in events)
+            assert all(event.request_id for event in events)
+            serialized = str(
+                [
+                    (event.before_snapshot, event.after_snapshot, event.changed_fields)
+                    for event in events
+                ]
+            )
+            assert "never-store-in-audit" not in serialized
+            assert "replacement-secret" not in serialized
+            assert "PRIVATE PROMPT BODY" not in serialized
+            assert "ANOTHER PRIVATE PROMPT BODY" not in serialized
+            prompt_version_events = [
+                event for event in events if event.resource_type == "prompt_version"
+            ]
+            assert all(
+                "content_sha256" in (event.after_snapshot or {})
+                and "template_text" not in (event.after_snapshot or {})
+                for event in prompt_version_events
+            )
+            model_update = next(event for event in events if event.action == "model.updated")
+            assert "parameters" in model_update.changed_fields
+            assert "temperature" not in str(model_update.after_snapshot)
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_audit_failure_rolls_back_configuration_mutation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:10]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"audit-rollback-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="Audit Rollback",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(
+                name="Audit Rollback", slug=f"audit-rollback-{suffix}"
+            )
+            session.add_all([user, organization])
+            await session.flush()
+            catalog = await session.scalar(
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+            )
+            assert catalog is not None
+            actor_id, org_id, catalog_id = user.id, organization.id, catalog.id
+            await session.commit()
+
+        async with factory() as session:
+            async def fail_commit() -> None:
+                raise RuntimeError("simulated audit transaction commit failure")
+
+            monkeypatch.setattr(session, "commit", fail_commit)
+            service = AIConfigurationService(session, create_secret_store(settings))
+            with pytest.raises(RuntimeError, match="simulated audit transaction"):
+                await service.create_provider(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    request_id="req-rollback",
+                    provider_catalog_id=catalog_id,
+                    display_name="Must Roll Back",
+                    base_url=None,
+                    credentials={"api_key": "rollback-secret"},
+                )
+
+        async with factory() as session:
+            provider_count = await session.scalar(
+                select(AIProviderConfig.id).where(
+                    AIProviderConfig.organization_id == org_id
+                )
+            )
+            audit_count = await session.scalar(
+                select(AIConfigurationAuditEvent.id).where(
+                    AIConfigurationAuditEvent.organization_id == org_id
+                )
+            )
+            assert provider_count is None
+            assert audit_count is None
+    finally:
+        await engine.dispose()
