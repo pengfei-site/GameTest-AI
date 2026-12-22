@@ -440,9 +440,7 @@ function Workspace({ organizationId }: { organizationId: string }) {
                             {providerCatalogName(item.provider_catalog_id)}
                           </td>
                           <td>{item.base_url || "使用默认地址"}</td>
-                          <td>
-                            {providerStatusLabel(item.status)}
-                          </td>
+                          <td>{providerStatusLabel(item.status)}</td>
                           <td>
                             {!item.credential_configured
                               ? "未配置"
