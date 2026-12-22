@@ -296,6 +296,48 @@ describe("AI configuration center", () => {
     });
   });
 
+  it("edits and toggles a Model through the management API", async () => {
+    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+      ...permissionResponse,
+      data: {
+        ...permissionResponse.data,
+        permission_codes: ["ai_config.read", "ai_config.manage"],
+      },
+    });
+    vi.mocked(getAIConfigurationCapabilities).mockResolvedValueOnce({
+      data: {
+        organization_id: "org-1",
+        can_read: true,
+        provider: false,
+        model: true,
+        prompt: false,
+      },
+      meta: { request_id: "capabilities" },
+    });
+    vi.mocked(updateAIModel).mockResolvedValue({
+      data: modelResponse.data[0]!,
+      meta: modelResponse.meta,
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
+    const nameInputs = screen.getAllByLabelText("显示名称");
+    fireEvent.change(nameInputs[nameInputs.length - 1], {
+      target: { value: "Edited Model" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    expect(updateAIModel).toHaveBeenCalledWith("org-1", "model-1", {
+      display_name: "Edited Model",
+      parameters: {},
+      capabilities: {},
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "停用" }));
+    expect(updateAIModel).toHaveBeenLastCalledWith("org-1", "model-1", {
+      is_enabled: false,
+    });
+  });
+
   it("keeps Model management read-only when the capability query fails", async () => {
     vi.mocked(getAIConfigurationCapabilities).mockRejectedValueOnce(
       new ApiError("Capability unavailable", 503, "service_unavailable"),
