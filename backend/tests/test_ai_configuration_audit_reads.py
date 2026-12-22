@@ -3,11 +3,10 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
 
 from app.ai_platform.models import AIConfigurationAuditEvent
 from app.core.config import Settings
-from app.identity.models import User
+from app.identity.models import Membership, Role, User
 from app.identity.service import OrganizationService, hash_password
 from app.infrastructure.db.session import create_engine, create_session_factory
 from app.main import create_app
@@ -35,6 +34,13 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
         status="active",
         email_verified_at=datetime.now(UTC),
     )
+    viewer = User(
+        email_normalized=f"audit-viewer-{suffix}@example.com",
+        password_hash=hash_password("Correct-Horse-Battery-12!"),
+        display_name="Audit Viewer",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
     outsider = User(
         email_normalized=f"audit-outsider-{suffix}@example.com",
         password_hash=hash_password("Correct-Horse-Battery-12!"),
@@ -44,7 +50,7 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
     )
     try:
         async with factory() as session:
-            session.add_all([owner, outsider])
+            session.add_all([owner, viewer, outsider])
             await session.commit()
             owner_id, outsider_id = owner.id, outsider.id
 
@@ -53,6 +59,25 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                 owner_id, "Audit Reader Org", f"audit-reader-{suffix}"
             )
             owner_org_id = owner_org.id
+        async with factory() as session:
+            viewer_role = Role(
+                organization_id=owner_org_id,
+                code=f"audit-no-read-{suffix}",
+                name="Audit Without Read Permission",
+                is_system=False,
+            )
+            session.add(viewer_role)
+            await session.flush()
+            session.add(
+                Membership(
+                    organization_id=owner_org_id,
+                    user_id=viewer.id,
+                    role_id=viewer_role.id,
+                    status="active",
+                    joined_at=datetime.now(UTC),
+                )
+            )
+            await session.commit()
         async with factory() as session:
             foreign_org = await OrganizationService(session).create_for_user(
                 outsider_id, "Foreign Audit Org", f"audit-outsider-{suffix}"
@@ -136,6 +161,23 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                 headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
                 base_url = f"/api/v1/organizations/{owner_org_id}/ai/configuration-audit"
 
+                unauthenticated = await client.get(base_url)
+                assert unauthenticated.status_code == 401
+
+                viewer_login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": viewer.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert viewer_login.status_code == 200
+                viewer_headers = {
+                    "Authorization": f"Bearer {viewer_login.json()['data']['access_token']}"
+                }
+                denied = await client.get(base_url, headers=viewer_headers)
+                assert denied.status_code == 404
+
                 first_page = await client.get(base_url, headers=headers, params={"limit": 2})
                 assert first_page.status_code == 200
                 first_data = first_page.json()["data"]
@@ -156,7 +198,14 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                 filtered = await client.get(
                     base_url,
                     headers=headers,
-                    params={"resource_type": "model", "action": "model.created"},
+                    params={
+                        "resource_type": "model",
+                        "resource_id": str(UUID(int=102)),
+                        "action": "model.created",
+                        "actor_user_id": str(owner_id),
+                        "from": shared_time.isoformat(),
+                        "to": shared_time.isoformat(),
+                    },
                 )
                 assert filtered.status_code == 200
                 assert [item["id"] for item in filtered.json()["data"]] == [str(UUID(int=2))]
