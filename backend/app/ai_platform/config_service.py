@@ -359,6 +359,7 @@ class AIConfigurationService:
                 AIProviderConfig.id == provider_config_id,
                 AIProviderConfig.organization_id == organization_id,
             )
+            .with_for_update()
         )
         row = result.one_or_none()
         if row is None:
