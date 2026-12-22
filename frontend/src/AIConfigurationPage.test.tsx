@@ -43,7 +43,7 @@ const providerResponse = {
       provider_catalog_id: "catalog-1",
       display_name: "Primary",
       base_url: "https://api.example.test/v1",
-      status: "enabled",
+      status: "active",
       credential_configured: true,
       credential_revoked_at: null,
       created_at: "2026-01-01T00:00:00Z",
@@ -178,6 +178,21 @@ describe("AI configuration center", () => {
     expect(screen.getByText("OpenAI Compatible")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
     expect(await screen.findByText("model-a")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["active", "已启用"],
+    ["disabled", "已停用"],
+    ["error", "异常"],
+  ])("maps provider backend status %s to %s", async (status, label) => {
+    vi.mocked(listAIProviders).mockResolvedValueOnce({
+      ...providerResponse,
+      data: providerResponse.data.map((item) => ({ ...item, status })),
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+    fireEvent.click(screen.getByRole("button", { name: "Provider" }));
+    expect(await screen.findByText(label)).toBeInTheDocument();
   });
 
   it("fetches prompt body only after selecting a version", async () => {
