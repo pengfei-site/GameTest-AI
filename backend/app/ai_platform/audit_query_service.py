@@ -153,6 +153,7 @@ async def list_audit_events(
     cursor: AuditCursor | None,
     limit: int,
 ) -> tuple[list[AIConfigurationAuditEvent], bool]:
+    """Fetch one bounded page and report whether another page exists."""
     statement = build_audit_query(organization_id, filters, cursor).limit(limit + 1)
     rows = list((await session.scalars(statement)).all())
     has_more = len(rows) > limit
