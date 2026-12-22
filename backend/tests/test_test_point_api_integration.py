@@ -96,6 +96,10 @@ def _settings() -> Settings:
         database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ai_secret_encryption_key=base64.b64encode(bytes(range(32))).decode("ascii"),
+        ai_configuration_audit_writes_enabled=True,
+        ai_configuration_provider_writes_enabled=True,
+        ai_configuration_model_writes_enabled=True,
+        ai_configuration_prompt_writes_enabled=True,
     )
 
 
@@ -103,6 +107,9 @@ def _settings() -> Settings:
 def _enable_legacy_configuration_writes(monkeypatch: pytest.MonkeyPatch) -> None:
     """既有集成测试显式启用旧配置写路径；生产默认 Gate 仍保持关闭。"""
     monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "PROVIDER_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "MODEL_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "PROMPT_WRITES_ENABLED", True)
 
 
 @pytest.mark.asyncio
