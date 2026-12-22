@@ -961,9 +961,6 @@ function Workspace({ organizationId }: { organizationId: string }) {
   const promptRows = prompts.data?.data ?? [];
   const catalogRows = catalog.data?.data ?? [];
   const auditRows = audit.data?.data ?? [];
-  const providerName = (id: string) =>
-    providerRows.find((item) => item.id === id)?.display_name ?? id;
-
   const resetAudit = () => {
     setAction("");
     setResourceType("");
