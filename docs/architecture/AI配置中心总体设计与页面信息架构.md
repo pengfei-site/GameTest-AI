@@ -1,6 +1,6 @@
 # AI 配置中心总体设计与页面信息架构
 
-**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心及 PR #30 Provider 管理均已交付并验收；Model / Prompt 写操作仍关闭  
+**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心、PR #30 Provider 管理及 PR #31 Model 管理均已交付并验收；Prompt 写操作仍关闭  
 **适用版本：** GameTest-AI V2.0  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 AI 平台与 G8 前端交互的独立专项；不等同于 PR-05，也不预设 G8 子阶段编号。
@@ -87,8 +87,8 @@ AI 配置中心为组织管理员提供 Provider、Model、Prompt 模板及版�
 1. 管理中心基础框架与组织权限上下文。
 2. 审计数据模型、事务边界、不可变约束和查询 API。
 3. Provider 管理页面与写操作。
-4. Model 管理页面与写操作。
-5. Prompt 模板 / 版本管理页面与写操作。
+4. **已交付：** Model 管理页面与受 Gate 保护的创建、编辑、启用 / 停用（PR #31）。
+5. Prompt 模板 / 版本管理页面与写操作（后续切片）。
 6. 联合验收、权限矩阵验证和任务快照回归。
 
 Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后开放，避免出现成功配置变更没有审计事件的窗口。
@@ -136,3 +136,14 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - 验收：PR #30 最终 CI 5/5 通过；合并后主线 Backend CI、Frontend CI、Staging Compose Validation、Shell Script Line Endings、PostgreSQL 16.16 E2E Role Isolation Drill 5/5 通过。
 - 安全边界：`AUDIT_WRITES_ENABLED`、`PROVIDER_WRITES_ENABLED`、`MODEL_WRITES_ENABLED`、`PROMPT_WRITES_ENABLED` 默认均关闭；Model / Prompt 写操作未开放。未部署、未调用真实 Provider、未启用 AI Review。
 - 下一阶段：建议先进行 Model 管理只读实施准备；本节不构成 Model 代码实施授权或任何环境 Gate 开启授权。
+
+
+## 12. PR #31 Model 管理切片交付状态（2026-12-22）
+
+- PR：[#31 AI Configuration: gated Model management](https://github.com/pengfei-site/GameTest-AI/pull/31)，已使用 Merge Commit 合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`e7e7f557c73b13b33296e41598d30f2b9bc52f3d`。
+- 已交付：Model 创建、编辑、启用 / 停用；同一组织 + Provider + `model_code` 唯一约束；创建 / 重新启用时的 Provider 可用性校验；Provider 归属不可变；Model 专属 Gate 与当前组织有效写入能力；审计事件与配置变更同事务。
+- 关键约束：Model 编码按 trim 后精确匹配，不额外转换大小写；不同 Provider 可使用相同编码；不提供 Model 删除；参数 / 能力 JSON 正文不进入审计快照。
+- 验收：PR #31 最终 CI 5/5 通过；合并后主线 Merge Commit 的 7 项 Check Runs 全部 completed / success（Backend、Frontend、PostgreSQL 角色隔离、Staging Compose、Shell Script Line Endings、PowerShell 脚本解析检查等）。
+- 安全边界：`AUDIT_WRITES_ENABLED`、`PROVIDER_WRITES_ENABLED`、`MODEL_WRITES_ENABLED`、`PROMPT_WRITES_ENABLED` 仍默认关闭；Gate 未因代码合并而开启。未部署、未调用真实 Provider、未启用 AI Review。
+- 下一阶段：Prompt 管理切片只读实施准备；先核对模板 / 版本 API、系统与组织模板边界、不可变版本、审计字段、Prompt Gate / capability 和任务快照兼容，再形成文件级实施计划并单独取得实施授权。
