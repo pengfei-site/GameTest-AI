@@ -610,9 +610,15 @@ describe("AI configuration center", () => {
     vi.mocked(listAIProviders).mockImplementation(async (organizationId) => ({
       data: [
         {
-          ...providerResponse.data[0],
           id: `${organizationId}-provider`,
+          provider_catalog_id: "catalog-1",
           display_name: `${organizationId} Provider`,
+          base_url: "https://api.example.test/v1",
+          status: "active",
+          credential_configured: true,
+          credential_revoked_at: null,
+          created_at: "2026-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z",
         },
       ],
       meta: { request_id: `${organizationId}-providers` },
