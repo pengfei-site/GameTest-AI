@@ -1,13 +1,22 @@
+from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai_platform.audit_query_service import (
+    AuditFilters,
+    InvalidAuditCursor,
+    decode_audit_cursor,
+    encode_audit_cursor,
+    list_audit_events,
+)
 from app.ai_platform.config_service import AIConfigurationService
 from app.ai_platform.models import (
+    AIConfigurationAuditEvent,
     AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
@@ -506,3 +515,108 @@ async def create_prompt_version(
         change_summary=payload.change_summary,
     )
     return {"data": _version(item), "meta": _meta(request)}
+
+
+AUDIT_ACTIONS = Literal[
+    "provider.created",
+    "provider.updated",
+    "provider.disabled",
+    "provider.enabled",
+    "provider.credentials.replaced",
+    "provider.credentials.revoked",
+    "model.created",
+    "model.updated",
+    "model.enabled",
+    "model.disabled",
+    "prompt_template.created",
+    "prompt_template.updated",
+    "prompt_template.enabled",
+    "prompt_template.disabled",
+    "prompt_version.created",
+]
+AUDIT_RESOURCE_TYPES = Literal["provider", "model", "prompt_template", "prompt_version"]
+
+
+def _audit_event(item: AIConfigurationAuditEvent) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "organization_id": item.organization_id,
+        "actor_user_id": item.actor_user_id,
+        "action": item.action,
+        "resource_type": item.resource_type,
+        "resource_id": item.resource_id,
+        "before_snapshot": item.before_snapshot,
+        "after_snapshot": item.after_snapshot,
+        "changed_fields": item.changed_fields,
+        "result": item.result,
+        "request_id": item.request_id,
+        "created_at": item.created_at,
+    }
+
+
+@router.get("/organizations/{org_id}/ai/configuration-audit")
+async def list_configuration_audit(
+    org_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.read"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    resource_type: Annotated[AUDIT_RESOURCE_TYPES | None, Query()] = None,
+    resource_id: Annotated[UUID | None, Query()] = None,
+    action: Annotated[AUDIT_ACTIONS | None, Query()] = None,
+    actor_user_id: Annotated[UUID | None, Query()] = None,
+    from_time: Annotated[datetime | None, Query(alias="from")] = None,
+    to_time: Annotated[datetime | None, Query(alias="to")] = None,
+    cursor: Annotated[str | None, Query(min_length=1, max_length=2048)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> dict[str, object]:
+    """Return organization-scoped audit events with stable keyset pagination."""
+    if from_time is not None and (from_time.tzinfo is None or from_time.utcoffset() is None):
+        raise HTTPException(status_code=400, detail="from must include a timezone")
+    if to_time is not None and (to_time.tzinfo is None or to_time.utcoffset() is None):
+        raise HTTPException(status_code=400, detail="to must include a timezone")
+    if from_time is not None and to_time is not None and from_time > to_time:
+        raise HTTPException(status_code=400, detail="from must not be later than to")
+
+    filters = AuditFilters(
+        resource_type=resource_type,
+        resource_id=resource_id,
+        action=action,
+        actor_user_id=actor_user_id,
+        from_time=from_time,
+        to_time=to_time,
+    )
+    decoded_cursor = None
+    if cursor is not None:
+        try:
+            decoded_cursor = decode_audit_cursor(
+                cursor,
+                organization_id=org_id,
+                filters=filters,
+                secret=settings.auth_jwt_secret.get_secret_value(),
+            )
+        except InvalidAuditCursor as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    rows, has_more = await list_audit_events(
+        session,
+        organization_id=org_id,
+        filters=filters,
+        cursor=decoded_cursor,
+        limit=limit,
+    )
+    next_cursor = (
+        encode_audit_cursor(
+            organization_id=org_id,
+            filters=filters,
+            event=rows[-1],
+            secret=settings.auth_jwt_secret.get_secret_value(),
+        )
+        if has_more and rows
+        else None
+    )
+    return {
+        "data": [_audit_event(item) for item in rows],
+        "next_cursor": next_cursor,
+        "meta": _meta(request),
+    }
