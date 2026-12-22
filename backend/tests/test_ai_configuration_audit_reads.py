@@ -130,7 +130,7 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                         created_at=shared_time,
                     ),
                     AIConfigurationAuditEvent(
-                        id=UUID(int=4),
+                        id=uuid4(),
                         organization_id=foreign_org_id,
                         actor_user_id=outsider_id,
                         action="provider.created",
@@ -209,7 +209,7 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                     },
                 )
                 assert filtered.status_code == 200
-                assert [item["id"] for item in filtered.json()["data"]] == [str(UUID(int=2))]
+                assert [item["id"] for item in filtered.json()["data"]] == [str(event_ids[1])]
 
                 tampered = await client.get(
                     base_url, headers=headers, params={"limit": 2, "cursor": cursor + "x"}
