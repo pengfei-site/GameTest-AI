@@ -70,6 +70,17 @@ def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> No
             base_url="https://user:password@example.com/v1",
             credentials={"api_key": "secret"},
         )
+    for unsafe_url in (
+        "https://api.example.com/v1?api_key=secret",
+        "https://api.example.com/v1#access-token",
+    ):
+        with pytest.raises(ValidationError):
+            ProviderCreateRequest(
+                provider_catalog_id=uuid4(),
+                display_name="Invalid Provider",
+                base_url=unsafe_url,
+                credentials={"api_key": "secret"},
+            )
 
 
 @pytest.mark.parametrize(
