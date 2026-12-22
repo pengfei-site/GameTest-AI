@@ -534,6 +534,7 @@ async def update_prompt_template(
         request_id=getattr(request.state, "request_id", None),
         name=payload.name,
         description=payload.description,
+        description_is_set="description" in payload.model_fields_set,
         is_enabled=payload.is_enabled,
     )
     return {"data": _prompt(item), "meta": _meta(request)}
