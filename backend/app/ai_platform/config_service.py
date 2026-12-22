@@ -193,28 +193,49 @@ class AIConfigurationService:
         events: list[AIConfigurationAuditEvent] = []
         general_fields = [key for key in ("display_name", "base_url") if before[key] != after[key]]
         if general_fields:
-            events.append(build_audit_event(
-                organization_id=organization_id, actor_user_id=actor_user_id,
-                request_id=request_id, action="provider.updated", resource_type="provider",
-                resource_id=provider.id, before_snapshot=before, after_snapshot=after,
-                changed_fields=general_fields,
-            ))
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="provider.updated",
+                    resource_type="provider",
+                    resource_id=provider.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=general_fields,
+                )
+            )
         if before["status"] != after["status"]:
-            events.append(build_audit_event(
-                organization_id=organization_id, actor_user_id=actor_user_id,
-                request_id=request_id,
-                action="provider.disabled" if after["status"] == "disabled" else "provider.enabled",
-                resource_type="provider", resource_id=provider.id,
-                before_snapshot=before, after_snapshot=after, changed_fields=["status"],
-            ))
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="provider.disabled"
+                    if after["status"] == "disabled"
+                    else "provider.enabled",
+                    resource_type="provider",
+                    resource_id=provider.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=["status"],
+                )
+            )
         if credentials_replaced:
-            events.append(build_audit_event(
-                organization_id=organization_id, actor_user_id=actor_user_id,
-                request_id=request_id, action="provider.credentials.replaced",
-                resource_type="provider", resource_id=provider.id,
-                before_snapshot=before, after_snapshot=after,
-                changed_fields=["credential_configured", "credential_revoked"],
-            ))
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="provider.credentials.replaced",
+                    resource_type="provider",
+                    resource_id=provider.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=["credential_configured", "credential_revoked"],
+                )
+            )
         if not events:
             return provider
         try:
@@ -253,10 +274,14 @@ class AIConfigurationService:
             provider.credential_revocation_reason = reason.strip() if reason else None
             after = provider_audit_snapshot(provider)
             event = build_audit_event(
-                organization_id=organization_id, actor_user_id=actor_user_id,
-                request_id=request_id, action="provider.credentials.revoked",
-                resource_type="provider", resource_id=provider.id,
-                before_snapshot=before, after_snapshot=after,
+                organization_id=organization_id,
+                actor_user_id=actor_user_id,
+                request_id=request_id,
+                action="provider.credentials.revoked",
+                resource_type="provider",
+                resource_id=provider.id,
+                before_snapshot=before,
+                after_snapshot=after,
                 changed_fields=["credential_revoked"],
             )
             await self._commit_with_audit([event])
@@ -306,9 +331,14 @@ class AIConfigurationService:
             await self.session.flush()
             snapshot = model_audit_snapshot(model)
             event = build_audit_event(
-                organization_id=organization_id, actor_user_id=actor_user_id,
-                request_id=request_id, action="model.created", resource_type="model",
-                resource_id=model.id, before_snapshot=None, after_snapshot=snapshot,
+                organization_id=organization_id,
+                actor_user_id=actor_user_id,
+                request_id=request_id,
+                action="model.created",
+                resource_type="model",
+                resource_id=model.id,
+                before_snapshot=None,
+                after_snapshot=snapshot,
                 changed_fields=list(snapshot),
             )
             await self._commit_with_audit([event])
@@ -362,20 +392,33 @@ class AIConfigurationService:
             general_fields.append("capabilities")
         events: list[AIConfigurationAuditEvent] = []
         if general_fields:
-            events.append(build_audit_event(
-                organization_id=organization_id, actor_user_id=actor_user_id,
-                request_id=request_id, action="model.updated", resource_type="model",
-                resource_id=model.id, before_snapshot=before, after_snapshot=after,
-                changed_fields=general_fields,
-            ))
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="model.updated",
+                    resource_type="model",
+                    resource_id=model.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=general_fields,
+                )
+            )
         if before["is_enabled"] != after["is_enabled"]:
-            events.append(build_audit_event(
-                organization_id=organization_id, actor_user_id=actor_user_id,
-                request_id=request_id,
-                action="model.enabled" if after["is_enabled"] else "model.disabled",
-                resource_type="model", resource_id=model.id,
-                before_snapshot=before, after_snapshot=after, changed_fields=["is_enabled"],
-            ))
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="model.enabled" if after["is_enabled"] else "model.disabled",
+                    resource_type="model",
+                    resource_id=model.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=["is_enabled"],
+                )
+            )
         if not events:
             return model
         try:
@@ -440,17 +483,25 @@ class AIConfigurationService:
             version_snapshot = prompt_version_audit_snapshot(version)
             events = [
                 build_audit_event(
-                    organization_id=organization_id, actor_user_id=actor_user_id,
-                    request_id=request_id, action="prompt_template.created",
-                    resource_type="prompt_template", resource_id=template.id,
-                    before_snapshot=None, after_snapshot=template_snapshot,
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="prompt_template.created",
+                    resource_type="prompt_template",
+                    resource_id=template.id,
+                    before_snapshot=None,
+                    after_snapshot=template_snapshot,
                     changed_fields=list(template_snapshot),
                 ),
                 build_audit_event(
-                    organization_id=organization_id, actor_user_id=actor_user_id,
-                    request_id=request_id, action="prompt_version.created",
-                    resource_type="prompt_version", resource_id=version.id,
-                    before_snapshot=None, after_snapshot=version_snapshot,
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="prompt_version.created",
+                    resource_type="prompt_version",
+                    resource_id=version.id,
+                    before_snapshot=None,
+                    after_snapshot=version_snapshot,
                     changed_fields=list(version_snapshot),
                 ),
             ]
@@ -499,21 +550,35 @@ class AIConfigurationService:
             general_fields.append("description")
         events: list[AIConfigurationAuditEvent] = []
         if general_fields:
-            events.append(build_audit_event(
-                organization_id=organization_id, actor_user_id=actor_user_id,
-                request_id=request_id, action="prompt_template.updated",
-                resource_type="prompt_template", resource_id=template.id,
-                before_snapshot=before, after_snapshot=after,
-                changed_fields=general_fields,
-            ))
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="prompt_template.updated",
+                    resource_type="prompt_template",
+                    resource_id=template.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=general_fields,
+                )
+            )
         if before["is_enabled"] != after["is_enabled"]:
-            events.append(build_audit_event(
-                organization_id=organization_id, actor_user_id=actor_user_id,
-                request_id=request_id,
-                action="prompt_template.enabled" if after["is_enabled"] else "prompt_template.disabled",
-                resource_type="prompt_template", resource_id=template.id,
-                before_snapshot=before, after_snapshot=after, changed_fields=["is_enabled"],
-            ))
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="prompt_template.enabled"
+                    if after["is_enabled"]
+                    else "prompt_template.disabled",
+                    resource_type="prompt_template",
+                    resource_id=template.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=["is_enabled"],
+                )
+            )
         if not events:
             return template
         await self._commit_with_audit(events)
@@ -574,10 +639,14 @@ class AIConfigurationService:
             await self.session.flush()
             snapshot = prompt_version_audit_snapshot(version)
             event = build_audit_event(
-                organization_id=organization_id, actor_user_id=actor_user_id,
-                request_id=request_id, action="prompt_version.created",
-                resource_type="prompt_version", resource_id=version.id,
-                before_snapshot=None, after_snapshot=snapshot,
+                organization_id=organization_id,
+                actor_user_id=actor_user_id,
+                request_id=request_id,
+                action="prompt_version.created",
+                resource_type="prompt_version",
+                resource_id=version.id,
+                before_snapshot=None,
+                after_snapshot=snapshot,
                 changed_fields=list(snapshot),
             )
             await self._commit_with_audit([event])
