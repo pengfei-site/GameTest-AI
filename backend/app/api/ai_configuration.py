@@ -516,6 +516,7 @@ async def create_prompt_version(
     )
     return {"data": _version(item), "meta": _meta(request)}
 
+
 AUDIT_ACTIONS = Literal[
     "provider.created",
     "provider.updated",
@@ -557,9 +558,7 @@ def _audit_event(item: AIConfigurationAuditEvent) -> dict[str, object]:
 async def list_configuration_audit(
     org_id: Annotated[UUID, Path()],
     request: Request,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_org_permission("ai_config.read"))
-    ],
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.read"))],
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     resource_type: Annotated[AUDIT_RESOURCE_TYPES | None, Query()] = None,
@@ -571,9 +570,7 @@ async def list_configuration_audit(
     cursor: Annotated[str | None, Query(min_length=1, max_length=2048)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict[str, object]:
-    if from_time is not None and (
-        from_time.tzinfo is None or from_time.utcoffset() is None
-    ):
+    if from_time is not None and (from_time.tzinfo is None or from_time.utcoffset() is None):
         raise HTTPException(status_code=400, detail="from must include a timezone")
     if to_time is not None and (to_time.tzinfo is None or to_time.utcoffset() is None):
         raise HTTPException(status_code=400, detail="to must include a timezone")
