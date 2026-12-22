@@ -1167,9 +1167,7 @@ async def test_ai_configuration_system_role_permission_matrix(
                     },
                 )
                 assert login.status_code == 200
-                headers = {
-                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
-                }
+                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
                 org = str(organization_id)
 
                 read_paths = (
@@ -1202,9 +1200,7 @@ async def test_ai_configuration_system_role_permission_matrix(
                     "provider",
                     provider.status_code,
                 )
-                provider_id = (
-                    provider.json()["data"]["id"] if can_manage else str(uuid4())
-                )
+                provider_id = provider.json()["data"]["id"] if can_manage else str(uuid4())
 
                 model = await client.post(
                     f"/api/v1/organizations/{org}/ai/models",
