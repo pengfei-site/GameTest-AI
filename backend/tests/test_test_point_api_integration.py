@@ -1984,6 +1984,9 @@ async def test_test_point_api_http_readiness_generation_and_versioned_edit_flow(
                         assert persisted_g7_task.execution_snapshot["source_snapshots"][0][
                             "source_test_point_version_id"
                         ] == str(generated_version.id)
+                        assert persisted_g7_task.execution_snapshot["source_snapshots"][0][
+                            "snapshot_id"
+                        ] == str(g7_snapshots[0].id)
                         assert persisted_g7_batch.model_config_id == model_id
                         assert persisted_g7_task.model_config_id == model_id
                         assert persisted_g7_batch.prompt_version_id == g7_prompt_version_id

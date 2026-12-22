@@ -654,6 +654,8 @@ asyncio.run(main())
                 )
             )
             assert recovered_task is not None and recovered_task.status == "queued"
+            # Worker lease recovery must never rewrite the immutable execution snapshot.
+            assert recovered_task.execution_snapshot == {"model_code": "test-model"}
             assert crashed_attempt is not None
             assert crashed_attempt.status == "failed"
             assert crashed_attempt.error_code == "WORKER_LEASE_EXPIRED"
