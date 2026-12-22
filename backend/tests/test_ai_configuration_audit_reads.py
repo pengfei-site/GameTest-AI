@@ -180,19 +180,13 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                 assert default_page.status_code == 200
                 assert len(default_page.json()["data"]) == 3
                 assert default_page.json()["next_cursor"] is None
-                maximum_page = await client.get(
-                    base_url, headers=headers, params={"limit": 100}
-                )
+                maximum_page = await client.get(base_url, headers=headers, params={"limit": 100})
                 assert maximum_page.status_code == 200
                 assert len(maximum_page.json()["data"]) == 3
                 assert maximum_page.json()["next_cursor"] is None
-                above_maximum = await client.get(
-                    base_url, headers=headers, params={"limit": 101}
-                )
+                above_maximum = await client.get(base_url, headers=headers, params={"limit": 101})
                 assert above_maximum.status_code == 422
-                below_minimum = await client.get(
-                    base_url, headers=headers, params={"limit": 0}
-                )
+                below_minimum = await client.get(base_url, headers=headers, params={"limit": 0})
                 assert below_minimum.status_code == 422
 
                 unauthenticated = await client.get(base_url)
