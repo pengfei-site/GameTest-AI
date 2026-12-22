@@ -895,6 +895,8 @@ async def test_model_code_is_unique_per_provider_and_provider_must_be_ready() ->
 
         secret_store = create_secret_store(settings)
         async with factory() as session:
+            catalog = await session.get(AIProviderCatalog, catalog_id)
+            assert catalog is not None
             service = AIConfigurationService(session, secret_store)
             provider_one = await service.create_provider(
                 organization_id=org_id,
