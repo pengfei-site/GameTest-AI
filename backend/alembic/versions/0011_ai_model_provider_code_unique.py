@@ -6,7 +6,6 @@ Revises: 0022_merge_ai_audit_batch_case_numbering
 
 from collections.abc import Sequence
 
-import sqlalchemy as sa
 
 from alembic import op
 
