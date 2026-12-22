@@ -6,7 +6,6 @@ Revises: 0022_merge_ai_audit_batch_case_numbering
 
 from collections.abc import Sequence
 
-
 from alembic import op
 
 revision: str = "0011_ai_model_provider_code_unique"
