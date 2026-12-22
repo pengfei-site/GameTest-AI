@@ -191,6 +191,50 @@ describe("AI configuration center", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows provider management only when the backend reports effective capability", async () => {
+    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+      ...permissionResponse,
+      data: {
+        ...permissionResponse.data,
+        permission_codes: ["ai_config.read", "ai_config.manage"],
+      },
+    });
+    vi.mocked(getAIConfigurationCapabilities).mockResolvedValueOnce({
+      data: {
+        organization_id: "org-1",
+        can_read: true,
+        provider: true,
+        model: false,
+        prompt: false,
+      },
+      meta: { request_id: "capabilities" },
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+    fireEvent.click(screen.getByRole("button", { name: "Provider" }));
+    expect(await screen.findByRole("heading", { name: "新增 Provider" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "创建 Provider" })).toBeInTheDocument();
+    expect(screen.getByText("仅 Provider 管理与凭据操作可用；Model 和 Prompt 写入仍关闭。")).toBeInTheDocument();
+  });
+
+  it("fails closed when the effective capability query fails", async () => {
+    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+      ...permissionResponse,
+      data: {
+        ...permissionResponse.data,
+        permission_codes: ["ai_config.read", "ai_config.manage"],
+      },
+    });
+    vi.mocked(getAIConfigurationCapabilities).mockRejectedValueOnce(
+      new ApiError("Capability unavailable", 503, "service_unavailable"),
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+    fireEvent.click(screen.getByRole("button", { name: "Provider" }));
+    expect(screen.queryByRole("heading", { name: "新增 Provider" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "创建 Provider" })).not.toBeInTheDocument();
+  });
+
   it("shows provider and model data", async () => {
     renderPage();
     await screen.findByRole("heading", { name: "AI 配置中心" });
