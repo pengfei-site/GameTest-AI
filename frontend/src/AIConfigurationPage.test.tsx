@@ -270,7 +270,7 @@ describe("AI configuration center", () => {
       meta: { request_id: "capabilities" },
     });
     vi.mocked(createAIModel).mockResolvedValueOnce({
-      data: modelResponse.data[0],
+      data: modelResponse.data[0]!,
       meta: modelResponse.meta,
     });
     renderPage();
