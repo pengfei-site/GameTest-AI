@@ -265,7 +265,7 @@ function ProviderManagementPanel({
   const [editingId, setEditingId] = useState("");
   const [editName, setEditName] = useState("");
   const [editBaseUrl, setEditBaseUrl] = useState("");
-  const [editStatus, setEditStatus] = useState<"active" | "disabled">("active");
+  const [editStatus, setEditStatus] = useState<string>("active");
   const [replacementKey, setReplacementKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -297,7 +297,7 @@ function ProviderManagementPanel({
     setEditingId(provider.id);
     setEditName(provider.display_name);
     setEditBaseUrl(provider.base_url ?? "");
-    setEditStatus(provider.status === "disabled" ? "disabled" : "active");
+    setEditStatus(provider.status);
     setReplacementKey("");
     setError("");
   }
@@ -305,13 +305,22 @@ function ProviderManagementPanel({
   async function saveProvider(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editingId) return;
+    if (
+      editStatus === "disabled" &&
+      providers.find((item) => item.id === editingId)?.status === "active" &&
+      !window.confirm("确定停用此 Provider 吗？停用后新任务将无法选择该 Provider。")
+    ) {
+      return;
+    }
     setSaving(true);
     setError("");
     try {
       await updateAIProvider(organizationId, editingId, {
         display_name: editName.trim(),
         base_url: editBaseUrl.trim() || null,
-        status: editStatus,
+        ...(editStatus === "active" || editStatus === "disabled"
+          ? { status: editStatus }
+          : {}),
         ...(replacementKey.trim()
           ? { credentials: { api_key: replacementKey } }
           : {}),
@@ -431,7 +440,7 @@ function ProviderManagementPanel({
           </div>
           <label>显示名称<input required maxLength={120} value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
           <label>Base URL<input maxLength={2048} value={editBaseUrl} onChange={(event) => setEditBaseUrl(event.target.value)} /></label>
-          <label>状态<select value={editStatus} onChange={(event) => setEditStatus(event.target.value as "active" | "disabled")}><option value="active">启用</option><option value="disabled">停用</option></select></label>
+          <label>状态<select value={editStatus} onChange={(event) => setEditStatus(event.target.value)}><option value="active">启用</option><option value="disabled">停用</option><option value="error" disabled>异常（保持原状态）</option></select></label>
           <label>替换 API Key（留空则不修改）<input type="password" autoComplete="new-password" value={replacementKey} onChange={(event) => setReplacementKey(event.target.value)} /></label>
           <button type="submit" className="primary-button" disabled={saving || !editName.trim()}>{saving ? "保存中…" : "保存修改"}</button>
         </form>
