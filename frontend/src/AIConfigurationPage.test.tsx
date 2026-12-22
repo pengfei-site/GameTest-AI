@@ -223,8 +223,7 @@ describe("AI configuration center", () => {
       expect(
         screen.getByText(/仅 Provider 管理与凭据操作可用/),
       ).toBeInTheDocument();
-
-      },
+    },
   );
 
   it("fails closed when the effective capability query fails", async () => {
