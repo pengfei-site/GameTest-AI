@@ -1,9 +1,9 @@
 # AI 配置中心 JA-05 历史任务兼容联合验收结项记录
 
-**记录日期：** 2026-12-22  
+**记录日期：** 2026-12-23  
 **目标分支：** `refactor/v2.0.0-architecture`  
-**验收基线：** PR #33 Merge Commit `0513858966ffa2d6e355b99361aeec7420c4ad75`  
-**结论：** JA-05 自动化补测通过；真实历史数据核查未验证；任务快照数据库层不可变性未确认。JA-05 整体暂不标记为完全通过。
+**验收基线：** PR #33 与 PR #37；最新 JA-05-B Merge Commit `59ee88d9e59087ccdda587c893da2d41941ed0ab`  
+**结论：** JA-05-B 数据库快照不可变保护自动化通过；JA-05-A 真实历史数据只读核查暂缓 / 未验证。JA-05 整体仍为部分通过。
 
 ## 1. 验收范围与边界
 
@@ -59,11 +59,13 @@ CI 通过证明本次提交对应的自动化工作流成功，不代表真实�
 
 在取得只读访问授权前，不连接真实数据库、不导出敏感正文、不执行修复或回写。
 
-### 3.2 execution_snapshot 数据库层直接修改保护：未确认
+### 3.2 execution_snapshot 数据库层直接修改保护：自动化通过
 
-当前测试证明应用任务执行路径使用冻结的 execution_snapshot，且在被测服务 / Worker 流程中没有因当前配置变化而重写快照。但 `AITask.execution_snapshot` 为 JSONB 字段；本轮未确认是否存在数据库 Trigger、ACL 或其他数据库层 UPDATE 保护。
+PR #37 新增 Migration `0023_ai_task_execution_snapshot_immutable`，为 `ai_tasks.execution_snapshot` 增加字段级 UPDATE Trigger。仅当快照值发生变化时拒绝更新，SQLSTATE `55000`；INSERT 初始化允许，相同值 no-op UPDATE 允许，Worker 对状态、进度、时间戳和错误字段的正常更新不受影响。
 
-因此不能将“应用路径快照保持不变”表述为“数据库层不可变”。若后续需要数据库层不可变保证，应先只读核对模型、Migration、运行时 DB role 与更新路径，再独立冻结方案和授权。
+PostgreSQL 自动化覆盖 ORM / Core 更新拒绝、no-op、Worker 其他字段更新和事务回滚；E2E SQL 验证 Runtime 与表 Owner 的普通 UPDATE 均被 Trigger 拒绝。Runtime 与 Migration 身份分离，Runtime 非表 Owner / Superuser，且不具备 DDL 管理权限。
+
+该 Trigger 不是对拥有 DDL 管理权限的数据库 Owner / Superuser 的绝对防绕过保证；运行时身份必须继续保持无 DDL / Trigger 管理权限。
 
 ## 4. JA-05 结论
 
@@ -72,9 +74,9 @@ CI 通过证明本次提交对应的自动化工作流成功，不代表真实�
 | Prompt Version 数据库层不可变 | 自动化通过 | PostgreSQL 原生 UPDATE / DELETE 负向测试通过 |
 | 历史任务快照独立性 | 自动化通过 | Fake Adapter 执行路径验证旧快照被继续使用 |
 | 真实历史数据一致性 | 未验证 | 未访问真实历史业务数据库 |
-| execution_snapshot 数据库层直接修改保护 | 未确认 | 本轮未验证 Trigger / ACL 等数据库保护 |
+| execution_snapshot 数据库层直接修改保护 | 自动化通过 | PR #37 Migration Trigger、PostgreSQL 原生测试及 E2E Runtime / Owner 普通 UPDATE 验证 |
 
-**JA-05 状态：自动化补测通过；整体部分通过，保留真实数据与数据库层保护两项未验证 / 未确认事项。**
+**JA-05 状态：部分通过。** Prompt Version 不可变、任务快照应用执行路径独立性及 execution_snapshot 数据库层 Trigger 保护均有自动化证据；真实历史业务数据仍未核查。
 
 ## 5. 联合验收总表衔接
 
@@ -82,12 +84,36 @@ CI 通过证明本次提交对应的自动化工作流成功，不代表真实�
 - JA-02 组织隔离：**当前约定范围内验收通过**。后端跨组织 API 隔离、前端组织切换专项自动化通过；JA-04-05 真实浏览器 A→B→A 已通过，数据 / Capability 更新、旧表单与版本详情清理、审计分页重置及切回 A 恢复均已验证。本结论不代表真实生产数据库隔离审计完成。
 - JA-03 Gate 与审计：**自动化验收通过**。四个 Gate 独立组合、Capability 对齐、API 阻断、审计状态不变、PostgreSQL 原生审计失败回滚及 Prompt 管理权限矩阵均有自动化证据；真实浏览器 / 生产环境 Gate 行为未验证。
 - JA-04 前端浏览器：**部分通过**。无权限、只读、可管理（Gate 关闭）、组织 A→B→A、系统 Prompt 只读真实浏览器场景通过；JA-04-04 Capability loading / failure / refresh fail-closed 场景由用户决定暂缓，未验证。
-- JA-05 历史任务兼容：**部分通过**。Prompt Version PostgreSQL 原生 UPDATE / DELETE 拒绝、历史任务 execution snapshot 应用执行路径独立性自动化通过；真实历史业务数据未核查，execution_snapshot 数据库层直接修改保护未确认。
+- JA-05 历史任务兼容：**部分通过**。Prompt Version PostgreSQL 原生 UPDATE / DELETE 拒绝、历史任务 execution snapshot 应用执行路径独立性及 PR #37 数据库层 Trigger 保护自动化通过；真实历史业务数据未核查，JA-05-A 因本地 E2E 数据库只读账号 / 权限边界尚未单独验收而暂缓。
 
 不得将 PR CI 成功推断为 JA-01～JA-05 全部通过，也不得将通用 Chromium smoke 推断为 AI 配置中心真实浏览器角色 / 组织矩阵通过。
 
 ## 6. 后续建议与授权边界
 
-建议下一步先完成 JA-01～JA-05 联合验收总表汇总，保留所有未验证项；随后单独规划真实浏览器权限 / 组织矩阵验收，以及真实历史数据只读核查。
+JA-05-B 已结项；JA-05-A 暂缓，待单独验收本地 E2E 数据库账号、角色权限和只读边界后，再决定是否执行真实历史数据只读核查。
 
 上述后续工作不包含在本次文档同步授权中。真实数据库只读访问、任何数据修改、代码补测、部署、真实 Provider 调用、AI Review 和开启 Gate 均须另行明确授权。
+
+
+## 7. PR #37 JA-05-B 数据库快照不可变保护结项（2026-12-23）
+
+### 7.1 合并与 CI
+
+- PR：[PR #37 — test(JA-05): enforce immutable AI task execution snapshots](https://github.com/pengfei-site/GameTest-AI/pull/37)，已合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`59ee88d9e59087ccdda587c893da2d41941ed0ab`；合并后主线 HEAD 与该提交一致。
+- 合并后主线 CI 4/4 全部 `completed / success`：Backend CI、PostgreSQL 16.16 E2E Role Isolation Drill、Staging Compose Validation、Shell Script Line Endings。该 CI 结果属于 PR #37 Merge Commit；本次文档同步为 docs-only，不表示本次文档提交另行运行代码 CI。
+
+### 7.2 自动化覆盖
+
+- Trigger 仅在 UPDATE 导致 `execution_snapshot` 值变化时拒绝，SQLSTATE `55000`；INSERT 初始快照允许。
+- 相同快照值 no-op UPDATE 允许；Worker 对状态 / 进度 / 时间 / 错误等其他字段的正常更新允许。
+- PostgreSQL 测试覆盖 ORM / Core 更新拒绝、事务回滚和 Worker 字段更新；E2E SQL 验证 Runtime 与表 Owner 的普通 UPDATE 均被拒绝。
+- Runtime 非表 Owner / Superuser，且无 DDL 管理权限。拥有 DDL 管理权限的数据库 Owner / Superuser 仍属于必须严格控制的高权限身份，不能将 Trigger 描述为绝对防绕过。
+
+### 7.3 JA-05-A 暂缓原因
+
+JA-05-A 真实历史数据核查仍未执行。用户已决定数据库账号验收另行安排。此前对本地 E2E PostgreSQL 的只读权限探查显示当前 `gametest_e2e` 身份具备 INSERT / UPDATE 权限，不符合既定只读核查前置条件，因此在账号验收完成前不执行历史数据查询。未创建账号、未调整权限、未绕过权限限制。
+
+**最终状态：JA-05-B 自动化验收通过；JA-05-A 暂缓 / 未验证；JA-05 整体部分通过。**
+
+本阶段没有执行真实历史数据查询、数据库写入 / Migration、部署、真实 Provider 请求、AI Review 或配置写入 Gate 开启。
