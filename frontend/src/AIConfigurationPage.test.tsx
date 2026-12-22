@@ -598,17 +598,17 @@ describe("AI configuration center", () => {
     );
     vi.mocked(getAIConfigurationCapabilities).mockImplementation(
       (organizationId) => {
-      if (organizationId === "org-1") return organizationOneCapability;
-      return Promise.resolve({
-        data: {
-          organization_id: "org-2",
-          can_read: true,
-          provider: false,
-          model: false,
-          prompt: false,
-        },
-        meta: { request_id: "org-2-capabilities" },
-      });
+        if (organizationId === "org-1") return organizationOneCapability;
+        return Promise.resolve({
+          data: {
+            organization_id: "org-2",
+            can_read: true,
+            provider: false,
+            model: false,
+            prompt: false,
+          },
+          meta: { request_id: "org-2-capabilities" },
+        });
       },
     );
     vi.mocked(listAIProviders).mockImplementation(
@@ -668,5 +668,4 @@ describe("AI configuration center", () => {
       "org-2",
     );
   });
-
 });
