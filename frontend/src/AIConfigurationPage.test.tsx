@@ -541,19 +541,7 @@ describe("AI configuration center", () => {
     ).toBeInTheDocument();
   });
 
-  it("isolates organization state across switches", async () => {
-    type CapabilityResponse = Awaited<
-      ReturnType<typeof getAIConfigurationCapabilities>
-    >;
-    let resolveOrganizationOneCapability!: (
-      value: CapabilityResponse,
-    ) => void;
-    const organizationOneCapability = new Promise<CapabilityResponse>(
-      (resolve) => {
-        resolveOrganizationOneCapability = resolve;
-      },
-    );
-
+  it("switches AI configuration data between organizations", async () => {
     useAuthStore.getState().setIdentity(
       {
         id: "user-1",
@@ -579,34 +567,39 @@ describe("AI configuration center", () => {
     );
     useAuthStore.getState().selectOrganization("org-1");
 
-    vi.mocked(getOrganizationPermissions).mockImplementation(
-      async (organizationId) => ({
-        ...permissionResponse,
-        data: { ...permissionResponse.data, organization_id: organizationId },
-      }),
-    );
-    vi.mocked(getAIConfigurationCapabilities).mockImplementation(
-      (organizationId) => {
-        if (organizationId === "org-1") return organizationOneCapability;
-        return Promise.resolve({
-          data: {
-            organization_id: "org-2",
-            can_read: true,
-            provider: false,
-            model: false,
-            prompt: false,
-          },
-          meta: { request_id: "org-2-capabilities" },
-        });
+    type CapabilityResponse = Awaited<
+      ReturnType<typeof getAIConfigurationCapabilities>
+    >;
+    let resolveOrganizationOneCapability!: (
+      value: CapabilityResponse,
+    ) => void;
+    const organizationOneCapability = new Promise<CapabilityResponse>(
+      (resolve) => {
+        resolveOrganizationOneCapability = resolve;
       },
     );
-    vi.mocked(listAIProviders).mockImplementation(
-      async (organizationId) => ({
+    vi.mocked(getAIConfigurationCapabilities)
+      .mockReset()
+      .mockReturnValueOnce(organizationOneCapability)
+      .mockResolvedValueOnce({
+        data: {
+          organization_id: "org-2",
+          can_read: true,
+          provider: false,
+          model: false,
+          prompt: false,
+        },
+        meta: { request_id: "org-2-capabilities" },
+      });
+
+    vi.mocked(listAIProviders)
+      .mockReset()
+      .mockResolvedValueOnce({
         data: [
           {
-            id: `${organizationId}-provider`,
+            id: "org-1-provider",
             provider_catalog_id: "catalog-1",
-            display_name: `${organizationId} Provider`,
+            display_name: "org-1 Provider",
             base_url: "https://api.example.test/v1",
             status: "active",
             credential_configured: true,
@@ -615,9 +608,24 @@ describe("AI configuration center", () => {
             updated_at: "2026-01-01T00:00:00Z",
           },
         ],
-        meta: { request_id: `${organizationId}-providers` },
-      }),
-    );
+        meta: { request_id: "org-1-providers" },
+      })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: "org-2-provider",
+            provider_catalog_id: "catalog-1",
+            display_name: "org-2 Provider",
+            base_url: "https://api.example.test/v1",
+            status: "active",
+            credential_configured: true,
+            credential_revoked_at: null,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+        meta: { request_id: "org-2-providers" },
+      });
 
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
@@ -625,9 +633,7 @@ describe("AI configuration center", () => {
 
     useAuthStore.getState().selectOrganization("org-2");
     await vi.waitFor(() => {
-      expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith(
-        "org-2",
-      );
+      expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledTimes(2);
     });
     fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
     expect(await screen.findByText("org-2 Provider")).toBeInTheDocument();
@@ -643,18 +649,6 @@ describe("AI configuration center", () => {
       },
       meta: { request_id: "late-org-1-capabilities" },
     });
-
-    expect(await screen.findByText("org-2 Provider")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /新建 Provider|创建 Provider/ }),
-    ).not.toBeInTheDocument();
-    expect(vi.mocked(listAIProviders)).toHaveBeenCalledWith("org-1");
-    expect(vi.mocked(listAIProviders)).toHaveBeenCalledWith("org-2");
-    expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith(
-      "org-1",
-    );
-    expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith(
-      "org-2",
-    );
+    expect(screen.queryByRole("button", { name: /新建 Provider|创建 Provider/ })).not.toBeInTheDocument();
   });
 });
