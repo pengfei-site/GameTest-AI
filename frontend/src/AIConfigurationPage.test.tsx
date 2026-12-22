@@ -747,10 +747,10 @@ describe("AI configuration center", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Provider" }));
     fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
-    fireEvent.change(screen.getByLabelText("显示名称"), {
+    fireEvent.change(screen.getAllByLabelText("显示名称")[1]!, {
       target: { value: "Unsaved Organization One Name" },
     });
-    expect(screen.getByLabelText("显示名称")).toHaveValue(
+    expect(screen.getAllByLabelText("显示名称")[1]).toHaveValue(
       "Unsaved Organization One Name",
     );
 
