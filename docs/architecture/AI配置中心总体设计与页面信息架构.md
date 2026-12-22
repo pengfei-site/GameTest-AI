@@ -171,3 +171,14 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - JA-01～JA-04 仍按联合验收第一轮记录为部分通过；真实浏览器权限角色 / 组织矩阵未因 CI 成功而视为通过。不得将 PR CI 通过推断为 JA-01～JA-05 整体通过。
 - 安全边界：未部署、未调用真实 Provider、未启用 AI Review、未开启任何配置写入 Gate、未访问或修改真实历史数据库。
 - 详细结项与证据边界见 [AI 配置中心 JA-05 历史任务兼容联合验收结项记录](../implementation/AI配置中心-JA05联合验收结项记录.md)。
+
+
+## 15. PR #34 JA-01 RBAC 权限矩阵补测与结项状态（2026-12-23）
+
+- PR：[PR #34 — test(JA-01): complete AI configuration RBAC matrix](https://github.com/pengfei-site/GameTest-AI/pull/34)，已合并至 `refactor/v2.0.0-architecture`；Merge Commit：`719607309bf71e86dd5ce5ba8dd791dc5ab2ecb0`。
+- 自动化补测覆盖系统角色 Owner、Admin、Test Lead、Tester、Viewer 对 Provider、Model、Prompt、Audit 读取及 Provider / Model / Prompt 创建 API 的权限矩阵；前三种管理角色按预期允许，Tester / Viewer 按预期拒绝。
+- 另验证暂停 Membership 后，组织权限上下文、直接 Provider 读取和 Provider 创建请求均按预期返回 404，避免暴露成员状态差异。
+- PR #34 合并后主线 CI 4/4 全部 `completed / success`：Backend CI、Staging Compose Validation、Shell Script Line Endings，以及对应脚本解析 / Compose 检查项。具体运行记录以 PR #34 Merge Commit 对应 GitHub Actions 为准。
+- **JA-01 结论：后端自动化权限矩阵通过；真实浏览器角色矩阵未验证；整体部分通过。** 自动化测试不替代真实浏览器中 Owner / Admin / Test Lead / Tester / Viewer 的菜单、按钮、页面访问与组织上下文体验验收。
+- 测试使用隔离测试数据和测试凭据，不调用真实 Provider；本次未部署、未启用 AI Review、未开启任何配置写入 Gate。
+- 后续真实浏览器角色矩阵需另行安排并取得相应环境 / 账号授权；不得将主线 CI 成功推断为真实浏览器验收通过。
