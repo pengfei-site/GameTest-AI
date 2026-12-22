@@ -596,12 +596,16 @@ function ModelManagementPanel({
   const [error, setError] = useState("");
 
   const availableProviders = providers.filter((provider) => {
-    const providerCatalog = catalog.find((item) => item.id === provider.provider_catalog_id);
-    return provider.status === "active" &&
+    const providerCatalog = catalog.find(
+      (item) => item.id === provider.provider_catalog_id,
+    );
+    return (
+      provider.status === "active" &&
       providerCatalog?.is_enabled === true &&
       provider.credential_configured &&
       !provider.credential_revoked_at &&
-      Boolean(provider.base_url);
+      Boolean(provider.base_url)
+    );
   });
   const parseObject = (value: string): Record<string, unknown> => {
     const parsed: unknown = JSON.parse(value);
@@ -667,7 +671,9 @@ function ModelManagementPanel({
     setSaving(true);
     setError("");
     try {
-      await updateAIModel(organizationId, model.id, { is_enabled: !model.is_enabled });
+      await updateAIModel(organizationId, model.id, {
+        is_enabled: !model.is_enabled,
+      });
       await onRefresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "更新 Model 状态失败。");
@@ -687,37 +693,125 @@ function ModelManagementPanel({
           <h3>新增 Model</h3>
           <label>
             所属 Provider
-            <select required value={providerId} onChange={(event) => setProviderId(event.target.value)}>
+            <select
+              required
+              value={providerId}
+              onChange={(event) => setProviderId(event.target.value)}
+            >
               <option value="">请选择可用 Provider</option>
               {availableProviders.map((provider) => (
-                <option key={provider.id} value={provider.id}>{provider.display_name}</option>
+                <option key={provider.id} value={provider.id}>
+                  {provider.display_name}
+                </option>
               ))}
             </select>
           </label>
-          {!availableProviders.length ? <p>没有满足启用状态、Catalog、凭据和 Base URL 要求的 Provider，暂时无法新增 Model。</p> : null}
-          <label>模型编码<input required maxLength={160} value={modelCode} onChange={(event) => setModelCode(event.target.value)} /></label>
-          <label>显示名称<input required maxLength={120} value={displayName} onChange={(event) => setDisplayName(event.target.value)} /></label>
-          <label>参数配置（JSON 对象）<textarea rows={4} value={parametersText} onChange={(event) => setParametersText(event.target.value)} /></label>
-          <label>能力配置（JSON 对象）<textarea rows={4} value={capabilitiesText} onChange={(event) => setCapabilitiesText(event.target.value)} /></label>
-          <button type="submit" className="primary-button" disabled={saving || !providerId || !modelCode.trim() || !displayName.trim()}>{saving ? "处理中…" : "创建 Model"}</button>
+          {!availableProviders.length ? (
+            <p>
+              没有满足启用状态、Catalog、凭据和 Base URL 要求的 Provider，
+              暂时无法新增 Model。
+            </p>
+          ) : null}
+          <label>
+            模型编码
+            <input
+              required
+              maxLength={160}
+              value={modelCode}
+              onChange={(event) => setModelCode(event.target.value)}
+            />
+          </label>
+          <label>
+            显示名称
+            <input
+              required
+              maxLength={120}
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+            />
+          </label>
+          <label>
+            参数配置（JSON 对象）
+            <textarea
+              rows={4}
+              value={parametersText}
+              onChange={(event) => setParametersText(event.target.value)}
+            />
+          </label>
+          <label>
+            能力配置（JSON 对象）
+            <textarea
+              rows={4}
+              value={capabilitiesText}
+              onChange={(event) => setCapabilitiesText(event.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={
+              saving ||
+              !providerId ||
+              !modelCode.trim() ||
+              !displayName.trim()
+            }
+          >
+            {saving ? "处理中…" : "创建 Model"}
+          </button>
         </form>
-      ) : <p className="ai-config-readonly-note">Model 写入能力未开放或能力查询不可用，当前为只读模式。</p>}
+      ) : (
+        <p className="ai-config-readonly-note">
+          Model 写入能力未开放或能力查询不可用，当前为只读模式。
+        </p>
+      )}
       {error ? <p role="alert">{error}</p> : null}
-      {!models.length ? <StateMessage>当前组织暂无 Model 配置。</StateMessage> : (
+      {!models.length ? (
+        <StateMessage>当前组织暂无 Model 配置。</StateMessage>
+      ) : (
         <div className="ai-config-table-wrap">
           <table className="ai-config-table">
-            <thead><tr><th>名称</th><th>模型编码</th><th>所属 Provider</th><th>状态</th>{canManage ? <th>操作</th> : null}</tr></thead>
+            <thead>
+              <tr>
+                <th>名称</th>
+                <th>模型编码</th>
+                <th>所属 Provider</th>
+                <th>状态</th>
+                {canManage ? <th>操作</th> : null}
+              </tr>
+            </thead>
             <tbody>
               {models.map((model) => (
                 <tr key={model.id}>
                   <td>{model.display_name}</td>
-                  <td><code>{model.model_code}</code></td>
-                  <td>{providers.find((item) => item.id === model.provider_config_id)?.display_name ?? model.provider_config_id}</td>
+                  <td>
+                    <code>{model.model_code}</code>
+                  </td>
+                  <td>
+                    {providers.find(
+                      (item) => item.id === model.provider_config_id,
+                    )?.display_name ?? model.provider_config_id}
+                  </td>
                   <td>{model.is_enabled ? "已启用" : "已停用"}</td>
-                  {canManage ? <td>
-                    <button type="button" className="secondary-button" onClick={() => beginEdit(model)} disabled={saving}>编辑</button>
-                    <button type="button" className="secondary-button" onClick={() => void toggleModel(model)} disabled={saving}>{model.is_enabled ? "停用" : "启用"}</button>
-                  </td> : null}
+                  {canManage ? (
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => beginEdit(model)}
+                        disabled={saving}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => void toggleModel(model)}
+                        disabled={saving}
+                      >
+                        {model.is_enabled ? "停用" : "启用"}
+                      </button>
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>
@@ -728,11 +822,45 @@ function ModelManagementPanel({
         <form className="ai-config-form" onSubmit={saveModel}>
           <h3>编辑 Model</h3>
           <p>Provider 归属和模型编码不可修改；需要更换时请新建 Model。</p>
-          <label>显示名称<input required maxLength={120} value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
-          <label>参数配置（JSON 对象）<textarea rows={4} value={editParameters} onChange={(event) => setEditParameters(event.target.value)} /></label>
-          <label>能力配置（JSON 对象）<textarea rows={4} value={editCapabilities} onChange={(event) => setEditCapabilities(event.target.value)} /></label>
-          <button type="submit" className="primary-button" disabled={saving || !editName.trim()}>{saving ? "保存中…" : "保存修改"}</button>
-          <button type="button" className="secondary-button" onClick={() => setEditingId(null)}>取消</button>
+          <label>
+            显示名称
+            <input
+              required
+              maxLength={120}
+              value={editName}
+              onChange={(event) => setEditName(event.target.value)}
+            />
+          </label>
+          <label>
+            参数配置（JSON 对象）
+            <textarea
+              rows={4}
+              value={editParameters}
+              onChange={(event) => setEditParameters(event.target.value)}
+            />
+          </label>
+          <label>
+            能力配置（JSON 对象）
+            <textarea
+              rows={4}
+              value={editCapabilities}
+              onChange={(event) => setEditCapabilities(event.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={saving || !editName.trim()}
+          >
+            {saving ? "保存中…" : "保存修改"}
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setEditingId(null)}
+          >
+            取消
+          </button>
         </form>
       ) : null}
     </section>
@@ -827,7 +955,8 @@ function Workspace({ organizationId }: { organizationId: string }) {
         <p>查看当前组织的 Provider、Model、Prompt 配置及变更审计。</p>
         <div className="ai-config-readonly-note">
           <span>{canManageProvider || canManageModel ? "配置管理能力已开放" : "只读模式"}</span>
-          Provider：{canManageProvider ? "可管理" : "只读"}；Model：{canManageModel ? "可管理" : "只读"}；Prompt：只读。
+          Provider：{canManageProvider ? "可管理" : "只读"}；
+          Model：{canManageModel ? "可管理" : "只读"}；Prompt：只读。
           不提供 Provider 连通性测试。
         </div>
       </div>
