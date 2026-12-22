@@ -595,6 +595,20 @@ function ModelManagementPanel({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const isProviderReady = (providerId: string) => {
+    const provider = providers.find((item) => item.id === providerId);
+    if (!provider) return false;
+    const providerCatalog = catalog.find(
+      (item) => item.id === provider.provider_catalog_id,
+    );
+    return (
+      provider.status === "active" &&
+      providerCatalog?.is_enabled === true &&
+      provider.credential_configured &&
+      !provider.credential_revoked_at &&
+      Boolean(provider.base_url)
+    );
+  };
   const availableProviders = providers.filter((provider) => {
     const providerCatalog = catalog.find(
       (item) => item.id === provider.provider_catalog_id,
@@ -790,6 +804,11 @@ function ModelManagementPanel({
                     {providers.find(
                       (item) => item.id === model.provider_config_id,
                     )?.display_name ?? model.provider_config_id}
+                    <small>
+                      {isProviderReady(model.provider_config_id)
+                        ? "Provider 可用"
+                        : "Provider 不可用"}
+                    </small>
                   </td>
                   <td>{model.is_enabled ? "已启用" : "已停用"}</td>
                   {canManage ? (
@@ -806,7 +825,11 @@ function ModelManagementPanel({
                         type="button"
                         className="secondary-button"
                         onClick={() => void toggleModel(model)}
-                        disabled={saving}
+                        disabled={
+                          saving ||
+                          (!model.is_enabled &&
+                            !isProviderReady(model.provider_config_id))
+                        }
                       >
                         {model.is_enabled ? "停用" : "启用"}
                       </button>
@@ -818,7 +841,7 @@ function ModelManagementPanel({
           </table>
         </div>
       )}
-      {editingId ? (
+      {editingId && canManage ? (
         <form className="ai-config-form" onSubmit={saveModel}>
           <h3>编辑 Model</h3>
           <p>Provider 归属和模型编码不可修改；需要更换时请新建 Model。</p>
