@@ -141,6 +141,7 @@ class TestCaseGenerationRepository:
         *,
         test_case_generation_batch: TestCaseGenerationBatch,
         eligible_points: list[Any],
+        snapshot_ids: dict[UUID, UUID],
     ) -> list[TestPointSnapshot]:
         """Insert immutable source snapshots and flush without committing.
 
@@ -183,6 +184,7 @@ class TestCaseGenerationRepository:
                 TestPointSnapshot(
                     organization_id=test_case_generation_batch.organization_id,
                     project_id=test_case_generation_batch.project_id,
+                    id=snapshot_ids[source.test_point_id],
                     test_case_generation_batch_id=test_case_generation_batch.id,
                     source_test_point_batch_id=test_case_generation_batch.source_test_point_batch_id,
                     source_test_point_id=source.test_point_id,

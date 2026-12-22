@@ -424,6 +424,17 @@ class TestCaseGenerationService:
                 detail="Source TestPoint generation batch not found",
             )
 
+        snapshot_ids = {source.test_point_id: uuid4() for source in admission.eligible}
+        source_snapshots = [
+            {
+                "snapshot_id": str(snapshot_ids[source.test_point_id]),
+                "source_test_point_id": str(source.test_point_id),
+                "source_test_point_version_id": str(source.version_id),
+                "point_key": source.point_key,
+                "content_sha256": source.content_sha256,
+            }
+            for source in admission.eligible
+        ]
         frozen_execution_snapshot: dict[str, object] = {
             "model_config_id": str(model.id),
             "model_code": model.model_code,
@@ -453,6 +464,7 @@ class TestCaseGenerationService:
             "analysis_id": str(admission.analysis_id),
             "generation_profile": generation_profile,
             "options": deepcopy(options),
+            "source_snapshots": source_snapshots,
         }
         task = AITask(
             id=task_id,
@@ -492,6 +504,7 @@ class TestCaseGenerationService:
         snapshots = await self.create_snapshots(
             test_case_generation_batch=batch,
             admission=admission,
+            snapshot_ids=snapshot_ids,
         )
         items = [
             TestCaseGenerationItem(
@@ -508,19 +521,6 @@ class TestCaseGenerationService:
         session.add_all(items)
         await session.flush()
 
-        task.execution_snapshot = {
-            **frozen_execution_snapshot,
-            "source_snapshots": [
-                {
-                    "snapshot_id": str(snapshot.id),
-                    "source_test_point_id": str(snapshot.source_test_point_id),
-                    "source_test_point_version_id": str(snapshot.source_test_point_version_id),
-                    "point_key": snapshot.point_key,
-                    "content_sha256": snapshot.content_sha256,
-                }
-                for snapshot in snapshots
-            ],
-        }
         task.progress_total = len(items)
         session.add_all(
             [
