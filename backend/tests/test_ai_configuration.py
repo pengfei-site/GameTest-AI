@@ -203,6 +203,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             with pytest.raises(HTTPException) as cross_tenant_model:
                 await service.create_model(
                     organization_id=other_organization_id,
+                    actor_user_id=user_id,
                     provider_config_id=provider_id,
                     model_code="cross-tenant-model",
                     display_name="Cross Tenant Model",
@@ -213,6 +214,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
 
             model = await service.create_model(
                 organization_id=organization_id,
+                actor_user_id=user_id,
                 provider_config_id=provider_id,
                 model_code="example-model",
                 display_name="Example Model",
@@ -306,6 +308,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
 
             reactivated = await service.update_provider(
                 organization_id=organization_id,
+                actor_user_id=user_id,
                 provider_config_id=provider_id,
                 credentials={"api_key": "do-not-return-this-secret"},
             )
@@ -375,6 +378,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
 
             disabled = await service.update_prompt_template(
                 organization_id=organization_id,
+                actor_user_id=user_id,
                 prompt_template_id=template_id,
                 is_enabled=False,
             )
@@ -382,6 +386,7 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             with pytest.raises(HTTPException) as cross_tenant_prompt:
                 await service.update_prompt_template(
                     organization_id=other_organization_id,
+                    actor_user_id=user_id,
                     prompt_template_id=template_id,
                     is_enabled=True,
                 )
