@@ -1,6 +1,6 @@
 # AI 配置中心实施拆分与验收标准
 
-**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心及 PR #30 Provider 管理均已交付并验收；下一阶段为 Model 管理只读实施准备  
+**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心、PR #30 Provider 管理及 PR #31 Model 管理均已交付并验收；下一阶段为 Prompt 管理只读实施准备  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 / G8；不分配未经总计划确认的 G8 子阶段编号。  
 **实施原则：** 每个纵向切片独立 PR、CI 和验收；不把设计文档提交视为功能交付。
@@ -24,7 +24,8 @@
 - **已交付：** 配置变更与审计事件统一事务边界。
 - **PR #29 已交付：** Prompt 单版本详情 API 与元数据优先的版本列表体验。
 - **PR #29 已交付：** React 管理中心只读页面、导航复用和权限上下文复用。
-- **后续保留：** 管理写操作、凭据操作及尚未覆盖的真实浏览器角色 / 组织组合验收。
+- **已交付：** Provider 管理写操作（PR #30）及 Model 管理写操作（PR #31）。
+- **后续保留：** Prompt 管理写操作及尚未覆盖的真实浏览器角色 / 组织组合验收。
 
 ### 1.3 明确不在本轮范围
 
@@ -49,7 +50,7 @@
 | A | 管理中心基础框架 | 组织权限查询 API、前端权限上下文、一级导航、页面骨架 | **已交付并合并：PR #24** |
 | B | 审计基础设施 | Audit ORM / Migration、追加式约束、白名单快照、事务边界、查询 API | **已交付并合并：PR #25～#28，联合验收通过** |
 | C | Provider 管理 | Provider 只读列表（PR #29）及创建、编辑、启停、凭据替换 / 撤销（PR #30）均已交付 | B 已验收；PR #30 已合并并通过 CI |
-| D | Model 管理 | Model 只读列表与状态展示（PR #29 已交付）；写入及启停属于后续切片 | B 已验收；只读界面已交付 |
+| D | Model 管理 | Model 列表、创建、编辑、启用 / 停用（PR #31 已交付） | B 已验收；PR #31 已合并并通过 CI |
 | E | Prompt 管理 | 模板与版本只读列表 / 详情（PR #29 已交付）；模板写入及追加版本属于后续切片 | B 已验收；详情 API 和只读界面已交付 |
 | F | 联合验收 | 权限、租户隔离、凭据安全、审计原子性、历史任务快照、浏览器验收 | C～E 完成 |
 
@@ -244,7 +245,7 @@ SecretStore 继续作为凭据加密边界。API、日志、异常、审计、�
 - Model / Prompt 写操作仍未开放；真实 Provider 请求 / 连通性测试、AI Review、部署和生产 Gate 开启均未执行。
 - 本次文档同步不运行代码 CI；PR #30 合并后的主线 CI 证据不等于本次 docs-only 提交的 CI 结果。
 
-### 10.3 下一阶段：Model 管理只读实施准备
+### 10.3 历史阶段：Model 管理只读实施准备（已由 PR #31 完成实施与验收）
 
 建议下一切片先做只读实施准备，不直接进入代码修改。准备范围至少包括：
 
@@ -263,3 +264,41 @@ SecretStore 继续作为凭据加密边界。API、日志、异常、审计、�
 - 实施拆分：[AI 配置中心实施拆分与验收标准](AI配置中心实施拆分与验收标准.md) 第 9～10 节。
 - PR #29 历史交接：[PR #29 首期结项与第二切片交接记录](AI配置中心-PR29首期结项与第二切片交接记录.md)。
 - PR #30 交接：本文档。
+
+
+## 11. PR #31 Model 管理切片正式结项与 Prompt 切片交接（2026-12-22）
+
+### 11.1 PR #31 交付与合并
+
+- PR：[#31 AI Configuration: gated Model management](https://github.com/pengfei-site/GameTest-AI/pull/31)，已合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`e7e7f557c73b13b33296e41598d30f2b9bc52f3d`。
+- 已交付 Model 创建、编辑、启用 / 停用；列表状态增强；同一组织 + Provider + `model_code` 唯一约束；Provider 可用性校验及归属不可变约束。
+- Model 写入必须同时满足 `AUDIT_WRITES_ENABLED`、`MODEL_WRITES_ENABLED`、当前组织 `ai_config.manage` 和资源校验。Provider Gate 不会代替 Model Gate。
+- 创建、编辑、启用、停用均写入对应审计事件；审计与配置写入同事务，审计失败回滚；no-op 不产生审计事件。审计快照不记录参数 / 能力 JSON 正文。
+- PR #31 最终 CI 5/5 通过；合并后主线 Merge Commit `e7e7f557...` 的 7 项 Check Runs 均为 completed / success。合并后主线 CI 记录包括 Backend、Frontend、PostgreSQL 角色隔离、Staging Compose、Shell Script Line Endings 和 PowerShell 脚本解析检查。
+- PR #31 已完成代码审查和正式验收记录；GitHub 自审限制下未将 Review APPROVE 作为验收前提，审查结论以正式 Review COMMENT 和验收记录为准。
+
+### 11.2 当前安全状态与未执行事项
+
+- `AUDIT_WRITES_ENABLED`、`PROVIDER_WRITES_ENABLED`、`MODEL_WRITES_ENABLED`、`PROMPT_WRITES_ENABLED` 默认均为 `False`；代码交付不代表任何运行环境 Gate 已开启。
+- Provider / Model 写操作虽已实现，但实际运行环境仍受对应 Gate、组织权限和审计事务共同约束；Prompt 写操作未开放。
+- 未部署、未调用真实 Provider、未执行 Provider 连通性测试、未启用 AI Review；未开启任何环境 Gate。
+- 本次文档同步为 docs-only，不运行代码 CI；上述主线 CI 是 PR #31 Merge Commit 的验证结果，不代表本次文档提交另行运行代码 CI。
+
+### 11.3 下一阶段：Prompt 管理只读实施准备
+
+只读准备建议核对：
+
+1. Prompt Template / Version 当前 ORM、Schema、Repository、Service、API 和前端实现。
+2. 系统级模板只读、组织级模板可管理的权限和资源归属边界。
+3. Prompt Version 不可变约束、追加版本 API、详情读取和历史任务快照兼容。
+4. `PROMPT_WRITES_ENABLED`、全局审计 Gate、`ai_config.manage` 与后端 capability 的组合行为。
+5. Prompt 创建 / 元数据编辑 / 追加版本的审计事件、字段白名单、事务和 rollback 语义。
+6. Prompt 正文、Secret、审计快照和日志的敏感数据边界。
+7. 前端组织切换、能力加载失败、只读 / 可写状态和负向测试矩阵。
+
+准备产物为现状差异清单、API / 字段级交付矩阵、Gate / RBAC / 租户隔离矩阵、审计矩阵、文件级实施计划、测试命令、验收标准和风险清单。只读准备不修改代码，也不构成 Prompt 写入实施授权。
+
+### 11.4 下一步授权边界
+
+后续 Prompt 代码实施、创建分支 / PR、合并、部署、真实 Provider 请求、AI Review 和任何环境 Gate 开启均须分别取得明确授权。当前不执行上述事项。
