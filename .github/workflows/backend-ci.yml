@@ -104,17 +104,6 @@ jobs:
           diff -u /tmp/requirements-dev.body /tmp/dev-export.body
       - name: Install locked backend dependencies
         run: uv sync --locked --all-extras
-      - name: Format backend sources (PRs only)
-        if: github.event_name == 'pull_request'
-        run: |
-          uv run ruff format app tests
-          if ! git diff --quiet -- app tests; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add app tests
-            git commit -m "style: format backend sources"
-            git push origin "HEAD:$GITHUB_HEAD_REF"
-          fi
       - name: Ruff format check
         run: uv run ruff format --check app tests
       - name: Ruff
