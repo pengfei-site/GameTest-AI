@@ -78,11 +78,11 @@ CI 通过证明本次提交对应的自动化工作流成功，不代表真实�
 
 ## 5. 联合验收总表衔接
 
-- JA-01 RBAC 权限矩阵：部分通过，Admin / Test Lead、Tester / Viewer 完整角色矩阵及暂停 Membership 直接访问 AI API 的专项证据仍不足；真实浏览器角色矩阵未验证。
-- JA-02 组织隔离：后端主要资源与审计隔离自动化通过；前端组织 A → B 切换旧数据 / capability 不残留的专项测试及真实浏览器证据不足，整体部分通过。
-- JA-03 Gate 与审计：默认关闭、Gate / RBAC、审计事务回滚及快照白名单已有主要自动化证据；部分独立 Gate 组合、Prompt 无 manage 权限和 PostgreSQL 负向回滚证据仍有缺口，整体部分通过。
-- JA-04 前端浏览器：权限 / capability 主要组件自动化通过；系统 Prompt 只读入口、组织切换、capability 加载期间安全状态等专项覆盖不足；AI 配置中心真实浏览器权限矩阵未验证，整体部分通过。
-- JA-05 历史任务兼容：本记录所列自动化补测通过；真实历史数据核查未验证，快照数据库层直接修改保护未确认，整体部分通过。
+- JA-01 RBAC 权限矩阵：**部分通过**。后端 Owner / Admin / Test Lead 与 Tester / Viewer API 权限矩阵、暂停 Membership 后直接 API 拒绝均自动化通过；真实浏览器只验证了无权限、只读、可管理三类场景，未逐一验证五个系统角色及暂停 Membership。因尚未创建对应测试角色，五角色浏览器矩阵暂缓、未验证。
+- JA-02 组织隔离：**当前约定范围内验收通过**。后端跨组织 API 隔离、前端组织切换专项自动化通过；JA-04-05 真实浏览器 A→B→A 已通过，数据 / Capability 更新、旧表单与版本详情清理、审计分页重置及切回 A 恢复均已验证。本结论不代表真实生产数据库隔离审计完成。
+- JA-03 Gate 与审计：**自动化验收通过**。四个 Gate 独立组合、Capability 对齐、API 阻断、审计状态不变、PostgreSQL 原生审计失败回滚及 Prompt 管理权限矩阵均有自动化证据；真实浏览器 / 生产环境 Gate 行为未验证。
+- JA-04 前端浏览器：**部分通过**。无权限、只读、可管理（Gate 关闭）、组织 A→B→A、系统 Prompt 只读真实浏览器场景通过；JA-04-04 Capability loading / failure / refresh fail-closed 场景由用户决定暂缓，未验证。
+- JA-05 历史任务兼容：**部分通过**。Prompt Version PostgreSQL 原生 UPDATE / DELETE 拒绝、历史任务 execution snapshot 应用执行路径独立性自动化通过；真实历史业务数据未核查，execution_snapshot 数据库层直接修改保护未确认。
 
 不得将 PR CI 成功推断为 JA-01～JA-05 全部通过，也不得将通用 Chromium smoke 推断为 AI 配置中心真实浏览器角色 / 组织矩阵通过。
 
