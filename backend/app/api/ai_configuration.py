@@ -34,6 +34,8 @@ def _validate_base_url(value: str | None) -> str | None:
         raise ValueError("base_url must be an absolute HTTP or HTTPS URL")
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("base_url must not contain embedded credentials")
+    if parsed.query or parsed.fragment:
+        raise ValueError("base_url must not contain query parameters or fragments")
     return value.rstrip("/")
 
 
@@ -271,6 +273,7 @@ async def create_provider(
         display_name=payload.display_name,
         base_url=payload.base_url,
         credentials=payload.credentials,
+        request_id=getattr(request.state, "request_id", None),
     )
     return {"data": _provider(item), "meta": _meta(request)}
 
@@ -291,6 +294,8 @@ async def update_provider(
     item = await service.update_provider(
         organization_id=org_id,
         provider_config_id=provider_config_id,
+        actor_user_id=principal.user.id,
+        request_id=getattr(request.state, "request_id", None),
         display_name=payload.display_name,
         base_url=payload.base_url,
         status=payload.status,
@@ -317,6 +322,7 @@ async def revoke_provider_credentials(
         provider_config_id=provider_config_id,
         actor_user_id=principal.user.id,
         reason=payload.reason,
+        request_id=getattr(request.state, "request_id", None),
     )
     return {
         "data": {
@@ -356,6 +362,8 @@ async def create_model(
     service = _service(session, settings)
     item = await service.create_model(
         organization_id=org_id,
+        actor_user_id=principal.user.id,
+        request_id=getattr(request.state, "request_id", None),
         provider_config_id=payload.provider_config_id,
         model_code=payload.model_code,
         display_name=payload.display_name,
@@ -381,6 +389,8 @@ async def update_model(
     item = await service.update_model(
         organization_id=org_id,
         model_config_id=model_config_id,
+        actor_user_id=principal.user.id,
+        request_id=getattr(request.state, "request_id", None),
         display_name=payload.display_name,
         parameters=payload.parameters,
         capabilities=payload.capabilities,
@@ -417,6 +427,7 @@ async def create_prompt(
     template, version = await service.create_prompt(
         organization_id=org_id,
         actor_user_id=principal.user.id,
+        request_id=getattr(request.state, "request_id", None),
         code=payload.code,
         name=payload.name,
         description=payload.description,
@@ -448,6 +459,8 @@ async def update_prompt_template(
     item = await service.update_prompt_template(
         organization_id=org_id,
         prompt_template_id=prompt_template_id,
+        actor_user_id=principal.user.id,
+        request_id=getattr(request.state, "request_id", None),
         name=payload.name,
         description=payload.description,
         is_enabled=payload.is_enabled,
@@ -486,6 +499,7 @@ async def create_prompt_version(
         organization_id=org_id,
         prompt_template_id=prompt_template_id,
         actor_user_id=principal.user.id,
+        request_id=getattr(request.state, "request_id", None),
         template_text=payload.template_text,
         variables_schema=payload.variables_schema,
         output_schema=payload.output_schema,
