@@ -473,7 +473,9 @@ describe("AI configuration center", () => {
     renderPage();
     await screen.findByRole("heading", { name: "AI 配置中心" });
     fireEvent.click(screen.getByRole("button", { name: "Prompt 模板" }));
-    fireEvent.click(await screen.findByRole("button", { name: "新增 Prompt 模板" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "新增 Prompt 模板" }),
+    );
     fireEvent.change(screen.getByLabelText("模板编码"), {
       target: { value: "new.prompt" },
     });
@@ -483,7 +485,9 @@ describe("AI configuration center", () => {
     fireEvent.change(screen.getByLabelText("Prompt 正文"), {
       target: { value: "new prompt body" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "创建模板及初始版本" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "创建模板及初始版本" }),
+    );
     expect(createPromptTemplate).toHaveBeenCalledWith("org-1", {
       code: "new.prompt",
       name: "New Prompt",
