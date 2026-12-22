@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
 from app.ai_platform.models import (
+    AIConfigurationAuditEvent,
     AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
@@ -678,6 +679,39 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 )
                 assert provider.status_code == 201
                 provider_data = provider.json()["data"]
+
+                omitted_base_url = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/providers/{provider_data['id']}",
+                    headers=headers,
+                    json={"display_name": "Renamed Provider"},
+                )
+                assert omitted_base_url.status_code == 200
+                assert (
+                    omitted_base_url.json()["data"]["base_url"]
+                    == "https://api.example.invalid/v1"
+                )
+
+                cleared_base_url = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/providers/{provider_data['id']}",
+                    headers=headers,
+                    json={"base_url": None},
+                )
+                assert cleared_base_url.status_code == 200
+                assert cleared_base_url.json()["data"]["base_url"] is None
+
+                async with factory() as session:
+                    clear_event = await session.scalar(
+                        select(AIConfigurationAuditEvent).where(
+                            AIConfigurationAuditEvent.organization_id == UUID(org_id),
+                            AIConfigurationAuditEvent.resource_id == UUID(provider_data["id"]),
+                            AIConfigurationAuditEvent.action == "provider.updated",
+                        ).order_by(AIConfigurationAuditEvent.created_at.desc())
+                    )
+                    assert clear_event is not None
+                    assert clear_event.changed_fields == ["base_url"]
+                    assert clear_event.before_snapshot["base_url"] == "https://api.example.invalid/v1"
+                    assert clear_event.after_snapshot["base_url"] is None
+
                 denied_manage = await client.post(
                     f"/api/v1/organizations/{org_id}/ai/providers",
                     headers=viewer_headers,
