@@ -1,7 +1,7 @@
 """Protect AI task execution snapshots from database-level mutation.
 
 Revision ID: 0023_ai_task_execution_snapshot_immutable
-Revises: 0022_merge_ai_audit_batch_case_numbering
+Revises: 0011_ai_model_provider_code_unique
 """
 
 from collections.abc import Sequence
@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "0023_ai_task_execution_snapshot_immutable"
-down_revision: str | None = "0022_merge_ai_audit_batch_case_numbering"
+down_revision: str | None = "0011_ai_model_provider_code_unique"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
