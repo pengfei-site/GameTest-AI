@@ -6,6 +6,8 @@ import {
   getPromptVersion,
   getAIConfigurationCapabilities,
   createAIProvider,
+  createAIModel,
+  updateAIModel,
   updateAIProvider,
   revokeAIProviderCredentials,
   listAIModels,
@@ -15,6 +17,7 @@ import {
   listPromptVersionMetadata,
   listProviderCatalog,
   type AuditEvent,
+  type AIModel,
   type PromptTemplate,
   type AIProvider,
   type ProviderCatalog,
@@ -565,6 +568,327 @@ function ProviderManagementPanel({
   );
 }
 
+function ModelManagementPanel({
+  organizationId,
+  models,
+  providers,
+  catalog,
+  canManage,
+  onRefresh,
+}: {
+  organizationId: string;
+  models: AIModel[];
+  providers: AIProvider[];
+  catalog: ProviderCatalog[];
+  canManage: boolean;
+  onRefresh: () => Promise<void>;
+}) {
+  const [providerId, setProviderId] = useState("");
+  const [modelCode, setModelCode] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [parametersText, setParametersText] = useState("{}");
+  const [capabilitiesText, setCapabilitiesText] = useState("{}");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editParameters, setEditParameters] = useState("{}");
+  const [editCapabilities, setEditCapabilities] = useState("{}");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const isProviderReady = (providerId: string) => {
+    const provider = providers.find((item) => item.id === providerId);
+    if (!provider) return false;
+    const providerCatalog = catalog.find(
+      (item) => item.id === provider.provider_catalog_id,
+    );
+    return (
+      provider.status === "active" &&
+      providerCatalog?.is_enabled === true &&
+      provider.credential_configured &&
+      !provider.credential_revoked_at &&
+      Boolean(provider.base_url)
+    );
+  };
+  const availableProviders = providers.filter((provider) => {
+    const providerCatalog = catalog.find(
+      (item) => item.id === provider.provider_catalog_id,
+    );
+    return (
+      provider.status === "active" &&
+      providerCatalog?.is_enabled === true &&
+      provider.credential_configured &&
+      !provider.credential_revoked_at &&
+      Boolean(provider.base_url)
+    );
+  });
+  const parseObject = (value: string): Record<string, unknown> => {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("参数和能力配置必须是 JSON 对象。");
+    }
+    return parsed as Record<string, unknown>;
+  };
+
+  const createModel = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await createAIModel(organizationId, {
+        provider_config_id: providerId,
+        model_code: modelCode.trim(),
+        display_name: displayName.trim(),
+        parameters: parseObject(parametersText),
+        capabilities: parseObject(capabilitiesText),
+      });
+      setModelCode("");
+      setDisplayName("");
+      setParametersText("{}");
+      setCapabilitiesText("{}");
+      await onRefresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "创建 Model 失败。");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const beginEdit = (model: AIModel) => {
+    setEditingId(model.id);
+    setEditName(model.display_name);
+    setEditParameters(JSON.stringify(model.parameters ?? {}, null, 2));
+    setEditCapabilities(JSON.stringify(model.capabilities ?? {}, null, 2));
+    setError("");
+  };
+
+  const saveModel = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingId) return;
+    setSaving(true);
+    setError("");
+    try {
+      await updateAIModel(organizationId, editingId, {
+        display_name: editName.trim(),
+        parameters: parseObject(editParameters),
+        capabilities: parseObject(editCapabilities),
+      });
+      setEditingId(null);
+      await onRefresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "保存 Model 失败。");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleModel = async (model: AIModel) => {
+    setSaving(true);
+    setError("");
+    try {
+      await updateAIModel(organizationId, model.id, {
+        is_enabled: !model.is_enabled,
+      });
+      await onRefresh();
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "更新 Model 状态失败。",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="dashboard-section">
+      <div className="ai-config-section-heading">
+        <h2>Model 管理</h2>
+        <span>{models.length} 个</span>
+      </div>
+      {canManage ? (
+        <form className="ai-config-form" onSubmit={createModel}>
+          <h3>新增 Model</h3>
+          <label>
+            所属 Provider
+            <select
+              required
+              value={providerId}
+              onChange={(event) => setProviderId(event.target.value)}
+            >
+              <option value="">请选择可用 Provider</option>
+              {availableProviders.map((provider) => (
+                <option key={provider.id} value={provider.id}>
+                  {provider.display_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!availableProviders.length ? (
+            <p>
+              没有满足启用状态、Catalog、凭据和 Base URL 要求的 Provider，
+              暂时无法新增 Model。
+            </p>
+          ) : null}
+          <label>
+            模型编码
+            <input
+              required
+              maxLength={160}
+              value={modelCode}
+              onChange={(event) => setModelCode(event.target.value)}
+            />
+          </label>
+          <label>
+            显示名称
+            <input
+              required
+              maxLength={120}
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+            />
+          </label>
+          <label>
+            参数配置（JSON 对象）
+            <textarea
+              rows={4}
+              value={parametersText}
+              onChange={(event) => setParametersText(event.target.value)}
+            />
+          </label>
+          <label>
+            能力配置（JSON 对象）
+            <textarea
+              rows={4}
+              value={capabilitiesText}
+              onChange={(event) => setCapabilitiesText(event.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={
+              saving || !providerId || !modelCode.trim() || !displayName.trim()
+            }
+          >
+            {saving ? "处理中…" : "创建 Model"}
+          </button>
+        </form>
+      ) : (
+        <p className="ai-config-readonly-note">
+          Model 写入能力未开放或能力查询不可用，当前为只读模式。
+        </p>
+      )}
+      {error ? <p role="alert">{error}</p> : null}
+      {!models.length ? (
+        <StateMessage>当前组织暂无 Model 配置。</StateMessage>
+      ) : (
+        <div className="ai-config-table-wrap">
+          <table className="ai-config-table">
+            <thead>
+              <tr>
+                <th>名称</th>
+                <th>模型编码</th>
+                <th>所属 Provider</th>
+                <th>状态</th>
+                {canManage ? <th>操作</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {models.map((model) => (
+                <tr key={model.id}>
+                  <td>{model.display_name}</td>
+                  <td>
+                    <code>{model.model_code}</code>
+                  </td>
+                  <td>
+                    {providers.find(
+                      (item) => item.id === model.provider_config_id,
+                    )?.display_name ?? model.provider_config_id}
+                    <small>
+                      {isProviderReady(model.provider_config_id)
+                        ? "Provider 可用"
+                        : "Provider 不可用"}
+                    </small>
+                  </td>
+                  <td>{model.is_enabled ? "已启用" : "已停用"}</td>
+                  {canManage ? (
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => beginEdit(model)}
+                        disabled={saving}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => void toggleModel(model)}
+                        disabled={
+                          saving ||
+                          (!model.is_enabled &&
+                            !isProviderReady(model.provider_config_id))
+                        }
+                      >
+                        {model.is_enabled ? "停用" : "启用"}
+                      </button>
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {editingId && canManage ? (
+        <form className="ai-config-form" onSubmit={saveModel}>
+          <h3>编辑 Model</h3>
+          <p>Provider 归属和模型编码不可修改；需要更换时请新建 Model。</p>
+          <label>
+            显示名称
+            <input
+              required
+              maxLength={120}
+              value={editName}
+              onChange={(event) => setEditName(event.target.value)}
+            />
+          </label>
+          <label>
+            参数配置（JSON 对象）
+            <textarea
+              rows={4}
+              value={editParameters}
+              onChange={(event) => setEditParameters(event.target.value)}
+            />
+          </label>
+          <label>
+            能力配置（JSON 对象）
+            <textarea
+              rows={4}
+              value={editCapabilities}
+              onChange={(event) => setEditCapabilities(event.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={saving || !editName.trim()}
+          >
+            {saving ? "保存中…" : "保存修改"}
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setEditingId(null)}
+          >
+            取消
+          </button>
+        </form>
+      ) : null}
+    </section>
+  );
+}
+
 function Workspace({ organizationId }: { organizationId: string }) {
   const [tab, setTab] = useState<Tab>("overview");
   const [action, setAction] = useState("");
@@ -589,6 +913,10 @@ function Workspace({ organizationId }: { organizationId: string }) {
     capabilities.isSuccess &&
     !capabilities.isFetching &&
     capabilities.data.data.provider;
+  const canManageModel =
+    capabilities.isSuccess &&
+    !capabilities.isFetching &&
+    capabilities.data.data.model;
   const providers = useQuery({
     queryKey: ["ai-config-providers", organizationId],
     queryFn: () => listAIProviders(organizationId),
@@ -632,9 +960,6 @@ function Workspace({ organizationId }: { organizationId: string }) {
   const promptRows = prompts.data?.data ?? [];
   const catalogRows = catalog.data?.data ?? [];
   const auditRows = audit.data?.data ?? [];
-  const providerName = (id: string) =>
-    providerRows.find((item) => item.id === id)?.display_name ?? id;
-
   const resetAudit = () => {
     setAction("");
     setResourceType("");
@@ -648,11 +973,14 @@ function Workspace({ organizationId }: { organizationId: string }) {
         <h1>AI 配置中心</h1>
         <p>查看当前组织的 Provider、Model、Prompt 配置及变更审计。</p>
         <div className="ai-config-readonly-note">
-          <span>{canManageProvider ? "Provider 管理已开放" : "只读模式"}</span>
-          {canManageProvider
-            ? "仅 Provider 管理与凭据操作可用；Model 和 Prompt 写入仍关闭。"
-            : "Provider 写入能力未开放或能力查询不可用；Model、Prompt 写入保持关闭。"}
-          不提供 Provider 连通性测试。
+          <span>
+            {canManageProvider || canManageModel
+              ? "配置管理能力已开放"
+              : "只读模式"}
+          </span>
+          Provider：{canManageProvider ? "可管理" : "只读"}； Model：
+          {canManageModel ? "可管理" : "只读"}；Prompt：只读。 不提供 Provider
+          连通性测试。
         </div>
       </div>
 
@@ -764,40 +1092,16 @@ function Workspace({ organizationId }: { organizationId: string }) {
           ) : null}
 
           {tab === "models" ? (
-            <section className="dashboard-section">
-              <div className="ai-config-section-heading">
-                <h2>Model 管理</h2>
-                <span>{modelRows.length} 个</span>
-              </div>
-              {!modelRows.length ? (
-                <StateMessage>当前组织暂无 Model 配置。</StateMessage>
-              ) : (
-                <div className="ai-config-table-wrap">
-                  <table className="ai-config-table">
-                    <thead>
-                      <tr>
-                        <th>名称</th>
-                        <th>模型编码</th>
-                        <th>所属 Provider</th>
-                        <th>状态</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {modelRows.map((item) => (
-                        <tr key={item.id}>
-                          <td>{item.display_name}</td>
-                          <td>
-                            <code>{item.model_code}</code>
-                          </td>
-                          <td>{providerName(item.provider_config_id)}</td>
-                          <td>{item.is_enabled ? "已启用" : "已停用"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
+            <ModelManagementPanel
+              organizationId={organizationId}
+              models={modelRows}
+              providers={providerRows}
+              catalog={catalogRows}
+              canManage={canManageModel}
+              onRefresh={async () => {
+                await Promise.all([models.refetch(), providers.refetch()]);
+              }}
+            />
           ) : null}
 
           {tab === "prompts" ? (

@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.ai_platform.config_service import AIConfigurationService
 from app.ai_platform.models import (
     AIConfigurationAuditEvent,
+    AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
 )
@@ -232,6 +233,10 @@ async def test_configuration_mutations_write_whitelisted_audit_events() -> None:
                 and "template_text" not in (event.after_snapshot or {})
                 for event in prompt_version_events
             )
+            model_created = next(event for event in events if event.action == "model.created")
+            assert {"parameters", "capabilities"}.issubset(set(model_created.changed_fields))
+            assert "temperature" not in str(model_created.after_snapshot)
+            assert "json_mode" not in str(model_created.after_snapshot)
             model_update = next(event for event in events if event.action == "model.updated")
             assert "parameters" in model_update.changed_fields
             assert "temperature" not in str(model_update.after_snapshot)
@@ -295,5 +300,88 @@ async def test_audit_failure_rolls_back_configuration_mutation(
             )
             assert provider_count is None
             assert audit_count is None
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_model_audit_failure_rolls_back_model_creation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Model 创建审计失败时，Model 记录必须与审计事件一起回滚。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:10]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"model-audit-rollback-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="Model Audit Rollback",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(
+                name="Model Audit Rollback",
+                slug=f"model-audit-rollback-{suffix}",
+            )
+            session.add_all([user, organization])
+            await session.flush()
+            catalog = await session.scalar(
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+            )
+            assert catalog is not None
+            actor_id, org_id, catalog_id = user.id, organization.id, catalog.id
+            await session.commit()
+
+        async with factory() as session:
+            provider = await AIConfigurationService(
+                session, create_secret_store(settings)
+            ).create_provider(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                provider_catalog_id=catalog_id,
+                display_name="Rollback Provider",
+                base_url="https://rollback.example.invalid/v1",
+                credentials={"api_key": "rollback-test-key"},
+            )
+            provider_id = provider.id
+
+        async with factory() as session:
+
+            async def fail_commit() -> None:
+                raise RuntimeError("simulated model audit commit failure")
+
+            monkeypatch.setattr(session, "commit", fail_commit)
+            service = AIConfigurationService(session)
+            with pytest.raises(RuntimeError, match="simulated model audit"):
+                await service.create_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    request_id="req-model-audit-rollback",
+                    provider_config_id=provider_id,
+                    model_code="rollback-model",
+                    display_name="Must Roll Back",
+                    parameters={"temperature": 0.2},
+                    capabilities={"json_mode": True},
+                )
+
+        async with factory() as session:
+            model_id = await session.scalar(
+                select(AIModelConfig.id).where(
+                    AIModelConfig.organization_id == org_id,
+                    AIModelConfig.provider_config_id == provider_id,
+                    AIModelConfig.model_code == "rollback-model",
+                )
+            )
+            model_event_id = await session.scalar(
+                select(AIConfigurationAuditEvent.id).where(
+                    AIConfigurationAuditEvent.organization_id == org_id,
+                    AIConfigurationAuditEvent.action == "model.created",
+                )
+            )
+            assert model_id is None
+            assert model_event_id is None
     finally:
         await engine.dispose()

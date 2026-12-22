@@ -9,6 +9,8 @@ import {
   getPromptVersion,
   getAIConfigurationCapabilities,
   createAIProvider,
+  createAIModel,
+  updateAIModel,
   updateAIProvider,
   revokeAIProviderCredentials,
   listAIModels,
@@ -26,6 +28,8 @@ vi.mock("./aiConfigurationApi", () => ({
   getPromptVersion: vi.fn(),
   getAIConfigurationCapabilities: vi.fn(),
   createAIProvider: vi.fn(),
+  createAIModel: vi.fn(),
+  updateAIModel: vi.fn(),
   updateAIProvider: vi.fn(),
   revokeAIProviderCredentials: vi.fn(),
   listAIModels: vi.fn(),
@@ -144,6 +148,8 @@ beforeEach(() => {
       meta: { request_id: "capabilities" },
     });
   vi.mocked(createAIProvider).mockReset();
+  vi.mocked(createAIModel).mockReset();
+  vi.mocked(updateAIModel).mockReset();
   vi.mocked(updateAIProvider).mockReset();
   vi.mocked(revokeAIProviderCredentials).mockReset();
   vi.mocked(listProviderCatalog)
@@ -218,9 +224,7 @@ describe("AI configuration center", () => {
     expect(
       screen.getByRole("button", { name: "创建 Provider" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/仅 Provider 管理与凭据操作可用/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("配置管理能力已开放")).toBeInTheDocument();
   });
 
   it("fails closed when the effective capability query fails", async () => {
@@ -242,6 +246,108 @@ describe("AI configuration center", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "创建 Provider" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows Model management only when its effective capability is enabled", async () => {
+    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+      ...permissionResponse,
+      data: {
+        ...permissionResponse.data,
+        permission_codes: ["ai_config.read", "ai_config.manage"],
+      },
+    });
+    vi.mocked(getAIConfigurationCapabilities).mockResolvedValueOnce({
+      data: {
+        organization_id: "org-1",
+        can_read: true,
+        provider: false,
+        model: true,
+        prompt: false,
+      },
+      meta: { request_id: "capabilities" },
+    });
+    vi.mocked(createAIModel).mockResolvedValueOnce({
+      data: modelResponse.data[0]!,
+      meta: modelResponse.meta,
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(
+      await screen.findByRole("heading", { name: "新增 Model" }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("所属 Provider"), {
+      target: { value: "provider-1" },
+    });
+    fireEvent.change(screen.getByLabelText("模型编码"), {
+      target: { value: "new-model" },
+    });
+    fireEvent.change(screen.getByLabelText("显示名称"), {
+      target: { value: "New Model" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "创建 Model" }));
+    expect(createAIModel).toHaveBeenCalledWith("org-1", {
+      provider_config_id: "provider-1",
+      model_code: "new-model",
+      display_name: "New Model",
+      parameters: {},
+      capabilities: {},
+    });
+  });
+
+  it("edits and toggles a Model through the management API", async () => {
+    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+      ...permissionResponse,
+      data: {
+        ...permissionResponse.data,
+        permission_codes: ["ai_config.read", "ai_config.manage"],
+      },
+    });
+    vi.mocked(getAIConfigurationCapabilities).mockResolvedValueOnce({
+      data: {
+        organization_id: "org-1",
+        can_read: true,
+        provider: false,
+        model: true,
+        prompt: false,
+      },
+      meta: { request_id: "capabilities" },
+    });
+    vi.mocked(updateAIModel).mockResolvedValue({
+      data: modelResponse.data[0]!,
+      meta: modelResponse.meta,
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
+    const nameInputs = screen.getAllByLabelText("显示名称");
+    fireEvent.change(nameInputs[nameInputs.length - 1]!, {
+      target: { value: "Edited Model" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+    expect(updateAIModel).toHaveBeenCalledWith("org-1", "model-1", {
+      display_name: "Edited Model",
+      parameters: {},
+      capabilities: {},
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "停用" }));
+    expect(updateAIModel).toHaveBeenLastCalledWith("org-1", "model-1", {
+      is_enabled: false,
+    });
+  });
+
+  it("keeps Model management read-only when the capability query fails", async () => {
+    vi.mocked(getAIConfigurationCapabilities).mockRejectedValueOnce(
+      new ApiError("Capability unavailable", 503, "service_unavailable"),
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(await screen.findByText(/Model 写入能力未开放/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "创建 Model" }),
     ).not.toBeInTheDocument();
   });
 

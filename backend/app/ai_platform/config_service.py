@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -348,6 +349,52 @@ class AIConfigurationService:
         )
         return list(result.scalars())
 
+    async def _require_model_provider_available(
+        self, *, organization_id: UUID, provider_config_id: UUID
+    ) -> AIProviderConfig:
+        result = await self.session.execute(
+            select(AIProviderConfig, AIProviderCatalog)
+            .join(AIProviderCatalog, AIProviderCatalog.id == AIProviderConfig.provider_catalog_id)
+            .where(
+                AIProviderConfig.id == provider_config_id,
+                AIProviderConfig.organization_id == organization_id,
+            )
+            .with_for_update()
+        )
+        row = result.one_or_none()
+        if row is None:
+            raise HTTPException(status_code=422, detail="Provider configuration is unavailable")
+        provider, catalog = row
+        try:
+            parsed_base_url = urlsplit(provider.base_url or "")
+            _ = parsed_base_url.port
+            base_url_is_valid = (
+                parsed_base_url.scheme in {"http", "https"}
+                and parsed_base_url.hostname is not None
+                and not any(character.isspace() for character in parsed_base_url.netloc)
+                and parsed_base_url.username is None
+                and parsed_base_url.password is None
+                and not parsed_base_url.query
+                and not parsed_base_url.fragment
+            )
+        except ValueError:
+            base_url_is_valid = False
+        if (
+            provider.status != "active"
+            or not catalog.is_enabled
+            or provider.credential_revoked_at is not None
+            or not provider.credential_secret_ref.strip()
+            or not base_url_is_valid
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Provider must be active with an enabled catalog, configured "
+                    "credentials, and a base URL"
+                ),
+            )
+        return provider
+
     async def create_model(
         self,
         *,
@@ -361,15 +408,9 @@ class AIConfigurationService:
         capabilities: dict[str, object],
     ) -> AIModelConfig:
         self._ensure_write_enabled("model")
-        provider = await self.session.scalar(
-            select(AIProviderConfig).where(
-                AIProviderConfig.id == provider_config_id,
-                AIProviderConfig.organization_id == organization_id,
-                AIProviderConfig.status == "active",
-            )
+        await self._require_model_provider_available(
+            organization_id=organization_id, provider_config_id=provider_config_id
         )
-        if provider is None:
-            raise HTTPException(status_code=422, detail="Active provider configuration not found")
         model = AIModelConfig(
             organization_id=organization_id,
             provider_config_id=provider_config_id,
@@ -391,7 +432,7 @@ class AIConfigurationService:
                 resource_id=model.id,
                 before_snapshot=None,
                 after_snapshot=snapshot,
-                changed_fields=list(snapshot),
+                changed_fields=[*snapshot, "parameters", "capabilities"],
             )
             await self._commit_with_audit([event])
         except IntegrityError as exc:
@@ -425,6 +466,11 @@ class AIConfigurationService:
         )
         if model is None:
             raise HTTPException(status_code=404, detail="Model configuration not found")
+        if is_enabled is True and not model.is_enabled:
+            await self._require_model_provider_available(
+                organization_id=organization_id,
+                provider_config_id=model.provider_config_id,
+            )
         before = model_audit_snapshot(model)
         before_parameters = model.parameters
         before_capabilities = model.capabilities

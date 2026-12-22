@@ -107,6 +107,12 @@ class AIModelConfig(Base):
     __tablename__ = "ai_model_configs"
     __table_args__ = (
         UniqueConstraint("id", "organization_id", name="uq_ai_model_configs_scope"),
+        UniqueConstraint(
+            "organization_id",
+            "provider_config_id",
+            "model_code",
+            name="uq_ai_model_configs_org_provider_model_code",
+        ),
         ForeignKeyConstraint(
             ["provider_config_id", "organization_id"],
             ["ai_provider_configs.id", "ai_provider_configs.organization_id"],
@@ -114,6 +120,10 @@ class AIModelConfig(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint("btrim(model_code) <> ''", name="model_code_nonempty"),
+        CheckConstraint(
+            "model_code = regexp_replace(model_code, '^[[:space:]]+|[[:space:]]+$', '', 'g')",
+            name="model_code_trimmed",
+        ),
         CheckConstraint("btrim(display_name) <> ''", name="display_name_nonempty"),
         Index("ix_ai_model_configs_org_provider", "organization_id", "provider_config_id"),
     )

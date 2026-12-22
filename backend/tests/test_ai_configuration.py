@@ -597,6 +597,15 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                     "model": True,
                     "prompt": True,
                 }
+                settings.ai_configuration_model_writes_enabled = False
+                model_gate_capabilities = await client.get(
+                    f"/api/v1/organizations/{org_id}/ai/configuration-capabilities",
+                    headers=headers,
+                )
+                assert model_gate_capabilities.status_code == 200
+                assert model_gate_capabilities.json()["data"]["provider"] is True
+                assert model_gate_capabilities.json()["data"]["model"] is False
+                settings.ai_configuration_model_writes_enabled = True
 
                 foreign_access = await client.get(
                     f"/api/v1/organizations/{foreign_org_id}/ai/providers", headers=headers
@@ -741,6 +750,32 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 )
                 assert cross_tenant_update.status_code == 404
 
+                settings.ai_configuration_model_writes_enabled = False
+                blocked_model = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/models",
+                    headers=headers,
+                    json={
+                        "provider_config_id": provider_data["id"],
+                        "model_code": "model-gate-closed",
+                        "display_name": "Blocked by Model Gate",
+                    },
+                )
+                assert blocked_model.status_code == 503
+                models_after_blocked_write = await client.get(
+                    f"/api/v1/organizations/{org_id}/ai/models",
+                    headers=headers,
+                )
+                assert models_after_blocked_write.status_code == 200
+                assert models_after_blocked_write.json()["data"] == []
+                settings.ai_configuration_model_writes_enabled = True
+
+                restored_base_url = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/providers/{provider_data['id']}",
+                    headers=headers,
+                    json={"base_url": "https://api.example.invalid/v1"},
+                )
+                assert restored_base_url.status_code == 200
+
                 model = await client.post(
                     f"/api/v1/organizations/{org_id}/ai/models",
                     headers=headers,
@@ -751,6 +786,56 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                     },
                 )
                 assert model.status_code == 201
+                model_data = model.json()["data"]
+                duplicate_model = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/models",
+                    headers=headers,
+                    json={
+                        "provider_config_id": provider_data["id"],
+                        "model_code": "api-model",
+                        "display_name": "Duplicate API Model",
+                    },
+                )
+                assert duplicate_model.status_code == 409
+                updated_model = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/models/{model_data['id']}",
+                    headers=headers,
+                    json={
+                        "display_name": "Updated API Model",
+                        "parameters": {"temperature": 0.3},
+                        "capabilities": {"json_mode": True},
+                    },
+                )
+                assert updated_model.status_code == 200
+                assert updated_model.json()["data"]["display_name"] == "Updated API Model"
+                disabled_model = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/models/{model_data['id']}",
+                    headers=headers,
+                    json={"is_enabled": False},
+                )
+                assert disabled_model.status_code == 200
+                reenabled_model = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/models/{model_data['id']}",
+                    headers=headers,
+                    json={"is_enabled": True},
+                )
+                assert reenabled_model.status_code == 200
+                denied_model_manage = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/models",
+                    headers=viewer_headers,
+                    json={
+                        "provider_config_id": provider_data["id"],
+                        "model_code": "viewer-model",
+                        "display_name": "Viewer Model",
+                    },
+                )
+                assert denied_model_manage.status_code == 404
+                cross_tenant_model_update = await client.patch(
+                    f"/api/v1/organizations/{other_org_id}/ai/models/{model_data['id']}",
+                    headers=headers,
+                    json={"display_name": "Cross Tenant"},
+                )
+                assert cross_tenant_model_update.status_code == 404
 
                 prompt = await client.post(
                     f"/api/v1/organizations/{org_id}/prompts",
@@ -778,5 +863,164 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 )
                 assert disabled_prompt.status_code == 200
                 assert disabled_prompt.json()["data"]["is_enabled"] is False
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_model_code_is_unique_per_provider_and_provider_must_be_ready() -> None:
+    """Model 编码仅在组织+Provider 范围内唯一，创建/启用必须绑定可执行 Provider。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:10]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"model-unique-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="Model Unique Test",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(name="Model Unique", slug=f"model-unique-{suffix}")
+            session.add_all([user, organization])
+            await session.flush()
+            catalog = await session.scalar(
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+            )
+            assert catalog is not None
+            actor_id, org_id, catalog_id = user.id, organization.id, catalog.id
+            await session.commit()
+
+        secret_store = create_secret_store(settings)
+        async with factory() as session:
+            catalog = await session.get(AIProviderCatalog, catalog_id)
+            assert catalog is not None
+            service = AIConfigurationService(session, secret_store)
+            provider_one = await service.create_provider(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                provider_catalog_id=catalog_id,
+                display_name="Provider One",
+                base_url="https://one.example.invalid/v1",
+                credentials={"api_key": "test-key-one"},
+            )
+            provider_one_id = provider_one.id
+            provider_two = await service.create_provider(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                provider_catalog_id=catalog_id,
+                display_name="Provider Two",
+                base_url="https://two.example.invalid/v1",
+                credentials={"api_key": "test-key-two"},
+            )
+            provider_two_id = provider_two.id
+
+            first = await service.create_model(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                provider_config_id=provider_one_id,
+                model_code="shared-model-code",
+                display_name="First Model",
+                parameters={},
+                capabilities={},
+            )
+            first_id = first.id
+            with pytest.raises(HTTPException) as duplicate:
+                await service.create_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    provider_config_id=provider_one_id,
+                    model_code="  shared-model-code  ",
+                    display_name="Duplicate Model",
+                    parameters={},
+                    capabilities={},
+                )
+            assert duplicate.value.status_code == 409
+
+            # The same code is valid under another Provider in the same organization.
+            second = await service.create_model(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                provider_config_id=provider_two_id,
+                model_code="shared-model-code",
+                display_name="Second Provider Model",
+                parameters={},
+                capabilities={},
+            )
+            assert second.id != first_id
+
+            catalog.is_enabled = False
+            await session.commit()
+            with pytest.raises(HTTPException) as disabled_catalog:
+                await service.create_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    provider_config_id=provider_two_id,
+                    model_code="catalog-disabled",
+                    display_name="Catalog Disabled",
+                    parameters={},
+                    capabilities={},
+                )
+            assert disabled_catalog.value.status_code == 422
+
+            catalog.is_enabled = True
+            provider_two.base_url = "https://bad host/v1"
+            await session.commit()
+            with pytest.raises(HTTPException) as malformed_base_url:
+                await service.create_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    provider_config_id=provider_two_id,
+                    model_code="base-url-malformed",
+                    display_name="Malformed Base URL",
+                    parameters={},
+                    capabilities={},
+                )
+            assert malformed_base_url.value.status_code == 422
+
+            provider_two.base_url = None
+            await session.commit()
+            with pytest.raises(HTTPException) as missing_base_url:
+                await service.create_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    provider_config_id=provider_two_id,
+                    model_code="base-url-missing",
+                    display_name="Base URL Missing",
+                    parameters={},
+                    capabilities={},
+                )
+            assert missing_base_url.value.status_code == 422
+
+            provider_two.base_url = "https://two.example.invalid/v1"
+            provider_two.credential_revoked_at = datetime.now(UTC)
+            await session.commit()
+            with pytest.raises(HTTPException) as revoked_credentials:
+                await service.create_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    provider_config_id=provider_two_id,
+                    model_code="credential-revoked",
+                    display_name="Credential Revoked",
+                    parameters={},
+                    capabilities={},
+                )
+            assert revoked_credentials.value.status_code == 422
+
+            first.is_enabled = False
+            provider_one.status = "disabled"
+            await session.commit()
+            with pytest.raises(HTTPException) as unavailable_on_enable:
+                await service.update_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    model_config_id=first_id,
+                    display_name="Must Not Be Applied",
+                    is_enabled=True,
+                )
+            assert unavailable_on_enable.value.status_code == 422
+            assert first.display_name == "First Model"
     finally:
         await engine.dispose()
