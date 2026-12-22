@@ -974,7 +974,11 @@ function Workspace({ organizationId }: { organizationId: string }) {
         <h1>AI 配置中心</h1>
         <p>查看当前组织的 Provider、Model、Prompt 配置及变更审计。</p>
         <div className="ai-config-readonly-note">
-          <span>{canManageProvider || canManageModel ? "配置管理能力已开放" : "只读模式"}</span>
+          <span>
+            {canManageProvider || canManageModel
+              ? "配置管理能力已开放"
+              : "只读模式"}
+          </span>
           Provider：{canManageProvider ? "可管理" : "只读"}；
           Model：{canManageModel ? "可管理" : "只读"}；Prompt：只读。
           不提供 Provider 连通性测试。
