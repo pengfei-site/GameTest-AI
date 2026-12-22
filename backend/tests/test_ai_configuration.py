@@ -1284,7 +1284,9 @@ async def test_prompt_template_and_versions_are_isolated_at_api_boundary() -> No
                     },
                 )
                 assert login.status_code == 200
-                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
+                headers = {
+                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
+                }
 
                 created = await client.post(
                     f"/api/v1/organizations/{organization_a_id}/prompts",
