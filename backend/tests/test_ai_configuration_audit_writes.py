@@ -159,11 +159,15 @@ async def test_configuration_mutations_write_whitelisted_audit_events() -> None:
 
         async with factory() as session:
             events = list(
-                (await session.scalars(
-                    select(AIConfigurationAuditEvent)
-                    .where(AIConfigurationAuditEvent.organization_id == org_id)
-                    .order_by(AIConfigurationAuditEvent.created_at, AIConfigurationAuditEvent.id)
-                )).all()
+                (
+                    await session.scalars(
+                        select(AIConfigurationAuditEvent)
+                        .where(AIConfigurationAuditEvent.organization_id == org_id)
+                        .order_by(
+                            AIConfigurationAuditEvent.created_at, AIConfigurationAuditEvent.id
+                        )
+                    )
+                ).all()
             )
             actions = [event.action for event in events]
             assert actions.count("provider.created") == 1
@@ -224,9 +228,7 @@ async def test_audit_failure_rolls_back_configuration_mutation(
                 status="active",
                 email_verified_at=datetime.now(UTC),
             )
-            organization = Organization(
-                name="Audit Rollback", slug=f"audit-rollback-{suffix}"
-            )
+            organization = Organization(name="Audit Rollback", slug=f"audit-rollback-{suffix}")
             session.add_all([user, organization])
             await session.flush()
             catalog = await session.scalar(
@@ -237,6 +239,7 @@ async def test_audit_failure_rolls_back_configuration_mutation(
             await session.commit()
 
         async with factory() as session:
+
             async def fail_commit() -> None:
                 raise RuntimeError("simulated audit transaction commit failure")
 
@@ -255,9 +258,7 @@ async def test_audit_failure_rolls_back_configuration_mutation(
 
         async with factory() as session:
             provider_count = await session.scalar(
-                select(AIProviderConfig.id).where(
-                    AIProviderConfig.organization_id == org_id
-                )
+                select(AIProviderConfig.id).where(AIProviderConfig.organization_id == org_id)
             )
             audit_count = await session.scalar(
                 select(AIConfigurationAuditEvent.id).where(
