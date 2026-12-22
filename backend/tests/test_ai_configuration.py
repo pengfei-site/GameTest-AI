@@ -57,6 +57,7 @@ def _settings(
         ai_configuration_prompt_writes_enabled=prompt_writes_enabled,
     )
 
+
 @pytest.fixture(autouse=True)
 def _enable_legacy_configuration_writes(monkeypatch: pytest.MonkeyPatch) -> None:
     """既有集成测试显式启用旧配置写路径；生产默认 Gate 仍保持关闭。"""
