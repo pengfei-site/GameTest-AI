@@ -160,7 +160,12 @@ function PromptPanel({
     enabled: Boolean(templateId),
   });
   const detail = useQuery({
-    queryKey: ["ai-config-prompt-version", organizationId, templateId, versionId],
+    queryKey: [
+      "ai-config-prompt-version",
+      organizationId,
+      templateId,
+      versionId,
+    ],
     queryFn: () => getPromptVersion(organizationId, templateId, versionId),
     enabled: Boolean(templateId && versionId),
   });
@@ -355,7 +360,10 @@ function PromptPanel({
         </p>
       )}
       {creating && canManage ? (
-        <form className="dashboard-section ai-config-form" onSubmit={submitCreate}>
+        <form
+          className="dashboard-section ai-config-form"
+          onSubmit={submitCreate}
+        >
           <h3>创建组织 Prompt 模板</h3>
           <label>
             模板编码
