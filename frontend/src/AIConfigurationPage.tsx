@@ -302,13 +302,15 @@ function ProviderManagementPanel({
     setError("");
   }
 
-  async function saveProvider(event: React.FormEvent<HTMLFormElement>) {
+  async function saveProvider(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editingId) return;
     if (
       editStatus === "disabled" &&
       providers.find((item) => item.id === editingId)?.status === "active" &&
-      !window.confirm("确定停用此 Provider 吗？停用后新任务将无法选择该 Provider。")
+      !window.confirm(
+        "确定停用此 Provider 吗？停用后新任务将无法选择该 Provider。",
+      )
     ) {
       return;
     }
@@ -357,7 +359,11 @@ function ProviderManagementPanel({
 
   return (
     <div className="ai-config-provider-management">
-      {error ? <div className="ai-config-state error-state" role="alert">{error}</div> : null}
+      {error ? (
+        <div className="ai-config-state error-state" role="alert">
+          {error}
+        </div>
+      ) : null}
       {canManage ? (
         <form className="dashboard-section" onSubmit={createProvider}>
           <div className="ai-config-section-heading">
@@ -372,24 +378,50 @@ function ProviderManagementPanel({
               onChange={(event) => setCatalogId(event.target.value)}
             >
               <option value="">请选择 Provider 类型</option>
-              {catalog.filter((item) => item.is_enabled).map((item) => (
-                <option key={item.id} value={item.id}>{item.display_name}</option>
-              ))}
+              {catalog
+                .filter((item) => item.is_enabled)
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.display_name}
+                  </option>
+                ))}
             </select>
           </label>
           <label>
             显示名称
-            <input required maxLength={120} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+            <input
+              required
+              maxLength={120}
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+            />
           </label>
           <label>
             Base URL（可选）
-            <input maxLength={2048} value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" />
+            <input
+              maxLength={2048}
+              value={baseUrl}
+              onChange={(event) => setBaseUrl(event.target.value)}
+              placeholder="https://api.example.com/v1"
+            />
           </label>
           <label>
             API Key
-            <input required type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} />
+            <input
+              required
+              type="password"
+              autoComplete="new-password"
+              value={apiKey}
+              onChange={(event) => setApiKey(event.target.value)}
+            />
           </label>
-          <button type="submit" className="primary-button" disabled={saving || !catalogId || !displayName.trim() || !apiKey.trim()}>
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={
+              saving || !catalogId || !displayName.trim() || !apiKey.trim()
+            }
+          >
             {saving ? "提交中…" : "创建 Provider"}
           </button>
         </form>
@@ -406,22 +438,56 @@ function ProviderManagementPanel({
           <div className="ai-config-table-wrap">
             <table className="ai-config-table">
               <thead>
-                <tr><th>名称</th><th>类型</th><th>Base URL</th><th>状态</th><th>凭据</th>{canManage ? <th>操作</th> : null}</tr>
+                <tr>
+                  <th>名称</th>
+                  <th>类型</th>
+                  <th>Base URL</th>
+                  <th>状态</th>
+                  <th>凭据</th>
+                  {canManage ? <th>操作</th> : null}
+                </tr>
               </thead>
               <tbody>
                 {providers.map((provider) => {
-                  const catalogName = catalog.find((item) => item.id === provider.provider_catalog_id)?.display_name ?? provider.provider_catalog_id;
+                  const catalogName =
+                    catalog.find(
+                      (item) => item.id === provider.provider_catalog_id,
+                    )?.display_name ?? provider.provider_catalog_id;
                   return (
                     <tr key={provider.id}>
                       <td>{provider.display_name}</td>
                       <td>{catalogName}</td>
                       <td>{provider.base_url || "使用默认地址"}</td>
                       <td>{providerStatusLabel(provider.status)}</td>
-                      <td>{!provider.credential_configured ? "未配置" : provider.credential_revoked_at ? "已撤销" : "已配置"}</td>
+                      <td>
+                        {!provider.credential_configured
+                          ? "未配置"
+                          : provider.credential_revoked_at
+                            ? "已撤销"
+                            : "已配置"}
+                      </td>
                       {canManage ? (
                         <td>
-                          <button type="button" className="secondary-button" disabled={saving} onClick={() => beginEdit(provider)}>编辑</button>
-                          <button type="button" className="secondary-button" disabled={saving || !provider.credential_configured || Boolean(provider.credential_revoked_at)} onClick={() => void revoke(provider)}>撤销凭据</button>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={saving}
+                            onClick={() => beginEdit(provider)}
+                          >
+                            编辑
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={
+                              saving ||
+                              !provider.credential_configured ||
+                              Boolean(provider.credential_revoked_at)
+                            }
+                            onClick={() => void revoke(provider)}
+                          >
+                            撤销凭据
+                          </button>
                         </td>
                       ) : null}
                     </tr>
@@ -436,13 +502,63 @@ function ProviderManagementPanel({
         <form className="dashboard-section" onSubmit={saveProvider}>
           <div className="ai-config-section-heading">
             <h2>编辑 Provider</h2>
-            <button type="button" className="secondary-button" onClick={() => { setEditingId(""); setReplacementKey(""); }}>取消</button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                setEditingId("");
+                setReplacementKey("");
+              }}
+            >
+              取消
+            </button>
           </div>
-          <label>显示名称<input required maxLength={120} value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
-          <label>Base URL<input maxLength={2048} value={editBaseUrl} onChange={(event) => setEditBaseUrl(event.target.value)} /></label>
-          <label>状态<select value={editStatus} onChange={(event) => setEditStatus(event.target.value)}><option value="active">启用</option><option value="disabled">停用</option><option value="error" disabled>异常（保持原状态）</option></select></label>
-          <label>替换 API Key（留空则不修改）<input type="password" autoComplete="new-password" value={replacementKey} onChange={(event) => setReplacementKey(event.target.value)} /></label>
-          <button type="submit" className="primary-button" disabled={saving || !editName.trim()}>{saving ? "保存中…" : "保存修改"}</button>
+          <label>
+            显示名称
+            <input
+              required
+              maxLength={120}
+              value={editName}
+              onChange={(event) => setEditName(event.target.value)}
+            />
+          </label>
+          <label>
+            Base URL
+            <input
+              maxLength={2048}
+              value={editBaseUrl}
+              onChange={(event) => setEditBaseUrl(event.target.value)}
+            />
+          </label>
+          <label>
+            状态
+            <select
+              value={editStatus}
+              onChange={(event) => setEditStatus(event.target.value)}
+            >
+              <option value="active">启用</option>
+              <option value="disabled">停用</option>
+              <option value="error" disabled>
+                异常（保持原状态）
+              </option>
+            </select>
+          </label>
+          <label>
+            替换 API Key（留空则不修改）
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={replacementKey}
+              onChange={(event) => setReplacementKey(event.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={saving || !editName.trim()}
+          >
+            {saving ? "保存中…" : "保存修改"}
+          </button>
         </form>
       ) : null}
     </div>
