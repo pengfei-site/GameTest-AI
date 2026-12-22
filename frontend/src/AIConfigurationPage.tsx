@@ -39,6 +39,19 @@ function LoadingState() {
   return <StateMessage>正在加载配置数据…</StateMessage>;
 }
 
+function providerStatusLabel(status: string): string {
+  switch (status) {
+    case "active":
+      return "已启用";
+    case "disabled":
+      return "已停用";
+    case "error":
+      return "异常";
+    default:
+      return "未知";
+  }
+}
+
 function ErrorState({ error, retry }: { error: unknown; retry: () => void }) {
   const denied = error instanceof ApiError && [403, 404].includes(error.status);
   return (
@@ -340,7 +353,7 @@ function Workspace({ organizationId }: { organizationId: string }) {
                   <strong>{providerRows.length}</strong>
                   <span>
                     {
-                      providerRows.filter((item) => item.status === "enabled")
+                      providerRows.filter((item) => item.status === "active")
                         .length
                     }{" "}
                     个启用
@@ -428,7 +441,7 @@ function Workspace({ organizationId }: { organizationId: string }) {
                           </td>
                           <td>{item.base_url || "使用默认地址"}</td>
                           <td>
-                            {item.status === "enabled" ? "已启用" : "已停用"}
+                            {providerStatusLabel(item.status)}
                           </td>
                           <td>
                             {!item.credential_configured
