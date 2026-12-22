@@ -7,6 +7,10 @@ import { useAuthStore } from "./authStore";
 import { getOrganizationPermissions } from "./identity";
 import {
   getPromptVersion,
+  getAIConfigurationCapabilities,
+  createAIProvider,
+  updateAIProvider,
+  revokeAIProviderCredentials,
   listAIModels,
   listAIProviders,
   listConfigurationAudit,
@@ -20,6 +24,10 @@ vi.mock("./identity", () => ({
 }));
 vi.mock("./aiConfigurationApi", () => ({
   getPromptVersion: vi.fn(),
+  getAIConfigurationCapabilities: vi.fn(),
+  createAIProvider: vi.fn(),
+  updateAIProvider: vi.fn(),
+  revokeAIProviderCredentials: vi.fn(),
   listAIModels: vi.fn(),
   listAIProviders: vi.fn(),
   listConfigurationAudit: vi.fn(),
@@ -123,6 +131,21 @@ beforeEach(() => {
   vi.mocked(getOrganizationPermissions)
     .mockReset()
     .mockResolvedValue(permissionResponse);
+  vi.mocked(getAIConfigurationCapabilities)
+    .mockReset()
+    .mockResolvedValue({
+      data: {
+        organization_id: "org-1",
+        can_read: true,
+        provider: false,
+        model: false,
+        prompt: false,
+      },
+      meta: { request_id: "capabilities" },
+    });
+  vi.mocked(createAIProvider).mockReset();
+  vi.mocked(updateAIProvider).mockReset();
+  vi.mocked(revokeAIProviderCredentials).mockReset();
   vi.mocked(listProviderCatalog)
     .mockReset()
     .mockResolvedValue({
