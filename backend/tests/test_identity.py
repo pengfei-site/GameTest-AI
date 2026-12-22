@@ -285,6 +285,24 @@ async def test_organization_permissions_returns_membership_role_and_permissions(
                     headers=headers,
                 )
                 assert denied.status_code == 404
+
+                # Membership suspension must also block direct AI configuration APIs.
+                denied_provider_read = await client.get(
+                    f"/api/v1/organizations/{organization_id}/ai/providers",
+                    headers=headers,
+                )
+                assert denied_provider_read.status_code == 404
+
+                denied_provider_write = await client.post(
+                    f"/api/v1/organizations/{organization_id}/ai/providers",
+                    headers=headers,
+                    json={
+                        "provider_catalog_id": str(uuid4()),
+                        "display_name": "Must Be Denied",
+                        "credentials": {"api_key": "test-only-never-stored"},
+                    },
+                )
+                assert denied_provider_write.status_code == 404
     finally:
         async with factory() as session:
             await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
