@@ -1152,7 +1152,15 @@ async def test_ai_configuration_system_role_permission_matrix(
             )
             assert catalog is not None
             catalog_id = catalog.id
+            role_matrix_prompt = PromptTemplate(
+                organization_id=organization.id,
+                code=f"rbac-prompt-mutations-{suffix}",
+                name="RBAC Prompt Mutation Target",
+                business_type="requirement_analysis",
+            )
+            session.add(role_matrix_prompt)
             await session.commit()
+            role_matrix_prompt_id = role_matrix_prompt.id
 
         app = create_app(settings)
         async with app.router.lifespan_context(app):
@@ -1231,6 +1239,32 @@ async def test_ai_configuration_system_role_permission_matrix(
                     role_code,
                     "prompt",
                     prompt.status_code,
+                )
+
+                # Prompt update and immutable-version append have independent API
+                # authorization checks; a failed create above must not hide gaps here.
+                prompt_update = await client.patch(
+                    f"/api/v1/organizations/{org}/prompts/{role_matrix_prompt_id}",
+                    headers=headers,
+                    json={"name": f"{role_code} Updated Prompt"},
+                )
+                assert prompt_update.status_code == (200 if can_manage else 404), (
+                    role_code,
+                    "prompt update",
+                    prompt_update.status_code,
+                )
+                prompt_version = await client.post(
+                    (
+                        f"/api/v1/organizations/{org}/prompts/"
+                        f"{role_matrix_prompt_id}/versions"
+                    ),
+                    headers=headers,
+                    json={"template_text": f"{role_code} appended prompt version"},
+                )
+                assert prompt_version.status_code == (201 if can_manage else 404), (
+                    role_code,
+                    "prompt version append",
+                    prompt_version.status_code,
                 )
     finally:
         # Audit events are append-only; use unique test fixtures and dispose the engine.
