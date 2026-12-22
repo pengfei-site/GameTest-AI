@@ -742,6 +742,7 @@ class TestCaseGenerationService:
         *,
         test_case_generation_batch: TestCaseGenerationBatch,
         admission: SourceAdmissionResult,
+        snapshot_ids: dict[UUID, UUID] | None = None,
     ) -> list[TestPointSnapshot]:
         """Create all eligible immutable snapshots inside the caller's transaction.
 
@@ -794,4 +795,5 @@ class TestCaseGenerationService:
         return await self.repository.create_source_snapshots(
             test_case_generation_batch=test_case_generation_batch,
             eligible_points=stable_sources,
+            snapshot_ids=snapshot_ids,
         )
