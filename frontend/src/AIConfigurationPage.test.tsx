@@ -541,7 +541,9 @@ describe("AI configuration center", () => {
     ).toBeInTheDocument();
   });
 
-  it("isolates organization data and ignores a late capability response after switching", async () => {
+  it(
+    "isolates organization data and ignores a late capability response after switching",
+    async () => {
     let resolveOrganizationOneCapability!: (value: {
       data: {
         organization_id: string;
