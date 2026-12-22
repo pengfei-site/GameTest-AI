@@ -251,7 +251,9 @@ describe("AI configuration center", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows Model management only when its effective capability is enabled", async () => {
+  it(
+    "shows Model management only when its effective capability is enabled",
+    async () => {
     vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
       ...permissionResponse,
       data: {
@@ -276,7 +278,9 @@ describe("AI configuration center", () => {
     renderPage();
     await screen.findByRole("heading", { name: "AI 配置中心" });
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
-    expect(await screen.findByRole("heading", { name: "新增 Model" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "新增 Model" }),
+    ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("所属 Provider"), {
       target: { value: "provider-1" },
     });
@@ -296,7 +300,9 @@ describe("AI configuration center", () => {
     });
   });
 
-  it("keeps Model management read-only when the capability query fails", async () => {
+  it(
+    "keeps Model management read-only when the capability query fails",
+    async () => {
     vi.mocked(getAIConfigurationCapabilities).mockRejectedValueOnce(
       new ApiError("Capability unavailable", 503, "service_unavailable"),
     );
@@ -304,7 +310,9 @@ describe("AI configuration center", () => {
     await screen.findByRole("heading", { name: "AI 配置中心" });
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
     expect(await screen.findByText(/Model 写入能力未开放/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "创建 Model" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "创建 Model" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows provider and model data", async () => {
