@@ -590,10 +590,12 @@ describe("AI configuration center", () => {
     );
     useAuthStore.getState().selectOrganization("org-1");
 
-    vi.mocked(getOrganizationPermissions).mockImplementation(async (organizationId) => ({
-      ...permissionResponse,
-      data: { ...permissionResponse.data, organization_id: organizationId },
-    }));
+    vi.mocked(getOrganizationPermissions).mockImplementation(
+      async (organizationId) => ({
+        ...permissionResponse,
+        data: { ...permissionResponse.data, organization_id: organizationId },
+      }),
+    );
     vi.mocked(getAIConfigurationCapabilities).mockImplementation((organizationId) => {
       if (organizationId === "org-1") return organizationOneCapability;
       return Promise.resolve({
@@ -607,22 +609,24 @@ describe("AI configuration center", () => {
         meta: { request_id: "org-2-capabilities" },
       });
     });
-    vi.mocked(listAIProviders).mockImplementation(async (organizationId) => ({
-      data: [
-        {
-          id: `${organizationId}-provider`,
-          provider_catalog_id: "catalog-1",
-          display_name: `${organizationId} Provider`,
-          base_url: "https://api.example.test/v1",
-          status: "active",
-          credential_configured: true,
-          credential_revoked_at: null,
-          created_at: "2026-01-01T00:00:00Z",
-          updated_at: "2026-01-01T00:00:00Z",
-        },
-      ],
-      meta: { request_id: `${organizationId}-providers` },
-    }));
+    vi.mocked(listAIProviders).mockImplementation(
+      async (organizationId) => ({
+        data: [
+          {
+            id: `${organizationId}-provider`,
+            provider_catalog_id: "catalog-1",
+            display_name: `${organizationId} Provider`,
+            base_url: "https://api.example.test/v1",
+            status: "active",
+            credential_configured: true,
+            credential_revoked_at: null,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+        meta: { request_id: `${organizationId}-providers` },
+      }),
+    );
 
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
@@ -630,9 +634,9 @@ describe("AI configuration center", () => {
 
     useAuthStore.getState().selectOrganization("org-2");
     await vi.waitFor(() => {
-      expect(
-        vi.mocked(getAIConfigurationCapabilities),
-      ).toHaveBeenCalledWith("org-2");
+      expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith(
+        "org-2",
+      );
     });
     fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
     expect(await screen.findByText("org-2 Provider")).toBeInTheDocument();
@@ -655,8 +659,12 @@ describe("AI configuration center", () => {
     ).not.toBeInTheDocument();
     expect(vi.mocked(listAIProviders)).toHaveBeenCalledWith("org-1");
     expect(vi.mocked(listAIProviders)).toHaveBeenCalledWith("org-2");
-    expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith("org-1");
-    expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith("org-2");
+    expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith(
+      "org-1",
+    );
+    expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith(
+      "org-2",
+    );
   });
 
 });
