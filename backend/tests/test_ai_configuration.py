@@ -30,7 +30,11 @@ from app.ai_platform.secrets import (
     SecretDecryptionError,
     create_secret_store,
 )
-from app.api.ai_configuration import ProviderCreateRequest, ProviderUpdateRequest
+from app.api.ai_configuration import (
+    PromptCreateRequest,
+    ProviderCreateRequest,
+    ProviderUpdateRequest,
+)
 from app.core.config import Settings
 from app.identity.models import Membership, Organization, Permission, Role, RolePermission, User
 from app.identity.service import OrganizationService, hash_password
@@ -109,6 +113,32 @@ def test_ai_configuration_write_gates_are_independent_and_fail_closed(
         assert blocked.value.status_code == 503
         assert blocked.value.detail["code"] == "AI_CONFIGURATION_WRITES_DISABLED"
 
+
+
+@pytest.mark.parametrize(
+    "business_type",
+    ["requirement_analysis", "test_point_generation", "test_case_generation", "validation"],
+)
+def test_prompt_create_request_accepts_supported_business_types(business_type: str) -> None:
+    """Prompt 创建请求只接受当前支持的业务类型。"""
+    payload = PromptCreateRequest(
+        code="prompt.test",
+        name="Prompt Test",
+        business_type=business_type,
+        template_text="Prompt body",
+    )
+    assert payload.business_type == business_type
+
+
+def test_prompt_create_request_rejects_unknown_business_type() -> None:
+    """拒绝未知 Prompt 业务类型，避免写入无法被任务正确选择的模板。"""
+    with pytest.raises(ValidationError):
+        PromptCreateRequest(
+            code="prompt.test",
+            name="Prompt Test",
+            business_type="unknown",
+            template_text="Prompt body",
+        )
 
 def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
     """验证 Provider endpoint 仅允许安全的 HTTP(S) 地址，并拒绝 URL 内嵌账号或密码。"""
