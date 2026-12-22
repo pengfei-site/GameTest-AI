@@ -129,11 +129,11 @@ jobs:
           DO $$
           BEGIN
             IF current_setting('server_version_num')::integer <> 160016 THEN RAISE EXCEPTION 'Expected PostgreSQL 16.16'; END IF;
-            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r') <> 35 THEN RAISE EXCEPTION 'Expected 35 ordinary tables'; END IF;
-            IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f') <> 13 THEN RAISE EXCEPTION 'Expected 13 functions'; END IF;
-            IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) <> 15 THEN RAISE EXCEPTION 'Expected 15 user triggers'; END IF;
-            IF (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 84 THEN RAISE EXCEPTION 'Expected 84 validated FKs'; END IF;
-            IF (SELECT version_num FROM public.alembic_version) <> '0021_batch_case_numbering' THEN RAISE EXCEPTION 'Unexpected Alembic revision'; END IF;
+            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r') <> 36 THEN RAISE EXCEPTION 'Expected 36 ordinary tables'; END IF;
+            IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f') <> 14 THEN RAISE EXCEPTION 'Expected 14 functions'; END IF;
+            IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) <> 16 THEN RAISE EXCEPTION 'Expected 16 user triggers'; END IF;
+            IF (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated) <> 86 THEN RAISE EXCEPTION 'Expected 86 validated FKs'; END IF;
+            IF (SELECT version_num FROM public.alembic_version) <> '0022_merge_ai_audit_batch_case_numbering' THEN RAISE EXCEPTION 'Unexpected Alembic revision'; END IF;
             IF (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()  ) <> 'gametest_e2e' THEN RAISE EXCEPTION 'Unexpected database owner'; END IF;
             IF (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='public') <> 'pg_database_owner' THEN RAISE EXCEPTION 'Unexpected public schema owner'; END IF;
           END $$;
@@ -201,6 +201,52 @@ jobs:
           PGPASSWORD: runtime-ci-only
         run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e -d gametest_ai_e2e -f backend/scripts/postgres/e2e/verify_runtime_login.sql
 
+      - name: Seed isolated audit append-only test identities
+        env:
+          PGPASSWORD: admin-ci-only
+        run: |
+          psql -X -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e <<'SQL'
+          INSERT INTO public.organizations (id, name, slug, status)
+          VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Audit Runtime E2E', 'audit-runtime-e2e', 'active')
+          ON CONFLICT (id) DO NOTHING;
+          INSERT INTO public.users (id, email_normalized, password_hash, display_name, status)
+          VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'audit-runtime-e2e@example.invalid', 'not-a-login-hash', 'Audit Runtime E2E', 'active')
+          ON CONFLICT (id) DO NOTHING;
+          SQL
+
+      - name: Verify Runtime can read and append audit events but cannot mutate them
+        env:
+          PGPASSWORD: runtime-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e -d gametest_ai_e2e -f backend/scripts/postgres/e2e/verify_runtime_audit_append_only.sql
+
+      - name: Verify table trigger rejects UPDATE and DELETE even for the table owner
+        env:
+          PGPASSWORD: migrator-ci-only
+        run: psql -X -w -v ON_ERROR_STOP=1 -U gametest_e2e_migrator -d gametest_ai_e2e -f backend/scripts/postgres/e2e/verify_audit_trigger_owner.sql
+
+      - name: Verify populated audit history blocks Alembic downgrade
+        working-directory: backend
+        env:
+          PGPASSWORD: migrator-ci-only
+          DATABASE_URL: postgresql+asyncpg://gametest_e2e_migrator:migrator-ci-only@127.0.0.1:5432/gametest_ai_e2e
+          DATABASE_MIGRATION_ROLE: gametest_e2e_owner
+        run: |
+          set +e
+          uv run alembic downgrade 0010_ai_configuration_audit-1 > /tmp/audit-downgrade-guard.log 2>&1
+          downgrade_status=$?
+          set -e
+          if [ "$downgrade_status" -eq 0 ]; then
+            cat /tmp/audit-downgrade-guard.log
+            echo "Expected populated audit history to block downgrade" >&2
+            exit 1
+          fi
+          if ! grep -F "Refusing to downgrade: AI configuration audit events contain history" /tmp/audit-downgrade-guard.log; then
+            cat /tmp/audit-downgrade-guard.log
+            echo "Downgrade failed for a reason other than the audit history guard" >&2
+            exit 1
+          fi
+          uv run alembic current
+
       - name: Forward 06 - lock bootstrap superuser login
         env:
           PGPASSWORD: admin-ci-only
@@ -226,7 +272,7 @@ jobs:
 
           psql -X -q -A -t -w -v ON_ERROR_STOP=1 -U gametest_admin -d gametest_ai_e2e \
             -f backend/scripts/postgres/e2e/00_capture_acl_manifest.sql > "$source_manifest"
-          python -c "import json; d=json.load(open('$source_manifest', encoding='utf-8')); assert d['database']['owner']=='gametest_e2e_owner'; assert len(d['functions'])==13"
+          python -c "import json; d=json.load(open('$source_manifest', encoding='utf-8')); assert d['database']['owner']=='gametest_e2e_owner'; assert len(d['functions'])==14"
 
           # Use pg_dump / pg_restore 16.16 from the service container itself.
           # Runner-installed clients may be newer and emit server settings unsupported by PG16.
@@ -296,7 +342,7 @@ jobs:
             IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relowner <> 'postgres'::regrole) THEN RAISE EXCEPTION 'Table owner not restored'; END IF;
             IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f' AND p.proowner <> 'postgres'::regrole) THEN RAISE EXCEPTION 'Function owner not restored'; END IF;
             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='postgres' AND rolsuper AND rolcreatedb AND rolcreaterole AND rolcanlogin AND rolinherit AND rolreplication AND rolbypassrls) THEN RAISE EXCEPTION 'Bootstrap role attributes not restored'; END IF;
-            IF (SELECT version_num FROM public.alembic_version) <> '0021_batch_case_numbering' THEN RAISE EXCEPTION 'Alembic revision changed'; END IF;
+            IF (SELECT version_num FROM public.alembic_version) <> '0022_merge_ai_audit_batch_case_numbering' THEN RAISE EXCEPTION 'Alembic revision changed'; END IF;
             IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl) a WHERE n.nspname='public' AND c.relkind='r') THEN RAISE EXCEPTION 'Explicit table ACL remains'; END IF;
             IF EXISTS (
               SELECT 1

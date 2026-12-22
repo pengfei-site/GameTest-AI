@@ -91,6 +91,7 @@ BEGIN
       ('requirement_questions',true,true,false,false),
       ('question_resolution_events',true,true,false,false),
       ('ai_provider_catalog',true,false,false,false),
+      ('ai_configuration_audit_events',true,true,false,false),
       ('ai_provider_configs',true,true,true,false),
       ('ai_model_configs',true,true,true,false),
       ('prompt_templates',true,true,true,false),
@@ -129,7 +130,7 @@ BEGIN
       RAISE EXCEPTION 'Effective Runtime privilege mismatch on public.%',r.table_name;
     END IF;
   END LOOP;
-  IF expected_count<>34 THEN
+  IF expected_count<>35 THEN
     RAISE EXCEPTION 'Expected 34 ORM tables, found %',expected_count;
   END IF;
 
@@ -187,14 +188,14 @@ BEGIN
   ) THEN RAISE EXCEPTION 'PUBLIC function EXECUTE remains in default privileges'; END IF;
 
   IF (SELECT count(*) FROM pg_constraint
-      WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated)<>84
+      WHERE contype='f' AND connamespace='public'::regnamespace AND convalidated)<>86
   THEN RAISE EXCEPTION 'Validated FK inventory changed'; END IF;
   IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
       JOIN pg_namespace n ON n.oid=c.relnamespace
-      WHERE n.nspname='public' AND NOT t.tgisinternal AND t.tgenabled='O')<>15
+      WHERE n.nspname='public' AND NOT t.tgisinternal AND t.tgenabled='O')<>16
   THEN RAISE EXCEPTION 'Enabled business trigger inventory changed'; END IF;
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-      WHERE n.nspname='public' AND p.prokind='f')<>13
+      WHERE n.nspname='public' AND p.prokind='f')<>14
   THEN RAISE EXCEPTION 'Public function inventory changed'; END IF;
 END $$;
 

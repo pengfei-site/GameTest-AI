@@ -466,3 +466,83 @@ class AIWorkerHeartbeat(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AIConfigurationAuditEvent(Base):
+    __tablename__ = "ai_configuration_audit_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id"],
+            ["organizations.id"],
+            name="fk_ai_configuration_audit_events_organization",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["actor_user_id"],
+            ["users.id"],
+            name="fk_ai_configuration_audit_events_actor",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "resource_type IN ('provider', 'model', 'prompt_template', 'prompt_version')",
+            name="resource_type",
+        ),
+        CheckConstraint(
+            "action IN ("
+            "'provider.created', 'provider.updated', 'provider.disabled', 'provider.enabled', "
+            "'provider.credentials.replaced', 'provider.credentials.revoked', "
+            "'model.created', 'model.updated', 'model.enabled', 'model.disabled', "
+            "'prompt_template.created', 'prompt_template.updated', "
+            "'prompt_template.enabled', 'prompt_template.disabled', "
+            "'prompt_version.created')",
+            name="action",
+        ),
+        CheckConstraint("result = 'success'", name="result"),
+        CheckConstraint("jsonb_typeof(changed_fields) = 'array'", name="changed_fields_array"),
+        CheckConstraint(
+            "before_snapshot IS NULL OR jsonb_typeof(before_snapshot) = 'object'",
+            name="before_snapshot_object",
+        ),
+        CheckConstraint(
+            "after_snapshot IS NULL OR jsonb_typeof(after_snapshot) = 'object'",
+            name="after_snapshot_object",
+        ),
+        Index(
+            "ix_ai_configuration_audit_events_org_created",
+            "organization_id",
+            text("created_at DESC"),
+            text("id DESC"),
+        ),
+        Index(
+            "ix_ai_configuration_audit_events_org_resource_created",
+            "organization_id",
+            "resource_type",
+            "resource_id",
+            text("created_at DESC"),
+            text("id DESC"),
+        ),
+        Index(
+            "ix_ai_configuration_audit_events_org_actor_created",
+            "organization_id",
+            "actor_user_id",
+            text("created_at DESC"),
+            text("id DESC"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    actor_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    action: Mapped[str] = mapped_column(String(80), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    resource_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    before_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    after_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    changed_fields: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    result: Mapped[str] = mapped_column(String(20), nullable=False, server_default="success")
+    request_id: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
