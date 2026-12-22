@@ -35,10 +35,36 @@ def provider_secret_aad(organization_id: UUID, provider_config_id: UUID) -> byte
 
 class AIConfigurationService:
     AUDIT_WRITES_ENABLED = False
+    PROVIDER_WRITES_ENABLED = False
+    MODEL_WRITES_ENABLED = False
+    PROMPT_WRITES_ENABLED = False
 
-    @classmethod
-    def _ensure_write_enabled(cls) -> None:
-        if not cls.AUDIT_WRITES_ENABLED:
+    def __init__(
+        self,
+        session: AsyncSession,
+        secret_store: SecretStore | None = None,
+        *,
+        audit_writes_enabled: bool | None = None,
+        provider_writes_enabled: bool | None = None,
+        model_writes_enabled: bool | None = None,
+        prompt_writes_enabled: bool | None = None,
+    ) -> None:
+        self.session = session
+        self.secret_store = secret_store
+        self.audit_writes_enabled = self.AUDIT_WRITES_ENABLED if audit_writes_enabled is None else audit_writes_enabled
+        self.provider_writes_enabled = self.PROVIDER_WRITES_ENABLED if provider_writes_enabled is None else provider_writes_enabled
+        self.model_writes_enabled = self.MODEL_WRITES_ENABLED if model_writes_enabled is None else model_writes_enabled
+        self.prompt_writes_enabled = self.PROMPT_WRITES_ENABLED if prompt_writes_enabled is None else prompt_writes_enabled
+
+    def _ensure_write_enabled(self, resource_type: str) -> None:
+        resource_gates = {
+            "provider": self.provider_writes_enabled,
+            "model": self.model_writes_enabled,
+            "prompt": self.prompt_writes_enabled,
+        }
+        if resource_type not in resource_gates:
+            raise ValueError(f"Unknown AI configuration resource type: {resource_type}")
+        if not self.audit_writes_enabled:
             raise HTTPException(
                 status_code=503,
                 detail={
@@ -46,10 +72,15 @@ class AIConfigurationService:
                     "message": "AI configuration audit is unavailable; writes are disabled",
                 },
             )
-
-    def __init__(self, session: AsyncSession, secret_store: SecretStore | None = None) -> None:
-        self.session = session
-        self.secret_store = secret_store
+        if not resource_gates[resource_type]:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "AI_CONFIGURATION_WRITES_DISABLED",
+                    "resource_type": resource_type,
+                    "message": f"AI configuration {resource_type} writes are disabled",
+                },
+            )
 
     async def _commit_with_audit(self, events: list[AIConfigurationAuditEvent]) -> None:
         try:
@@ -87,7 +118,7 @@ class AIConfigurationService:
         base_url: str | None,
         credentials: dict[str, object],
     ) -> AIProviderConfig:
-        self._ensure_write_enabled()
+        self._ensure_write_enabled("provider")
         catalog = await self.session.get(AIProviderCatalog, provider_catalog_id)
         if catalog is None or not catalog.is_enabled:
             raise HTTPException(status_code=422, detail="Provider catalog entry is unavailable")
@@ -148,7 +179,7 @@ class AIConfigurationService:
         status: str | None = None,
         credentials: dict[str, object] | None = None,
     ) -> AIProviderConfig:
-        self._ensure_write_enabled()
+        self._ensure_write_enabled("provider")
         provider = await self.session.scalar(
             select(AIProviderConfig)
             .where(
@@ -263,7 +294,7 @@ class AIConfigurationService:
         request_id: str | None = None,
         reason: str | None = None,
     ) -> AIProviderConfig:
-        self._ensure_write_enabled()
+        self._ensure_write_enabled("provider")
         provider = await self.session.scalar(
             select(AIProviderConfig)
             .where(
@@ -315,7 +346,7 @@ class AIConfigurationService:
         parameters: dict[str, object],
         capabilities: dict[str, object],
     ) -> AIModelConfig:
-        self._ensure_write_enabled()
+        self._ensure_write_enabled("model")
         provider = await self.session.scalar(
             select(AIProviderConfig).where(
                 AIProviderConfig.id == provider_config_id,
@@ -369,7 +400,7 @@ class AIConfigurationService:
         capabilities: dict[str, object] | None = None,
         is_enabled: bool | None = None,
     ) -> AIModelConfig:
-        self._ensure_write_enabled()
+        self._ensure_write_enabled("model")
         model = await self.session.scalar(
             select(AIModelConfig)
             .where(
@@ -465,7 +496,7 @@ class AIConfigurationService:
         output_schema: dict[str, object],
         change_summary: str | None,
     ) -> tuple[PromptTemplate, PromptVersion]:
-        self._ensure_write_enabled()
+        self._ensure_write_enabled("prompt")
         template = PromptTemplate(
             organization_id=organization_id,
             code=code.strip(),
@@ -535,7 +566,7 @@ class AIConfigurationService:
         description: str | None = None,
         is_enabled: bool | None = None,
     ) -> PromptTemplate:
-        self._ensure_write_enabled()
+        self._ensure_write_enabled("prompt")
         template = await self.session.scalar(
             select(PromptTemplate)
             .where(
@@ -649,7 +680,7 @@ class AIConfigurationService:
         output_schema: dict[str, object],
         change_summary: str | None,
     ) -> PromptVersion:
-        self._ensure_write_enabled()
+        self._ensure_write_enabled("prompt")
         template = await self.session.scalar(
             select(PromptTemplate)
             .where(
