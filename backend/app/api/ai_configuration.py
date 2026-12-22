@@ -368,6 +368,7 @@ async def update_provider(
         request_id=getattr(request.state, "request_id", None),
         display_name=payload.display_name,
         base_url=payload.base_url,
+        base_url_is_set="base_url" in payload.model_fields_set,
         status=payload.status,
         credentials=payload.credentials,
     )
