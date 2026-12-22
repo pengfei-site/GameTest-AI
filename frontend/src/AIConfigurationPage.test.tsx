@@ -540,4 +540,110 @@ describe("AI configuration center", () => {
       await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
     ).toBeInTheDocument();
   });
+
+  it("isolates organization data and ignores a late capability response after switching", async () => {
+    let resolveOrganizationOneCapability!: (value: {
+      data: {
+        organization_id: string;
+        can_read: boolean;
+        provider: boolean;
+        model: boolean;
+        prompt: boolean;
+      };
+      meta: { request_id: string };
+    }) => void;
+    const organizationOneCapability = new Promise<{
+      data: {
+        organization_id: string;
+        can_read: boolean;
+        provider: boolean;
+        model: boolean;
+        prompt: boolean;
+      };
+      meta: { request_id: string };
+    }>((resolve) => {
+      resolveOrganizationOneCapability = resolve;
+    });
+
+    useAuthStore.getState().setIdentity(
+      {
+        id: "user-1",
+        email: "tester@example.com",
+        display_name: "Tester",
+      },
+      [
+        {
+          id: "org-1",
+          name: "Organization One",
+          slug: "org-one",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+        {
+          id: "org-2",
+          name: "Organization Two",
+          slug: "org-two",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    );
+    useAuthStore.getState().selectOrganization("org-1");
+
+    vi.mocked(getOrganizationPermissions).mockImplementation(async (organizationId) => ({
+      ...permissionResponse,
+      data: { ...permissionResponse.data, organization_id: organizationId },
+    }));
+    vi.mocked(getAIConfigurationCapabilities).mockImplementation((organizationId) => {
+      if (organizationId === "org-1") return organizationOneCapability;
+      return Promise.resolve({
+        data: {
+          organization_id: "org-2",
+          can_read: true,
+          provider: false,
+          model: false,
+          prompt: false,
+        },
+        meta: { request_id: "org-2-capabilities" },
+      });
+    });
+    vi.mocked(listAIProviders).mockImplementation(async (organizationId) => ({
+      data: [
+        {
+          ...providerResponse.data[0],
+          id: `${organizationId}-provider`,
+          display_name: `${organizationId} Provider`,
+        },
+      ],
+      meta: { request_id: `${organizationId}-providers` },
+    }));
+
+    renderPage();
+    expect(await screen.findByText("org-1 Provider")).toBeInTheDocument();
+
+    useAuthStore.getState().selectOrganization("org-2");
+    expect(await screen.findByText("org-2 Provider")).toBeInTheDocument();
+    expect(screen.queryByText("org-1 Provider")).not.toBeInTheDocument();
+
+    resolveOrganizationOneCapability({
+      data: {
+        organization_id: "org-1",
+        can_read: true,
+        provider: true,
+        model: true,
+        prompt: true,
+      },
+      meta: { request_id: "late-org-1-capabilities" },
+    });
+
+    expect(await screen.findByText("org-2 Provider")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "新建 Provider" }),
+    ).not.toBeInTheDocument();
+    expect(vi.mocked(listAIProviders)).toHaveBeenCalledWith("org-1");
+    expect(vi.mocked(listAIProviders)).toHaveBeenCalledWith("org-2");
+    expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith("org-1");
+    expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith("org-2");
+  });
+
 });
