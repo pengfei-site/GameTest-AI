@@ -129,7 +129,15 @@ async def test_configuration_mutations_write_whitelisted_audit_events() -> None:
                 request_id="req-provider-update",
                 provider_config_id=provider_id,
                 display_name="Renamed Audit Provider",
+                status="disabled",
                 credentials={"api_key": "replacement-secret"},
+            )
+            await service.update_provider(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                request_id="req-provider-enable",
+                provider_config_id=provider_id,
+                status="active",
             )
             await service.revoke_provider_credentials(
                 organization_id=org_id,
@@ -151,6 +159,8 @@ async def test_configuration_mutations_write_whitelisted_audit_events() -> None:
             assert actions.count("provider.created") == 1
             assert actions.count("provider.updated") == 1
             assert actions.count("provider.credentials.replaced") == 1
+            assert actions.count("provider.disabled") == 1
+            assert actions.count("provider.enabled") == 1
             assert actions.count("provider.credentials.revoked") == 1
             assert actions.count("model.created") == 1
             assert actions.count("model.updated") == 1
