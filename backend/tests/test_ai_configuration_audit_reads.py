@@ -430,7 +430,7 @@ async def test_configuration_write_api_keeps_gate_closed_by_default(
                     },
                 )
                 assert response.status_code == 503
-                assert response.json()["detail"]["code"] == "AI_CONFIGURATION_AUDIT_UNAVAILABLE"
+                assert response.json()["error"]["code"] == "AI_CONFIGURATION_AUDIT_UNAVAILABLE"
 
         async with factory() as session:
             provider_id = await session.scalar(
