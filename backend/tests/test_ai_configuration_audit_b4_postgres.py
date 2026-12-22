@@ -32,6 +32,9 @@ def _settings() -> Settings:
 @pytest.fixture(autouse=True)
 def _enable_audited_writes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "PROVIDER_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "MODEL_WRITES_ENABLED", True)
+    monkeypatch.setattr(AIConfigurationService, "PROMPT_WRITES_ENABLED", True)
 
 
 @pytest.mark.asyncio
