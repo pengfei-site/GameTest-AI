@@ -85,11 +85,12 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
             foreign_org_id = foreign_org.id
 
         shared_time = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+        event_ids = sorted((uuid4(), uuid4(), uuid4()))
         async with factory() as session:
             session.add_all(
                 [
                     AIConfigurationAuditEvent(
-                        id=UUID(int=1),
+                        id=event_ids[0],
                         organization_id=owner_org_id,
                         actor_user_id=owner_id,
                         action="provider.created",
@@ -102,7 +103,7 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                         created_at=shared_time,
                     ),
                     AIConfigurationAuditEvent(
-                        id=UUID(int=2),
+                        id=event_ids[1],
                         organization_id=owner_org_id,
                         actor_user_id=owner_id,
                         action="model.created",
@@ -115,7 +116,7 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                         created_at=shared_time,
                     ),
                     AIConfigurationAuditEvent(
-                        id=UUID(int=3),
+                        id=event_ids[2],
                         organization_id=owner_org_id,
                         actor_user_id=owner_id,
                         action="provider.disabled",
@@ -182,8 +183,8 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                 assert first_page.status_code == 200
                 first_data = first_page.json()["data"]
                 assert [item["id"] for item in first_data] == [
-                    str(UUID(int=3)),
-                    str(UUID(int=2)),
+                    str(event_ids[2]),
+                    str(event_ids[1]),
                 ]
                 cursor = first_page.json()["next_cursor"]
                 assert cursor
@@ -192,7 +193,7 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                     base_url, headers=headers, params={"limit": 2, "cursor": cursor}
                 )
                 assert second_page.status_code == 200
-                assert [item["id"] for item in second_page.json()["data"]] == [str(UUID(int=1))]
+                assert [item["id"] for item in second_page.json()["data"]] == [str(event_ids[0])]
                 assert second_page.json()["next_cursor"] is None
 
                 filtered = await client.get(
