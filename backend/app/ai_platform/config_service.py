@@ -365,15 +365,19 @@ class AIConfigurationService:
         if row is None:
             raise HTTPException(status_code=422, detail="Provider configuration is unavailable")
         provider, catalog = row
-        parsed_base_url = urlsplit(provider.base_url or "")
-        base_url_is_valid = (
-            parsed_base_url.scheme in {"http", "https"}
-            and bool(parsed_base_url.netloc)
-            and parsed_base_url.username is None
-            and parsed_base_url.password is None
-            and not parsed_base_url.query
-            and not parsed_base_url.fragment
-        )
+        try:
+            parsed_base_url = urlsplit(provider.base_url or "")
+            parsed_base_url.port
+            base_url_is_valid = (
+                parsed_base_url.scheme in {"http", "https"}
+                and parsed_base_url.hostname is not None
+                and parsed_base_url.username is None
+                and parsed_base_url.password is None
+                and not parsed_base_url.query
+                and not parsed_base_url.fragment
+            )
+        except ValueError:
+            base_url_is_valid = False
         if (
             provider.status != "active"
             or not catalog.is_enabled
