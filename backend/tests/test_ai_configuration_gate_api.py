@@ -272,7 +272,7 @@ async def test_configuration_gate_matrix_is_enforced_at_api_boundary(
                 )
             )
             expected_audit_count = (
-                3
+                4
                 + int(disabled_gate not in {"audit", "provider"})
                 + int(disabled_gate not in {"audit", "model"})
                 + 2 * int(disabled_gate not in {"audit", "prompt"})
