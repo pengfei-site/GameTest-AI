@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.ai_platform.config_service import AIConfigurationService
 from app.ai_platform.models import (
     AIConfigurationAuditEvent,
+    AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
 )
