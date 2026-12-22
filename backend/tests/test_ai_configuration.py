@@ -713,9 +713,7 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                         None,
                     )
                     assert clear_event is not None
-                    assert clear_event.before_snapshot["base_url"] == (
-                        "https://api.example.invalid/v1"
-                    )
+                    assert clear_event.before_snapshot["base_url"] == "https://api.example.invalid"
                     assert clear_event.after_snapshot["base_url"] is None
 
                 denied_manage = await client.post(
