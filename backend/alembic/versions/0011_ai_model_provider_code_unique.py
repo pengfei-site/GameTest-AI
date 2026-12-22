@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0011_ai_model_provider_code_unique"
-down_revision: str | None = "0010_ai_configuration_audit"
+down_revision: str | None = "0022_merge_ai_audit_batch_case_numbering"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | None = None
 
