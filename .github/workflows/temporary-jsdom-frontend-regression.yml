@@ -7,7 +7,7 @@ on:
       - '.github/workflows/temporary-jsdom-frontend-regression.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   frontend-regression:
