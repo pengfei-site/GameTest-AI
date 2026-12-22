@@ -269,7 +269,10 @@ describe("AI configuration center", () => {
       },
       meta: { request_id: "capabilities" },
     });
-    vi.mocked(createAIModel).mockResolvedValueOnce(modelResponse);
+    vi.mocked(createAIModel).mockResolvedValueOnce({
+      data: modelResponse.data[0],
+      meta: modelResponse.meta,
+    });
     renderPage();
     await screen.findByRole("heading", { name: "AI 配置中心" });
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
