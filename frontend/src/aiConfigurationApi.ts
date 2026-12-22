@@ -62,6 +62,26 @@ export type PromptVersionDetail = {
   created_by: string | null;
   created_at: string;
 };
+export type AIConfigurationCapabilities = {
+  organization_id: string;
+  can_read: boolean;
+  provider: boolean;
+  model: boolean;
+  prompt: boolean;
+};
+export type ProviderCreatePayload = {
+  provider_catalog_id: string;
+  display_name: string;
+  base_url?: string | null;
+  credentials: { api_key: string };
+};
+export type ProviderUpdatePayload = {
+  display_name?: string;
+  base_url?: string | null;
+  status?: "active" | "disabled";
+  credentials?: { api_key: string };
+};
+
 export type AuditEvent = {
   id: string;
   organization_id: string;
@@ -149,5 +169,43 @@ export async function listConfigurationAudit(
     orgPath(organizationId) +
       "/ai/configuration-audit" +
       (query ? "?" + query : ""),
+  );
+}
+
+export async function getAIConfigurationCapabilities(organizationId: string) {
+  return apiRequest<ApiEnvelope<AIConfigurationCapabilities>>(
+    orgPath(organizationId) + "/ai/configuration-capabilities",
+  );
+}
+export async function createAIProvider(
+  organizationId: string,
+  payload: ProviderCreatePayload,
+) {
+  return apiRequest<ApiEnvelope<AIProvider>>(
+    orgPath(organizationId) + "/ai/providers",
+    { method: "POST", body: JSON.stringify(payload) },
+  );
+}
+export async function updateAIProvider(
+  organizationId: string,
+  providerId: string,
+  payload: ProviderUpdatePayload,
+) {
+  return apiRequest<ApiEnvelope<AIProvider>>(
+    orgPath(organizationId) + "/ai/providers/" + encodeURIComponent(providerId),
+    { method: "PATCH", body: JSON.stringify(payload) },
+  );
+}
+export async function revokeAIProviderCredentials(
+  organizationId: string,
+  providerId: string,
+  reason?: string,
+) {
+  return apiRequest<ApiEnvelope<AIProvider>>(
+    orgPath(organizationId) +
+      "/ai/providers/" +
+      encodeURIComponent(providerId) +
+      "/credentials/revoke",
+    { method: "POST", body: JSON.stringify({ reason }) },
   );
 }
