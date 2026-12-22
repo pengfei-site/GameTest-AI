@@ -1,6 +1,6 @@
 # AI 配置中心总体设计与页面信息架构
 
-**文档状态：** 权限上下文、审计基础设施、PR #29～#32 管理切片已交付；PR #33 JA-05、PR #34 JA-01、PR #35 JA-02、PR #36 JA-03 自动化补测已合并；JA-03 自动化验收通过，真实浏览器 / 真实历史数据等仍有未验证项  
+**文档状态：** 权限上下文、审计基础设施、PR #29～#32 管理切片已交付；PR #33～#37 自动化补测已合并；JA-05-B 数据库快照不可变保护自动化通过，JA-05-A 真实历史数据核查暂缓；JA-01 / JA-04 仍有真实浏览器未验证项  
 **适用版本：** GameTest-AI V2.0  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 AI 平台与 G8 前端交互的独立专项；不等同于 PR-05，也不预设 G8 子阶段编号。
@@ -219,3 +219,15 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - **JA-04 结论：部分通过。** 已执行的真实浏览器场景全部通过；JA-04-04 仍暂缓。JA-04-03 仅验证 Gate 关闭时的安全降级行为，不代表已验证开启 Gate 后的真实写入流程。
 - 安全边界：本轮未开启任何配置写入 Gate、未修改配置、未调用真实 Provider、未创建 AI 任务、未部署、未启用 AI Review。记录依据为用户报告的实际观察；未留存登录凭据。
 - 详细记录见 [JA-04 前端浏览器联合验收结项记录](../implementation/AI配置中心-JA04前端浏览器联合验收结项记录.md)。
+
+
+## 19. PR #37 JA-05-B 任务执行快照数据库不可变保护结项（2026-12-23）
+
+- PR：[PR #37 — test(JA-05): enforce immutable AI task execution snapshots](https://github.com/pengfei-site/GameTest-AI/pull/37)，已使用 Merge Commit 合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`59ee88d9e59087ccdda587c893da2d41941ed0ab`；合并后主线 HEAD 已核实与该提交一致；合并后主线 CI 4/4 全部 `completed / success`：Backend CI、PostgreSQL 16.16 E2E Role Isolation Drill、Staging Compose Validation、Shell Script Line Endings。
+- 已交付 Migration `0023_ai_task_execution_snapshot_immutable`：数据库 Trigger 仅阻止 `ai_tasks.execution_snapshot` 被更新为不同值；INSERT 初始化快照允许，相同值 no-op 更新允许，Worker 对状态 / 进度 / 时间 / 错误等其他字段的正常更新不受影响。
+- PostgreSQL 自动化覆盖 ORM / Core 更新拒绝、SQLSTATE `55000`、no-op、Worker 其他字段更新和事务回滚；E2E SQL 验证 Runtime 与表 Owner 的普通 UPDATE 均受 Trigger 阻止；Runtime 不具备表 Owner / Superuser 身份或 DDL 管理权限。
+- **安全边界：** Trigger 不是对具备 DDL 管理权限的数据库 Owner / Superuser 的绝对防绕过保证；必须继续严格控制迁移身份与运行时身份。未修改历史任务数据。
+- **JA-05 状态更新：** JA-05-B 自动化数据库层保护通过；JA-05-A 真实历史数据只读核查仍暂缓，原因是本地 E2E 数据库只读账号 / 权限边界尚未单独验收。JA-05 整体仍为部分通过。
+- 本次合并后主线 CI 通过不代表本次 docs-only 同步另行运行代码 CI。未部署、未调用真实 Provider、未启用 AI Review、未开启配置写入 Gate。
+- 详细记录见 [JA-05-B 数据库快照不可变保护结项记录](../implementation/AI配置中心-JA05-B-数据库快照不可变保护结项记录.md)。
