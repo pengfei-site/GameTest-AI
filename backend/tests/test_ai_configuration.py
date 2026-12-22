@@ -750,6 +750,25 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 )
                 assert cross_tenant_update.status_code == 404
 
+                settings.ai_configuration_model_writes_enabled = False
+                blocked_model = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/models",
+                    headers=headers,
+                    json={
+                        "provider_config_id": provider_data["id"],
+                        "model_code": "model-gate-closed",
+                        "display_name": "Blocked by Model Gate",
+                    },
+                )
+                assert blocked_model.status_code == 503
+                models_after_blocked_write = await client.get(
+                    f"/api/v1/organizations/{org_id}/ai/models",
+                    headers=headers,
+                )
+                assert models_after_blocked_write.status_code == 200
+                assert models_after_blocked_write.json()["data"] == []
+                settings.ai_configuration_model_writes_enabled = True
+
                 restored_base_url = await client.patch(
                     f"/api/v1/organizations/{org_id}/ai/providers/{provider_data['id']}",
                     headers=headers,
