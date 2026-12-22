@@ -430,7 +430,7 @@ describe("AI configuration center", () => {
     );
   });
 
-  it("exposes Prompt management only when the effective Prompt capability is enabled", async () => {
+  it("shows Prompt management when its capability is enabled", async () => {
     vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
       ...permissionResponse,
       data: {
@@ -500,7 +500,7 @@ describe("AI configuration center", () => {
     });
   });
 
-  it("keeps Prompt management read-only when capability lookup fails", async () => {
+  it("keeps Prompt read-only when capability lookup fails", async () => {
     vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
       ...permissionResponse,
       data: {
