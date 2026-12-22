@@ -42,6 +42,11 @@ def downgrade() -> None:
         "ai_model_configs",
         type_="unique",
     )
+    op.drop_constraint(
+        "ck_ai_model_configs_model_code_trimmed",
+        "ai_model_configs",
+        type_="check",
+    )
 , '', 'g'
                 )
             ) THEN
