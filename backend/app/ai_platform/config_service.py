@@ -372,7 +372,10 @@ class AIConfigurationService:
         ):
             raise HTTPException(
                 status_code=422,
-                detail="Provider must be active with an enabled catalog, configured credentials, and a base URL",
+                detail=(
+                    "Provider must be active with an enabled catalog, configured "
+                    "credentials, and a base URL"
+                ),
             )
         return provider
 
