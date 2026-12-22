@@ -1,7 +1,7 @@
 import asyncio
 import json
-from copy import deepcopy
 import shutil
+from copy import deepcopy
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -11,7 +11,10 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import DBAPIError
 
-from app.ai_platform.execution import RequirementAnalysisResultWriter, RequirementAnalysisTaskExecutor
+from app.ai_platform.execution import (
+    RequirementAnalysisResultWriter,
+    RequirementAnalysisTaskExecutor,
+)
 from app.ai_platform.provider_adapters import (
     AIModelExecutionService,
     ProviderAdapterRegistry,
@@ -561,6 +564,10 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
         assert claimed is not None
         claimed_task_id, attempt_id = claimed
         assert claimed_task_id == queued_task_id
+        async with factory() as session:
+            claimed_task = await session.get(AITask, queued_task_id)
+            assert claimed_task is not None
+            assert claimed_task.execution_snapshot == snapshot_at_creation
         assert (
             await analysis_worker.finish_attempt(
                 attempt_id,
