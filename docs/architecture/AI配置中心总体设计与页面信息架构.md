@@ -1,6 +1,6 @@
 # AI 配置中心总体设计与页面信息架构
 
-**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心、PR #30 Provider 管理、PR #31 Model 管理及 PR #32 Prompt 管理均已交付并验收  
+**文档状态：** 权限上下文、审计基础设施、PR #29～#32 管理切片已交付；PR #33 JA-05 自动化补测已合并；联合验收 JA-01～JA-05 仍有真实浏览器 / 真实历史数据等未验证项  
 **适用版本：** GameTest-AI V2.0  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 AI 平台与 G8 前端交互的独立专项；不等同于 PR-05，也不预设 G8 子阶段编号。
@@ -159,3 +159,15 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - 已知测试边界：需求分析任务错误 business_type 的专门负向拒绝断言仍可作为后续补强项；当前过滤条件已实现且 PR CI 通过，不将该补强项描述为已覆盖。
 - 下一步：AI 配置中心 Provider / Model / Prompt 管理已完成；后续转入独立联合验收与真实浏览器权限 / 组织矩阵规划，须先只读盘点并单独冻结范围。不得据此开启任何 Gate 或部署。
 - 交接记录：[PR #32 Prompt 管理切片结项与后续切片交接记录](../implementation/AI配置中心-PR32%20Prompt管理切片结项与后续切片交接记录.md)。
+
+
+## 14. PR #33 JA-05 历史任务兼容补测与结项状态（2026-12-22）
+
+- PR：[PR #33 — test(JA-05): verify prompt immutability and task snapshots](https://github.com/pengfei-site/GameTest-AI/pull/33)，已合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`0513858966ffa2d6e355b99361aeec7420c4ad75`；合并后主线 HEAD 与该提交一致，主线 CI 6/6 Check Runs 均为 `completed / success`。
+- 已补测：PostgreSQL 原生 SQL UPDATE / DELETE 拒绝修改 Prompt Version；历史任务 T1 在当前 Provider / Model 配置变化及追加 Prompt v2 后仍保留旧 execution snapshot；Capturing Fake Adapter 验证任务执行路径实际使用旧快照中的 endpoint、model_code、parameters 和 Prompt 内容；Worker 状态流转后快照仍保持不变。
+- 测试边界：Fake Adapter 不访问网络、不调用真实 Provider。上述测试证明被测应用 / Worker 执行路径保持快照，不证明 `AITask.execution_snapshot` 已有数据库层 UPDATE / ACL 不可变保护。
+- **JA-05 结论：自动化补测通过，整体部分通过。** 真实历史业务数据核查未执行；execution_snapshot 数据库层直接修改保护尚未确认。后续需在单独只读授权下核对真实 Prompt / Version 与历史任务快照引用、版本号、正文长度 / SHA256 和创建时间，不得修改历史数据。
+- JA-01～JA-04 仍按联合验收第一轮记录为部分通过；真实浏览器权限角色 / 组织矩阵未因 CI 成功而视为通过。不得将 PR CI 通过推断为 JA-01～JA-05 整体通过。
+- 安全边界：未部署、未调用真实 Provider、未启用 AI Review、未开启任何配置写入 Gate、未访问或修改真实历史数据库。
+- 详细结项与证据边界见 [AI 配置中心 JA-05 历史任务兼容联合验收结项记录](../implementation/AI配置中心-JA05联合验收结项记录.md)。
