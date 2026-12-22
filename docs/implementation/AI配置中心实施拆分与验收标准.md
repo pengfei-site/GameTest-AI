@@ -1,6 +1,6 @@
 # AI 配置中心实施拆分与验收标准
 
-**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心、PR #30 Provider 管理及 PR #31 Model 管理均已交付并验收；下一阶段为 Prompt 管理只读实施准备  
+**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心、PR #30 Provider 管理、PR #31 Model 管理及 PR #32 Prompt 管理均已交付并验收  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 / G8；不分配未经总计划确认的 G8 子阶段编号。  
 **实施原则：** 每个纵向切片独立 PR、CI 和验收；不把设计文档提交视为功能交付。
@@ -25,7 +25,8 @@
 - **PR #29 已交付：** Prompt 单版本详情 API 与元数据优先的版本列表体验。
 - **PR #29 已交付：** React 管理中心只读页面、导航复用和权限上下文复用。
 - **已交付：** Provider 管理写操作（PR #30）及 Model 管理写操作（PR #31）。
-- **后续保留：** Prompt 管理写操作及尚未覆盖的真实浏览器角色 / 组织组合验收。
+- **PR #32 已交付：** Prompt 模板管理写操作、追加版本、Prompt capability fail-closed 和相关审计 / 不可变性测试。
+- **后续保留：** 尚未覆盖的真实浏览器角色 / 组织组合验收。
 
 ### 1.3 明确不在本轮范围
 
@@ -51,7 +52,7 @@
 | B | 审计基础设施 | Audit ORM / Migration、追加式约束、白名单快照、事务边界、查询 API | **已交付并合并：PR #25～#28，联合验收通过** |
 | C | Provider 管理 | Provider 只读列表（PR #29）及创建、编辑、启停、凭据替换 / 撤销（PR #30）均已交付 | B 已验收；PR #30 已合并并通过 CI |
 | D | Model 管理 | Model 列表、创建、编辑、启用 / 停用（PR #31 已交付） | B 已验收；PR #31 已合并并通过 CI |
-| E | Prompt 管理 | 模板与版本只读列表 / 详情（PR #29 已交付）；模板写入及追加版本属于后续切片 | B 已验收；详情 API 和只读界面已交付 |
+| E | Prompt 管理 | 模板与版本只读列表 / 详情（PR #29）及模板写入、追加版本（PR #32）均已交付 | B 已验收；PR #32 已合并并通过主线 CI |
 | F | 联合验收 | 权限、租户隔离、凭据安全、审计原子性、历史任务快照、浏览器验收 | C～E 完成 |
 
 Provider / Model / Prompt 的写入 UI 和 API 只有在 B 审计基础设施验收通过后才可开放。A 可以先交付只读骨架和权限上下文，不提前开放写操作。
@@ -302,3 +303,15 @@ SecretStore 继续作为凭据加密边界。API、日志、异常、审计、�
 ### 11.4 下一步授权边界
 
 后续 Prompt 代码实施、创建分支 / PR、合并、部署、真实 Provider 请求、AI Review 和任何环境 Gate 开启均须分别取得明确授权。当前不执行上述事项。
+
+
+## 12. PR #32 Prompt 管理切片结项与后续验收入口（2026-12-22）
+
+- **PR #32 已合并：** Merge Commit `5a2104d0577c03293e3ef13852f6836683e9ce35`，目标分支 `refactor/v2.0.0-architecture`。合并后主线 CI 5/5 全部 completed / success。
+- **交付范围：** 组织 Prompt 模板创建、名称 / 描述编辑（含显式清空）、启用 / 停用；追加 Prompt Version；版本元数据列表与按需详情；系统模板只读；前端 Prompt capability 成功且非 fetching 时才开放管理入口，查询失败时 fail-closed。
+- **后端完整性：** 需求分析任务 Prompt 查询限定 `business_type == "requirement_analysis"`；审计快照纳入 description；模板 / 版本写入审计失败均回滚；PostgreSQL 原生 SQL UPDATE / DELETE 验证 Prompt Version 不可变。
+- **审计与 Gate：** 写入要求 `AUDIT_WRITES_ENABLED AND PROMPT_WRITES_ENABLED AND ai_config.manage`；审计与配置写入同一事务。所有 Gate 仍默认关闭，代码合并不代表环境 Gate 开启。
+- **未覆盖 / 暂缓：** 需求分析错误 business_type 的专门负向拒绝测试仍可补强；真实浏览器多角色 / 多组织权限矩阵未因 CI 通过而自动视为完成。不得将未执行场景记录为通过。
+- **明确未执行：** 未修改系统 Prompt、未删除模板或版本、未调用真实 Provider、未启用 AI Review、未部署、未开启 Gate。
+- **下一步唯一入口：** 对 AI 配置中心开展独立联合验收只读准备，盘点权限 / 组织矩阵、真实浏览器可用账号与任务快照回归证据，形成验收矩阵后再决定是否授权实施；不自动扩大到生产 Gate 或部署。
+- 详细交接见 [PR #32 Prompt 管理切片结项与后续切片交接记录](AI配置中心-PR32%20Prompt管理切片结项与后续切片交接记录.md)。
