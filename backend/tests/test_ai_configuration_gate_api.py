@@ -100,6 +100,17 @@ async def test_configuration_gate_matrix_is_enforced_at_api_boundary(
                 credentials={"api_key": "test-only-never-used"},
             )
             provider_id = provider.id
+            model = await service.create_model(
+                organization_id=organization_id,
+                actor_user_id=user.id,
+                request_id=f"ja03-seed-model-{suffix}",
+                provider_config_id=provider_id,
+                model_code=f"ja03-seed-model-{suffix}",
+                display_name="Seed Model",
+                parameters={},
+                capabilities={},
+            )
+            model_id = model.id
             template, _ = await service.create_prompt(
                 organization_id=organization_id,
                 actor_user_id=user.id,
@@ -190,6 +201,31 @@ async def test_configuration_gate_matrix_is_enforced_at_api_boundary(
                             "AI_CONFIGURATION_AUDIT_UNAVAILABLE",
                             "AI_CONFIGURATION_WRITES_DISABLED",
                         }
+
+                if disabled_gate == "provider":
+                    provider_update = await client.patch(
+                        f"/api/v1/organizations/{org}/ai/providers/{provider_id}",
+                        headers=headers,
+                        json={"display_name": "Must Not Update Provider"},
+                    )
+                    credential_revoke = await client.post(
+                        (
+                            f"/api/v1/organizations/{org}/ai/providers/{provider_id}"
+                            "/credentials/revoke"
+                        ),
+                        headers=headers,
+                        json={"reason": "Gate negative test"},
+                    )
+                    assert provider_update.status_code == 503
+                    assert credential_revoke.status_code == 503
+
+                if disabled_gate == "model":
+                    model_update = await client.patch(
+                        f"/api/v1/organizations/{org}/ai/models/{model_id}",
+                        headers=headers,
+                        json={"display_name": "Must Not Update Model"},
+                    )
+                    assert model_update.status_code == 503
 
                 if disabled_gate == "prompt":
                     template_update = await client.patch(
