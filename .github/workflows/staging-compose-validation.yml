@@ -93,7 +93,7 @@ jobs:
           # The site address is an IP, so do not send a DNS SNI host_name.
           certificate_ready=false
           for attempt in $(seq 1 30); do
-            if openssl s_client -connect 127.0.0.1:8443 -noservername -showcerts </dev/null \
+            if timeout 5 openssl s_client -connect 127.0.0.1:8443 -noservername -showcerts </dev/null \
               2>/tmp/caddy-openssl.log \
               | openssl x509 -noout -issuer -ext subjectAltName \
                   > /tmp/caddy-local-cert.txt 2>/tmp/caddy-x509.log; then
