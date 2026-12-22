@@ -110,3 +110,19 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - CI：合并前 Backend CI、Frontend CI、Staging Compose Validation、Shell Script Line Endings 四项均通过；合并后主线对应四项 CI 均通过。具体运行记录以 PR #29 和对应 GitHub Actions 为准。
 - 本地验证：用户确认合并后 E2E 环境下前端浏览器冒烟验收通过。该结论仅覆盖实际执行的冒烟路径，不扩大为所有角色 / 组织组合的浏览器验收。
 - 下一步：第二切片仍处于只读准备阶段；优先冻结写入 Gate 隔离策略，再决定 Provider 管理写操作的范围。未经单独授权，不开放 Gate、不调用真实 Provider、不启用 AI Review、不部署。
+
+
+## 10. 配置写入 Gate 分层策略（2026-12-22）
+
+配置写入采用全局审计总闸与资源级 Gate 分层控制，所有 Gate 默认关闭：
+
+- `AUDIT_WRITES_ENABLED`：全局总闸，关闭时拒绝全部配置写操作。
+- `PROVIDER_WRITES_ENABLED`：独立控制 Provider 管理和凭据操作。
+- `MODEL_WRITES_ENABLED`：独立控制 Model 管理写操作。
+- `PROMPT_WRITES_ENABLED`：独立控制 Prompt 模板和版本写操作。
+
+有效写入必须同时满足全局总闸、对应资源 Gate、当前组织 `ai_config.manage` 权限及资源归属校验。Gate 在 Service 层强制，RBAC 在 API 层强制。审计始终强制执行，并与配置变更处于同一事务；审计失败必须回滚配置变更。
+
+第二切片只纳入 Provider 创建、编辑、启用 / 停用及凭据替换 / 撤销。Model 和 Prompt 写操作继续关闭。前端必须使用后端计算的当前组织有效写入能力决定是否展示操作入口，不能仅依赖 `ai_config.manage`；组织切换后重新获取，能力加载失败时安全降级。
+
+本设计冻结不代表代码实施或任何环境 Gate 开启已获授权。真实 Provider 请求、AI Review、部署和生产 Gate 开启均不在第二切片授权范围内，须分别另行确认。
