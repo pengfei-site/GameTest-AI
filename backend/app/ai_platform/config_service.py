@@ -191,9 +191,7 @@ class AIConfigurationService:
             provider.credential_revocation_reason = None
         after = provider_audit_snapshot(provider)
         events: list[AIConfigurationAuditEvent] = []
-        general_fields = [
-            key for key in ("display_name", "base_url") if before[key] != after[key]
-        ]
+        general_fields = [key for key in ("display_name", "base_url") if before[key] != after[key]]
         if general_fields:
             events.append(build_audit_event(
                 organization_id=organization_id, actor_user_id=actor_user_id,
@@ -335,10 +333,12 @@ class AIConfigurationService:
     ) -> AIModelConfig:
         self._ensure_write_enabled()
         model = await self.session.scalar(
-            select(AIModelConfig).where(
+            select(AIModelConfig)
+            .where(
                 AIModelConfig.id == model_config_id,
                 AIModelConfig.organization_id == organization_id,
-            ).with_for_update()
+            )
+            .with_for_update()
         )
         if model is None:
             raise HTTPException(status_code=404, detail="Model configuration not found")
@@ -354,9 +354,7 @@ class AIConfigurationService:
         if is_enabled is not None:
             model.is_enabled = is_enabled
         after = model_audit_snapshot(model)
-        general_fields = [
-            key for key in ("display_name",) if before[key] != after[key]
-        ]
+        general_fields = [key for key in ("display_name",) if before[key] != after[key]]
         # Parameter/capability changes are represented by field names only; raw JSON is excluded.
         if parameters is not None and parameters != before_parameters:
             general_fields.append("parameters")
@@ -417,17 +415,24 @@ class AIConfigurationService:
     ) -> tuple[PromptTemplate, PromptVersion]:
         self._ensure_write_enabled()
         template = PromptTemplate(
-            organization_id=organization_id, code=code.strip(), name=name.strip(),
-            description=description, business_type=business_type,
+            organization_id=organization_id,
+            code=code.strip(),
+            name=name.strip(),
+            description=description,
+            business_type=business_type,
         )
         self.session.add(template)
         try:
             await self.session.flush()
             version = PromptVersion(
-                organization_id=organization_id, prompt_template_id=template.id,
-                version_no=1, template_text=template_text,
-                variables_schema=variables_schema, output_schema=output_schema,
-                change_summary=change_summary, created_by=actor_user_id,
+                organization_id=organization_id,
+                prompt_template_id=template.id,
+                version_no=1,
+                template_text=template_text,
+                variables_schema=variables_schema,
+                output_schema=output_schema,
+                change_summary=change_summary,
+                created_by=actor_user_id,
             )
             self.session.add(version)
             await self.session.flush()
@@ -475,7 +480,8 @@ class AIConfigurationService:
             .where(
                 PromptTemplate.id == prompt_template_id,
                 PromptTemplate.organization_id == organization_id,
-            ).with_for_update()
+            )
+            .with_for_update()
         )
         if template is None:
             raise HTTPException(status_code=404, detail="Organization prompt template not found")
@@ -488,9 +494,7 @@ class AIConfigurationService:
         if is_enabled is not None:
             template.is_enabled = is_enabled
         after = prompt_template_audit_snapshot(template)
-        general_fields = [
-            key for key in ("name",) if before[key] != after[key]
-        ]
+        general_fields = [key for key in ("name",) if before[key] != after[key]]
         if description is not None and description != before_description:
             general_fields.append("description")
         events: list[AIConfigurationAuditEvent] = []
@@ -545,7 +549,8 @@ class AIConfigurationService:
             .where(
                 PromptTemplate.id == prompt_template_id,
                 PromptTemplate.organization_id == organization_id,
-            ).with_for_update()
+            )
+            .with_for_update()
         )
         if template is None:
             raise HTTPException(status_code=404, detail="Organization prompt template not found")
@@ -555,10 +560,14 @@ class AIConfigurationService:
             )
         )
         version = PromptVersion(
-            organization_id=organization_id, prompt_template_id=prompt_template_id,
-            version_no=int(latest or 0) + 1, template_text=template_text,
-            variables_schema=variables_schema, output_schema=output_schema,
-            change_summary=change_summary, created_by=actor_user_id,
+            organization_id=organization_id,
+            prompt_template_id=prompt_template_id,
+            version_no=int(latest or 0) + 1,
+            template_text=template_text,
+            variables_schema=variables_schema,
+            output_schema=output_schema,
+            change_summary=change_summary,
+            created_by=actor_user_id,
         )
         self.session.add(version)
         try:
