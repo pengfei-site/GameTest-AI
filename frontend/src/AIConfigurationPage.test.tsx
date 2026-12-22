@@ -192,13 +192,13 @@ describe("AI configuration center", () => {
   });
 
   it("shows Provider management when capability is enabled", async () => {
-      vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
-        ...permissionResponse,
-        data: {
-          ...permissionResponse.data,
-          permission_codes: ["ai_config.read", "ai_config.manage"],
-        },
-      });
+    vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
+      ...permissionResponse,
+      data: {
+        ...permissionResponse.data,
+        permission_codes: ["ai_config.read", "ai_config.manage"],
+      },
+    });
       vi.mocked(getAIConfigurationCapabilities).mockResolvedValueOnce({
         data: {
           organization_id: "org-1",
