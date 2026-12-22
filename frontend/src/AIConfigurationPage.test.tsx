@@ -540,4 +540,259 @@ describe("AI configuration center", () => {
       await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
     ).toBeInTheDocument();
   });
+
+  // prettier-ignore
+  it("switches AI configuration data between organizations", async () => {
+    useAuthStore.getState().setIdentity(
+      {
+        id: "user-1",
+        email: "tester@example.com",
+        display_name: "Tester",
+      },
+      [
+        {
+          id: "org-1",
+          name: "Organization One",
+          slug: "org-one",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+        {
+          id: "org-2",
+          name: "Organization Two",
+          slug: "org-two",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    );
+    useAuthStore.getState().selectOrganization("org-1");
+
+    type CapabilityResponse = Awaited<
+      ReturnType<typeof getAIConfigurationCapabilities>
+    >;
+    let resolveOrganizationOneCapability!: (
+      value: CapabilityResponse,
+    ) => void;
+    const organizationOneCapability = new Promise<CapabilityResponse>(
+      (resolve) => {
+        resolveOrganizationOneCapability = resolve;
+      },
+    );
+    vi.mocked(getAIConfigurationCapabilities)
+      .mockReset()
+      .mockReturnValueOnce(organizationOneCapability)
+      .mockResolvedValueOnce({
+        data: {
+          organization_id: "org-2",
+          can_read: true,
+          provider: false,
+          model: false,
+          prompt: false,
+        },
+        meta: { request_id: "org-2-capabilities" },
+      });
+
+    vi.mocked(listAIProviders)
+      .mockReset()
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: "org-1-provider",
+            provider_catalog_id: "catalog-1",
+            display_name: "org-1 Provider",
+            base_url: "https://api.example.test/v1",
+            status: "active",
+            credential_configured: true,
+            credential_revoked_at: null,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+        meta: { request_id: "org-1-providers" },
+      })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: "org-2-provider",
+            provider_catalog_id: "catalog-1",
+            display_name: "org-2 Provider",
+            base_url: "https://api.example.test/v1",
+            status: "active",
+            credential_configured: true,
+            credential_revoked_at: null,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+        meta: { request_id: "org-2-providers" },
+      });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
+    expect(await screen.findByText("org-1 Provider")).toBeInTheDocument();
+
+    useAuthStore.getState().selectOrganization("org-2");
+    await vi.waitFor(() => {
+      expect(
+        vi.mocked(getAIConfigurationCapabilities),
+      ).toHaveBeenCalledTimes(2);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
+    expect(await screen.findByText("org-2 Provider")).toBeInTheDocument();
+    expect(screen.queryByText("org-1 Provider")).not.toBeInTheDocument();
+
+    resolveOrganizationOneCapability({
+      data: {
+        organization_id: "org-1",
+        can_read: true,
+        provider: true,
+        model: true,
+        prompt: true,
+      },
+      meta: { request_id: "late-org-1-capabilities" },
+    });
+    expect(
+      screen.queryByRole("button", { name: /新建 Provider|创建 Provider/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("resets AI configuration state on organization switch", async () => {
+    useAuthStore.getState().setIdentity(
+      {
+        id: "user-1",
+        email: "tester@example.com",
+        display_name: "Tester",
+      },
+      [
+        {
+          id: "org-1",
+          name: "Organization One",
+          slug: "org-one",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+        {
+          id: "org-2",
+          name: "Organization Two",
+          slug: "org-two",
+          status: "active",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    );
+    useAuthStore.getState().selectOrganization("org-1");
+
+    vi.mocked(getAIConfigurationCapabilities)
+      .mockReset()
+      .mockResolvedValueOnce({
+        data: {
+          organization_id: "org-1",
+          can_read: true,
+          provider: true,
+          model: false,
+          prompt: true,
+        },
+        meta: { request_id: "org-1-capabilities" },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          organization_id: "org-2",
+          can_read: true,
+          provider: false,
+          model: false,
+          prompt: false,
+        },
+        meta: { request_id: "org-2-capabilities" },
+      });
+    vi.mocked(listPromptVersionMetadata).mockResolvedValueOnce({
+      data: [
+        {
+          id: "version-1",
+          prompt_template_id: "prompt-1",
+          version_no: 2,
+          content_sha256: "abcdef0123456789",
+          change_summary: "更新说明",
+          created_by: "user-1",
+          created_at: "2026-01-02T00:00:00Z",
+        },
+      ],
+      meta: { request_id: "org-1-versions" },
+    });
+    vi.mocked(getPromptVersion).mockResolvedValueOnce({
+      data: {
+        id: "version-1",
+        prompt_template_id: "prompt-1",
+        version_no: 2,
+        change_summary: "更新说明",
+        created_by: "user-1",
+        created_at: "2026-01-02T00:00:00Z",
+        template_text: "org-1 private prompt body",
+        variables_schema: {},
+        output_schema: {},
+      },
+      meta: { request_id: "org-1-version-detail" },
+    });
+    vi.mocked(listConfigurationAudit)
+      .mockReset()
+      .mockResolvedValueOnce({
+        data: [],
+        next_cursor: "org-1-audit-cursor",
+        meta: { request_id: "org-1-audit-first-page" },
+      })
+      .mockResolvedValue(auditResponse);
+
+    renderPage();
+    await screen.findByRole("heading", { name: "AI 配置中心" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Provider" }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
+    fireEvent.change(screen.getAllByLabelText("显示名称")[1]!, {
+      target: { value: "Unsaved Organization One Name" },
+    });
+    expect(screen.getAllByLabelText("显示名称")[1]).toHaveValue(
+      "Unsaved Organization One Name",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Prompt 模板" }));
+    fireEvent.click(screen.getByRole("button", { name: /测试 Prompt/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /版本 2/ }));
+    expect(
+      await screen.findByText("org-1 private prompt body"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "配置审计" }));
+    expect(await screen.findByText(/第 1 页/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(await screen.findByText(/第 2 页/)).toBeInTheDocument();
+    expect(listConfigurationAudit).toHaveBeenCalledWith(
+      "org-1",
+      expect.objectContaining({ cursor: "org-1-audit-cursor" }),
+    );
+
+    useAuthStore.getState().selectOrganization("org-2");
+    await vi.waitFor(() => {
+      expect(getAIConfigurationCapabilities).toHaveBeenCalledTimes(2);
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
+    expect(await screen.findByText("Primary")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "编辑 Provider" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Prompt 模板" }));
+    expect(
+      screen.queryByText("org-1 private prompt body"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "配置审计" }));
+    expect(await screen.findByText(/第 1 页/)).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(listConfigurationAudit).toHaveBeenCalledWith(
+        "org-2",
+        expect.objectContaining({ cursor: undefined }),
+      );
+    });
+  });
 });

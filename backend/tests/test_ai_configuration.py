@@ -1235,3 +1235,106 @@ async def test_ai_configuration_system_role_permission_matrix(
     finally:
         # Audit events are append-only; use unique test fixtures and dispose the engine.
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_prompt_template_and_versions_are_isolated_at_api_boundary() -> None:
+    """Prompt Template、版本列表、元数据和详情均拒绝跨组织资源 ID 访问。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:10]
+    user = User(
+        email_normalized=f"prompt-isolation-{suffix}@example.com",
+        password_hash=hash_password("Correct-Horse-Battery-12!"),
+        display_name="Prompt Isolation Test",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    try:
+        async with factory() as session:
+            session.add(user)
+            await session.commit()
+            user_id = user.id
+
+        async with factory() as session:
+            organization_a = await OrganizationService(session).create_for_user(
+                user_id, "Prompt Isolation A", f"prompt-isolation-a-{suffix}"
+            )
+            organization_a_id = organization_a.id
+        async with factory() as session:
+            organization_b = await OrganizationService(session).create_for_user(
+                user_id, "Prompt Isolation B", f"prompt-isolation-b-{suffix}"
+            )
+            organization_b_id = organization_b.id
+
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": user.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert login.status_code == 200
+                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
+
+                created = await client.post(
+                    f"/api/v1/organizations/{organization_a_id}/prompts",
+                    headers=headers,
+                    json={
+                        "code": f"isolated-prompt-{suffix}",
+                        "name": "Organization A Prompt",
+                        "business_type": "requirement_analysis",
+                        "template_text": "Private content for organization A",
+                    },
+                )
+                assert created.status_code == 201
+                prompt_id = created.json()["data"]["template"]["id"]
+                version_id = created.json()["data"]["initial_version"]["id"]
+
+                # Both organizations grant this user Owner access. These 404s
+                # therefore prove resource scoping rather than RBAC denial.
+                foreign_template_update = await client.patch(
+                    f"/api/v1/organizations/{organization_b_id}/prompts/{prompt_id}",
+                    headers=headers,
+                    json={"name": "Must Not Change"},
+                )
+                assert foreign_template_update.status_code == 404
+
+                foreign_versions = await client.get(
+                    (f"/api/v1/organizations/{organization_b_id}/prompts/{prompt_id}/versions"),
+                    headers=headers,
+                )
+                assert foreign_versions.status_code == 404
+
+                foreign_metadata = await client.get(
+                    (
+                        f"/api/v1/organizations/{organization_b_id}/prompts/"
+                        f"{prompt_id}/versions/metadata"
+                    ),
+                    headers=headers,
+                )
+                assert foreign_metadata.status_code == 404
+
+                foreign_version_detail = await client.get(
+                    (
+                        f"/api/v1/organizations/{organization_b_id}/prompts/"
+                        f"{prompt_id}/versions/{version_id}"
+                    ),
+                    headers=headers,
+                )
+                assert foreign_version_detail.status_code == 404
+
+                own_template_list = await client.get(
+                    f"/api/v1/organizations/{organization_a_id}/prompts",
+                    headers=headers,
+                )
+                assert own_template_list.status_code == 200
+                assert [item["id"] for item in own_template_list.json()["data"]] == [prompt_id]
+    finally:
+        await engine.dispose()
