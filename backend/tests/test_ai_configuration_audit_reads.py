@@ -23,6 +23,7 @@ def _settings() -> Settings:
 
 @pytest.mark.asyncio
 async def test_configuration_audit_api_filters_paginates_and_isolates_organizations() -> None:
+    """Verify authorization, tenant scope, filters, signed cursors, and stable pagination."""
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
