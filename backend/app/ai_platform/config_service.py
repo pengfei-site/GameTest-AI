@@ -348,6 +348,34 @@ class AIConfigurationService:
         )
         return list(result.scalars())
 
+    async def _require_model_provider_available(
+        self, *, organization_id: UUID, provider_config_id: UUID
+    ) -> AIProviderConfig:
+        result = await self.session.execute(
+            select(AIProviderConfig, AIProviderCatalog)
+            .join(AIProviderCatalog, AIProviderCatalog.id == AIProviderConfig.provider_catalog_id)
+            .where(
+                AIProviderConfig.id == provider_config_id,
+                AIProviderConfig.organization_id == organization_id,
+            )
+        )
+        row = result.one_or_none()
+        if row is None:
+            raise HTTPException(status_code=422, detail="Provider configuration is unavailable")
+        provider, catalog = row
+        if (
+            provider.status != "active"
+            or not catalog.is_enabled
+            or provider.credential_revoked_at is not None
+            or not provider.credential_secret_ref.strip()
+            or not provider.base_url
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Provider must be active with an enabled catalog, configured credentials, and a base URL",
+            )
+        return provider
+
     async def create_model(
         self,
         *,
@@ -361,15 +389,9 @@ class AIConfigurationService:
         capabilities: dict[str, object],
     ) -> AIModelConfig:
         self._ensure_write_enabled("model")
-        provider = await self.session.scalar(
-            select(AIProviderConfig).where(
-                AIProviderConfig.id == provider_config_id,
-                AIProviderConfig.organization_id == organization_id,
-                AIProviderConfig.status == "active",
-            )
+        await self._require_model_provider_available(
+            organization_id=organization_id, provider_config_id=provider_config_id
         )
-        if provider is None:
-            raise HTTPException(status_code=422, detail="Active provider configuration not found")
         model = AIModelConfig(
             organization_id=organization_id,
             provider_config_id=provider_config_id,
@@ -391,7 +413,7 @@ class AIConfigurationService:
                 resource_id=model.id,
                 before_snapshot=None,
                 after_snapshot=snapshot,
-                changed_fields=list(snapshot),
+                changed_fields=[*snapshot, "parameters", "capabilities"],
             )
             await self._commit_with_audit([event])
         except IntegrityError as exc:
@@ -434,6 +456,11 @@ class AIConfigurationService:
             model.parameters = parameters
         if capabilities is not None:
             model.capabilities = capabilities
+        if is_enabled is True and not model.is_enabled:
+            await self._require_model_provider_available(
+                organization_id=organization_id,
+                provider_config_id=model.provider_config_id,
+            )
         if is_enabled is not None:
             model.is_enabled = is_enabled
         after = model_audit_snapshot(model)
