@@ -389,3 +389,35 @@ PR CI 成功不代表真实浏览器角色 / 组织矩阵通过，也不代表�
 ### 14.4 安全与授权边界
 
 本次仅合并自动化测试补测并同步文档；未部署、未调用真实 Provider、未启用 AI Review、未开启任何配置写入 Gate。真实浏览器验收须另行安排；本次授权不包含业务代码变更或运行环境操作。
+
+## 15. PR #35 JA-02 组织隔离自动化补测结项（2026-12-23）
+
+### 15.1 合并与 CI
+
+- PR：[PR #35 — test(JA-02): complete organization isolation coverage](https://github.com/pengfei-site/GameTest-AI/pull/35)，已合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`10374dd96c79ed2b74bcc06b9ea5735269af3490`；合并后主线 HEAD 与该提交一致。
+- PR CI 4/4 全部 `completed / success`；合并后主线 CI 4/4 全部 `completed / success`，覆盖 Backend CI、Frontend CI、Staging Compose Validation、Shell Script Line Endings。
+- 合并后主线运行记录：Backend `51116094250`、Frontend `51116094247`、Staging Compose `51116094505`、Shell Script Line Endings `51116094605`。
+- 本次文档同步为 docs-only，不表示文档提交另行运行代码 CI。
+
+### 15.2 JA-02 自动化证据
+
+- 后端新增 Prompt Template 与 Prompt Version 跨组织 API 边界测试。两个组织均为测试用户授予 Owner 权限，再使用组织 A 的资源 ID 从组织 B 访问，Template、Version 列表、版本元数据和版本详情均按预期返回 404。
+- 前端新增 AI 配置中心组织 A→B 切换专项测试：组织数据与 capability 按组织重新加载；组织 A 的迟到 capability 响应不能覆盖组织 B；Provider 编辑表单状态清理；Prompt Version 详情不残留；审计分页 cursor 重置。
+- PR #35 仅修改后端和前端测试文件，没有修改业务逻辑、ORM、Migration 或 Gate。
+
+### 15.3 结论与保留项
+
+| 子项 | 状态 | 证据 / 限制 |
+|---|---|---|
+| Provider / Model / Prompt / Version / Audit 后端组织隔离 | 自动化通过 | 既有后端租户隔离测试；本次补齐 Prompt Template / Version API 边界 |
+| Prompt Template 与 Version 跨组织资源 ID 拒绝 | 自动化通过 | 两组织均具备 Owner 权限，跨组织访问返回 404 |
+| 前端组织 A→B 数据与 capability 隔离 | 自动化通过 | 组织切换、迟到 capability 响应专项测试 |
+| 表单、版本详情与审计 cursor 清理 | 自动化通过 | Provider 编辑表单、Prompt Version 详情、审计分页状态专项测试 |
+| 真实浏览器 A/B 组织切换 | 未验证 | 尚未执行真实浏览器登录与组织切换验收 |
+
+**JA-02 结论：后端组织隔离与前端组织切换专项自动化通过；真实浏览器 A/B 组织切换未验证；整体部分通过。** 不将 CI 成功或组件测试结果扩大解释为真实浏览器验收通过。
+
+### 15.4 安全与授权边界
+
+本次补测使用隔离测试数据；未访问真实业务数据库，未调用真实 Provider、未启用 AI Review、未部署、未开启任何配置写入 Gate。真实浏览器 A/B 组织切换仍需单独安排并授权。
