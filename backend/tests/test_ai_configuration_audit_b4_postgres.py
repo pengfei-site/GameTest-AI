@@ -3,13 +3,16 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 
 from app.ai_platform.config_service import AIConfigurationService
 from app.ai_platform.models import (
     AIConfigurationAuditEvent,
     AIProviderCatalog,
     AIProviderConfig,
+    PromptTemplate,
+    PromptVersion,
 )
 from app.ai_platform.secrets import create_secret_store
 from app.core.config import Settings
@@ -150,5 +153,106 @@ async def test_postgres_audit_query_indexes_exist_in_live_catalog() -> None:
             )
             actual = {row[0] for row in result.fetchall()}
         assert expected <= actual
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_postgres_prompt_versions_reject_update_delete_and_allow_append() -> None:
+    """Verify PostgreSQL rejects PromptVersion mutation but allows normal append."""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:12]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"b4-prompt-immutable-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="B4 Prompt Immutable",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(
+                name="B4 Prompt Immutable", slug=f"b4-prompt-immutable-{suffix}"
+            )
+            session.add_all([user, organization])
+            await session.flush()
+            template = PromptTemplate(
+                organization_id=organization.id,
+                code=f"b4-prompt-{suffix}",
+                name="Immutable Prompt",
+                business_type="requirement_analysis",
+            )
+            session.add(template)
+            await session.flush()
+            version = PromptVersion(
+                organization_id=organization.id,
+                prompt_template_id=template.id,
+                version_no=1,
+                template_text="Original immutable prompt",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                created_by=user.id,
+            )
+            session.add(version)
+            await session.commit()
+            organization_id = organization.id
+            user_id = user.id
+            template_id = template.id
+            version_id = version.id
+
+        with pytest.raises(DBAPIError) as update_error:
+            async with engine.begin() as connection:
+                await connection.execute(
+                    text(
+                        "UPDATE prompt_versions SET template_text = :content "
+                        "WHERE id = CAST(:version_id AS uuid)"
+                    ),
+                    {"content": "Tampered prompt", "version_id": str(version_id)},
+                )
+        assert getattr(update_error.value.orig, "sqlstate", None) == "55000"
+
+        with pytest.raises(DBAPIError) as delete_error:
+            async with engine.begin() as connection:
+                await connection.execute(
+                    text("DELETE FROM prompt_versions WHERE id = CAST(:version_id AS uuid)"),
+                    {"version_id": str(version_id)},
+                )
+        assert getattr(delete_error.value.orig, "sqlstate", None) == "55000"
+
+        async with factory() as session:
+            original = await session.get(PromptVersion, version_id)
+            assert original is not None
+            assert original.version_no == 1
+            assert original.template_text == "Original immutable prompt"
+
+            appended = await AIConfigurationService(
+                session, create_secret_store(settings)
+            ).create_prompt_version(
+                organization_id=organization_id,
+                prompt_template_id=template_id,
+                actor_user_id=user_id,
+                template_text="Appended prompt version",
+                variables_schema={"type": "object"},
+                output_schema={"type": "object"},
+                change_summary="Normal append after immutable checks",
+            )
+            assert appended.version_no == 2
+
+        async with factory() as session:
+            versions = list(
+                (
+                    await session.scalars(
+                        select(PromptVersion)
+                        .where(PromptVersion.prompt_template_id == template_id)
+                        .order_by(PromptVersion.version_no)
+                    )
+                ).all()
+            )
+            assert [(item.version_no, item.template_text) for item in versions] == [
+                (1, "Original immutable prompt"),
+                (2, "Appended prompt version"),
+            ]
     finally:
         await engine.dispose()

@@ -1,5 +1,7 @@
 import asyncio
+import json
 import shutil
+from copy import deepcopy
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -9,7 +11,10 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import DBAPIError
 
-from app.ai_platform.execution import RequirementAnalysisResultWriter
+from app.ai_platform.execution import (
+    RequirementAnalysisResultWriter,
+    RequirementAnalysisTaskExecutor,
+)
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
@@ -21,6 +26,11 @@ from app.ai_platform.models import (
     OutboxEvent,
     PromptTemplate,
     PromptVersion,
+)
+from app.ai_platform.provider_adapters import (
+    AIModelExecutionService,
+    ProviderAdapterRegistry,
+    ProviderCompletion,
 )
 from app.ai_platform.task_service import AITaskService
 from app.ai_platform.worker import AITaskWorker
@@ -52,7 +62,9 @@ def _settings() -> Settings:
 
 
 @pytest.mark.asyncio
-async def test_requirement_versions_analysis_isolation_and_append_only_clarification() -> None:
+async def test_requirement_versions_analysis_isolation_and_append_only_clarification(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """验证需求文档版本隔离、分析结果绑定指定版本，以及澄清事件只追加不覆盖。"""
     settings = _settings()
     engine = create_engine(settings)
@@ -373,6 +385,84 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
             assert "credential_secret_ref" not in queued_task.execution_snapshot
             queued_analysis_id = queued_analysis.id
             queued_task_id = queued_task.id
+            snapshot_at_creation = deepcopy(queued_task.execution_snapshot)
+
+            # Change current configuration after task creation and append Prompt v2.
+            # The already-created task must retain the complete v1/M1 execution snapshot.
+            provider.base_url = "https://provider-v2.example/v1"
+            model.display_name = "Analysis Model M2"
+            model.parameters = {"temperature": 0.75}
+            model.capabilities = {"json_mode": True}
+            session.add(
+                PromptVersion(
+                    organization_id=organization_id,
+                    prompt_template_id=template.id,
+                    version_no=2,
+                    template_text="Revised prompt v2: {{ requirement }}",
+                    variables_schema={"type": "object", "title": "v2"},
+                    output_schema={"type": "object", "title": "v2"},
+                    change_summary="Snapshot independence test",
+                    created_by=user_id,
+                )
+            )
+            await session.commit()
+
+            async with factory() as snapshot_session:
+                stored_snapshot_task = await snapshot_session.get(AITask, queued_task_id)
+                assert stored_snapshot_task is not None
+                assert stored_snapshot_task.execution_snapshot == snapshot_at_creation
+                frozen_snapshot = deepcopy(stored_snapshot_task.execution_snapshot)
+
+            captured_requests = []
+
+            class CapturingAdapter:
+                async def complete(self, request):
+                    captured_requests.append(request)
+                    return ProviderCompletion(
+                        content=json.dumps(
+                            {
+                                "analysis_result": {
+                                    "modules": [{"module_key": "OTHER", "module_name": "其他模块"}],
+                                    "summary": "Snapshot execution",
+                                    "business_rules": [],
+                                    "preconditions": [],
+                                    "states": [],
+                                    "numeric_constraints": [],
+                                    "exception_cases": [],
+                                },
+                                "questions": [],
+                            },
+                            ensure_ascii=False,
+                        ),
+                        usage={},
+                        request_id="fake-snapshot-request",
+                        finish_reason="stop",
+                    )
+
+            monkeypatch.setattr(
+                AIModelExecutionService,
+                "_decrypt_api_key",
+                lambda self, organization_id, provider: "fake-test-key",
+            )
+            executor = RequirementAnalysisTaskExecutor(
+                factory,
+                object(),
+                registry=ProviderAdapterRegistry(
+                    adapters={"openai_compatible": CapturingAdapter()}
+                ),
+            )
+            await executor.execute(
+                organization_id=organization_id,
+                execution_snapshot=frozen_snapshot,
+            )
+            assert len(captured_requests) == 1
+            captured_request = captured_requests[0]
+            assert captured_request.base_url == snapshot_at_creation["provider_base_url"]
+            assert captured_request.model_code == snapshot_at_creation["model_code"]
+            assert captured_request.parameters == snapshot_at_creation["model_parameters"]
+            assert captured_request.messages[1]["content"] == (
+                "Analyze the requirement: Refund may be retried."
+            )
 
             repeated_analysis, repeated_task = await RequirementService(
                 session
@@ -474,6 +564,10 @@ async def test_requirement_versions_analysis_isolation_and_append_only_clarifica
         assert claimed is not None
         claimed_task_id, attempt_id = claimed
         assert claimed_task_id == queued_task_id
+        async with factory() as session:
+            claimed_task = await session.get(AITask, queued_task_id)
+            assert claimed_task is not None
+            assert claimed_task.execution_snapshot == snapshot_at_creation
         assert (
             await analysis_worker.finish_attempt(
                 attempt_id,
