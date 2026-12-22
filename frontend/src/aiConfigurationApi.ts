@@ -81,6 +81,19 @@ export type ProviderUpdatePayload = {
   status?: "active" | "disabled";
   credentials?: { api_key: string };
 };
+export type ModelCreatePayload = {
+  provider_config_id: string;
+  model_code: string;
+  display_name: string;
+  parameters: Record<string, unknown>;
+  capabilities: Record<string, unknown>;
+};
+export type ModelUpdatePayload = {
+  display_name?: string;
+  parameters?: Record<string, unknown>;
+  capabilities?: Record<string, unknown>;
+  is_enabled?: boolean;
+};
 
 export type AuditEvent = {
   id: string;
@@ -125,6 +138,25 @@ export async function listAIProviders(organizationId: string) {
 export async function listAIModels(organizationId: string) {
   return apiRequest<ApiEnvelope<AIModel[]>>(
     orgPath(organizationId) + "/ai/models",
+  );
+}
+export async function createAIModel(
+  organizationId: string,
+  payload: ModelCreatePayload,
+) {
+  return apiRequest<ApiEnvelope<AIModel>>(
+    orgPath(organizationId) + "/ai/models",
+    { method: "POST", body: JSON.stringify(payload) },
+  );
+}
+export async function updateAIModel(
+  organizationId: string,
+  modelId: string,
+  payload: ModelUpdatePayload,
+) {
+  return apiRequest<ApiEnvelope<AIModel>>(
+    orgPath(organizationId) + "/ai/models/" + encodeURIComponent(modelId),
+    { method: "PATCH", body: JSON.stringify(payload) },
   );
 }
 export async function listPromptTemplates(organizationId: string) {
