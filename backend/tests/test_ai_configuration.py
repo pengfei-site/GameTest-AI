@@ -780,3 +780,129 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 assert disabled_prompt.json()["data"]["is_enabled"] is False
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_model_code_is_unique_per_provider_and_provider_must_be_ready() -> None:
+    """Model 编码仅在组织+Provider 范围内唯一，创建/启用必须绑定可执行 Provider。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:10]
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"model-unique-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="Model Unique Test",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(name="Model Unique", slug=f"model-unique-{suffix}")
+            session.add_all([user, organization])
+            await session.flush()
+            catalog = await session.scalar(
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+            )
+            assert catalog is not None
+            actor_id, org_id, catalog_id = user.id, organization.id, catalog.id
+            await session.commit()
+
+        secret_store = create_secret_store(settings)
+        async with factory() as session:
+            service = AIConfigurationService(session, secret_store)
+            provider_one = await service.create_provider(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                provider_catalog_id=catalog_id,
+                display_name="Provider One",
+                base_url="https://one.example.invalid/v1",
+                credentials={"api_key": "test-key-one"},
+            )
+            provider_one_id = provider_one.id
+            provider_two = await service.create_provider(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                provider_catalog_id=catalog_id,
+                display_name="Provider Two",
+                base_url="https://two.example.invalid/v1",
+                credentials={"api_key": "test-key-two"},
+            )
+            provider_two_id = provider_two.id
+
+            first = await service.create_model(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                provider_config_id=provider_one_id,
+                model_code="shared-model-code",
+                display_name="First Model",
+                parameters={},
+                capabilities={},
+            )
+            with pytest.raises(HTTPException) as duplicate:
+                await service.create_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    provider_config_id=provider_one_id,
+                    model_code="shared-model-code",
+                    display_name="Duplicate Model",
+                    parameters={},
+                    capabilities={},
+                )
+            assert duplicate.value.status_code == 409
+
+            # The same code is valid under another Provider in the same organization.
+            second = await service.create_model(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                provider_config_id=provider_two_id,
+                model_code="shared-model-code",
+                display_name="Second Provider Model",
+                parameters={},
+                capabilities={},
+            )
+            assert second.id != first.id
+
+            catalog.is_enabled = False
+            await session.commit()
+            with pytest.raises(HTTPException) as disabled_catalog:
+                await service.create_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    provider_config_id=provider_two_id,
+                    model_code="catalog-disabled",
+                    display_name="Catalog Disabled",
+                    parameters={},
+                    capabilities={},
+                )
+            assert disabled_catalog.value.status_code == 422
+
+            catalog.is_enabled = True
+            provider_two.credential_revoked_at = datetime.now(UTC)
+            await session.commit()
+            with pytest.raises(HTTPException) as revoked_credentials:
+                await service.create_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    provider_config_id=provider_two_id,
+                    model_code="credential-revoked",
+                    display_name="Credential Revoked",
+                    parameters={},
+                    capabilities={},
+                )
+            assert revoked_credentials.value.status_code == 422
+
+            first.is_enabled = False
+            provider_one.status = "disabled"
+            await session.commit()
+            with pytest.raises(HTTPException) as unavailable_on_enable:
+                await service.update_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    model_config_id=first.id,
+                    actor_user_id=actor_id,
+                    is_enabled=True,
+                )
+            assert unavailable_on_enable.value.status_code == 422
+    finally:
+        await engine.dispose()
