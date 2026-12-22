@@ -21,6 +21,7 @@ on:
       - "backend/app/requirements/**"
       - "backend/tests/test_requirements.py"
       - "backend/tests/test_requirement_parser.py"
+      - "backend/tests/test_ai_configuration_audit_b4_postgres.py"
 
   pull_request:
     branches: [refactor/v2.0.0-architecture]
