@@ -152,7 +152,7 @@ describe("AI configuration center", () => {
 
   it("shows provider and model data", async () => {
     renderPage();
-    await screen.findByText("Primary");
+    await screen.findByRole("heading", { name: "AI 配置中心" });
     fireEvent.click(screen.getByRole("button", { name: "Provider" }));
     expect(await screen.findByText("https://api.example.test/v1")).toBeInTheDocument();
     expect(screen.getByText("OpenAI Compatible")).toBeInTheDocument();
@@ -178,7 +178,6 @@ describe("AI configuration center", () => {
         id: "version-1",
         prompt_template_id: "prompt-1",
         version_no: 2,
-        content_sha256: "abcdef0123456789",
         change_summary: "更新说明",
         created_by: "user-1",
         created_at: "2026-01-02T00:00:00Z",
@@ -189,7 +188,7 @@ describe("AI configuration center", () => {
       meta: { request_id: "detail" },
     });
     renderPage();
-    await screen.findByText("Primary");
+    await screen.findByRole("heading", { name: "AI 配置中心" });
     fireEvent.click(screen.getByRole("button", { name: "Prompt 模板" }));
     fireEvent.click(screen.getByRole("button", { name: /测试 Prompt/ }));
     fireEvent.click(await screen.findByRole("button", { name: /版本 2/ }));

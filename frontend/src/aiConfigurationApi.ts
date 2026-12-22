@@ -51,10 +51,16 @@ export type PromptVersionMetadata = {
   created_by: string | null;
   created_at: string;
 };
-export type PromptVersionDetail = PromptVersionMetadata & {
+export type PromptVersionDetail = {
+  id: string;
+  prompt_template_id: string;
+  version_no: number;
   template_text: string;
   variables_schema: Record<string, unknown>;
   output_schema: Record<string, unknown>;
+  change_summary: string | null;
+  created_by: string | null;
+  created_at: string;
 };
 export type AuditEvent = {
   id: string;
