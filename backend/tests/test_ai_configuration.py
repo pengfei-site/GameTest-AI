@@ -498,6 +498,14 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 is_enabled=False,
             )
             assert disabled.is_enabled is False
+            cleared_description = await service.update_prompt_template(
+                organization_id=organization_id,
+                actor_user_id=user_id,
+                prompt_template_id=template_id,
+                description=None,
+                description_is_set=True,
+            )
+            assert cleared_description.description is None
             with pytest.raises(HTTPException) as cross_tenant_prompt:
                 await service.update_prompt_template(
                     organization_id=other_organization_id,
