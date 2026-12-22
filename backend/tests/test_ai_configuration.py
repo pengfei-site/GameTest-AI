@@ -924,6 +924,7 @@ async def test_model_code_is_unique_per_provider_and_provider_must_be_ready() ->
                 parameters={},
                 capabilities={},
             )
+            first_id = first.id
             with pytest.raises(HTTPException) as duplicate:
                 await service.create_model(
                     organization_id=org_id,
@@ -946,7 +947,7 @@ async def test_model_code_is_unique_per_provider_and_provider_must_be_ready() ->
                 parameters={},
                 capabilities={},
             )
-            assert second.id != first.id
+            assert second.id != first_id
 
             catalog.is_enabled = False
             await session.commit()
@@ -999,7 +1000,7 @@ async def test_model_code_is_unique_per_provider_and_provider_must_be_ready() ->
                 await service.update_model(
                     organization_id=org_id,
                     actor_user_id=actor_id,
-                    model_config_id=first.id,
+                    model_config_id=first_id,
                     display_name="Must Not Be Applied",
                     is_enabled=True,
                 )
