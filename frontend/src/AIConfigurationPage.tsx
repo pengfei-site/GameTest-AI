@@ -1051,6 +1051,10 @@ function Workspace({ organizationId }: { organizationId: string }) {
     capabilities.isSuccess &&
     !capabilities.isFetching &&
     capabilities.data.data.model;
+  const canManagePrompt =
+    capabilities.isSuccess &&
+    !capabilities.isFetching &&
+    capabilities.data.data.prompt;
   const providers = useQuery({
     queryKey: ["ai-config-providers", organizationId],
     queryFn: () => listAIProviders(organizationId),
@@ -1113,7 +1117,8 @@ function Workspace({ organizationId }: { organizationId: string }) {
               : "只读模式"}
           </span>
           Provider：{canManageProvider ? "可管理" : "只读"}； Model：
-          {canManageModel ? "可管理" : "只读"}；Prompt：只读。 不提供 Provider
+          {canManageModel ? "可管理" : "只读"}；Prompt：
+          {canManagePrompt ? "可管理" : "只读"}。 不提供 Provider
           连通性测试。
         </div>
       </div>
@@ -1239,7 +1244,14 @@ function Workspace({ organizationId }: { organizationId: string }) {
           ) : null}
 
           {tab === "prompts" ? (
-            <PromptPanel organizationId={organizationId} prompts={promptRows} />
+            <PromptPanel
+              organizationId={organizationId}
+              prompts={promptRows}
+              canManage={canManagePrompt}
+              onRefresh={async () => {
+                await prompts.refetch();
+              }}
+            />
           ) : null}
 
           {tab === "audit" ? (
