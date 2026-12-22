@@ -1238,6 +1238,24 @@ async def test_ai_configuration_system_role_permission_matrix(
                 )
     finally:
         async with factory() as session:
+            if organization_id is not None:
+                await session.execute(
+                    delete(AIConfigurationAuditEvent).where(
+                        AIConfigurationAuditEvent.organization_id == organization_id
+                    )
+                )
+                await session.execute(
+                    delete(PromptVersion).where(PromptVersion.organization_id == organization_id)
+                )
+                await session.execute(
+                    delete(PromptTemplate).where(PromptTemplate.organization_id == organization_id)
+                )
+                await session.execute(
+                    delete(AIModelConfig).where(AIModelConfig.organization_id == organization_id)
+                )
+                await session.execute(
+                    delete(AIProviderConfig).where(AIProviderConfig.organization_id == organization_id)
+                )
             await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
             await session.execute(delete(Membership).where(Membership.user_id == user.id))
             if organization_id is not None:
