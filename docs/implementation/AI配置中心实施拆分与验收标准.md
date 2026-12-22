@@ -1,6 +1,6 @@
 # AI 配置中心实施拆分与验收标准
 
-**文档状态：** PR #24～#32 管理中心能力已交付；PR #33 JA-05 自动化补测已合并；JA-01～JA-05 联合验收仍保留部分未验证项  
+**文档状态：** PR #24～#32 管理中心能力已交付；PR #33～#36 JA-05 / JA-01 / JA-02 / JA-03 自动化补测已合并；JA-03 自动化验收通过，真实浏览器与真实历史数据仍有未验证项  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 / G8；不分配未经总计划确认的 G8 子阶段编号。  
 **实施原则：** 每个纵向切片独立 PR、CI 和验收；不把设计文档提交视为功能交付。
@@ -421,3 +421,28 @@ PR CI 成功不代表真实浏览器角色 / 组织矩阵通过，也不代表�
 ### 15.4 安全与授权边界
 
 本次补测使用隔离测试数据；未访问真实业务数据库，未调用真实 Provider、未启用 AI Review、未部署、未开启任何配置写入 Gate。真实浏览器 A/B 组织切换仍需单独安排并授权。
+
+
+## 16. JA-03 Gate 与审计联合验收结项（PR #36）
+
+### 16.1 交付与证据
+
+- PR：[#36 — test(JA-03): complete Gate and audit failure matrix](https://github.com/pengfei-site/GameTest-AI/pull/36)，Merge Commit：`1774967d605d42a682fc9905bda901287e49388b`，已合并至 `refactor/v2.0.0-architecture`。
+- 修改范围为自动化测试与 PostgreSQL E2E workflow 触发路径，没有修改生产业务逻辑、ORM、Migration 或 Gate 默认值。
+- GAP-01：四个 Gate 的独立组合、Capability 对齐、API 层 503 拦截、被阻断后配置及审计状态不变，自动化通过。
+- GAP-02：PostgreSQL 原生审计 INSERT trigger 拒绝时，Model create、Prompt Template create/update、Prompt Version append 均验证事务回滚；Provider 原有原生回滚覆盖保留。移除拒绝 trigger 后写入恢复。
+- GAP-03：Owner / Admin / Test Lead 对 Prompt Template update 与 Prompt Version append 按预期允许；Tester / Viewer 按预期返回 404。
+- PR #36 合并后主线 CI 4/4 `completed / success`：Backend `51124533018`、PostgreSQL 16.16 E2E Role Isolation Drill `51124532686`、Staging Compose Validation `51124532706`、Shell Script Line Endings `51124532721`。Backend 测试为 314 passed、3 skipped。
+
+### 16.2 JA-03 验收结论
+
+**JA-03 自动化验收通过。** 四个 Gate 独立组合、API 层阻断、Prompt 管理权限负向矩阵，以及 Model / Prompt PostgreSQL 原生审计失败回滚均已获得自动化证据；既有审计组织隔离、cursor 绑定、快照脱敏和 append-only 保护回归通过。
+
+真实浏览器中的权限 / Gate 操作路径及真实生产环境 Gate 行为仍未验证。因此，自动化通过不等于真实浏览器或生产环境验收通过。
+
+### 16.3 安全边界与后续
+
+- `AUDIT_WRITES_ENABLED`、`PROVIDER_WRITES_ENABLED`、`MODEL_WRITES_ENABLED`、`PROMPT_WRITES_ENABLED` 仍保持默认关闭；没有因代码合并而开启。
+- 未调用真实 Provider、未启用 AI Review、未部署、未访问或修改真实业务数据库。
+- 本次文档同步为 docs-only；不宣称本次文档提交另行运行代码 CI。
+- JA-03 详细证据见 [JA-03 Gate 与审计联合验收结项记录](AI配置中心-JA03-Gate与审计联合验收结项记录.md)。
