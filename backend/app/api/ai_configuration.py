@@ -303,11 +303,14 @@ async def get_configuration_capabilities(
         "data": {
             "organization_id": org_id,
             "can_read": "ai_config.read" in permission_codes,
-            "provider": can_manage and settings.ai_configuration_audit_writes_enabled
+            "provider": can_manage
+            and settings.ai_configuration_audit_writes_enabled
             and settings.ai_configuration_provider_writes_enabled,
-            "model": can_manage and settings.ai_configuration_audit_writes_enabled
+            "model": can_manage
+            and settings.ai_configuration_audit_writes_enabled
             and settings.ai_configuration_model_writes_enabled,
-            "prompt": can_manage and settings.ai_configuration_audit_writes_enabled
+            "prompt": can_manage
+            and settings.ai_configuration_audit_writes_enabled
             and settings.ai_configuration_prompt_writes_enabled,
         },
         "meta": _meta(request),
