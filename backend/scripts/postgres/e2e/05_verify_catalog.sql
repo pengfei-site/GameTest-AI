@@ -173,10 +173,15 @@ BEGIN
   IF (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
       JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND NOT t.tgisinternal AND t.tgenabled='O')<>17
-  THEN RAISE EXCEPTION 'Enabled business trigger inventory changed'; END IF;
+  THEN RAISE EXCEPTION 'Enabled business trigger inventory changed: actual=%',
+      (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+       JOIN pg_namespace n ON n.oid=c.relnamespace
+       WHERE n.nspname='public' AND NOT t.tgisinternal AND t.tgenabled='O'); END IF;
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
       WHERE n.nspname='public' AND p.prokind='f')<>15
-  THEN RAISE EXCEPTION 'Public function inventory changed'; END IF;
+  THEN RAISE EXCEPTION 'Public function inventory changed: actual=%',
+      (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+       WHERE n.nspname='public' AND p.prokind='f'); END IF;
 END $$;
 
 SELECT 'RUNTIME_ACL_CATALOG_PASS' AS result,
