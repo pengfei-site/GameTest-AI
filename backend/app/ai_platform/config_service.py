@@ -461,6 +461,11 @@ class AIConfigurationService:
         )
         if model is None:
             raise HTTPException(status_code=404, detail="Model configuration not found")
+        if is_enabled is True and not model.is_enabled:
+            await self._require_model_provider_available(
+                organization_id=organization_id,
+                provider_config_id=model.provider_config_id,
+            )
         before = model_audit_snapshot(model)
         before_parameters = model.parameters
         before_capabilities = model.capabilities
@@ -470,11 +475,6 @@ class AIConfigurationService:
             model.parameters = parameters
         if capabilities is not None:
             model.capabilities = capabilities
-        if is_enabled is True and not model.is_enabled:
-            await self._require_model_provider_available(
-                organization_id=organization_id,
-                provider_config_id=model.provider_config_id,
-            )
         if is_enabled is not None:
             model.is_enabled = is_enabled
         after = model_audit_snapshot(model)
