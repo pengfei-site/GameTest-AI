@@ -1,6 +1,6 @@
 # AI 配置中心实施拆分与验收标准
 
-**文档状态：** 权限上下文、审计基础设施及 PR #29 前端只读管理界面首期均已交付并验收；第二切片处于只读准备阶段  
+**文档状态：** 权限上下文、审计基础设施及 PR #29 前端只读管理界面首期均已交付并验收；第二切片 Gate 设计与交付矩阵已冻结，代码实施待单独授权  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 / G8；不分配未经总计划确认的 G8 子阶段编号。  
 **实施原则：** 每个纵向切片独立 PR、CI 和验收；不把设计文档提交视为功能交付。
@@ -155,3 +155,73 @@ SecretStore 继续作为凭据加密边界。API、日志、异常、审计、�
 
 
 详细结项与跨会话交接摘要见 [PR #29 首期结项与第二切片交接记录](AI配置中心-PR29首期结项与第二切片交接记录.md)。
+
+
+## 9. 第二切片正式设计冻结：Provider 管理与凭据安全（2026-12-22）
+
+### 9.1 写入 Gate 分层
+
+第二切片采用“全局审计总闸 + 资源独立 Gate + 组织权限”的三重约束：
+
+| Gate | 默认值 | 控制范围 |
+|---|---:|---|
+| `AUDIT_WRITES_ENABLED` | `False` | 全局安全总闸；关闭时所有 AI 配置写操作均拒绝 |
+| `PROVIDER_WRITES_ENABLED` | `False` | Provider 创建、编辑、启用 / 停用、凭据替换 / 撤销 |
+| `MODEL_WRITES_ENABLED` | `False` | Model 创建、编辑、启用 / 停用 |
+| `PROMPT_WRITES_ENABLED` | `False` | Prompt 模板创建 / 修改及追加版本 |
+
+任何配置写操作必须同时满足：
+
+1. 全局 `AUDIT_WRITES_ENABLED` 已开启；
+2. 对应资源 Gate 已开启；
+3. API 调用者通过当前组织的 `ai_config.manage` 权限校验；
+4. 组织归属、资源关系和业务校验通过；
+5. 审计事件成功写入，并与配置变更在同一数据库事务中提交。
+
+资源 Gate 在 Service 层强制执行；组织权限在 API 层通过现有 RBAC 强制执行。前端能力展示只用于交互，不构成安全边界。审计不是可选插件或独立开关：审计失败必须回滚配置变更。
+
+### 9.2 第二切片冻结范围
+
+**纳入：Provider 管理与凭据安全**
+- Provider 新建、编辑、启用 / 停用。
+- 凭据替换和撤销；凭据只允许写入，不允许明文读取。
+- Provider 写入对应的审计事件、白名单快照和事务原子性。
+- 当前组织权限、Membership、跨组织资源访问和 Provider 归属校验。
+- 前端 Provider 管理交互及后端实际可写能力反馈。
+- 对 Gate 组合、权限拒绝、审计失败回滚和 Secret 泄露风险的联合验收。
+
+**明确排除：**
+- Model 写入和 Model 启停；`MODEL_WRITES_ENABLED` 保持默认关闭。
+- Prompt 模板写入和 Prompt Version 追加；`PROMPT_WRITES_ENABLED` 保持默认关闭。
+- Provider 连通性测试、真实 Provider 请求或任何可能产生费用的调用。
+- AI Review、部署、生产环境 Gate 开启、资源物理删除。
+- 未经单独授权的 PR 合并。
+
+### 9.3 Gate 与权限 / 前端能力契约
+
+- 现有 `ai_config.manage` 是必要条件，但不代表用户拥有当前环境的实际写入能力。
+- 前端不得仅凭 `ai_config.manage` 显示可执行写操作。
+- 实施时应提供组织上下文内的有效写入能力反馈（独立能力查询接口或等价的服务端响应契约），由后端综合权限和 Gate 状态计算；组织切换后必须重新获取。
+- 所有写 API 必须在 Service 层再次校验全局 Gate 和资源 Gate，不能依赖前端隐藏按钮。
+- Gate 状态默认关闭；本切片实现和测试完成不等于授权打开任何环境的 Gate。
+
+### 9.4 必须覆盖的负向与回归验收
+
+1. 全局 Gate 关闭时，Provider / Model / Prompt 所有写操作均拒绝。
+2. 全局 Gate 开启、仅 Provider Gate 开启时，Provider 写入可按权限执行，Model / Prompt 写入仍拒绝。
+3. Provider Gate 关闭时，即使调用者具有 `ai_config.manage`，Provider 写入仍拒绝。
+4. 只有 `ai_config.read` 的调用者不能写入。
+5. 跨组织 Provider、Membership 缺失 / 失效和越权访问保持既有拒绝语义。
+6. 审计 INSERT 失败时，Provider 配置及凭据状态变更全部回滚。
+7. Secret 和密文不得出现在响应、审计快照、日志、异常或前端持久化中。
+8. 无变化更新、重复撤销等 no-op 不产生虚假审计事件。
+9. 仅开放 Provider Gate 时，不得创建或修改 Model / Prompt 数据，也不得产生对应审计事件。
+10. 组织切换、能力反馈加载失败和权限变化时，前端不得错误展示可执行写操作。
+
+### 9.5 测试夹具要求
+
+当前 `test_ai_configuration.py` 的 autouse fixture 会全局将 `AUDIT_WRITES_ENABLED` 设置为 `True`。实施 Gate 拆分时必须重构该 fixture：旧集成测试仅显式开启其所需 Gate；Gate 默认关闭和资源隔离的负向测试必须在独立、明确的 Gate 状态下执行，禁止由 autouse fixture 意外放行。
+
+### 9.6 冻结后的实施准入
+
+本节冻结第二切片的技术设计、范围、权限 / Gate 关系和验收标准。**这不是代码实施授权，也不是环境 Gate 开启授权。** 后续须由用户单独授权代码实施；实施授权不自动包含真实 Provider 调用、AI Review、部署、生产 Gate 开启或 PR 合并。
