@@ -42,6 +42,31 @@ export type PromptTemplate = {
   created_at: string;
   updated_at: string;
 };
+export type PromptCreatePayload = {
+  code: string;
+  name: string;
+  description?: string | null;
+  business_type: "requirement_analysis" | "test_point_generation" | "test_case_generation" | "validation";
+  template_text: string;
+  variables_schema: Record<string, unknown>;
+  output_schema: Record<string, unknown>;
+  change_summary?: string | null;
+};
+export type PromptTemplateUpdatePayload = {
+  name?: string;
+  description?: string | null;
+  is_enabled?: boolean;
+};
+export type PromptVersionCreatePayload = {
+  template_text: string;
+  variables_schema: Record<string, unknown>;
+  output_schema: Record<string, unknown>;
+  change_summary?: string | null;
+};
+export type PromptCreateResult = {
+  template: PromptTemplate;
+  initial_version: PromptVersionDetail;
+};
 export type PromptVersionMetadata = {
   id: string;
   prompt_template_id: string;
@@ -157,6 +182,38 @@ export async function updateAIModel(
   return apiRequest<ApiEnvelope<AIModel>>(
     orgPath(organizationId) + "/ai/models/" + encodeURIComponent(modelId),
     { method: "PATCH", body: JSON.stringify(payload) },
+  );
+}
+export async function createPromptTemplate(
+  organizationId: string,
+  payload: PromptCreatePayload,
+) {
+  return apiRequest<ApiEnvelope<PromptCreateResult>>(
+    orgPath(organizationId) + "/prompts",
+    { method: "POST", body: JSON.stringify(payload) },
+  );
+}
+export async function updatePromptTemplate(
+  organizationId: string,
+  templateId: string,
+  payload: PromptTemplateUpdatePayload,
+) {
+  return apiRequest<ApiEnvelope<PromptTemplate>>(
+    orgPath(organizationId) + "/prompts/" + encodeURIComponent(templateId),
+    { method: "PATCH", body: JSON.stringify(payload) },
+  );
+}
+export async function createPromptVersion(
+  organizationId: string,
+  templateId: string,
+  payload: PromptVersionCreatePayload,
+) {
+  return apiRequest<ApiEnvelope<PromptVersionDetail>>(
+    orgPath(organizationId) +
+      "/prompts/" +
+      encodeURIComponent(templateId) +
+      "/versions",
+    { method: "POST", body: JSON.stringify(payload) },
   );
 }
 export async function listPromptTemplates(organizationId: string) {
