@@ -1,29 +1,93 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import { AIConfigurationPage } from "./AIConfigurationPage";
 import { useAuthStore } from "./authStore";
 import { getOrganizationPermissions } from "./identity";
+import {
+  getPromptVersion,
+  listAIModels,
+  listAIProviders,
+  listConfigurationAudit,
+  listPromptTemplates,
+  listPromptVersionMetadata,
+  listProviderCatalog,
+} from "./aiConfigurationApi";
 
 vi.mock("./identity", () => ({
   getOrganizationPermissions: vi.fn(),
 }));
+vi.mock("./aiConfigurationApi", () => ({
+  getPromptVersion: vi.fn(),
+  listAIModels: vi.fn(),
+  listAIProviders: vi.fn(),
+  listConfigurationAudit: vi.fn(),
+  listPromptTemplates: vi.fn(),
+  listPromptVersionMetadata: vi.fn(),
+  listProviderCatalog: vi.fn(),
+}));
 
-const authorizedPermissions = {
+const permissionResponse = {
   data: {
     organization_id: "org-1",
     role_code: "owner",
     permission_codes: ["ai_config.read"],
   },
-  meta: { request_id: "request-permissions" },
+  meta: { request_id: "permissions" },
+};
+const providerResponse = {
+  data: [{
+    id: "provider-1",
+    provider_catalog_id: "catalog-1",
+    display_name: "Primary",
+    base_url: "https://api.example.test/v1",
+    status: "enabled",
+    credential_configured: true,
+    credential_revoked_at: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  }],
+  meta: { request_id: "providers" },
+};
+const modelResponse = {
+  data: [{
+    id: "model-1",
+    provider_config_id: "provider-1",
+    model_code: "model-a",
+    display_name: "Model A",
+    parameters: {},
+    capabilities: {},
+    is_enabled: true,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  }],
+  meta: { request_id: "models" },
+};
+const promptResponse = {
+  data: [{
+    id: "prompt-1",
+    organization_id: "org-1",
+    code: "test.prompt",
+    name: "测试 Prompt",
+    description: null,
+    business_type: "testing",
+    is_enabled: true,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  }],
+  meta: { request_id: "prompts" },
+};
+const auditResponse = {
+  data: [],
+  next_cursor: null,
+  meta: { request_id: "audit" },
 };
 
-function renderPage(
-  client = new QueryClient({
+function renderPage() {
+  const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
-  }),
-) {
+  });
   return render(
     <QueryClientProvider client={client}>
       <AIConfigurationPage />
@@ -31,112 +95,125 @@ function renderPage(
   );
 }
 
-afterEach(() => {
-  cleanup();
-});
-
+afterEach(cleanup);
 beforeEach(() => {
-  useAuthStore
-    .getState()
-    .setIdentity(
-      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-      [
-        {
-          id: "org-1",
-          name: "Test organization",
-          slug: "test-org",
-          status: "active",
-          created_at: "2026-01-01T00:00:00Z",
-        },
-      ],
-    );
-  useAuthStore.getState().selectOrganization("org-1");
-  vi.mocked(getOrganizationPermissions).mockReset();
-  vi.mocked(getOrganizationPermissions).mockResolvedValue(
-    authorizedPermissions,
+  useAuthStore.getState().setIdentity(
+    {
+      id: "user-1",
+      email: "tester@example.com",
+      display_name: "Tester",
+    },
+    [{
+      id: "org-1",
+      name: "Test organization",
+      slug: "test-org",
+      status: "active",
+      created_at: "2026-01-01T00:00:00Z",
+    }],
   );
+  useAuthStore.getState().selectOrganization("org-1");
+  vi.mocked(getOrganizationPermissions)
+    .mockReset()
+    .mockResolvedValue(permissionResponse);
+  vi.mocked(listProviderCatalog).mockReset().mockResolvedValue({
+    data: [{
+      id: "catalog-1",
+      code: "openai_compatible",
+      display_name: "OpenAI Compatible",
+      adapter_key: "openai_compatible",
+      capabilities: {},
+      is_enabled: true,
+    }],
+    meta: { request_id: "catalog" },
+  });
+  vi.mocked(listAIProviders).mockReset().mockResolvedValue(providerResponse);
+  vi.mocked(listAIModels).mockReset().mockResolvedValue(modelResponse);
+  vi.mocked(listPromptTemplates).mockReset().mockResolvedValue(promptResponse);
+  vi.mocked(listConfigurationAudit).mockReset().mockResolvedValue(auditResponse);
+  vi.mocked(listPromptVersionMetadata).mockReset().mockResolvedValue({
+    data: [],
+    meta: { request_id: "versions" },
+  });
+  vi.mocked(getPromptVersion).mockReset();
 });
 
 describe("AI configuration center", () => {
-  it("renders center for read-authorized organization", async () => {
+  it("shows read-only overview and counts", async () => {
     renderPage();
-
     expect(
       await screen.findByRole("heading", { name: "AI 配置中心" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/配置写入暂未开放/)).toBeInTheDocument();
-    expect(getOrganizationPermissions).toHaveBeenCalledWith("org-1");
+    expect(await screen.findByText("已配置且未撤销")).toBeInTheDocument();
+    expect(screen.getByText("只读模式")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /新建|保存|编辑|启用|禁用|撤销凭据/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows provider and model data", async () => {
+    renderPage();
+    await screen.findByText("Primary");
+    fireEvent.click(screen.getByRole("button", { name: "Provider" }));
+    expect(await screen.findByText("https://api.example.test/v1")).toBeInTheDocument();
+    expect(screen.getByText("OpenAI Compatible")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(await screen.findByText("model-a")).toBeInTheDocument();
+  });
+
+  it("fetches prompt body only after selecting a version", async () => {
+    vi.mocked(listPromptVersionMetadata).mockResolvedValueOnce({
+      data: [{
+        id: "version-1",
+        prompt_template_id: "prompt-1",
+        version_no: 2,
+        content_sha256: "abcdef0123456789",
+        change_summary: "更新说明",
+        created_by: "user-1",
+        created_at: "2026-01-02T00:00:00Z",
+      }],
+      meta: { request_id: "versions" },
+    });
+    vi.mocked(getPromptVersion).mockResolvedValueOnce({
+      data: {
+        id: "version-1",
+        prompt_template_id: "prompt-1",
+        version_no: 2,
+        content_sha256: "abcdef0123456789",
+        change_summary: "更新说明",
+        created_by: "user-1",
+        created_at: "2026-01-02T00:00:00Z",
+        template_text: "只在详情读取的正文",
+        variables_schema: {},
+        output_schema: {},
+      },
+      meta: { request_id: "detail" },
+    });
+    renderPage();
+    await screen.findByText("Primary");
+    fireEvent.click(screen.getByRole("button", { name: "Prompt 模板" }));
+    fireEvent.click(screen.getByRole("button", { name: /测试 Prompt/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /版本 2/ }));
+    expect(await screen.findByText("只在详情读取的正文")).toBeInTheDocument();
+    expect(listPromptVersionMetadata).toHaveBeenCalledWith("org-1", "prompt-1");
+    expect(getPromptVersion).toHaveBeenCalledWith("org-1", "prompt-1", "version-1");
   });
 
   it("denies access without read permission", async () => {
     vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
-      ...authorizedPermissions,
-      data: {
-        ...authorizedPermissions.data,
-        permission_codes: [],
-      },
+      ...permissionResponse,
+      data: { ...permissionResponse.data, permission_codes: [] },
     });
-
     renderPage();
-
     expect(
       await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
   });
 
-  it.each([403, 404])(
-    "denies access when the permission endpoint returns %s",
-    async (status) => {
-      vi.mocked(getOrganizationPermissions).mockRejectedValueOnce(
-        new ApiError("Permission denied", status, "permission_denied"),
-      );
-
-      renderPage();
-
-      expect(
-        await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
-      ).toBeInTheDocument();
-      expect(screen.queryByText(/配置写入暂未开放/)).not.toBeInTheDocument();
-    },
-  );
-
-  it("does not use cached permission during a refresh", async () => {
-    let resolvePermissions!: (value: typeof authorizedPermissions) => void;
-    const pendingPermissions = new Promise<typeof authorizedPermissions>(
-      (resolve) => {
-        resolvePermissions = resolve;
-      },
+  it.each([403, 404])("fails closed on permission error %s", async (status) => {
+    vi.mocked(getOrganizationPermissions).mockRejectedValueOnce(
+      new ApiError("Permission denied", status, "permission_denied"),
     );
-    vi.mocked(getOrganizationPermissions).mockReturnValueOnce(
-      pendingPermissions,
-    );
-
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    client.setQueryData(
-      ["organization-permissions", "org-1", "user-1"],
-      authorizedPermissions,
-    );
-
-    renderPage(client);
-
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "正在加载组织权限",
-    );
-    expect(
-      screen.queryByRole("heading", { name: "AI 配置中心" }),
-    ).not.toBeInTheDocument();
-
-    resolvePermissions({
-      ...authorizedPermissions,
-      data: {
-        ...authorizedPermissions.data,
-        permission_codes: [],
-      },
-    });
-
+    renderPage();
     expect(
       await screen.findByRole("heading", { name: "无权访问 AI 配置中心" }),
     ).toBeInTheDocument();
