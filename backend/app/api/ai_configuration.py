@@ -238,18 +238,25 @@ def _service(
     *,
     require_secret_store: bool = False,
 ) -> AIConfigurationService:
-    gate_options = {
-        "audit_writes_enabled": settings.ai_configuration_audit_writes_enabled,
-        "provider_writes_enabled": settings.ai_configuration_provider_writes_enabled,
-        "model_writes_enabled": settings.ai_configuration_model_writes_enabled,
-        "prompt_writes_enabled": settings.ai_configuration_prompt_writes_enabled,
-    }
     if settings.ai_secret_encryption_key is None:
         if require_secret_store:
             raise HTTPException(status_code=503, detail="AI secret encryption is not configured")
-        return AIConfigurationService(session, **gate_options)
+        return AIConfigurationService(
+            session,
+            audit_writes_enabled=settings.ai_configuration_audit_writes_enabled,
+            provider_writes_enabled=settings.ai_configuration_provider_writes_enabled,
+            model_writes_enabled=settings.ai_configuration_model_writes_enabled,
+            prompt_writes_enabled=settings.ai_configuration_prompt_writes_enabled,
+        )
     try:
-        return AIConfigurationService(session, create_secret_store(settings), **gate_options)
+        return AIConfigurationService(
+            session,
+            create_secret_store(settings),
+            audit_writes_enabled=settings.ai_configuration_audit_writes_enabled,
+            provider_writes_enabled=settings.ai_configuration_provider_writes_enabled,
+            model_writes_enabled=settings.ai_configuration_model_writes_enabled,
+            prompt_writes_enabled=settings.ai_configuration_prompt_writes_enabled,
+        )
     except SecretStoreError as exc:
         raise HTTPException(
             status_code=503, detail="AI secret encryption is not configured"
