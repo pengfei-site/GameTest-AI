@@ -411,10 +411,7 @@ function PromptPanel({
             type="submit"
             className="primary-button"
             disabled={
-              saving ||
-              !code.trim() ||
-              !name.trim() ||
-              !templateText.trim()
+              saving || !code.trim() || !name.trim() || !templateText.trim()
             }
           >
             {saving ? "创建中…" : "创建模板及初始版本"}
@@ -1334,8 +1331,7 @@ function Workspace({ organizationId }: { organizationId: string }) {
           </span>
           Provider：{canManageProvider ? "可管理" : "只读"}； Model：
           {canManageModel ? "可管理" : "只读"}；Prompt：
-          {canManagePrompt ? "可管理" : "只读"}。 不提供 Provider
-          连通性测试。
+          {canManagePrompt ? "可管理" : "只读"}。 不提供 Provider 连通性测试。
         </div>
       </div>
 

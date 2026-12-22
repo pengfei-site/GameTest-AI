@@ -485,9 +485,7 @@ describe("AI configuration center", () => {
     fireEvent.change(screen.getByLabelText("Prompt 正文"), {
       target: { value: "new prompt body" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "创建模板及初始版本" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "创建模板及初始版本" }));
     expect(createPromptTemplate).toHaveBeenCalledWith("org-1", {
       code: "new.prompt",
       name: "New Prompt",
