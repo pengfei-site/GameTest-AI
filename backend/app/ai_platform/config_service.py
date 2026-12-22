@@ -371,6 +371,7 @@ class AIConfigurationService:
             base_url_is_valid = (
                 parsed_base_url.scheme in {"http", "https"}
                 and parsed_base_url.hostname is not None
+                and not any(character.isspace() for character in parsed_base_url.netloc)
                 and parsed_base_url.username is None
                 and parsed_base_url.password is None
                 and not parsed_base_url.query
