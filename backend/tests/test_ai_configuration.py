@@ -741,6 +741,13 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 )
                 assert cross_tenant_update.status_code == 404
 
+                restored_base_url = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/providers/{provider_data['id']}",
+                    headers=headers,
+                    json={"base_url": "https://api.example.invalid/v1"},
+                )
+                assert restored_base_url.status_code == 200
+
                 model = await client.post(
                     f"/api/v1/organizations/{org_id}/ai/models",
                     headers=headers,
@@ -751,6 +758,56 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                     },
                 )
                 assert model.status_code == 201
+                model_data = model.json()["data"]
+                duplicate_model = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/models",
+                    headers=headers,
+                    json={
+                        "provider_config_id": provider_data["id"],
+                        "model_code": "api-model",
+                        "display_name": "Duplicate API Model",
+                    },
+                )
+                assert duplicate_model.status_code == 409
+                updated_model = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/models/{model_data['id']}",
+                    headers=headers,
+                    json={
+                        "display_name": "Updated API Model",
+                        "parameters": {"temperature": 0.3},
+                        "capabilities": {"json_mode": True},
+                    },
+                )
+                assert updated_model.status_code == 200
+                assert updated_model.json()["data"]["display_name"] == "Updated API Model"
+                disabled_model = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/models/{model_data['id']}",
+                    headers=headers,
+                    json={"is_enabled": False},
+                )
+                assert disabled_model.status_code == 200
+                reenabled_model = await client.patch(
+                    f"/api/v1/organizations/{org_id}/ai/models/{model_data['id']}",
+                    headers=headers,
+                    json={"is_enabled": True},
+                )
+                assert reenabled_model.status_code == 200
+                denied_model_manage = await client.post(
+                    f"/api/v1/organizations/{org_id}/ai/models",
+                    headers=viewer_headers,
+                    json={
+                        "provider_config_id": provider_data["id"],
+                        "model_code": "viewer-model",
+                        "display_name": "Viewer Model",
+                    },
+                )
+                assert denied_model_manage.status_code == 404
+                cross_tenant_model_update = await client.patch(
+                    f"/api/v1/organizations/{other_org_id}/ai/models/{model_data['id']}",
+                    headers=headers,
+                    json={"display_name": "Cross Tenant"},
+                )
+                assert cross_tenant_model_update.status_code == 404
 
                 prompt = await client.post(
                     f"/api/v1/organizations/{org_id}/prompts",
