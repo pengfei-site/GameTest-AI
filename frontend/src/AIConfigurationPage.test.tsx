@@ -225,7 +225,7 @@ describe("AI configuration center", () => {
       screen.getByRole("button", { name: "创建 Provider" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Provider：可管理；Model：只读/),
+      screen.getByText("配置管理能力已开放"),
     ).toBeInTheDocument();
   });
 
