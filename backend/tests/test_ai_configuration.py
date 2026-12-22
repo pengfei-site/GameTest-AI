@@ -1094,3 +1094,156 @@ async def test_model_code_is_unique_per_provider_and_provider_must_be_ready() ->
             assert first.display_name == "First Model"
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("role_code", "can_read", "can_manage"),
+    [
+        ("owner", True, True),
+        ("admin", True, True),
+        ("test_lead", True, True),
+        ("tester", False, False),
+        ("viewer", False, False),
+    ],
+)
+async def test_ai_configuration_system_role_permission_matrix(
+    role_code: str, can_read: bool, can_manage: bool
+) -> None:
+    """验证五种系统角色对 AI 配置读取、审计读取和 Provider/Model/Prompt 写入的权限矩阵。"""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:12]
+    user = User(
+        email_normalized=f"ai-config-rbac-{role_code}-{suffix}@example.com",
+        password_hash=hash_password("Correct-Horse-Battery-12!"),
+        display_name=f"AI Config {role_code}",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    organization_id: UUID | None = None
+    try:
+        async with factory() as session:
+            session.add(user)
+            await session.commit()
+            organization = await OrganizationService(session).create_for_user(
+                user.id, "AI Configuration RBAC", f"ai-config-rbac-{suffix}"
+            )
+            organization_id = organization.id
+            role = await session.scalar(
+                select(Role).where(
+                    Role.organization_id.is_(None),
+                    Role.code == role_code,
+                    Role.is_system.is_(True),
+                )
+            )
+            assert role is not None
+            membership = await session.scalar(
+                select(Membership).where(
+                    Membership.organization_id == organization.id,
+                    Membership.user_id == user.id,
+                )
+            )
+            assert membership is not None
+            membership.role_id = role.id
+            catalog = await session.scalar(
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+            )
+            assert catalog is not None
+            catalog_id = catalog.id
+            await session.commit()
+
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": user.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert login.status_code == 200
+                headers = {
+                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
+                }
+                org = str(organization_id)
+
+                read_paths = (
+                    f"/api/v1/organizations/{org}/ai/providers",
+                    f"/api/v1/organizations/{org}/ai/models",
+                    f"/api/v1/organizations/{org}/prompts",
+                    f"/api/v1/organizations/{org}/ai/configuration-audit",
+                )
+                for path in read_paths:
+                    response = await client.get(path, headers=headers)
+                    assert response.status_code == (200 if can_read else 404), (
+                        role_code,
+                        path,
+                        response.status_code,
+                    )
+
+                provider = await client.post(
+                    f"/api/v1/organizations/{org}/ai/providers",
+                    headers=headers,
+                    json={
+                        "provider_catalog_id": str(catalog_id),
+                        "display_name": f"{role_code} Provider",
+                        "base_url": "https://api.example.invalid/v1",
+                        "credentials": {"api_key": "test-only-rbac-key"},
+                    },
+                )
+                expected_write_status = 201 if can_manage else 404
+                assert provider.status_code == expected_write_status, (
+                    role_code,
+                    "provider",
+                    provider.status_code,
+                )
+                provider_id = (
+                    provider.json()["data"]["id"] if can_manage else str(uuid4())
+                )
+
+                model = await client.post(
+                    f"/api/v1/organizations/{org}/ai/models",
+                    headers=headers,
+                    json={
+                        "provider_config_id": provider_id,
+                        "model_code": f"rbac-model-{role_code}",
+                        "display_name": f"{role_code} Model",
+                    },
+                )
+                assert model.status_code == expected_write_status, (
+                    role_code,
+                    "model",
+                    model.status_code,
+                )
+
+                prompt = await client.post(
+                    f"/api/v1/organizations/{org}/prompts",
+                    headers=headers,
+                    json={
+                        "code": f"rbac-prompt-{role_code}-{suffix}",
+                        "name": f"{role_code} Prompt",
+                        "business_type": "requirement_analysis",
+                        "template_text": "RBAC test prompt",
+                    },
+                )
+                assert prompt.status_code == expected_write_status, (
+                    role_code,
+                    "prompt",
+                    prompt.status_code,
+                )
+    finally:
+        async with factory() as session:
+            await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
+            await session.execute(delete(Membership).where(Membership.user_id == user.id))
+            if organization_id is not None:
+                await session.execute(
+                    delete(Organization).where(Organization.id == organization_id)
+                )
+            await session.execute(delete(User).where(User.id == user.id))
+            await session.commit()
+        await engine.dispose()
