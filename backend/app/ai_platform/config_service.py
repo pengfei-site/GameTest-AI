@@ -606,6 +606,37 @@ class AIConfigurationService:
         )
         return list(result.scalars())
 
+    async def list_prompt_version_metadata(
+        self, organization_id: UUID, prompt_template_id: UUID
+    ) -> list[PromptVersion]:
+        """List version rows for the selected organization-scoped template."""
+        template = await self._prompt_template(organization_id, prompt_template_id)
+        result = await self.session.execute(
+            select(PromptVersion)
+            .where(
+                PromptVersion.prompt_template_id == template.id,
+                PromptVersion.organization_id == template.organization_id,
+            )
+            .order_by(PromptVersion.version_no.desc())
+        )
+        return list(result.scalars())
+
+    async def get_prompt_version(
+        self, organization_id: UUID, prompt_template_id: UUID, version_id: UUID
+    ) -> PromptVersion:
+        """Read one immutable version without crossing template or organization scope."""
+        template = await self._prompt_template(organization_id, prompt_template_id)
+        version = await self.session.scalar(
+            select(PromptVersion).where(
+                PromptVersion.id == version_id,
+                PromptVersion.prompt_template_id == template.id,
+                PromptVersion.organization_id == template.organization_id,
+            )
+        )
+        if version is None:
+            raise HTTPException(status_code=404, detail="Prompt version not found")
+        return version
+
     async def create_prompt_version(
         self,
         *,

@@ -1,5 +1,6 @@
 {
     admin off
+    default_sni {$STAGING_DOMAIN}
 }
 
 {$STAGING_DOMAIN} {

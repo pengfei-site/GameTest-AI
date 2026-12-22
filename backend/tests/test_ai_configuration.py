@@ -120,6 +120,10 @@ def test_ai_configuration_routes_are_registered() -> None:
     assert "/api/v1/organizations/{org_id}/prompts" in paths
     assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}" in paths
     assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}/versions" in paths
+    assert "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}/versions/metadata" in paths
+    assert (
+        "/api/v1/organizations/{org_id}/prompts/{prompt_template_id}/versions/{version_id}" in paths
+    )
 
 
 @pytest.mark.asyncio
@@ -386,6 +390,19 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
             versions = await service.list_prompt_versions(organization_id, template_id)
             assert [item.version_no for item in versions] == [2, 1]
             assert versions[1].template_text == "Analyze {{ requirement }}"
+            metadata_versions = await service.list_prompt_version_metadata(
+                organization_id, template_id
+            )
+            assert [item.version_no for item in metadata_versions] == [2, 1]
+            detail_version = await service.get_prompt_version(
+                organization_id, template_id, first_version.id
+            )
+            assert detail_version.template_text == "Analyze {{ requirement }}"
+            with pytest.raises(HTTPException) as cross_organization_version:
+                await service.get_prompt_version(
+                    other_organization_id, template_id, first_version.id
+                )
+            assert cross_organization_version.value.status_code == 404
 
             disabled = await service.update_prompt_template(
                 organization_id=organization_id,
