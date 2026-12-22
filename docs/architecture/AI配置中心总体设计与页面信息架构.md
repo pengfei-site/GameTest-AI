@@ -1,6 +1,6 @@
 # AI 配置中心总体设计与页面信息架构
 
-**文档状态：** 权限上下文、审计基础设施、PR #29～#32 管理切片已交付；PR #33 JA-05 自动化补测已合并；联合验收 JA-01～JA-05 仍有真实浏览器 / 真实历史数据等未验证项  
+**文档状态：** 权限上下文、审计基础设施、PR #29～#32 管理切片已交付；PR #33 JA-05、PR #34 JA-01、PR #35 JA-02、PR #36 JA-03 自动化补测已合并；JA-03 自动化验收通过，真实浏览器 / 真实历史数据等仍有未验证项  
 **适用版本：** GameTest-AI V2.0  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 AI 平台与 G8 前端交互的独立专项；不等同于 PR-05，也不预设 G8 子阶段编号。
@@ -193,3 +193,15 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - **JA-02 结论：后端组织隔离与前端组织切换专项自动化通过；真实浏览器 A/B 组织切换未验证；整体部分通过。** 自动化测试不替代真实浏览器登录、切换组织、页面数据和操作状态验收。
 - 安全边界：本次仅补充自动化测试并合并；未部署、未调用真实 Provider、未启用 AI Review、未开启任何配置写入 Gate、未访问真实业务数据库。本次文档同步为 docs-only，不表示文档提交另行运行代码 CI。
 - 详细证据与限制见 [AI 配置中心 JA-02 组织隔离联合验收结项记录](../implementation/AI配置中心-JA02组织隔离联合验收结项记录.md)。
+
+
+## 17. PR #36 JA-03 Gate 与审计自动化补测结项（2026-12-23）
+
+- PR：[#36 — test(JA-03): complete Gate and audit failure matrix](https://github.com/pengfei-site/GameTest-AI/pull/36)，已使用 Merge Commit 合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`1774967d605d42a682fc9905bda901287e49388b`；合并后已核实主线 HEAD 与该 Merge Commit 一致。
+- 自动化补测范围：四个 Gate 的独立组合与 API 层拦截；Capability 状态与 Gate 有效状态一致；被阻断写操作返回 503 且配置 / 审计状态不变；Model 创建、Prompt Template 创建 / 更新、Prompt Version 追加在 PostgreSQL 原生审计 INSERT trigger 拒绝时回滚；Owner / Admin / Test Lead 与 Tester / Viewer 的 Prompt 更新及版本追加权限矩阵。
+- PR #36 修改仅涉及自动化测试和 PostgreSQL E2E workflow 触发路径；未修改生产业务逻辑、ORM 或 Migration。
+- 合并后主线 CI 4/4 全部 `completed / success`：Backend CI（run `51124533018`）、PostgreSQL 16.16 E2E Role Isolation Drill（`51124532686`）、Staging Compose Validation（`51124532706`）、Shell Script Line Endings（`51124532721`）。Backend CI 包含 314 passed、3 skipped；专用 PostgreSQL E2E workflow 成功。
+- **JA-03 结论：自动化验收通过。** 四个 Gate 独立性、Prompt API RBAC、Model / Prompt PostgreSQL 原生审计失败回滚及既有审计隔离 / 脱敏 / append-only 回归均有自动化证据。真实浏览器操作和真实生产环境 Gate 行为未验证，因此联合验收不宣称真实环境通过。
+- 安全边界：四个写入 Gate 仍保持默认关闭；未调用真实 Provider、未启用 AI Review、未部署、未访问或修改真实业务数据库。本节文档同步为 docs-only，不表示该文档提交另行运行代码 CI。
+- 详细证据与限制见 [AI 配置中心 JA-03 Gate 与审计联合验收结项记录](../implementation/AI配置中心-JA03-Gate与审计联合验收结项记录.md)。
