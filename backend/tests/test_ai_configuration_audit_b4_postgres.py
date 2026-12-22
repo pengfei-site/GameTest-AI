@@ -227,18 +227,17 @@ async def test_postgres_prompt_versions_reject_update_delete_and_allow_append() 
             assert original.version_no == 1
             assert original.template_text == "Original immutable prompt"
 
-            appended = PromptVersion(
+            appended = await AIConfigurationService(
+                session, create_secret_store(settings)
+            ).create_prompt_version(
                 organization_id=organization_id,
                 prompt_template_id=template_id,
-                version_no=2,
+                actor_user_id=user_id,
                 template_text="Appended prompt version",
                 variables_schema={"type": "object"},
                 output_schema={"type": "object"},
                 change_summary="Normal append after immutable checks",
-                created_by=user_id,
             )
-            session.add(appended)
-            await session.commit()
             assert appended.version_no == 2
 
         async with factory() as session:
