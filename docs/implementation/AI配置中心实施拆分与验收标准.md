@@ -446,3 +446,33 @@ PR CI 成功不代表真实浏览器角色 / 组织矩阵通过，也不代表�
 - 未调用真实 Provider、未启用 AI Review、未部署、未访问或修改真实业务数据库。
 - 本次文档同步为 docs-only；不宣称本次文档提交另行运行代码 CI。
 - JA-03 详细证据见 [JA-03 Gate 与审计联合验收结项记录](AI配置中心-JA03-Gate与审计联合验收结项记录.md)。
+
+## 17. JA-04 前端真实浏览器验收结项（2026-12-23）
+
+### 17.1 环境预检
+
+- 本地分支 `refactor/v2.0.0-architecture` 与远程主线均为 `1036b42971ed08ba950a331e85107fd18d85c88f`，工作区状态输出未显示未提交改动。
+- Node.js `v26.13.1`、npm `11.20.0`；API readiness HTTP 200，database 状态 ok；前端 HTTP 200。
+- Docker 29.10.1 Client / Server 正常；API、PostgreSQL 容器 healthy，Worker 容器运行。项目本地 E2E Compose 文件为 `docker-compose.local-e2e.yml`。最初未指定 `-f` 的 `docker compose ps` 报错仅因项目没有默认命名的 Compose 文件；后续通过 `docker ps` 确认容器状态。
+- 预检及浏览器验收没有启动 / 重启容器，没有触发 AI 任务或 Provider 请求。
+
+### 17.2 真实浏览器验收记录
+
+| 验收项 | 结果 | 实际观察 |
+|---|---|---|
+| JA-04-01 无权限角色 | 真实浏览器通过 | 导航隐藏；直接访问未展示配置数据 |
+| JA-04-02 只读角色 | 真实浏览器通过 | Provider、Model、Prompt Template / Version、Audit 可查看；无写入入口 |
+| JA-04-03 可管理角色 | 真实浏览器通过（Gate 关闭） | 管理权限与 Capability 识别正常；四个 Gate 关闭时写入口保持关闭 |
+| JA-04-04 Capability loading / failure / refresh fail-closed | **暂缓，未验证** | 用户决定本轮不执行故障注入 / 加载失败场景 |
+| JA-04-05 组织 A→B→A | 真实浏览器通过 | 数据与 Capability 随组织切换；表单、选中资源、版本详情不残留；审计分页重置；切回 A 数据恢复 |
+| 系统 Prompt 只读专项 | 真实浏览器通过 | 系统 Prompt 不能编辑、启停或追加版本 |
+
+### 17.3 结论与证据边界
+
+**JA-04 整体部分通过。** 本轮实际执行的五组真实浏览器检查（无权限、只读、可管理且 Gate 关闭、组织切换、系统 Prompt 只读）均由用户报告通过。JA-04-04 未执行，必须保持未验证，不得以组件测试或既有自动化结果代替真实浏览器故障场景证据。
+
+可管理角色的通过范围仅限 Gate 关闭时的权限识别与 fail-closed 预期行为；本轮没有开启 Gate，因此不代表真实配置写操作已在浏览器中通过。
+
+### 17.4 安全与授权边界
+
+本轮只读验收未修改配置、未开启 `AUDIT_WRITES_ENABLED` / `PROVIDER_WRITES_ENABLED` / `MODEL_WRITES_ENABLED` / `PROMPT_WRITES_ENABLED`，未调用真实 Provider、未创建 AI 任务、未部署、未启用 AI Review。未收集账号密码、Token 或 API Key。
