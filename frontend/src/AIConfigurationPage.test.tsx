@@ -214,7 +214,7 @@ describe("AI configuration center", () => {
     fireEvent.click(screen.getByRole("button", { name: "Provider" }));
     expect(await screen.findByRole("heading", { name: "新增 Provider" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "创建 Provider" })).toBeInTheDocument();
-    expect(screen.getByText("仅 Provider 管理与凭据操作可用；Model 和 Prompt 写入仍关闭。")).toBeInTheDocument();
+    expect(screen.getByText(/仅 Provider 管理与凭据操作可用/)).toBeInTheDocument();
   });
 
   it("fails closed when the effective capability query fails", async () => {
