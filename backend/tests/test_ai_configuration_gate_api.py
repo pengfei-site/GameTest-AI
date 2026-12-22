@@ -12,6 +12,7 @@ from app.ai_platform.models import (
     AIProviderCatalog,
     AIProviderConfig,
     PromptTemplate,
+    PromptVersion,
 )
 from app.ai_platform.secrets import create_secret_store
 from app.core.config import Settings
@@ -265,6 +266,27 @@ async def test_configuration_gate_matrix_is_enforced_at_api_boundary(
             )
             assert (model_created is not None) is (disabled_gate not in {"audit", "model"})
             assert (prompt_created is not None) is (disabled_gate not in {"audit", "prompt"})
+
+            if disabled_gate == "provider":
+                seeded_provider = await session.get(AIProviderConfig, provider_id)
+                assert seeded_provider is not None
+                assert seeded_provider.display_name == f"Seed Provider {suffix}"
+                assert seeded_provider.status == "active"
+                assert seeded_provider.credential_revoked_at is None
+            if disabled_gate == "model":
+                seeded_model = await session.get(AIModelConfig, model_id)
+                assert seeded_model is not None
+                assert seeded_model.display_name == "Seed Model"
+            if disabled_gate == "prompt":
+                seeded_template = await session.get(PromptTemplate, template_id)
+                assert seeded_template is not None
+                assert seeded_template.name == "Seed Prompt"
+                version_count = await session.scalar(
+                    select(func.count(PromptVersion.id)).where(
+                        PromptVersion.prompt_template_id == template_id
+                    )
+                )
+                assert version_count == 1
 
             audit_count = await session.scalar(
                 select(func.count(AIConfigurationAuditEvent.id)).where(
