@@ -98,32 +98,56 @@ export async function listProviderCatalog() {
   return apiRequest<ApiEnvelope<ProviderCatalog[]>>("/ai/providers/catalog");
 }
 export async function listAIProviders(organizationId: string) {
-  return apiRequest<ApiEnvelope<AIProvider[]>>(orgPath(organizationId) + "/ai/providers");
+  return apiRequest<ApiEnvelope<AIProvider[]>>(
+    orgPath(organizationId) + "/ai/providers",
+  );
 }
 export async function listAIModels(organizationId: string) {
-  return apiRequest<ApiEnvelope<AIModel[]>>(orgPath(organizationId) + "/ai/models");
+  return apiRequest<ApiEnvelope<AIModel[]>>(
+    orgPath(organizationId) + "/ai/models",
+  );
 }
 export async function listPromptTemplates(organizationId: string) {
-  return apiRequest<ApiEnvelope<PromptTemplate[]>>(orgPath(organizationId) + "/prompts");
+  return apiRequest<ApiEnvelope<PromptTemplate[]>>(
+    orgPath(organizationId) + "/prompts",
+  );
 }
-export async function listPromptVersionMetadata(organizationId: string, templateId: string) {
+export async function listPromptVersionMetadata(
+  organizationId: string,
+  templateId: string,
+) {
   return apiRequest<ApiEnvelope<PromptVersionMetadata[]>>(
-    orgPath(organizationId) + "/prompts/" + encodeURIComponent(templateId) + "/versions/metadata",
+    orgPath(organizationId) +
+      "/prompts/" +
+      encodeURIComponent(templateId) +
+      "/versions/metadata",
   );
 }
-export async function getPromptVersion(organizationId: string, templateId: string, versionId: string) {
+export async function getPromptVersion(
+  organizationId: string,
+  templateId: string,
+  versionId: string,
+) {
   return apiRequest<ApiEnvelope<PromptVersionDetail>>(
-    orgPath(organizationId) + "/prompts/" + encodeURIComponent(templateId) +
-      "/versions/" + encodeURIComponent(versionId),
+    orgPath(organizationId) +
+      "/prompts/" +
+      encodeURIComponent(templateId) +
+      "/versions/" +
+      encodeURIComponent(versionId),
   );
 }
-export async function listConfigurationAudit(organizationId: string, filters: AuditFilters = {}) {
+export async function listConfigurationAudit(
+  organizationId: string,
+  filters: AuditFilters = {},
+) {
   const params = new URLSearchParams();
   Object.entries(filters).forEach(([key, value]) => {
     if (value !== undefined && value !== "") params.set(key, String(value));
   });
   const query = params.toString();
   return apiRequest<AuditPage>(
-    orgPath(organizationId) + "/ai/configuration-audit" + (query ? "?" + query : ""),
+    orgPath(organizationId) +
+      "/ai/configuration-audit" +
+      (query ? "?" + query : ""),
   );
 }

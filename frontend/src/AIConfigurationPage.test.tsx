@@ -37,45 +37,51 @@ const permissionResponse = {
   meta: { request_id: "permissions" },
 };
 const providerResponse = {
-  data: [{
-    id: "provider-1",
-    provider_catalog_id: "catalog-1",
-    display_name: "Primary",
-    base_url: "https://api.example.test/v1",
-    status: "enabled",
-    credential_configured: true,
-    credential_revoked_at: null,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-  }],
+  data: [
+    {
+      id: "provider-1",
+      provider_catalog_id: "catalog-1",
+      display_name: "Primary",
+      base_url: "https://api.example.test/v1",
+      status: "enabled",
+      credential_configured: true,
+      credential_revoked_at: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+  ],
   meta: { request_id: "providers" },
 };
 const modelResponse = {
-  data: [{
-    id: "model-1",
-    provider_config_id: "provider-1",
-    model_code: "model-a",
-    display_name: "Model A",
-    parameters: {},
-    capabilities: {},
-    is_enabled: true,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-  }],
+  data: [
+    {
+      id: "model-1",
+      provider_config_id: "provider-1",
+      model_code: "model-a",
+      display_name: "Model A",
+      parameters: {},
+      capabilities: {},
+      is_enabled: true,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+  ],
   meta: { request_id: "models" },
 };
 const promptResponse = {
-  data: [{
-    id: "prompt-1",
-    organization_id: "org-1",
-    code: "test.prompt",
-    name: "测试 Prompt",
-    description: null,
-    business_type: "testing",
-    is_enabled: true,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-  }],
+  data: [
+    {
+      id: "prompt-1",
+      organization_id: "org-1",
+      code: "test.prompt",
+      name: "测试 Prompt",
+      description: null,
+      business_type: "testing",
+      is_enabled: true,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+  ],
   meta: { request_id: "prompts" },
 };
 const auditResponse = {
@@ -103,37 +109,47 @@ beforeEach(() => {
       email: "tester@example.com",
       display_name: "Tester",
     },
-    [{
-      id: "org-1",
-      name: "Test organization",
-      slug: "test-org",
-      status: "active",
-      created_at: "2026-01-01T00:00:00Z",
-    }],
+    [
+      {
+        id: "org-1",
+        name: "Test organization",
+        slug: "test-org",
+        status: "active",
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    ],
   );
   useAuthStore.getState().selectOrganization("org-1");
   vi.mocked(getOrganizationPermissions)
     .mockReset()
     .mockResolvedValue(permissionResponse);
-  vi.mocked(listProviderCatalog).mockReset().mockResolvedValue({
-    data: [{
-      id: "catalog-1",
-      code: "openai_compatible",
-      display_name: "OpenAI Compatible",
-      adapter_key: "openai_compatible",
-      capabilities: {},
-      is_enabled: true,
-    }],
-    meta: { request_id: "catalog" },
-  });
+  vi.mocked(listProviderCatalog)
+    .mockReset()
+    .mockResolvedValue({
+      data: [
+        {
+          id: "catalog-1",
+          code: "openai_compatible",
+          display_name: "OpenAI Compatible",
+          adapter_key: "openai_compatible",
+          capabilities: {},
+          is_enabled: true,
+        },
+      ],
+      meta: { request_id: "catalog" },
+    });
   vi.mocked(listAIProviders).mockReset().mockResolvedValue(providerResponse);
   vi.mocked(listAIModels).mockReset().mockResolvedValue(modelResponse);
   vi.mocked(listPromptTemplates).mockReset().mockResolvedValue(promptResponse);
-  vi.mocked(listConfigurationAudit).mockReset().mockResolvedValue(auditResponse);
-  vi.mocked(listPromptVersionMetadata).mockReset().mockResolvedValue({
-    data: [],
-    meta: { request_id: "versions" },
-  });
+  vi.mocked(listConfigurationAudit)
+    .mockReset()
+    .mockResolvedValue(auditResponse);
+  vi.mocked(listPromptVersionMetadata)
+    .mockReset()
+    .mockResolvedValue({
+      data: [],
+      meta: { request_id: "versions" },
+    });
   vi.mocked(getPromptVersion).mockReset();
 });
 
@@ -146,7 +162,9 @@ describe("AI configuration center", () => {
     expect(await screen.findByText("已配置且未撤销")).toBeInTheDocument();
     expect(screen.getByText("只读模式")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /新建|保存|编辑|启用|禁用|撤销凭据/ }),
+      screen.queryByRole("button", {
+        name: /新建|保存|编辑|启用|禁用|撤销凭据/,
+      }),
     ).not.toBeInTheDocument();
   });
 
@@ -154,7 +172,9 @@ describe("AI configuration center", () => {
     renderPage();
     await screen.findByRole("heading", { name: "AI 配置中心" });
     fireEvent.click(screen.getByRole("button", { name: "Provider" }));
-    expect(await screen.findByText("https://api.example.test/v1")).toBeInTheDocument();
+    expect(
+      await screen.findByText("https://api.example.test/v1"),
+    ).toBeInTheDocument();
     expect(screen.getByText("OpenAI Compatible")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
     expect(await screen.findByText("model-a")).toBeInTheDocument();
@@ -162,15 +182,17 @@ describe("AI configuration center", () => {
 
   it("fetches prompt body only after selecting a version", async () => {
     vi.mocked(listPromptVersionMetadata).mockResolvedValueOnce({
-      data: [{
-        id: "version-1",
-        prompt_template_id: "prompt-1",
-        version_no: 2,
-        content_sha256: "abcdef0123456789",
-        change_summary: "更新说明",
-        created_by: "user-1",
-        created_at: "2026-01-02T00:00:00Z",
-      }],
+      data: [
+        {
+          id: "version-1",
+          prompt_template_id: "prompt-1",
+          version_no: 2,
+          content_sha256: "abcdef0123456789",
+          change_summary: "更新说明",
+          created_by: "user-1",
+          created_at: "2026-01-02T00:00:00Z",
+        },
+      ],
       meta: { request_id: "versions" },
     });
     vi.mocked(getPromptVersion).mockResolvedValueOnce({
@@ -194,7 +216,11 @@ describe("AI configuration center", () => {
     fireEvent.click(await screen.findByRole("button", { name: /版本 2/ }));
     expect(await screen.findByText("只在详情读取的正文")).toBeInTheDocument();
     expect(listPromptVersionMetadata).toHaveBeenCalledWith("org-1", "prompt-1");
-    expect(getPromptVersion).toHaveBeenCalledWith("org-1", "prompt-1", "version-1");
+    expect(getPromptVersion).toHaveBeenCalledWith(
+      "org-1",
+      "prompt-1",
+      "version-1",
+    );
   });
 
   it("denies access without read permission", async () => {

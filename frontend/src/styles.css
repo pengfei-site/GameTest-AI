@@ -2682,7 +2682,6 @@ body {
   }
 }
 
-
 /* AI configuration center — read-only management surfaces. */
 .ai-config-welcome {
   min-height: 250px;
@@ -2837,7 +2836,9 @@ body {
   background: var(--soft);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 12px/1.7 ui-monospace, monospace;
+  font:
+    12px/1.7 ui-monospace,
+    monospace;
 }
 .ai-config-filters {
   display: flex;

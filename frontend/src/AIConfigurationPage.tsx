@@ -39,15 +39,8 @@ function LoadingState() {
   return <StateMessage>正在加载配置数据…</StateMessage>;
 }
 
-function ErrorState({
-  error,
-  retry,
-}: {
-  error: unknown;
-  retry: () => void;
-}) {
-  const denied =
-    error instanceof ApiError && [403, 404].includes(error.status);
+function ErrorState({ error, retry }: { error: unknown; retry: () => void }) {
+  const denied = error instanceof ApiError && [403, 404].includes(error.status);
   return (
     <div className="ai-config-state error-state" role="alert">
       <strong>{denied ? "当前组织无权读取此数据" : "数据加载失败"}</strong>
@@ -121,7 +114,12 @@ function PromptPanel({
     enabled: Boolean(templateId),
   });
   const detail = useQuery({
-    queryKey: ["ai-config-prompt-version", organizationId, templateId, versionId],
+    queryKey: [
+      "ai-config-prompt-version",
+      organizationId,
+      templateId,
+      versionId,
+    ],
     queryFn: () => getPromptVersion(organizationId, templateId, versionId),
     enabled: Boolean(templateId && versionId),
   });
@@ -341,7 +339,11 @@ function Workspace({ organizationId }: { organizationId: string }) {
                   <small>Provider</small>
                   <strong>{providerRows.length}</strong>
                   <span>
-                    {providerRows.filter((item) => item.status === "enabled").length} 个启用
+                    {
+                      providerRows.filter((item) => item.status === "enabled")
+                        .length
+                    }{" "}
+                    个启用
                   </span>
                 </article>
                 <article>
@@ -361,7 +363,13 @@ function Workspace({ organizationId }: { organizationId: string }) {
                 <article>
                   <small>凭据状态</small>
                   <strong>
-                    {providerRows.filter((item) => item.credential_configured && !item.credential_revoked_at).length}
+                    {
+                      providerRows.filter(
+                        (item) =>
+                          item.credential_configured &&
+                          !item.credential_revoked_at,
+                      ).length
+                    }
                   </strong>
                   <span>已配置且未撤销</span>
                 </article>
@@ -415,9 +423,13 @@ function Workspace({ organizationId }: { organizationId: string }) {
                       {providerRows.map((item) => (
                         <tr key={item.id}>
                           <td>{item.display_name}</td>
-                          <td>{providerCatalogName(item.provider_catalog_id)}</td>
+                          <td>
+                            {providerCatalogName(item.provider_catalog_id)}
+                          </td>
                           <td>{item.base_url || "使用默认地址"}</td>
-                          <td>{item.status === "enabled" ? "已启用" : "已停用"}</td>
+                          <td>
+                            {item.status === "enabled" ? "已启用" : "已停用"}
+                          </td>
                           <td>
                             {!item.credential_configured
                               ? "未配置"
@@ -457,7 +469,9 @@ function Workspace({ organizationId }: { organizationId: string }) {
                       {modelRows.map((item) => (
                         <tr key={item.id}>
                           <td>{item.display_name}</td>
-                          <td><code>{item.model_code}</code></td>
+                          <td>
+                            <code>{item.model_code}</code>
+                          </td>
                           <td>{providerName(item.provider_config_id)}</td>
                           <td>{item.is_enabled ? "已启用" : "已停用"}</td>
                         </tr>
@@ -494,15 +508,25 @@ function Workspace({ organizationId }: { organizationId: string }) {
                     <option value="provider.updated">Provider 更新</option>
                     <option value="provider.enabled">Provider 启用</option>
                     <option value="provider.disabled">Provider 停用</option>
-                    <option value="provider.credentials.replaced">凭据替换</option>
-                    <option value="provider.credentials.revoked">凭据撤销</option>
+                    <option value="provider.credentials.replaced">
+                      凭据替换
+                    </option>
+                    <option value="provider.credentials.revoked">
+                      凭据撤销
+                    </option>
                     <option value="model.created">Model 创建</option>
                     <option value="model.updated">Model 更新</option>
                     <option value="model.enabled">Model 启用</option>
                     <option value="model.disabled">Model 停用</option>
-                    <option value="prompt_template.created">Prompt 模板创建</option>
-                    <option value="prompt_template.updated">Prompt 模板更新</option>
-                    <option value="prompt_version.created">Prompt 版本创建</option>
+                    <option value="prompt_template.created">
+                      Prompt 模板创建
+                    </option>
+                    <option value="prompt_template.updated">
+                      Prompt 模板更新
+                    </option>
+                    <option value="prompt_version.created">
+                      Prompt 版本创建
+                    </option>
                   </select>
                 </label>
                 <label>
@@ -541,7 +565,8 @@ function Workspace({ organizationId }: { organizationId: string }) {
                   <AuditTable events={auditRows} />
                   <div className="ai-config-pagination">
                     <span>
-                      当前页 {auditRows.length} 条记录 · 第 {cursorStack.length} 页
+                      当前页 {auditRows.length} 条记录 · 第 {cursorStack.length}{" "}
+                      页
                     </span>
                     <div>
                       <button
