@@ -1,7 +1,7 @@
 """Enforce tenant/provider scoped model code uniqueness.
 
 Revision ID: 0011_ai_model_provider_code_unique
-Revises: 0010_ai_configuration_audit
+Revises: 0022_merge_ai_audit_batch_case_numbering
 """
 
 from collections.abc import Sequence
