@@ -16,10 +16,10 @@ from app.ai_platform.audit_query_service import (
 )
 from app.ai_platform.config_service import AIConfigurationService
 from app.ai_platform.models import (
+    AIConfigurationAuditEvent,
     AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
-    AIConfigurationAuditEvent,
     PromptTemplate,
     PromptVersion,
 )
@@ -571,7 +571,9 @@ async def list_configuration_audit(
     cursor: Annotated[str | None, Query(min_length=1, max_length=2048)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict[str, object]:
-    if from_time is not None and (from_time.tzinfo is None or from_time.utcoffset() is None):
+    if from_time is not None and (
+        from_time.tzinfo is None or from_time.utcoffset() is None
+    ):
         raise HTTPException(status_code=400, detail="from must include a timezone")
     if to_time is not None and (to_time.tzinfo is None or to_time.utcoffset() is None):
         raise HTTPException(status_code=400, detail="to must include a timezone")
