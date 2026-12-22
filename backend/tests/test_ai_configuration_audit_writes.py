@@ -349,6 +349,7 @@ async def test_model_audit_failure_rolls_back_model_creation(
             provider_id = provider.id
 
         async with factory() as session:
+
             async def fail_commit() -> None:
                 raise RuntimeError("simulated model audit commit failure")
 
