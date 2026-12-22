@@ -690,7 +690,9 @@ function ModelManagementPanel({
       });
       await onRefresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "更新 Model 状态失败。");
+      setError(
+        reason instanceof Error ? reason.message : "更新 Model 状态失败。",
+      );
     } finally {
       setSaving(false);
     }
@@ -764,10 +766,7 @@ function ModelManagementPanel({
             type="submit"
             className="primary-button"
             disabled={
-              saving ||
-              !providerId ||
-              !modelCode.trim() ||
-              !displayName.trim()
+              saving || !providerId || !modelCode.trim() || !displayName.trim()
             }
           >
             {saving ? "处理中…" : "创建 Model"}
@@ -979,9 +978,9 @@ function Workspace({ organizationId }: { organizationId: string }) {
               ? "配置管理能力已开放"
               : "只读模式"}
           </span>
-          Provider：{canManageProvider ? "可管理" : "只读"}；
-          Model：{canManageModel ? "可管理" : "只读"}；Prompt：只读。
-          不提供 Provider 连通性测试。
+          Provider：{canManageProvider ? "可管理" : "只读"}； Model：
+          {canManageModel ? "可管理" : "只读"}；Prompt：只读。 不提供 Provider
+          连通性测试。
         </div>
       </div>
 
