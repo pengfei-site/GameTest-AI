@@ -205,6 +205,9 @@ async def test_configuration_mutations_write_whitelisted_audit_events() -> None:
             assert all(event.actor_user_id == actor_id for event in events)
             assert all(event.result == "success" for event in events)
             assert all(event.request_id for event in events)
+            request_ids = {event.request_id for event in events}
+            assert "req-provider-noop" not in request_ids
+            assert "req-prompt-noop" not in request_ids
             provider_created = next(event for event in events if event.action == "provider.created")
             assert provider_created.after_snapshot is not None
             assert provider_created.after_snapshot["base_url"] == "https://api.example.invalid"
