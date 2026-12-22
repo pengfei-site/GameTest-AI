@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
 from app.ai_platform.config_service import AIConfigurationService
 from app.ai_platform.models import AIConfigurationAuditEvent, AIProviderCatalog
