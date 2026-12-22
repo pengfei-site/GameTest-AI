@@ -149,9 +149,7 @@ async def test_configuration_gate_matrix_is_enforced_at_api_boundary(
                 )
                 assert capability.status_code == 200
                 capabilities = capability.json()["data"]
-                assert capabilities["provider"] is (
-                    disabled_gate not in {"audit", "provider"}
-                )
+                assert capabilities["provider"] is (disabled_gate not in {"audit", "provider"})
                 assert capabilities["model"] is (disabled_gate not in {"audit", "model"})
                 assert capabilities["prompt"] is (disabled_gate not in {"audit", "prompt"})
 
@@ -261,9 +259,7 @@ async def test_configuration_gate_matrix_is_enforced_at_api_boundary(
                     PromptTemplate.code == f"ja03-gate-prompt-{suffix}",
                 )
             )
-            assert (provider_created is not None) is (
-                disabled_gate not in {"audit", "provider"}
-            )
+            assert (provider_created is not None) is (disabled_gate not in {"audit", "provider"})
             assert (model_created is not None) is (disabled_gate not in {"audit", "model"})
             assert (prompt_created is not None) is (disabled_gate not in {"audit", "prompt"})
 
