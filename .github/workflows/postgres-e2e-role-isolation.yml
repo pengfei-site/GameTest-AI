@@ -23,6 +23,7 @@ on:
       - "backend/tests/test_requirement_parser.py"
       - "backend/tests/test_ai_configuration_audit_b4_postgres.py"
       - "backend/tests/test_ai_task_snapshot_immutable_postgres.py"
+      - "backend/tests/test_ai_tasks.py"
 
   pull_request:
     branches: [refactor/v2.0.0-architecture]
