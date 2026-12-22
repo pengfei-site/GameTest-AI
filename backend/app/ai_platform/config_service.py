@@ -186,6 +186,7 @@ class AIConfigurationService:
         request_id: str | None = None,
         display_name: str | None = None,
         base_url: str | None = None,
+        base_url_is_set: bool = False,
         status: str | None = None,
         credentials: dict[str, object] | None = None,
     ) -> AIProviderConfig:
@@ -223,8 +224,8 @@ class AIConfigurationService:
             )
         if display_name is not None:
             provider.display_name = display_name.strip()
-        if base_url is not None:
-            provider.base_url = base_url.strip() or None
+        if base_url_is_set:
+            provider.base_url = base_url.strip() or None if base_url is not None else None
         if status is not None:
             provider.status = status
         if replacement_envelope is not None:
