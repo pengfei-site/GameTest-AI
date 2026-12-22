@@ -367,7 +367,7 @@ class AIConfigurationService:
         provider, catalog = row
         try:
             parsed_base_url = urlsplit(provider.base_url or "")
-            parsed_base_url.port
+            _ = parsed_base_url.port
             base_url_is_valid = (
                 parsed_base_url.scheme in {"http", "https"}
                 and parsed_base_url.hostname is not None
