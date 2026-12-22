@@ -596,7 +596,8 @@ describe("AI configuration center", () => {
         data: { ...permissionResponse.data, organization_id: organizationId },
       }),
     );
-    vi.mocked(getAIConfigurationCapabilities).mockImplementation((organizationId) => {
+    vi.mocked(getAIConfigurationCapabilities).mockImplementation(
+      (organizationId) => {
       if (organizationId === "org-1") return organizationOneCapability;
       return Promise.resolve({
         data: {
@@ -608,7 +609,8 @@ describe("AI configuration center", () => {
         },
         meta: { request_id: "org-2-capabilities" },
       });
-    });
+      },
+    );
     vi.mocked(listAIProviders).mockImplementation(
       async (organizationId) => ({
         data: [
