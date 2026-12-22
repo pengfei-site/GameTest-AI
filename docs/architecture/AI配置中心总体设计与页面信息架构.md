@@ -182,3 +182,14 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - **JA-01 结论：后端自动化权限矩阵通过；真实浏览器角色矩阵未验证；整体部分通过。** 自动化测试不替代真实浏览器中 Owner / Admin / Test Lead / Tester / Viewer 的菜单、按钮、页面访问与组织上下文体验验收。
 - 测试使用隔离测试数据和测试凭据，不调用真实 Provider；本次未部署、未启用 AI Review、未开启任何配置写入 Gate。
 - 后续真实浏览器角色矩阵需另行安排并取得相应环境 / 账号授权；不得将主线 CI 成功推断为真实浏览器验收通过。
+
+## 16. PR #35 JA-02 组织隔离自动化补测与结项状态（2026-12-23）
+
+- PR：[PR #35 — test(JA-02): complete organization isolation coverage](https://github.com/pengfei-site/GameTest-AI/pull/35)，已合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`10374dd96c79ed2b74bcc06b9ea5735269af3490`。合并后主线 HEAD 已核实与该 Merge Commit 一致。
+- 自动化补测：后端在两个组织均授予测试用户 Owner 权限的前提下，验证 Prompt Template 以及 Prompt Version 列表、元数据和详情的跨组织 API 资源 ID 访问均返回 404，确保断言验证的是租户隔离而非权限不足。
+- 前端组织切换专项：验证组织 A→B 后按组织重新加载数据和 capability；A 组织迟到的 capability 响应不能覆盖 B；Provider 编辑表单、Prompt Version 详情不残留；审计分页游标重置。
+- PR CI 4/4 全部 `completed / success`；合并后主线 CI 4/4 全部 `completed / success`：Backend CI（run `51116094250`）、Frontend CI（`51116094247`）、Staging Compose Validation（`51116094505`）、Shell Script Line Endings（`51116094605`）。
+- **JA-02 结论：后端组织隔离与前端组织切换专项自动化通过；真实浏览器 A/B 组织切换未验证；整体部分通过。** 自动化测试不替代真实浏览器登录、切换组织、页面数据和操作状态验收。
+- 安全边界：本次仅补充自动化测试并合并；未部署、未调用真实 Provider、未启用 AI Review、未开启任何配置写入 Gate、未访问真实业务数据库。本次文档同步为 docs-only，不表示文档提交另行运行代码 CI。
+- 详细证据与限制见 [AI 配置中心 JA-02 组织隔离联合验收结项记录](../implementation/AI配置中心-JA02组织隔离联合验收结项记录.md)。
