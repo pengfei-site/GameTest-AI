@@ -9,7 +9,15 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai_platform.audit_service import (
+    build_audit_event,
+    model_audit_snapshot,
+    prompt_template_audit_snapshot,
+    prompt_version_audit_snapshot,
+    provider_audit_snapshot,
+)
 from app.ai_platform.models import (
+    AIConfigurationAuditEvent,
     AIModelConfig,
     AIProviderCatalog,
     AIProviderConfig,
@@ -43,6 +51,15 @@ class AIConfigurationService:
         self.session = session
         self.secret_store = secret_store
 
+    async def _commit_with_audit(self, events: list[AIConfigurationAuditEvent]) -> None:
+        try:
+            await self.session.flush()
+            self.session.add_all(events)
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
+
     async def list_provider_catalog(self) -> list[AIProviderCatalog]:
         result = await self.session.execute(
             select(AIProviderCatalog)
@@ -64,6 +81,7 @@ class AIConfigurationService:
         *,
         organization_id: UUID,
         actor_user_id: UUID,
+        request_id: str | None = None,
         provider_catalog_id: UUID,
         display_name: str,
         base_url: str | None,
@@ -96,7 +114,20 @@ class AIConfigurationService:
         )
         self.session.add(provider)
         try:
-            await self.session.commit()
+            await self.session.flush()
+            snapshot = provider_audit_snapshot(provider)
+            event = build_audit_event(
+                organization_id=organization_id,
+                actor_user_id=actor_user_id,
+                request_id=request_id,
+                action="provider.created",
+                resource_type="provider",
+                resource_id=provider.id,
+                before_snapshot=None,
+                after_snapshot=snapshot,
+                changed_fields=list(snapshot),
+            )
+            await self._commit_with_audit([event])
         except IntegrityError as exc:
             await self.session.rollback()
             raise HTTPException(
@@ -110,6 +141,8 @@ class AIConfigurationService:
         *,
         organization_id: UUID,
         provider_config_id: UUID,
+        actor_user_id: UUID,
+        request_id: str | None = None,
         display_name: str | None = None,
         base_url: str | None = None,
         status: str | None = None,
@@ -126,13 +159,11 @@ class AIConfigurationService:
         )
         if provider is None:
             raise HTTPException(status_code=404, detail="Provider configuration not found")
-        if display_name is not None:
-            provider.display_name = display_name.strip()
-        if base_url is not None:
-            provider.base_url = base_url.strip() or None
-        if status is not None:
-            provider.status = status
-        if credentials is not None:
+        before = provider_audit_snapshot(provider)
+        before_base_url = provider.base_url
+        credentials_replaced = credentials is not None
+        replacement_envelope: str | None = None
+        if credentials_replaced:
             if not credentials:
                 raise HTTPException(
                     status_code=422, detail="Provider credentials must not be empty"
@@ -145,14 +176,81 @@ class AIConfigurationService:
                 raise HTTPException(
                     status_code=503, detail="AI secret encryption is not configured"
                 )
-            provider.credential_secret_ref = secret_store.encrypt(
+            replacement_envelope = secret_store.encrypt(
                 serialized,
                 associated_data=provider_secret_aad(organization_id, provider.id),
             )
+        if display_name is not None:
+            provider.display_name = display_name.strip()
+        if base_url is not None:
+            provider.base_url = base_url.strip() or None
+        if status is not None:
+            provider.status = status
+        if replacement_envelope is not None:
+            provider.credential_secret_ref = replacement_envelope
             provider.credential_revoked_at = None
             provider.credential_revoked_by = None
             provider.credential_revocation_reason = None
-        await self.session.commit()
+        after = provider_audit_snapshot(provider)
+        events: list[AIConfigurationAuditEvent] = []
+        general_fields = []
+        if before["display_name"] != after["display_name"]:
+            general_fields.append("display_name")
+        if before_base_url != provider.base_url:
+            general_fields.append("base_url")
+        if general_fields:
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="provider.updated",
+                    resource_type="provider",
+                    resource_id=provider.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=general_fields,
+                )
+            )
+        if before["status"] != after["status"]:
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="provider.disabled"
+                    if after["status"] == "disabled"
+                    else "provider.enabled",
+                    resource_type="provider",
+                    resource_id=provider.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=["status"],
+                )
+            )
+        if credentials_replaced:
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="provider.credentials.replaced",
+                    resource_type="provider",
+                    resource_id=provider.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=["credential_configured", "credential_revoked"],
+                )
+            )
+        if not events:
+            return provider
+        try:
+            await self._commit_with_audit(events)
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise HTTPException(
+                status_code=409, detail="Provider configuration conflicts with existing data"
+            ) from exc
         await self.session.refresh(provider)
         return provider
 
@@ -162,6 +260,7 @@ class AIConfigurationService:
         organization_id: UUID,
         provider_config_id: UUID,
         actor_user_id: UUID,
+        request_id: str | None = None,
         reason: str | None = None,
     ) -> AIProviderConfig:
         self._ensure_write_enabled()
@@ -176,10 +275,23 @@ class AIConfigurationService:
         if provider is None:
             raise HTTPException(status_code=404, detail="Provider configuration not found")
         if provider.credential_revoked_at is None:
+            before = provider_audit_snapshot(provider)
             provider.credential_revoked_at = datetime.now(UTC)
             provider.credential_revoked_by = actor_user_id
             provider.credential_revocation_reason = reason.strip() if reason else None
-            await self.session.commit()
+            after = provider_audit_snapshot(provider)
+            event = build_audit_event(
+                organization_id=organization_id,
+                actor_user_id=actor_user_id,
+                request_id=request_id,
+                action="provider.credentials.revoked",
+                resource_type="provider",
+                resource_id=provider.id,
+                before_snapshot=before,
+                after_snapshot=after,
+                changed_fields=["credential_revoked"],
+            )
+            await self._commit_with_audit([event])
             await self.session.refresh(provider)
         return provider
 
@@ -195,6 +307,8 @@ class AIConfigurationService:
         self,
         *,
         organization_id: UUID,
+        actor_user_id: UUID,
+        request_id: str | None = None,
         provider_config_id: UUID,
         model_code: str,
         display_name: str,
@@ -221,7 +335,20 @@ class AIConfigurationService:
         )
         self.session.add(model)
         try:
-            await self.session.commit()
+            await self.session.flush()
+            snapshot = model_audit_snapshot(model)
+            event = build_audit_event(
+                organization_id=organization_id,
+                actor_user_id=actor_user_id,
+                request_id=request_id,
+                action="model.created",
+                resource_type="model",
+                resource_id=model.id,
+                before_snapshot=None,
+                after_snapshot=snapshot,
+                changed_fields=list(snapshot),
+            )
+            await self._commit_with_audit([event])
         except IntegrityError as exc:
             await self.session.rollback()
             raise HTTPException(
@@ -235,6 +362,8 @@ class AIConfigurationService:
         *,
         organization_id: UUID,
         model_config_id: UUID,
+        actor_user_id: UUID,
+        request_id: str | None = None,
         display_name: str | None = None,
         parameters: dict[str, object] | None = None,
         capabilities: dict[str, object] | None = None,
@@ -242,13 +371,18 @@ class AIConfigurationService:
     ) -> AIModelConfig:
         self._ensure_write_enabled()
         model = await self.session.scalar(
-            select(AIModelConfig).where(
+            select(AIModelConfig)
+            .where(
                 AIModelConfig.id == model_config_id,
                 AIModelConfig.organization_id == organization_id,
             )
+            .with_for_update()
         )
         if model is None:
             raise HTTPException(status_code=404, detail="Model configuration not found")
+        before = model_audit_snapshot(model)
+        before_parameters = model.parameters
+        before_capabilities = model.capabilities
         if display_name is not None:
             model.display_name = display_name.strip()
         if parameters is not None:
@@ -257,7 +391,51 @@ class AIConfigurationService:
             model.capabilities = capabilities
         if is_enabled is not None:
             model.is_enabled = is_enabled
-        await self.session.commit()
+        after = model_audit_snapshot(model)
+        general_fields = [key for key in ("display_name",) if before[key] != after[key]]
+        # Parameter/capability changes are represented by field names only; raw JSON is excluded.
+        if parameters is not None and parameters != before_parameters:
+            general_fields.append("parameters")
+        if capabilities is not None and capabilities != before_capabilities:
+            general_fields.append("capabilities")
+        events: list[AIConfigurationAuditEvent] = []
+        if general_fields:
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="model.updated",
+                    resource_type="model",
+                    resource_id=model.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=general_fields,
+                )
+            )
+        if before["is_enabled"] != after["is_enabled"]:
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="model.enabled" if after["is_enabled"] else "model.disabled",
+                    resource_type="model",
+                    resource_id=model.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=["is_enabled"],
+                )
+            )
+        if not events:
+            return model
+        try:
+            await self._commit_with_audit(events)
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise HTTPException(
+                status_code=409, detail="Model configuration conflicts with existing data"
+            ) from exc
         await self.session.refresh(model)
         return model
 
@@ -277,6 +455,7 @@ class AIConfigurationService:
         *,
         organization_id: UUID,
         actor_user_id: UUID,
+        request_id: str | None = None,
         code: str,
         name: str,
         description: str | None,
@@ -308,7 +487,34 @@ class AIConfigurationService:
                 created_by=actor_user_id,
             )
             self.session.add(version)
-            await self.session.commit()
+            await self.session.flush()
+            template_snapshot = prompt_template_audit_snapshot(template)
+            version_snapshot = prompt_version_audit_snapshot(version)
+            events = [
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="prompt_template.created",
+                    resource_type="prompt_template",
+                    resource_id=template.id,
+                    before_snapshot=None,
+                    after_snapshot=template_snapshot,
+                    changed_fields=list(template_snapshot),
+                ),
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="prompt_version.created",
+                    resource_type="prompt_version",
+                    resource_id=version.id,
+                    before_snapshot=None,
+                    after_snapshot=version_snapshot,
+                    changed_fields=list(version_snapshot),
+                ),
+            ]
+            await self._commit_with_audit(events)
         except IntegrityError as exc:
             await self.session.rollback()
             raise HTTPException(
@@ -323,6 +529,8 @@ class AIConfigurationService:
         *,
         organization_id: UUID,
         prompt_template_id: UUID,
+        actor_user_id: UUID,
+        request_id: str | None = None,
         name: str | None = None,
         description: str | None = None,
         is_enabled: bool | None = None,
@@ -338,13 +546,52 @@ class AIConfigurationService:
         )
         if template is None:
             raise HTTPException(status_code=404, detail="Organization prompt template not found")
+        before = prompt_template_audit_snapshot(template)
+        before_description = template.description
         if name is not None:
             template.name = name.strip()
         if description is not None:
             template.description = description
         if is_enabled is not None:
             template.is_enabled = is_enabled
-        await self.session.commit()
+        after = prompt_template_audit_snapshot(template)
+        general_fields = [key for key in ("name",) if before[key] != after[key]]
+        if description is not None and description != before_description:
+            general_fields.append("description")
+        events: list[AIConfigurationAuditEvent] = []
+        if general_fields:
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="prompt_template.updated",
+                    resource_type="prompt_template",
+                    resource_id=template.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=general_fields,
+                )
+            )
+        if before["is_enabled"] != after["is_enabled"]:
+            events.append(
+                build_audit_event(
+                    organization_id=organization_id,
+                    actor_user_id=actor_user_id,
+                    request_id=request_id,
+                    action="prompt_template.enabled"
+                    if after["is_enabled"]
+                    else "prompt_template.disabled",
+                    resource_type="prompt_template",
+                    resource_id=template.id,
+                    before_snapshot=before,
+                    after_snapshot=after,
+                    changed_fields=["is_enabled"],
+                )
+            )
+        if not events:
+            return template
+        await self._commit_with_audit(events)
         await self.session.refresh(template)
         return template
 
@@ -365,6 +612,7 @@ class AIConfigurationService:
         organization_id: UUID,
         prompt_template_id: UUID,
         actor_user_id: UUID,
+        request_id: str | None = None,
         template_text: str,
         variables_schema: dict[str, object],
         output_schema: dict[str, object],
@@ -398,7 +646,20 @@ class AIConfigurationService:
         )
         self.session.add(version)
         try:
-            await self.session.commit()
+            await self.session.flush()
+            snapshot = prompt_version_audit_snapshot(version)
+            event = build_audit_event(
+                organization_id=organization_id,
+                actor_user_id=actor_user_id,
+                request_id=request_id,
+                action="prompt_version.created",
+                resource_type="prompt_version",
+                resource_id=version.id,
+                before_snapshot=None,
+                after_snapshot=snapshot,
+                changed_fields=list(snapshot),
+            )
+            await self._commit_with_audit([event])
         except IntegrityError as exc:
             await self.session.rollback()
             raise HTTPException(

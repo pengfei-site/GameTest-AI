@@ -536,8 +536,9 @@ class AIConfigurationAuditEvent(Base):
     action: Mapped[str] = mapped_column(String(80), nullable=False)
     resource_type: Mapped[str] = mapped_column(String(60), nullable=False)
     resource_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
-    before_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB)
-    after_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # None represents SQL NULL, not JSON null, to satisfy the snapshot shape constraints.
+    before_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))
+    after_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))
     changed_fields: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
