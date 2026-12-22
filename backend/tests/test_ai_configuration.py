@@ -1236,6 +1236,7 @@ async def test_ai_configuration_system_role_permission_matrix(
         # Audit events are append-only; use unique test fixtures and dispose the engine.
         await engine.dispose()
 
+
 @pytest.mark.asyncio
 async def test_prompt_template_and_versions_are_isolated_at_api_boundary() -> None:
     """Prompt Template、版本列表、元数据和详情均拒绝跨组织资源 ID 访问。"""
