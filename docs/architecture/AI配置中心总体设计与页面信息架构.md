@@ -1,6 +1,6 @@
 # AI 配置中心总体设计与页面信息架构
 
-**文档状态：** 设计契约已确认；权限上下文、审计基础设施及 PR #29 前端只读管理界面首期均已交付并验收  
+**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心及 PR #30 Provider 管理均已交付并验收；Model / Prompt 写操作仍关闭  
 **适用版本：** GameTest-AI V2.0  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 AI 平台与 G8 前端交互的独立专项；不等同于 PR-05，也不预设 G8 子阶段编号。
@@ -9,7 +9,7 @@
 
 AI 配置中心为组织管理员提供 Provider、Model、Prompt 模板及版本的统一管理入口，并提供配置变更审计。它是面向管理者的产品功能，不代表底层 AI 配置能力从零开始建设。
 
-当前后端已具备部分底层能力：Provider Catalog / Config、Model Config、Prompt Template / Version、SecretStore 加密及相关管理 API。完整管理中心采用分切片增量建设：组织权限上下文、追加式审计模型 / 数据库保护 / 原子写入 / 查询 API，以及 PR #29 前端只读管理页面和 Prompt 版本元数据 / 详情读取体验均已交付。配置写操作仍未开放。
+当前后端已具备部分底层能力：Provider Catalog / Config、Model Config、Prompt Template / Version、SecretStore 加密及相关管理 API。完整管理中心采用分切片增量建设：组织权限上下文、追加式审计模型 / 数据库保护 / 原子写入 / 查询 API、PR #29 前端只读管理页面，以及 PR #30 Provider 管理写操作均已交付。Model / Prompt 写操作仍未开放。
 
 本专项采用增量建设：
 - 复用现有 G5 数据模型、Service、SecretStore、安全约束和任务配置快照。
@@ -109,7 +109,7 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - 安全边界：无配置写操作、无凭据明文展示、无 Provider 连通性测试；`AIConfigurationService.AUDIT_WRITES_ENABLED = False` 保持关闭。
 - CI：合并前 Backend CI、Frontend CI、Staging Compose Validation、Shell Script Line Endings 四项均通过；合并后主线对应四项 CI 均通过。具体运行记录以 PR #29 和对应 GitHub Actions 为准。
 - 本地验证：用户确认合并后 E2E 环境下前端浏览器冒烟验收通过。该结论仅覆盖实际执行的冒烟路径，不扩大为所有角色 / 组织组合的浏览器验收。
-- 下一步：第二切片仍处于只读准备阶段；优先冻结写入 Gate 隔离策略，再决定 Provider 管理写操作的范围。未经单独授权，不开放 Gate、不调用真实 Provider、不启用 AI Review、不部署。
+- 下一步：Provider 管理切片已由 PR #30 交付；下一阶段建议进入 Model 管理切片的只读实施准备，先核对 Provider 关联、组织隔离、能力 Gate、审计事件及前后端契约。未经单独授权，不开放 Gate、不调用真实 Provider、不启用 AI Review、不部署。
 
 
 ## 10. 配置写入 Gate 分层策略（2026-12-22）
@@ -126,3 +126,13 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 第二切片只纳入 Provider 创建、编辑、启用 / 停用及凭据替换 / 撤销。Model 和 Prompt 写操作继续关闭。前端必须使用后端计算的当前组织有效写入能力决定是否展示操作入口，不能仅依赖 `ai_config.manage`；组织切换后重新获取，能力加载失败时安全降级。
 
 本设计冻结不代表代码实施或任何环境 Gate 开启已获授权。真实 Provider 请求、AI Review、部署和生产 Gate 开启均不在第二切片授权范围内，须分别另行确认。
+
+
+## 11. PR #30 Provider 管理切片交付状态（2026-12-22）
+
+- PR：[#30 AI Configuration: gated provider management](https://github.com/pengfei-site/GameTest-AI/pull/30)，已使用 Merge Commit 合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`28c35596ef400bdf539ce1a90ee87eeab749fbd9`。
+- 已交付：Provider 创建、编辑、启用 / 停用、凭据替换 / 撤销；全局审计总闸与资源级 Gate；后端有效写入能力反馈；Provider 写入与审计事务一致；Base URL 显式清空语义及对应测试。
+- 验收：PR #30 最终 CI 5/5 通过；合并后主线 Backend CI、Frontend CI、Staging Compose Validation、Shell Script Line Endings、PostgreSQL 16.16 E2E Role Isolation Drill 5/5 通过。
+- 安全边界：`AUDIT_WRITES_ENABLED`、`PROVIDER_WRITES_ENABLED`、`MODEL_WRITES_ENABLED`、`PROMPT_WRITES_ENABLED` 默认均关闭；Model / Prompt 写操作未开放。未部署、未调用真实 Provider、未启用 AI Review。
+- 下一阶段：建议先进行 Model 管理只读实施准备；本节不构成 Model 代码实施授权或任何环境 Gate 开启授权。
