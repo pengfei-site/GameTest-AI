@@ -542,28 +542,17 @@ describe("AI configuration center", () => {
   });
 
   it("isolates organization state across switches", async () => {
-    let resolveOrganizationOneCapability!: (value: {
-      data: {
-        organization_id: string;
-        can_read: boolean;
-        provider: boolean;
-        model: boolean;
-        prompt: boolean;
-      };
-      meta: { request_id: string };
-    }) => void;
-    const organizationOneCapability = new Promise<{
-      data: {
-        organization_id: string;
-        can_read: boolean;
-        provider: boolean;
-        model: boolean;
-        prompt: boolean;
-      };
-      meta: { request_id: string };
-    }>((resolve) => {
-      resolveOrganizationOneCapability = resolve;
-    });
+    type CapabilityResponse = Awaited<
+      ReturnType<typeof getAIConfigurationCapabilities>
+    >;
+    let resolveOrganizationOneCapability!: (
+      value: CapabilityResponse,
+    ) => void;
+    const organizationOneCapability = new Promise<CapabilityResponse>(
+      (resolve) => {
+        resolveOrganizationOneCapability = resolve;
+      },
+    );
 
     useAuthStore.getState().setIdentity(
       {
