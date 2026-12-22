@@ -700,16 +700,24 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                 assert cleared_base_url.json()["data"]["base_url"] is None
 
                 async with factory() as session:
-                    clear_event = await session.scalar(
-                        select(AIConfigurationAuditEvent).where(
-                            AIConfigurationAuditEvent.organization_id == UUID(org_id),
-                            AIConfigurationAuditEvent.resource_id == UUID(provider_data["id"]),
-                            AIConfigurationAuditEvent.action == "provider.updated",
-                        ).order_by(AIConfigurationAuditEvent.created_at.desc())
+                    clear_events = (
+                        await session.scalars(
+                            select(AIConfigurationAuditEvent).where(
+                                AIConfigurationAuditEvent.organization_id == UUID(org_id),
+                                AIConfigurationAuditEvent.resource_id
+                                == UUID(provider_data["id"]),
+                                AIConfigurationAuditEvent.action == "provider.updated",
+                            )
+                        )
+                    ).all()
+                    clear_event = next(
+                        (event for event in clear_events if event.changed_fields == ["base_url"]),
+                        None,
                     )
                     assert clear_event is not None
-                    assert clear_event.changed_fields == ["base_url"]
-                    assert clear_event.before_snapshot["base_url"] == "https://api.example.invalid/v1"
+                    assert clear_event.before_snapshot["base_url"] == (
+                        "https://api.example.invalid/v1"
+                    )
                     assert clear_event.after_snapshot["base_url"] is None
 
                 denied_manage = await client.post(
