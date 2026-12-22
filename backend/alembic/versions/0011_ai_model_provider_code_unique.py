@@ -24,14 +24,37 @@ def upgrade() -> None:
                 SELECT 1
                 FROM ai_model_configs
                 WHERE model_code <> regexp_replace(
-                    model_code, '^[[:space:]]+|[[:space:]]+        END;
-        $$
+                    model_code, '^[[:space:]]+|[[:space:]]+$', '', 'g'
+                )
+            ) THEN
+                RAISE EXCEPTION
+                    'Cannot add model code uniqueness: non-normalized model_code values exist; reconcile them first';
+            END IF;
+
+            IF EXISTS (
+                SELECT 1
+                FROM ai_model_configs
+                GROUP BY
+                    organization_id,
+                    provider_config_id,
+                    regexp_replace(model_code, '^[[:space:]]+|[[:space:]]+$', '', 'g')
+                HAVING COUNT(*) > 1
+            ) THEN
+                RAISE EXCEPTION
+                    'Cannot add model code uniqueness: duplicate organization/provider/model_code rows exist';
+            END IF;
+        END;
+        $$;
         """
     )
     op.create_check_constraint(
         "ck_ai_model_configs_model_code_trimmed",
         "ai_model_configs",
-        "model_code = regexp_replace(model_code, '^[[:space:]]+|[[:space:]]+        "ai_model_configs",
+        "model_code = regexp_replace(model_code, '^[[:space:]]+|[[:space:]]+$', '', 'g')",
+    )
+    op.create_unique_constraint(
+        "uq_ai_model_configs_org_provider_model_code",
+        "ai_model_configs",
         ["organization_id", "provider_config_id", "model_code"],
     )
 
@@ -46,125 +69,4 @@ def downgrade() -> None:
         "ck_ai_model_configs_model_code_trimmed",
         "ai_model_configs",
         type_="check",
-    )
-, '', 'g'
-                )
-            ) THEN
-                RAISE EXCEPTION
-                    'Cannot add model code uniqueness: non-normalized model_code values exist; reconcile them first';
-            END IF;
-
-            IF EXISTS (
-                SELECT 1
-                FROM ai_model_configs
-                GROUP BY
-                    organization_id,
-                    provider_config_id,
-                    regexp_replace(model_code, '^[[:space:]]+|[[:space:]]+        END;
-        $$
-        """
-    )
-    op.create_unique_constraint(
-        "uq_ai_model_configs_org_provider_model_code",
-        "ai_model_configs",
-        ["organization_id", "provider_config_id", "model_code"],
-    )
-
-
-def downgrade() -> None:
-    op.drop_constraint(
-        "uq_ai_model_configs_org_provider_model_code",
-        "ai_model_configs",
-        type_="unique",
-    )
-, '', 'g')
-                HAVING COUNT(*) > 1
-            ) THEN
-                RAISE EXCEPTION
-                    'Cannot add model code uniqueness: duplicate organization/provider/model_code rows exist';
-            END IF;
-        END;
-        $$
-        """
-    )
-    op.create_unique_constraint(
-        "uq_ai_model_configs_org_provider_model_code",
-        "ai_model_configs",
-        ["organization_id", "provider_config_id", "model_code"],
-    )
-
-
-def downgrade() -> None:
-    op.drop_constraint(
-        "uq_ai_model_configs_org_provider_model_code",
-        "ai_model_configs",
-        type_="unique",
-    )
-, '', 'g')",
-    )
-    op.create_unique_constraint(
-        "uq_ai_model_configs_org_provider_model_code",
-        "ai_model_configs",
-        ["organization_id", "provider_config_id", "model_code"],
-    )
-
-
-def downgrade() -> None:
-    op.drop_constraint(
-        "uq_ai_model_configs_org_provider_model_code",
-        "ai_model_configs",
-        type_="unique",
-    )
-, '', 'g'
-                )
-            ) THEN
-                RAISE EXCEPTION
-                    'Cannot add model code uniqueness: non-normalized model_code values exist; reconcile them first';
-            END IF;
-
-            IF EXISTS (
-                SELECT 1
-                FROM ai_model_configs
-                GROUP BY
-                    organization_id,
-                    provider_config_id,
-                    regexp_replace(model_code, '^[[:space:]]+|[[:space:]]+        END;
-        $$
-        """
-    )
-    op.create_unique_constraint(
-        "uq_ai_model_configs_org_provider_model_code",
-        "ai_model_configs",
-        ["organization_id", "provider_config_id", "model_code"],
-    )
-
-
-def downgrade() -> None:
-    op.drop_constraint(
-        "uq_ai_model_configs_org_provider_model_code",
-        "ai_model_configs",
-        type_="unique",
-    )
-, '', 'g')
-                HAVING COUNT(*) > 1
-            ) THEN
-                RAISE EXCEPTION
-                    'Cannot add model code uniqueness: duplicate organization/provider/model_code rows exist';
-            END IF;
-        END;
-        $$
-        """
-    )
-    op.create_unique_constraint(
-        "uq_ai_model_configs_org_provider_model_code",
-        "ai_model_configs",
-        ["organization_id", "provider_config_id", "model_code"],
-    )
-
-
-def downgrade() -> None:
-    op.drop_constraint(
-        "uq_ai_model_configs_org_provider_model_code",
-        "ai_model_configs",
-        type_="unique",
     )
