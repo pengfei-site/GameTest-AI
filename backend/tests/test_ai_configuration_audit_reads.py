@@ -309,9 +309,7 @@ async def test_provider_write_is_visible_through_audit_read_api(
             )
             organization_id = organization.id
             catalog = await session.scalar(
-                select(AIProviderCatalog).where(
-                    AIProviderCatalog.code == "openai_compatible"
-                )
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
             )
             assert catalog is not None
             catalog_id = catalog.id
