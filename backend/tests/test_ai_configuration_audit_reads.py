@@ -26,6 +26,10 @@ def _settings() -> Settings:
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
         ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         ai_secret_encryption_key_version="test-v1",
+        ai_configuration_audit_writes_enabled=True,
+        ai_configuration_provider_writes_enabled=True,
+        ai_configuration_model_writes_enabled=True,
+        ai_configuration_prompt_writes_enabled=True,
     )
 
 
