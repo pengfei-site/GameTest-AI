@@ -1169,7 +1169,9 @@ async def test_ai_configuration_system_role_permission_matrix(
                     },
                 )
                 assert login.status_code == 200
-                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
+                headers = {
+                    "Authorization": f"Bearer {login.json()['data']['access_token']}"
+                }
                 org = str(organization_id)
 
                 read_paths = (
