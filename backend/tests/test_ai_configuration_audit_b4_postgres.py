@@ -41,6 +41,7 @@ async def test_postgres_rejecting_audit_insert_rolls_back_provider_mutation() ->
     engine = create_engine(settings)
     factory = create_session_factory(engine)
     suffix = uuid4().hex[:12]
+    # Unique trigger objects keep this integration test isolated under parallel pytest runs.
     function_name = f"b4_reject_audit_{suffix}"
     trigger_name = f"b4_reject_audit_{suffix}"
     try:
