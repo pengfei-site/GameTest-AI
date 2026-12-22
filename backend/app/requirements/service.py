@@ -464,6 +464,7 @@ class RequirementService:
             .join(PromptTemplate, PromptTemplate.id == PromptVersion.prompt_template_id)
             .where(
                 PromptVersion.id == prompt_version_id,
+                PromptTemplate.business_type == "requirement_analysis",
                 PromptTemplate.is_enabled.is_(True),
                 (PromptTemplate.organization_id == organization_id)
                 | PromptTemplate.organization_id.is_(None),
