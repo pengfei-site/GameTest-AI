@@ -25,7 +25,7 @@ def provider_audit_snapshot(item: AIProviderConfig) -> dict[str, object]:
             and not parsed.query
             and not parsed.fragment
         ):
-            base_url = f"{parsed.scheme}://{parsed.netloc}{parsed.path}".rstrip("/")
+            base_url = f"{parsed.scheme}://{parsed.netloc}"
     return {
         "display_name": item.display_name,
         "provider_catalog_id": str(item.provider_catalog_id),
