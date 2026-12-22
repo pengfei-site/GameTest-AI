@@ -3,6 +3,10 @@ import { useState } from "react";
 import { ApiError } from "./api";
 import {
   getPromptVersion,
+  getAIConfigurationCapabilities,
+  createAIProvider,
+  updateAIProvider,
+  revokeAIProviderCredentials,
   listAIModels,
   listAIProviders,
   listConfigurationAudit,
@@ -11,6 +15,8 @@ import {
   listProviderCatalog,
   type AuditEvent,
   type PromptTemplate,
+  type AIProvider,
+  type ProviderCatalog,
 } from "./aiConfigurationApi";
 import { useAuthStore } from "./authStore";
 import { getOrganizationPermissions } from "./identity";
@@ -238,6 +244,201 @@ function PromptPanel({
   );
 }
 
+function ProviderManagementPanel({
+  organizationId,
+  providers,
+  catalog,
+  canManage,
+  onRefresh,
+}: {
+  organizationId: string;
+  providers: AIProvider[];
+  catalog: ProviderCatalog[];
+  canManage: boolean;
+  onRefresh: () => Promise<unknown>;
+}) {
+  const [displayName, setDisplayName] = useState("");
+  const [catalogId, setCatalogId] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [editingId, setEditingId] = useState("");
+  const [editName, setEditName] = useState("");
+  const [editBaseUrl, setEditBaseUrl] = useState("");
+  const [editStatus, setEditStatus] = useState<"active" | "disabled">("active");
+  const [replacementKey, setReplacementKey] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function createProvider(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await createAIProvider(organizationId, {
+        provider_catalog_id: catalogId,
+        display_name: displayName.trim(),
+        base_url: baseUrl.trim() || null,
+        credentials: { api_key: apiKey },
+      });
+      setDisplayName("");
+      setCatalogId("");
+      setBaseUrl("");
+      setApiKey("");
+      await onRefresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Provider 创建失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function beginEdit(provider: AIProvider) {
+    setEditingId(provider.id);
+    setEditName(provider.display_name);
+    setEditBaseUrl(provider.base_url ?? "");
+    setEditStatus(provider.status === "disabled" ? "disabled" : "active");
+    setReplacementKey("");
+    setError("");
+  }
+
+  async function saveProvider(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingId) return;
+    setSaving(true);
+    setError("");
+    try {
+      await updateAIProvider(organizationId, editingId, {
+        display_name: editName.trim(),
+        base_url: editBaseUrl.trim() || null,
+        status: editStatus,
+        ...(replacementKey.trim()
+          ? { credentials: { api_key: replacementKey } }
+          : {}),
+      });
+      setReplacementKey("");
+      setEditingId("");
+      await onRefresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Provider 更新失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function revoke(provider: AIProvider) {
+    if (
+      !window.confirm(
+        `确定撤销“${provider.display_name}”的凭据吗？撤销后新执行将无法使用该凭据。`,
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await revokeAIProviderCredentials(organizationId, provider.id);
+      await onRefresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "凭据撤销失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="ai-config-provider-management">
+      {error ? <div className="ai-config-state error-state" role="alert">{error}</div> : null}
+      {canManage ? (
+        <form className="dashboard-section" onSubmit={createProvider}>
+          <div className="ai-config-section-heading">
+            <h2>新增 Provider</h2>
+            <span>凭据仅提交，不会回显</span>
+          </div>
+          <label>
+            Provider 类型
+            <select
+              required
+              value={catalogId}
+              onChange={(event) => setCatalogId(event.target.value)}
+            >
+              <option value="">请选择 Provider 类型</option>
+              {catalog.filter((item) => item.is_enabled).map((item) => (
+                <option key={item.id} value={item.id}>{item.display_name}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            显示名称
+            <input required maxLength={120} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+          </label>
+          <label>
+            Base URL（可选）
+            <input maxLength={2048} value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" />
+          </label>
+          <label>
+            API Key
+            <input required type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} />
+          </label>
+          <button type="submit" className="primary-button" disabled={saving || !catalogId || !displayName.trim() || !apiKey.trim()}>
+            {saving ? "提交中…" : "创建 Provider"}
+          </button>
+        </form>
+      ) : null}
+
+      <section className="dashboard-section">
+        <div className="ai-config-section-heading">
+          <h2>Provider 管理</h2>
+          <span>{providers.length} 个</span>
+        </div>
+        {!providers.length ? (
+          <StateMessage>当前组织暂无 Provider 配置。</StateMessage>
+        ) : (
+          <div className="ai-config-table-wrap">
+            <table className="ai-config-table">
+              <thead>
+                <tr><th>名称</th><th>类型</th><th>Base URL</th><th>状态</th><th>凭据</th>{canManage ? <th>操作</th> : null}</tr>
+              </thead>
+              <tbody>
+                {providers.map((provider) => {
+                  const catalogName = catalog.find((item) => item.id === provider.provider_catalog_id)?.display_name ?? provider.provider_catalog_id;
+                  return (
+                    <tr key={provider.id}>
+                      <td>{provider.display_name}</td>
+                      <td>{catalogName}</td>
+                      <td>{provider.base_url || "使用默认地址"}</td>
+                      <td>{providerStatusLabel(provider.status)}</td>
+                      <td>{!provider.credential_configured ? "未配置" : provider.credential_revoked_at ? "已撤销" : "已配置"}</td>
+                      {canManage ? (
+                        <td>
+                          <button type="button" className="secondary-button" disabled={saving} onClick={() => beginEdit(provider)}>编辑</button>
+                          <button type="button" className="secondary-button" disabled={saving || !provider.credential_configured || Boolean(provider.credential_revoked_at)} onClick={() => void revoke(provider)}>撤销凭据</button>
+                        </td>
+                      ) : null}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {canManage && editingId ? (
+        <form className="dashboard-section" onSubmit={saveProvider}>
+          <div className="ai-config-section-heading">
+            <h2>编辑 Provider</h2>
+            <button type="button" className="secondary-button" onClick={() => { setEditingId(""); setReplacementKey(""); }}>取消</button>
+          </div>
+          <label>显示名称<input required maxLength={120} value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
+          <label>Base URL<input maxLength={2048} value={editBaseUrl} onChange={(event) => setEditBaseUrl(event.target.value)} /></label>
+          <label>状态<select value={editStatus} onChange={(event) => setEditStatus(event.target.value as "active" | "disabled")}><option value="active">启用</option><option value="disabled">停用</option></select></label>
+          <label>替换 API Key（留空则不修改）<input type="password" autoComplete="new-password" value={replacementKey} onChange={(event) => setReplacementKey(event.target.value)} /></label>
+          <button type="submit" className="primary-button" disabled={saving || !editName.trim()}>{saving ? "保存中…" : "保存修改"}</button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
 function Workspace({ organizationId }: { organizationId: string }) {
   const [tab, setTab] = useState<Tab>("overview");
   const [action, setAction] = useState("");
@@ -251,6 +452,17 @@ function Workspace({ organizationId }: { organizationId: string }) {
     queryKey: ["ai-config-provider-catalog"],
     queryFn: listProviderCatalog,
   });
+  const capabilities = useQuery({
+    queryKey: ["ai-config-capabilities", organizationId],
+    queryFn: () => getAIConfigurationCapabilities(organizationId),
+    retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+  const canManageProvider =
+    capabilities.isSuccess &&
+    !capabilities.isFetching &&
+    capabilities.data.data.provider;
   const providers = useQuery({
     queryKey: ["ai-config-providers", organizationId],
     queryFn: () => listAIProviders(organizationId),
@@ -312,8 +524,11 @@ function Workspace({ organizationId }: { organizationId: string }) {
         <h1>AI 配置中心</h1>
         <p>查看当前组织的 Provider、Model、Prompt 配置及变更审计。</p>
         <div className="ai-config-readonly-note">
-          <span>只读模式</span>
-          配置写入、凭据操作和 Provider 连通性测试均未开放。
+          <span>{canManageProvider ? "Provider 管理已开放" : "只读模式"}</span>
+          {canManageProvider
+            ? "仅 Provider 管理与凭据操作可用；Model 和 Prompt 写入仍关闭。"
+            : "Provider 写入能力未开放或能力查询不可用；Model、Prompt 写入保持关闭。"}
+          不提供 Provider 连通性测试。
         </div>
       </div>
 
@@ -413,48 +628,15 @@ function Workspace({ organizationId }: { organizationId: string }) {
           ) : null}
 
           {tab === "providers" ? (
-            <section className="dashboard-section">
-              <div className="ai-config-section-heading">
-                <h2>Provider 管理</h2>
-                <span>{providerRows.length} 个</span>
-              </div>
-              {!providerRows.length ? (
-                <StateMessage>当前组织暂无 Provider 配置。</StateMessage>
-              ) : (
-                <div className="ai-config-table-wrap">
-                  <table className="ai-config-table">
-                    <thead>
-                      <tr>
-                        <th>名称</th>
-                        <th>类型</th>
-                        <th>Base URL</th>
-                        <th>状态</th>
-                        <th>凭据</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {providerRows.map((item) => (
-                        <tr key={item.id}>
-                          <td>{item.display_name}</td>
-                          <td>
-                            {providerCatalogName(item.provider_catalog_id)}
-                          </td>
-                          <td>{item.base_url || "使用默认地址"}</td>
-                          <td>{providerStatusLabel(item.status)}</td>
-                          <td>
-                            {!item.credential_configured
-                              ? "未配置"
-                              : item.credential_revoked_at
-                                ? "已撤销"
-                                : "已配置"}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
+            <ProviderManagementPanel
+              organizationId={organizationId}
+              providers={providerRows}
+              catalog={catalogRows}
+              canManage={canManageProvider}
+              onRefresh={async () => {
+                await Promise.all([providers.refetch(), catalog.refetch()]);
+              }}
+            />
           ) : null}
 
           {tab === "models" ? (
