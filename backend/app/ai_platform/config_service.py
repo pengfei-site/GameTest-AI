@@ -159,6 +159,7 @@ class AIConfigurationService:
         if provider is None:
             raise HTTPException(status_code=404, detail="Provider configuration not found")
         before = provider_audit_snapshot(provider)
+        before_base_url = provider.base_url
         credentials_replaced = credentials is not None
         replacement_envelope: str | None = None
         if credentials_replaced:
@@ -191,7 +192,11 @@ class AIConfigurationService:
             provider.credential_revocation_reason = None
         after = provider_audit_snapshot(provider)
         events: list[AIConfigurationAuditEvent] = []
-        general_fields = [key for key in ("display_name", "base_url") if before[key] != after[key]]
+        general_fields = []
+        if before["display_name"] != after["display_name"]:
+            general_fields.append("display_name")
+        if before_base_url != provider.base_url:
+            general_fields.append("base_url")
         if general_fields:
             events.append(
                 build_audit_event(
