@@ -1,6 +1,6 @@
 # AI 配置中心总体设计与页面信息架构
 
-**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心、PR #30 Provider 管理及 PR #31 Model 管理均已交付并验收；Prompt 写操作仍关闭  
+**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心、PR #30 Provider 管理、PR #31 Model 管理及 PR #32 Prompt 管理均已交付并验收  
 **适用版本：** GameTest-AI V2.0  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 AI 平台与 G8 前端交互的独立专项；不等同于 PR-05，也不预设 G8 子阶段编号。
@@ -9,7 +9,7 @@
 
 AI 配置中心为组织管理员提供 Provider、Model、Prompt 模板及版本的统一管理入口，并提供配置变更审计。它是面向管理者的产品功能，不代表底层 AI 配置能力从零开始建设。
 
-当前后端已具备部分底层能力：Provider Catalog / Config、Model Config、Prompt Template / Version、SecretStore 加密及相关管理 API。完整管理中心采用分切片增量建设：组织权限上下文、追加式审计模型 / 数据库保护 / 原子写入 / 查询 API、PR #29 前端只读管理页面，以及 PR #30 Provider 管理写操作均已交付。Model / Prompt 写操作仍未开放。
+当前后端已具备部分底层能力：Provider Catalog / Config、Model Config、Prompt Template / Version、SecretStore 加密及相关管理 API。完整管理中心采用分切片增量建设：组织权限上下文、追加式审计模型 / 数据库保护 / 原子写入 / 查询 API、PR #29 前端只读管理页面，以及 PR #30 Provider、PR #31 Model、PR #32 Prompt 管理写操作均已交付。
 
 本专项采用增量建设：
 - 复用现有 G5 数据模型、Service、SecretStore、安全约束和任务配置快照。
@@ -26,7 +26,7 @@ AI 配置中心为组织管理员提供 Provider、Model、Prompt 模板及版�
 | 配置概览 | Provider / Model / Prompt 数量、启用状态、凭据配置状态、最近变更 | 汇总只读；不展示 Secret |
 | Provider 管理 | Provider 类型、名称、Base URL、启用状态、凭据配置状态 | 新建、编辑、启用/禁用、替换凭据、撤销凭据 |
 | 模型管理 | 所属 Provider、模型编码、展示名称、参数/能力摘要、启用状态 | 新建、编辑、启用/禁用；Provider 必须属于当前组织 |
-| Prompt 模板管理 | 模板编码、名称、业务类型、系统/组织来源、启用状态、当前版本 | 系统模板只读；组织模板可管理元数据 |
+| Prompt 模板管理 | 模板编码、名称、业务类型、系统/组织来源、启用状态、当前版本 | 系统模板只读；组织模板可创建、编辑元数据和启停 |
 | Prompt 版本管理 | 版本号、内容摘要、变更说明、创建人和时间 | 版本不可变；查看正文；新增版本 |
 | 配置变更审计 | 操作者、操作、资源、时间、结果、变更字段 | 只读；支持筛选与游标分页 |
 
@@ -47,7 +47,7 @@ AI 配置中心为组织管理员提供 Provider、Model、Prompt 模板及版�
 
 ### 3.3 Prompt
 - 系统级 Prompt 模板只读。
-- 组织级 Prompt 模板可创建和修改元数据。
+- 组织级 Prompt 模板可创建、修改名称 / 描述及启用 / 停用；不提供模板删除。
 - Prompt Version 采用追加式不可变模型；编辑内容通过新增版本完成。
 - 版本列表优先展示元数据，打开详情时再读取完整正文。
 - 兼容现有版本列表接口；新增详情 API 不得改变历史任务已冻结的 Prompt Version。
@@ -88,7 +88,7 @@ AI 配置中心为组织管理员提供 Provider、Model、Prompt 模板及版�
 2. 审计数据模型、事务边界、不可变约束和查询 API。
 3. Provider 管理页面与写操作。
 4. **已交付：** Model 管理页面与受 Gate 保护的创建、编辑、启用 / 停用（PR #31）。
-5. Prompt 模板 / 版本管理页面与写操作（后续切片）。
+5. **已交付：** Prompt 模板 / 版本管理页面与受 Gate 保护的写操作（PR #32）。
 6. 联合验收、权限矩阵验证和任务快照回归。
 
 Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后开放，避免出现成功配置变更没有审计事件的窗口。
@@ -147,3 +147,15 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - 验收：PR #31 最终 CI 5/5 通过；合并后主线 Merge Commit 的 7 项 Check Runs 全部 completed / success（Backend、Frontend、PostgreSQL 角色隔离、Staging Compose、Shell Script Line Endings、PowerShell 脚本解析检查等）。
 - 安全边界：`AUDIT_WRITES_ENABLED`、`PROVIDER_WRITES_ENABLED`、`MODEL_WRITES_ENABLED`、`PROMPT_WRITES_ENABLED` 仍默认关闭；Gate 未因代码合并而开启。未部署、未调用真实 Provider、未启用 AI Review。
 - 下一阶段：Prompt 管理切片只读实施准备；先核对模板 / 版本 API、系统与组织模板边界、不可变版本、审计字段、Prompt Gate / capability 和任务快照兼容，再形成文件级实施计划并单独取得实施授权。
+
+
+## 13. PR #32 Prompt 管理切片交付状态（2026-12-22）
+
+- PR：[PR #32 Prompt 管理切片](https://github.com/pengfei-site/GameTest-AI/pull/32) 已使用 Merge Commit 合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`5a2104d0577c03293e3ef13852f6836683e9ce35`；合并后主线 CI 5/5 均为 completed / success（Backend CI、Frontend CI、PostgreSQL 16.16 E2E Role Isolation Drill、Staging Compose Validation、Shell Script Line Endings）。
+- 已交付：组织 Prompt 模板创建、名称 / 描述编辑（支持显式清空描述）、启用 / 停用；Prompt Version 仅追加、版本元数据列表和按需详情；前端按当前组织 Prompt capability 展示写入口，能力加载失败时 fail-closed；系统模板只读。
+- 后端补齐需求分析任务 Prompt 查询的 `business_type == "requirement_analysis"` 限定；Prompt 审计快照加入 description 白名单字段，审计失败回滚模板 / 版本变更；PostgreSQL 原生 UPDATE / DELETE 测试验证 Prompt Version 不可变。
+- 安全边界：写入仍须同时满足 `AUDIT_WRITES_ENABLED AND PROMPT_WRITES_ENABLED AND ai_config.manage`；全局审计 Gate 和 Prompt Gate 默认关闭。未修改系统 Prompt、未删除模板或版本；未调用真实 Provider、未启用 AI Review、未部署。
+- 已知测试边界：需求分析任务错误 business_type 的专门负向拒绝断言仍可作为后续补强项；当前过滤条件已实现且 PR CI 通过，不将该补强项描述为已覆盖。
+- 下一步：AI 配置中心 Provider / Model / Prompt 管理已完成；后续转入独立联合验收与真实浏览器权限 / 组织矩阵规划，须先只读盘点并单独冻结范围。不得据此开启任何 Gate 或部署。
+- 交接记录：[PR #32 Prompt 管理切片结项与后续切片交接记录](../implementation/AI配置中心-PR32%20Prompt管理切片结项与后续切片交接记录.md)。
