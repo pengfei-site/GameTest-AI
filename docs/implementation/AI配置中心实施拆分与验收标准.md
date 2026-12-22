@@ -1,6 +1,6 @@
 # AI 配置中心实施拆分与验收标准
 
-**文档状态：** 权限上下文、审计基础设施、PR #29 只读管理中心、PR #30 Provider 管理、PR #31 Model 管理及 PR #32 Prompt 管理均已交付并验收  
+**文档状态：** PR #24～#32 管理中心能力已交付；PR #33 JA-05 自动化补测已合并；JA-01～JA-05 联合验收仍保留部分未验证项  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 / G8；不分配未经总计划确认的 G8 子阶段编号。  
 **实施原则：** 每个纵向切片独立 PR、CI 和验收；不把设计文档提交视为功能交付。
@@ -315,3 +315,45 @@ SecretStore 继续作为凭据加密边界。API、日志、异常、审计、�
 - **明确未执行：** 未修改系统 Prompt、未删除模板或版本、未调用真实 Provider、未启用 AI Review、未部署、未开启 Gate。
 - **下一步唯一入口：** 对 AI 配置中心开展独立联合验收只读准备，盘点权限 / 组织矩阵、真实浏览器可用账号与任务快照回归证据，形成验收矩阵后再决定是否授权实施；不自动扩大到生产 Gate 或部署。
 - 详细交接见 [PR #32 Prompt 管理切片结项与后续切片交接记录](AI配置中心-PR32%20Prompt管理切片结项与后续切片交接记录.md)。
+
+
+## 13. PR #33 JA-05 自动化补测结项与联合验收状态（2026-12-22）
+
+### 13.1 PR #33 合并与 CI
+
+- PR：[PR #33 — test(JA-05): verify prompt immutability and task snapshots](https://github.com/pengfei-site/GameTest-AI/pull/33)，已合并至 `refactor/v2.0.0-architecture`。
+- PR head：`bbd436cf5d12fd6fa44c45567edcb795d2a1b5e4`；Merge Commit：`0513858966ffa2d6e355b99361aeec7420c4ad75`。
+- PR 自身 CI 7/7 通过；合并后主线 HEAD 与 Merge Commit 一致，6/6 Check Runs 均为 `completed / success`。主线检查包含 Backend、PostgreSQL 角色隔离与回滚、Compose 配置 / 镜像构建、PowerShell 解析和 Shell 行尾检查。
+- 本节 CI 结果对应 PR #33 Merge Commit；本次文档同步是 docs-only，不表示文档提交另行运行了代码 CI。
+
+### 13.2 JA-05 自动化补测结果
+
+- Prompt Version：在 PostgreSQL 测试环境中使用原生 SQL 验证 UPDATE / DELETE 被不可变 Trigger 拒绝。
+- 历史任务快照：创建任务 T1 后修改当前 Provider Base URL、Model 展示名称 / 参数 / 能力并追加 Prompt v2；重新读取 T1，execution_snapshot 保持不变。
+- 执行路径：Capturing Fake Adapter 捕获需求分析任务执行请求，确认仍使用旧快照中的 Base URL、model_code、parameters 和旧 Prompt 渲染内容；Worker claim / 状态转换后再次验证快照不变。
+- 测试使用 Fake Adapter，不访问网络、不调用真实 Provider；本 PR 仅修改测试文件，不改变业务逻辑、Migration 或 Schema。
+
+### 13.3 JA-05 结论和保留项
+
+| 子项 | 状态 | 证据 / 限制 |
+|---|---|---|
+| Prompt Version 数据库不可变 | 自动化通过 | PostgreSQL 原生 UPDATE / DELETE 负向测试 |
+| 历史任务快照独立性 | 自动化通过 | Fake Adapter 执行路径 + Worker 状态流转回归 |
+| 真实历史数据一致性 | 未验证 | 尚未授权或执行真实历史数据库只读核查 |
+| execution_snapshot 数据库层直接修改保护 | 未确认 | 尚未核实 JSONB 字段是否有 Trigger / ACL 等保护 |
+
+因此 JA-05 自动化补测通过，但整体仍为部分通过。应用执行路径保持快照不等同于数据库层禁止直接 UPDATE。真实历史数据核查需另行获得只读访问授权；不得回写或修复历史数据。
+
+### 13.4 联合验收当前状态
+
+- JA-01 RBAC：部分通过；完整系统角色读写矩阵、暂停 Membership 直接访问 AI API 的专项证据及真实浏览器角色矩阵仍不足。
+- JA-02 组织隔离：后端主要资源 / 审计隔离自动化通过；前端组织切换残留专项测试和真实浏览器证据不足。
+- JA-03 Gate / 审计：主要 Gate、RBAC、事务回滚和快照白名单自动化已有覆盖；部分独立 Gate 组合、Prompt 无 manage 权限、PostgreSQL 原生回滚路径仍有补强空间。
+- JA-04 前端浏览器：主要权限 / capability 组件自动化通过；系统 Prompt 只读、组织切换和 capability 加载过程的专项测试不足；真实浏览器权限矩阵未验证。
+- JA-05：自动化补测通过，整体部分通过；真实历史数据未验证，数据库层快照直接修改保护未确认。
+
+PR CI 成功不代表真实浏览器角色 / 组织矩阵通过，也不代表真实历史数据已核对。完整证据、边界和后续只读核查建议见 [JA-05 联合验收结项记录](AI配置中心-JA05联合验收结项记录.md)。
+
+### 13.5 安全与授权边界
+
+本次未部署、未调用真实 Provider、未启用 AI Review、未开启任何配置写入 Gate、未连接或修改真实历史数据库。真实浏览器验收、真实历史数据只读核查、数据库层快照保护方案及后续代码补测均须分别规划并取得授权。
