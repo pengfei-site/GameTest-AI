@@ -1298,7 +1298,7 @@ async def test_prompt_template_and_versions_are_isolated_at_api_boundary() -> No
                 )
                 assert created.status_code == 201
                 prompt_id = created.json()["data"]["template"]["id"]
-                version_id = created.json()["data"]["version"]["id"]
+                version_id = created.json()["data"]["initial_version"]["id"]
 
                 # Both organizations grant this user Owner access. These 404s
                 # therefore prove resource scoping rather than RBAC denial.
