@@ -205,3 +205,17 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - **JA-03 结论：自动化验收通过。** 四个 Gate 独立性、Prompt API RBAC、Model / Prompt PostgreSQL 原生审计失败回滚及既有审计隔离 / 脱敏 / append-only 回归均有自动化证据。真实浏览器操作和真实生产环境 Gate 行为未验证，因此联合验收不宣称真实环境通过。
 - 安全边界：四个写入 Gate 仍保持默认关闭；未调用真实 Provider、未启用 AI Review、未部署、未访问或修改真实业务数据库。本节文档同步为 docs-only，不表示该文档提交另行运行代码 CI。
 - 详细证据与限制见 [AI 配置中心 JA-03 Gate 与审计联合验收结项记录](../implementation/AI配置中心-JA03-Gate与审计联合验收结项记录.md)。
+
+## 18. JA-04 前端真实浏览器验收结项（2026-12-23）
+
+- 验收方式：用户在本地 E2E 浏览器中逐项执行并报告结果；本记录不保存账号凭据或敏感截图。验收前本地 HEAD 与 `origin/refactor/v2.0.0-architecture` 均为 `1036b42971ed08ba950a331e85107fd18d85c88f`；Node.js `v26.13.1`，API readiness 返回 HTTP 200 且 database 为 ok，前端返回 HTTP 200；Docker API 与 PostgreSQL 容器 healthy，Worker 容器运行。项目 Compose 文件为 `docker-compose.local-e2e.yml`，默认 `docker compose ps` 因未指定文件而提示找不到配置，不代表容器异常。
+- **真实浏览器通过：**
+  - JA-04-01 无权限角色：导航隐藏，直接进入配置中心未暴露配置数据。
+  - JA-04-02 只读角色：可进入并查看 Provider、Model、Prompt Template / Version 与配置审计；无写入入口；系统 Prompt 只读。
+  - JA-04-03 可管理角色（四个写入 Gate 保持关闭）：权限识别和 Capability 状态符合当前 Gate；写入入口保持关闭，没有通过管理权限绕过 Gate。
+  - JA-04-05 组织 A→B→A：Provider、Model、Prompt、Audit 数据及 Capability 随组织切换；未残留 Provider 编辑表单、Prompt 选中资源 / 版本详情；审计分页状态重置；切回 A 后数据恢复。
+  - 系统 Prompt 只读专项：不能编辑、启停或追加版本。
+- JA-04-04 Capability 加载失败 / 刷新期间的故障场景由用户决定暂缓，本轮未执行，状态为**未验证**，不计入通过项。
+- **JA-04 结论：部分通过。** 已执行的真实浏览器场景全部通过；JA-04-04 仍暂缓。JA-04-03 仅验证 Gate 关闭时的安全降级行为，不代表已验证开启 Gate 后的真实写入流程。
+- 安全边界：本轮未开启任何配置写入 Gate、未修改配置、未调用真实 Provider、未创建 AI 任务、未部署、未启用 AI Review。记录依据为用户报告的实际观察；未留存登录凭据。
+- 详细记录见 [JA-04 前端浏览器联合验收结项记录](../implementation/AI配置中心-JA04前端浏览器联合验收结项记录.md)。
