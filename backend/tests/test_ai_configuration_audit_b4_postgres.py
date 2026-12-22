@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.exc import DBAPIError
 
 from app.ai_platform.config_service import AIConfigurationService
 from app.ai_platform.models import (
@@ -84,7 +84,7 @@ async def test_postgres_rejecting_audit_insert_rolls_back_provider_mutation() ->
 
         async with factory() as session:
             service = AIConfigurationService(session, create_secret_store(settings))
-            with pytest.raises(DBAPIError, match="B4 forced audit INSERT rejection"):
+            with pytest.raises(HTTPException) as error:
                 await service.create_provider(
                     organization_id=org_id,
                     actor_user_id=actor_id,
@@ -94,6 +94,7 @@ async def test_postgres_rejecting_audit_insert_rolls_back_provider_mutation() ->
                     base_url=None,
                     credentials={"api_key": "b4-rollback-secret"},
                 )
+            assert error.value.status_code == 409
 
         async with factory() as session:
             provider_id = await session.scalar(
