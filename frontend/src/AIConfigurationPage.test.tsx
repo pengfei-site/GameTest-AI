@@ -633,7 +633,9 @@ describe("AI configuration center", () => {
 
     useAuthStore.getState().selectOrganization("org-2");
     await vi.waitFor(() => {
-      expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledTimes(2);
+      expect(
+        vi.mocked(getAIConfigurationCapabilities),
+      ).toHaveBeenCalledTimes(2);
     });
     fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
     expect(await screen.findByText("org-2 Provider")).toBeInTheDocument();
@@ -649,6 +651,8 @@ describe("AI configuration center", () => {
       },
       meta: { request_id: "late-org-1-capabilities" },
     });
-    expect(screen.queryByRole("button", { name: /新建 Provider|创建 Provider/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /新建 Provider|创建 Provider/ }),
+    ).not.toBeInTheDocument();
   });
 });
