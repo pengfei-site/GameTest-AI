@@ -159,13 +159,8 @@ class AIConfigurationService:
         if provider is None:
             raise HTTPException(status_code=404, detail="Provider configuration not found")
         before = provider_audit_snapshot(provider)
-        if display_name is not None:
-            provider.display_name = display_name.strip()
-        if base_url is not None:
-            provider.base_url = base_url.strip() or None
-        if status is not None:
-            provider.status = status
         credentials_replaced = credentials is not None
+        replacement_envelope: str | None = None
         if credentials_replaced:
             if not credentials:
                 raise HTTPException(
@@ -179,10 +174,18 @@ class AIConfigurationService:
                 raise HTTPException(
                     status_code=503, detail="AI secret encryption is not configured"
                 )
-            provider.credential_secret_ref = secret_store.encrypt(
+            replacement_envelope = secret_store.encrypt(
                 serialized,
                 associated_data=provider_secret_aad(organization_id, provider.id),
             )
+        if display_name is not None:
+            provider.display_name = display_name.strip()
+        if base_url is not None:
+            provider.base_url = base_url.strip() or None
+        if status is not None:
+            provider.status = status
+        if replacement_envelope is not None:
+            provider.credential_secret_ref = replacement_envelope
             provider.credential_revoked_at = None
             provider.credential_revoked_by = None
             provider.credential_revocation_reason = None
