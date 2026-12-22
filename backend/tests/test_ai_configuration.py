@@ -114,7 +114,6 @@ def test_ai_configuration_write_gates_are_independent_and_fail_closed(
         assert blocked.value.detail["code"] == "AI_CONFIGURATION_WRITES_DISABLED"
 
 
-
 @pytest.mark.parametrize(
     "business_type",
     ["requirement_analysis", "test_point_generation", "test_case_generation", "validation"],
@@ -139,6 +138,7 @@ def test_prompt_create_request_rejects_unknown_business_type() -> None:
             business_type="unknown",
             template_text="Prompt body",
         )
+
 
 def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
     """验证 Provider endpoint 仅允许安全的 HTTP(S) 地址，并拒绝 URL 内嵌账号或密码。"""

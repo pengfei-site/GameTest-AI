@@ -228,7 +228,9 @@ async def test_configuration_mutations_write_whitelisted_audit_events() -> None:
             assert "replacement-secret" not in serialized
             assert "PRIVATE PROMPT BODY" not in serialized
             assert "ANOTHER PRIVATE PROMPT BODY" not in serialized
-            prompt_updated = next(event for event in events if event.action == "prompt_template.updated")
+            prompt_updated = next(
+                event for event in events if event.action == "prompt_template.updated"
+            )
             assert "description" in prompt_updated.changed_fields
             assert prompt_updated.before_snapshot is not None
             assert prompt_updated.after_snapshot is not None
@@ -395,6 +397,7 @@ async def test_model_audit_failure_rolls_back_model_creation(
     finally:
         await engine.dispose()
 
+
 @pytest.mark.asyncio
 async def test_prompt_audit_failures_roll_back_template_and_version_mutations(
     monkeypatch: pytest.MonkeyPatch,
@@ -413,14 +416,13 @@ async def test_prompt_audit_failures_roll_back_template_and_version_mutations(
                 status="active",
                 email_verified_at=datetime.now(UTC),
             )
-            organization = Organization(
-                name="Prompt Rollback", slug=f"prompt-rollback-{suffix}"
-            )
+            organization = Organization(name="Prompt Rollback", slug=f"prompt-rollback-{suffix}")
             session.add_all([user, organization])
             await session.commit()
             actor_id, org_id = user.id, organization.id
 
         async with factory() as session:
+
             async def fail_commit() -> None:
                 raise RuntimeError("simulated prompt audit commit failure")
 
@@ -457,6 +459,7 @@ async def test_prompt_audit_failures_roll_back_template_and_version_mutations(
             template_id = template[0].id
 
         async with factory() as session:
+
             async def fail_update_commit() -> None:
                 raise RuntimeError("simulated prompt update audit failure")
 
@@ -471,6 +474,7 @@ async def test_prompt_audit_failures_roll_back_template_and_version_mutations(
                 )
 
         async with factory() as session:
+
             async def fail_version_commit() -> None:
                 raise RuntimeError("simulated prompt version audit failure")
 
@@ -494,9 +498,7 @@ async def test_prompt_audit_failures_roll_back_template_and_version_mutations(
             versions = list(
                 (
                     await session.scalars(
-                        select(PromptVersion).where(
-                            PromptVersion.prompt_template_id == template_id
-                        )
+                        select(PromptVersion).where(PromptVersion.prompt_template_id == template_id)
                     )
                 ).all()
             )
@@ -510,6 +512,7 @@ async def test_prompt_audit_failures_roll_back_template_and_version_mutations(
             assert created_rollback is None
     finally:
         await engine.dispose()
+
 
 @pytest.mark.asyncio
 async def test_prompt_versions_are_immutable_in_postgresql() -> None:
@@ -527,9 +530,7 @@ async def test_prompt_versions_are_immutable_in_postgresql() -> None:
                 status="active",
                 email_verified_at=datetime.now(UTC),
             )
-            organization = Organization(
-                name="Prompt Immutable", slug=f"prompt-immutable-{suffix}"
-            )
+            organization = Organization(name="Prompt Immutable", slug=f"prompt-immutable-{suffix}")
             session.add_all([user, organization])
             await session.flush()
             template = PromptTemplate(
@@ -579,4 +580,3 @@ async def test_prompt_versions_are_immutable_in_postgresql() -> None:
             assert version.organization_id == organization_id
     finally:
         await engine.dispose()
-
