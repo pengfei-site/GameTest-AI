@@ -191,7 +191,9 @@ describe("AI configuration center", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows provider management only when the backend reports effective capability", async () => {
+  it(
+    "shows provider management only when the backend reports effective capability",
+    async () => {
     vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
       ...permissionResponse,
       data: {
@@ -218,8 +220,11 @@ describe("AI configuration center", () => {
     expect(
       screen.getByRole("button", { name: "创建 Provider" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/仅 Provider 管理与凭据操作可用/)).toBeInTheDocument();
-  });
+    expect(
+      screen.getByText(/仅 Provider 管理与凭据操作可用/),
+    ).toBeInTheDocument();
+    },
+  );
 
   it("fails closed when the effective capability query fails", async () => {
     vi.mocked(getOrganizationPermissions).mockResolvedValueOnce({
