@@ -1,3 +1,4 @@
+import type { FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "./api";
@@ -269,7 +270,7 @@ function ProviderManagementPanel({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  async function createProvider(event: React.FormEvent<HTMLFormElement>) {
+  async function createProvider(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setError("");
