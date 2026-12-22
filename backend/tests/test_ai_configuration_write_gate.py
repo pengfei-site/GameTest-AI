@@ -42,6 +42,7 @@ async def test_all_eight_configuration_mutations_are_rejected_before_database_ac
             lambda: service.update_provider(
                 organization_id=organization_id,
                 provider_config_id=provider_config_id,
+                actor_user_id=actor_user_id,
                 display_name="Blocked Provider Update",
             ),
         ),
@@ -57,6 +58,7 @@ async def test_all_eight_configuration_mutations_are_rejected_before_database_ac
             "model create",
             lambda: service.create_model(
                 organization_id=organization_id,
+                actor_user_id=actor_user_id,
                 provider_config_id=provider_config_id,
                 model_code="blocked-model",
                 display_name="Blocked Model",
@@ -69,6 +71,7 @@ async def test_all_eight_configuration_mutations_are_rejected_before_database_ac
             lambda: service.update_model(
                 organization_id=organization_id,
                 model_config_id=model_config_id,
+                actor_user_id=actor_user_id,
                 display_name="Blocked Model Update",
             ),
         ),
@@ -92,6 +95,7 @@ async def test_all_eight_configuration_mutations_are_rejected_before_database_ac
             lambda: service.update_prompt_template(
                 organization_id=organization_id,
                 prompt_template_id=prompt_template_id,
+                actor_user_id=actor_user_id,
                 name="Blocked Prompt Update",
             ),
         ),
