@@ -110,7 +110,7 @@ def build_audit_query(
     organization_id: UUID,
     filters: AuditFilters,
     cursor: AuditCursor | None = None,
-) -> Select[tuple[AIConfigurationAuditEvent]]:
+) -> Select[AIConfigurationAuditEvent]:
     statement = select(AIConfigurationAuditEvent).where(
         AIConfigurationAuditEvent.organization_id == organization_id
     )
