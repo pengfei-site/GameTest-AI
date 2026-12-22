@@ -7,7 +7,7 @@ import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.ai_platform.config_service import AIConfigurationService, provider_secret_aad
 from app.ai_platform.models import (
