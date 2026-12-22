@@ -1,0 +1,50 @@
+"""Enforce tenant/provider scoped model code uniqueness.
+
+Revision ID: 0011_ai_model_provider_code_unique
+Revises: 0010_ai_configuration_audit
+"""
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+
+from alembic import op
+
+revision: str = "0011_ai_model_provider_code_unique"
+down_revision: str | None = "0010_ai_configuration_audit"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | None = None
+
+
+def upgrade() -> None:
+    # Fail safely rather than silently deleting or rewriting existing model records.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (
+                SELECT 1
+                FROM ai_model_configs
+                GROUP BY organization_id, provider_config_id, model_code
+                HAVING COUNT(*) > 1
+            ) THEN
+                RAISE EXCEPTION
+                    'Cannot add model code uniqueness: duplicate organization/provider/model_code rows exist';
+            END IF;
+        END;
+        $$
+        """
+    )
+    op.create_unique_constraint(
+        "uq_ai_model_configs_org_provider_model_code",
+        "ai_model_configs",
+        ["organization_id", "provider_config_id", "model_code"],
+    )
+
+
+def downgrade() -> None:
+    op.drop_constraint(
+        "uq_ai_model_configs_org_provider_model_code",
+        "ai_model_configs",
+        type_="unique",
+    )
