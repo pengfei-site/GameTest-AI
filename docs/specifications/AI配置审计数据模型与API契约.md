@@ -1,6 +1,6 @@
 # AI 配置审计数据模型与 API 契约
 
-**文档状态：** 设计契约已确认，尚未实施  
+**文档状态：** 设计契约已确认；审计数据模型、数据库保护、事务写入与审计查询 API 已交付并通过联合验收；Prompt 版本只读体验由前端首期切片补齐  
 **适用范围：** GameTest-AI V2.0 AI 配置中心专项
 
 ## 1. 设计目标
@@ -129,13 +129,13 @@ action 是稳定机器可读契约；页面展示名称由前端映射，不得�
 
 新增单版本详情读取能力，建议路径：
 
-`GET /organizations/{org_id}/ai/prompt-templates/{template_id}/versions/{version_id}`
+`GET /organizations/{org_id}/prompts/{prompt_template_id}/versions/{version_id}`
 
 权限：`ai_config.read`。
 
 要求：
 - 校验模板和版本均属于当前组织，或模板为允许读取的系统级只读模板。
-- 版本正文只在详情请求返回；列表接口优先返回版本元数据。
+- 版本正文只在详情请求返回；新增 `GET /organizations/{org_id}/prompts/{prompt_template_id}/versions/metadata` 提供元数据列表。原 `GET /organizations/{org_id}/prompts/{prompt_template_id}/versions` 保持兼容，不改变既有完整版本响应。
 - 保持现有版本列表接口兼容，不在本专项中破坏现有调用方。
 - 版本正文不可修改；新增内容必须创建新版本。
 - 不得因当前模板启用版本变化而改变历史任务所引用的 Prompt Version。

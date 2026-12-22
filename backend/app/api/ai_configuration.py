@@ -1,4 +1,5 @@
 from datetime import datetime
+from hashlib import sha256
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -212,6 +213,18 @@ def _version(item: PromptVersion) -> dict[str, object]:
         "template_text": item.template_text,
         "variables_schema": item.variables_schema,
         "output_schema": item.output_schema,
+        "change_summary": item.change_summary,
+        "created_by": item.created_by,
+        "created_at": item.created_at,
+    }
+
+
+def _version_metadata(item: PromptVersion) -> dict[str, object]:
+    return {
+        "id": item.id,
+        "prompt_template_id": item.prompt_template_id,
+        "version_no": item.version_no,
+        "content_sha256": sha256(item.template_text.encode("utf-8")).hexdigest(),
         "change_summary": item.change_summary,
         "created_by": item.created_by,
         "created_at": item.created_at,
@@ -475,6 +488,37 @@ async def update_prompt_template(
         is_enabled=payload.is_enabled,
     )
     return {"data": _prompt(item), "meta": _meta(request)}
+
+
+@router.get("/organizations/{org_id}/prompts/{prompt_template_id}/versions/metadata")
+async def list_prompt_version_metadata(
+    org_id: Annotated[UUID, Path()],
+    prompt_template_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.read"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    """Return version metadata only; prompt content is loaded on explicit detail requests."""
+    service = _service(session, settings)
+    rows = await service.list_prompt_version_metadata(org_id, prompt_template_id)
+    return {"data": [_version_metadata(item) for item in rows], "meta": _meta(request)}
+
+
+@router.get("/organizations/{org_id}/prompts/{prompt_template_id}/versions/{version_id}")
+async def get_prompt_version(
+    org_id: Annotated[UUID, Path()],
+    prompt_template_id: Annotated[UUID, Path()],
+    version_id: Annotated[UUID, Path()],
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_org_permission("ai_config.read"))],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, object]:
+    """Return one immutable prompt version after validating organization and template scope."""
+    service = _service(session, settings)
+    item = await service.get_prompt_version(org_id, prompt_template_id, version_id)
+    return {"data": _version(item), "meta": _meta(request)}
 
 
 @router.get("/organizations/{org_id}/prompts/{prompt_template_id}/versions")

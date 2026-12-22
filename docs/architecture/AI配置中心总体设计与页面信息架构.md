@@ -1,6 +1,6 @@
 # AI 配置中心总体设计与页面信息架构
 
-**文档状态：** 设计契约已确认，尚未进入代码实施  
+**文档状态：** 设计契约已确认；权限上下文与审计基础设施已交付，前端只读管理界面首期实施中  
 **适用版本：** GameTest-AI V2.0  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 AI 平台与 G8 前端交互的独立专项；不等同于 PR-05，也不预设 G8 子阶段编号。
@@ -9,7 +9,7 @@
 
 AI 配置中心为组织管理员提供 Provider、Model、Prompt 模板及版本的统一管理入口，并提供配置变更审计。它是面向管理者的产品功能，不代表底层 AI 配置能力从零开始建设。
 
-当前后端已具备部分底层能力：Provider Catalog / Config、Model Config、Prompt Template / Version、SecretStore 加密及相关管理 API。完整的 AI 配置中心尚未交付，仍缺少管理页面、权限上下文读取、不可变配置审计及若干管理体验 API。
+当前后端已具备部分底层能力：Provider Catalog / Config、Model Config、Prompt Template / Version、SecretStore 加密及相关管理 API。完整管理中心仍在建设：组织权限上下文、追加式审计模型 / 数据库保护 / 原子写入 / 查询 API 已交付；前端管理页面及 Prompt 版本元数据 / 详情读取体验正在本切片补齐。
 
 本专项采用增量建设：
 - 复用现有 G5 数据模型、Service、SecretStore、安全约束和任务配置快照。
