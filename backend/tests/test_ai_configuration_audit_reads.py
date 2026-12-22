@@ -2,9 +2,11 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import select
 from httpx import ASGITransport, AsyncClient
 
-from app.ai_platform.models import AIConfigurationAuditEvent
+from app.ai_platform.config_service import AIConfigurationService
+from app.ai_platform.models import AIConfigurationAuditEvent, AIProviderCatalog
 from app.core.config import Settings
 from app.identity.models import Membership, Role, User
 from app.identity.service import OrganizationService, hash_password
@@ -18,6 +20,8 @@ def _settings() -> Settings:
         app_env="test",
         database_url=get_test_database_url(),
         auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+        ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        ai_secret_encryption_key_version="test-v1",
     )
 
 
@@ -272,5 +276,87 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                 assert "credential_secret_ref" not in serialized
                 assert "template_text" not in serialized
                 assert "api_key" not in serialized
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_provider_write_is_visible_through_audit_read_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exercise one real configuration mutation through the audit read endpoint."""
+    monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", True)
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:10]
+    user = User(
+        email_normalized=f"audit-e2e-{suffix}@example.com",
+        password_hash=hash_password("Correct-Horse-Battery-12!"),
+        display_name="Audit E2E",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    try:
+        async with factory() as session:
+            session.add(user)
+            await session.commit()
+            user_id = user.id
+
+        async with factory() as session:
+            organization = await OrganizationService(session).create_for_user(
+                user_id, "Audit E2E Org", f"audit-e2e-{suffix}"
+            )
+            organization_id = organization.id
+            catalog = await session.scalar(
+                select(AIProviderCatalog).where(
+                    AIProviderCatalog.code == "openai_compatible"
+                )
+            )
+            assert catalog is not None
+            catalog_id = catalog.id
+
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": user.email_normalized,
+                        "password": "Correct-Horse-Battery-12!",
+                    },
+                )
+                assert login.status_code == 200
+                headers = {"Authorization": f"Bearer {login.json()['data']['access_token']}"}
+
+                created = await client.post(
+                    f"/api/v1/organizations/{organization_id}/ai/providers",
+                    headers=headers,
+                    json={
+                        "provider_catalog_id": str(catalog_id),
+                        "display_name": "Audit E2E Provider",
+                        "base_url": "https://audit-e2e.example.invalid/v1",
+                        "credentials": {"api_key": "never-return-this-secret"},
+                    },
+                )
+                assert created.status_code == 201
+                provider_data = created.json()["data"]
+                request_id = created.json()["meta"]["request_id"]
+
+                audit = await client.get(
+                    f"/api/v1/organizations/{organization_id}/ai/configuration-audit",
+                    headers=headers,
+                )
+                assert audit.status_code == 200
+                event = audit.json()["data"][0]
+                assert event["action"] == "provider.created"
+                assert event["resource_type"] == "provider"
+                assert event["resource_id"] == provider_data["id"]
+                assert event["actor_user_id"] == str(user_id)
+                assert event["request_id"] == request_id
+                assert event["after_snapshot"]["display_name"] == "Audit E2E Provider"
+                assert "never-return-this-secret" not in created.text + audit.text
     finally:
         await engine.dispose()
