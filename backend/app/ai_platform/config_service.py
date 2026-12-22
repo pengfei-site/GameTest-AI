@@ -51,10 +51,20 @@ class AIConfigurationService:
     ) -> None:
         self.session = session
         self.secret_store = secret_store
-        self.audit_writes_enabled = self.AUDIT_WRITES_ENABLED if audit_writes_enabled is None else audit_writes_enabled
-        self.provider_writes_enabled = self.PROVIDER_WRITES_ENABLED if provider_writes_enabled is None else provider_writes_enabled
-        self.model_writes_enabled = self.MODEL_WRITES_ENABLED if model_writes_enabled is None else model_writes_enabled
-        self.prompt_writes_enabled = self.PROMPT_WRITES_ENABLED if prompt_writes_enabled is None else prompt_writes_enabled
+        self.audit_writes_enabled = (
+            self.AUDIT_WRITES_ENABLED if audit_writes_enabled is None else audit_writes_enabled
+        )
+        self.provider_writes_enabled = (
+            self.PROVIDER_WRITES_ENABLED
+            if provider_writes_enabled is None
+            else provider_writes_enabled
+        )
+        self.model_writes_enabled = (
+            self.MODEL_WRITES_ENABLED if model_writes_enabled is None else model_writes_enabled
+        )
+        self.prompt_writes_enabled = (
+            self.PROMPT_WRITES_ENABLED if prompt_writes_enabled is None else prompt_writes_enabled
+        )
 
     def _ensure_write_enabled(self, resource_type: str) -> None:
         resource_gates = {
