@@ -778,6 +778,8 @@ class TestCaseGenerationService:
                 )
         # Defensive deep copies prevent accidental in-memory mutation from
         # leaking into the JSONB payload before the transaction is flushed.
+        if snapshot_ids is None:
+            snapshot_ids = {source.test_point_id: uuid4() for source in stable_sources}
         stable_sources = [
             EligibleSourceTestPoint(
                 test_point_id=source.test_point_id,
