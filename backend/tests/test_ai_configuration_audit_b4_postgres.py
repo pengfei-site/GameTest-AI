@@ -159,7 +159,7 @@ async def test_postgres_audit_query_indexes_exist_in_live_catalog() -> None:
 
 @pytest.mark.asyncio
 async def test_postgres_prompt_versions_reject_update_delete_and_allow_append() -> None:
-    """PostgreSQL PromptVersion trigger rejects raw UPDATE/DELETE while normal append remains valid."""
+    """Verify PostgreSQL rejects PromptVersion mutation but allows normal append."""
     settings = _settings()
     engine = create_engine(settings)
     factory = create_session_factory(engine)
