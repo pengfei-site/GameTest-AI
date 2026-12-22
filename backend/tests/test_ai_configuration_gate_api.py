@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 
 from app.ai_platform.config_service import AIConfigurationService
 from app.ai_platform.models import (
@@ -235,9 +235,11 @@ async def test_configuration_gate_matrix_is_enforced_at_api_boundary(
                     AIConfigurationAuditEvent.organization_id == organization_id
                 )
             )
-            expected_audit_count = 3 + sum(
-                disabled_gate not in {"audit", resource}
-                for resource in ("provider", "model", "prompt")
+            expected_audit_count = (
+                3
+                + int(disabled_gate not in {"audit", "provider"})
+                + int(disabled_gate not in {"audit", "model"})
+                + 2 * int(disabled_gate not in {"audit", "prompt"})
             )
             assert audit_count == expected_audit_count
     finally:
