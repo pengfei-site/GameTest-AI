@@ -932,7 +932,7 @@ async def test_model_code_is_unique_per_provider_and_provider_must_be_ready() ->
                     organization_id=org_id,
                     actor_user_id=actor_id,
                     provider_config_id=provider_one_id,
-                    model_code="shared-model-code",
+                    model_code="  shared-model-code  ",
                     display_name="Duplicate Model",
                     parameters={},
                     capabilities={},
@@ -966,6 +966,20 @@ async def test_model_code_is_unique_per_provider_and_provider_must_be_ready() ->
             assert disabled_catalog.value.status_code == 422
 
             catalog.is_enabled = True
+            provider_two.base_url = "https://bad host/v1"
+            await session.commit()
+            with pytest.raises(HTTPException) as malformed_base_url:
+                await service.create_model(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    provider_config_id=provider_two_id,
+                    model_code="base-url-malformed",
+                    display_name="Malformed Base URL",
+                    parameters={},
+                    capabilities={},
+                )
+            assert malformed_base_url.value.status_code == 422
+
             provider_two.base_url = None
             await session.commit()
             with pytest.raises(HTTPException) as missing_base_url:
