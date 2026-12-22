@@ -507,6 +507,38 @@ async def test_provider_model_and_prompt_configuration_service() -> None:
                 )
             assert cross_tenant_prompt.value.status_code == 404
 
+            system_template = PromptTemplate(
+                organization_id=None,
+                code=f"system-readonly-{suffix}",
+                name="System Readonly Prompt",
+                business_type="requirement_analysis",
+            )
+            session.add(system_template)
+            await session.flush()
+            system_version = PromptVersion(
+                organization_id=None,
+                prompt_template_id=system_template.id,
+                version_no=1,
+                template_text="System prompt body",
+                variables_schema={},
+                output_schema={},
+                created_by=user_id,
+            )
+            session.add(system_version)
+            await session.flush()
+            readable_system_version = await service.get_prompt_version(
+                organization_id, system_template.id, system_version.id
+            )
+            assert readable_system_version.template_text == "System prompt body"
+            with pytest.raises(HTTPException) as system_template_write:
+                await service.update_prompt_template(
+                    organization_id=organization_id,
+                    actor_user_id=user_id,
+                    prompt_template_id=system_template.id,
+                    name="Must Not Change",
+                )
+            assert system_template_write.value.status_code == 404
+
         async def append_prompt_version() -> int:
             async with factory() as concurrent_session:
                 item = await AIConfigurationService(concurrent_session).create_prompt_version(
