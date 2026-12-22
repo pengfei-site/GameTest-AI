@@ -129,6 +129,7 @@ class AIConfigurationService:
             )
             await self._commit_with_audit([event])
         except IntegrityError as exc:
+            await self.session.rollback()
             raise HTTPException(
                 status_code=409, detail="Provider configuration conflicts with existing data"
             ) from exc
@@ -246,6 +247,7 @@ class AIConfigurationService:
         try:
             await self._commit_with_audit(events)
         except IntegrityError as exc:
+            await self.session.rollback()
             raise HTTPException(
                 status_code=409, detail="Provider configuration conflicts with existing data"
             ) from exc
@@ -348,6 +350,7 @@ class AIConfigurationService:
             )
             await self._commit_with_audit([event])
         except IntegrityError as exc:
+            await self.session.rollback()
             raise HTTPException(
                 status_code=409, detail="Model configuration conflicts with existing data"
             ) from exc
@@ -429,6 +432,7 @@ class AIConfigurationService:
         try:
             await self._commit_with_audit(events)
         except IntegrityError as exc:
+            await self.session.rollback()
             raise HTTPException(
                 status_code=409, detail="Model configuration conflicts with existing data"
             ) from exc
@@ -512,6 +516,7 @@ class AIConfigurationService:
             ]
             await self._commit_with_audit(events)
         except IntegrityError as exc:
+            await self.session.rollback()
             raise HTTPException(
                 status_code=409, detail="Prompt code already exists in this organization"
             ) from exc
@@ -656,6 +661,7 @@ class AIConfigurationService:
             )
             await self._commit_with_audit([event])
         except IntegrityError as exc:
+            await self.session.rollback()
             raise HTTPException(
                 status_code=409, detail="Prompt version could not be created"
             ) from exc
