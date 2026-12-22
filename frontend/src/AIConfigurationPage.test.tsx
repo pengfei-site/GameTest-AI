@@ -542,7 +542,6 @@ describe("AI configuration center", () => {
   });
 
   it("isolates organization state across switches", async () => {
-    async () => {
     let resolveOrganizationOneCapability!: (value: {
       data: {
         organization_id: string;
@@ -668,6 +667,5 @@ describe("AI configuration center", () => {
     expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith(
       "org-2",
     );
-    },
   });
 });
