@@ -46,7 +46,11 @@ export type PromptCreatePayload = {
   code: string;
   name: string;
   description?: string | null;
-  business_type: "requirement_analysis" | "test_point_generation" | "test_case_generation" | "validation";
+  business_type:
+    | "requirement_analysis"
+    | "test_point_generation"
+    | "test_case_generation"
+    | "validation";
   template_text: string;
   variables_schema: Record<string, unknown>;
   output_schema: Record<string, unknown>;
