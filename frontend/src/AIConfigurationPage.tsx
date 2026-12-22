@@ -147,7 +147,9 @@ function PromptPanel({
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [businessType, setBusinessType] = useState<PromptCreatePayload["business_type"]>("requirement_analysis");
+  const [businessType, setBusinessType] = useState<
+    PromptCreatePayload["business_type"]
+  >("requirement_analysis");
   const [templateText, setTemplateText] = useState("");
   const [variablesText, setVariablesText] = useState("{}");
   const [outputText, setOutputText] = useState("{}");
@@ -164,19 +166,25 @@ function PromptPanel({
   });
   const selected = prompts.find((item) => item.id === templateId);
   const organizationTemplate = Boolean(selected?.organization_id);
+
   const resetVersionForm = () => {
     setTemplateText("");
     setVariablesText("{}");
     setOutputText("{}");
     setChangeSummary("");
   };
-  const parseObject = (value: string, label: string): Record<string, unknown> => {
+
+  const parseObject = (
+    value: string,
+    label: string,
+  ): Record<string, unknown> => {
     const parsed: unknown = JSON.parse(value);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error(label + "必须是 JSON 对象");
     }
     return parsed as Record<string, unknown>;
   };
+
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -206,6 +214,7 @@ function PromptPanel({
       setSaving(false);
     }
   }
+
   function beginEdit() {
     if (!selected || !selected.organization_id) return;
     setName(selected.name);
@@ -213,6 +222,7 @@ function PromptPanel({
     setEditing(true);
     setError("");
   }
+
   async function submitEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected || !organizationTemplate) return;
@@ -231,21 +241,30 @@ function PromptPanel({
       setSaving(false);
     }
   }
+
   async function toggleTemplate() {
     if (!selected || !organizationTemplate) return;
     const nextEnabled = !selected.is_enabled;
-    if (!window.confirm(nextEnabled ? "确定启用此 Prompt 模板吗？" : "确定停用此 Prompt 模板吗？")) return;
+    const confirmation = nextEnabled
+      ? "确定启用此 Prompt 模板吗？"
+      : "确定停用此 Prompt 模板吗？";
+    if (!window.confirm(confirmation)) return;
     setSaving(true);
     setError("");
     try {
-      await updatePromptTemplate(organizationId, selected.id, { is_enabled: nextEnabled });
+      await updatePromptTemplate(organizationId, selected.id, {
+        is_enabled: nextEnabled,
+      });
       await onRefresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Prompt 模板状态更新失败");
+      setError(
+        cause instanceof Error ? cause.message : "Prompt 模板状态更新失败",
+      );
     } finally {
       setSaving(false);
     }
   }
+
   async function submitVersion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected || !organizationTemplate) return;
@@ -268,48 +287,111 @@ function PromptPanel({
       setSaving(false);
     }
   }
+
   const versionForm = (
     <>
       <label>
         Prompt 正文
-        <textarea required rows={8} value={templateText} onChange={(event) => setTemplateText(event.target.value)} />
+        <textarea
+          required
+          rows={8}
+          value={templateText}
+          onChange={(event) => setTemplateText(event.target.value)}
+        />
       </label>
       <label>
         Variables Schema（JSON 对象）
-        <textarea rows={4} value={variablesText} onChange={(event) => setVariablesText(event.target.value)} />
+        <textarea
+          rows={4}
+          value={variablesText}
+          onChange={(event) => setVariablesText(event.target.value)}
+        />
       </label>
       <label>
         Output Schema（JSON 对象）
-        <textarea rows={4} value={outputText} onChange={(event) => setOutputText(event.target.value)} />
+        <textarea
+          rows={4}
+          value={outputText}
+          onChange={(event) => setOutputText(event.target.value)}
+        />
       </label>
       <label>
         变更说明
-        <input maxLength={500} value={changeSummary} onChange={(event) => setChangeSummary(event.target.value)} />
+        <input
+          maxLength={500}
+          value={changeSummary}
+          onChange={(event) => setChangeSummary(event.target.value)}
+        />
       </label>
     </>
   );
 
   return (
     <div className="ai-config-prompt-management">
-      {error ? <div className="ai-config-state error-state" role="alert">{error}</div> : null}
+      {error ? (
+        <div className="ai-config-state error-state" role="alert">
+          {error}
+        </div>
+      ) : null}
       {canManage ? (
         <div className="ai-config-section-heading">
-          <span>组织模板可管理；系统模板保持只读。版本仅允许追加，不可覆盖或删除。</span>
-          <button type="button" className="primary-button" onClick={() => { setCreating((value) => !value); setError(""); }}>
+          <span>
+            组织模板可管理；系统模板保持只读。版本仅允许追加，不可覆盖或删除。
+          </span>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => {
+              setCreating((value) => !value);
+              setError("");
+            }}
+          >
             {creating ? "取消创建" : "新增 Prompt 模板"}
           </button>
         </div>
       ) : (
-        <p className="ai-config-readonly-note">Prompt 写入能力未开放或能力查询不可用，当前为只读模式。</p>
+        <p className="ai-config-readonly-note">
+          Prompt 写入能力未开放或能力查询不可用，当前为只读模式。
+        </p>
       )}
       {creating && canManage ? (
         <form className="dashboard-section ai-config-form" onSubmit={submitCreate}>
           <h3>创建组织 Prompt 模板</h3>
-          <label>模板编码<input required maxLength={100} value={code} onChange={(event) => setCode(event.target.value)} /></label>
-          <label>模板名称<input required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label>
-          <label>描述<input value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-          <label>业务类型
-            <select value={businessType} onChange={(event) => setBusinessType(event.target.value as PromptCreatePayload["business_type"])}>
+          <label>
+            模板编码
+            <input
+              required
+              maxLength={100}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+            />
+          </label>
+          <label>
+            模板名称
+            <input
+              required
+              maxLength={160}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <label>
+            描述
+            <input
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </label>
+          <label>
+            业务类型
+            <select
+              value={businessType}
+              onChange={(event) =>
+                setBusinessType(
+                  event.target.value as PromptCreatePayload["business_type"],
+                )
+              }
+            >
               <option value="requirement_analysis">需求分析</option>
               <option value="test_point_generation">测试点生成</option>
               <option value="test_case_generation">测试用例生成</option>
@@ -317,18 +399,54 @@ function PromptPanel({
             </select>
           </label>
           {versionForm}
-          <button type="submit" className="primary-button" disabled={saving || !code.trim() || !name.trim() || !templateText.trim()}>{saving ? "创建中…" : "创建模板及初始版本"}</button>
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={
+              saving ||
+              !code.trim() ||
+              !name.trim() ||
+              !templateText.trim()
+            }
+          >
+            {saving ? "创建中…" : "创建模板及初始版本"}
+          </button>
         </form>
       ) : null}
       <div className="ai-config-panel-grid">
         <section className="dashboard-section">
-          <div className="ai-config-section-heading"><h2>Prompt 模板</h2><span>{prompts.length} 个</span></div>
-          {!prompts.length ? <StateMessage>当前组织暂无 Prompt 模板。</StateMessage> : (
+          <div className="ai-config-section-heading">
+            <h2>Prompt 模板</h2>
+            <span>{prompts.length} 个</span>
+          </div>
+          {!prompts.length ? (
+            <StateMessage>当前组织暂无 Prompt 模板。</StateMessage>
+          ) : (
             <div className="ai-config-list">
               {prompts.map((item) => (
-                <button type="button" key={item.id} className={"ai-config-list-item" + (templateId === item.id ? " selected" : "")} onClick={() => { setTemplateId(item.id); setVersionId(""); setEditing(false); setAppending(false); setError(""); }}>
-                  <strong>{item.name}</strong><span>{item.code} · {item.business_type}</span>
-                  <small>{item.organization_id ? "组织模板" : "系统模板"} · {item.is_enabled ? "已启用" : "已停用"}</small>
+                <button
+                  type="button"
+                  key={item.id}
+                  className={
+                    "ai-config-list-item" +
+                    (templateId === item.id ? " selected" : "")
+                  }
+                  onClick={() => {
+                    setTemplateId(item.id);
+                    setVersionId("");
+                    setEditing(false);
+                    setAppending(false);
+                    setError("");
+                  }}
+                >
+                  <strong>{item.name}</strong>
+                  <span>
+                    {item.code} · {item.business_type}
+                  </span>
+                  <small>
+                    {item.organization_id ? "组织模板" : "系统模板"} ·{" "}
+                    {item.is_enabled ? "已启用" : "已停用"}
+                  </small>
                   {item.description ? <small>{item.description}</small> : null}
                 </button>
               ))}
@@ -336,43 +454,133 @@ function PromptPanel({
           )}
         </section>
         <section className="dashboard-section">
-          <div className="ai-config-section-heading"><h2>版本记录</h2><span>{selected?.name ?? "选择模板"}</span></div>
+          <div className="ai-config-section-heading">
+            <h2>版本记录</h2>
+            <span>{selected?.name ?? "选择模板"}</span>
+          </div>
           {selected && canManage && organizationTemplate ? (
             <div className="ai-config-actions">
-              <button type="button" className="secondary-button" disabled={saving} onClick={beginEdit}>编辑模板信息</button>
-              <button type="button" className="secondary-button" disabled={saving} onClick={() => void toggleTemplate()}>{selected.is_enabled ? "停用模板" : "启用模板"}</button>
-              <button type="button" className="secondary-button" disabled={saving} onClick={() => { setAppending((value) => !value); resetVersionForm(); setError(""); }}>{appending ? "取消追加" : "追加新版本"}</button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={saving}
+                onClick={beginEdit}
+              >
+                编辑模板信息
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={saving}
+                onClick={() => void toggleTemplate()}
+              >
+                {selected.is_enabled ? "停用模板" : "启用模板"}
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={saving}
+                onClick={() => {
+                  setAppending((value) => !value);
+                  resetVersionForm();
+                  setError("");
+                }}
+              >
+                {appending ? "取消追加" : "追加新版本"}
+              </button>
             </div>
           ) : null}
           {editing && selected && canManage && organizationTemplate ? (
             <form className="ai-config-form" onSubmit={submitEdit}>
               <h3>编辑模板信息</h3>
-              <label>模板名称<input required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label>
-              <label>描述<input value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-              <button type="submit" className="primary-button" disabled={saving || !name.trim()}>{saving ? "保存中…" : "保存模板信息"}</button>
+              <label>
+                模板名称
+                <input
+                  required
+                  maxLength={160}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </label>
+              <label>
+                描述
+                <input
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                />
+              </label>
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={saving || !name.trim()}
+              >
+                {saving ? "保存中…" : "保存模板信息"}
+              </button>
             </form>
           ) : null}
           {appending && selected && canManage && organizationTemplate ? (
             <form className="ai-config-form" onSubmit={submitVersion}>
               <h3>追加 Prompt 版本</h3>
               {versionForm}
-              <button type="submit" className="primary-button" disabled={saving || !templateText.trim()}>{saving ? "提交中…" : "追加不可变版本"}</button>
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={saving || !templateText.trim()}
+              >
+                {saving ? "提交中…" : "追加不可变版本"}
+              </button>
             </form>
           ) : null}
-          {!templateId ? <StateMessage>选择一个模板查看版本记录。</StateMessage> : versions.isPending ? <LoadingState /> : versions.isError ? <ErrorState error={versions.error} retry={() => void versions.refetch()} /> : !versions.data?.data.length ? <StateMessage>该模板尚无版本。</StateMessage> : (
+          {!templateId ? (
+            <StateMessage>选择一个模板查看版本记录。</StateMessage>
+          ) : versions.isPending ? (
+            <LoadingState />
+          ) : versions.isError ? (
+            <ErrorState
+              error={versions.error}
+              retry={() => void versions.refetch()}
+            />
+          ) : !versions.data?.data.length ? (
+            <StateMessage>该模板尚无版本。</StateMessage>
+          ) : (
             <div className="ai-config-list">
               {versions.data.data.map((item) => (
-                <button type="button" key={item.id} className={"ai-config-list-item" + (versionId === item.id ? " selected" : "")} onClick={() => setVersionId(item.id)}>
-                  <strong>版本 {item.version_no}</strong><span>{item.change_summary || "未填写变更说明"}</span>
-                  <small>SHA-256：{item.content_sha256.slice(0, 12)}… · {dateLabel(item.created_at)}</small>
+                <button
+                  type="button"
+                  key={item.id}
+                  className={
+                    "ai-config-list-item" +
+                    (versionId === item.id ? " selected" : "")
+                  }
+                  onClick={() => setVersionId(item.id)}
+                >
+                  <strong>版本 {item.version_no}</strong>
+                  <span>{item.change_summary || "未填写变更说明"}</span>
+                  <small>
+                    SHA-256：{item.content_sha256.slice(0, 12)}… ·{" "}
+                    {dateLabel(item.created_at)}
+                  </small>
                 </button>
               ))}
             </div>
           )}
           {versionId ? (
             <div className="ai-config-version-detail">
-              {detail.isPending ? <LoadingState /> : detail.isError ? <ErrorState error={detail.error} retry={() => void detail.refetch()} /> : detail.data ? (
-                <><div className="ai-config-section-heading"><h3>版本正文（只读）</h3><span>不可变版本</span></div><pre>{detail.data.data.template_text}</pre></>
+              {detail.isPending ? (
+                <LoadingState />
+              ) : detail.isError ? (
+                <ErrorState
+                  error={detail.error}
+                  retry={() => void detail.refetch()}
+                />
+              ) : detail.data ? (
+                <>
+                  <div className="ai-config-section-heading">
+                    <h3>版本正文（只读）</h3>
+                    <span>不可变版本</span>
+                  </div>
+                  <pre>{detail.data.data.template_text}</pre>
+                </>
               ) : null}
             </div>
           ) : null}
