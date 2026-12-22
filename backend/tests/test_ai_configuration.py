@@ -686,10 +686,7 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                     json={"display_name": "Renamed Provider"},
                 )
                 assert omitted_base_url.status_code == 200
-                assert (
-                    omitted_base_url.json()["data"]["base_url"]
-                    == "https://api.example.invalid/v1"
-                )
+                assert omitted_base_url.json()["data"]["base_url"] == "https://api.example.invalid/v1"
 
                 cleared_base_url = await client.patch(
                     f"/api/v1/organizations/{org_id}/ai/providers/{provider_data['id']}",
@@ -704,8 +701,7 @@ async def test_ai_configuration_api_encrypts_credentials_and_enforces_org_scope(
                         await session.scalars(
                             select(AIConfigurationAuditEvent).where(
                                 AIConfigurationAuditEvent.organization_id == UUID(org_id),
-                                AIConfigurationAuditEvent.resource_id
-                                == UUID(provider_data["id"]),
+                                AIConfigurationAuditEvent.resource_id == UUID(provider_data["id"]),
                                 AIConfigurationAuditEvent.action == "provider.updated",
                             )
                         )
