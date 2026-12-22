@@ -1254,10 +1254,7 @@ async def test_ai_configuration_system_role_permission_matrix(
                     prompt_update.status_code,
                 )
                 prompt_version = await client.post(
-                    (
-                        f"/api/v1/organizations/{org}/prompts/"
-                        f"{role_matrix_prompt_id}/versions"
-                    ),
+                    (f"/api/v1/organizations/{org}/prompts/{role_matrix_prompt_id}/versions"),
                     headers=headers,
                     json={"template_text": f"{role_code} appended prompt version"},
                 )
