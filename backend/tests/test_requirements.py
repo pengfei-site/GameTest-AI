@@ -15,11 +15,6 @@ from app.ai_platform.execution import (
     RequirementAnalysisResultWriter,
     RequirementAnalysisTaskExecutor,
 )
-from app.ai_platform.provider_adapters import (
-    AIModelExecutionService,
-    ProviderAdapterRegistry,
-    ProviderCompletion,
-)
 from app.ai_platform.models import (
     AIModelConfig,
     AIProviderCatalog,
@@ -31,6 +26,11 @@ from app.ai_platform.models import (
     OutboxEvent,
     PromptTemplate,
     PromptVersion,
+)
+from app.ai_platform.provider_adapters import (
+    AIModelExecutionService,
+    ProviderAdapterRegistry,
+    ProviderCompletion,
 )
 from app.ai_platform.task_service import AITaskService
 from app.ai_platform.worker import AITaskWorker
