@@ -619,9 +619,12 @@ describe("AI configuration center", () => {
     }));
 
     renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
     expect(await screen.findByText("org-1 Provider")).toBeInTheDocument();
 
     useAuthStore.getState().selectOrganization("org-2");
+    expect(await screen.findByRole("heading", { name: "AI 配置中心" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Provider" }));
     expect(await screen.findByText("org-2 Provider")).toBeInTheDocument();
     expect(screen.queryByText("org-1 Provider")).not.toBeInTheDocument();
 
@@ -638,7 +641,7 @@ describe("AI configuration center", () => {
 
     expect(await screen.findByText("org-2 Provider")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "新建 Provider" }),
+      screen.queryByRole("button", { name: /新建 Provider|创建 Provider/ }),
     ).not.toBeInTheDocument();
     expect(vi.mocked(listAIProviders)).toHaveBeenCalledWith("org-1");
     expect(vi.mocked(listAIProviders)).toHaveBeenCalledWith("org-2");
