@@ -212,8 +212,12 @@ describe("AI configuration center", () => {
     renderPage();
     await screen.findByRole("heading", { name: "AI 配置中心" });
     fireEvent.click(screen.getByRole("button", { name: "Provider" }));
-    expect(await screen.findByRole("heading", { name: "新增 Provider" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "创建 Provider" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "新增 Provider" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "创建 Provider" }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/仅 Provider 管理与凭据操作可用/)).toBeInTheDocument();
   });
 
@@ -231,8 +235,12 @@ describe("AI configuration center", () => {
     renderPage();
     await screen.findByRole("heading", { name: "AI 配置中心" });
     fireEvent.click(screen.getByRole("button", { name: "Provider" }));
-    expect(screen.queryByRole("heading", { name: "新增 Provider" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "创建 Provider" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "新增 Provider" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "创建 Provider" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows provider and model data", async () => {
