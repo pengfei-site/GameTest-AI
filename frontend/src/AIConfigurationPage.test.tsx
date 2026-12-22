@@ -669,5 +669,6 @@ describe("AI configuration center", () => {
     expect(vi.mocked(getAIConfigurationCapabilities)).toHaveBeenCalledWith(
       "org-2",
     );
-  });
+    },
+  );
 });
