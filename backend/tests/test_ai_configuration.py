@@ -66,6 +66,42 @@ def _enable_legacy_configuration_writes(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(AIConfigurationService, "PROMPT_WRITES_ENABLED", True)
 
 
+def test_ai_configuration_write_gates_are_independent_and_fail_closed() -> None:
+    """验证全局总闸和 Provider、Model、Prompt 资源 Gate 独立生效且默认关闭。"""
+    defaults = AIConfigurationService(None)
+    assert defaults.audit_writes_enabled is False
+    assert defaults.provider_writes_enabled is False
+    assert defaults.model_writes_enabled is False
+    assert defaults.prompt_writes_enabled is False
+
+    all_closed = AIConfigurationService(
+        None,
+        audit_writes_enabled=False,
+        provider_writes_enabled=True,
+        model_writes_enabled=True,
+        prompt_writes_enabled=True,
+    )
+    for resource in ("provider", "model", "prompt"):
+        with pytest.raises(HTTPException) as blocked:
+            all_closed._ensure_write_enabled(resource)
+        assert blocked.value.status_code == 503
+        assert blocked.value.detail["code"] == "AI_CONFIGURATION_AUDIT_UNAVAILABLE"
+
+    provider_only = AIConfigurationService(
+        None,
+        audit_writes_enabled=True,
+        provider_writes_enabled=True,
+        model_writes_enabled=False,
+        prompt_writes_enabled=False,
+    )
+    provider_only._ensure_write_enabled("provider")
+    for resource in ("model", "prompt"):
+        with pytest.raises(HTTPException) as blocked:
+            provider_only._ensure_write_enabled(resource)
+        assert blocked.value.status_code == 503
+        assert blocked.value.detail["code"] == "AI_CONFIGURATION_WRITES_DISABLED"
+
+
 def test_provider_endpoint_url_rejects_non_http_and_embedded_credentials() -> None:
     """验证 Provider endpoint 仅允许安全的 HTTP(S) 地址，并拒绝 URL 内嵌账号或密码。"""
     with pytest.raises(ValidationError):
