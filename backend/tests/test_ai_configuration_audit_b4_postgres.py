@@ -1,0 +1,151 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import select
+
+from app.ai_platform.config_service import AIConfigurationService
+from app.ai_platform.models import (
+    AIConfigurationAuditEvent,
+    AIProviderCatalog,
+    AIProviderConfig,
+)
+from app.ai_platform.secrets import create_secret_store
+from app.core.config import Settings
+from app.identity.models import Organization, User
+from app.identity.service import hash_password
+from app.infrastructure.db.session import create_engine, create_session_factory
+from db_config import get_test_database_url
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url=get_test_database_url(),
+        auth_jwt_secret="test-only-secret-do-not-use-outside-ci-0123456789abcdef",
+        ai_secret_encryption_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        ai_secret_encryption_key_version="test-v1",
+    )
+
+
+@pytest.fixture(autouse=True)
+def _enable_audited_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(AIConfigurationService, "AUDIT_WRITES_ENABLED", True)
+
+
+@pytest.mark.asyncio
+async def test_postgres_rejecting_audit_insert_rolls_back_provider_mutation() -> None:
+    """A real PostgreSQL trigger rejection must roll back the config row as well."""
+    settings = _settings()
+    engine = create_engine(settings)
+    factory = create_session_factory(engine)
+    suffix = uuid4().hex[:12]
+    # Unique trigger objects keep this integration test isolated under parallel pytest runs.
+    function_name = f"b4_reject_audit_{suffix}"
+    trigger_name = f"b4_reject_audit_{suffix}"
+    try:
+        async with factory() as session:
+            user = User(
+                email_normalized=f"b4-audit-failure-{suffix}@example.com",
+                password_hash=hash_password("Correct-Horse-Battery-12!"),
+                display_name="B4 Audit Failure",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+            organization = Organization(name="B4 Audit Failure", slug=f"b4-audit-failure-{suffix}")
+            session.add_all([user, organization])
+            await session.flush()
+            catalog = await session.scalar(
+                select(AIProviderCatalog).where(AIProviderCatalog.code == "openai_compatible")
+            )
+            assert catalog is not None
+            actor_id, org_id, catalog_id = user.id, organization.id, catalog.id
+            await session.commit()
+
+        async with engine.begin() as connection:
+            await connection.exec_driver_sql(
+                f"""
+                CREATE FUNCTION {function_name}() RETURNS trigger
+                LANGUAGE plpgsql AS $$
+                BEGIN
+                    RAISE EXCEPTION 'B4 forced audit INSERT rejection'
+                        USING ERRCODE = '23514';
+                END;
+                $$
+                """
+            )
+            await connection.exec_driver_sql(
+                f"""
+                CREATE TRIGGER {trigger_name}
+                BEFORE INSERT ON ai_configuration_audit_events
+                FOR EACH ROW EXECUTE FUNCTION {function_name}()
+                """
+            )
+
+        async with factory() as session:
+            service = AIConfigurationService(session, create_secret_store(settings))
+            with pytest.raises(HTTPException) as error:
+                await service.create_provider(
+                    organization_id=org_id,
+                    actor_user_id=actor_id,
+                    request_id="b4-real-audit-insert-rejection",
+                    provider_catalog_id=catalog_id,
+                    display_name="Must Not Persist",
+                    base_url=None,
+                    credentials={"api_key": "b4-rollback-secret"},
+                )
+            assert error.value.status_code == 409
+
+        async with factory() as session:
+            provider_id = await session.scalar(
+                select(AIProviderConfig.id)
+                .where(
+                    AIProviderConfig.organization_id == org_id,
+                    AIProviderConfig.display_name == "Must Not Persist",
+                )
+                .limit(1)
+            )
+            audit_id = await session.scalar(
+                select(AIConfigurationAuditEvent.id)
+                .where(
+                    AIConfigurationAuditEvent.organization_id == org_id,
+                    AIConfigurationAuditEvent.request_id == "b4-real-audit-insert-rejection",
+                )
+                .limit(1)
+            )
+            assert provider_id is None
+            assert audit_id is None
+    finally:
+        async with engine.begin() as connection:
+            await connection.exec_driver_sql(
+                f"DROP TRIGGER IF EXISTS {trigger_name} ON ai_configuration_audit_events"
+            )
+            await connection.exec_driver_sql(f"DROP FUNCTION IF EXISTS {function_name}()")
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_postgres_audit_query_indexes_exist_in_live_catalog() -> None:
+    """Verify the three pagination/filter indexes exist in PostgreSQL itself."""
+    settings = _settings()
+    engine = create_engine(settings)
+    expected = {
+        "ix_ai_configuration_audit_events_org_created",
+        "ix_ai_configuration_audit_events_org_resource_created",
+        "ix_ai_configuration_audit_events_org_actor_created",
+    }
+    try:
+        async with engine.connect() as connection:
+            result = await connection.exec_driver_sql(
+                """
+                SELECT indexname
+                FROM pg_indexes
+                WHERE schemaname = current_schema()
+                  AND tablename = 'ai_configuration_audit_events'
+                """
+            )
+            actual = {row[0] for row in result.fetchall()}
+        assert expected <= actual
+    finally:
+        await engine.dispose()
