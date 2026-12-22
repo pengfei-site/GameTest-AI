@@ -61,6 +61,11 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
             )
             owner_org_id = owner_org.id
         async with factory() as session:
+            second_owner_org = await OrganizationService(session).create_for_user(
+                owner_id, "Second Audit Reader Org", f"audit-reader-second-{suffix}"
+            )
+            second_owner_org_id = second_owner_org.id
+        async with factory() as session:
             viewer_role = Role(
                 organization_id=owner_org_id,
                 code=f"audit-no-read-{suffix}",
@@ -182,7 +187,23 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
 
                 first_page = await client.get(base_url, headers=headers, params={"limit": 2})
                 assert first_page.status_code == 200
+                assert set(first_page.json()) == {"data", "next_cursor", "meta"}
+                assert set(first_page.json()["meta"]) == {"request_id"}
                 first_data = first_page.json()["data"]
+                assert set(first_data[0]) == {
+                    "id",
+                    "organization_id",
+                    "actor_user_id",
+                    "action",
+                    "resource_type",
+                    "resource_id",
+                    "before_snapshot",
+                    "after_snapshot",
+                    "changed_fields",
+                    "result",
+                    "request_id",
+                    "created_at",
+                }
                 assert [item["id"] for item in first_data] == [
                     str(event_ids[2]),
                     str(event_ids[1]),
@@ -216,6 +237,13 @@ async def test_configuration_audit_api_filters_paginates_and_isolates_organizati
                     base_url, headers=headers, params={"limit": 2, "cursor": cursor + "x"}
                 )
                 assert tampered.status_code == 400
+
+                cross_org_cursor = await client.get(
+                    f"/api/v1/organizations/{second_owner_org_id}/ai/configuration-audit",
+                    headers=headers,
+                    params={"limit": 2, "cursor": cursor},
+                )
+                assert cross_org_cursor.status_code == 400
 
                 mismatched_filter = await client.get(
                     base_url,
