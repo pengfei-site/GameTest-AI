@@ -25,7 +25,7 @@ ADMIN_DSN = "postgresql://gametest:gametest@localhost:5432/postgres"
 SOURCE_DATABASE = os.environ.get("DB14_SOURCE_DATABASE", "gametest_ai")
 REVISION_G6_BASE = "0018_requirement_modules"
 REVISION_G7_BASE = "0019_test_point_modules"
-REVISION_HEAD = "0011_ai_model_provider_code_unique"
+REVISION_HEAD = "0023_ai_task_execution_snapshot_immutable"
 
 
 def _run_alembic(database_name: str, *arguments: str, expect_success: bool = True) -> str:
