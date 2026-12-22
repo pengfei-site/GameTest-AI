@@ -51,7 +51,11 @@ def _filter_fingerprint(organization_id: UUID, filters: AuditFilters) -> str:
 
 
 def encode_audit_cursor(
-    *, organization_id: UUID, filters: AuditFilters, event: AIConfigurationAuditEvent, secret: str
+    *,
+    organization_id: UUID,
+    filters: AuditFilters,
+    event: AIConfigurationAuditEvent,
+    secret: str,
 ) -> str:
     payload = {
         "v": CURSOR_VERSION,
@@ -70,7 +74,11 @@ def encode_audit_cursor(
 
 
 def decode_audit_cursor(
-    cursor: str, *, organization_id: UUID, filters: AuditFilters, secret: str
+    cursor: str,
+    *,
+    organization_id: UUID,
+    filters: AuditFilters,
+    secret: str,
 ) -> AuditCursor:
     try:
         encoded_payload, encoded_signature = cursor.split(".", maxsplit=1)
@@ -99,19 +107,25 @@ def decode_audit_cursor(
 
 
 def build_audit_query(
-    organization_id: UUID, filters: AuditFilters, cursor: AuditCursor | None = None
+    organization_id: UUID,
+    filters: AuditFilters,
+    cursor: AuditCursor | None = None,
 ) -> Select[tuple[AIConfigurationAuditEvent]]:
     statement = select(AIConfigurationAuditEvent).where(
         AIConfigurationAuditEvent.organization_id == organization_id
     )
     if filters.resource_type is not None:
-        statement = statement.where(AIConfigurationAuditEvent.resource_type == filters.resource_type)
+        statement = statement.where(
+            AIConfigurationAuditEvent.resource_type == filters.resource_type
+        )
     if filters.resource_id is not None:
         statement = statement.where(AIConfigurationAuditEvent.resource_id == filters.resource_id)
     if filters.action is not None:
         statement = statement.where(AIConfigurationAuditEvent.action == filters.action)
     if filters.actor_user_id is not None:
-        statement = statement.where(AIConfigurationAuditEvent.actor_user_id == filters.actor_user_id)
+        statement = statement.where(
+            AIConfigurationAuditEvent.actor_user_id == filters.actor_user_id
+        )
     if filters.from_time is not None:
         statement = statement.where(AIConfigurationAuditEvent.created_at >= filters.from_time)
     if filters.to_time is not None:
