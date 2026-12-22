@@ -1,6 +1,6 @@
 # AI 配置中心总体设计与页面信息架构
 
-**文档状态：** 设计契约已确认；权限上下文与审计基础设施已交付，前端只读管理界面首期实施中  
+**文档状态：** 设计契约已确认；权限上下文、审计基础设施及 PR #29 前端只读管理界面首期均已交付并验收  
 **适用版本：** GameTest-AI V2.0  
 **目标分支：** `refactor/v2.0.0-architecture`  
 **专项归属：** 跨 G5 AI 平台与 G8 前端交互的独立专项；不等同于 PR-05，也不预设 G8 子阶段编号。
@@ -9,7 +9,7 @@
 
 AI 配置中心为组织管理员提供 Provider、Model、Prompt 模板及版本的统一管理入口，并提供配置变更审计。它是面向管理者的产品功能，不代表底层 AI 配置能力从零开始建设。
 
-当前后端已具备部分底层能力：Provider Catalog / Config、Model Config、Prompt Template / Version、SecretStore 加密及相关管理 API。完整管理中心仍在建设：组织权限上下文、追加式审计模型 / 数据库保护 / 原子写入 / 查询 API 已交付；前端管理页面及 Prompt 版本元数据 / 详情读取体验正在本切片补齐。
+当前后端已具备部分底层能力：Provider Catalog / Config、Model Config、Prompt Template / Version、SecretStore 加密及相关管理 API。完整管理中心采用分切片增量建设：组织权限上下文、追加式审计模型 / 数据库保护 / 原子写入 / 查询 API，以及 PR #29 前端只读管理页面和 Prompt 版本元数据 / 详情读取体验均已交付。配置写操作仍未开放。
 
 本专项采用增量建设：
 - 复用现有 G5 数据模型、Service、SecretStore、安全约束和任务配置快照。
@@ -99,3 +99,14 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - [审计数据模型与 API 契约](../specifications/AI配置审计数据模型与API契约.md)
 - [实施拆分与验收标准](../implementation/AI配置中心实施拆分与验收标准.md)
 - [V2.0 实际建设总计划](../V2.0%20实际建设总计划与交付管理规范.md)
+
+
+## 9. PR #29 首期交付状态（2026-12-22）
+
+- PR：[#29 AI Configuration: read-only management center](https://github.com/pengfei-site/GameTest-AI/pull/29)，已合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`775bfa226528b74590832aa3fdcdbfa975ab1967`。
+- 交付：配置概览、Provider / Model 只读列表、Prompt 模板与版本元数据及按需详情、配置审计筛选与游标分页；复用 `ai_config.read` 和组织权限上下文。
+- 安全边界：无配置写操作、无凭据明文展示、无 Provider 连通性测试；`AIConfigurationService.AUDIT_WRITES_ENABLED = False` 保持关闭。
+- CI：合并前 Backend CI、Frontend CI、Staging Compose Validation、Shell Script Line Endings 四项均通过；合并后主线对应四项 CI 均通过。具体运行记录以 PR #29 和对应 GitHub Actions 为准。
+- 本地验证：用户确认合并后 E2E 环境下前端浏览器冒烟验收通过。该结论仅覆盖实际执行的冒烟路径，不扩大为所有角色 / 组织组合的浏览器验收。
+- 下一步：第二切片仍处于只读准备阶段；优先冻结写入 Gate 隔离策略，再决定 Provider 管理写操作的范围。未经单独授权，不开放 Gate、不调用真实 Provider、不启用 AI Review、不部署。
