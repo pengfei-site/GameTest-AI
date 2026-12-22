@@ -91,6 +91,16 @@ async def test_configuration_mutations_write_whitelisted_audit_events() -> None:
                 parameters={"temperature": 0.4},
                 is_enabled=False,
             )
+            # Repeating the same values is a no-op and must not create audit noise.
+            await service.update_model(
+                organization_id=org_id,
+                actor_user_id=actor_id,
+                request_id="req-model-noop",
+                model_config_id=model.id,
+                display_name="Updated Audit Model",
+                parameters={"temperature": 0.4},
+                is_enabled=False,
+            )
             template, first_version = await service.create_prompt(
                 organization_id=org_id,
                 actor_user_id=actor_id,
