@@ -47,7 +47,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     environment:
-      DATABASE_URL: ${APP_MIGRATION_DATABASE_URL:-postgresql+asyncpg://gametest_e2e_migrator:unset@postgres:5432/gametest_ai_e2e}
+      DATABASE_URL: ${APP_MIGRATION_DATABASE_URL:?Set APP_MIGRATION_DATABASE_URL to the URL-encoded Migrator connection URL}
       DATABASE_MIGRATION_ROLE: ${APP_MIGRATION_ROLE:-gametest_e2e_owner}
       APP_ENV: test
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in the selected environment file}
