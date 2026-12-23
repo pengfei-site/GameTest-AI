@@ -231,3 +231,16 @@ Provider / Model / Prompt 写入功能必须在审计基础设施验收通过后
 - **JA-05 状态更新：** JA-05-B 自动化数据库层保护通过；JA-05-A 真实历史数据只读核查仍暂缓，原因是本地 E2E 数据库只读账号 / 权限边界尚未单独验收。JA-05 整体仍为部分通过。
 - 本次合并后主线 CI 通过不代表本次 docs-only 同步另行运行代码 CI。未部署、未调用真实 Provider、未启用 AI Review、未开启配置写入 Gate。
 - 详细记录见 [JA-05-B 数据库快照不可变保护结项记录](../implementation/AI配置中心-JA05-B-数据库快照不可变保护结项记录.md)。
+
+
+## 20. PR #38 本地 E2E Migration URL fail-closed 修复结项（2026-12-23）
+
+- PR：[#38 — fix(local-e2e): require explicit migration database URL](https://github.com/pengfei-site/GameTest-AI/pull/38)，已使用 Merge Commit 合并至 `refactor/v2.0.0-architecture`。
+- Merge Commit：`39e5d2c1c91a0f9b0dd99689f1a6b2ad2371028c`。
+- 修复内容：`docker-compose.local-e2e.yml` 的 Migration 服务不再回退到带有 `unset` 占位密码的连接串；缺少 `APP_MIGRATION_DATABASE_URL` 时 Compose 配置解析直接失败，并提示必须提供 URL-encoded Migrator 连接 URL。
+- 环境说明：`scripts/switch-environment.ps1` 在切换到 E2E 环境时，会从本地 Migrator 凭据生成 `APP_MIGRATION_DATABASE_URL`。直接调用 Compose Migration 命令时，必须显式传入使用 Migrator login 的 `postgresql+asyncpg` URL；不得使用 Runtime login。未修改 switch script。
+- CI：合并后主线 CI 2/2 全部 `completed / success`。PostgreSQL 16.16 E2E Role Isolation Drill run `51282341295`（run #842）两个 Job 均成功，包含 Compose 缺失 URL 负向断言、Migrator URL 正向接线断言、角色隔离正向演练及回滚；Shell Script Line Endings run `51282341220`（run #3187）成功。
+- 主线核对：远程 `refactor/v2.0.0-architecture` 与 Merge Commit `39e5d2c1c91a0f9b0dd99689f1a6b2ad2371028c` 完全一致（compare: identical）。
+- **本地状态边界：** 本次没有在用户本地执行 Migration，也没有查询或修改本地 PostgreSQL 数据库、命名卷或角色权限。此前用户本地 E2E 数据库的 Alembic revision 为 `0011_ai_model_provider_code_unique`；该状态不会因 PR 合并或 CI 成功而自动推进。下一次本地迁移前，应先确保通过环境切换脚本或显式 Compose 环境变量提供正确的 Migrator URL。
+- **安全边界：** 未部署、未调用真实 Provider、未开启任何 AI 配置写入 Gate、未启用 AI Review。PR #38 的主线 CI 通过不代表本次 docs-only 提交另行运行代码 CI。
+- PR #38 详细交接见 [本地 E2E Migration URL fail-closed 修复结项记录](../implementation/AI配置中心-PR38本地E2E迁移连接串Fail-Closed修复结项记录.md)。
