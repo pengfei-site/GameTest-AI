@@ -76,6 +76,7 @@
 
 - [G8-02](G8-02-前端生产容器建设记录.md) · [G8-03](G8-03-HTTPS-Ingress-可信代理链建设记录.md) · [G8-04](G8-04-Staging-DB-Roles-ACL建设记录.md) · [G8-05 Staging Backup / Restore](G8-05-Staging-Backup-Restore建设记录.md)
 - [Dev API DB 验收](Dev-API-业务数据库读写验收实施记录.md) · [E2E PostgreSQL Role Isolation](E2E-PostgreSQL-Role-Isolation实施记录.md)
+- [PR #40 本地 E2E Migration URL fail-closed 恢复与验收](AI配置中心-PR40本地E2E迁移连接串Fail-Closed恢复与验收结项记录.md)
 
 ## 同步责任
 
@@ -115,3 +116,4 @@
 | 2026-12-21 | PR-09-02 只读实施准备完成：核对 Settings、uv 依赖锁、批次/版本/Snapshot/模块查询、test_case.export、前端权限信息缺口、文件响应生命周期和测试设施；形成文件级实施计划。业务代码尚未授权。 |
 
 | 2026-12-21 | AI 配置中心跨 G5 / G8 专项设计契约冻结并归档：总体页面架构、权限与安全、追加式审计模型 / API、实施拆分与验收 Gate 已写入；同步总计划与索引。未修改代码、Migration、OpenAPI 或前端，未运行测试或调用 Provider。具体 PR / 子阶段编号留待正式实施准备确认。 |
+| 2026-12-23 | PR #40 恢复本地 E2E Migration URL fail-closed 修复并完成结项：GitHub CI 4/4、本机 Compose 正负向配置验收通过；未执行真实数据库连接、Migration 或账号权限验收。 |
