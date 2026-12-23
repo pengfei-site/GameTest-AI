@@ -94,7 +94,7 @@ jobs:
           sh -n backend/scripts/docker/apply-runtime-acl.sh
           python -m py_compile scripts/local_provider_e2e.py
           # Migration must fail closed when the dedicated Migrator URL is absent.
-          if env -u APP_MIGRATION_DATABASE_URL docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --quiet >/tmp/local-e2e-compose-missing-migrator-url.log 2>&1; then
+          if env -u APP_MIGRATION_DATABASE_URL docker compose --profile migration --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --quiet >/tmp/local-e2e-compose-missing-migrator-url.log 2>&1; then
             echo "Compose unexpectedly accepted a missing APP_MIGRATION_DATABASE_URL." >&2
             exit 1
           fi
@@ -102,7 +102,7 @@ jobs:
 
           # A synthetic Migrator URL must be accepted and wired to the migrate service.
           export APP_MIGRATION_DATABASE_URL="postgresql+asyncpg://gametest_e2e_migrator:ci-only@postgres:5432/gametest_ai_e2e"
-          docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --format json >/tmp/local-e2e-compose-valid-migrator-url.json
+          docker compose --profile migration --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --format json >/tmp/local-e2e-compose-valid-migrator-url.json
           python -c "import json; d=json.load(open('/tmp/local-e2e-compose-valid-migrator-url.json', encoding='utf-8')); u=d['services']['migrate']['environment']['DATABASE_URL']; assert u == 'postgresql+asyncpg://gametest_e2e_migrator:ci-only@postgres:5432/gametest_ai_e2e', f'Unexpected migration URL wiring: {u!r}'; print('MIGRATION_URL_WIRING_PASS')"
           unset APP_MIGRATION_DATABASE_URL
 
