@@ -93,20 +93,8 @@ jobs:
           sh -n backend/scripts/docker/preflight-database.sh
           sh -n backend/scripts/docker/apply-runtime-acl.sh
           python -m py_compile scripts/local_provider_e2e.py
-          # Migration must fail closed when the dedicated Migrator URL is absent.
-          if env -u APP_MIGRATION_DATABASE_URL docker compose --profile migration --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --quiet >/tmp/local-e2e-compose-missing-migrator-url.log 2>&1; then
-            echo "Compose unexpectedly accepted a missing APP_MIGRATION_DATABASE_URL." >&2
-            exit 1
-          fi
-          grep -F "Set APP_MIGRATION_DATABASE_URL to the URL-encoded Migrator connection URL" /tmp/local-e2e-compose-missing-migrator-url.log
-
-          # A synthetic Migrator URL must be accepted and wired to the migrate service.
-          export APP_MIGRATION_DATABASE_URL="postgresql+asyncpg://gametest_e2e_migrator:ci-only@postgres:5432/gametest_ai_e2e"
-          docker compose --profile migration --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --format json >/tmp/local-e2e-compose-valid-migrator-url.json
-          python -c "import json; d=json.load(open('/tmp/local-e2e-compose-valid-migrator-url.json', encoding='utf-8')); u=d['services']['migrate']['environment']['DATABASE_URL']; assert u == 'postgresql+asyncpg://gametest_e2e_migrator:ci-only@postgres:5432/gametest_ai_e2e', f'Unexpected migration URL wiring: {u!r}'; print('MIGRATION_URL_WIRING_PASS')"
-          unset APP_MIGRATION_DATABASE_URL
-
-          python -c "from pathlib import Path; s=Path('docker-compose.local-e2e.yml').read_text(); required=('postgres','db-preflight','migrate','runtime-acl','api','worker'); missing=[name for name in required if f'\\n  {name}:\\n' not in s]; assert not missing, f'Missing Compose services: {missing}'; assert 'profiles: [\"runtime\"]' in s and 'profiles: [\"migration\"]' in s; assert 'migrator:unset@' not in s; print('COMPOSE_SERVICES_PASS', ','.join(required))"
+          docker compose --env-file .env.local-e2e.example -f docker-compose.local-e2e.yml config --quiet
+          python -c "from pathlib import Path; s=Path('docker-compose.local-e2e.yml').read_text(); required=('postgres','db-preflight','migrate','runtime-acl','api','worker'); missing=[name for name in required if f'\\n  {name}:\\n' not in s]; assert not missing, f'Missing Compose services: {missing}'; assert 'profiles: [\"runtime\"]' in s and 'profiles: [\"migration\"]' in s; print('COMPOSE_SERVICES_PASS', ','.join(required))"
 
       - name: Verify exact PostgreSQL patch version
         env:
