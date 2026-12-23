@@ -518,3 +518,33 @@ Trigger 可阻止普通 Runtime 及表 Owner 的普通 UPDATE 修改快照，但
 ### 18.4 安全与授权边界
 
 PR #37 已合并，主线 CI 通过；本次文档同步仅更新文档，不修改代码、Migration 或数据库，不运行数据库查询 / 写入，不部署，不调用真实 Provider，不启用 AI Review，也不打开任何配置写入 Gate。详细证据见 [JA-05-B 数据库快照不可变保护结项记录](AI配置中心-JA05-B-数据库快照不可变保护结项记录.md)。
+
+
+## 19. PR #38 本地 E2E Migration URL fail-closed 修复结项（2026-12-23）
+
+### 19.1 变更范围
+
+- PR：[#38 — fix(local-e2e): require explicit migration database URL](https://github.com/pengfei-site/GameTest-AI/pull/38)，Merge Commit：`39e5d2c1c91a0f9b0dd99689f1a6b2ad2371028c`。
+- `docker-compose.local-e2e.yml` 的 Migration 服务将 `DATABASE_URL` 改为必填 `APP_MIGRATION_DATABASE_URL`；不再提供带 `unset` 占位密码的默认连接串。变量缺失时 `docker compose config` 必须失败。
+- `.env.local-e2e.example` 明确说明：`scripts/switch-environment.ps1` 会从 Migrator 凭据生成 URL；直接执行 Compose Migration 时，调用方必须显式提供 URL-encoded 的 `postgresql+asyncpg` Migrator login URL。Runtime login 不得用于 Migration。
+- PostgreSQL E2E workflow 增加两类契约检查：未设置 URL 时配置解析失败且错误提示明确；提供 CI synthetic Migrator URL 时，Migration 服务准确接收该 URL。正向检查显式启用 `migration` profile。
+- `scripts/switch-environment.ps1` 原有 E2E URL 生成逻辑已满足要求，因此本次未修改该脚本。
+
+### 19.2 合并后主线 CI 证据
+
+| Workflow | Run ID / Run | 结果 |
+|---|---|---|
+| PostgreSQL 16.16 E2E Role Isolation Drill | `51282341295` / #842 | completed / success |
+| Shell Script Line Endings | `51282341220` / #3187 | completed / success |
+
+PostgreSQL workflow 的 `role-isolation-forward-and-rollback` 与 `powershell-restore-script-parse` 两个 Job 均成功。前者包含 Compose URL 正负向契约检查、Migrator / Owner / Runtime 身份隔离、Migration smoke、审计 append-only 与任务快照保护验证，以及回滚后安全基线恢复断言。
+
+合并后远程主线 `refactor/v2.0.0-architecture` 与 Merge Commit `39e5d2c1c91a0f9b0dd99689f1a6b2ad2371028c` compare 结果为 `identical`。
+
+### 19.3 本地迁移状态与安全边界
+
+- 本次只修复 Compose 配置契约和 CI 检查，没有在用户本地执行 Migration。
+- 用户此前查询的本地 E2E 数据库 Alembic revision 为 `0011_ai_model_provider_code_unique`。PR 合并及 CI 通过不会自动修改本地数据库；本地 revision 仍需在用户实际执行后重新查询确认。
+- 此前直接执行 Compose config 时未设置 `APP_MIGRATION_DATABASE_URL`，会命中旧的占位默认值；修复后该场景将 fail closed。经 `scripts/switch-environment.ps1` 切换 E2E 环境，或直接显式提供 Migrator URL，才是预期接线方式。
+- 本次未访问或修改本地数据库、命名卷和数据库角色；未执行 Migration / ACL 脚本；未部署、未调用真实 Provider、未开启 AI 配置写入 Gate、未启用 AI Review。
+- 本节记录的 CI 是 PR #38 合并后主线代码 CI；本次文档更新为 docs-only，不另行运行代码 CI。
