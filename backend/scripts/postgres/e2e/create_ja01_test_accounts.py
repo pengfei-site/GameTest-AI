@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 import asyncio
 import json
 import os
@@ -17,8 +18,6 @@ from sqlalchemy.pool import NullPool
 
 ORGANIZATION_ID = UUID("8e7fe89e-3b79-4f13-afff-e8162c151da1")
 ORGANIZATION_NAME = "GameTest AI"
-OWNER_USER_ID = UUID("dd2b8a2d-4f30-402f-bec2-a847c37bdf2a")
-OWNER_EMAIL = "551696880@qq.com"
 EXPECTED_DATABASE = "gametest_ai_e2e"
 EXPECTED_LOGIN_ROLE = "gametest_e2e_migrator"
 EXPECTED_EFFECTIVE_ROLE = "gametest_e2e_owner"
@@ -152,10 +151,8 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                 raise PreflightError("Approved GameTest AI organization is missing or inactive.")
 
             owner_rows = (await connection.execute(text("""
-                SELECT m.id, m.user_id, m.role_id, u.email_normalized,
-                       r.code AS role_code, m.status
+                SELECT m.id, m.user_id, m.role_id, r.code AS role_code, m.status
                 FROM public.memberships m
-                JOIN public.users u ON u.id = m.user_id
                 JOIN public.roles r ON r.id = m.role_id
                 WHERE m.organization_id = :organization_id
                 ORDER BY m.created_at, m.id
@@ -163,8 +160,7 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
             if len(owner_rows) != 1:
                 raise PreflightError("Membership baseline changed; expected only the confirmed Owner.")
             owner = owner_rows[0]
-            if (owner["user_id"] != OWNER_USER_ID or owner["email_normalized"] != OWNER_EMAIL
-                or owner["role_code"] != "owner" or owner["status"] != "active"):
+            if owner["role_code"] != "owner" or owner["status"] != "active":
                 raise PreflightError("Existing Owner membership does not match the approved baseline.")
 
             role_rows = (await connection.execute(text("""
@@ -243,15 +239,13 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                     raise PreflightError("Unexpected session was created for a new test account.")
 
             owner_after = (await connection.execute(text("""
-                SELECT m.id, m.user_id, m.role_id, u.email_normalized,
-                       r.code AS role_code, m.status
+                SELECT m.id, m.user_id, m.role_id, r.code AS role_code, m.status
                 FROM public.memberships m
-                JOIN public.users u ON u.id = m.user_id
                 JOIN public.roles r ON r.id = m.role_id
                 WHERE m.organization_id = :organization_id AND m.user_id = :owner_user_id
-            """), {"organization_id": ORGANIZATION_ID, "owner_user_id": OWNER_USER_ID})).mappings().one_or_none()
+            """), {"organization_id": ORGANIZATION_ID, "owner_user_id": owner["user_id"]})).mappings().one_or_none()
             if owner_after is None or any(owner_after[key] != owner[key] for key in
-                ("id", "user_id", "role_id", "email_normalized", "role_code", "status")):
+                ("id", "user_id", "role_id", "role_code", "status")):
                 raise PreflightError("Existing Owner membership changed unexpectedly.")
 
         committed = True

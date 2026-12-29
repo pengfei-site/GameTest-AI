@@ -70,7 +70,7 @@ try {
 
     $composeFileArgs = @("-f", $composeFile)
     foreach ($project in @("gametest-ai-local", "gametest-ai-local-e2e")) {
-        $composeArgs = @("compose", "--project-name", $project, "--env-file", $envFile) + $composeFileArgs
+        $composeArgs = @("compose", "--project-name", $project, "--profile", "runtime", "--env-file", $envFile) + $composeFileArgs
         $running = @(& docker @composeArgs ps --services --status running api worker 2>$null)
         if ($LASTEXITCODE -ne 0) { throw "Could not verify API/Worker stop state for Compose project $project." }
         if ($running.Count -gt 0) { throw "API/Worker containers are running in $project. Stop them separately; this script never stops services." }

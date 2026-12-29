@@ -91,6 +91,15 @@ Python 脚本使用本地 Host 端口连接，并强制验证：
 
 如果脚本在事务提交前失败，事务会回滚且凭据文件会被清理。若创建成功，凭据文件会保留，避免提交后进程异常导致无法取得初始密码。已提交的数据如需回滚，必须先核查账号是否已被使用及其关联业务数据；不能直接级联删除或重建数据库。
 
+### 纯单元测试
+
+在 `backend` 目录运行：
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\scripts\test_ja01_test_accounts.py -q
+```
+
+这些测试只验证固定账号 / 角色矩阵、Pydantic `EmailStr` 校验、随机密码独立性及 Argon2id 哈希，不连接数据库，也不创建账号。
 ### 不执行的事项
 
 本脚本不执行数据库备份、不停止或启动 API / Worker、不执行迁移、不创建角色、不修改 ACL、不启用 AI 配置写入 Gate、不调用真实 Provider，也不执行提交后的账号清理。
