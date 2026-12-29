@@ -37,6 +37,7 @@
 
 - 目标组织固定为 `GameTest AI`，ID `8e7fe89e-3b79-4f13-afff-e8162c151da1`。
 - 四个用户和 Membership 均为 `active`；`email_verified_at` 保持 `NULL`，因为 `.example.com` 是测试保留域名，不代表可收信或已完成邮箱验证。
+- 创建前必须显式提供已确认的现有 Owner 用户 UUID（`JA01_EXPECTED_OWNER_USER_ID`）；脚本同时核对组织唯一 Owner Membership、Owner 用户状态、Owner 角色和该 UUID，不能仅凭“组织只有一个 Owner”推断身份。
 - 每个账号生成独立随机初始密码，数据库仅保存 Argon2id 哈希。
 - 初始密码只写入 `artifacts/postgres-e2e/credentials/` 下的本机文件。包装脚本为本次运行创建独立目录，移除继承 ACL，仅授予当前 Windows 用户和 SYSTEM 完全控制。该目录已被 `.gitignore` 忽略；仍不得上传、提交或粘贴文件内容。
 
@@ -47,6 +48,7 @@
 3. 按环境切换脚本的既定方式停止 API / Worker，并停止其他手动或外部写入方。此包装脚本只检查当前和旧 Compose 项目的 API / Worker 已停止，不会替操作者停止服务，也不会启动服务。
 4. PostgreSQL 容器必须保持运行；不得删除、重建或清空 `gametest-ai-local-e2e-pgdata` 数据卷。
 5. 本机必须有 `.env.local-e2e`，且配置指向 `gametest_ai_e2e`、Migrator 用户 `gametest_e2e_migrator`。连接 URL 由包装脚本在进程环境中构造，不显示密码，不把密码放入命令行参数。
+6. 必须先通过只读查询确认当前 `GameTest AI` 组织 Owner 的真实 `users.id`，然后在当前 PowerShell 会话中设置 `$env:JA01_EXPECTED_OWNER_USER_ID = "<confirmed-owner-user-uuid>"`。不得从 Membership 数量推断 UUID，不得使用组织 ID 代替用户 ID；包装脚本会校验 UUID 格式并在结束时恢复原进程环境值。
 6. 本地 Python 环境需安装 backend 项目依赖，包括 `sqlalchemy[asyncio]`、`asyncpg`、`argon2-cffi` 和 `email-validator`。
 
 ### 执行命令
@@ -61,7 +63,7 @@
   -AclManifestSha256File ".\artifacts\postgres-e2e\backups\gametest_ai_e2e-<timestamp>.acl.sha256.txt"
 ```
 
-包装脚本会先验证备份文件名、两份 SHA256、备份目录中的最新归档及当前 / 旧 Compose 项目的 API / Worker 停止状态，然后限制初始凭据目录 ACL，再调用 Python 脚本。它不会调用环境切换脚本，不会停止或启动任何服务。
+运行前先在当前 PowerShell 会话设置经只读确认的 Owner 用户 UUID，例如 `$env:JA01_EXPECTED_OWNER_USER_ID = "<confirmed-owner-user-uuid>"`。包装脚本会先验证该 UUID、备份文件名、两份 SHA256、备份目录中的最新归档及当前 / 旧 Compose 项目的 API / Worker 停止状态，然后限制初始凭据目录 ACL，并通过 `Get-Acl` 验证目录仅含当前用户和 SYSTEM 两个 FullControl ACE 且未继承 ACL，再调用 Python 脚本。它不会调用环境切换脚本，不会停止或启动任何服务。
 
 ### 数据库安全与事务约束
 
@@ -70,6 +72,7 @@ Python 脚本使用本地 Host 端口连接，并强制验证：
 - 当前数据库必须是 `gametest_ai_e2e`；登录身份必须是 `gametest_e2e_migrator`，初始 effective role 也必须是 Migrator。
 - 连接必须能 `SET LOCAL ROLE gametest_e2e_owner`；写入前必须验证 effective role 已切换成功。
 - 当前事务必须可写；`public.alembic_version` 必须存在且只有一个当前版本记录。脚本只读取版本，不运行 Alembic。
+- 组织必须只有一条 Membership；其用户 UUID 必须与操作者通过只读查询确认并传入的 `JA01_EXPECTED_OWNER_USER_ID` 完全一致，Owner 用户和 Membership 均须 active，角色须为 `owner`。写入后再次核对原 Owner 用户和 Membership 未改变。
 - 除脚本自身连接外，不允许存在其他数据库 Client Backend 连接。
 - 目标组织必须存在且 active；当前 Membership 基线必须仍是已确认的唯一 Owner。
 - 四个邮箱任意一个已存在（包括 disabled 用户）即整体中止；四个系统角色必须已存在且 `organization_id IS NULL`。
@@ -89,7 +92,7 @@ Python 脚本使用本地 Host 端口连接，并强制验证：
 
 成功后，终端只输出汇总和受 ACL 保护的初始凭据文件路径，不输出密码。应在本机安全地读取并保存初始凭据；不要把凭据粘贴到聊天、终端记录或仓库。
 
-如果脚本在事务提交前失败，事务会回滚且凭据文件会被清理。若创建成功，凭据文件会保留，避免提交后进程异常导致无法取得初始密码。已提交的数据如需回滚，必须先核查账号是否已被使用及其关联业务数据；不能直接级联删除或重建数据库。
+如果明确的前置条件检查失败，凭据文件会被清理。如果发生一般数据库/运行时异常，或进程被中断，脚本会保留凭据文件并报告结果未确认；这是有意的保守策略，因为客户端无法总能判断提交是否已在服务器端完成。此时不得直接重跑：先通过只读查询核实四个账号及 Membership 是否已存在，再决定如何处理凭据文件。若创建成功，凭据文件会保留，避免提交后进程异常导致无法取得初始密码。已提交的数据如需回滚，必须先核查账号是否已被使用及其关联业务数据；不能直接级联删除或重建数据库。
 
 ### 纯单元测试
 
