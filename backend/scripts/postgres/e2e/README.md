@@ -49,7 +49,7 @@
 4. PostgreSQL 容器必须保持运行；不得删除、重建或清空 `gametest-ai-local-e2e-pgdata` 数据卷。
 5. 本机必须有 `.env.local-e2e`，且配置指向 `gametest_ai_e2e`、Migrator 用户 `gametest_e2e_migrator`。连接 URL 由包装脚本在进程环境中构造，不显示密码，不把密码放入命令行参数。
 6. 必须先通过只读查询确认当前 `GameTest AI` 组织 Owner 的真实 `users.id`，然后在当前 PowerShell 会话中设置 `$env:JA01_EXPECTED_OWNER_USER_ID = "<confirmed-owner-user-uuid>"`。不得从 Membership 数量推断 UUID，不得使用组织 ID 代替用户 ID；包装脚本会校验 UUID 格式并在结束时恢复原进程环境值。
-6. 本地 Python 环境需安装 backend 项目依赖，包括 `sqlalchemy[asyncio]`、`asyncpg`、`argon2-cffi` 和 `email-validator`。
+7. 本地 Python 环境需安装 backend 项目依赖，包括 `sqlalchemy[asyncio]`、`asyncpg`、`argon2-cffi` 和 `email-validator`。
 
 ### 执行命令
 
@@ -102,7 +102,7 @@ Python 脚本使用本地 Host 端口连接，并强制验证：
 .\.venv\Scripts\python.exe -m pytest tests\scripts\test_ja01_test_accounts.py -q
 ```
 
-这些测试只验证固定账号 / 角色矩阵、Pydantic `EmailStr` 校验、随机密码独立性及 Argon2id 哈希，不连接数据库，也不创建账号。
+这些测试验证固定账号 / 角色矩阵、Pydantic `EmailStr` 校验、随机密码独立性、Argon2id 哈希，以及已确认 Owner UUID 的格式和身份匹配逻辑；不连接数据库，也不创建账号。
 ### 不执行的事项
 
 本脚本不执行数据库备份、不停止或启动 API / Worker、不执行迁移、不创建角色、不修改 ACL、不启用 AI 配置写入 Gate、不调用真实 Provider，也不执行提交后的账号清理。
