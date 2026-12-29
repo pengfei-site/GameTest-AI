@@ -78,6 +78,23 @@ def hash_initial_password(password: str) -> str:
     return PASSWORD_HASHER.hash(password)
 
 
+def parse_expected_owner_user_id(value: str | None) -> UUID:
+    if not value:
+        raise PreflightError("JA01_EXPECTED_OWNER_USER_ID must identify the confirmed existing Owner.")
+    try:
+        owner_user_id = UUID(value)
+    except ValueError as exc:
+        raise PreflightError("JA01_EXPECTED_OWNER_USER_ID must be a valid UUID.") from exc
+    if str(owner_user_id) != value.casefold():
+        raise PreflightError("JA01_EXPECTED_OWNER_USER_ID must use canonical UUID format.")
+    return owner_user_id
+
+
+def validate_owner_identity(actual_user_id: UUID, expected_user_id: UUID) -> None:
+    if actual_user_id != expected_user_id:
+        raise PreflightError("Organization Owner user does not match the explicitly confirmed Owner identity.")
+
+
 def validate_credentials_path(path: Path) -> Path:
     resolved = path.resolve()
     if (
@@ -112,7 +129,9 @@ def write_credentials_file(path: Path, credentials: list[dict[str, str]]) -> Non
         raise
 
 
-async def create_accounts(database_url: str, credentials_path: Path) -> dict[str, Any]:
+async def create_accounts(
+    database_url: str, credentials_path: Path, expected_owner_user_id: UUID
+) -> dict[str, Any]:
     credentials = generate_initial_credentials()
     password_hashes = [hash_initial_password(item["password"]) for item in credentials]
     write_credentials_file(credentials_path, credentials)
@@ -218,9 +237,11 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                 (
                     await connection.execute(
                         text("""
-                SELECT m.id, m.user_id, m.role_id, r.code AS role_code, m.status
+                SELECT m.id, m.user_id, m.role_id, r.code AS role_code, m.status,
+                       u.status AS user_status
                 FROM public.memberships m
                 JOIN public.roles r ON r.id = m.role_id
+                JOIN public.users u ON u.id = m.user_id
                 WHERE m.organization_id = :organization_id
                 ORDER BY m.created_at, m.id
             """),
@@ -235,9 +256,14 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                     "Membership baseline changed; expected only the confirmed Owner."
                 )
             owner = owner_rows[0]
-            if owner["role_code"] != "owner" or owner["status"] != "active":
+            validate_owner_identity(owner["user_id"], expected_owner_user_id)
+            if (
+                owner["role_code"] != "owner"
+                or owner["status"] != "active"
+                or owner["user_status"] != "active"
+            ):
                 raise PreflightError(
-                    "Existing Owner membership does not match the approved baseline."
+                    "Existing Owner user and membership must both be active with the Owner role."
                 )
 
             role_rows = (
@@ -375,9 +401,11 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                 (
                     await connection.execute(
                         text("""
-                SELECT m.id, m.user_id, m.role_id, r.code AS role_code, m.status
+                SELECT m.id, m.user_id, m.role_id, r.code AS role_code, m.status,
+                       u.status AS user_status
                 FROM public.memberships m
                 JOIN public.roles r ON r.id = m.role_id
+                JOIN public.users u ON u.id = m.user_id
                 WHERE m.organization_id = :organization_id AND m.user_id = :owner_user_id
             """),
                         {
@@ -391,7 +419,7 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
             )
             if owner_after is None or any(
                 owner_after[key] != owner[key]
-                for key in ("id", "user_id", "role_id", "role_code", "status")
+                for key in ("id", "user_id", "role_id", "role_code", "status", "user_status")
             ):
                 raise PreflightError("Existing Owner membership changed unexpectedly.")
 
@@ -419,23 +447,39 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
 async def async_main() -> int:
     database_url = os.environ.get("APP_MIGRATION_DATABASE_URL")
     credential_value = os.environ.get("JA01_CREDENTIALS_FILE")
-    if not database_url or not credential_value:
-        print("JA01_CREATE_FAIL: Required connection or credential-file environment is missing.")
+    expected_owner_value = os.environ.get("JA01_EXPECTED_OWNER_USER_ID")
+    if not database_url or not credential_value or not expected_owner_value:
+        print(
+            "JA01_CREATE_FAIL: Required connection, credential-file, or confirmed Owner "
+            "identity environment is missing."
+        )
         return 2
     credential_path: Path | None = None
     try:
+        expected_owner_user_id = parse_expected_owner_user_id(expected_owner_value)
         credential_path = validate_credentials_path(Path(credential_value))
-        result = await create_accounts(database_url, credential_path)
+        result = await create_accounts(database_url, credential_path, expected_owner_user_id)
     except PreflightError as exc:
         if credential_path is not None:
             credential_path.unlink(missing_ok=True)
         print(f"JA01_CREATE_BLOCKED: {exc}")
         return 1
     except Exception as exc:
+        print(
+            f"JA01_CREATE_OUTCOME_UNCONFIRMED: {type(exc).__name__}; "
+            "the credential file is retained. Verify database state before retrying."
+        )
         if credential_path is not None:
-            credential_path.unlink(missing_ok=True)
-        print(f"JA01_CREATE_FAIL: {type(exc).__name__}; transaction rolled back.")
+            print(f"initial_credentials_file={credential_path}")
         return 1
+    except BaseException as exc:
+        print(
+            f"JA01_CREATE_INTERRUPTED: {type(exc).__name__}; "
+            "the credential file is retained. Verify database state before retrying."
+        )
+        if credential_path is not None:
+            print(f"initial_credentials_file={credential_path}")
+        return 130
     print("JA01_CREATE_PASS")
     for key, value in result.items():
         print(f"{key}={value}")
