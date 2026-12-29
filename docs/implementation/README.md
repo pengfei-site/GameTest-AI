@@ -58,11 +58,13 @@
 - **下一阶段唯一入口：G9-00 部署与发布准备只读盘点**。先核对 Docker Compose / Staging、Migration 发布流程、备份恢复、监控告警、安全检查和现有部署文档，形成事实与风险清单；只读盘点完成并经用户确认前，不修改部署配置、不执行 Migration、不操作生产环境。
 
 
-## JA-01 / 四角色本地 E2E 联合验收
+## JA-01 / 五角色本地 E2E 联合验收
 
-- **当前进展（2026-12-30）：** JA01 Admin、Test Lead、Tester、Viewer 四个本地 E2E 测试账号已创建；四角色登录身份、组织、权限集合及同一项目读取通过。原 Owner 身份与项目读取也已核验。Owner、Test Lead、Admin 分别创建专用项目并更新 description，POST / PATCH / GET 均成功，PostgreSQL Runtime 只读复核一致；Viewer、Tester 项目更新负向验证均按资源隐藏策略返回 404，数据库只读复核确认项目数据未变化。五角色项目更新 API 权限验证矩阵全部 PASS。
-- **未完成：** 完整五角色浏览器导航 / 页面交互矩阵；Membership 暂停场景。Owner、Test Lead 与 Admin 项目创建、description 更新正向验证均已通过；Tester、Viewer 项目更新负向验证均已通过。AI 配置写入 Gate 仍保持关闭。
-- **验收证据与账号边界：** [JA-01 RBAC 权限矩阵联合验收结项记录](AI配置中心-JA01-RBAC权限矩阵联合验收结项记录.md)。初始凭据仅在本机受限 ACL 目录，不入库、不在文档记录秘密值。
+- **最新状态（2026-12-30）：** Owner、Admin、Test Lead、Tester、Viewer 五角色真实浏览器导航与页面交互验收全部通过（5/5 PASS）。Tester 未显示 AI 配置中心入口，符合前端按 ai_config.read 控制导航的实现。
+- **API 权限矩阵：** 五角色项目更新验证全部通过：Owner / Admin / Test Lead 正向，Tester / Viewer 按资源隐藏策略负向（HTTP 404）；详情与证据见 [JA-01 RBAC 权限矩阵联合验收结项记录](AI配置中心-JA01-RBAC权限矩阵联合验收结项记录.md)。
+- **观察说明：** Admin 与 Test Lead 页面外观未观察到明显差异，但此前核验的权限集合分别为 31 项和 26 项。AI 配置写入 Gate 关闭期间的相同只读表现，不作为角色权限相同的证据。
+- **仍未完成：** Membership 暂停场景尚未验证；四个 AI 配置写入 Gate 保持关闭，未执行 Provider / Model / Prompt 写入。五角色浏览器 PASS 不代表这些独立场景已通过。
+- **账号与凭据边界：** JA01 测试账号初始凭据仅保存在本机受限 ACL 目录，不入库、不在文档记录秘密值。
 
 ## AI 配置中心跨阶段专项
 
@@ -125,3 +127,5 @@
 
 | 2026-12-21 | AI 配置中心跨 G5 / G8 专项设计契约冻结并归档：总体页面架构、权限与安全、追加式审计模型 / API、实施拆分与验收 Gate 已写入；同步总计划与索引。未修改代码、Migration、OpenAPI 或前端，未运行测试或调用 Provider。具体 PR / 子阶段编号留待正式实施准备确认。 |
 | 2026-12-23 | PR #40 恢复本地 E2E Migration URL fail-closed 修复并完成结项：GitHub CI 4/4、本机 Compose 正负向配置验收通过；未执行真实数据库连接、Migration 或账号权限验收。 |
+
+| 2026-12-30 | JA01 五角色真实浏览器导航与页面交互验收完成（Owner / Admin / Test Lead / Tester / Viewer，5/5 PASS）；Tester 的 AI 配置中心入口未显示，符合 ai_config.read 导航控制；Membership 暂停场景未验证，AI 配置写入 Gate 保持关闭。 |
