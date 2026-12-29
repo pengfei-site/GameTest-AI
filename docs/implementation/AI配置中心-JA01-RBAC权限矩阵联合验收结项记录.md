@@ -105,6 +105,13 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 | Membership 暂停场景 | 未验证 | 不在本轮账号创建及测试范围内 |
 | AI 配置写入 Gate | 保持关闭 | 本轮未开启任何审计 / Provider / Model / Prompt 写入 Gate，未调用真实 Provider |
 
+### 7.5 本轮范围与安全边界
+
+- 本轮仅在本地 E2E 环境执行已授权的 JA01 测试账号创建，以及 Viewer、Tester 各一次负向 PATCH 和对应只读数据库复核。
+- 未修改角色定义、role_permissions、组织、原 Owner、Migration、业务代码或 AI 配置 Gate。
+- 未创建 sessions；未执行 Test Lead/Admin 正向写请求；未部署；未调用真实 Provider。
+- 本节是验收证据记录，不声明本地环境以外的 Staging / Production 结果。
+
 ### 7.6 Tester 项目更新负向验证
 
 - 测试账号：JA01 Tester；角色 `tester`；已核验权限集合不包含 `project.update`。
@@ -118,9 +125,3 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 
 **子项结论：** `JA01-Tester-Project-Update-Negative` PASS（HTTP 404 资源隐藏语义；项目数据未变化）。不等同于 HTTP 403 验收通过。
 
-### 7.5 本轮范围与安全边界
-
-- 本轮仅在本地 E2E 环境执行已授权的 JA01 测试账号创建，以及 Viewer 单次负向 PATCH 和只读数据库复核。
-- 未修改角色定义、role_permissions、组织、原 Owner、Migration、业务代码或 AI 配置 Gate。
-- 未创建 sessions；未执行 Test Lead/Admin 正向写请求；未部署；未调用真实 Provider。
-- 本节是验收证据记录，不声明本地环境以外的 Staging / Production 结果。
