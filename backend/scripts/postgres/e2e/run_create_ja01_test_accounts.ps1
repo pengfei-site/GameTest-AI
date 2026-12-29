@@ -79,9 +79,27 @@ try {
     $composeFileArgs = @("-f", $composeFile)
     foreach ($project in @("gametest-ai-local", "gametest-ai-local-e2e")) {
         $composeArgs = @("compose", "--project-name", $project, "--profile", "runtime", "--env-file", $envFile) + $composeFileArgs
-        $running = @(& docker @composeArgs ps --services --status running api worker 2>$null)
-        if ($LASTEXITCODE -ne 0) { throw "Could not verify API/Worker stop state for Compose project $project." }
-        if ($running.Count -gt 0) { throw "API/Worker containers are running in $project. Stop them separately; this script never stops services." }
+        $composeOutput = @(& docker @composeArgs ps --services --status running api worker 2>$null)
+        $composeExitCode = $LASTEXITCODE
+
+        if ($composeExitCode -ne 0) {
+            throw "Could not verify API/Worker stop state for Compose project $project."
+        }
+
+        $running = @(
+            $composeOutput |
+                ForEach-Object { ([string]$_).Trim() } |
+                Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        )
+
+        $unexpected = @($running | Where-Object { $_ -notin @("api", "worker") })
+        if ($unexpected.Count -gt 0) {
+            throw "Unexpected service names returned by Compose for project $project."
+        }
+
+        if ($running.Count -gt 0) {
+            throw "API/Worker containers are running in $project. Stop them separately; this script never stops services."
+        }
     }
 
     New-Item -ItemType Directory -Force -Path $credentialsRoot | Out-Null
