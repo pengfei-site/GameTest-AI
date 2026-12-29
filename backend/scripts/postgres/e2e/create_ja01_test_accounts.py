@@ -80,7 +80,9 @@ def hash_initial_password(password: str) -> str:
 
 def parse_expected_owner_user_id(value: str | None) -> UUID:
     if not value:
-        raise PreflightError("JA01_EXPECTED_OWNER_USER_ID must identify the confirmed existing Owner.")
+        raise PreflightError(
+            "JA01_EXPECTED_OWNER_USER_ID must identify the confirmed existing Owner."
+        )
     try:
         owner_user_id = UUID(value)
     except ValueError as exc:
@@ -92,7 +94,9 @@ def parse_expected_owner_user_id(value: str | None) -> UUID:
 
 def validate_owner_identity(actual_user_id: UUID, expected_user_id: UUID) -> None:
     if actual_user_id != expected_user_id:
-        raise PreflightError("Organization Owner user does not match the explicitly confirmed Owner identity.")
+        raise PreflightError(
+            "Organization Owner user does not match the explicitly confirmed Owner identity."
+        )
 
 
 def validate_credentials_path(path: Path) -> Path:
