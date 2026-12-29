@@ -29,6 +29,8 @@
 | PR-08 Slice 08 G8-08-B 当前实施入口 | [实施计划](implementation/PR-08-Slice-08-G8-08-B-组织级首页实施计划.md) · [建设记录](implementation/PR-08-Slice-08-G8-08-B-组织级首页建设记录.md) |
 | Prompt 配置及审计 | [ai-prompts/](ai-prompts/) 与仓库 `config/ai-prompts/` |
 
+| JA-01 四角色本地 E2E RBAC 联合验收 | [账号创建、四角色登录 / 读取与 Viewer 负向权限验收记录](implementation/AI配置中心-JA01-RBAC权限矩阵联合验收结项记录.md) |
+
 ## 当前状态核对
 
 - 当前阶段状态和唯一实施入口：[`implementation/README.md`](implementation/README.md)。开工前仍须重新核对 GitHub 目标分支 HEAD、文件和 CI。
