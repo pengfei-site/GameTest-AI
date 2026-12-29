@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
+
 from argon2 import PasswordHasher
 from pydantic import EmailStr, TypeAdapter
 from sqlalchemy import text
@@ -118,9 +119,13 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
             if identity["effective_role"] != EXPECTED_LOGIN_ROLE:
                 raise PreflightError("Unexpected effective role before SET LOCAL ROLE.")
             if identity["read_only"] != "off":
-                raise PreflightError("Database transaction is read-only; refusing account creation.")
+                raise PreflightError(
+                    "Database transaction is read-only; refusing account creation."
+                )
             if not identity["can_set_owner"] or not identity["has_alembic_version"]:
-                raise PreflightError("Migrator role capability or Alembic version table is invalid.")
+                raise PreflightError(
+                    "Migrator role capability or Alembic version table is invalid."
+                )
 
             other_sessions = await connection.scalar(text("""
                 SELECT count(*) FROM pg_stat_activity
@@ -128,15 +133,22 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                   AND backend_type = 'client backend' AND pid <> pg_backend_pid()
             """))
             if other_sessions:
-                raise PreflightError("Other database client sessions are connected; stop all writers.")
+                raise PreflightError(
+                    "Other database client sessions are connected; stop all writers."
+                )
 
             await connection.exec_driver_sql('SET LOCAL ROLE "gametest_e2e_owner"')
             effective = (await connection.execute(text("""
                 SELECT current_user AS effective_role,
                        current_setting('transaction_read_only') AS read_only
             """))).mappings().one()
-            if effective["effective_role"] != EXPECTED_EFFECTIVE_ROLE or effective["read_only"] != "off":
-                raise PreflightError("SET LOCAL ROLE did not establish the writable E2E Owner context.")
+            if (
+                effective["effective_role"] != EXPECTED_EFFECTIVE_ROLE
+                or effective["read_only"] != "off"
+            ):
+                raise PreflightError(
+                    "SET LOCAL ROLE did not establish the writable E2E Owner context."
+                )
 
             migration_rows = (await connection.execute(text(
                 "SELECT version_num FROM public.alembic_version ORDER BY version_num"
@@ -147,7 +159,11 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
             organization = (await connection.execute(text("""
                 SELECT id, name, status FROM public.organizations WHERE id = :organization_id
             """), {"organization_id": ORGANIZATION_ID})).mappings().one_or_none()
-            if organization is None or organization["name"] != ORGANIZATION_NAME or organization["status"] != "active":
+            if (
+                organization is None
+                or organization["name"] != ORGANIZATION_NAME
+                or organization["status"] != "active"
+            ):
                 raise PreflightError("Approved GameTest AI organization is missing or inactive.")
 
             owner_rows = (await connection.execute(text("""
@@ -158,10 +174,14 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                 ORDER BY m.created_at, m.id
             """), {"organization_id": ORGANIZATION_ID})).mappings().all()
             if len(owner_rows) != 1:
-                raise PreflightError("Membership baseline changed; expected only the confirmed Owner.")
+                raise PreflightError(
+                    "Membership baseline changed; expected only the confirmed Owner."
+                )
             owner = owner_rows[0]
             if owner["role_code"] != "owner" or owner["status"] != "active":
-                raise PreflightError("Existing Owner membership does not match the approved baseline.")
+                raise PreflightError(
+                    "Existing Owner membership does not match the approved baseline."
+                )
 
             role_rows = (await connection.execute(text("""
                 SELECT id, code FROM public.roles
@@ -173,8 +193,12 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                 raise PreflightError("Required system roles are missing or out of scope.")
 
             role_count_before = await connection.scalar(text("SELECT count(*) FROM public.roles"))
-            org_count_before = await connection.scalar(text("SELECT count(*) FROM public.organizations"))
-            session_count_before = await connection.scalar(text("SELECT count(*) FROM public.user_sessions"))
+            org_count_before = await connection.scalar(
+                text("SELECT count(*) FROM public.organizations")
+            )
+            session_count_before = await connection.scalar(
+                text("SELECT count(*) FROM public.user_sessions")
+            )
 
             for account in credentials:
                 existing = await connection.scalar(
@@ -182,7 +206,9 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                     {"email": account["email"]})
                 if existing is not None:
                     raise PreflightError(
-                        f"Email is already registered; refusing to reuse or modify it: {account['email']}")
+                        "Email is already registered; refusing to reuse or modify it: "
+                        f"{account['email']}"
+                    )
 
             inserted_user_ids: list[UUID] = []
             joined_at = datetime.now(UTC)
@@ -191,7 +217,10 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                 inserted_user_ids.append(user_id)
                 await connection.execute(text("""
                     INSERT INTO public.users
-                        (id, email_normalized, password_hash, display_name, status, email_verified_at)
+                        (
+                            id, email_normalized, password_hash, display_name,
+                            status, email_verified_at
+                        )
                     VALUES (:id, :email, :password_hash, :display_name, 'active', NULL)
                 """), {"id": user_id, "email": account["email"],
                        "password_hash": password_hash, "display_name": account["display_name"]})
@@ -225,11 +254,20 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                    or r["email_verified_at"] is not None for r in readback):
                 raise PreflightError("Post-insert status or email verification invariant failed.")
 
-            if await connection.scalar(text("SELECT count(*) FROM public.roles")) != role_count_before:
+            if (
+                await connection.scalar(text("SELECT count(*) FROM public.roles"))
+                != role_count_before
+            ):
                 raise PreflightError("Role count changed unexpectedly.")
-            if await connection.scalar(text("SELECT count(*) FROM public.organizations")) != org_count_before:
+            if (
+                await connection.scalar(text("SELECT count(*) FROM public.organizations"))
+                != org_count_before
+            ):
                 raise PreflightError("Organization count changed unexpectedly.")
-            if await connection.scalar(text("SELECT count(*) FROM public.user_sessions")) != session_count_before:
+            if (
+                await connection.scalar(text("SELECT count(*) FROM public.user_sessions"))
+                != session_count_before
+            ):
                 raise PreflightError("User session count changed unexpectedly.")
             for user_id in inserted_user_ids:
                 count = await connection.scalar(text(
@@ -243,7 +281,10 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
                 FROM public.memberships m
                 JOIN public.roles r ON r.id = m.role_id
                 WHERE m.organization_id = :organization_id AND m.user_id = :owner_user_id
-            """), {"organization_id": ORGANIZATION_ID, "owner_user_id": owner["user_id"]})).mappings().one_or_none()
+            """), {
+                "organization_id": ORGANIZATION_ID,
+                "owner_user_id": owner["user_id"],
+            })).mappings().one_or_none()
             if owner_after is None or any(owner_after[key] != owner[key] for key in
                 ("id", "user_id", "role_id", "role_code", "status")):
                 raise PreflightError("Existing Owner membership changed unexpectedly.")
