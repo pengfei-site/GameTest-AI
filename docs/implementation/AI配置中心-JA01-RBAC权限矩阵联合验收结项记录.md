@@ -56,7 +56,7 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 
 ## 7. 2026-12-29～2026-12-30 本地 E2E 四角色账号与权限联合验收增量
 
-**本节是 2026-12-23 历史记录之后的增量快照；不改写第 1～6 节当时的验收结论。** 本轮完成了 JA01 四个测试账号创建、四角色登录身份与权限集合核验，以及 Viewer 项目更新负向验证。它不代表 Owner/Admin/Test Lead/Tester/Viewer 全部真实浏览器功能矩阵已经关闭。
+**本节是 2026-12-23 历史记录之后的增量快照；不改写第 1～6 节当时的验收结论。** 本轮完成了 JA01 四个测试账号创建、四角色登录身份与权限集合核验，以及 Viewer、Tester 项目更新负向验证。它不代表 Owner/Admin/Test Lead/Tester/Viewer 全部真实浏览器功能矩阵已经关闭。
 
 ### 7.1 测试环境与账号创建
 
@@ -98,16 +98,29 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 | Admin / Test Lead / Tester / Viewer 登录身份与权限集合 | PASS | 已核验角色、组织及权限集合 |
 | 四角色项目列表读取 | PASS | 同一项目 GET 200 |
 | Viewer 项目更新负向验证 | PASS（资源隐藏语义） | PATCH 404；源码策略与只读数据复核相符 |
-| Tester 项目更新负向运行时验证 | 未执行 | 需单独安排并授权 |
+| Tester 项目更新负向运行时验证 | PASS（资源隐藏语义） | PATCH 404；项目数据只读复核未变化 |
 | Test Lead 项目更新正向运行时验证 | 未执行 | 会改变项目数据，须设计可恢复测试数据并另行授权 |
 | Admin 项目更新正向运行时验证 | 未执行 | 会改变项目数据，须设计可恢复测试数据并另行授权 |
 | 五角色完整浏览器导航 / 页面交互矩阵 | 部分未验证 | 当前证据不能替代所有角色的逐页浏览器验收 |
 | Membership 暂停场景 | 未验证 | 不在本轮账号创建及测试范围内 |
 | AI 配置写入 Gate | 保持关闭 | 本轮未开启任何审计 / Provider / Model / Prompt 写入 Gate，未调用真实 Provider |
 
+### 7.6 Tester 项目更新负向验证
+
+- 测试账号：JA01 Tester；角色 `tester`；已核验权限集合不包含 `project.update`。
+- 目标项目：`测试项目`，ID `4d2b38be-adf4-401b-b8f5-ea0f356a852f`，组织 ID `8e7fe89e-3b79-4f13-afff-e8162c151da1`。
+- PATCH 前项目列表 GET 返回 HTTP 200，确认 Tester 能读取同一项目，且项目 `deleted_at=NULL`。
+- 对 `/api/v1/projects/4d2b38be-adf4-401b-b8f5-ea0f356a852f` 执行一次空 JSON `{}` PATCH，HTTP 返回 404 `NOT_FOUND / Project not found`，`retryable=false`。
+- Request ID：`42bdd93f-454c-4288-bc78-0750cad9e839`。
+- 源码依据：`backend/app/api/projects.py` 的 `_require_project_permission()` 在更新前检查 `project.update`；项目不存在或权限检查失败均统一返回 404，以隐藏资源存在性。
+- PATCH 后使用 `gametest_e2e` Runtime 账号执行 READ ONLY 事务复核：项目名称 `测试项目`、`description=NULL`、`status=active`、`updated_at=2026-12-17 07:20:47.675446+00`、`deleted_at=NULL`，均与请求前基线一致；事务以 ROLLBACK 结束。
+- 因此该结果符合资源隐藏策略，不能记为 HTTP 403。结合 Tester 已成功读取同一项目、角色权限集合、后端鉴权实现和数据库状态未变化，构成此次负向验收证据。
+
+**子项结论：** `JA01-Tester-Project-Update-Negative` PASS（HTTP 404 资源隐藏语义；项目数据未变化）。不等同于 HTTP 403 验收通过。
+
 ### 7.5 本轮范围与安全边界
 
 - 本轮仅在本地 E2E 环境执行已授权的 JA01 测试账号创建，以及 Viewer 单次负向 PATCH 和只读数据库复核。
 - 未修改角色定义、role_permissions、组织、原 Owner、Migration、业务代码或 AI 配置 Gate。
-- 未创建 sessions；未执行 Tester PATCH、Test Lead/Admin 正向写请求；未部署；未调用真实 Provider。
+- 未创建 sessions；未执行 Test Lead/Admin 正向写请求；未部署；未调用真实 Provider。
 - 本节是验收证据记录，不声明本地环境以外的 Staging / Production 结果。
