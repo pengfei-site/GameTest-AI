@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from argon2 import PasswordHasher
 from pydantic import EmailStr, TypeAdapter
 
@@ -7,7 +9,9 @@ from scripts.postgres.e2e.create_ja01_test_accounts import (
     ACCOUNT_SPECS,
     generate_initial_credentials,
     hash_initial_password,
+    parse_expected_owner_user_id,
     validate_account_specs,
+    validate_owner_identity,
 )
 
 
@@ -41,3 +45,25 @@ def test_initial_password_hashes_are_argon2id_and_verify() -> None:
     assert password_hash.startswith("$argon2id$")
     assert password_hash != password
     assert PasswordHasher().verify(password_hash, password)
+
+def test_expected_owner_user_id_requires_a_canonical_uuid() -> None:
+    from scripts.postgres.e2e.create_ja01_test_accounts import PreflightError
+
+    expected = "8e7fe89e-3b79-4f13-afff-e8162c151da1"
+    assert str(parse_expected_owner_user_id(expected)) == expected
+    with pytest.raises(PreflightError):
+        parse_expected_owner_user_id(None)
+    with pytest.raises(PreflightError):
+        parse_expected_owner_user_id("not-a-uuid")
+
+
+def test_owner_identity_must_match_the_confirmed_user_id() -> None:
+    from scripts.postgres.e2e.create_ja01_test_accounts import PreflightError
+
+    expected = parse_expected_owner_user_id("8e7fe89e-3b79-4f13-afff-e8162c151da1")
+    validate_owner_identity(expected, expected)
+    with pytest.raises(PreflightError):
+        validate_owner_identity(
+            parse_expected_owner_user_id("8e7fe89e-3b79-4f13-afff-e8162c151da2"),
+            expected,
+        )
