@@ -73,6 +73,7 @@ def generate_initial_credentials(
         for item, password in zip(specs, passwords, strict=True)
     ]
 
+
 def hash_initial_password(password: str) -> str:
     return PASSWORD_HASHER.hash(password)
 
@@ -109,6 +110,7 @@ def write_credentials_file(path: Path, credentials: list[dict[str, str]]) -> Non
     except BaseException:
         path.unlink(missing_ok=True)
         raise
+
 
 async def create_accounts(database_url: str, credentials_path: Path) -> dict[str, Any]:
     credentials = generate_initial_credentials()
@@ -412,6 +414,7 @@ async def create_accounts(database_url: str, credentials_path: Path) -> dict[str
         except Exception:
             if not committed:
                 raise
+
 
 async def async_main() -> int:
     database_url = os.environ.get("APP_MIGRATION_DATABASE_URL")
