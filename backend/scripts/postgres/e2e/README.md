@@ -22,6 +22,79 @@
 - 不得删除 PostgreSQL 数据卷；不得使用 `docker compose down -v` 或 `docker volume prune`。
 - 脚本不会替操作者推断授权。执行数据库写操作、服务启停或恢复操作前，必须确认对应阶段的授权和安全 Gate。
 
+## JA-01 本地 E2E 测试账号
+
+`create_ja01_test_accounts.py` 与 `run_create_ja01_test_accounts.ps1` 用于在已批准的 `gametest_ai_e2e` 数据库中，为既有 `GameTest AI` 组织创建四个 JA-01 测试用户及 Membership。它们不创建组织、角色、权限、会话或业务数据，也不调用注册 API。
+
+### 固定数据范围
+
+| 邮箱 | 显示名称 | 已有系统角色 |
+|---|---|---|
+| `ja01.admin@gametest-ai.example.com` | JA01 Admin | `admin` |
+| `ja01.testlead@gametest-ai.example.com` | JA01 Test Lead | `test_lead` |
+| `ja01.tester@gametest-ai.example.com` | JA01 Tester | `tester` |
+| `ja01.viewer@gametest-ai.example.com` | JA01 Viewer | `viewer` |
+
+- 目标组织固定为 `GameTest AI`，ID `8e7fe89e-3b79-4f13-afff-e8162c151da1`。
+- 四个用户和 Membership 均为 `active`；`email_verified_at` 保持 `NULL`，因为 `.example.com` 是测试保留域名，不代表可收信或已完成邮箱验证。
+- 每个账号生成独立随机初始密码，数据库仅保存 Argon2id 哈希。
+- 初始密码只写入 `artifacts/postgres-e2e/credentials/` 下的本机文件。包装脚本为本次运行创建独立目录，移除继承 ACL，仅授予当前 Windows 用户和 SYSTEM 完全控制。该目录已被 `.gitignore` 忽略；仍不得上传、提交或粘贴文件内容。
+
+### 强制执行前提
+
+1. 阅读权威实施记录，确认当前本地 E2E 状态允许本次写入。
+2. 使用本次执行前刚生成的 `create_verified_backup.ps1 -ConfirmQuiesced` 备份；必须同时提供该备份的 `.dump`、`.sha256.txt`、`.acl.json` 和 `.acl.sha256.txt` 文件。包装脚本会校验两份 SHA256，并拒绝使用备份目录中较旧的归档。不能用历史备份替代。
+3. 按环境切换脚本的既定方式停止 API / Worker，并停止其他手动或外部写入方。此包装脚本只检查当前和旧 Compose 项目的 API / Worker 已停止，不会替操作者停止服务，也不会启动服务。
+4. PostgreSQL 容器必须保持运行；不得删除、重建或清空 `gametest-ai-local-e2e-pgdata` 数据卷。
+5. 本机必须有 `.env.local-e2e`，且配置指向 `gametest_ai_e2e`、Migrator 用户 `gametest_e2e_migrator`。连接 URL 由包装脚本在进程环境中构造，不显示密码，不把密码放入命令行参数。
+6. 本地 Python 环境需安装 backend 项目依赖，包括 `sqlalchemy[asyncio]`、`asyncpg`、`argon2-cffi` 和 `email-validator`。
+
+### 执行命令
+
+在仓库根目录运行，并将路径替换为本次刚生成的同一组备份证据：
+
+```powershell
+.\backend\scripts\postgres\e2e\run_create_ja01_test_accounts.ps1 `
+  -BackupFile ".\artifacts\postgres-e2e\backups\gametest_ai_e2e-<timestamp>.dump" `
+  -BackupSha256File ".\artifacts\postgres-e2e\backups\gametest_ai_e2e-<timestamp>.sha256.txt" `
+  -AclManifestFile ".\artifacts\postgres-e2e\backups\gametest_ai_e2e-<timestamp>.acl.json" `
+  -AclManifestSha256File ".\artifacts\postgres-e2e\backups\gametest_ai_e2e-<timestamp>.acl.sha256.txt"
+```
+
+包装脚本会先验证备份文件名、两份 SHA256、备份目录中的最新归档及当前 / 旧 Compose 项目的 API / Worker 停止状态，然后限制初始凭据目录 ACL，再调用 Python 脚本。它不会调用环境切换脚本，不会停止或启动任何服务。
+
+### 数据库安全与事务约束
+
+Python 脚本使用本地 Host 端口连接，并强制验证：
+
+- 当前数据库必须是 `gametest_ai_e2e`；登录身份必须是 `gametest_e2e_migrator`，初始 effective role 也必须是 Migrator。
+- 连接必须能 `SET LOCAL ROLE gametest_e2e_owner`；写入前必须验证 effective role 已切换成功。
+- 当前事务必须可写；`public.alembic_version` 必须存在且只有一个当前版本记录。脚本只读取版本，不运行 Alembic。
+- 除脚本自身连接外，不允许存在其他数据库 Client Backend 连接。
+- 目标组织必须存在且 active；当前 Membership 基线必须仍是已确认的唯一 Owner。
+- 四个邮箱任意一个已存在（包括 disabled 用户）即整体中止；四个系统角色必须已存在且 `organization_id IS NULL`。
+- 四个 User 与四个 Membership 在同一事务内创建并回读验证；任何失败均整体回滚。
+- 不使用 `ON CONFLICT DO UPDATE`；不修改既有 Owner、角色、权限、组织、ACL 或用户会话。
+
+### 预期写入边界
+
+| 对象 | 预期变化 |
+|---|---:|
+| `users` | 新增 4 |
+| `memberships` | 新增 4 |
+| `user_sessions` | 新增 0 |
+| `roles` | 新增 0 |
+| `role_permissions` | 新增 0 |
+| `organizations` | 新增 0 |
+
+成功后，终端只输出汇总和受 ACL 保护的初始凭据文件路径，不输出密码。应在本机安全地读取并保存初始凭据；不要把凭据粘贴到聊天、终端记录或仓库。
+
+如果脚本在事务提交前失败，事务会回滚且凭据文件会被清理。若创建成功，凭据文件会保留，避免提交后进程异常导致无法取得初始密码。已提交的数据如需回滚，必须先核查账号是否已被使用及其关联业务数据；不能直接级联删除或重建数据库。
+
+### 不执行的事项
+
+本脚本不执行数据库备份、不停止或启动 API / Worker、不执行迁移、不创建角色、不修改 ACL、不启用 AI 配置写入 Gate、不调用真实 Provider，也不执行提交后的账号清理。
+
 ## 脚本索引
 
 | 文件 | 用途 |
@@ -31,6 +104,8 @@
 | `create_verified_backup.ps1` | 生成 PostgreSQL custom archive 与 ACL Manifest；要求显式确认停写，并检查备份前后 Manifest 一致性、归档可读性和校验摘要。 |
 | `verify_backup_restore.ps1` | 将备份恢复到全新的隔离数据库，分别验证结构 / 数据和完整 ACL Manifest；失败时保留新建的部分恢复库，不自动删除。 |
 | `inspect_restore_runtime.ps1` | 只读检查 Compose 服务状态、生效 API / Worker 数据库目标、PostgreSQL 状态，以及源库和恢复库的 Owner、权限能力和活动连接。 |
+| `create_ja01_test_accounts.py` | 通过 Migrator → `SET LOCAL ROLE` Owner 的单事务创建四个 JA-01 测试 User / Membership；失败整体回滚。 |
+| `run_create_ja01_test_accounts.ps1` | 验证最新备份证据、Compose 停止状态，建立受 ACL 保护的初始凭据目录并运行 JA-01 创建脚本。 |
 
 ## 当前状态备份
 
