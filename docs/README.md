@@ -19,7 +19,7 @@
 | 架构与业务设计 | 根目录 `V2.0 *.md` 及 [decisions/](decisions/) |
 | 前端设计规范 | [frontend/](frontend/) |
 | 阶段实施和验收记录 | [implementation/](implementation/)；当前状态和唯一入口见 [implementation/README.md](implementation/README.md) |
-| JA-01 四角色本地 E2E RBAC 联合验收 | [账号创建、四角色登录 / 读取、Viewer / Tester 负向与 Test Lead 正向权限验收记录](implementation/AI配置中心-JA01-RBAC权限矩阵联合验收结项记录.md) |
+| JA-01 四角色本地 E2E RBAC 联合验收 | [账号创建、四角色登录 / 读取、Viewer / Tester 负向与 Test Lead / Admin 正向权限验收记录](implementation/AI配置中心-JA01-RBAC权限矩阵联合验收结项记录.md) |
 | 专项审计 | [audits/](audits/) |
 | 2026-12-18 CI 恢复审查 | [12 月 17 日 CI 失败审查与恢复记录](audits/2026-12-18-12-17-CI失败审查与恢复记录.md) |
 | PR-08 Slice 04-D 需求确认工作区 | [需求确认工作区实施与验收记录](implementation/PR-08-Slice-04-D-需求确认工作区建设记录.md) |
