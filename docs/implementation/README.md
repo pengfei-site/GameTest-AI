@@ -73,7 +73,7 @@
 - **阶段 / 编号边界**：按跨 G5 / G8 专项管理；不等同 PR-05，不改变 PR-05 当前建设冻结、验收未关闭状态。具体 PR 和子阶段编号留待正式实施准备时核对后冻结，不预设 G8-09 / G8-10 / G8-11。
 - **实施顺序**：组织权限上下文与管理框架 → 审计基础设施及原子事务 → Provider / Model / Prompt 管理 → 联合验收。审计 Gate 通过前不开放配置写入。
 - **本次文档提交边界**：只新增设计与实施拆分文档并同步总计划 / 索引；未修改业务代码、ORM、Migration、OpenAPI 或前端；未运行测试、数据库命令或 Provider 请求。
-- **联合验收进展（2026-12-23）：** JA-04 真实浏览器验收场景已完成，包含 Capability 请求被 DevTools 阻断时 Provider / Model / Prompt 保持只读，以及取消拦截后页面恢复；详细证据见 [JA-04 前端浏览器联合验收结项记录](AI配置中心-JA04前端浏览器联合验收结项记录.md)。JA01 四个测试账号已于 2026-12-29 在本地 E2E 创建；Admin、Test Lead、Tester、Viewer 的登录身份、组织、权限集合及同一项目读取均已核验。Viewer、Tester 项目更新负向测试均按资源隐藏策略返回 404，且只读复核确认项目数据未变化。Test Lead 已通过专用项目创建、description PATCH、重新 GET 与数据库只读复核；Owner、Admin 与 Test Lead 项目更新正向验证均已完成；完整五角色逐页浏览器矩阵及 Membership 暂停场景仍未完成；四个 AI 配置写入 Gate 保持关闭。详见 [JA-01 RBAC 权限矩阵联合验收结项记录](AI配置中心-JA01-RBAC权限矩阵联合验收结项记录.md) 的 2026-12-29～30 增量。
+- **联合验收进展（截至 2026-12-30）：** JA-04 真实浏览器验收场景已完成，包含 Capability 请求被 DevTools 阻断时 Provider / Model / Prompt 保持只读，以及取消拦截后页面恢复；详细证据见 [JA-04 前端浏览器联合验收结项记录](AI配置中心-JA04前端浏览器联合验收结项记录.md)。JA01 四个测试账号已于 2026-12-29 在本地 E2E 创建；Owner、Admin、Test Lead、Tester、Viewer 五角色的登录与页面导航 / 页面交互浏览器验收已全部通过（5/5）。五角色项目更新 API 权限矩阵也已通过：Owner / Admin / Test Lead 正向，Tester / Viewer 按资源隐藏策略负向。Tester 的 AI 配置中心导航入口未显示，符合 ai_config.read 控制逻辑。Membership 暂停场景仍未完成；四个 AI 配置写入 Gate 保持关闭。详见 [JA-01 RBAC 权限矩阵联合验收结项记录](AI配置中心-JA01-RBAC权限矩阵联合验收结项记录.md) 的 2026-12-29～30 增量。
 
 ## PR-01～PR-07
 
