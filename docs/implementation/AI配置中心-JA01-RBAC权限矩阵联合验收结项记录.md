@@ -56,7 +56,7 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 
 ## 7. 2026-12-29～2026-12-30 本地 E2E 四角色账号与权限联合验收增量
 
-**本节是 2026-12-23 历史记录之后的增量快照；不改写第 1～6 节当时的验收结论。** 本轮完成了 JA01 四个测试账号创建、四角色登录身份与权限集合核验，以及 Viewer、Tester 项目更新负向验证。它不代表 Owner/Admin/Test Lead/Tester/Viewer 全部真实浏览器功能矩阵已经关闭。
+**本节是 2026-12-23 历史记录之后的增量快照；不改写第 1～6 节当时的验收结论。** 本轮完成了 JA01 四个测试账号创建、四角色登录身份与权限集合核验，以及 Viewer、Tester 项目更新负向验证和 Test Lead 项目更新正向验证。它不代表 Owner/Admin/Test Lead/Tester/Viewer 全部真实浏览器功能矩阵已经关闭。
 
 ### 7.1 测试环境与账号创建
 
@@ -99,7 +99,7 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 | 四角色项目列表读取 | PASS | 同一项目 GET 200 |
 | Viewer 项目更新负向验证 | PASS（资源隐藏语义） | PATCH 404；源码策略与只读数据复核相符 |
 | Tester 项目更新负向运行时验证 | PASS（资源隐藏语义） | PATCH 404；项目数据只读复核未变化 |
-| Test Lead 项目更新正向运行时验证 | 未执行 | 会改变项目数据，须设计可恢复测试数据并另行授权 |
+| Test Lead 项目更新正向运行时验证 | PASS | Test Lead 创建专用项目（201）、PATCH 更新描述（200）、重新 GET（200）及数据库只读复核均一致 |
 | Admin 项目更新正向运行时验证 | 未执行 | 会改变项目数据，须设计可恢复测试数据并另行授权 |
 | 五角色完整浏览器导航 / 页面交互矩阵 | 部分未验证 | 当前证据不能替代所有角色的逐页浏览器验收 |
 | Membership 暂停场景 | 未验证 | 不在本轮账号创建及测试范围内 |
@@ -107,9 +107,9 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 
 ### 7.5 本轮范围与安全边界
 
-- 本轮仅在本地 E2E 环境执行已授权的 JA01 测试账号创建，以及 Viewer、Tester 各一次负向 PATCH 和对应只读数据库复核。
+- 本轮在本地 E2E 环境执行已授权的 JA01 测试账号创建、Viewer / Tester 各一次负向 PATCH、Test Lead 专用项目创建与一次描述更新，以及对应只读数据库复核。
 - 未修改角色定义、role_permissions、组织、原 Owner、Migration、业务代码或 AI 配置 Gate。
-- 未创建 sessions；未执行 Test Lead/Admin 正向写请求；未部署；未调用真实 Provider。
+- 未创建 sessions；未执行 Admin 正向写请求；未部署；未调用真实 Provider。Test Lead 专用测试项目保留，不执行清理。
 - 本节是验收证据记录，不声明本地环境以外的 Staging / Production 结果。
 
 ### 7.6 Tester 项目更新负向验证
@@ -125,3 +125,14 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 
 **子项结论：** `JA01-Tester-Project-Update-Negative` PASS（HTTP 404 资源隐藏语义；项目数据未变化）。不等同于 HTTP 403 验收通过。
 
+
+
+### 7.7 Test Lead 项目更新正向验证
+
+- 测试账号：JA01 Test Lead；角色 `test_lead`；User ID `15eb4152-e4d9-4fe0-be5e-ee2eca34b30d`。该角色权限集合包含 `project.create` 与 `project.update`。
+- 为避免修改既有业务项目，本次由 Test Lead 创建专用测试项目：名称 `JA01 Test Lead Update Test`，Key `JA01-TL-POS-20261230`，项目 ID `4e7f18ed-9b30-4069-8b60-724cc5bf15eb`，组织 ID `8e7fe89e-3b79-4f13-afff-e8162c151da1`。创建响应 HTTP 201；`created_by` 与 Test Lead User ID 一致；初始描述为 `JA01 Test Lead positive update baseline`，状态为 `active`。
+- 对该专用项目执行一次 `PATCH /api/v1/projects/4e7f18ed-9b30-4069-8b60-724cc5bf15eb`，仅更新 `description` 为 `JA01 Test Lead positive update verified`；响应 HTTP 200。Request ID：`dc03dc51-da87-42f1-9875-f10a8b888473`。
+- 随后重新 GET 同一项目，HTTP 200，返回描述仍为 `JA01 Test Lead positive update verified`。GET Request ID：`1ceac21b-6a20-475d-ae97-abdf5c565431`。
+- 使用 PostgreSQL Runtime 账号 `gametest_e2e` 对该项目执行只读事务复核，数据库中的项目 ID、组织、名称、Key、描述、状态、创建者、创建时间、更新时间均与 API 结果一致；`updated_at=2026-12-29 16:47:55.580601+00`，`deleted_at=NULL`；事务以 ROLLBACK 结束。未对该项目执行删除或清理。
+
+**子项结论：** `JA01-TestLead-Project-Update-Positive` PASS。Test Lead 的项目创建与项目更新已通过真实后端 API 正向验证，更新值经重新 GET 和数据库只读复核确认持久化。该结论仅覆盖本次专用项目和 description 字段，不代表 Admin 正向写权限或完整页面交互矩阵已通过。
