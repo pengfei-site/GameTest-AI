@@ -56,7 +56,7 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 
 ## 7. 2026-12-29～2026-12-30 本地 E2E 四角色账号与权限联合验收增量
 
-**本节是 2026-12-23 历史记录之后的增量快照；不改写第 1～6 节当时的验收结论。** 本轮完成了 JA01 四个测试账号创建、四角色登录身份与权限集合核验，以及 Viewer、Tester 项目更新负向验证和 Test Lead、Admin 项目更新正向验证。它不代表 Owner/Admin/Test Lead/Tester/Viewer 全部真实浏览器功能矩阵已经关闭。
+**本节是 2026-12-23 历史记录之后的增量快照；不改写第 1～6 节当时的验收结论。** 本轮完成了 JA01 四个测试账号创建、四角色登录身份与权限集合核验，以及 Owner、Admin、Test Lead 项目更新正向验证和 Tester、Viewer 项目更新负向验证。五个角色的项目更新 API 权限验证均已完成；这不代表五角色完整真实浏览器页面功能矩阵已经关闭。
 
 ### 7.1 测试环境与账号创建
 
@@ -101,15 +101,16 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 | Tester 项目更新负向运行时验证 | PASS（资源隐藏语义） | PATCH 404；项目数据只读复核未变化 |
 | Test Lead 项目更新正向运行时验证 | PASS | Test Lead 创建专用项目（201）、PATCH 更新描述（200）、重新 GET（200）及数据库只读复核均一致 |
 | Admin 项目更新正向运行时验证 | PASS | Admin 创建专用项目（201）、PATCH 更新描述（200）、重新 GET（200）及数据库只读复核均一致 |
+| Owner 项目更新正向运行时验证 | PASS | Owner 创建专用项目（201）、PATCH 更新描述（200）、重新 GET（200）及数据库只读复核均一致 |
 | 五角色完整浏览器导航 / 页面交互矩阵 | 部分未验证 | 当前证据不能替代所有角色的逐页浏览器验收 |
 | Membership 暂停场景 | 未验证 | 不在本轮账号创建及测试范围内 |
 | AI 配置写入 Gate | 保持关闭 | 本轮未开启任何审计 / Provider / Model / Prompt 写入 Gate，未调用真实 Provider |
 
 ### 7.5 本轮范围与安全边界
 
-- 本轮在本地 E2E 环境执行已授权的 JA01 测试账号创建、Viewer / Tester 各一次负向 PATCH、Test Lead 与 Admin 各自专用项目创建及一次描述更新，以及对应只读数据库复核。
-- 未修改角色定义、role_permissions、组织、原 Owner、Migration、业务代码或 AI 配置 Gate。
-- 未创建 sessions；未执行 Admin 正向写请求；未部署；未调用真实 Provider。Test Lead 专用测试项目保留，不执行清理。
+- 本轮在本地 E2E 环境执行已授权的 JA01 测试账号创建、Viewer / Tester 各一次负向 PATCH，以及 Owner / Test Lead / Admin 各自专用项目创建和一次 description 更新，并对正向更新结果执行重新 GET 与 PostgreSQL 只读复核。
+- 未修改角色定义、role_permissions、组织、原 Owner 的身份或 Membership、Migration、业务代码或 AI 配置 Gate。
+- 未创建 sessions；未部署；未调用真实 Provider。Owner、Test Lead、Admin 专用测试项目均保留，不执行清理。
 - 本节是验收证据记录，不声明本地环境以外的 Staging / Production 结果。
 
 ### 7.6 Tester 项目更新负向验证
@@ -146,3 +147,13 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 - 使用 PostgreSQL Runtime 账号 `gametest_e2e` 对该项目执行只读事务复核：项目 ID、组织、名称、Key、描述、状态、创建者、创建时间、更新时间均与 API 结果一致；`updated_at=2026-12-29 17:24:53.763109+00`，`deleted_at=NULL`；事务以 ROLLBACK 结束。未对该项目执行删除或清理。
 
 **子项结论：** `JA01-Admin-Project-Update-Positive` PASS。Admin 的项目创建与项目更新已通过真实后端 API 正向验证，更新值经重新 GET 和数据库只读复核确认持久化。该结论仅覆盖本次专用项目和 description 字段，不代表完整页面交互矩阵或 AI 配置写入 Gate 已通过。
+
+
+### 7.9 Owner 项目更新正向验证
+
+- 测试身份：原 Owner；Email `551696880@qq.com`；User ID `dd2b8a2d-4f30-402f-bec2-a847c37bdf2a`。身份查询 Request ID：`6deb7108-8e83-4f2c-bddc-8a9521eff527`。组织项目列表 GET 返回 HTTP 200，组织 ID 为 `8e7fe89e-3b79-4f13-afff-e8162c151da1`；列表 Request ID：`5a8b1f2e-2e6c-4c80-a186-5beabd7cdbec`。
+- Owner 创建专用项目：名称 `JA01 Owner Update Test`，Key `JA01-OWN-POS-20261230`，项目 ID `31071201-0989-4c70-8918-75a86cba8305`。POST 返回 HTTP 201，Request ID：`a676a5fc-5065-4d49-828b-f9e56329c41c`；`organization_id` 与目标组织一致，`created_by` 与 Owner User ID 一致，初始描述为 `JA01 Owner positive update baseline`，状态为 `active`。
+- 对该专用项目仅更新 `description` 为 `JA01 Owner positive update verified`；PATCH 返回 HTTP 200，Request ID：`bbfcbe1b-f153-48e3-98cc-c911a17472b9`。随后 GET 返回 HTTP 200，描述及 `updated_at=2026-12-29T17:36:01.362125Z` 与 PATCH 响应一致；GET Request ID：`3984c63a-cb6c-4b06-9ca1-018e1675c54f`。
+- PostgreSQL 容器通过 `docker exec` 执行 Runtime 账号 `gametest_e2e` 的只读事务查询，数据库中的项目 ID、组织、名称、Key、描述、状态、创建者、创建时间、更新时间均与 API 响应一致；`updated_at=2026-12-29 17:36:01.362125+00`，`deleted_at=NULL`。事务以 `ROLLBACK` 结束。最初的 `docker compose exec` 因 `APP_MIGRATION_DATABASE_URL` 缺失而未执行查询；后续直接 `docker exec` 只读复核成功，未修改环境配置。
+
+**子项结论：** `JA01-Owner-Project-Update-Positive` PASS。Owner 的项目创建与项目更新已通过真实后端 API 正向验证，更新值经重新 GET 和 PostgreSQL Runtime 只读复核确认持久化。该结论仅覆盖本次专用项目和 description 字段，不代表完整页面交互矩阵或 AI 配置写入 Gate 已通过。
