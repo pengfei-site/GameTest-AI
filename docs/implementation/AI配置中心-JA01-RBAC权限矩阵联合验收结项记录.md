@@ -7,6 +7,9 @@
 
 ## 1. 验收结论
 
+
+**最新状态（截至 2026-12-30）：** JA01 五角色真实浏览器导航与页面交互验收已完成，Owner、Admin、Test Lead、Tester、Viewer 共 5/5 PASS。历史第 4 节“未验证”是 2026-12-23 时点记录，已由第 7.10 节的本地 E2E 浏览器验收增量更新；Membership 暂停场景仍未验证，AI 配置写入 Gate 仍保持关闭。
+
 **后端自动化权限矩阵通过；真实浏览器五角色矩阵因尚未创建对应测试角色而暂缓、未验证；JA-01 整体部分通过。**
 
 PR #34 补齐了系统角色在 AI 配置 API 上的读取 / 创建授权矩阵，以及 Membership 暂停后的权限上下文和直接 API 拒绝验证。自动化结果不能替代真实浏览器逐角色验收。
@@ -157,3 +160,54 @@ JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未
 - PostgreSQL 容器通过 `docker exec` 执行 Runtime 账号 `gametest_e2e` 的只读事务查询，数据库中的项目 ID、组织、名称、Key、描述、状态、创建者、创建时间、更新时间均与 API 响应一致；`updated_at=2026-12-29 17:36:01.362125+00`，`deleted_at=NULL`。事务以 `ROLLBACK` 结束。最初的 `docker compose exec` 因 `APP_MIGRATION_DATABASE_URL` 缺失而未执行查询；后续直接 `docker exec` 只读复核成功，未修改环境配置。
 
 **子项结论：** `JA01-Owner-Project-Update-Positive` PASS。Owner 的项目创建与项目更新已通过真实后端 API 正向验证，更新值经重新 GET 和 PostgreSQL Runtime 只读复核确认持久化。该结论仅覆盖本次专用项目和 description 字段，不代表完整页面交互矩阵或 AI 配置写入 Gate 已通过。
+
+
+### 7.10 五角色真实浏览器导航与页面交互验收
+
+**验收日期：** 2026-12-30  
+**环境：** 本地 E2E；前端 http://localhost:5173；组织 GameTest AI（ID 8e7fe89e-3b79-4f13-afff-e8162c151da1）。  
+**验收方式：** 用户在本机浏览器逐角色登录并完成页面导航与页面交互检查；本节记录用户明确确认的验收结果，不将其扩展为未执行的 API、CI、Staging 或 Production 证据。
+
+#### 7.10.1 五角色结果
+
+| 角色 | 浏览器导航与页面交互 | 结果 |
+|---|---|---|
+| 原始 Owner | 完成全部页面验收 | PASS |
+| Admin | 完成全部页面验收 | PASS |
+| Test Lead | 完成全部页面验收 | PASS |
+| Tester | 完成全部页面验收 | PASS |
+| Viewer | 完成全部页面验收 | PASS |
+
+**汇总结论：** 五角色真实浏览器导航与页面交互验收 5/5 PASS。角色切换按逐账号方式完成；不并行登录。
+
+#### 7.10.2 页面与权限观察
+
+- Admin：用户确认全部页面验收通过。
+- Test Lead：用户确认全部页面验收通过。与 Admin 相比，用户未观察到明显的页面外观差异；这不推翻此前已验证的后端权限集合差异（Admin 31 项、Test Lead 26 项）。当前 AI 配置写入 Gate 关闭，因此不能用写入按钮不可用来判断两角色 RBAC 相同。
+- Tester：用户确认全部页面验收通过；左侧导航未显示 AI 配置中心入口。该表现符合前端按当前组织权限 ai_config.read 控制该导航入口的实现。
+- Viewer：用户确认全部页面验收通过。
+- 原始 Owner：用户确认全部页面验收通过。
+
+#### 7.10.3 Gate 与验收边界
+
+以下 AI 配置写入 Gate 在本轮验收期间保持关闭，未执行 Provider、Model 或 Prompt 配置创建、编辑、启用、停用或版本追加：
+
+- AI_CONFIGURATION_AUDIT_WRITES_ENABLED
+- AI_CONFIGURATION_AUDIT_PROVIDER_WRITES_ENABLED
+- AI_CONFIGURATION_AUDIT_MODEL_WRITES_ENABLED
+- AI_CONFIGURATION_AUDIT_PROMPT_WRITES_ENABLED
+
+因此，本轮 PASS 表示五角色浏览器导航与用户实际检查的页面交互符合预期；不代表 AI 配置写入能力已开放或写入流程已验收。Admin 与 Test Lead 未观察到明显 UI 差异，也不代表两者权限集合相同。Tester 未显示 AI 配置中心入口是已观察到的 RBAC 导航差异。
+
+#### 7.10.4 JA-01 当前状态
+
+| 子项 | 状态 | 说明 |
+|---|---|---|
+| 五角色登录身份、组织与权限集合核验 | PASS | 见第 7.2 节及此前记录 |
+| 五角色项目更新 API 权限矩阵 | PASS | Owner / Admin / Test Lead 正向；Tester / Viewer 负向资源隐藏语义 |
+| 五角色真实浏览器导航与页面交互 | PASS（5/5） | 本节记录 |
+| Tester 的 AI 配置中心导航入口 | PASS | 未显示入口，符合 ai_config.read 控制逻辑 |
+| AI 配置写入 Gate | 保持关闭 | 未进行配置写入验收 |
+| Membership 暂停场景 | 未验证 | 保留为后续独立验收项 |
+
+**JA-01 阶段性结论：** 五角色项目更新 API 权限矩阵和五角色真实浏览器导航 / 页面交互验收均已通过。Membership 暂停场景仍未验证；AI 配置写入 Gate 未开放。因此本结论不将 JA-01 扩大表述为所有边界场景均已完成。
