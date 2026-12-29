@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from argon2 import PasswordHasher
 import pytest
+from argon2 import PasswordHasher
 from pydantic import EmailStr, TypeAdapter
 
 from scripts.postgres.e2e.create_ja01_test_accounts import (
