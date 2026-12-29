@@ -13,6 +13,7 @@ $pythonScript = Join-Path $PSScriptRoot "create_ja01_test_accounts.py"
 $credentialsRoot = Join-Path $repoRoot "artifacts\postgres-e2e\credentials"
 $previousMigrationUrl = [Environment]::GetEnvironmentVariable("APP_MIGRATION_DATABASE_URL", "Process")
 $previousCredentialPath = [Environment]::GetEnvironmentVariable("JA01_CREDENTIALS_FILE", "Process")
+$previousExpectedOwnerUserId = [Environment]::GetEnvironmentVariable("JA01_EXPECTED_OWNER_USER_ID", "Process")
 
 function Read-PrivateEnvFile([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Required private environment file is missing: $Path" }
@@ -43,6 +44,13 @@ function Assert-Sha256Evidence([string]$TargetPath, [string]$HashPath) {
 try {
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw "Docker CLI is not available." }
     if (-not (Test-Path -LiteralPath $pythonScript -PathType Leaf)) { throw "JA-01 Python script is missing." }
+    $expectedOwnerUserId = [guid]::Empty
+    if ([string]::IsNullOrWhiteSpace($env:JA01_EXPECTED_OWNER_USER_ID) -or
+        -not [guid]::TryParse($env:JA01_EXPECTED_OWNER_USER_ID, [ref]$expectedOwnerUserId)) {
+        throw "Set JA01_EXPECTED_OWNER_USER_ID to the confirmed existing Owner user UUID before running."
+    }
+    $env:JA01_EXPECTED_OWNER_USER_ID = $expectedOwnerUserId.ToString()
+
     $e2e = Read-PrivateEnvFile $envFile
     if ((Require-EnvValue $e2e "LOCAL_E2E_POSTGRES_DB") -ne "gametest_ai_e2e") { throw "Refusing to run outside gametest_ai_e2e." }
     if ((Require-EnvValue $e2e "LOCAL_E2E_MIGRATOR_USER") -ne "gametest_e2e_migrator") { throw "Unexpected E2E Migrator login role." }
@@ -83,6 +91,28 @@ try {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     & icacls.exe $credentialDirectory /inheritance:r /grant:r "$($identity):(OI)(CI)F" "NT AUTHORITY\SYSTEM:(OI)(CI)F" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Could not restrict initial-credential directory ACL." }
+    $credentialAcl = Get-Acl -LiteralPath $credentialDirectory
+    if (-not $credentialAcl.AreAccessRulesProtected) {
+        throw "Initial-credential directory still inherits ACL entries."
+    }
+    $credentialRules = @($credentialAcl.Access)
+    if ($credentialRules.Count -ne 2) {
+        throw "Initial-credential directory ACL must contain exactly the current user and SYSTEM."
+    }
+    $expectedIdentities = @($identity, "NT AUTHORITY\SYSTEM")
+    foreach ($rule in $credentialRules) {
+        if ($rule.IdentityReference.Value -notin $expectedIdentities -or
+            $rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or
+            ($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -ne
+                [Security.AccessControl.FileSystemRights]::FullControl) {
+            throw "Initial-credential directory ACL does not match the required restricted access."
+        }
+    }
+    $actualIdentitySet = (@($credentialRules | ForEach-Object { $_.IdentityReference.Value }) | Sort-Object) -join "|"
+    $expectedIdentitySet = (@($expectedIdentities) | Sort-Object) -join "|"
+    if ($actualIdentitySet -ne $expectedIdentitySet) {
+        throw "Initial-credential directory ACL identity set is unexpected."
+    }
 
     $credentialFile = Join-Path $credentialDirectory "initial-credentials.json"
 
@@ -92,6 +122,7 @@ try {
     else { $python = (Get-Command python -ErrorAction Stop).Source }
 
     Write-Host "JA-01 preflight: gametest_ai_e2e / gametest_e2e_migrator → gametest_e2e_owner."
+    Write-Host "Confirmed Owner identity UUID guard is configured."
     Write-Host "Latest backup and ACL Manifest SHA256 checks passed; API/Worker are stopped."
     Write-Host "This script will not stop/start services, run migrations, or alter Docker volumes."
     & $python $pythonScript
@@ -107,4 +138,5 @@ catch {
 finally {
     [Environment]::SetEnvironmentVariable("APP_MIGRATION_DATABASE_URL", $previousMigrationUrl, "Process")
     [Environment]::SetEnvironmentVariable("JA01_CREDENTIALS_FILE", $previousCredentialPath, "Process")
+    [Environment]::SetEnvironmentVariable("JA01_EXPECTED_OWNER_USER_ID", $previousExpectedOwnerUserId, "Process")
 }
