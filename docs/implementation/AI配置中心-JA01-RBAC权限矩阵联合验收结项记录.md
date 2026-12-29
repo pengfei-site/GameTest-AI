@@ -52,3 +52,62 @@ PR #34 补齐了系统角色在 AI 配置 API 上的读取 / 创建授权矩阵�
 ## 6. 后续联合验收状态
 
 JA-01 的自动化 API 权限矩阵已通过，真实浏览器角色矩阵仍未验证；暂缓原因是尚未创建对应测试角色，本轮不创建角色或调整权限配置。JA-02～JA-05 维持各自验收记录中的状态；本记录不改变组织切换、真实历史数据或其他浏览器验收的证据边界。
+
+
+## 7. 2026-12-29～2026-12-30 本地 E2E 四角色账号与权限联合验收增量
+
+**本节是 2026-12-23 历史记录之后的增量快照；不改写第 1～6 节当时的验收结论。** 本轮完成了 JA01 四个测试账号创建、四角色登录身份与权限集合核验，以及 Viewer 项目更新负向验证。它不代表 Owner/Admin/Test Lead/Tester/Viewer 全部真实浏览器功能矩阵已经关闭。
+
+### 7.1 测试环境与账号创建
+
+- 环境：本地 E2E；数据库 `gametest_ai_e2e`；组织 `GameTest AI`（ID `8e7fe89e-3b79-4f13-afff-e8162c151da1`）。
+- 原 Owner 用户 ID：`dd2b8a2d-4f30-402f-bec2-a847c37bdf2a`；本轮未修改原 Owner。
+- 创建脚本：`backend/scripts/postgres/e2e/create_ja01_test_accounts.py`；PowerShell wrapper：`backend/scripts/postgres/e2e/run_create_ja01_test_accounts.ps1`。
+- 创建结果：`JA01_CREATE_PASS`；新增 4 users、4 memberships；新增 roles / organizations / sessions 均为 0。账号使用已批准的 admin、test_lead、tester、viewer 系统角色；用户与 Membership 均 active，`email_verified_at` 为 NULL。
+- 密码以 Argon2id 哈希保存；初始凭据仅保存在本机受限 ACL 目录，不进入仓库或聊天记录。凭据文件路径和秘密值不在本记录中复述。
+- 创建后只读数据库核验确认四个邮箱对应的用户、组织 Membership 和角色映射正确；`ja01_user_count=4`、`ja01_membership_count=4`、`ja01_session_count=0`；原 Owner 仍为 active 且保有 owner Membership。核验事务以 ROLLBACK 结束。
+
+### 7.2 四角色登录与读取基线
+
+| 测试账号角色 | User ID | Permission 数量 | 同一组织项目列表读取 |
+|---|---|---:|---|
+| Admin | `e19cfec4-fa5d-49c8-82c1-8789f2de31a0` | 31 | PASS（200） |
+| Test Lead | `15eb4152-e4d9-4fe0-be5e-ee2eca34b30d` | 26 | PASS（200） |
+| Tester | `caf79fd3-557f-4327-9379-1957069359e8` | 7 | PASS（200） |
+| Viewer | `dfc6fa41-d618-4ee2-a958-722ad580bfbe` | 6 | PASS（200） |
+
+四个账号均成功登录并核对了 user identity、组织、role_code、permission_codes；四个账号均能读取项目 `测试项目`（ID `4d2b38be-adf4-401b-b8f5-ea0f356a852f`）。这证明登录和读取基线，不等于每项写权限都已通过运行时验证。
+
+### 7.3 Viewer 项目更新负向验证
+
+- 目标：Viewer 对项目 `4d2b38be-adf4-401b-b8f5-ea0f356a852f` 发送一次空 JSON PATCH（`{}`），用于验证缺少 `project.update` 时后端拒绝更新。
+- 第一次请求因 Console fetch 未携带有效认证而返回 401（`UNAUTHENTICATED`），不作为权限结果。
+- 随后复用浏览器成功 GET 请求的认证上下文再次执行一次 PATCH，后端返回 404，响应为 `NOT_FOUND / Project not found`。该结果不是 403。
+- 源码依据：`backend/app/api/projects.py` 的 `_require_project_permission()` 先查询未软删除项目，再调用 `IdentityRepository.has_permission(user_id, organization_id, "project.update")`；项目不存在或权限检查为 false 均统一抛出 HTTP 404，以隐藏资源存在性。
+- `backend/app/identity/service.py` 的 `has_permission()` 要求 active Membership、active Organization、匹配 Permission.code，且角色为系统角色或当前组织角色。Viewer 已核验的 6 项权限中不含 `project.update`。
+- 因而该 404 与当前资源隐藏策略一致；不能把它记成 403，也不能单凭 404 推断权限分支单独命中。结合 Viewer 已能读取同一项目、项目 ID 对照一致、源码权限规则和后续数据库状态复核，构成此次负向验证证据。
+- 请求后只读数据库复核项目记录：`name=测试项目`、`description=NULL`、`status=active`、`updated_at=2026-12-17 07:20:47.675446+00`、`deleted_at=NULL`，与 PATCH 前 GET 结果一致；查询事务为 READ ONLY 并以 ROLLBACK 结束。未观察到项目数据变化。
+
+**子项结论：** `JA01-Viewer-Project-Update-Negative` 按资源隐藏策略验收通过（HTTP 404；项目状态未变化）。该结论不等同于“HTTP 403 验收通过”。
+
+### 7.4 当前状态与未完成项
+
+| 子项 | 当前状态 | 说明 |
+|---|---|---|
+| 四个 JA01 测试账号创建及 Membership | PASS | 仅新增 4 users + 4 memberships；未新建角色 / 组织 / session |
+| Admin / Test Lead / Tester / Viewer 登录身份与权限集合 | PASS | 已核验角色、组织及权限集合 |
+| 四角色项目列表读取 | PASS | 同一项目 GET 200 |
+| Viewer 项目更新负向验证 | PASS（资源隐藏语义） | PATCH 404；源码策略与只读数据复核相符 |
+| Tester 项目更新负向运行时验证 | 未执行 | 需单独安排并授权 |
+| Test Lead 项目更新正向运行时验证 | 未执行 | 会改变项目数据，须设计可恢复测试数据并另行授权 |
+| Admin 项目更新正向运行时验证 | 未执行 | 会改变项目数据，须设计可恢复测试数据并另行授权 |
+| 五角色完整浏览器导航 / 页面交互矩阵 | 部分未验证 | 当前证据不能替代所有角色的逐页浏览器验收 |
+| Membership 暂停场景 | 未验证 | 不在本轮账号创建及测试范围内 |
+| AI 配置写入 Gate | 保持关闭 | 本轮未开启任何审计 / Provider / Model / Prompt 写入 Gate，未调用真实 Provider |
+
+### 7.5 本轮范围与安全边界
+
+- 本轮仅在本地 E2E 环境执行已授权的 JA01 测试账号创建，以及 Viewer 单次负向 PATCH 和只读数据库复核。
+- 未修改角色定义、role_permissions、组织、原 Owner、Migration、业务代码或 AI 配置 Gate。
+- 未创建 sessions；未执行 Tester PATCH、Test Lead/Admin 正向写请求；未部署；未调用真实 Provider。
+- 本节是验收证据记录，不声明本地环境以外的 Staging / Production 结果。
