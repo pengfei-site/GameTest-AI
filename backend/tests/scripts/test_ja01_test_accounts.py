@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import pytest
-
 from argon2 import PasswordHasher
+import pytest
 from pydantic import EmailStr, TypeAdapter
 
 from scripts.postgres.e2e.create_ja01_test_accounts import (
@@ -45,6 +44,7 @@ def test_initial_password_hashes_are_argon2id_and_verify() -> None:
     assert password_hash.startswith("$argon2id$")
     assert password_hash != password
     assert PasswordHasher().verify(password_hash, password)
+
 
 def test_expected_owner_user_id_requires_a_canonical_uuid() -> None:
     from scripts.postgres.e2e.create_ja01_test_accounts import PreflightError
