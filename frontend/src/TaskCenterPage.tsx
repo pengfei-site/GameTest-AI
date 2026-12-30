@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BusinessPageHeader, BusinessPageToolbar } from "./BusinessPageLayout";
+import {\n  BusinessPageHeader,\n  BusinessPageToolbar,\n  BusinessSplitLayout,\n} from "./BusinessPageLayout";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
@@ -760,7 +760,7 @@ export function TaskCenterPage() {
           ) : null}
           {tasksQuery.isSuccess && allTasks.length > 0 ? (
             <>
-              <div className="task-center-layout">
+              <BusinessSplitLayout className="task-center-layout" label="AI 任务列表与详情">
                 <section
                   className="project-panel task-list-panel"
                   aria-label="任务列表"
@@ -821,7 +821,7 @@ export function TaskCenterPage() {
                     <p>请调整状态筛选条件。</p>
                   </section>
                 )}
-              </div>
+              </BusinessSplitLayout>
             </>
           ) : null}
         </>
