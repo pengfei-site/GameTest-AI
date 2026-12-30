@@ -2232,6 +2232,7 @@ I01 的目标是建立可复用、按语义命名的 CSS Token 层，并让现�
 - **补充发现：** 用户复验发现置灰按钮在鼠标悬停时背景仍发生变化。根因是 `.primary-button:hover` 与 `.login-card button:hover` 未排除 `:disabled`；`:disabled` 不会自动屏蔽 `:hover`，同优先级且后出现的 Hover 规则会覆盖禁用态背景。
 - **补充修复（commit c9c56f8f48b65464bf9e80ea2cbe5d1d8029eddb）：** 将全局主按钮与登录按钮 Hover 选择器分别限制为 `.primary-button:not(:disabled):hover`、`.login-card button:not(:disabled):hover`。禁用按钮不再匹配正常 Hover 规则，保留既有 Disabled Token；次按钮与危险按钮没有独立 Hover 背景规则，继续由统一 Disabled 规则控制。
 - **复验要求：** 在 Light / Dark 下分别将鼠标移入禁用的主按钮、登录按钮、次按钮和危险按钮，确认背景、文字、边框保持禁用态不变；可用按钮仍正常显示 Hover 反馈。
+- **补充复验结果：** 用户已确认置灰按钮 Hover 修复验收通过；GitHub Actions 对应代码提交 `c9c56f8f48b65464bf9e80ea2cbe5d1d8029eddb` 的 Frontend CI、Shell Script Line Endings、Staging Compose Validation 均为 Success。该结果关闭本次 Disabled Hover 补充问题；I01-A 原定 Light / Dark 全局按钮状态复验范围仍按整体验收边界管理。
 
 **理论对比度（浏览器复验前的颜色计算）：**
 | 状态 | Light | Dark |
