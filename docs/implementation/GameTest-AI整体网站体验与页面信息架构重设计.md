@@ -2488,18 +2488,18 @@ I01 不增加页面重构或全站硬编码颜色迁移范围，只关闭 Token 
 |---|---|
 | `frontend/src/App.tsx` | `4ad99dc171143bb14d10f7429c21d5061c03fda4`（含前序 `9e57d347`、`c6002b70`） |
 | `frontend/src/styles.css` | `24212e04e37630bea40edb2d4c5d37b18e671de5` |
-| `frontend/src/App.test.tsx` | `eb41cac9ff2ded28f717ceaafeb28fc9838f790c`（含测试提交 `2df023b0`、`ce5dce68`） |
+| `frontend/src/App.test.tsx` | `f061ddcead1185a05df0a8b0d2bb4e629f5d91d7`（含前序测试提交 `2df023b0`、`ce5dce68`、`eb41cac9`） |
 
 ### 18.3 验证边界
 
-- 代码已推送到 `refactor/v2.0.0-architecture`；本轮 CI 以最新提交触发的 GitHub Actions 为准，完成前不记为通过。
+- 最新代码提交 `f061ddcead1185a05df0a8b0d2bb4e629f5d91d7` 的 Frontend CI、Staging Compose Validation、Shell Script Line Endings 均已完成并通过。
 - 自动化测试覆盖 URL 深链初始化和 history back / forward 的 URL、激活项恢复；该测试不等同于真实浏览器硬刷新或真实用户设备验证。
 - 项目上下文继续只在 `getProject` 返回的 `organization_id` 与当前组织一致时展示；不更改后端授权与组织隔离。
 - 未修改 API、数据模型、数据库、RBAC、Capability、写入 Gate、审计或业务状态语义。
 
 ### 18.4 UX-05-R01 阶段状态
 
-第一轮、第二轮的代码与 CI 已完成；第三轮代码已提交，等待 CI。三轮合并目标为 Shell 导航、项目上下文、响应式抽屉和路由位置表达的统一基线。最终真实浏览器仍需集中验证桌面 / 平板 / 手机视口、硬刷新、触控抽屉、键盘焦点、浏览器历史及辅助技术体验；CI 不替代这些验收。
+第一轮、第二轮、第三轮的代码与 CI 均已完成；第三轮最新提交 `f061ddce` 的三项工作流全部 success。三轮合并目标为 Shell 导航、项目上下文、响应式抽屉和路由位置表达的统一基线。最终真实浏览器仍需集中验证桌面 / 平板 / 手机视口、硬刷新、触控抽屉、键盘焦点、浏览器历史及辅助技术体验；CI 不替代这些验收。
 
 ### 18.5 下一步
 
