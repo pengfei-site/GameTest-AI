@@ -1,11 +1,17 @@
 name: Frontend Dependency Repair
 
 on:
+  # The workflow file is only on the working branch, not the default branch.
+  # A change to this file starts the repair on this branch without manual dispatch.
+  push:
+    branches:
+      - refactor/v2.0.0-architecture
+    paths:
+      - .github/workflows/frontend-dependency-repair.yml
   workflow_dispatch:
 
 permissions:
   contents: write
-  actions: write
 
 concurrency:
   group: frontend-dependency-repair-${{ github.ref }}
@@ -82,7 +88,5 @@ jobs:
           git push origin "HEAD:${GITHUB_REF_NAME}"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Trigger full Frontend CI
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run frontend-ci.yml --ref "${GITHUB_REF_NAME}"
+      # Pushing frontend/package-lock.json automatically triggers Frontend CI
+      # through that workflow's existing frontend/** path filter.
