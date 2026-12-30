@@ -77,6 +77,22 @@ afterEach(() => {
 });
 
 describe("application shell", () => {
+  it("collapses the sidebar and persists the user's preference", async () => {
+    window.localStorage.removeItem("gametest-sidebar-collapsed");
+    window.history.pushState({}, "", "/");
+    render(<App />);
+
+    const collapseButton = await screen.findByRole("button", { name: "收起侧边栏" });
+    fireEvent.click(collapseButton);
+
+    expect(screen.getByRole("button", { name: "展开侧边栏" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(window.localStorage.getItem("gametest-sidebar-collapsed")).toBe("true");
+    expect(screen.getByRole("link", { name: /项目中心/ })).toBeInTheDocument();
+  });
+
   it("hides AI config navigation after switching organizations", async () => {
     const orgA = {
       id: "permission-org-a",
