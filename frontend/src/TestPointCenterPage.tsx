@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { BusinessPageHeader } from "./BusinessPageLayout";
+import { BusinessPageHeader, BusinessPageToolbar } from "./BusinessPageLayout";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useSearchParams } from "react-router-dom";
@@ -286,7 +286,7 @@ export function TestPointCenterPage() {
 
       {projectId ? (
         <>
-          <div className="project-panel test-point-toolbar">
+          <BusinessPageToolbar label="测试点工作区筛选" className="project-panel test-point-toolbar">
             <label>
               当前项目
               <select
@@ -323,7 +323,7 @@ export function TestPointCenterPage() {
                 ))}
               </select>
             </label>
-          </div>
+          </BusinessPageToolbar>
 
           {batchesQuery.isPending ? (
             <div className="project-panel" role="status">
