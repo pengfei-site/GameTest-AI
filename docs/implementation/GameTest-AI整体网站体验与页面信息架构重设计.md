@@ -1968,3 +1968,119 @@ SSE 连接状态只描述事件传输通道，不改变任务整体状态或执�
 - **本轮代码 / API / 数据模型 / 数据库 / 容器 / 部署：未修改。**
 - **本轮测试 / lint / typecheck / build / CI：未运行。**
 - 该方案可作为后续 UX-05-I00 的执行依据；开始任何代码切片前仍须明确该切片授权。
+
+
+## 18. UX-05-I00 实施保护与回归基线
+
+### 18.1 本切片目标与边界
+
+- 建立 UX-05 后续所有前端改造必须遵守的业务保护清单、现有测试清单、CI 门槛和缺口记录。
+- 本切片只读检查 GitHub 源码与 CI 配置，并更新实施文档；没有执行测试，也没有修改前端业务代码。
+- 当前基线分为“源码 / 测试用例存在性基线”和“实际运行结果基线”。前者已建立；后者尚未运行，不能记为通过。
+- 后续每个切片开始前，需从本节选择相关回归用例；结束时记录实际命令、运行环境、结果和失败 / 跳过情况。
+
+### 18.2 前端质量门槛
+
+`frontend/package.json` 定义以下脚本：
+
+| 门槛 | 命令 | 用途 |
+|---|---|---|
+| 单元 / 组件测试 | `npm run test` | 执行 Vitest |
+| 静态类型检查 | `npm run typecheck` | 执行 `tsc -b --pretty` |
+| 代码规范 | `npm run lint` | 执行 ESLint |
+| 格式检查 | `npm run format` | Prettier check |
+| 生产构建 | `npm run build` | TypeScript build + Vite build |
+
+Frontend CI（`.github/workflows/frontend-ci.yml`）还包括：
+- Node 26 环境、`npm ci` 和 npm audit。
+- lint、typecheck、test。
+- 格式检查与生产构建。
+- Vite 开发服务器 HTTP smoke。
+- 安装 Playwright / Chromium 后运行 `scripts/auth-session-browser-smoke.mjs`。
+- Push 事件下 CI 会对 `src` / `scripts` 执行 Prettier 写回并提交格式化结果；实施时需留意这一自动化行为。
+
+浏览器 smoke 使用 Playwright Chromium，但脚本通过 `page.route("**/api/v1/**")` 模拟 API 响应，因此它是前端认证 / 需求澄清流程的浏览器自动化 smoke，不等同于连接真实后端的端到端验收，也不覆盖全部 UX 页面。
+
+### 18.3 已核查测试清单
+
+下列数量按当前文件中 `it(...)` / `it.each(...)` 声明统计，是源码中的用例声明数，不是实际通过数；未运行：
+
+| 测试文件 | 声明用例数 | 保护重点 |
+|---|---:|---|
+| `App.test.tsx` | 11 | Shell、导航、组织切换、项目列表迟到响应、路由、主题 |
+| `ProjectsPage.test.tsx` | 7 | 项目列表、创建、组织归属校验、编辑、归档 / 删除 / 恢复 |
+| `ProjectWorkbenchPage.test.tsx` | 7 | 摘要、权限拒绝与零值区分、归档只读、组织归属、重试 |
+| `RequirementsPage.test.tsx` | 6 | 不可变版本、分析任务幂等、文件上传、任务结果深链 |
+| `TestPointCenterPage.test.tsx` | 6 | 批次深链、筛选、来源上下文、版本化编辑、422、409 草稿保留 |
+| `TestCaseCenterPage.test.tsx` | 8 | 用例字段、来源快照、任务深链、幂等生成、XLSX 权限 / 状态 / 失败 |
+| `TaskCenterPage.test.tsx` | 6 | 项目上下文、取消、重新发起、业务结果深链 |
+| `AIConfigurationPage.test.tsx` | 15 | Capability、只读 fail-closed、无读取权限拒绝、组织切换、Prompt 按需读取 |
+| `taskEventStream.test.ts` | 5 | SSE 分块解析、重连游标、重复事件去重、恢复失败不推进游标 |
+| `taskApi.test.ts` | 6 | 服务端筛选、Attempt、取消、事件补读、顺序合并、分页事件历史 |
+| **合计** | **77** | 以上 10 个关键测试文件 |
+
+说明：
+- 77 是本轮检查的 10 个关键测试文件用例声明总数，不是整个前端仓库的测试总数。
+- 测试文件清单和 SHA 指纹以本次分支读取结果为准；实施前如分支发生变化，应重新读取。
+- 本轮未执行 `npm run test`、lint、typecheck、format、build 或 CI；当前不存在本轮运行通过的测试结论。
+
+### 18.4 UX 改造不可破坏的业务保护清单
+
+| 保护域 | 不变量 / 必须保持的行为 | 最低回归证据 |
+|---|---|---|
+| 认证会话 | access token / refresh 生命周期、401 刷新、退出和会话清理 | App 测试 + Chromium auth smoke |
+| 组织隔离 | 当前组织切换后旧组织数据不得残留；迟到请求不得覆盖新组织数据 | App、项目、AI 配置组织切换测试 |
+| 项目归属 | 项目及摘要必须与当前组织匹配；跨组织项目响应拒绝展示 | Projects、Workbench 测试 |
+| 项目生命周期 | 创建、编辑、归档、软删除、恢复语义保持 | Projects 测试 |
+| 项目上下文 | 现有 projectId 深链必须继续工作；无效 / 无权项目安全回退 | App、Workbench、各业务页面测试 |
+| 需求版本 | 需求版本不可变；分析关联具体版本；文件上传保留解析状态 | Requirements 测试 |
+| 需求澄清 | revision 乐观并发、409 冲突、事件追加，不覆盖历史 | 浏览器 smoke 脚本与需求相关回归 |
+| 测试点版本 | 编辑创建新版本；409 保留草稿并刷新；历史版本只读 | TestPoint 测试 |
+| 测试点来源 | 批次冻结需求版本、分析、澄清 revision、模块与哈希上下文 | TestPoint 测试 |
+| 测试用例生成 | 来源批次约束、意图幂等、逐项结果和失败原因 | TestCase 测试 |
+| 测试用例版本 | 当前版本 / 历史只读 / 来源测试点快照保持 | TestCase 测试 |
+| XLSX 导出 | 权限、批次状态、服务端 can_export、单批次和失败反馈保持 | TestCase XLSX 测试 |
+| AI 任务 | 整体状态与 Attempt 状态区分；取消以服务端响应为准；重新发起不覆盖历史 | TaskCenter 测试 |
+| SSE | 按持久化序号恢复、REST 补读、去重、失败不推进游标；连接失败不等于任务失败 | taskEventStream、taskApi、TaskCenter 测试 |
+| AI 配置 | ai_config.read、各 Capability、查询失败 fail-closed、组织隔离 | AIConfiguration 测试 |
+| 凭据安全 | 不回显真实凭据；撤销 / 替换继续遵循现有 API 和审计规则 | AI 配置专项回归（需补充交互验证） |
+
+### 18.5 当前自动化保护缺口
+
+| 缺口 | 当前证据 | 后续要求 |
+|---|---|---|
+| 真实后端 E2E | CI 浏览器 smoke 对 API 做 route mock | 不把 mock smoke 作为真实后端端到端证据 |
+| 响应式布局 | 已有 CSS 断点，但本轮未发现覆盖 768 / 1200 断点组合的专门自动化矩阵 | I02 / I10 增加关键视口布局测试 |
+| 明暗主题 | 有主题逻辑与少量 Shell 测试 | 对核心组件补充 light / dark 状态测试 |
+| 键盘 / 焦点 | CSS 有 focus-visible，组件测试未形成全流程键盘证据 | 按 UX-05-18-03 增加键盘和焦点顺序 / 恢复测试 |
+| 屏幕阅读器 / ARIA | 部分页面有 role / aria 属性 | 关键控件名称、状态、动态播报和模态焦点需专项验证 |
+| 触控热区 | 没有从当前测试清单确认到 44×44px 目标的测量测试 | I10 真实设备 / 视口专项验收 |
+| 页面状态恢复 | 现有深链测试存在，但筛选、分页、滚动、选中对象跨页面恢复覆盖不足 | I03 建立统一契约与测试矩阵 |
+| AI 配置凭据交互 | 有权限 / Capability 测试，未确认浏览器自动填充、离开页面敏感输入清理专项测试 | I09 补充安全交互回归 |
+| 全站视觉回归 | 未发现完整的视觉快照 / 截图基线证据 | 不强制依赖截图；可用 DOM / computed style / Playwright 断言补充可自动验证规则，最终视觉仍需浏览器检查 |
+
+### 18.6 后续切片回归矩阵
+
+| 后续切片 | 必须执行的保护项 |
+|---|---|
+| I01 Token / 主题 | App 主题测试；明暗主题、状态颜色、焦点、Reduced Motion；typecheck / lint / build |
+| I02 Shell / 导航 | App 路由 / 导航 / 主题、auth smoke；旧路由兼容；键盘导航与断点检查 |
+| I03 项目上下文 / 路由 | App、Projects、Workbench、Requirements、TestPoint、TestCase、Task；组织切换和深链 |
+| I04 共享工作区 | 各页面加载 / 空 / 错误 / 无权限 / 只读；键盘、列表选中、返回状态 |
+| I05 需求中心 | Requirements + 需求澄清 Chromium smoke；版本、分析、revision、幂等和深链 |
+| I06 测试点中心 | TestPoint；版本、409 草稿、冻结来源；核对后端 API 契约 |
+| I07 测试用例中心 | TestCase；生成幂等、来源快照、版本、导出权限和失败 |
+| I08 AI 任务中心 | TaskCenter、taskApi、taskEventStream；取消、重试、Attempt、SSE 重连 / 补读 / 去重 |
+| I09 AI 配置中心 | AIConfiguration；读取权限、各 Capability、fail-closed、组织切换、凭据保护和审计 |
+| I10 全站验收 | 全部前端测试 + lint / typecheck / format / build + CI；响应式、双主题、键盘、触控、屏幕阅读器、WCAG 2.2 AA |
+
+### 18.7 I00 结论与状态
+
+- **业务保护清单：完成。**
+- **关键测试文件盘点：完成（10 个文件、77 条用例声明）。**
+- **CI / 本地质量门槛盘点：完成。**
+- **自动化缺口记录：完成。**
+- **实际测试运行基线：未建立；本轮未运行测试 / lint / typecheck / format / build / CI。**
+- **代码修改：无。**
+- **前端实施授权：未授予。**
+- 后续进入 I01 前，应在用户指定的工作环境 / 当前分支上实际运行质量门槛，记录初始失败、环境问题和通过结果；不得将源码中存在测试用例等同于测试通过。
