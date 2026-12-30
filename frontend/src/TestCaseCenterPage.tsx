@@ -464,7 +464,7 @@ export function TestCaseCenterPage() {
     (sourceBatch.status === "succeeded" || sourceBatch.status === "partial");
 
   return (
-    <section className="test-case-page">
+    <section className="test-case-page business-page-layout">
       <BusinessPageHeader
         eyebrow="TEST ASSETS / TEST CASES"
         title="测试用例中心"
