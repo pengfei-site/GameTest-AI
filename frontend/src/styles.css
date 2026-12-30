@@ -3391,7 +3391,6 @@ body {
   min-width: 0;
 }
 
-
 /* UX-05-I05: requirement document master/detail workspace. */
 .requirement-workspace-layout {
   grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1.8fr);

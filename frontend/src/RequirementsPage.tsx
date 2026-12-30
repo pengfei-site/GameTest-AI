@@ -628,7 +628,9 @@ export function RequirementsPage() {
                   return (
                     !query ||
                     document.title.toLocaleLowerCase().includes(query) ||
-                    (document.description ?? "").toLocaleLowerCase().includes(query)
+                    (document.description ?? "")
+                      .toLocaleLowerCase()
+                      .includes(query)
                   );
                 })
                 .map((document) => (
@@ -654,10 +656,14 @@ export function RequirementsPage() {
                 return (
                   query &&
                   !document.title.toLocaleLowerCase().includes(query) &&
-                  !(document.description ?? "").toLocaleLowerCase().includes(query)
+                  !(document.description ?? "")
+                    .toLocaleLowerCase()
+                    .includes(query)
                 );
               }) ? (
-                <p className="empty-state">没有匹配的需求文档，请调整搜索条件。</p>
+                <p className="empty-state">
+                  没有匹配的需求文档，请调整搜索条件。
+                </p>
               ) : null}
             </div>
           </aside>
@@ -675,476 +681,489 @@ export function RequirementsPage() {
                 <RequirementStatus status={selectedDocument.status} />
               </div>
 
-      <div className="page-heading">
-            <div>
-              <h2>文档版本</h2>
-              <p>每次提交都会生成新版本，历史内容不会被覆盖。</p>
-            </div>
-          </div>
-          {versionsQuery.isPending ? <p role="status">正在加载版本…</p> : null}
-          {versionsQuery.isError ? (
-            <div role="alert" className="error-state">
-              <p>{errorMessage(versionsQuery.error)}</p>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => void versionsQuery.refetch()}
-              >
-                重试
-              </button>
-            </div>
-          ) : null}
-          {!versionsQuery.isPending &&
-          !versionsQuery.isError &&
-          (versionsQuery.data?.data.length ?? 0) === 0 ? (
-            <p className="empty-state">尚无内容版本，请添加第一个版本。</p>
-          ) : null}
-          {versions && versions.length > 0 ? (
-            <div className="requirement-version-layout">
-              <div className="requirement-version-list" aria-label="版本历史">
-                {versions.map((version) => (
-                  <button
-                    type="button"
-                    className="requirement-version-item"
-                    key={version.id}
-                    aria-pressed={selectedVersion?.id === version.id}
-                    onClick={() => setSelectedVersionId(version.id)}
-                  >
-                    <span className="requirement-version-item-heading">
-                      <strong>版本 {version.version_no}</strong>
-                      <span
-                        className={`project-status ${
-                          version.parse_status === "succeeded"
-                            ? "active"
-                            : "archived"
-                        }`}
-                      >
-                        {version.parse_status === "succeeded"
-                          ? "已保存"
-                          : version.parse_status === "pending"
-                            ? "待处理"
-                            : version.parse_status === "queued"
-                              ? "排队中"
-                              : version.parse_status === "running"
-                                ? "处理中"
-                                : "处理失败"}
-                      </span>
-                    </span>
-                    <span>{version.original_filename || "手动录入"}</span>
-                    <small>{formatDate(version.created_at)}</small>
-                  </button>
-                ))}
-              </div>
-              {selectedVersion ? (
-                <article className="requirement-version-detail">
-                  <div className="requirement-version-detail-heading">
-                    <div>
-                      <h3>版本 {selectedVersion.version_no} 正文</h3>
-                      <p>
-                        {selectedVersion.original_filename || "手动录入"}
-                        {selectedVersion.content_type
-                          ? ` · ${selectedVersion.content_type}`
-                          : ""}
-                      </p>
-                    </div>
-                    <span className="project-status active">不可变历史</span>
-                  </div>
-                  <pre className="requirement-version-content">
-                    {selectedVersion.extracted_text}
-                  </pre>
-                  <div className="requirement-version-hash">
-                    <span>SHA-256</span>
-                    <code>{selectedVersion.content_sha256}</code>
-                  </div>
-                </article>
-              ) : null}
-            </div>
-          ) : null}
-          <form className="project-form" onSubmit={submitVersion}>
-            <h3>追加新版本</h3>
-            <label>
-              来源文件名（选填）
-              <input
-                maxLength={255}
-                value={filename}
-                onChange={(event) => setFilename(event.target.value)}
-                placeholder="例如：登录需求说明.txt"
-              />
-            </label>
-            <label>
-              需求正文
-              <textarea
-                required
-                rows={8}
-                value={versionText}
-                onChange={(event) => setVersionText(event.target.value)}
-                placeholder="粘贴本版本的完整需求文本。提交后将生成新的不可变版本。"
-              />
-            </label>
-            {createVersionMutation.isError ? (
-              <p className="form-error" role="alert">
-                {errorMessage(createVersionMutation.error)}
-              </p>
-            ) : null}
-            <div className="form-actions">
-              <button
-                type="submit"
-                className="primary-button"
-                disabled={
-                  createVersionMutation.isPending || !versionText.trim()
-                }
-              >
-                {createVersionMutation.isPending ? "正在保存…" : "保存为新版本"}
-              </button>
-            </div>
-          </form>
-          <form
-            className="project-form"
-            aria-label="上传需求文件"
-            onSubmit={(event) => {
-              event.preventDefault();
-              uploadVersionMutation.mutate();
-            }}
-          >
-            <h3>上传需求文件并解析</h3>
-            <p>支持 PDF、DOCX、TXT 和 Markdown，单个文件最大 25 MiB。</p>
-            <label>
-              选择文件
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.docx,.txt,.md"
-                required
-                onChange={handleUploadFileChange}
-              />
-            </label>
-            <p
-              className="selected-upload-filename"
-              role="status"
-              aria-live="polite"
-            >
-              {selectedFile
-                ? `已选择文件：${selectedFile.name}`
-                : "尚未选择文件"}
-            </p>
-            {uploadVersionMutation.isError ? (
-              <p className="form-error" role="alert">
-                {errorMessage(uploadVersionMutation.error)}
-              </p>
-            ) : null}
-            <div className="form-actions">
-              <button
-                type="submit"
-                className="primary-button"
-                disabled={uploadVersionMutation.isPending || !selectedFile}
-              >
-                {uploadVersionMutation.isPending
-                  ? "正在上传并解析…"
-                  : "上传并创建版本"}
-              </button>
-            </div>
-          </form>
-          {selectedVersion?.parse_status === "succeeded" ? (
-            <section
-              className="project-form requirement-analysis-workspace"
-              aria-label="需求分析工作区"
-            >
               <div className="page-heading">
                 <div>
-                  <h3>AI 需求分析</h3>
-                  <p>
-                    基于当前选中的不可变需求版本创建分析任务，并查看分析修订结果。
-                  </p>
+                  <h2>文档版本</h2>
+                  <p>每次提交都会生成新版本，历史内容不会被覆盖。</p>
                 </div>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  aria-expanded={showAnalysis}
-                  onClick={() => setShowAnalysis((visible) => !visible)}
-                >
-                  {showAnalysis ? "收起分析工作区" : "打开分析工作区"}
-                </button>
               </div>
-              {showAnalysis ? (
-                <>
-                  {analysisProvidersQuery.isError ||
-                  analysisModelsQuery.isError ||
-                  analysisPromptsQuery.isError ? (
-                    <p className="form-error" role="alert">
-                      {errorMessage(
-                        analysisProvidersQuery.error ??
-                          analysisModelsQuery.error ??
-                          analysisPromptsQuery.error,
-                      )}
-                    </p>
-                  ) : null}
-                  {analysisProvidersQuery.isPending ||
-                  analysisModelsQuery.isPending ||
-                  analysisPromptsQuery.isPending ? (
-                    <p role="status">正在加载组织 AI 配置…</p>
-                  ) : null}
-                  {!analysisProvidersQuery.isPending &&
-                  !analysisModelsQuery.isPending &&
-                  !analysisPromptsQuery.isPending &&
-                  availableModels.length === 0 ? (
-                    <p className="empty-state">
-                      当前组织没有可用的 AI
-                      模型。请先配置启用状态正常且凭据已配置的 Provider 和
-                      Model。
-                    </p>
-                  ) : null}
-                  {!analysisPromptsQuery.isPending &&
-                  !analysisPromptsQuery.isError &&
-                  availablePrompts.length === 0 ? (
-                    <p className="empty-state">
-                      当前组织没有启用的需求分析 Prompt 模板，暂时不能发起分析。
-                    </p>
-                  ) : null}
-                  {availableModels.length > 0 && availablePrompts.length > 0 ? (
-                    <div className="form-grid">
-                      <label>
-                        AI 模型
-                        <select
-                          aria-label="需求分析 AI 模型"
-                          value={modelConfigId}
-                          onChange={(event) =>
-                            setModelConfigId(event.target.value)
-                          }
-                        >
-                          {availableModels.map((model) => (
-                            <option key={model.id} value={model.id}>
-                              {model.display_name}（{model.model_code}）
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        需求分析 Prompt
-                        <select
-                          aria-label="需求分析 Prompt 模板"
-                          value={promptTemplateId}
-                          onChange={(event) =>
-                            setPromptTemplateId(event.target.value)
-                          }
-                        >
-                          {availablePrompts.map((prompt) => (
-                            <option key={prompt.id} value={prompt.id}>
-                              {prompt.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Prompt 版本
-                        <select
-                          aria-label="需求分析 Prompt 版本"
-                          value={promptVersionId}
-                          onChange={(event) =>
-                            setPromptVersionId(event.target.value)
-                          }
-                          disabled={
-                            promptVersionsQuery.isPending ||
-                            !promptVersionsQuery.data?.data.length
-                          }
-                        >
-                          {(promptVersionsQuery.data?.data ?? []).map(
-                            (version) => (
-                              <option key={version.id} value={version.id}>
-                                V{version.version_no}
-                              </option>
-                            ),
-                          )}
-                        </select>
-                      </label>
-                      {promptVersionsQuery.isError ? (
-                        <p className="form-error" role="alert">
-                          {errorMessage(promptVersionsQuery.error)}
-                        </p>
-                      ) : null}
-                      {promptVersionsQuery.data?.data.length === 0 ? (
-                        <p className="empty-state">
-                          该 Prompt 模板尚无可用版本。
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {createAnalysisMutation.isError ? (
-                    <p className="form-error" role="alert">
-                      {errorMessage(createAnalysisMutation.error)}
-                    </p>
-                  ) : null}
-                  <div className="form-actions">
-                    <button
-                      type="button"
-                      className="primary-button"
-                      disabled={
-                        createAnalysisMutation.isPending ||
-                        !modelConfigId ||
-                        !promptVersionId ||
-                        availableModels.length === 0 ||
-                        availablePrompts.length === 0
-                      }
-                      onClick={() => createAnalysisMutation.mutate()}
-                    >
-                      {createAnalysisMutation.isPending
-                        ? "正在创建分析任务…"
-                        : "开始分析当前版本"}
-                    </button>
-                  </div>
-                  <div className="requirement-analysis-history">
-                    <h4>分析修订历史</h4>
-                    {analysesQuery.isPending ? (
-                      <p role="status">正在加载分析记录…</p>
-                    ) : null}
-                    {analysesQuery.isError ? (
-                      <p className="form-error" role="alert">
-                        {errorMessage(analysesQuery.error)}
-                      </p>
-                    ) : null}
-                    {analyses.map((analysis) => (
+              {versionsQuery.isPending ? (
+                <p role="status">正在加载版本…</p>
+              ) : null}
+              {versionsQuery.isError ? (
+                <div role="alert" className="error-state">
+                  <p>{errorMessage(versionsQuery.error)}</p>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => void versionsQuery.refetch()}
+                  >
+                    重试
+                  </button>
+                </div>
+              ) : null}
+              {!versionsQuery.isPending &&
+              !versionsQuery.isError &&
+              (versionsQuery.data?.data.length ?? 0) === 0 ? (
+                <p className="empty-state">尚无内容版本，请添加第一个版本。</p>
+              ) : null}
+              {versions && versions.length > 0 ? (
+                <div className="requirement-version-layout">
+                  <div
+                    className="requirement-version-list"
+                    aria-label="版本历史"
+                  >
+                    {versions.map((version) => (
                       <button
                         type="button"
-                        key={analysis.id}
                         className="requirement-version-item"
-                        aria-pressed={selectedAnalysis?.id === analysis.id}
-                        onClick={() => setSelectedAnalysisId(analysis.id)}
+                        key={version.id}
+                        aria-pressed={selectedVersion?.id === version.id}
+                        onClick={() => setSelectedVersionId(version.id)}
                       >
-                        <strong>分析修订 {analysis.revision_no}</strong>
-                        <span>
-                          {analysis.status === "queued"
-                            ? "排队中"
-                            : analysis.status === "running"
-                              ? "分析中"
-                              : analysis.status === "succeeded"
-                                ? "已完成"
-                                : analysis.status === "failed"
-                                  ? "失败"
-                                  : "已取消"}
+                        <span className="requirement-version-item-heading">
+                          <strong>版本 {version.version_no}</strong>
+                          <span
+                            className={`project-status ${
+                              version.parse_status === "succeeded"
+                                ? "active"
+                                : "archived"
+                            }`}
+                          >
+                            {version.parse_status === "succeeded"
+                              ? "已保存"
+                              : version.parse_status === "pending"
+                                ? "待处理"
+                                : version.parse_status === "queued"
+                                  ? "排队中"
+                                  : version.parse_status === "running"
+                                    ? "处理中"
+                                    : "处理失败"}
+                          </span>
                         </span>
-                        <small>{formatDate(analysis.created_at)}</small>
+                        <span>{version.original_filename || "手动录入"}</span>
+                        <small>{formatDate(version.created_at)}</small>
                       </button>
                     ))}
-                    {!analysesQuery.isPending &&
-                    !analysesQuery.isError &&
-                    analyses.length === 0 ? (
-                      <p className="empty-state">当前版本尚无分析记录。</p>
-                    ) : null}
-                    {selectedAnalysis ? (
-                      <article className="requirement-version-detail">
-                        <h4>分析修订 {selectedAnalysis.revision_no}</h4>
-                        <p>
-                          状态：
-                          {selectedAnalysis.status === "queued"
-                            ? "排队中"
-                            : selectedAnalysis.status === "running"
-                              ? "分析中"
-                              : selectedAnalysis.status === "succeeded"
-                                ? "已完成"
-                                : selectedAnalysis.status === "failed"
-                                  ? "失败"
-                                  : "已取消"}
+                  </div>
+                  {selectedVersion ? (
+                    <article className="requirement-version-detail">
+                      <div className="requirement-version-detail-heading">
+                        <div>
+                          <h3>版本 {selectedVersion.version_no} 正文</h3>
+                          <p>
+                            {selectedVersion.original_filename || "手动录入"}
+                            {selectedVersion.content_type
+                              ? ` · ${selectedVersion.content_type}`
+                              : ""}
+                          </p>
+                        </div>
+                        <span className="project-status active">
+                          不可变历史
+                        </span>
+                      </div>
+                      <pre className="requirement-version-content">
+                        {selectedVersion.extracted_text}
+                      </pre>
+                      <div className="requirement-version-hash">
+                        <span>SHA-256</span>
+                        <code>{selectedVersion.content_sha256}</code>
+                      </div>
+                    </article>
+                  ) : null}
+                </div>
+              ) : null}
+              <form className="project-form" onSubmit={submitVersion}>
+                <h3>追加新版本</h3>
+                <label>
+                  来源文件名（选填）
+                  <input
+                    maxLength={255}
+                    value={filename}
+                    onChange={(event) => setFilename(event.target.value)}
+                    placeholder="例如：登录需求说明.txt"
+                  />
+                </label>
+                <label>
+                  需求正文
+                  <textarea
+                    required
+                    rows={8}
+                    value={versionText}
+                    onChange={(event) => setVersionText(event.target.value)}
+                    placeholder="粘贴本版本的完整需求文本。提交后将生成新的不可变版本。"
+                  />
+                </label>
+                {createVersionMutation.isError ? (
+                  <p className="form-error" role="alert">
+                    {errorMessage(createVersionMutation.error)}
+                  </p>
+                ) : null}
+                <div className="form-actions">
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    disabled={
+                      createVersionMutation.isPending || !versionText.trim()
+                    }
+                  >
+                    {createVersionMutation.isPending
+                      ? "正在保存…"
+                      : "保存为新版本"}
+                  </button>
+                </div>
+              </form>
+              <form
+                className="project-form"
+                aria-label="上传需求文件"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  uploadVersionMutation.mutate();
+                }}
+              >
+                <h3>上传需求文件并解析</h3>
+                <p>支持 PDF、DOCX、TXT 和 Markdown，单个文件最大 25 MiB。</p>
+                <label>
+                  选择文件
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.docx,.txt,.md"
+                    required
+                    onChange={handleUploadFileChange}
+                  />
+                </label>
+                <p
+                  className="selected-upload-filename"
+                  role="status"
+                  aria-live="polite"
+                >
+                  {selectedFile
+                    ? `已选择文件：${selectedFile.name}`
+                    : "尚未选择文件"}
+                </p>
+                {uploadVersionMutation.isError ? (
+                  <p className="form-error" role="alert">
+                    {errorMessage(uploadVersionMutation.error)}
+                  </p>
+                ) : null}
+                <div className="form-actions">
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    disabled={uploadVersionMutation.isPending || !selectedFile}
+                  >
+                    {uploadVersionMutation.isPending
+                      ? "正在上传并解析…"
+                      : "上传并创建版本"}
+                  </button>
+                </div>
+              </form>
+              {selectedVersion?.parse_status === "succeeded" ? (
+                <section
+                  className="project-form requirement-analysis-workspace"
+                  aria-label="需求分析工作区"
+                >
+                  <div className="page-heading">
+                    <div>
+                      <h3>AI 需求分析</h3>
+                      <p>
+                        基于当前选中的不可变需求版本创建分析任务，并查看分析修订结果。
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      aria-expanded={showAnalysis}
+                      onClick={() => setShowAnalysis((visible) => !visible)}
+                    >
+                      {showAnalysis ? "收起分析工作区" : "打开分析工作区"}
+                    </button>
+                  </div>
+                  {showAnalysis ? (
+                    <>
+                      {analysisProvidersQuery.isError ||
+                      analysisModelsQuery.isError ||
+                      analysisPromptsQuery.isError ? (
+                        <p className="form-error" role="alert">
+                          {errorMessage(
+                            analysisProvidersQuery.error ??
+                              analysisModelsQuery.error ??
+                              analysisPromptsQuery.error,
+                          )}
                         </p>
-                        {selectedAnalysis.status === "succeeded" &&
-                        selectedAnalysis.analysis_result ? (
-                          <>
-                            {typeof selectedAnalysis.analysis_result.summary ===
-                            "string" ? (
-                              <p className="requirement-analysis-summary">
-                                {selectedAnalysis.analysis_result.summary}
-                              </p>
-                            ) : null}
-                            <section
-                              className="requirement-analysis-module-summary"
-                              aria-label="分析模块与业务规则"
+                      ) : null}
+                      {analysisProvidersQuery.isPending ||
+                      analysisModelsQuery.isPending ||
+                      analysisPromptsQuery.isPending ? (
+                        <p role="status">正在加载组织 AI 配置…</p>
+                      ) : null}
+                      {!analysisProvidersQuery.isPending &&
+                      !analysisModelsQuery.isPending &&
+                      !analysisPromptsQuery.isPending &&
+                      availableModels.length === 0 ? (
+                        <p className="empty-state">
+                          当前组织没有可用的 AI
+                          模型。请先配置启用状态正常且凭据已配置的 Provider 和
+                          Model。
+                        </p>
+                      ) : null}
+                      {!analysisPromptsQuery.isPending &&
+                      !analysisPromptsQuery.isError &&
+                      availablePrompts.length === 0 ? (
+                        <p className="empty-state">
+                          当前组织没有启用的需求分析 Prompt
+                          模板，暂时不能发起分析。
+                        </p>
+                      ) : null}
+                      {availableModels.length > 0 &&
+                      availablePrompts.length > 0 ? (
+                        <div className="form-grid">
+                          <label>
+                            AI 模型
+                            <select
+                              aria-label="需求分析 AI 模型"
+                              value={modelConfigId}
+                              onChange={(event) =>
+                                setModelConfigId(event.target.value)
+                              }
                             >
-                              <h5>功能模块</h5>
-                              {analysisModules.length ? (
-                                <ul>
-                                  {analysisModules.map((module) => (
-                                    <li key={module.module_id}>
-                                      <strong>{module.module_name}</strong>
-                                      <span>（{module.module_key}）</span>
-                                      {module.is_other ? (
-                                        <span> · 默认归属</span>
-                                      ) : null}
-                                    </li>
-                                  ))}
-                                </ul>
-                              ) : (
-                                <p>此历史分析没有模块快照。</p>
+                              {availableModels.map((model) => (
+                                <option key={model.id} value={model.id}>
+                                  {model.display_name}（{model.model_code}）
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            需求分析 Prompt
+                            <select
+                              aria-label="需求分析 Prompt 模板"
+                              value={promptTemplateId}
+                              onChange={(event) =>
+                                setPromptTemplateId(event.target.value)
+                              }
+                            >
+                              {availablePrompts.map((prompt) => (
+                                <option key={prompt.id} value={prompt.id}>
+                                  {prompt.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            Prompt 版本
+                            <select
+                              aria-label="需求分析 Prompt 版本"
+                              value={promptVersionId}
+                              onChange={(event) =>
+                                setPromptVersionId(event.target.value)
+                              }
+                              disabled={
+                                promptVersionsQuery.isPending ||
+                                !promptVersionsQuery.data?.data.length
+                              }
+                            >
+                              {(promptVersionsQuery.data?.data ?? []).map(
+                                (version) => (
+                                  <option key={version.id} value={version.id}>
+                                    V{version.version_no}
+                                  </option>
+                                ),
                               )}
-                              <h5>业务规则</h5>
-                              {selectedAnalysis.analysis_result.business_rules
-                                ?.length ? (
-                                <ul>
-                                  {selectedAnalysis.analysis_result.business_rules.map(
-                                    (rule) => {
-                                      const module =
-                                        analysisModules.find(
-                                          (item) =>
-                                            (rule.module_id &&
-                                              item.module_id ===
-                                                rule.module_id) ||
-                                            (rule.module_key &&
-                                              item.module_key ===
-                                                rule.module_key),
-                                        ) ??
-                                        (() => {
-                                          const primaryModules =
-                                            analysisModules.filter(
-                                              (item) => !item.is_other,
-                                            );
-                                          return primaryModules.length === 1
-                                            ? primaryModules[0]
-                                            : undefined;
-                                        })();
-                                      return (
-                                        <li key={rule.rule_id}>
-                                          <strong>{rule.rule_id}</strong>
-                                          <p>{rule.rule_text}</p>
-                                          <small>
-                                            所属模块：
-                                            {module?.module_name ??
-                                              rule.module_key}
-                                          </small>
-                                        </li>
-                                      );
-                                    },
-                                  )}
-                                </ul>
-                              ) : (
-                                <p>本次分析没有提取业务规则。</p>
-                              )}
-                            </section>
-                            <pre className="requirement-version-content">
-                              {JSON.stringify(
-                                selectedAnalysis.analysis_result,
-                                null,
-                                2,
-                              )}
-                            </pre>
-                          </>
+                            </select>
+                          </label>
+                          {promptVersionsQuery.isError ? (
+                            <p className="form-error" role="alert">
+                              {errorMessage(promptVersionsQuery.error)}
+                            </p>
+                          ) : null}
+                          {promptVersionsQuery.data?.data.length === 0 ? (
+                            <p className="empty-state">
+                              该 Prompt 模板尚无可用版本。
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      {createAnalysisMutation.isError ? (
+                        <p className="form-error" role="alert">
+                          {errorMessage(createAnalysisMutation.error)}
+                        </p>
+                      ) : null}
+                      <div className="form-actions">
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={
+                            createAnalysisMutation.isPending ||
+                            !modelConfigId ||
+                            !promptVersionId ||
+                            availableModels.length === 0 ||
+                            availablePrompts.length === 0
+                          }
+                          onClick={() => createAnalysisMutation.mutate()}
+                        >
+                          {createAnalysisMutation.isPending
+                            ? "正在创建分析任务…"
+                            : "开始分析当前版本"}
+                        </button>
+                      </div>
+                      <div className="requirement-analysis-history">
+                        <h4>分析修订历史</h4>
+                        {analysesQuery.isPending ? (
+                          <p role="status">正在加载分析记录…</p>
                         ) : null}
-                        {selectedAnalysis.status === "failed" ? (
-                          <p className="form-error">
-                            本次分析未成功。请检查任务记录后重新发起分析。
+                        {analysesQuery.isError ? (
+                          <p className="form-error" role="alert">
+                            {errorMessage(analysesQuery.error)}
                           </p>
                         ) : null}
-                        <div className="requirement-version-hash">
-                          <span>来源版本 SHA-256</span>
-                          <code>{selectedAnalysis.source_content_sha256}</code>
-                        </div>
-                        <RequirementClarificationWorkspace
-                          projectId={projectId}
-                          analysis={selectedAnalysis}
-                        />
-                      </article>
-                    ) : null}
-                  </div>
-                </>
+                        {analyses.map((analysis) => (
+                          <button
+                            type="button"
+                            key={analysis.id}
+                            className="requirement-version-item"
+                            aria-pressed={selectedAnalysis?.id === analysis.id}
+                            onClick={() => setSelectedAnalysisId(analysis.id)}
+                          >
+                            <strong>分析修订 {analysis.revision_no}</strong>
+                            <span>
+                              {analysis.status === "queued"
+                                ? "排队中"
+                                : analysis.status === "running"
+                                  ? "分析中"
+                                  : analysis.status === "succeeded"
+                                    ? "已完成"
+                                    : analysis.status === "failed"
+                                      ? "失败"
+                                      : "已取消"}
+                            </span>
+                            <small>{formatDate(analysis.created_at)}</small>
+                          </button>
+                        ))}
+                        {!analysesQuery.isPending &&
+                        !analysesQuery.isError &&
+                        analyses.length === 0 ? (
+                          <p className="empty-state">当前版本尚无分析记录。</p>
+                        ) : null}
+                        {selectedAnalysis ? (
+                          <article className="requirement-version-detail">
+                            <h4>分析修订 {selectedAnalysis.revision_no}</h4>
+                            <p>
+                              状态：
+                              {selectedAnalysis.status === "queued"
+                                ? "排队中"
+                                : selectedAnalysis.status === "running"
+                                  ? "分析中"
+                                  : selectedAnalysis.status === "succeeded"
+                                    ? "已完成"
+                                    : selectedAnalysis.status === "failed"
+                                      ? "失败"
+                                      : "已取消"}
+                            </p>
+                            {selectedAnalysis.status === "succeeded" &&
+                            selectedAnalysis.analysis_result ? (
+                              <>
+                                {typeof selectedAnalysis.analysis_result
+                                  .summary === "string" ? (
+                                  <p className="requirement-analysis-summary">
+                                    {selectedAnalysis.analysis_result.summary}
+                                  </p>
+                                ) : null}
+                                <section
+                                  className="requirement-analysis-module-summary"
+                                  aria-label="分析模块与业务规则"
+                                >
+                                  <h5>功能模块</h5>
+                                  {analysisModules.length ? (
+                                    <ul>
+                                      {analysisModules.map((module) => (
+                                        <li key={module.module_id}>
+                                          <strong>{module.module_name}</strong>
+                                          <span>（{module.module_key}）</span>
+                                          {module.is_other ? (
+                                            <span> · 默认归属</span>
+                                          ) : null}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  ) : (
+                                    <p>此历史分析没有模块快照。</p>
+                                  )}
+                                  <h5>业务规则</h5>
+                                  {selectedAnalysis.analysis_result
+                                    .business_rules?.length ? (
+                                    <ul>
+                                      {selectedAnalysis.analysis_result.business_rules.map(
+                                        (rule) => {
+                                          const module =
+                                            analysisModules.find(
+                                              (item) =>
+                                                (rule.module_id &&
+                                                  item.module_id ===
+                                                    rule.module_id) ||
+                                                (rule.module_key &&
+                                                  item.module_key ===
+                                                    rule.module_key),
+                                            ) ??
+                                            (() => {
+                                              const primaryModules =
+                                                analysisModules.filter(
+                                                  (item) => !item.is_other,
+                                                );
+                                              return primaryModules.length === 1
+                                                ? primaryModules[0]
+                                                : undefined;
+                                            })();
+                                          return (
+                                            <li key={rule.rule_id}>
+                                              <strong>{rule.rule_id}</strong>
+                                              <p>{rule.rule_text}</p>
+                                              <small>
+                                                所属模块：
+                                                {module?.module_name ??
+                                                  rule.module_key}
+                                              </small>
+                                            </li>
+                                          );
+                                        },
+                                      )}
+                                    </ul>
+                                  ) : (
+                                    <p>本次分析没有提取业务规则。</p>
+                                  )}
+                                </section>
+                                <pre className="requirement-version-content">
+                                  {JSON.stringify(
+                                    selectedAnalysis.analysis_result,
+                                    null,
+                                    2,
+                                  )}
+                                </pre>
+                              </>
+                            ) : null}
+                            {selectedAnalysis.status === "failed" ? (
+                              <p className="form-error">
+                                本次分析未成功。请检查任务记录后重新发起分析。
+                              </p>
+                            ) : null}
+                            <div className="requirement-version-hash">
+                              <span>来源版本 SHA-256</span>
+                              <code>
+                                {selectedAnalysis.source_content_sha256}
+                              </code>
+                            </div>
+                            <RequirementClarificationWorkspace
+                              projectId={projectId}
+                              analysis={selectedAnalysis}
+                            />
+                          </article>
+                        ) : null}
+                      </div>
+                    </>
+                  ) : null}
+                </section>
               ) : null}
-            </section>
-          ) : null}
             </div>
           ) : (
             <div className="project-panel empty-state requirement-no-selection">

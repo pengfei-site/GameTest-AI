@@ -515,7 +515,6 @@ describe("requirement document management", () => {
     });
   });
 
-
   it("filters the document list and changes the selected document without losing list context", async () => {
     const secondDocument = {
       ...document,
@@ -547,16 +546,19 @@ describe("requirement document management", () => {
 
     fireEvent.click(secondItem);
     expect(secondItem).toHaveAttribute("aria-pressed", "true");
-    expect(await screen.findByText("新版正文：支持邮箱与密码登录。")).toBeInTheDocument();
+    expect(
+      await screen.findByText("新版正文：支持邮箱与密码登录。"),
+    ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("搜索需求文档"), {
       target: { value: "" },
     });
-    expect(screen.getByRole("button", { name: "需求文档：登录需求" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "需求文档：支付需求" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: "需求文档：登录需求" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "需求文档：支付需求" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("uploads a requirement file and selects the newly created immutable version", async () => {
