@@ -1,4 +1,4 @@
-import { BusinessPageHeader } from "./BusinessPageLayout";
+import { BusinessPageHeader, BusinessPageToolbar } from "./BusinessPageLayout";
 import {
   useEffect,
   useMemo,
@@ -486,10 +486,9 @@ export function RequirementsPage() {
       ) : null}
 
       {projects.length > 0 ? (
-        <div
+        <BusinessPageToolbar
+          label="需求项目上下文"
           className="project-panel requirement-context-panel"
-          role="group"
-          aria-label="需求项目上下文"
         >
           <label>
             当前项目
@@ -505,7 +504,7 @@ export function RequirementsPage() {
               ))}
             </select>
           </label>
-        </div>
+        </BusinessPageToolbar>
       ) : null}
 
       {showCreate && projectId ? (
