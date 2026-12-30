@@ -522,4 +522,5 @@
 - **颜色计算：** 主按钮 Light / Dark 均为 6.29:1；Hover 为 7.90:1；禁用态 Light 6.12:1、Dark 6.97:1。以上为理论色值计算，真实浏览器复验待完成。
 - **代码提交：** f987350e84019dd721c4029aa9b1ca5dcbc67e0c。
 - **范围边界：** 不改组件逻辑、API、路由、数据模型、权限；I01-A 未关闭，自动化质量门槛和浏览器复验待执行。
-- **状态：** 按钮 Token 修复已提交；待 GitHub Actions 与 Light / Dark 浏览器复验。主设计依据见 UX 总体设计文档第 19.7 节。
+- **CI：** commit f987350e 的 Frontend CI 全部通过（dependency audit、lint、typecheck、test、format、build、Vite smoke、Chromium auth smoke）；Shell Script Line Endings 与 Staging Compose Validation 也通过。
+- **状态：** 按钮 Token 修复已提交且 CI 通过；Light / Dark 真实浏览器复验仍待完成。主设计依据见 UX 总体设计文档第 19.7 节。
