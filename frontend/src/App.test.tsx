@@ -403,6 +403,7 @@ describe("application shell", () => {
   });
 
   it("hides recent projects that are no longer accessible", async () => {
+    const { ApiError } = await import("./api");
     const org = {
       id: "org-recent-inaccessible",
       name: "最近项目组织",
