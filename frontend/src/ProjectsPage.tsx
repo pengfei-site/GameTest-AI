@@ -109,7 +109,7 @@ export function ProjectsPage() {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <section className="projects-page">
+    <section className="projects-page business-page-layout">
       <BusinessPageHeader
         eyebrow="WORKSPACE / PROJECTS"
         title="项目管理"
