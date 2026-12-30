@@ -247,7 +247,7 @@ export function TestPointCenterPage() {
     [sourceContext, point],
   );
   return (
-    <section className="test-point-page">
+    <section className="test-point-page business-page-layout">
       <BusinessPageHeader
         eyebrow="TEST ASSETS / TEST POINTS"
         title="测试点中心"
