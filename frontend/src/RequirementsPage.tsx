@@ -1,4 +1,5 @@
 import {
+import { BusinessPageHeader } from "./BusinessPageLayout";
   useEffect,
   useMemo,
   useRef,
@@ -432,21 +433,21 @@ export function RequirementsPage() {
 
   return (
     <section className="projects-page">
-      <div className="page-heading">
-        <div>
-          <small>WORKSPACE / REQUIREMENTS</small>
-          <h1>需求管理</h1>
-          <p>按项目管理需求文档，并保留每次提交的不可覆盖版本。</p>
-        </div>
-        <button
-          type="button"
-          className="primary-button"
-          disabled={!projectId}
-          onClick={() => setShowCreate((value) => !value)}
-        >
-          {showCreate ? "取消创建" : "新建需求文档"}
-        </button>
-      </div>
+      <BusinessPageHeader
+        eyebrow="WORKSPACE / REQUIREMENTS"
+        title="需求管理"
+        description="按项目管理需求文档，并保留每次提交的不可覆盖版本。"
+        actions={
+          <button
+            type="button"
+            className="primary-button"
+            disabled={!projectId}
+            onClick={() => setShowCreate((value) => !value)}
+          >
+            {showCreate ? "取消创建" : "新建需求文档"}
+          </button>
+        }
+      />
 
       {!organizationId ? (
         <div className="project-panel empty-state">
