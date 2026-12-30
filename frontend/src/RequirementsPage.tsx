@@ -1,4 +1,8 @@
-import { BusinessPageHeader, BusinessPageToolbar } from "./BusinessPageLayout";
+import {
+  BusinessPageHeader,
+  BusinessPageToolbar,
+  BusinessSplitLayout,
+} from "./BusinessPageLayout";
 import {
   useEffect,
   useMemo,
@@ -83,6 +87,7 @@ export function RequirementsPage() {
     () => searchParams.get("versionId") ?? "",
   );
   const [showCreate, setShowCreate] = useState(false);
+  const [documentSearch, setDocumentSearch] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [versionText, setVersionText] = useState("");
@@ -591,43 +596,86 @@ export function RequirementsPage() {
       ) : null}
 
       {documents.length > 0 ? (
-        <div
-          className="project-panel requirement-document-context"
-          role="group"
-          aria-label="需求文档选择"
+        <BusinessSplitLayout
+          className="requirement-workspace-layout"
+          label="需求文档列表与详情"
         >
-          <label>
-            需求文档
-            <select
-              aria-label="当前需求文档"
-              value={documentId}
-              onChange={(event) => setDocumentId(event.target.value)}
-            >
-              {documents.map((document) => (
-                <option key={document.id} value={document.id}>
-                  {document.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          {selectedDocument ? (
-            <div className="project-summary">
+          <aside
+            className="project-panel requirement-document-list"
+            aria-label="需求文档列表"
+          >
+            <div className="requirement-document-list-heading">
               <div>
-                <h2>{selectedDocument.title}</h2>
-                <p>{selectedDocument.description || "暂无文档说明"}</p>
+                <h2>需求文档</h2>
+                <p>{documents.length} 份文档</p>
               </div>
-              <RequirementStatus status={selectedDocument.status} />
             </div>
-          ) : null}
-        </div>
-      ) : null}
+            <label className="requirement-document-search">
+              <span>搜索文档</span>
+              <input
+                type="search"
+                aria-label="搜索需求文档"
+                value={documentSearch}
+                onChange={(event) => setDocumentSearch(event.target.value)}
+                placeholder="按文档名称或说明搜索"
+              />
+            </label>
+            <div className="requirement-document-items">
+              {documents
+                .filter((document) => {
+                  const query = documentSearch.trim().toLocaleLowerCase();
+                  return (
+                    !query ||
+                    document.title.toLocaleLowerCase().includes(query) ||
+                    (document.description ?? "").toLocaleLowerCase().includes(query)
+                  );
+                })
+                .map((document) => (
+                  <button
+                    type="button"
+                    key={document.id}
+                    className="requirement-document-item"
+                    aria-label={`需求文档：${document.title}`}
+                    aria-pressed={documentId === document.id}
+                    onClick={() => setDocumentId(document.id)}
+                  >
+                    <span className="requirement-document-item-heading">
+                      <strong>{document.title}</strong>
+                      <RequirementStatus status={document.status} />
+                    </span>
+                    <span className="requirement-document-item-description">
+                      {document.description || "暂无文档说明"}
+                    </span>
+                  </button>
+                ))}
+              {documents.every((document) => {
+                const query = documentSearch.trim().toLocaleLowerCase();
+                return (
+                  query &&
+                  !document.title.toLocaleLowerCase().includes(query) &&
+                  !(document.description ?? "").toLocaleLowerCase().includes(query)
+                );
+              }) ? (
+                <p className="empty-state">没有匹配的需求文档，请调整搜索条件。</p>
+              ) : null}
+            </div>
+          </aside>
+          {selectedDocument ? (
+            <div
+              className="project-panel requirement-detail-panel"
+              role="region"
+              aria-label="需求文档详情"
+            >
+              <div className="requirement-selected-document">
+                <div>
+                  <h2>{selectedDocument.title}</h2>
+                  <p>{selectedDocument.description || "暂无文档说明"}</p>
+                </div>
+                <RequirementStatus status={selectedDocument.status} />
+              </div>
 
       {selectedDocument ? (
-        <div
-          className="project-panel requirement-detail-panel"
-          role="region"
-          aria-label="需求文档版本与内容"
-        >
+        <>
           <div className="page-heading">
             <div>
               <h2>文档版本</h2>
@@ -1098,7 +1146,14 @@ export function RequirementsPage() {
               ) : null}
             </section>
           ) : null}
-        </div>
+            </div>
+          ) : (
+            <div className="project-panel empty-state requirement-no-selection">
+              <h2>选择一份需求文档</h2>
+              <p>从左侧列表选择文档，查看版本、分析和澄清信息。</p>
+            </div>
+          )}
+        </BusinessSplitLayout>
       ) : null}
     </section>
   );
