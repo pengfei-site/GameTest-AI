@@ -46,3 +46,30 @@ export function BusinessPageToolbar({
     </div>
   );
 }
+
+
+type BusinessSplitLayoutProps = {
+  label: string;
+  className: string;
+  children: ReactNode;
+};
+
+/**
+ * Shared, presentation-only container for list/detail workspaces.
+ * Selection, data loading, navigation and business actions remain page-owned.
+ */
+export function BusinessSplitLayout({
+  label,
+  className,
+  children,
+}: BusinessSplitLayoutProps) {
+  return (
+    <div
+      className={`business-split-layout ${className}`.trim()}
+      role="group"
+      aria-label={label}
+    >
+      {children}
+    </div>
+  );
+}
