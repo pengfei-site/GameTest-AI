@@ -135,13 +135,16 @@ function Shell() {
   const [searchParams] = useSearchParams();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
-      return window.localStorage.getItem("gametest-sidebar-collapsed") === "true";
+      return (
+        window.localStorage.getItem("gametest-sidebar-collapsed") === "true"
+      );
     } catch {
       return false;
     }
   });
   const routeProjectMatch = location.pathname.match(/^\/projects\/([^/]+)/);
-  const projectId = routeProjectMatch?.[1] ?? searchParams.get("projectId") ?? "";
+  const projectId =
+    routeProjectMatch?.[1] ?? searchParams.get("projectId") ?? "";
   const mode = useThemeStore((s) => s.mode);
   const setMode = useThemeStore((s) => s.setMode);
   const user = useAuthStore((s) => s.user);
@@ -177,7 +180,10 @@ function Shell() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem("gametest-sidebar-collapsed", String(sidebarCollapsed));
+      window.localStorage.setItem(
+        "gametest-sidebar-collapsed",
+        String(sidebarCollapsed),
+      );
     } catch {
       // Keep the preference for this session when storage is unavailable.
     }
@@ -213,7 +219,9 @@ function Shell() {
           onClick={() => setSidebarCollapsed((value) => !value)}
         >
           <span aria-hidden="true">{sidebarCollapsed ? "»" : "«"}</span>
-          <span className="sidebar-collapse-label">{sidebarCollapsed ? "展开导航" : "收起导航"}</span>
+          <span className="sidebar-collapse-label">
+            {sidebarCollapsed ? "展开导航" : "收起导航"}
+          </span>
         </button>
         <nav aria-label="工作区导航">
           <div className="sidebar-nav-caption">工作空间</div>
@@ -221,40 +229,61 @@ function Shell() {
             <span aria-hidden="true">⌂</span> 工作台
           </NavLink>
           <NavLink to="/projects">
-            <span aria-hidden="true">▤</span><span className="sidebar-link-label">项目中心</span>
+            <span aria-hidden="true">▤</span>
+            <span className="sidebar-link-label">项目中心</span>
           </NavLink>
           {activeProject ? (
             <>
               <div className="sidebar-nav-caption">当前项目</div>
-              <div className="sidebar-project-name" title={activeProject.name}>{activeProject.name}</div>
+              <div className="sidebar-project-name" title={activeProject.name}>
+                {activeProject.name}
+              </div>
               <NavLink to={`/projects/${projectId}/workbench`}>
-                <span aria-hidden="true">⌂</span><span className="sidebar-link-label">项目概况</span>
+                <span aria-hidden="true">⌂</span>
+                <span className="sidebar-link-label">项目概况</span>
               </NavLink>
               <NavLink to={`/requirements?projectId=${projectId}`}>
-                <span aria-hidden="true">▧</span><span className="sidebar-link-label">需求管理</span>
+                <span aria-hidden="true">▧</span>
+                <span className="sidebar-link-label">需求管理</span>
               </NavLink>
               <NavLink to={`/test-points?projectId=${projectId}`}>
-                <span aria-hidden="true">◎</span><span className="sidebar-link-label">测试点管理</span>
+                <span aria-hidden="true">◎</span>
+                <span className="sidebar-link-label">测试点管理</span>
               </NavLink>
               <NavLink to={`/test-cases?projectId=${projectId}`}>
-                <span aria-hidden="true">☷</span><span className="sidebar-link-label">测试用例管理</span>
+                <span aria-hidden="true">☷</span>
+                <span className="sidebar-link-label">测试用例管理</span>
               </NavLink>
               <NavLink to={`/tasks?projectId=${projectId}`}>
-                <span aria-hidden="true">✧</span><span className="sidebar-link-label">AI 任务中心</span>
+                <span aria-hidden="true">✧</span>
+                <span className="sidebar-link-label">AI 任务中心</span>
               </NavLink>
             </>
           ) : (
             <>
               <div className="sidebar-nav-caption">业务中心</div>
-              <NavLink to="/requirements"><span aria-hidden="true">▧</span><span className="sidebar-link-label">需求中心</span></NavLink>
-              <NavLink to="/test-points"><span aria-hidden="true">◎</span><span className="sidebar-link-label">测试点中心</span></NavLink>
-              <NavLink to="/test-cases"><span aria-hidden="true">☷</span><span className="sidebar-link-label">测试用例中心</span></NavLink>
-              <NavLink to="/tasks"><span aria-hidden="true">✧</span><span className="sidebar-link-label">AI 任务中心</span></NavLink>
+              <NavLink to="/requirements">
+                <span aria-hidden="true">▧</span>
+                <span className="sidebar-link-label">需求中心</span>
+              </NavLink>
+              <NavLink to="/test-points">
+                <span aria-hidden="true">◎</span>
+                <span className="sidebar-link-label">测试点中心</span>
+              </NavLink>
+              <NavLink to="/test-cases">
+                <span aria-hidden="true">☷</span>
+                <span className="sidebar-link-label">测试用例中心</span>
+              </NavLink>
+              <NavLink to="/tasks">
+                <span aria-hidden="true">✧</span>
+                <span className="sidebar-link-label">AI 任务中心</span>
+              </NavLink>
             </>
           )}
           {canReadAIConfiguration ? (
             <NavLink to="/ai-configuration">
-              <span aria-hidden="true">⚙</span><span className="sidebar-link-label">AI 配置中心</span>
+              <span aria-hidden="true">⚙</span>
+              <span className="sidebar-link-label">AI 配置中心</span>
             </NavLink>
           ) : null}
         </nav>
