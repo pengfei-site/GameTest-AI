@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { BusinessPageHeader } from "./BusinessPageLayout";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "./api";
@@ -109,36 +110,36 @@ export function ProjectsPage() {
 
   return (
     <section className="projects-page">
-      <div className="page-heading">
-        <div>
-          <small>WORKSPACE / PROJECTS</small>
-          <h1>项目管理</h1>
-          <p>管理当前组织下的项目及其生命周期。</p>
-        </div>
-        <div className="form-actions">
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={!organizationId}
-            onClick={() => {
-              setShowCreate(false);
-              setShowDeleted((value) => !value);
-            }}
-          >
-            {showDeleted ? "返回项目列表" : "已删除项目"}
-          </button>
-          {!showDeleted ? (
+      <BusinessPageHeader
+        eyebrow="WORKSPACE / PROJECTS"
+        title="项目管理"
+        description="管理当前组织下的项目及其生命周期。"
+        actions={
+          <div className="form-actions">
             <button
               type="button"
-              className="primary-button"
+              className="secondary-button"
               disabled={!organizationId}
-              onClick={() => setShowCreate((value) => !value)}
+              onClick={() => {
+                setShowCreate(false);
+                setShowDeleted((value) => !value);
+              }}
             >
-              {showCreate ? "取消创建" : "新建项目"}
+              {showDeleted ? "返回项目列表" : "已删除项目"}
             </button>
-          ) : null}
-        </div>
-      </div>
+            {!showDeleted ? (
+              <button
+                type="button"
+                className="primary-button"
+                disabled={!organizationId}
+                onClick={() => setShowCreate((value) => !value)}
+              >
+                {showCreate ? "取消创建" : "新建项目"}
+              </button>
+            ) : null}
+          </div>
+        }
+      />
 
       {!organizationId ? (
         <div className="project-panel empty-state">
