@@ -92,5 +92,5 @@ jobs:
           git push origin "HEAD:${GITHUB_REF_NAME}"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      # Pushing frontend/package-lock.json automatically triggers Frontend CI
-      # through that workflow's existing frontend/** path filter.
+      # The completion event is consumed by frontend-ci-after-dependency-repair.yml on master.
+      # This bridge runs the full Frontend CI because GITHUB_TOKEN pushes do not trigger push workflows.
