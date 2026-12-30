@@ -110,6 +110,7 @@ export function RequirementsPage() {
     previousOrganizationId.current = organizationId;
     setProjectId("");
     setDocumentId("");
+    setDocumentSearch("");
     setSelectedVersionId("");
     setShowCreate(false);
     setTitle("");
