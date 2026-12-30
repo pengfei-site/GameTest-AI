@@ -490,3 +490,18 @@
 - **保护范围：** 认证、组织 / 项目隔离、项目生命周期、需求不可变版本 / 澄清 revision、测试点 / 用例版本和来源快照、XLSX、AI 任务 / Attempt / SSE、AI 配置 Capability / 凭据安全。
 - **缺口：** 真实后端 E2E、响应式视口、双主题组件矩阵、键盘 / 焦点、屏幕阅读器、触控热区、跨页状态恢复、凭据交互和视觉回归仍待补充。
 - **下一步：** I00 源码盘点完成；进入 I01 前需建立实际运行质量基线。详见主设计文档第 18 节。
+
+
+### UX-05-I00 实际运行基线补录（2026-12-30）
+
+用户本地 PowerShell 运行结果：
+- Node.js v26.13.1 / npm 11.20.0。
+- `npm.cmd run test`：14 个文件通过，112 / 112 用例通过。
+- `npm.cmd run typecheck`：通过。
+- `npm.cmd run lint`：0 errors、6 React Hook dependency warnings。
+- `npm.cmd run format`：通过。
+- `npm.cmd run build`：通过（Vite 7.3.8，111 modules transformed）。
+- 六条 lint warning 位于 RequirementClarificationWorkspace.tsx（1）、RequirementsPage.tsx（2）、TestCaseCenterPage.tsx（1 处含两个依赖）、TestPointCenterPage.tsx（2）；详见主设计文档第 18.8 节。
+- **基线结论：** 核心测试 / 类型 / 格式 / 构建通过；lint 无错误但有 6 条既有警告。
+- **边界：** 结果来自用户本地执行；本轮未运行远端 CI / 真实后端 E2E / 浏览器 smoke。没有修改业务代码。
+- **I00 状态：** 源码盘点与本地实际运行基线均完成。进入 I01 前端代码实施仍需单独授权。
