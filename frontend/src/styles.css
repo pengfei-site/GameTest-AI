@@ -1057,6 +1057,24 @@ body {
   color: var(--muted);
   font-size: 12px;
 }
+.section-action-link {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.section-action-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.organization-home .primary-button {
+  display: inline-flex;
+  width: max-content;
+  align-items: center;
+  text-decoration: none;
+}
+
 .workflow-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
