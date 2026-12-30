@@ -659,7 +659,7 @@ export function TaskCenterPage() {
   }, [selectedTaskId, tasks]);
 
   return (
-    <section className="task-center-page">
+    <section className="task-center-page business-page-layout">
       <BusinessPageHeader
         eyebrow="WORKSPACE / AI TASKS"
         title="AI 任务中心"
