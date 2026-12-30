@@ -168,6 +168,24 @@ function Shell() {
   const clearAuth = useAuthStore((s) => s.clear);
 
   const pageTitle = getPageTitle(location.pathname);
+  const organizationProjectsQuery = useQuery({
+    queryKey: ["shell-project-switcher", activeOrganizationId],
+    queryFn: () => listProjects(activeOrganizationId!, 1, 100),
+    enabled: Boolean(activeOrganizationId),
+    retry: false,
+    staleTime: 30_000,
+  });
+  const switchableProjects = organizationProjectsQuery.data?.data ?? [];
+  const projectContextQuery = useQuery({
+    queryKey: ["shell-project-context", activeOrganizationId, projectId],
+    queryFn: () => getProject(projectId),
+    enabled: Boolean(activeOrganizationId && projectId),
+    retry: false,
+  });
+  const activeProject =
+    projectContextQuery.data?.data.organization_id === activeOrganizationId
+      ? projectContextQuery.data.data
+      : null;
   const isProjectWorkbenchRoute = /^\/projects\/[^/]+\/workbench\/?$/.test(location.pathname);
   const breadcrumbItems = activeProject
     ? [
@@ -187,24 +205,6 @@ function Shell() {
             { label: "工作台", to: "/" },
             { label: pageTitle },
           ];
-  const organizationProjectsQuery = useQuery({
-    queryKey: ["shell-project-switcher", activeOrganizationId],
-    queryFn: () => listProjects(activeOrganizationId!, 1, 100),
-    enabled: Boolean(activeOrganizationId),
-    retry: false,
-    staleTime: 30_000,
-  });
-  const switchableProjects = organizationProjectsQuery.data?.data ?? [];
-  const projectContextQuery = useQuery({
-    queryKey: ["shell-project-context", activeOrganizationId, projectId],
-    queryFn: () => getProject(projectId),
-    enabled: Boolean(activeOrganizationId && projectId),
-    retry: false,
-  });
-  const activeProject =
-    projectContextQuery.data?.data.organization_id === activeOrganizationId
-      ? projectContextQuery.data.data
-      : null;
 
   useEffect(() => {
     setMobileNavOpen(false);
