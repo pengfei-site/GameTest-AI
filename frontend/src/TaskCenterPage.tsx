@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BusinessPageHeader } from "./BusinessPageLayout";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
@@ -659,13 +660,11 @@ export function TaskCenterPage() {
 
   return (
     <section className="task-center-page">
-      <div className="page-heading">
-        <div>
-          <small>WORKSPACE / AI TASKS</small>
-          <h1>AI 任务中心</h1>
-          <p>查看项目内 AI 任务的执行状态、错误信息与持久化事件记录。</p>
-        </div>
-      </div>
+      <BusinessPageHeader
+        eyebrow="WORKSPACE / AI TASKS"
+        title="AI 任务中心"
+        description="查看项目内 AI 任务的执行状态、错误信息与持久化事件记录。"
+      />
 
       {!organizationId ? (
         <div className="project-panel empty-state">
