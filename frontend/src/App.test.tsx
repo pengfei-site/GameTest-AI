@@ -402,50 +402,37 @@ describe("application shell", () => {
     expect(screen.queryByRole("heading", { name: "组织 A 最近项目" })).not.toBeInTheDocument();
   });
 
-  it("distinguishes a forbidden project list from an empty project list", async () => {
-    /** 项目列表返回 403 时显示无权限状态，而不是误报为空项目列表。 */
-    const { ApiError } = await import("./api");
+  it("hides recent projects that are no longer accessible", async () => {
+    const org = {
+      id: "org-recent-inaccessible",
+      name: "最近项目组织",
+      slug: "recent-project-org",
+      status: "active" as const,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    window.localStorage.setItem(
+      `gametest-recent-projects:${org.id}`,
+      JSON.stringify(["deleted-or-forbidden-project"]),
+    );
     vi.mocked(listMyOrganizations).mockResolvedValue({
-      data: [
-        {
-          id: "org-forbidden",
-          name: "受限组织",
-          slug: "restricted",
-          status: "active",
-          created_at: "2026-01-01T00:00:00Z",
-        },
-      ],
+      data: [org],
       meta: { request_id: "request-organization" },
     });
-    vi.mocked(listProjects).mockRejectedValue(
-      new ApiError("Forbidden", 403, "forbidden"),
+    vi.mocked(listProjects).mockResolvedValue({
+      data: [],
+      meta: { request_id: "request-switcher", page: 1, page_size: 100, total: 0 },
+    });
+    vi.mocked(getProject).mockRejectedValue(new ApiError("Not found", 404, "not_found"));
+    useAuthStore.getState().setIdentity(
+      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+      [org],
     );
-    useAuthStore
-      .getState()
-      .setIdentity(
-        { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-        [
-          {
-            id: "org-forbidden",
-            name: "受限组织",
-            slug: "restricted",
-            status: "active",
-            created_at: "2026-01-01T00:00:00Z",
-          },
-        ],
-      );
     window.history.pushState({}, "", "/");
     render(<App />);
     expect(
-      await screen.findByRole(
-        "heading",
-        { name: "无权查看组织项目" },
-        { timeout: 3000 },
-      ),
+      await screen.findByRole("heading", { name: "还没有最近访问的项目" }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "当前组织还没有项目" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("deleted-or-forbidden-project")).not.toBeInTheDocument();
   });
 
   it("keeps project context in deep links and marks the matching navigation item", async () => {
