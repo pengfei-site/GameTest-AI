@@ -2555,3 +2555,61 @@ I01 不增加页面重构或全站硬编码颜色迁移范围，只关闭 Token 
 - Shell Script Line Endings：success（[run 52791638478](https://github.com/pengfei-site/GameTest-AI/actions/runs/52791638478)）。
 - 首页功能与自动化验证通过；视觉层级、空状态、窄屏卡片布局、键盘焦点与屏幕阅读器体验仍需最终集中真实浏览器验收。
 - 后续与 UX-05-R01 Shell 一起进入最终集中真实浏览器验收，再推进共享工作区和业务页面迁移。
+
+
+## 20. UX-05-R03：统一业务工作区基础布局（2026-12-31）
+
+### 20.1 本轮基础组件
+
+新增 `frontend/src/BusinessPageLayout.tsx`，提供：
+
+- `BusinessPageHeader`：统一页面标识（eyebrow）、一级标题、说明文字和可选操作区；使用语义化 header landmark，并以页面标题提供可访问名称。
+- `BusinessPageToolbar`：统一筛选 / 上下文工具区的命名分组，提供一致的 `business-page-toolbar` 样式钩子；保留页面原有控件与交互。
+
+### 20.2 已迁移页面
+
+以下页面使用统一标题组件：
+
+- 项目管理（ProjectsPage）
+- 需求管理（RequirementsPage）
+- 测试点中心（TestPointCenterPage）
+- 测试用例中心（TestCaseCenterPage）
+- AI 任务中心（TaskCenterPage）
+
+以下页面的顶部筛选 / 上下文区域已迁移为统一工具栏分组：
+
+- 需求项目上下文选择
+- 测试点项目与批次筛选
+- 测试用例生成项目与来源批次筛选
+- AI 任务项目与状态筛选
+
+统一根布局样式钩子 `business-page-layout` 已应用于上述五个页面。现有页面内部的复杂工作区、列表、详情、编辑器、任务流和版本历史仍由各页面控制，不在本轮强行统一为同一种内容布局。
+
+### 20.3 自动化覆盖
+
+新增 `frontend/src/BusinessPageLayout.test.tsx`，验证：
+
+- 标题、说明、一级标题及可选操作区渲染。
+- 页面标题 landmark 的可访问名称。
+- 筛选工具栏使用具名 group，且原生表单控件仍可访问。
+- 没有主操作时不渲染空操作区。
+
+现有各页面测试继续覆盖其路由、项目选择、筛选、数据加载与业务操作。最新 Frontend CI 的单元测试报告为 124 passed。
+
+### 20.4 提交与 CI
+
+- 共享布局组件：`frontend/src/BusinessPageLayout.tsx`。
+- 组件测试：`frontend/src/BusinessPageLayout.test.tsx`。
+- 页面迁移：`ProjectsPage.tsx`、`RequirementsPage.tsx`、`TestPointCenterPage.tsx`、`TestCaseCenterPage.tsx`、`TaskCenterPage.tsx`。
+- 样式：`frontend/src/styles.css`。
+- 页面迁移与测试主要提交：`5f4d7981`；GitHub Actions Prettier 自动格式化提交：`1038c71d606fad7838150bc3a45a01f1925dadd6`。
+- Frontend CI：success（[run 52793262896](https://github.com/pengfei-site/GameTest-AI/actions/runs/52793262896)），包含 lint、typecheck、124 项测试、format、build、开发服务器 smoke 和 Chromium authentication lifecycle smoke。
+- Staging Compose Validation：success（[run 52793262957](https://github.com/pengfei-site/GameTest-AI/actions/runs/52793262957)）。
+- Shell Script Line Endings：success（[run 52793262868](https://github.com/pengfei-site/GameTest-AI/actions/runs/52793262868)）。
+
+### 20.5 边界与后续
+
+- 未修改 API、数据库、Migration、RBAC、Capability、组织隔离、业务状态或任务执行流程。
+- 本轮建立了统一标题和筛选工具区的基础，不代表需求 / 测试点 / 测试用例 / AI 任务内部内容布局已全部统一。
+- 最终仍需真实浏览器检查宽屏与窄屏下标题、操作按钮、筛选工具区的换行和密度，以及键盘焦点与屏幕阅读器表现。
+- 下一步 UX-05-R04：继续统一业务内容区的列表 / 详情布局模式，并按页面复杂度渐进迁移，不以强行统一牺牲业务可读性。
