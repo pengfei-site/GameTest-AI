@@ -168,7 +168,7 @@ function Shell() {
   const clearAuth = useAuthStore((s) => s.clear);
 
   const pageTitle = getPageTitle(location.pathname);
-  const isProjectWorkbenchRoute = /^\\/projects\\/[^/]+\\/workbench\\/?$/.test(location.pathname);
+  const isProjectWorkbenchRoute = /^\/projects\/[^/]+\/workbench\/?$/.test(location.pathname);
   const breadcrumbItems = activeProject
     ? [
         { label: "工作台", to: "/" },
