@@ -674,9 +674,7 @@ export function RequirementsPage() {
                 <RequirementStatus status={selectedDocument.status} />
               </div>
 
-      {selectedDocument ? (
-        <>
-          <div className="page-heading">
+      <div className="page-heading">
             <div>
               <h2>文档版本</h2>
               <p>每次提交都会生成新版本，历史内容不会被覆盖。</p>
