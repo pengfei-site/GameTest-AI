@@ -90,7 +90,8 @@ describe("application shell", () => {
       "false",
     );
     expect(window.localStorage.getItem("gametest-sidebar-collapsed")).toBe("true");
-    expect(screen.getByRole("link", { name: /项目中心/ })).toBeInTheDocument();
+    const workspaceNav = screen.getByRole("navigation", { name: "工作区导航" });
+    expect(within(workspaceNav).getByRole("link", { name: /项目中心/ })).toBeInTheDocument();
   });
 
   it("hides AI config navigation after switching organizations", async () => {
