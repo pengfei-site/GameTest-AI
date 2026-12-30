@@ -186,11 +186,16 @@ function Shell() {
     projectContextQuery.data?.data.organization_id === activeOrganizationId
       ? projectContextQuery.data.data
       : null;
-  const isProjectWorkbenchRoute = /^\/projects\/[^/]+\/workbench\/?$/.test(location.pathname);
+  const isProjectWorkbenchRoute = /^\/projects\/[^/]+\/workbench\/?$/.test(
+    location.pathname,
+  );
   const breadcrumbItems = activeProject
     ? [
         { label: "工作台", to: "/" },
-        { label: activeProject.name, to: `/projects/${activeProject.id}/workbench` },
+        {
+          label: activeProject.name,
+          to: `/projects/${activeProject.id}/workbench`,
+        },
         { label: isProjectWorkbenchRoute ? "项目概况" : pageTitle },
       ]
     : location.pathname.startsWith("/projects/")
@@ -201,10 +206,7 @@ function Shell() {
         ]
       : location.pathname === "/"
         ? [{ label: "工作台" }]
-        : [
-            { label: "工作台", to: "/" },
-            { label: pageTitle },
-          ];
+        : [{ label: "工作台", to: "/" }, { label: pageTitle }];
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -451,7 +453,13 @@ function Shell() {
                     {item.to && index !== breadcrumbItems.length - 1 ? (
                       <NavLink to={item.to}>{item.label}</NavLink>
                     ) : (
-                      <span aria-current={index === breadcrumbItems.length - 1 ? "page" : undefined}>
+                      <span
+                        aria-current={
+                          index === breadcrumbItems.length - 1
+                            ? "page"
+                            : undefined
+                        }
+                      >
                         {item.label}
                       </span>
                     )}

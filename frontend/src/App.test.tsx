@@ -465,44 +465,86 @@ describe("application shell", () => {
   });
 
   it("keeps project context in deep links and marks the matching navigation item", async () => {
-    const org = { id: "deep-link-org", name: "深链组织", slug: "deep-link-org", status: "active" as const, created_at: "2026-01-01T00:00:00Z" };
-    const project = {
-      id: "deep-link-project", organization_id: org.id, name: "深链项目", key: "DEEP",
-      description: null, status: "active" as const, created_by: "user-1",
-      created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
-      deleted_at: null, deleted_previous_status: null,
+    const org = {
+      id: "deep-link-org",
+      name: "深链组织",
+      slug: "deep-link-org",
+      status: "active" as const,
+      created_at: "2026-01-01T00:00:00Z",
     };
-    vi.mocked(listMyOrganizations).mockResolvedValue({ data: [org], meta: { request_id: "deep-link-orgs" } });
-    vi.mocked(getProject).mockResolvedValue({ data: project, meta: { request_id: "deep-link-project" } });
-    useAuthStore.getState().setIdentity({ id: "user-1", email: "tester@example.com", display_name: "Tester" }, [org]);
-    window.history.pushState({}, "", "/requirements?projectId=deep-link-project");
-    render(<App />);
-    const requirementsLink = await screen.findByRole("link", { name: /需求管理/ });
-    expect(requirementsLink).toHaveAttribute("aria-current", "page");
-    expect(requirementsLink).toHaveAttribute("href", "/requirements?projectId=deep-link-project");
-    expect(await screen.findByRole("link", { name: "深链项目" })).toHaveAttribute(
-      "href", "/projects/deep-link-project/workbench",
+    const project = {
+      id: "deep-link-project",
+      organization_id: org.id,
+      name: "深链项目",
+      key: "DEEP",
+      description: null,
+      status: "active" as const,
+      created_by: "user-1",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      deleted_at: null,
+      deleted_previous_status: null,
+    };
+    vi.mocked(listMyOrganizations).mockResolvedValue({
+      data: [org],
+      meta: { request_id: "deep-link-orgs" },
+    });
+    vi.mocked(getProject).mockResolvedValue({
+      data: project,
+      meta: { request_id: "deep-link-project" },
+    });
+    useAuthStore
+      .getState()
+      .setIdentity(
+        { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+        [org],
+      );
+    window.history.pushState(
+      {},
+      "",
+      "/requirements?projectId=deep-link-project",
     );
+    render(<App />);
+    const requirementsLink = await screen.findByRole("link", {
+      name: /需求管理/,
+    });
+    expect(requirementsLink).toHaveAttribute("aria-current", "page");
+    expect(requirementsLink).toHaveAttribute(
+      "href",
+      "/requirements?projectId=deep-link-project",
+    );
+    expect(
+      await screen.findByRole("link", { name: "深链项目" }),
+    ).toHaveAttribute("href", "/projects/deep-link-project/workbench");
     fireEvent.click(screen.getByRole("link", { name: /测试点管理/ }));
     await vi.waitFor(() => {
       expect(window.location.pathname).toBe("/test-points");
       expect(window.location.search).toBe("?projectId=deep-link-project");
     });
-    expect(screen.getByRole("link", { name: /测试点管理/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /测试点管理/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
 
     window.history.back();
     await vi.waitFor(() => {
       expect(window.location.pathname).toBe("/requirements");
       expect(window.location.search).toBe("?projectId=deep-link-project");
     });
-    expect(screen.getByRole("link", { name: /需求管理/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /需求管理/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
 
     window.history.forward();
     await vi.waitFor(() => {
       expect(window.location.pathname).toBe("/test-points");
       expect(window.location.search).toBe("?projectId=deep-link-project");
     });
-    expect(screen.getByRole("link", { name: /测试点管理/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /测试点管理/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("does not mark the project center active on a nested project route", async () => {
@@ -510,7 +552,9 @@ describe("application shell", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "尚未选择组织" });
     const workspaceNav = screen.getByRole("navigation", { name: "工作区导航" });
-    expect(within(workspaceNav).getByRole("link", { name: /项目中心/ })).not.toHaveAttribute("aria-current", "page");
+    expect(
+      within(workspaceNav).getByRole("link", { name: /项目中心/ }),
+    ).not.toHaveAttribute("aria-current", "page");
   });
 
   it("opens the test point center from its route and navigation", async () => {
