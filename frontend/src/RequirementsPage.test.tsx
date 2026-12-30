@@ -220,10 +220,12 @@ describe("requirement document management", () => {
         .closest(".requirement-context-panel"),
     ).not.toBeNull();
     expect(
-      screen
-        .getByLabelText("当前需求文档")
-        .closest(".requirement-document-context"),
-    ).not.toBeNull();
+      screen.getByRole("complementary", { name: "需求文档列表" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "需求文档：登录需求" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("搜索需求文档")).toBeInTheDocument();
     expect(
       screen.getByRole("region", { name: "需求文档版本与内容" }),
     ).toBeInTheDocument();
@@ -490,7 +492,9 @@ describe("requirement document management", () => {
       await screen.findByText("用户可以使用邮箱登录。"),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("需求所属项目")).toHaveValue(projectId);
-    expect(screen.getByLabelText("当前需求文档")).toHaveValue(documentId);
+    expect(
+      screen.getByRole("button", { name: "需求文档：登录需求" }),
+    ).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByText("账号登录规则分析")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "功能模块" }),
