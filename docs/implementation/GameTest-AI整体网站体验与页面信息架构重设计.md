@@ -2539,7 +2539,7 @@ I01 不增加页面重构或全站硬编码颜色迁移范围，只关闭 Token 
 - 样式：`frontend/src/styles.css`。
 - 测试：`frontend/src/App.test.tsx`、`frontend/src/recentProjects.test.ts`。
 - 主要提交：`da725b27`（首页改造）、`54779f42`（最近访问记录工具）、`4c433c19`（记录工具单测）、`ee62c77f`（首页样式）、`5413ba8b`（lint 修复）、`dc223b45` / `e65e6ec1`（测试修复）。
-- 当前分支最新提交 `e65e6ec1` 的 Frontend CI、Staging Compose Validation、Shell Script Line Endings 尚在执行；此前失败的中间提交已根据 CI 反馈修正，不作为当前通过证据。
+- 当前代码提交 `e65e6ec1` 的 Frontend CI（run `52791638366`）、Staging Compose Validation（run `52791638348`）、Shell Script Line Endings（run `52791638478`）均已完成并通过。此前失败的中间提交已根据 CI 反馈修正，不作为当前最终状态。
 
 ### 19.5 安全与兼容边界
 
@@ -2548,6 +2548,10 @@ I01 不增加页面重构或全站硬编码颜色迁移范围，只关闭 Token 
 - 不修改 API、数据库、Migration、RBAC、Capability、审计、AI 配置写入 Gate 或业务状态语义。
 - 项目中心现有功能与路由不变；最近访问仅作为首页快捷入口。
 
-### 19.6 下一步
+### 19.6 CI 关闭与下一步
 
-完成最新提交 CI 后，继续检查首页视觉层级、空状态、窄屏卡片布局和加载 / 失效状态；随后与 UX-05-R01 Shell 一起进入最终集中真实浏览器验收。
+- Frontend CI：success（[run 52791638366](https://github.com/pengfei-site/GameTest-AI/actions/runs/52791638366)）。
+- Staging Compose Validation：success（[run 52791638348](https://github.com/pengfei-site/GameTest-AI/actions/runs/52791638348)）。
+- Shell Script Line Endings：success（[run 52791638478](https://github.com/pengfei-site/GameTest-AI/actions/runs/52791638478)）。
+- 首页功能与自动化验证通过；视觉层级、空状态、窄屏卡片布局、键盘焦点与屏幕阅读器体验仍需最终集中真实浏览器验收。
+- 后续与 UX-05-R01 Shell 一起进入最终集中真实浏览器验收，再推进共享工作区和业务页面迁移。
