@@ -2486,7 +2486,7 @@ I01 不增加页面重构或全站硬编码颜色迁移范围，只关闭 Token 
 
 | 文件 | 提交 |
 |---|---|
-| `frontend/src/App.tsx` | `c6002b70ed85212819683b4600513a596ca7d1b8`（含前序 `9e57d347`） |
+| `frontend/src/App.tsx` | `4ad99dc171143bb14d10f7429c21d5061c03fda4`（含前序 `9e57d347`、`c6002b70`） |
 | `frontend/src/styles.css` | `24212e04e37630bea40edb2d4c5d37b18e671de5` |
 | `frontend/src/App.test.tsx` | `eb41cac9ff2ded28f717ceaafeb28fc9838f790c`（含测试提交 `2df023b0`、`ce5dce68`） |
 
