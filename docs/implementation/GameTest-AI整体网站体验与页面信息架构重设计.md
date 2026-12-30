@@ -2613,3 +2613,42 @@ I01 不增加页面重构或全站硬编码颜色迁移范围，只关闭 Token 
 - 本轮建立了统一标题和筛选工具区的基础，不代表需求 / 测试点 / 测试用例 / AI 任务内部内容布局已全部统一。
 - 最终仍需真实浏览器检查宽屏与窄屏下标题、操作按钮、筛选工具区的换行和密度，以及键盘焦点与屏幕阅读器表现。
 - 下一步 UX-05-R04：继续统一业务内容区的列表 / 详情布局模式，并按页面复杂度渐进迁移，不以强行统一牺牲业务可读性。
+
+
+## 21. UX-05-R04：统一业务内容区列表 / 详情布局模式（2026-12-31）
+
+### 21.1 现状与设计决策
+
+- 测试点中心、测试用例中心和 AI 任务中心均已有列表 / 详情工作区，但各自维护布局容器与基础网格样式。
+- 测试用例中心存在两层独立关系：生成批次列表 / 批次详情，以及批次内测试用例列表 / 用例详情。
+- 本轮采用共享的展示层容器 `BusinessSplitLayout`，统一双栏网格基础、间距、最小宽度约束和具名 group 语义；保留各业务页面的列宽配置与现有响应式断点，不强制统一成同一业务模板。
+- 共享容器不持有数据、选中状态、路由、筛选、分页、加载状态或业务操作；这些仍由页面和既有 API 管理。
+
+### 21.2 迁移范围
+
+- 测试点中心：测试点列表与测试点详情。
+- 测试用例中心：生成批次列表与批次详情；批次内测试用例列表与用例详情（嵌套布局）。
+- AI 任务中心：任务列表与任务详情。
+- 新增 `business-split-layout` 基础样式，统一 grid、align-items、gap 和子项 min-width；保留 `.test-point-workspace`、`.tc-workspace`、`.tc-case-grid`、`.task-center-layout` 的业务列宽与原有窄屏单列规则。
+
+### 21.3 自动化覆盖
+
+- 扩展 `BusinessPageLayout.test.tsx`，验证共享双栏容器输出具名 group，且列表 / 详情子区域仍由调用方提供并保留语义。
+- 三个业务页面的既有测试继续覆盖页面数据、项目 / 批次选择、筛选、分页、详情加载和原有业务操作。
+- 最新 Frontend CI：16 个测试文件、125 项测试全部通过；lint、typecheck、format、build、开发服务器 smoke 和 Chromium authentication lifecycle smoke 均通过。
+
+### 21.4 提交与 CI
+
+- 共享组件及测试：`frontend/src/BusinessPageLayout.tsx`、`frontend/src/BusinessPageLayout.test.tsx`。
+- 页面迁移：`TestPointCenterPage.tsx`、`TestCaseCenterPage.tsx`、`TaskCenterPage.tsx`。
+- 样式：`frontend/src/styles.css`。
+- 实施提交：`d0077a57e5d6cf4880629b54fc71dc59cb131825`；GitHub Actions Prettier 自动格式化提交：`6590f5f1fd9e3aef368d8709be031728ca6971db`。
+- Frontend CI：success（[run 52795266338](https://github.com/pengfei-site/GameTest-AI/actions/runs/52795266338)）。
+- Staging Compose Validation：success（[run 52795266298](https://github.com/pengfei-site/GameTest-AI/actions/runs/52795266298)）。
+- Shell Script Line Endings：success（[run 52795266293](https://github.com/pengfei-site/GameTest-AI/actions/runs/52795266293)）。
+
+### 21.5 边界与后续
+
+- 未修改 API、数据库、Migration、RBAC、Capability、组织隔离、任务执行、SSE、测试点 / 测试用例版本语义或业务状态。
+- 自动化 CI 通过不等于真实视觉与可访问性验收完成；仍需在最终集中浏览器验收中检查桌面 / 窄屏双栏切换、长列表滚动、详情区可读性、键盘焦点顺序和屏幕阅读器语义。
+- UX-05-R04 代码与 CI 阶段完成；下一步进入 UX-05-R05 页面内容密度与状态呈现一致性审查 / 迁移（以当前总计划和用户后续确认的顺序为准），并保留最终真实浏览器验收。
