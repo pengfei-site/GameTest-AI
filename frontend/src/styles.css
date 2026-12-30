@@ -3263,3 +3263,67 @@ body {
     transition: none;
   }
 }
+
+
+/* UX-05-R01 round 3: route-aware navigation and semantic breadcrumbs. */
+.sidebar nav a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.sidebar nav a.active {
+  background: #27324a;
+  color: #fff;
+  box-shadow: inset 3px 0 0 #91a2ff;
+}
+.sidebar nav a:not(.active):hover {
+  background: rgb(255 255 255 / 7%);
+  color: #fff;
+}
+.page-context {
+  margin: 0 0 22px;
+  letter-spacing: normal;
+}
+.page-context ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.page-context li {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+.page-context li + li::before {
+  content: "/";
+  margin: 0 10px;
+  color: var(--gt-border-strong);
+}
+.page-context a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.page-context a:hover {
+  color: var(--gt-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.page-context [aria-current="page"] {
+  color: var(--gt-text);
+  font-weight: 700;
+}
+.sidebar-collapsed .sidebar nav a {
+  justify-content: center;
+}
+.sidebar-collapsed .sidebar nav a.active {
+  box-shadow: inset 0 -3px 0 #91a2ff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar nav a { transition: none; }
+}
