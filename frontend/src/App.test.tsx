@@ -113,7 +113,10 @@ describe("application shell", () => {
     useAuthStore.getState().setIdentity({ id: "user-1", email: "tester@example.com", display_name: "Tester" }, [org]);
     window.history.pushState({}, "", "/");
     render(<App />);
-    fireEvent.change(await screen.findByRole("combobox", { name: "当前项目" }), { target: { value: "project-next" } });
+    const projectSelector = await screen.findByRole("combobox", { name: "当前项目" });
+    await screen.findByRole("option", { name: "目标项目" });
+    await vi.waitFor(() => expect(projectSelector).toBeEnabled());
+    fireEvent.change(projectSelector, { target: { value: "project-next" } });
     await vi.waitFor(() => expect(window.location.pathname).toBe("/projects/project-next/workbench"));
   });
 
