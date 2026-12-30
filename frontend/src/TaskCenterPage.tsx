@@ -698,7 +698,10 @@ export function TaskCenterPage() {
 
       {projectId ? (
         <>
-          <BusinessPageToolbar label="任务筛选" className="project-panel task-toolbar">
+          <BusinessPageToolbar
+            label="任务筛选"
+            className="project-panel task-toolbar"
+          >
             <label>
               项目
               <select

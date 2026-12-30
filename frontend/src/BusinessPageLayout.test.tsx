@@ -1,9 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import {
-  BusinessPageHeader,
-  BusinessPageToolbar,
-} from "./BusinessPageLayout";
+import { BusinessPageHeader, BusinessPageToolbar } from "./BusinessPageLayout";
 
 describe("shared business page layout", () => {
   it("renders a consistent page heading with optional primary actions", () => {

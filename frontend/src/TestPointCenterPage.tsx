@@ -286,7 +286,10 @@ export function TestPointCenterPage() {
 
       {projectId ? (
         <>
-          <BusinessPageToolbar label="测试点工作区筛选" className="project-panel test-point-toolbar">
+          <BusinessPageToolbar
+            label="测试点工作区筛选"
+            className="project-panel test-point-toolbar"
+          >
             <label>
               当前项目
               <select
