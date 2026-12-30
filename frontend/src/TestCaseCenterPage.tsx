@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { BusinessPageHeader } from "./BusinessPageLayout";
+import { BusinessPageHeader, BusinessPageToolbar } from "./BusinessPageLayout";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
@@ -517,7 +517,7 @@ export function TestCaseCenterPage() {
                 </button>
               </p>
             ) : null}
-            <div className="tc-toolbar">
+            <BusinessPageToolbar label="测试用例生成筛选" className="tc-toolbar">
               <label>
                 项目
                 <select
@@ -551,7 +551,7 @@ export function TestCaseCenterPage() {
                   ))}
                 </select>
               </label>
-            </div>
+            </BusinessPageToolbar>
             <div className="tc-generation-options">
               <label>
                 <input
