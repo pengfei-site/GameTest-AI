@@ -168,6 +168,25 @@ function Shell() {
   const clearAuth = useAuthStore((s) => s.clear);
 
   const pageTitle = getPageTitle(location.pathname);
+  const isProjectWorkbenchRoute = /^\\/projects\\/[^/]+\\/workbench\\/?$/.test(location.pathname);
+  const breadcrumbItems = activeProject
+    ? [
+        { label: "工作台", to: "/" },
+        { label: activeProject.name, to: `/projects/${activeProject.id}/workbench` },
+        { label: isProjectWorkbenchRoute ? "项目概况" : pageTitle },
+      ]
+    : location.pathname.startsWith("/projects/")
+      ? [
+          { label: "工作台", to: "/" },
+          { label: "项目中心", to: "/projects" },
+          { label: pageTitle },
+        ]
+      : location.pathname === "/"
+        ? [{ label: "工作台" }]
+        : [
+            { label: "工作台", to: "/" },
+            { label: pageTitle },
+          ];
   const organizationProjectsQuery = useQuery({
     queryKey: ["shell-project-switcher", activeOrganizationId],
     queryFn: () => listProjects(activeOrganizationId!, 1, 100),
@@ -186,6 +205,10 @@ function Shell() {
     projectContextQuery.data?.data.organization_id === activeOrganizationId
       ? projectContextQuery.data.data
       : null;
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     try {
@@ -267,7 +290,7 @@ function Shell() {
           <NavLink to="/" end>
             <span aria-hidden="true">⌂</span> 工作台
           </NavLink>
-          <NavLink to="/projects">
+          <NavLink to="/projects" end>
             <span aria-hidden="true">▤</span>
             <span className="sidebar-link-label">项目中心</span>
           </NavLink>
@@ -277,7 +300,7 @@ function Shell() {
               <div className="sidebar-project-name" title={activeProject.name}>
                 {activeProject.name}
               </div>
-              <NavLink to={`/projects/${projectId}/workbench`}>
+              <NavLink to={`/projects/${projectId}/workbench`} end>
                 <span aria-hidden="true">⌂</span>
                 <span className="sidebar-link-label">项目概况</span>
               </NavLink>
@@ -421,10 +444,21 @@ function Shell() {
         </header>
         <main>
           {location.pathname !== "/" ? (
-            <div className="page-context" aria-label="页面位置">
-              <span>工作空间</span>
-              <span>{pageTitle}</span>
-            </div>
+            <nav className="page-context" aria-label="面包屑导航">
+              <ol>
+                {breadcrumbItems.map((item, index) => (
+                  <li key={`${item.label}-${index}`}>
+                    {item.to && index !== breadcrumbItems.length - 1 ? (
+                      <NavLink to={item.to}>{item.label}</NavLink>
+                    ) : (
+                      <span aria-current={index === breadcrumbItems.length - 1 ? "page" : undefined}>
+                        {item.label}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </nav>
           ) : null}
           {/* Organization changes remount the entire business page subtree.
               QueryClient caches stay scoped by their existing organization/project keys. */}
