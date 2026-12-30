@@ -1,5 +1,5 @@
 import { Component, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import type { ErrorInfo, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -17,6 +17,7 @@ import {
 import { LoginPage } from "./LoginPage";
 import { ApiError } from "./api";
 import { getProject, listProjects } from "./projectApi";
+import { getRecentProjectIds, recordRecentProjectVisit } from "./recentProjects";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
 import { ProjectWorkbenchPage } from "./ProjectWorkbenchPage";
 import { RequirementsPage } from "./RequirementsPage";
@@ -211,6 +212,12 @@ function Shell() {
   useEffect(() => {
     setMobileNavOpen(false);
   }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (activeProject?.id && activeOrganizationId) {
+      recordRecentProjectVisit(activeOrganizationId, activeProject.id);
+    }
+  }, [activeOrganizationId, activeProject?.id]);
 
   useEffect(() => {
     try {
@@ -483,136 +490,88 @@ function Home() {
   const activeOrganization = organizations.find(
     (organization) => organization.id === organizationId,
   );
-  const [pageState, setPageState] = useState({
-    organizationId,
-    page: 1,
+  const recentProjectIds = getRecentProjectIds(organizationId);
+  const recentProjectQueries = useQueries({
+    queries: recentProjectIds.map((projectId) => ({
+      queryKey: ["home-recent-project", organizationId, projectId],
+      queryFn: () => getProject(projectId),
+      enabled: Boolean(organizationId),
+      retry: false,
+      staleTime: 30_000,
+    })),
   });
-  const page = pageState.organizationId === organizationId ? pageState.page : 1;
-  const pageSize = 20;
-  const projectsQuery = useQuery({
-    queryKey: ["organization-home-projects", organizationId, page],
-    queryFn: () => listProjects(organizationId!, page, pageSize),
-    enabled: Boolean(organizationId),
+  const recentProjects = recentProjectQueries.flatMap((query) => {
+    const project = query.data?.data;
+    return project?.organization_id === organizationId ? [project] : [];
   });
-  const projects = projectsQuery.data?.data ?? [];
-  const total = projectsQuery.data?.meta.total ?? 0;
-  const responsePageSize = projectsQuery.data?.meta.page_size ?? pageSize;
-  const pageCount = Math.max(1, Math.ceil(total / responsePageSize));
-  const isForbidden =
-    projectsQuery.error instanceof ApiError &&
-    projectsQuery.error.status === 403;
-
-  useEffect(() => {
-    setPageState({ organizationId, page: 1 });
-  }, [organizationId]);
+  const isLoadingRecentProjects = recentProjectQueries.some(
+    (query) => query.isPending,
+  );
 
   return (
     <div className="dashboard-page organization-home">
       <section className="welcome">
         <small>ORGANIZATION WORKSPACE</small>
         <h1>{activeOrganization?.name ?? "组织工作台"}</h1>
-        <p>查看当前组织可访问的项目，并从这里进入现有业务中心。</p>
+        <p>从最近访问的项目继续工作，或进入项目中心浏览当前组织的全部项目。</p>
       </section>
 
       <section
         className="dashboard-section"
-        aria-labelledby="organization-projects-title"
+        aria-labelledby="recent-projects-title"
       >
         <div className="dashboard-section-heading">
           <div>
-            <h2 id="organization-projects-title">组织项目</h2>
-            <p>项目数据来自当前组织的项目列表。</p>
+            <h2 id="recent-projects-title">最近访问</h2>
+            <p>按此浏览器中的最近访问顺序排列，仅显示当前组织内仍可访问的项目。</p>
           </div>
+          <Link className="section-action-link" to="/projects">
+            查看全部项目 →
+          </Link>
         </div>
 
         {!organizationId ? (
           <div className="project-panel empty-state">
             <h2>尚未选择组织</h2>
-            <p>请先在页面顶部选择一个组织，再查看组织项目。</p>
+            <p>请先在页面顶部选择一个组织，再查看最近访问的项目。</p>
           </div>
         ) : null}
 
-        {organizationId && projectsQuery.isPending ? (
+        {organizationId && isLoadingRecentProjects ? (
           <div className="project-panel" role="status">
-            正在加载组织项目…
+            正在加载最近访问的项目…
           </div>
         ) : null}
 
-        {organizationId && projectsQuery.isError ? (
-          <div className="project-panel error-state" role="alert">
-            <h2>{isForbidden ? "无权查看组织项目" : "组织项目加载失败"}</h2>
-            <p>
-              {isForbidden
-                ? "当前账号没有查看此组织项目列表的权限。"
-                : projectsQuery.error instanceof Error
-                  ? projectsQuery.error.message
-                  : "请求失败，请稍后重试。"}
-            </p>
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => void projectsQuery.refetch()}
-            >
-              重试
-            </button>
-          </div>
-        ) : null}
-
-        {organizationId && projectsQuery.isSuccess && projects.length === 0 ? (
+        {organizationId && !isLoadingRecentProjects && recentProjects.length === 0 ? (
           <div className="project-panel empty-state">
-            <h2>当前组织还没有项目</h2>
-            <p>可以前往项目中心创建项目，开始组织需求与测试工作。</p>
+            <h2>还没有最近访问的项目</h2>
+            <p>打开一个项目后，它会出现在这里，方便你下次继续工作。</p>
+            <Link className="primary-button" to="/projects">
+              浏览项目
+            </Link>
           </div>
         ) : null}
 
-        {organizationId && projectsQuery.isSuccess && projects.length > 0 ? (
-          <>
-            <div className="organization-project-list">
-              {projects.map((project) => (
-                <Link
-                  className="organization-project-card"
-                  to={`/projects/${project.id}/workbench`}
-                  key={project.id}
-                >
-                  <div className="organization-project-card-top">
-                    <span className="project-key">{project.key}</span>
-                    <span className={`project-status ${project.status}`}>
-                      {project.status === "active" ? "进行中" : "已归档"}
-                    </span>
-                  </div>
-                  <h3>{project.name}</h3>
-                  <p>{project.description || "暂无项目描述"}</p>
-                </Link>
-              ))}
-            </div>
-            <div className="pagination" aria-label="组织项目分页">
-              <span>
-                共 {total} 个项目 · 第 {page} / {pageCount} 页
-              </span>
-              <div>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={page <= 1}
-                  onClick={() =>
-                    setPageState({ organizationId, page: page - 1 })
-                  }
-                >
-                  上一页
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={page >= pageCount}
-                  onClick={() =>
-                    setPageState({ organizationId, page: page + 1 })
-                  }
-                >
-                  下一页
-                </button>
-              </div>
-            </div>
-          </>
+        {organizationId && recentProjects.length > 0 ? (
+          <div className="organization-project-list">
+            {recentProjects.map((project) => (
+              <Link
+                className="organization-project-card"
+                to={`/projects/${project.id}/workbench`}
+                key={project.id}
+              >
+                <div className="organization-project-card-top">
+                  <span className="project-key">{project.key}</span>
+                  <span className={`project-status ${project.status}`}>
+                    {project.status === "active" ? "进行中" : "已归档"}
+                  </span>
+                </div>
+                <h3>{project.name}</h3>
+                <p>{project.description || "暂无项目描述"}</p>
+              </Link>
+            ))}
+          </div>
         ) : null}
       </section>
 
@@ -622,70 +581,50 @@ function Home() {
       >
         <div className="dashboard-section-heading">
           <div>
-            <h2 id="organization-shortcuts-title">业务中心快捷入口</h2>
-            <p>继续使用现有业务中心处理需求、测试资产和 AI 任务。</p>
+            <h2 id="organization-shortcuts-title">常用入口</h2>
+            <p>直接进入项目管理、需求、测试资产和 AI 任务工作区。</p>
           </div>
         </div>
         <nav className="workflow-grid" aria-label="业务中心快捷入口">
           <Link className="workflow-card" to="/projects">
-            <span className="workflow-card-icon" aria-hidden="true">
-              ▤
-            </span>
+            <span className="workflow-card-icon" aria-hidden="true">▤</span>
             <span className="workflow-card-copy">
               <strong>项目中心</strong>
               <small>创建、管理和归档当前组织的项目。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">
-              →
-            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">→</span>
           </Link>
           <Link className="workflow-card" to="/requirements">
-            <span className="workflow-card-icon" aria-hidden="true">
-              ▧
-            </span>
+            <span className="workflow-card-icon" aria-hidden="true">▧</span>
             <span className="workflow-card-copy">
               <strong>需求中心</strong>
               <small>管理需求文档、版本、分析与确认。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">
-              →
-            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">→</span>
           </Link>
           <Link className="workflow-card" to="/test-points">
-            <span className="workflow-card-icon" aria-hidden="true">
-              ◎
-            </span>
+            <span className="workflow-card-icon" aria-hidden="true">◎</span>
             <span className="workflow-card-copy">
               <strong>测试点中心</strong>
               <small>查看测试点资产、生成批次和版本。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">
-              →
-            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">→</span>
           </Link>
           <Link className="workflow-card" to="/test-cases">
-            <span className="workflow-card-icon" aria-hidden="true">
-              ☷
-            </span>
+            <span className="workflow-card-icon" aria-hidden="true">☷</span>
             <span className="workflow-card-copy">
               <strong>测试用例中心</strong>
               <small>查看测试用例批次、用例和版本。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">
-              →
-            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">→</span>
           </Link>
           <Link className="workflow-card" to="/tasks">
-            <span className="workflow-card-icon" aria-hidden="true">
-              ✧
-            </span>
+            <span className="workflow-card-icon" aria-hidden="true">✧</span>
             <span className="workflow-card-copy">
               <strong>AI 任务中心</strong>
               <small>查看任务状态、事件和业务结果入口。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">
-              →
-            </span>
+            <span className="workflow-card-arrow" aria-hidden="true">→</span>
           </Link>
         </nav>
       </section>
