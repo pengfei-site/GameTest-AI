@@ -144,6 +144,7 @@ export function RequirementsPage() {
     if (previousProjectId.current === projectId) return;
     previousProjectId.current = projectId;
     setDocumentId("");
+    setDocumentSearch("");
     setSelectedVersionId("");
     setVersionText("");
     setFilename("");
