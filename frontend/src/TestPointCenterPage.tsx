@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  BusinessPageHeader,\n  BusinessPageToolbar,\n  BusinessSplitLayout,\n} from "./BusinessPageLayout";
+  BusinessPageHeader,
+  BusinessPageToolbar,
+  BusinessSplitLayout,
+} from "./BusinessPageLayout";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useSearchParams } from "react-router-dom";
