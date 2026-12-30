@@ -12,10 +12,11 @@ import {
   Routes,
   useNavigate,
   useLocation,
+  useSearchParams,
 } from "react-router-dom";
 import { LoginPage } from "./LoginPage";
 import { ApiError } from "./api";
-import { listProjects } from "./projectApi";
+import { getProject, listProjects } from "./projectApi";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
 import { ProjectWorkbenchPage } from "./ProjectWorkbenchPage";
 import { RequirementsPage } from "./RequirementsPage";
@@ -131,6 +132,16 @@ function getPageTitle(pathname: string) {
 function Shell() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem("gametest-sidebar-collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const routeProjectMatch = location.pathname.match(/^\/projects\/([^/]+)/);
+  const projectId = routeProjectMatch?.[1] ?? searchParams.get("projectId") ?? "";
   const mode = useThemeStore((s) => s.mode);
   const setMode = useThemeStore((s) => s.setMode);
   const user = useAuthStore((s) => s.user);
@@ -153,6 +164,24 @@ function Shell() {
   const clearAuth = useAuthStore((s) => s.clear);
 
   const pageTitle = getPageTitle(location.pathname);
+  const projectContextQuery = useQuery({
+    queryKey: ["shell-project-context", activeOrganizationId, projectId],
+    queryFn: () => getProject(projectId),
+    enabled: Boolean(activeOrganizationId && projectId),
+    retry: false,
+  });
+  const activeProject =
+    projectContextQuery.data?.data.organization_id === activeOrganizationId
+      ? projectContextQuery.data.data
+      : null;
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("gametest-sidebar-collapsed", String(sidebarCollapsed));
+    } catch {
+      // Keep the preference for this session when storage is unavailable.
+    }
+  }, [sidebarCollapsed]);
 
   async function handleLogout() {
     try {
@@ -167,7 +196,7 @@ function Shell() {
   }
 
   return (
-    <div className="frame">
+    <div className={`frame${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
       <aside className="sidebar" aria-label="主导航">
         <div className="sidebar-brand">
           <div className="logo" aria-hidden="true">
@@ -176,30 +205,56 @@ function Shell() {
           <strong>GameTest AI</strong>
           <small>AI 驱动的智能游戏测试平台</small>
         </div>
+        <button
+          type="button"
+          className="sidebar-collapse-button"
+          aria-label={sidebarCollapsed ? "展开侧边栏" : "收起侧边栏"}
+          aria-expanded={!sidebarCollapsed}
+          onClick={() => setSidebarCollapsed((value) => !value)}
+        >
+          <span aria-hidden="true">{sidebarCollapsed ? "»" : "«"}</span>
+          <span className="sidebar-collapse-label">{sidebarCollapsed ? "展开导航" : "收起导航"}</span>
+        </button>
         <nav aria-label="工作区导航">
           <div className="sidebar-nav-caption">工作空间</div>
           <NavLink to="/" end>
             <span aria-hidden="true">⌂</span> 工作台
           </NavLink>
           <NavLink to="/projects">
-            <span aria-hidden="true">▤</span> 项目中心
+            <span aria-hidden="true">▤</span><span className="sidebar-link-label">项目中心</span>
           </NavLink>
-          <NavLink to="/requirements">
-            <span aria-hidden="true">▧</span> 需求中心
-          </NavLink>
-          <div className="sidebar-nav-caption">测试资产</div>
-          <NavLink to="/test-points">
-            <span aria-hidden="true">◎</span> 测试点中心
-          </NavLink>
-          <NavLink to="/test-cases">
-            <span aria-hidden="true">☷</span> 测试用例中心
-          </NavLink>
-          <NavLink to="/tasks">
-            <span aria-hidden="true">✧</span> AI 任务中心
-          </NavLink>
+          {activeProject ? (
+            <>
+              <div className="sidebar-nav-caption">当前项目</div>
+              <div className="sidebar-project-name" title={activeProject.name}>{activeProject.name}</div>
+              <NavLink to={`/projects/${projectId}/workbench`}>
+                <span aria-hidden="true">⌂</span><span className="sidebar-link-label">项目概况</span>
+              </NavLink>
+              <NavLink to={`/requirements?projectId=${projectId}`}>
+                <span aria-hidden="true">▧</span><span className="sidebar-link-label">需求管理</span>
+              </NavLink>
+              <NavLink to={`/test-points?projectId=${projectId}`}>
+                <span aria-hidden="true">◎</span><span className="sidebar-link-label">测试点管理</span>
+              </NavLink>
+              <NavLink to={`/test-cases?projectId=${projectId}`}>
+                <span aria-hidden="true">☷</span><span className="sidebar-link-label">测试用例管理</span>
+              </NavLink>
+              <NavLink to={`/tasks?projectId=${projectId}`}>
+                <span aria-hidden="true">✧</span><span className="sidebar-link-label">AI 任务中心</span>
+              </NavLink>
+            </>
+          ) : (
+            <>
+              <div className="sidebar-nav-caption">业务中心</div>
+              <NavLink to="/requirements"><span aria-hidden="true">▧</span><span className="sidebar-link-label">需求中心</span></NavLink>
+              <NavLink to="/test-points"><span aria-hidden="true">◎</span><span className="sidebar-link-label">测试点中心</span></NavLink>
+              <NavLink to="/test-cases"><span aria-hidden="true">☷</span><span className="sidebar-link-label">测试用例中心</span></NavLink>
+              <NavLink to="/tasks"><span aria-hidden="true">✧</span><span className="sidebar-link-label">AI 任务中心</span></NavLink>
+            </>
+          )}
           {canReadAIConfiguration ? (
             <NavLink to="/ai-configuration">
-              <span aria-hidden="true">⚙</span> AI 配置中心
+              <span aria-hidden="true">⚙</span><span className="sidebar-link-label">AI 配置中心</span>
             </NavLink>
           ) : null}
         </nav>
@@ -210,6 +265,11 @@ function Shell() {
           <div>
             <small>GAME TESTING PLATFORM</small>
             <strong>{pageTitle}</strong>
+            {activeProject ? (
+              <span className="global-project-context" aria-label="当前项目">
+                <span aria-hidden="true">/</span> {activeProject.name}
+              </span>
+            ) : null}
           </div>
           <div className="account-controls">
             <label>
