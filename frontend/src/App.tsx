@@ -16,7 +16,10 @@ import {
 } from "react-router-dom";
 import { LoginPage } from "./LoginPage";
 import { getProject, listProjects } from "./projectApi";
-import { getRecentProjectIds, recordRecentProjectVisit } from "./recentProjects";
+import {
+  getRecentProjectIds,
+  recordRecentProjectVisit,
+} from "./recentProjects";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
 import { ProjectWorkbenchPage } from "./ProjectWorkbenchPage";
 import { RequirementsPage } from "./RequirementsPage";
@@ -522,7 +525,9 @@ function Home() {
         <div className="dashboard-section-heading">
           <div>
             <h2 id="recent-projects-title">最近访问</h2>
-            <p>按此浏览器中的最近访问顺序排列，仅显示当前组织内仍可访问的项目。</p>
+            <p>
+              按此浏览器中的最近访问顺序排列，仅显示当前组织内仍可访问的项目。
+            </p>
           </div>
           <Link className="section-action-link" to="/projects">
             查看全部项目 →
@@ -542,7 +547,9 @@ function Home() {
           </div>
         ) : null}
 
-        {organizationId && !isLoadingRecentProjects && recentProjects.length === 0 ? (
+        {organizationId &&
+        !isLoadingRecentProjects &&
+        recentProjects.length === 0 ? (
           <div className="project-panel empty-state">
             <h2>还没有最近访问的项目</h2>
             <p>打开一个项目后，它会出现在这里，方便你下次继续工作。</p>
@@ -586,44 +593,64 @@ function Home() {
         </div>
         <nav className="workflow-grid" aria-label="业务中心快捷入口">
           <Link className="workflow-card" to="/projects">
-            <span className="workflow-card-icon" aria-hidden="true">▤</span>
+            <span className="workflow-card-icon" aria-hidden="true">
+              ▤
+            </span>
             <span className="workflow-card-copy">
               <strong>项目中心</strong>
               <small>创建、管理和归档当前组织的项目。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">→</span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              →
+            </span>
           </Link>
           <Link className="workflow-card" to="/requirements">
-            <span className="workflow-card-icon" aria-hidden="true">▧</span>
+            <span className="workflow-card-icon" aria-hidden="true">
+              ▧
+            </span>
             <span className="workflow-card-copy">
               <strong>需求中心</strong>
               <small>管理需求文档、版本、分析与确认。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">→</span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              →
+            </span>
           </Link>
           <Link className="workflow-card" to="/test-points">
-            <span className="workflow-card-icon" aria-hidden="true">◎</span>
+            <span className="workflow-card-icon" aria-hidden="true">
+              ◎
+            </span>
             <span className="workflow-card-copy">
               <strong>测试点中心</strong>
               <small>查看测试点资产、生成批次和版本。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">→</span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              →
+            </span>
           </Link>
           <Link className="workflow-card" to="/test-cases">
-            <span className="workflow-card-icon" aria-hidden="true">☷</span>
+            <span className="workflow-card-icon" aria-hidden="true">
+              ☷
+            </span>
             <span className="workflow-card-copy">
               <strong>测试用例中心</strong>
               <small>查看测试用例批次、用例和版本。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">→</span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              →
+            </span>
           </Link>
           <Link className="workflow-card" to="/tasks">
-            <span className="workflow-card-icon" aria-hidden="true">✧</span>
+            <span className="workflow-card-icon" aria-hidden="true">
+              ✧
+            </span>
             <span className="workflow-card-copy">
               <strong>AI 任务中心</strong>
               <small>查看任务状态、事件和业务结果入口。</small>
             </span>
-            <span className="workflow-card-arrow" aria-hidden="true">→</span>
+            <span className="workflow-card-arrow" aria-hidden="true">
+              →
+            </span>
           </Link>
         </nav>
       </section>

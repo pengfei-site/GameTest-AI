@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { getRecentProjectIds, recordRecentProjectVisit } from "./recentProjects";
+import {
+  getRecentProjectIds,
+  recordRecentProjectVisit,
+} from "./recentProjects";
 
 describe("recent project history", () => {
   beforeEach(() => {

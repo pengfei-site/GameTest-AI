@@ -14,7 +14,10 @@ export function getRecentProjectIds(
     const parsed: unknown = JSON.parse(stored);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((value): value is string => typeof value === "string" && value.length > 0)
+      .filter(
+        (value): value is string =>
+          typeof value === "string" && value.length > 0,
+      )
       .slice(0, MAX_RECENT_PROJECTS);
   } catch {
     return [];
@@ -32,7 +35,10 @@ export function recordRecentProjectVisit(
     MAX_RECENT_PROJECTS,
   );
   try {
-    window.localStorage.setItem(storageKey(organizationId), JSON.stringify(next));
+    window.localStorage.setItem(
+      storageKey(organizationId),
+      JSON.stringify(next),
+    );
   } catch {
     // Recent-project convenience is optional when browser storage is unavailable.
   }

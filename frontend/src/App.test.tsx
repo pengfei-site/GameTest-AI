@@ -308,7 +308,12 @@ describe("application shell", () => {
     });
     vi.mocked(listProjects).mockResolvedValue({
       data: [],
-      meta: { request_id: "request-switcher", page: 1, page_size: 100, total: 0 },
+      meta: {
+        request_id: "request-switcher",
+        page: 1,
+        page_size: 100,
+        total: 0,
+      },
     });
     vi.mocked(getProject).mockImplementation(async (id) => ({
       data:
@@ -319,13 +324,17 @@ describe("application shell", () => {
             : projectFor(id, "其他组织项目", "another-organization"),
       meta: { request_id: `request-${id}` },
     }));
-    useAuthStore.getState().setIdentity(
-      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-      [org],
-    );
+    useAuthStore
+      .getState()
+      .setIdentity(
+        { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+        [org],
+      );
     window.history.pushState({}, "", "/");
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "测试组织" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "测试组织" }),
+    ).toBeInTheDocument();
     await screen.findByRole("heading", { name: "最近访问项目" });
     await screen.findByRole("heading", { name: "较早访问项目" });
     const recentSection = screen.getByRole("region", { name: "最近访问" });
@@ -336,11 +345,12 @@ describe("application shell", () => {
       "/projects/project-new/workbench",
       "/projects/project-old/workbench",
     ]);
-    expect(within(recentSection).queryByText("其他组织项目")).not.toBeInTheDocument();
-    expect(within(recentSection).getByRole("link", { name: /查看全部项目/ })).toHaveAttribute(
-      "href",
-      "/projects",
-    );
+    expect(
+      within(recentSection).queryByText("其他组织项目"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(recentSection).getByRole("link", { name: /查看全部项目/ }),
+    ).toHaveAttribute("href", "/projects");
   });
 
   it("keeps recent projects isolated when switching organizations", async () => {
@@ -385,7 +395,12 @@ describe("application shell", () => {
     });
     vi.mocked(listProjects).mockResolvedValue({
       data: [],
-      meta: { request_id: "request-switcher", page: 1, page_size: 100, total: 0 },
+      meta: {
+        request_id: "request-switcher",
+        page: 1,
+        page_size: 100,
+        total: 0,
+      },
     });
     vi.mocked(getProject).mockImplementation(async (id) => ({
       data:
@@ -397,13 +412,19 @@ describe("application shell", () => {
     window.history.pushState({}, "", "/");
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "组织 A 最近项目" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "组织 A 最近项目" }),
+    ).toBeInTheDocument();
     fireEvent.change(
       await screen.findByRole("combobox", { name: "当前组织" }),
       { target: { value: orgB.id } },
     );
-    expect(await screen.findByRole("heading", { name: "组织 B 最近项目" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "组织 A 最近项目" })).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "组织 B 最近项目" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "组织 A 最近项目" }),
+    ).not.toBeInTheDocument();
   });
 
   it("hides recent projects that are no longer accessible", async () => {
@@ -425,19 +446,30 @@ describe("application shell", () => {
     });
     vi.mocked(listProjects).mockResolvedValue({
       data: [],
-      meta: { request_id: "request-switcher", page: 1, page_size: 100, total: 0 },
+      meta: {
+        request_id: "request-switcher",
+        page: 1,
+        page_size: 100,
+        total: 0,
+      },
     });
-    vi.mocked(getProject).mockRejectedValue(new ApiError("Not found", 404, "not_found"));
-    useAuthStore.getState().setIdentity(
-      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-      [org],
+    vi.mocked(getProject).mockRejectedValue(
+      new ApiError("Not found", 404, "not_found"),
     );
+    useAuthStore
+      .getState()
+      .setIdentity(
+        { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+        [org],
+      );
     window.history.pushState({}, "", "/");
     render(<App />);
     expect(
       await screen.findByRole("heading", { name: "还没有最近访问的项目" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("deleted-or-forbidden-project")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("deleted-or-forbidden-project"),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps project context in deep links and marks the matching navigation item", async () => {
