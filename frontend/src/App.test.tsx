@@ -82,16 +82,22 @@ describe("application shell", () => {
     window.history.pushState({}, "", "/");
     render(<App />);
 
-    const collapseButton = await screen.findByRole("button", { name: "收起侧边栏" });
+    const collapseButton = await screen.findByRole("button", {
+      name: "收起侧边栏",
+    });
     fireEvent.click(collapseButton);
 
     expect(screen.getByRole("button", { name: "展开侧边栏" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
-    expect(window.localStorage.getItem("gametest-sidebar-collapsed")).toBe("true");
+    expect(window.localStorage.getItem("gametest-sidebar-collapsed")).toBe(
+      "true",
+    );
     const workspaceNav = screen.getByRole("navigation", { name: "工作区导航" });
-    expect(within(workspaceNav).getByRole("link", { name: /项目中心/ })).toBeInTheDocument();
+    expect(
+      within(workspaceNav).getByRole("link", { name: /项目中心/ }),
+    ).toBeInTheDocument();
   });
 
   it("hides AI config navigation after switching organizations", async () => {
