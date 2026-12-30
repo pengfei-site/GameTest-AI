@@ -3390,3 +3390,115 @@ body {
 .business-split-layout > * {
   min-width: 0;
 }
+
+
+/* UX-05-I05: requirement document master/detail workspace. */
+.requirement-workspace-layout {
+  grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1.8fr);
+  gap: 16px;
+}
+.requirement-document-list {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+.requirement-document-list-heading,
+.requirement-document-item-heading,
+.requirement-selected-document {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.requirement-document-list-heading h2,
+.requirement-selected-document h2 {
+  margin: 0;
+  color: var(--gt-text);
+  font-size: 16px;
+}
+.requirement-document-list-heading p,
+.requirement-selected-document p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.requirement-document-search {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.requirement-document-search input {
+  width: 100%;
+  min-height: 40px;
+}
+.requirement-document-items {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  max-height: min(68vh, 760px);
+  overflow: auto;
+  min-width: 0;
+}
+.requirement-document-item {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--gt-text);
+  text-align: left;
+  cursor: pointer;
+}
+.requirement-document-item[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.requirement-document-item-heading strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.requirement-document-item-description {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.requirement-selected-document {
+  align-items: center;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.requirement-no-selection {
+  align-content: center;
+  min-height: 260px;
+}
+@media (max-width: 900px) {
+  .requirement-workspace-layout {
+    grid-template-columns: 1fr;
+  }
+  .requirement-document-items {
+    max-height: 300px;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .requirement-selected-document,
+  .requirement-document-item-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .requirement-document-items {
+    grid-template-columns: 1fr;
+  }
+}
