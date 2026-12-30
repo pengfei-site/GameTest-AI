@@ -478,3 +478,15 @@
 - **强制门槛：** 保持 API、组织隔离、RBAC / Capability / Gate、版本 / 快照 / 批次、XLSX、任务 / Attempt / SSE 业务不变量；每片运行相关测试并记录证据。
 - **授权状态：** 本评审不是前端实施授权；当前没有修改业务代码、API、数据模型、数据库、容器或部署，也未运行测试 / CI。
 - **详见：** 主设计文档第 17 节“UX-05 实施准备评审”。
+
+
+### 2026-12-30 UX-05-I00 实施保护与回归基线
+
+- **状态：** 业务保护清单、关键测试文件盘点、CI 质量门槛和自动化缺口记录完成。
+- **测试盘点：** 已核查 10 个关键测试文件，共 77 条 `it` / `it.each` 用例声明；该数字不是全仓测试总数，也不是通过数。
+- **CI 门槛：** npm audit、lint、typecheck、test、format、build、Vite smoke、Playwright Chromium auth / requirement clarification browser smoke。
+- **重要边界：** Playwright smoke 通过 `page.route` mock API，不等同真实后端 E2E。
+- **未执行：** 本轮没有运行测试、lint、typecheck、format、build 或 CI；没有修改业务代码。
+- **保护范围：** 认证、组织 / 项目隔离、项目生命周期、需求不可变版本 / 澄清 revision、测试点 / 用例版本和来源快照、XLSX、AI 任务 / Attempt / SSE、AI 配置 Capability / 凭据安全。
+- **缺口：** 真实后端 E2E、响应式视口、双主题组件矩阵、键盘 / 焦点、屏幕阅读器、触控热区、跨页状态恢复、凭据交互和视觉回归仍待补充。
+- **下一步：** I00 源码盘点完成；进入 I01 前需建立实际运行质量基线。详见主设计文档第 18 节。
