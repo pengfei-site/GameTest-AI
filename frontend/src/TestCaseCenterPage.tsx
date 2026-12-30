@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { BusinessPageHeader, BusinessPageToolbar } from "./BusinessPageLayout";
+import {\n  BusinessPageHeader,\n  BusinessPageToolbar,\n  BusinessSplitLayout,\n} from "./BusinessPageLayout";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
@@ -595,7 +595,7 @@ export function TestCaseCenterPage() {
             ) : null}
           </section>
 
-          <div className="tc-workspace">
+          <BusinessSplitLayout className="tc-workspace" label="测试用例生成批次列表与详情">
             <section className="project-panel tc-panel">
               <div className="tc-panel-heading">
                 <div>
@@ -845,7 +845,7 @@ export function TestCaseCenterPage() {
                         当前批次尚未生成可展示的测试用例。
                       </p>
                     ) : (
-                      <div className="tc-case-grid">
+                      <BusinessSplitLayout className="tc-case-grid" label="测试用例列表与详情">
                         <div className="tc-list">
                           {cases.map((item) => (
                             <button
@@ -1246,7 +1246,7 @@ export function TestCaseCenterPage() {
                             <p>选择一条测试用例查看详情。</p>
                           )}
                         </div>
-                      </div>
+                      </BusinessSplitLayout>
                     )}
                     <div className="tc-pagination">
                       <button
@@ -1378,7 +1378,7 @@ export function TestCaseCenterPage() {
                 </>
               )}
             </div>
-          </div>
+          </BusinessSplitLayout>
         </>
       )}
     </section>
