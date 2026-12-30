@@ -2080,7 +2080,49 @@ Frontend CI（`.github/workflows/frontend-ci.yml`）还包括：
 - **关键测试文件盘点：完成（10 个文件、77 条用例声明）。**
 - **CI / 本地质量门槛盘点：完成。**
 - **自动化缺口记录：完成。**
-- **实际测试运行基线：未建立；本轮未运行测试 / lint / typecheck / format / build / CI。**
-- **代码修改：无。**
-- **前端实施授权：未授予。**
-- 后续进入 I01 前，应在用户指定的工作环境 / 当前分支上实际运行质量门槛，记录初始失败、环境问题和通过结果；不得将源码中存在测试用例等同于测试通过。
+- **实际测试运行基线：已建立（用户本地运行结果，2026-12-30）。**
+- **测试：14 个文件、112 / 112 用例通过；TypeScript、Prettier、生产构建通过。**
+- **ESLint：0 errors、6 warnings，具体位置见第 18.8 节。**
+- **CI：本轮未触发 / 未检查远端 CI 运行结果。**
+- **代码修改：无；前端实施授权：未授予。**
+- I01 开始前应保留本节结果作为改造前对照；每个后续切片仍需执行相关测试并记录新结果。
+
+
+### 18.8 实际运行基线（用户本地执行，2026-12-30）
+
+运行环境：
+- Node.js：`v26.13.1`
+- npm：`11.20.0`
+- Vitest：`v5.1.2`
+- Vite：`v7.3.8`
+- 工作目录：`D:\\MyProject\\GameTest-AI\\frontend`
+
+实际命令与结果：
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| `npm.cmd run test` | **通过** | 14 个测试文件通过，112 / 112 tests passed，耗时 4.39s |
+| `npm.cmd run typecheck` | **通过** | `tsc -b --pretty` 无错误 |
+| `npm.cmd run lint` | **有警告，无错误** | 0 errors，6 warnings |
+| `npm.cmd run format` | **通过** | 所有匹配文件均符合 Prettier |
+| `npm.cmd run build` | **通过** | `tsc -b && vite build`；111 modules transformed，构建成功 |
+
+ESLint 六条既有 React Hook 依赖警告：
+
+| 文件 | 行 | 缺失依赖 |
+|---|---:|---|
+| `RequirementClarificationWorkspace.tsx` | 86 | `question.latest_event?.resolution_text` |
+| `RequirementsPage.tsx` | 133 | `projectsQuery.isSuccess` |
+| `RequirementsPage.tsx` | 160 | `documentsQuery.isSuccess` |
+| `TestCaseCenterPage.tsx` | 148 | `deepLinkBatchId`、`initialSearchParams` |
+| `TestPointCenterPage.tsx` | 90 | `projectsQuery.isSuccess` |
+| `TestPointCenterPage.tsx` | 111 | `batchesQuery.isSuccess` |
+
+处理原则：
+- 以上警告登记为改造前已存在的技术债，不在 I00 中擅自修改。
+- 后续若某切片触及对应文件，应评估依赖遗漏是否导致陈旧闭包 / 状态同步问题，并在该切片范围内修复及补测；不得为了清零 warning 而机械添加依赖，避免改变 Effect 触发语义。
+- 未触及相关文件的切片，不应把这些历史 warning 误记为本切片新引入的问题。
+- 本次结果由用户在本地 PowerShell 执行并提供；不是本助手远程执行的结果。
+- 本次没有运行远端 CI，也没有提供浏览器 smoke 的运行结果；不得推断这些项目已通过。
+
+**I00 实际运行基线结论：** 测试、类型检查、格式检查和生产构建均通过；ESLint 存在 6 条 warning、0 error。可作为 UX 改造前的本地质量对照基线。
