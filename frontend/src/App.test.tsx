@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -484,6 +485,20 @@ describe("application shell", () => {
       "href", "/projects/deep-link-project/workbench",
     );
     fireEvent.click(screen.getByRole("link", { name: /测试点管理/ }));
+    await vi.waitFor(() => {
+      expect(window.location.pathname).toBe("/test-points");
+      expect(window.location.search).toBe("?projectId=deep-link-project");
+    });
+    expect(screen.getByRole("link", { name: /测试点管理/ })).toHaveAttribute("aria-current", "page");
+
+    window.history.back();
+    await vi.waitFor(() => {
+      expect(window.location.pathname).toBe("/requirements");
+      expect(window.location.search).toBe("?projectId=deep-link-project");
+    });
+    expect(screen.getByRole("link", { name: /需求管理/ })).toHaveAttribute("aria-current", "page");
+
+    window.history.forward();
     await vi.waitFor(() => {
       expect(window.location.pathname).toBe("/test-points");
       expect(window.location.search).toBe("?projectId=deep-link-project");
