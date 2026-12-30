@@ -133,6 +133,7 @@ function Shell() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return (
@@ -167,6 +168,14 @@ function Shell() {
   const clearAuth = useAuthStore((s) => s.clear);
 
   const pageTitle = getPageTitle(location.pathname);
+  const organizationProjectsQuery = useQuery({
+    queryKey: ["shell-project-switcher", activeOrganizationId],
+    queryFn: () => listProjects(activeOrganizationId!, 1, 100),
+    enabled: Boolean(activeOrganizationId),
+    retry: false,
+    staleTime: 30_000,
+  });
+  const switchableProjects = organizationProjectsQuery.data?.data ?? [];
   const projectContextQuery = useQuery({
     queryKey: ["shell-project-context", activeOrganizationId, projectId],
     queryFn: () => getProject(projectId),
@@ -189,6 +198,18 @@ function Shell() {
     }
   }, [sidebarCollapsed]);
 
+  function handleOrganizationChange(nextOrganizationId: string) {
+    if (nextOrganizationId === activeOrganizationId) return;
+    selectOrganization(nextOrganizationId || null);
+    setMobileNavOpen(false);
+    navigate("/", { replace: true });
+  }
+
+  function handleProjectChange(nextProjectId: string) {
+    navigate(nextProjectId ? `/projects/${nextProjectId}/workbench` : "/");
+    setMobileNavOpen(false);
+  }
+
   async function handleLogout() {
     try {
       await logout();
@@ -202,7 +223,10 @@ function Shell() {
   }
 
   return (
-    <div className={`frame${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
+    <div className={`frame${sidebarCollapsed ? " sidebar-collapsed" : ""}${mobileNavOpen ? " mobile-nav-open" : ""}`}>
+      {mobileNavOpen ? (
+        <button type="button" className="mobile-nav-backdrop" aria-label="关闭导航菜单" onClick={() => setMobileNavOpen(false)} />
+      ) : null}
       <aside className="sidebar" aria-label="主导航">
         <div className="sidebar-brand">
           <div className="logo" aria-hidden="true">
@@ -211,6 +235,7 @@ function Shell() {
           <strong>GameTest AI</strong>
           <small>AI 驱动的智能游戏测试平台</small>
         </div>
+        <button type="button" className="mobile-nav-close" aria-label="关闭导航菜单" onClick={() => setMobileNavOpen(false)}>×</button>
         <button
           type="button"
           className="sidebar-collapse-button"
@@ -223,7 +248,7 @@ function Shell() {
             {sidebarCollapsed ? "展开导航" : "收起导航"}
           </span>
         </button>
-        <nav aria-label="工作区导航">
+        <nav aria-label="工作区导航" onClick={() => setMobileNavOpen(false)}>
           <div className="sidebar-nav-caption">工作空间</div>
           <NavLink to="/" end>
             <span aria-hidden="true">⌂</span> 工作台
@@ -291,7 +316,8 @@ function Shell() {
       </aside>
       <div className="main">
         <header>
-          <div>
+          <button type="button" className="mobile-nav-toggle" aria-label="打开导航菜单" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>☰</button>
+          <div className="global-header-title">
             <small>GAME TESTING PLATFORM</small>
             <strong>{pageTitle}</strong>
             {activeProject ? (
@@ -307,7 +333,7 @@ function Shell() {
                 aria-label="当前组织"
                 value={activeOrganizationId ?? ""}
                 onChange={(event) =>
-                  selectOrganization(event.target.value || null)
+                  handleOrganizationChange(event.target.value)
                 }
               >
                 {organizations.length === 0 && (
@@ -320,6 +346,16 @@ function Shell() {
                 ))}
               </select>
             </label>
+            {activeOrganizationId ? (
+              <label className="project-switcher-label">
+                当前项目
+                <select aria-label="当前项目" value={activeProject?.id ?? ""} onChange={(event) => handleProjectChange(event.target.value)} disabled={organizationProjectsQuery.isPending || organizationProjectsQuery.isError}>
+                  <option value="">选择项目</option>
+                  {activeProject && !switchableProjects.some((project) => project.id === activeProject.id) ? <option value={activeProject.id}>{activeProject.name}</option> : null}
+                  {switchableProjects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+                </select>
+              </label>
+            ) : null}
             <span className="account-email">{user?.email}</span>
             <label>
               主题
