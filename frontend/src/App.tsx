@@ -223,9 +223,16 @@ function Shell() {
   }
 
   return (
-    <div className={`frame${sidebarCollapsed ? " sidebar-collapsed" : ""}${mobileNavOpen ? " mobile-nav-open" : ""}`}>
+    <div
+      className={`frame${sidebarCollapsed ? " sidebar-collapsed" : ""}${mobileNavOpen ? " mobile-nav-open" : ""}`}
+    >
       {mobileNavOpen ? (
-        <button type="button" className="mobile-nav-backdrop" aria-label="关闭导航菜单" onClick={() => setMobileNavOpen(false)} />
+        <button
+          type="button"
+          className="mobile-nav-backdrop"
+          aria-label="关闭导航菜单"
+          onClick={() => setMobileNavOpen(false)}
+        />
       ) : null}
       <aside className="sidebar" aria-label="主导航">
         <div className="sidebar-brand">
@@ -235,7 +242,14 @@ function Shell() {
           <strong>GameTest AI</strong>
           <small>AI 驱动的智能游戏测试平台</small>
         </div>
-        <button type="button" className="mobile-nav-close" aria-label="关闭导航菜单" onClick={() => setMobileNavOpen(false)}>×</button>
+        <button
+          type="button"
+          className="mobile-nav-close"
+          aria-label="关闭导航菜单"
+          onClick={() => setMobileNavOpen(false)}
+        >
+          ×
+        </button>
         <button
           type="button"
           className="sidebar-collapse-button"
@@ -316,7 +330,15 @@ function Shell() {
       </aside>
       <div className="main">
         <header>
-          <button type="button" className="mobile-nav-toggle" aria-label="打开导航菜单" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>☰</button>
+          <button
+            type="button"
+            className="mobile-nav-toggle"
+            aria-label="打开导航菜单"
+            aria-expanded={mobileNavOpen}
+            onClick={() => setMobileNavOpen(true)}
+          >
+            ☰
+          </button>
           <div className="global-header-title">
             <small>GAME TESTING PLATFORM</small>
             <strong>{pageTitle}</strong>
@@ -349,10 +371,29 @@ function Shell() {
             {activeOrganizationId ? (
               <label className="project-switcher-label">
                 当前项目
-                <select aria-label="当前项目" value={activeProject?.id ?? ""} onChange={(event) => handleProjectChange(event.target.value)} disabled={organizationProjectsQuery.isPending || organizationProjectsQuery.isError}>
+                <select
+                  aria-label="当前项目"
+                  value={activeProject?.id ?? ""}
+                  onChange={(event) => handleProjectChange(event.target.value)}
+                  disabled={
+                    organizationProjectsQuery.isPending ||
+                    organizationProjectsQuery.isError
+                  }
+                >
                   <option value="">选择项目</option>
-                  {activeProject && !switchableProjects.some((project) => project.id === activeProject.id) ? <option value={activeProject.id}>{activeProject.name}</option> : null}
-                  {switchableProjects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+                  {activeProject &&
+                  !switchableProjects.some(
+                    (project) => project.id === activeProject.id,
+                  ) ? (
+                    <option value={activeProject.id}>
+                      {activeProject.name}
+                    </option>
+                  ) : null}
+                  {switchableProjects.map((project) => (
+                    <option key={project.id} value={project.id}>
+                      {project.name}
+                    </option>
+                  ))}
                 </select>
               </label>
             ) : null}
