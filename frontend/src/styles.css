@@ -61,6 +61,12 @@
   /* Brand and semantic accents */
   --color-brand: #4f46e5;
   --color-brand-hover: #4338ca;
+  --color-action-primary-bg: var(--color-brand);
+  --color-action-primary-hover-bg: var(--color-brand-hover);
+  --color-action-primary-text: #ffffff;
+  --color-action-disabled-bg: #e5e7eb;
+  --color-action-disabled-text: #475569;
+  --color-action-disabled-border: #d0d5dd;
   --color-ai: #8b5cf6;
   --color-success-text: #166534;
   --color-success-bg: #dcfce7;
@@ -117,6 +123,12 @@
 
   --color-brand: #4f46e5;
   --color-brand-hover: #6366f1;
+  --color-action-primary-bg: #4f46e5;
+  --color-action-primary-hover-bg: #4338ca;
+  --color-action-primary-text: #ffffff;
+  --color-action-disabled-bg: #334155;
+  --color-action-disabled-text: #cbd5e1;
+  --color-action-disabled-border: #64748b;
   --color-ai: #8b5cf6;
   --color-success-text: #86efac;
   --color-success-bg: #14532d;
@@ -142,7 +154,7 @@
   --gt-shadow-md: 0 5px 18px rgba(0, 0, 0, 0.24);
   --soft: #1b3152;
   --accent: var(--color-link);
-  --gt-primary-hover: #91b8ff;
+  --gt-primary-hover: var(--color-action-primary-hover-bg);
   --gt-border-strong: var(--color-border-panel);
 }
 * {
@@ -312,8 +324,8 @@ header select {
   padding: 11px 18px;
   border: 0;
   border-radius: 8px;
-  background: var(--accent);
-  color: white;
+  background: var(--color-action-primary-bg);
+  color: var(--color-action-primary-text);
   text-decoration: none;
 }
 :focus-visible {
@@ -400,14 +412,19 @@ header select {
   padding: 12px;
   border: 0;
   border-radius: 8px;
-  background: var(--accent);
-  color: white;
+  background: var(--color-action-primary-bg);
+  color: var(--color-action-primary-text);
   font: inherit;
   cursor: pointer;
 }
+.login-card button:hover {
+  background: var(--color-action-primary-hover-bg);
+}
 .login-card button:disabled {
-  cursor: wait;
-  opacity: 0.65;
+  cursor: not-allowed;
+  background: var(--color-action-disabled-bg);
+  color: var(--color-action-disabled-text);
+  opacity: 1;
 }
 .login-card .login-error {
   color: #c43d4b;
@@ -462,8 +479,8 @@ header select {
   cursor: pointer;
 }
 .primary-button {
-  background: var(--accent);
-  color: #fff;
+  background: var(--color-action-primary-bg);
+  color: var(--color-action-primary-text);
 }
 .secondary-button {
   border-color: var(--border);
@@ -479,7 +496,10 @@ header select {
 .secondary-button:disabled,
 .danger-button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  border-color: var(--color-action-disabled-border);
+  background: var(--color-action-disabled-bg);
+  color: var(--color-action-disabled-text);
+  opacity: 1;
 }
 .projects-page {
   display: grid;
@@ -1102,10 +1122,10 @@ body {
   line-height: 1.7;
 }
 .primary-button {
-  background: var(--accent);
+  background: var(--color-action-primary-bg);
 }
 .primary-button:hover {
-  background: var(--gt-primary-hover);
+  background: var(--color-action-primary-hover-bg);
 }
 .project-panel,
 .project-card,
@@ -1400,11 +1420,11 @@ body {
 .login-card button {
   min-height: 44px;
   border-radius: 8px;
-  background: var(--accent);
+  background: var(--color-action-primary-bg);
   font-weight: 650;
 }
 .login-card button:hover {
-  background: var(--gt-primary-hover);
+  background: var(--color-action-primary-hover-bg);
 }
 .requirement-context-panel,
 .requirement-document-context {
