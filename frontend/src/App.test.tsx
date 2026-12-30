@@ -100,6 +100,35 @@ describe("application shell", () => {
     ).toBeInTheDocument();
   });
 
+  it("switches projects from the global header", async () => {
+    const org = { id: "shell-project-org", name: "项目组织", slug: "shell-project-org", status: "active" as const, created_at: "2026-01-01T00:00:00Z" };
+    const projects = ["project-current", "project-next"].map((id) => ({
+      id, organization_id: org.id, name: id === "project-current" ? "当前项目" : "目标项目",
+      key: id.toUpperCase(), description: null, status: "active" as const, created_by: "user-1",
+      created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+      deleted_at: null, deleted_previous_status: null,
+    }));
+    vi.mocked(listMyOrganizations).mockResolvedValue({ data: [org], meta: { request_id: "request-shell-org" } });
+    vi.mocked(listProjects).mockResolvedValue({ data: projects, meta: { request_id: "request-shell-projects", page: 1, page_size: 100, total: 2 } });
+    useAuthStore.getState().setIdentity({ id: "user-1", email: "tester@example.com", display_name: "Tester" }, [org]);
+    window.history.pushState({}, "", "/");
+    render(<App />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "当前项目" }), { target: { value: "project-next" } });
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/projects/project-next/workbench"));
+  });
+
+  it("returns to the workspace when changing organization from a project route", async () => {
+    const orgA = { id: "shell-org-a", name: "组织 A", slug: "shell-org-a", status: "active" as const, created_at: "2026-01-01T00:00:00Z" };
+    const orgB = { id: "shell-org-b", name: "组织 B", slug: "shell-org-b", status: "active" as const, created_at: "2026-01-01T00:00:00Z" };
+    vi.mocked(listMyOrganizations).mockResolvedValue({ data: [orgA, orgB], meta: { request_id: "request-shell-orgs" } });
+    useAuthStore.getState().setIdentity({ id: "user-1", email: "tester@example.com", display_name: "Tester" }, [orgA, orgB]);
+    window.history.pushState({}, "", "/projects/foreign-project/workbench");
+    render(<App />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "当前组织" }), { target: { value: orgB.id } });
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(useAuthStore.getState().activeOrganizationId).toBe(orgB.id);
+  });
+
   it("hides AI config navigation after switching organizations", async () => {
     const orgA = {
       id: "permission-org-a",
