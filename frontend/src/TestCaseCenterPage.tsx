@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import {\n  BusinessPageHeader,\n  BusinessPageToolbar,\n  BusinessSplitLayout,\n} from "./BusinessPageLayout";
+import {
+  BusinessPageHeader,\n  BusinessPageToolbar,\n  BusinessSplitLayout,\n} from "./BusinessPageLayout";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
