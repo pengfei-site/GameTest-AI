@@ -1,0 +1,73 @@
+name: Frontend CI After Dependency Repair
+on:
+  workflow_run:
+    workflows: ["Frontend Dependency Repair"]
+    types: [completed]
+    branches: [refactor/v2.0.0-architecture]
+permissions:
+  contents: read
+jobs:
+  frontend:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repaired branch
+        uses: actions/checkout@v5
+        with:
+          ref: refactor/v2.0.0-architecture
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - name: Runtime versions
+        run: node --version && npm --version
+      - name: Frozen install
+        run: npm ci
+      - name: Dependency audit
+        run: npm audit --audit-level=moderate
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm run test
+      - name: Format frontend sources
+        run: npx prettier --write --end-of-line auto src scripts
+      - name: Format check
+        run: npm run format
+      - name: Production build
+        run: npm run build
+      - name: Development server smoke test
+        run: |
+          npx vite --host 127.0.0.1 --port 4173 --strictPort > /tmp/frontend-vite.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              echo "Vite development server responded successfully."
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/frontend-vite.log
+          exit 1
+      - name: Install Chromium for browser session tests
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Real Chromium authentication lifecycle smoke
+        run: |
+          npx vite --host 127.0.0.1 --port 4173 --strictPort > /tmp/frontend-auth-vite.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              node scripts/auth-session-browser-smoke.mjs
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/frontend-auth-vite.log
+          exit 1
