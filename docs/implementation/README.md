@@ -19,7 +19,7 @@
 - 当前阶段：G8-08（A～D）已正式关闭；PR-09-02 指定测试用例生成批次 XLSX 导出已合并并关闭。G9-00 只读盘点已完成，G9-01 因用户决定优先重做整体网站体验而暂时暂停，未关闭、未验收。当前唯一优先工作为 GameTest-AI 整体网站体验与页面信息架构重设计，先审查与设计，方案确认后再拆分前端实施切片。
 - G8-08-A：设计冻结。
 - G8-08-B：B-00～B-05 全部关闭；阶段交付和交接完成。
-- 当前任务：整体 UI 重构按 UX-01～UX-05 冻结规范推进，未完成的视觉 / 可访问性项目保留到最终集中验收。UX-05-R01 Shell、UX-05-R02 最近项目优先首页、UX-05-R03 统一业务工作区基础布局均已完成并通过 CI。UX-05-R04 列表 / 详情布局模式已完成：新增 BusinessSplitLayout，迁移测试点中心、测试用例中心（含批次与用例两层嵌套列表 / 详情）和 AI 任务中心；统一双栏基础网格、间距、最小宽度和具名 group 语义，同时保留各页面业务列宽与响应式断点。Frontend CI 16 个测试文件、125 项测试通过，lint、typecheck、format、build、开发服务器 smoke、Chromium 登录生命周期 smoke 均 success；Staging Compose Validation 与 Shell Script Line Endings success。下一步继续 UX-05 后续内容区一致性工作，最终真实浏览器视觉与可访问性验收仍保留。未修改后端 API、数据库、RBAC、Capability 或组织隔离。G9 Local-first 部署工作仍暂停，详情见 [G9-00 部署资产与发布风险只读盘点报告](G9-00-部署资产与发布风险只读盘点报告.md) 第 9 节。
+- 当前任务：整体 UI 重构按 UX-01～UX-05 冻结规范推进，未完成的视觉 / 可访问性项目保留到最终集中验收。UX-05-R01 Shell、R02 首页、R03 业务工作区基础布局、R04 列表 / 详情共享容器均已完成并通过 CI。当前进入 UX-05-I05 需求中心迁移：第一阶段已将需求文档选择器改为可搜索的列表 / 详情工作区，保留现有不可变版本、文件上传 / 解析、AI 分析、澄清及深链行为；项目切换时清空搜索。Frontend CI 16 个测试文件、126 项测试通过，lint、typecheck、format、build、开发服务器 smoke、Chromium 登录生命周期 smoke 均 success；Staging Compose Validation 与 Shell Script Line Endings success。I05 整体仍进行中，后续需完成版本 / 内容 / 分析 / 澄清视图分层和复杂工作页整理，再进入 I06 测试点中心。最终真实浏览器视觉与可访问性验收仍保留。未修改 API、数据库、Migration、RBAC、Capability、Gate 或组织隔离。G9 Local-first 部署工作仍暂停，详情见 [G9-00 部署资产与发布风险只读盘点报告](G9-00-部署资产与发布风险只读盘点报告.md) 第 9 节。
 - AI 配置中心：跨 G5 / G8 专项设计契约已冻结并归档；当前仅完成文档，不代表功能已实施。
 
 ## 当前唯一入口
