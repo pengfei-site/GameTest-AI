@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { BusinessPageHeader } from "./BusinessPageLayout";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useAuthStore } from "./authStore";
@@ -464,13 +465,11 @@ export function TestCaseCenterPage() {
 
   return (
     <section className="test-case-page">
-      <div className="page-heading">
-        <div>
-          <small>TEST ASSETS / TEST CASES</small>
-          <h1>测试用例中心</h1>
-          <p>从测试点批次生成用例，查看逐项执行结果、来源快照与不可变版本。</p>
-        </div>
-      </div>
+      <BusinessPageHeader
+        eyebrow="TEST ASSETS / TEST CASES"
+        title="测试用例中心"
+        description="从测试点批次生成用例，查看逐项执行结果、来源快照与不可变版本。"
+      />
 
       {!organizationId ? (
         <section className="project-panel">
