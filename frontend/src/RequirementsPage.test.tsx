@@ -227,7 +227,7 @@ describe("requirement document management", () => {
     ).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("搜索需求文档")).toBeInTheDocument();
     expect(
-      screen.getByRole("region", { name: "需求文档版本与内容" }),
+      screen.getByRole("region", { name: "需求文档详情" }),
     ).toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(fetchMock.mock.calls[1]?.[0]).toContain(
@@ -513,6 +513,50 @@ describe("requirement document management", () => {
         ),
       ).toBe(true);
     });
+  });
+
+
+  it("filters the document list and changes the selected document without losing list context", async () => {
+    const secondDocument = {
+      ...document,
+      id: "document-00000000-0000-4000-8000-000000000002",
+      title: "支付需求",
+      description: "支付流程与退款规则",
+    };
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(response([project]))
+      .mockResolvedValueOnce(response([document, secondDocument]))
+      .mockResolvedValueOnce(response([version]))
+      .mockResolvedValueOnce(response([latestVersion]));
+
+    renderPage();
+
+    const firstItem = await screen.findByRole("button", {
+      name: "需求文档：登录需求",
+    });
+    const secondItem = screen.getByRole("button", {
+      name: "需求文档：支付需求",
+    });
+    expect(firstItem).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.change(screen.getByLabelText("搜索需求文档"), {
+      target: { value: "支付" },
+    });
+    expect(firstItem).not.toBeInTheDocument();
+    expect(secondItem).toBeInTheDocument();
+
+    fireEvent.click(secondItem);
+    expect(secondItem).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByText("新版正文：支持邮箱与密码登录。")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("搜索需求文档"), {
+      target: { value: "" },
+    });
+    expect(screen.getByRole("button", { name: "需求文档：登录需求" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "需求文档：支付需求" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("uploads a requirement file and selects the newly created immutable version", async () => {
