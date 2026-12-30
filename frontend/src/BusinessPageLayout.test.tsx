@@ -17,7 +17,7 @@ describe("shared business page layout", () => {
     );
 
     expect(
-      screen.getByRole("banner", { name: "WORKSPACE / REQUIREMENTS" }),
+      screen.getByRole("banner", { name: "需求管理" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 1, name: "需求管理" }),
