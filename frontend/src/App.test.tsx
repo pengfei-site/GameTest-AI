@@ -509,7 +509,8 @@ describe("application shell", () => {
     window.history.pushState({}, "", "/projects/nested-project/workbench");
     render(<App />);
     await screen.findByRole("heading", { name: "尚未选择组织" });
-    expect(screen.getByRole("link", { name: /项目中心/ })).not.toHaveAttribute("aria-current", "page");
+    const workspaceNav = screen.getByRole("navigation", { name: "工作区导航" });
+    expect(within(workspaceNav).getByRole("link", { name: /项目中心/ })).not.toHaveAttribute("aria-current", "page");
   });
 
   it("opens the test point center from its route and navigation", async () => {
