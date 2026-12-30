@@ -3038,3 +3038,69 @@ body {
     flex-direction: column;
   }
 }
+
+
+/* UX-05-R01: collapsible, project-aware workspace shell. */
+.frame {
+  --sidebar-width: 248px;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  transition: grid-template-columns 180ms ease;
+}
+.frame.sidebar-collapsed {
+  --sidebar-width: 68px;
+}
+.sidebar-collapse-button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  margin: 22px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 8px;
+  background: transparent;
+  color: #d7deeb;
+  cursor: pointer;
+}
+.sidebar-collapse-button:hover { background: rgb(255 255 255 / 8%); }
+.sidebar-collapse-button > span:first-child { width: 20px; text-align: center; font-size: 18px; }
+.sidebar-collapse-label { font-size: 12px; }
+.sidebar-project-name {
+  overflow: hidden;
+  margin: 0 8px 8px;
+  color: #f5f7ff;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-collapsed .sidebar { align-items: center; padding-right: 10px; padding-left: 10px; }
+.sidebar-collapsed .sidebar-brand > strong,
+.sidebar-collapsed .sidebar-brand > small,
+.sidebar-collapsed .sidebar-nav-caption,
+.sidebar-collapsed .sidebar-link-label,
+.sidebar-collapsed .sidebar-collapse-label,
+.sidebar-collapsed .sidebar-project-name,
+.sidebar-collapsed .sidebar footer { display: none; }
+.sidebar-collapsed .sidebar nav { width: 100%; margin-top: 12px; }
+.sidebar-collapsed .sidebar nav a {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  padding: 8px 4px;
+  font-size: 0;
+}
+.sidebar-collapsed .sidebar nav a > span:first-child { font-size: 18px; }
+.sidebar-collapsed .sidebar-collapse-button { justify-content: center; padding-right: 4px; padding-left: 4px; }
+.global-project-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .frame, .frame.sidebar-collapsed { grid-template-columns: 1fr; }
+}
