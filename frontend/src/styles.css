@@ -9,8 +9,7 @@
   --font-family-sans:
     Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
     system-ui, sans-serif;
-  --font-family-mono:
-    ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-size-page-title: 24px;
   --line-height-page-title: 32px;
   --font-size-section-title: 18px;
