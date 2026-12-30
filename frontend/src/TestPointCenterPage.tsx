@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { BusinessPageHeader } from "./BusinessPageLayout";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useSearchParams } from "react-router-dom";
@@ -247,15 +248,11 @@ export function TestPointCenterPage() {
   );
   return (
     <section className="test-point-page">
-      <div className="page-heading">
-        <div>
-          <small>TEST ASSETS / TEST POINTS</small>
-          <h1>测试点中心</h1>
-          <p>
-            查看生成批次、需求规则来源、质量诊断与版本历史；支持经过服务端校验的版本化编辑。
-          </p>
-        </div>
-      </div>
+      <BusinessPageHeader
+        eyebrow="TEST ASSETS / TEST POINTS"
+        title="测试点中心"
+        description="查看生成批次、需求规则来源、质量诊断与版本历史；支持经过服务端校验的版本化编辑。"
+      />
 
       {!organizationId ? (
         <div className="project-panel empty-state">
