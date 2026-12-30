@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { useAuthStore } from "./authStore";
 import { setAccessToken } from "./authToken";
-import { listProjects } from "./projectApi";
+import { getProject, listProjects } from "./projectApi";
 import { getOrganizationPermissions, listMyOrganizations } from "./identity";
 
 vi.mock("./api", async (importOriginal) => ({
@@ -22,6 +22,7 @@ vi.mock("./api", async (importOriginal) => ({
 
 vi.mock("./projectApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./projectApi")>()),
+  getProject: vi.fn(),
   listProjects: vi.fn(),
 }));
 
@@ -44,6 +45,7 @@ vi.mock("./identity", () => ({
 beforeEach(() => {
   setAccessToken("test-access-token");
   useAuthStore.getState().setAccessToken("test-access-token");
+  vi.mocked(getProject).mockReset();
   vi.mocked(listProjects).mockReset();
   vi.mocked(listMyOrganizations).mockReset();
   vi.mocked(getOrganizationPermissions).mockReset();
@@ -460,6 +462,40 @@ describe("application shell", () => {
     expect(
       screen.queryByRole("heading", { name: "当前组织还没有项目" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps project context in deep links and marks the matching navigation item", async () => {
+    const org = { id: "deep-link-org", name: "深链组织", slug: "deep-link-org", status: "active" as const, created_at: "2026-01-01T00:00:00Z" };
+    const project = {
+      id: "deep-link-project", organization_id: org.id, name: "深链项目", key: "DEEP",
+      description: null, status: "active" as const, created_by: "user-1",
+      created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+      deleted_at: null, deleted_previous_status: null,
+    };
+    vi.mocked(listMyOrganizations).mockResolvedValue({ data: [org], meta: { request_id: "deep-link-orgs" } });
+    vi.mocked(getProject).mockResolvedValue({ data: project, meta: { request_id: "deep-link-project" } });
+    useAuthStore.getState().setIdentity({ id: "user-1", email: "tester@example.com", display_name: "Tester" }, [org]);
+    window.history.pushState({}, "", "/requirements?projectId=deep-link-project");
+    render(<App />);
+    const requirementsLink = await screen.findByRole("link", { name: /需求管理/ });
+    expect(requirementsLink).toHaveAttribute("aria-current", "page");
+    expect(requirementsLink).toHaveAttribute("href", "/requirements?projectId=deep-link-project");
+    expect(await screen.findByRole("link", { name: "深链项目" })).toHaveAttribute(
+      "href", "/projects/deep-link-project/workbench",
+    );
+    fireEvent.click(screen.getByRole("link", { name: /测试点管理/ }));
+    await vi.waitFor(() => {
+      expect(window.location.pathname).toBe("/test-points");
+      expect(window.location.search).toBe("?projectId=deep-link-project");
+    });
+    expect(screen.getByRole("link", { name: /测试点管理/ })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("does not mark the project center active on a nested project route", async () => {
+    window.history.pushState({}, "", "/projects/nested-project/workbench");
+    render(<App />);
+    await screen.findByRole("heading", { name: "尚未选择组织" });
+    expect(screen.getByRole("link", { name: /项目中心/ })).not.toHaveAttribute("aria-current", "page");
   });
 
   it("opens the test point center from its route and navigation", async () => {
