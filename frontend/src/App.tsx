@@ -15,7 +15,6 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { LoginPage } from "./LoginPage";
-import { ApiError } from "./api";
 import { getProject, listProjects } from "./projectApi";
 import { getRecentProjectIds, recordRecentProjectVisit } from "./recentProjects";
 import { ProjectDetailPage, ProjectsPage } from "./ProjectsPage";
