@@ -277,70 +277,69 @@ describe("application shell", () => {
     ).toHaveAttribute("href", "/tasks");
   });
 
-  it("loads the current organization's projects and uses the server total", async () => {
-    /** 当前组织项目按分页 API 读取，并使用服务端 total 展示总页数。 */
+  it("shows recently visited projects in visit order and filters foreign organizations", async () => {
+    const org = {
+      id: "org-home-1",
+      name: "测试组织",
+      slug: "test-org",
+      status: "active" as const,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    const projectFor = (id: string, name: string, organizationId = org.id) => ({
+      id,
+      organization_id: organizationId,
+      name,
+      key: id.toUpperCase(),
+      description: `${name}描述`,
+      status: "active" as const,
+      created_by: "user-1",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      deleted_at: null,
+      deleted_previous_status: null,
+    });
+    window.localStorage.setItem(
+      "gametest-recent-projects:org-home-1",
+      JSON.stringify(["project-new", "project-old", "foreign-project"]),
+    );
     vi.mocked(listMyOrganizations).mockResolvedValue({
-      data: [
-        {
-          id: "org-home-1",
-          name: "测试组织",
-          slug: "test-org",
-          status: "active",
-          created_at: "2026-01-01T00:00:00Z",
-        },
-      ],
+      data: [org],
       meta: { request_id: "request-organization" },
     });
     vi.mocked(listProjects).mockResolvedValue({
-      data: [
-        {
-          id: "project-1",
-          organization_id: "org-home-1",
-          name: "冒险项目",
-          key: "ADVENTURE",
-          description: "项目描述",
-          status: "active",
-          created_by: "user-1",
-          created_at: "2026-01-01T00:00:00Z",
-          updated_at: "2026-01-01T00:00:00Z",
-          deleted_at: null,
-          deleted_previous_status: null,
-        },
-      ],
-      meta: { request_id: "request-1", page: 1, page_size: 20, total: 41 },
+      data: [],
+      meta: { request_id: "request-switcher", page: 1, page_size: 100, total: 0 },
     });
-    useAuthStore
-      .getState()
-      .setIdentity(
-        { id: "user-1", email: "tester@example.com", display_name: "Tester" },
-        [
-          {
-            id: "org-home-1",
-            name: "测试组织",
-            slug: "test-org",
-            status: "active",
-            created_at: "2026-01-01T00:00:00Z",
-          },
-        ],
-      );
+    vi.mocked(getProject).mockImplementation(async (id) => ({
+      data:
+        id === "project-new"
+          ? projectFor(id, "最近访问项目")
+          : id === "project-old"
+            ? projectFor(id, "较早访问项目")
+            : projectFor(id, "其他组织项目", "another-organization"),
+      meta: { request_id: `request-${id}` },
+    }));
+    useAuthStore.getState().setIdentity(
+      { id: "user-1", email: "tester@example.com", display_name: "Tester" },
+      [org],
+    );
     window.history.pushState({}, "", "/");
     render(<App />);
-    expect(
-      await screen.findByRole("heading", { name: "测试组织" }),
-    ).toBeInTheDocument();
-    expect(
-      await screen.findByRole("heading", { name: "冒险项目" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("共 41 个项目 · 第 1 / 3 页")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /冒险项目/ })).toHaveAttribute(
+    expect(await screen.findByRole("heading", { name: "测试组织" })).toBeInTheDocument();
+    const recentSection = screen.getByRole("region", { name: "最近访问" });
+    const recentLinks = within(recentSection).getAllByRole("link");
+    expect(recentLinks.map((link) => link.getAttribute("href"))).toEqual([
+      "/projects/project-new/workbench",
+      "/projects/project-old/workbench",
+    ]);
+    expect(within(recentSection).queryByText("其他组织项目")).not.toBeInTheDocument();
+    expect(within(recentSection).getByRole("link", { name: /查看全部项目/ })).toHaveAttribute(
       "href",
-      "/projects/project-1/workbench",
+      "/projects",
     );
-    expect(listProjects).toHaveBeenCalledWith("org-home-1", 1, 20);
   });
 
-  it("keeps the selected organization visible when an older project request resolves late", async () => {
-    /** 验证组织切换后旧组织迟到的项目列表响应不会覆盖当前组织首页。 */
+  it("keeps recent projects isolated when switching organizations", async () => {
     const orgA = {
       id: "org-switch-race-a",
       name: "组织 A",
@@ -355,12 +354,6 @@ describe("application shell", () => {
       status: "active" as const,
       created_at: "2026-01-01T00:00:00Z",
     };
-    let resolveOrgA!: (value: Awaited<ReturnType<typeof listProjects>>) => void;
-    const orgAProjects = new Promise<Awaited<ReturnType<typeof listProjects>>>(
-      (resolve) => {
-        resolveOrgA = resolve;
-      },
-    );
     const projectFor = (organizationId: string, id: string, name: string) => ({
       id,
       organization_id: organizationId,
@@ -374,48 +367,39 @@ describe("application shell", () => {
       deleted_at: null,
       deleted_previous_status: null,
     });
+    window.localStorage.setItem(
+      `gametest-recent-projects:${orgA.id}`,
+      JSON.stringify(["project-org-a"]),
+    );
+    window.localStorage.setItem(
+      `gametest-recent-projects:${orgB.id}`,
+      JSON.stringify(["project-org-b"]),
+    );
     vi.mocked(listMyOrganizations).mockResolvedValue({
       data: [orgA, orgB],
       meta: { request_id: "request-organizations" },
     });
-    vi.mocked(listProjects).mockImplementation((organizationId) => {
-      if (organizationId === orgA.id) return orgAProjects;
-      return Promise.resolve({
-        data: [projectFor(orgB.id, "project-org-b", "组织 B 项目")],
-        meta: { request_id: "request-org-b", page: 1, page_size: 20, total: 1 },
-      });
+    vi.mocked(listProjects).mockResolvedValue({
+      data: [],
+      meta: { request_id: "request-switcher", page: 1, page_size: 100, total: 0 },
     });
+    vi.mocked(getProject).mockImplementation(async (id) => ({
+      data:
+        id === "project-org-a"
+          ? projectFor(orgA.id, id, "组织 A 最近项目")
+          : projectFor(orgB.id, id, "组织 B 最近项目"),
+      meta: { request_id: `request-${id}` },
+    }));
     window.history.pushState({}, "", "/");
     render(<App />);
 
-    expect(
-      await screen.findByRole("heading", { name: "组织 A" }),
-    ).toBeInTheDocument();
-    await vi.waitFor(() => {
-      expect(listProjects).toHaveBeenCalledWith(orgA.id, 1, 20);
-    });
+    expect(await screen.findByRole("heading", { name: "组织 A 最近项目" })).toBeInTheDocument();
     fireEvent.change(
       await screen.findByRole("combobox", { name: "当前组织" }),
-      {
-        target: { value: orgB.id },
-      },
+      { target: { value: orgB.id } },
     );
-    expect(
-      await screen.findByRole("heading", { name: "组织 B 项目" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "组织 B" })).toBeInTheDocument();
-
-    resolveOrgA({
-      data: [projectFor(orgA.id, "project-org-a", "组织 A 迟到项目")],
-      meta: { request_id: "request-org-a", page: 1, page_size: 20, total: 1 },
-    });
-    await Promise.resolve();
-    expect(
-      screen.getByRole("heading", { name: "组织 B 项目" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "组织 A 迟到项目" }),
-    ).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "组织 B 最近项目" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "组织 A 最近项目" })).not.toBeInTheDocument();
   });
 
   it("distinguishes a forbidden project list from an empty project list", async () => {
