@@ -3379,3 +3379,15 @@ body {
     justify-content: flex-start;
   }
 }
+
+
+/* UX-05-R04: shared list/detail workspace foundation. */
+.business-split-layout {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+.business-split-layout > * {
+  min-width: 0;
+}
