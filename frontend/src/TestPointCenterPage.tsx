@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { BusinessPageHeader, BusinessPageToolbar } from "./BusinessPageLayout";
+import {\n  BusinessPageHeader,\n  BusinessPageToolbar,\n  BusinessSplitLayout,\n} from "./BusinessPageLayout";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { useSearchParams } from "react-router-dom";
@@ -583,7 +583,7 @@ export function TestPointCenterPage() {
               ) : null}
 
               {points.length > 0 ? (
-                <div className="test-point-workspace">
+                <BusinessSplitLayout className="test-point-workspace" label="测试点列表与详情">
                   <aside className="project-panel test-point-list">
                     <h2>测试点列表</h2>
                     <label>
@@ -1103,7 +1103,7 @@ export function TestPointCenterPage() {
                       <p>调整左侧搜索词、测试类别或优先级筛选后继续查看。</p>
                     </section>
                   )}
-                </div>
+                </BusinessSplitLayout>
               ) : null}
             </>
           ) : null}
