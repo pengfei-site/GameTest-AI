@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BusinessPageHeader } from "./BusinessPageLayout";
+import { BusinessPageHeader, BusinessPageToolbar } from "./BusinessPageLayout";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api";
@@ -698,7 +698,7 @@ export function TaskCenterPage() {
 
       {projectId ? (
         <>
-          <div className="project-panel task-toolbar">
+          <BusinessPageToolbar label="任务筛选" className="project-panel task-toolbar">
             <label>
               项目
               <select
@@ -730,7 +730,7 @@ export function TaskCenterPage() {
                 ))}
               </select>
             </label>
-          </div>
+          </BusinessPageToolbar>
 
           {tasksQuery.isPending ? (
             <div className="project-panel" role="status">
