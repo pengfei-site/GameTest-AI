@@ -47,7 +47,6 @@ export function BusinessPageToolbar({
   );
 }
 
-
 type BusinessSplitLayoutProps = {
   label: string;
   className: string;

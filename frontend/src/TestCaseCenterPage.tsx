@@ -599,7 +599,10 @@ export function TestCaseCenterPage() {
             ) : null}
           </section>
 
-          <BusinessSplitLayout className="tc-workspace" label="测试用例生成批次列表与详情">
+          <BusinessSplitLayout
+            className="tc-workspace"
+            label="测试用例生成批次列表与详情"
+          >
             <section className="project-panel tc-panel">
               <div className="tc-panel-heading">
                 <div>
@@ -849,7 +852,10 @@ export function TestCaseCenterPage() {
                         当前批次尚未生成可展示的测试用例。
                       </p>
                     ) : (
-                      <BusinessSplitLayout className="tc-case-grid" label="测试用例列表与详情">
+                      <BusinessSplitLayout
+                        className="tc-case-grid"
+                        label="测试用例列表与详情"
+                      >
                         <div className="tc-list">
                           {cases.map((item) => (
                             <button

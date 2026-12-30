@@ -764,7 +764,10 @@ export function TaskCenterPage() {
           ) : null}
           {tasksQuery.isSuccess && allTasks.length > 0 ? (
             <>
-              <BusinessSplitLayout className="task-center-layout" label="AI 任务列表与详情">
+              <BusinessSplitLayout
+                className="task-center-layout"
+                label="AI 任务列表与详情"
+              >
                 <section
                   className="project-panel task-list-panel"
                   aria-label="任务列表"

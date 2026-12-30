@@ -587,7 +587,10 @@ export function TestPointCenterPage() {
               ) : null}
 
               {points.length > 0 ? (
-                <BusinessSplitLayout className="test-point-workspace" label="测试点列表与详情">
+                <BusinessSplitLayout
+                  className="test-point-workspace"
+                  label="测试点列表与详情"
+                >
                   <aside className="project-panel test-point-list">
                     <h2>测试点列表</h2>
                     <label>
