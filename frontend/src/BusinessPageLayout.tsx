@@ -14,7 +14,7 @@ export function BusinessPageHeader({
   actions,
 }: BusinessPageHeaderProps) {
   return (
-    <header className="page-heading business-page-header">
+    <header className="page-heading business-page-header" aria-label={title}>
       <div>
         <small>{eyebrow}</small>
         <h1>{title}</h1>
