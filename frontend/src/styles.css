@@ -3348,3 +3348,35 @@ body {
     transition: none;
   }
 }
+
+
+/* UX-05-R03: shared business workspace layout primitives. */
+.business-page-layout {
+  min-width: 0;
+}
+.business-page-header {
+  min-width: 0;
+}
+.business-page-header > div:first-child {
+  min-width: 0;
+}
+.business-page-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.business-page-toolbar {
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .business-page-header {
+    align-items: flex-start;
+  }
+  .business-page-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
