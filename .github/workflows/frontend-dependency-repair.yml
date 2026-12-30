@@ -1,0 +1,88 @@
+name: Frontend Dependency Repair
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: frontend-dependency-repair-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  repair-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Show runtime versions
+        run: node --version && npm --version
+
+      - name: Repair vulnerable dependency tree
+        working-directory: frontend
+        run: npm audit fix
+
+      - name: Verify clean lockfile installation
+        working-directory: frontend
+        run: npm ci
+
+      - name: Verify dependency audit
+        working-directory: frontend
+        run: npm audit --audit-level=moderate
+
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Typecheck
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Unit tests
+        working-directory: frontend
+        run: npm run test
+
+      - name: Format check
+        working-directory: frontend
+        run: npm run format
+
+      - name: Production build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Commit verified lockfile update
+        id: commit-lockfile
+        shell: bash
+        run: |
+          if git diff --quiet -- frontend/package-lock.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No dependency lockfile changes are required."
+            exit 0
+          fi
+
+          git diff --check
+          git diff --stat -- frontend/package-lock.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/package-lock.json
+          git commit -m "fix(frontend): update vulnerable dependencies"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger full Frontend CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run frontend-ci.yml --ref "${GITHUB_REF_NAME}"
