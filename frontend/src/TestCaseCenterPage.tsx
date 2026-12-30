@@ -517,7 +517,10 @@ export function TestCaseCenterPage() {
                 </button>
               </p>
             ) : null}
-            <BusinessPageToolbar label="测试用例生成筛选" className="tc-toolbar">
+            <BusinessPageToolbar
+              label="测试用例生成筛选"
+              className="tc-toolbar"
+            >
               <label>
                 项目
                 <select
