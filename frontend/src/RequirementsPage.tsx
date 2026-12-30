@@ -432,7 +432,7 @@ export function RequirementsPage() {
   }, [firstVersion, selectedVersionId, versions]);
 
   return (
-    <section className="projects-page">
+    <section className="projects-page business-page-layout">
       <BusinessPageHeader
         eyebrow="WORKSPACE / REQUIREMENTS"
         title="需求管理"
