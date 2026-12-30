@@ -326,8 +326,12 @@ describe("application shell", () => {
     window.history.pushState({}, "", "/");
     render(<App />);
     expect(await screen.findByRole("heading", { name: "测试组织" })).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "最近访问项目" });
+    await screen.findByRole("heading", { name: "较早访问项目" });
     const recentSection = screen.getByRole("region", { name: "最近访问" });
-    const recentLinks = within(recentSection).getAllByRole("link");
+    const recentLinks = within(recentSection)
+      .getAllByRole("link")
+      .filter((link) => link.classList.contains("organization-project-card"));
     expect(recentLinks.map((link) => link.getAttribute("href"))).toEqual([
       "/projects/project-new/workbench",
       "/projects/project-old/workbench",
