@@ -416,7 +416,7 @@ header select {
   font: inherit;
   cursor: pointer;
 }
-.login-card button:hover {
+.login-card button:not(:disabled):hover {
   background: var(--color-action-primary-hover-bg);
 }
 .login-card button:disabled {
@@ -1123,7 +1123,7 @@ body {
 .primary-button {
   background: var(--color-action-primary-bg);
 }
-.primary-button:hover {
+.primary-button:not(:disabled):hover {
   background: var(--color-action-primary-hover-bg);
 }
 .project-panel,
@@ -1422,7 +1422,7 @@ body {
   background: var(--color-action-primary-bg);
   font-weight: 650;
 }
-.login-card button:hover {
+.login-card button:not(:disabled):hover {
   background: var(--color-action-primary-hover-bg);
 }
 .requirement-context-panel,
